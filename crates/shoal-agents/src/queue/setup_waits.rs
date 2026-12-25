@@ -16,7 +16,7 @@ use crate::Agents;
 use crate::config::permissions::PermissionsConfig;
 use crate::daemon::{Daemon, Records};
 use crate::log;
-use crate::model::{PreparationHold, QueueEntry};
+use crate::model::{PreparationHold, PreparationWait, QueueEntry};
 use crate::state::QueueKind;
 use crate::state::QueueState;
 use crate::state::WorkspaceState;
@@ -98,6 +98,27 @@ impl Agents {
             log!("returned {entry} to the agent queue to wait for the setup of {workspace}");
         }
         Ok(())
+    }
+
+    /// The setup of `workspace` as a launch waiting for it names it, with what
+    /// that setup itself waits for.
+    pub(super) async fn setup_label(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: SpaceId,
+    ) -> Result<String> {
+        if daemon.repositories().waits_for_seed_build(&workspace) {
+            return Ok("its setup, which waits for a seed build".to_owned());
+        }
+        let records = self.records.clone();
+        let waits = (self.store)
+            .read(move |db| records.setups().preparation_waits(db, &workspace))
+            .await?;
+        Ok(match waits {
+            // The launch lists its own blockers beside its setup.
+            None | Some(PreparationWait::Blockers { .. }) => "its setup".to_owned(),
+            Some(waits) => format!("its setup, which waits for {waits}"),
+        })
     }
 
     /// The workspace whose setup is all that the waiting launch `entry`

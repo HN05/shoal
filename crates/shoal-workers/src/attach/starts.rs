@@ -120,15 +120,15 @@ async fn entry_start(paths: &CommandPaths, entry: &QueueEntry) -> Result<Start> 
             Ok(Start::Returned(queued.space().cloned()))
         }
         Some(queued) => Ok(Start::Queued(queued.space().cloned())),
-        None => Ok(
-            match queue::started_workspace(paths, entry.id.clone()).await? {
-                Some(workspace) => Start::Registered(workspace),
-                None if requeued_launch(entry, &entries) => {
-                    return Err(queued_start_refusal(paths, entry).await);
-                }
-                None => Start::Left,
-            },
-        ),
+        None => {
+            if let Some(workspace) = queue::started_workspace(paths, entry.id.clone()).await? {
+                return Ok(Start::Registered(workspace));
+            }
+            match requeued_launch(entry, &entries) {
+                Some(queued) => Err(queued_start_refusal(paths, queued).await),
+                None => Ok(Start::Left),
+            }
+        }
     }
 }
 

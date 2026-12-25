@@ -17,34 +17,21 @@ fn launch(id: &str, state: QueueState) -> Result<QueueEntry> {
 fn a_requeued_launch_is_recognized_only_in_its_own_space() -> Result<()> {
     let original = launch("original", QueueState::Starting)?;
     let renewed = launch("renewed", QueueState::Queued)?;
-    assert!(
-        requeued_launch(&original, std::slice::from_ref(&renewed)),
-        "{renewed:?}"
-    );
+    let requeued = |entry: &QueueEntry| {
+        requeued_launch(&original, std::slice::from_ref(entry)).map(|queued| queued.id.to_string())
+    };
+    assert_eq!(requeued(&renewed).as_deref(), Some("renewed"));
     let mut other = renewed;
     other.space_id = Some("another".into());
-    assert!(
-        !requeued_launch(&original, std::slice::from_ref(&other)),
-        "{other:?}"
-    );
+    assert_eq!(requeued(&other), None);
     other.space_id = None;
-    assert!(
-        !requeued_launch(&original, std::slice::from_ref(&other)),
-        "{other:?}"
-    );
+    assert_eq!(requeued(&other), None);
     for state in [QueueState::Starting, QueueState::Failed] {
-        let renewed = launch("renewed", state)?;
-        assert!(
-            !requeued_launch(&original, std::slice::from_ref(&renewed)),
-            "{renewed:?}"
-        );
+        assert_eq!(requeued(&launch("renewed", state)?), None, "{state:?}");
     }
     let mut restore = launch("restore", QueueState::Queued)?;
     restore.kind = QueueKind::Restore;
-    assert!(
-        !requeued_launch(&original, std::slice::from_ref(&restore)),
-        "{restore:?}"
-    );
+    assert_eq!(requeued(&restore), None);
     Ok(())
 }
 
@@ -59,13 +46,16 @@ fn only_a_started_entry_that_waits_again_returned_to_the_queue() -> Result<()> {
     Ok(())
 }
 
+const HOLD: &str = "the setup of work failed; retry it with `shoal setup s7`";
+
 async fn refused_requeued_launch(disk: Option<DiskStatus>, after_host: bool) -> Result<String> {
     let temp = tempfile::tempdir_in("/tmp")?;
     let paths = CommandPaths::new(crate::paths::Paths::for_test(temp.path()), None);
     paths.prepare()?;
     let listener = UnixListener::bind(&paths.socket)?;
     let original = launch("original", QueueState::Starting)?;
-    let renewed = launch("renewed", QueueState::Queued)?;
+    let mut renewed = launch("renewed", QueueState::Queued)?;
+    renewed.setup_hold = Some(HOLD.into());
     let daemon = tokio::spawn(async move {
         for _ in 0..3 {
             let (mut stream, _) = listener.accept().await?;
@@ -129,9 +119,51 @@ async fn a_requeued_launch_reports_disk_protection_before_and_after_a_terminal_h
             assert!(message.contains(expected), "{message}");
         }
         let message = refused_requeued_launch(None, after_host).await?;
-        for expected in ["remains queued", "shoal queue"] {
+        for expected in ["remains queued", HOLD] {
             assert!(message.contains(expected), "{message}");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_launch_still_queued_says_what_holds_it_and_how_to_start_it() -> Result<()> {
+    let mut entry = launch("entry", QueueState::Queued)?;
+    entry.blockers = vec!["its setup, which waits for a seed build".into()];
+    entry.wait = Some(crate::model::EntryWait::Blocked);
+    let blocked = still_queued(&entry, "s7").to_string();
+    entry.blockers.clear();
+    entry.wait = Some(crate::model::EntryWait::Held {
+        held_by: crate::model::HeldBy::MaxHeavyAgents,
+        machine: None,
+    });
+    let held = still_queued(&entry, "s7").to_string();
+
+    for (message, hold) in [
+        (
+            blocked,
+            "blocked by its setup, which waits for a seed build",
+        ),
+        (held, "held by machine.max_heavy_agents"),
+    ] {
+        assert!(message.contains(hold), "{message}");
+        assert!(
+            message.contains("`shoal queue start --attach s7`"),
+            "{message}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_launch_whose_setup_does_not_run_says_how_to_run_it_and_not_to_start_the_launch() -> Result<()>
+{
+    let mut entry = launch("entry", QueueState::Queued)?;
+    entry.blockers = vec!["its setup".into()];
+    entry.wait = Some(crate::model::EntryWait::Blocked);
+    entry.setup_hold = Some(HOLD.into());
+    let message = still_queued(&entry, "s7").to_string();
+    assert!(message.contains(HOLD), "{message}");
+    assert!(!message.contains("queue start"), "{message}");
     Ok(())
 }

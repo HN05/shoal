@@ -164,6 +164,20 @@ async fn a_start_of_a_launch_in_setup_ends_its_seed_wait_and_starts_it_past_the_
     );
 }
 
+#[tokio::test]
+async fn a_launch_waiting_for_setup_names_what_that_waits_for() {
+    let fixture = Fixture::new().await;
+    let workspace = preparing(&fixture).await;
+    let entry = awaiting_preparation(&fixture, &workspace, false).await;
+    let waits = &fixture.recorded.preparation_waits;
+    let disk = crate::model::PreparationWait::Disk;
+    waits.lock().unwrap().insert(workspace.id.clone(), disk);
+    assert_eq!(
+        listed(&fixture, &entry.id).await.blockers,
+        ["its setup, which waits for disk space"]
+    );
+}
+
 /// What `shoal queue start` answers for a launch waiting for a setup that left
 /// its workspace in `state`, while its preparation `runs` or not.
 async fn started_during(state: WorkspaceState, runs: bool) -> Result<bool> {

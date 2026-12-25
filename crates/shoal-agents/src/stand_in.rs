@@ -129,6 +129,8 @@ pub(crate) struct State {
     pub(crate) awaiting_seed: Mutex<HashSet<SpaceId>>,
     /// The workspaces a preparation runs in.
     pub(crate) preparing: Mutex<HashSet<SpaceId>>,
+    /// What the preparations of spaces wait for.
+    pub(crate) preparation_waits: Mutex<HashMap<SpaceId, crate::model::PreparationWait>>,
     /// The spaces a removal holds.
     pub(crate) removing: Mutex<HashSet<SpaceId>>,
     pub(crate) completion_calls: Mutex<Vec<(&'static str, bool)>>,

@@ -1,5 +1,9 @@
 use crate::{
-    client::{connection::CommandPaths, queue},
+    client::{
+        connection::CommandPaths,
+        output::queue::{blocked_by, wait_label},
+        queue,
+    },
     model::{DiskStatus, QueueEntry},
     state::{QueueKind, QueueState},
 };
@@ -27,15 +31,19 @@ pub(crate) async fn launch_refusal(
     Some(queued_start_refusal(paths, queued).await)
 }
 
-pub(crate) fn requeued_launch(entry: &QueueEntry, entries: &[QueueEntry]) -> bool {
-    entry.kind == QueueKind::Launch
-        && entry.space().is_some()
-        && entries.iter().any(|queued| {
-            queued.id != entry.id
-                && queued.kind == QueueKind::Launch
-                && queued.state == QueueState::Queued
-                && queued.space() == entry.space()
-        })
+/// The launch that waits in place of `entry`, which the daemon returned to the
+/// queue under a new ID.
+pub(crate) fn requeued_launch<'e>(
+    entry: &QueueEntry,
+    entries: &'e [QueueEntry],
+) -> Option<&'e QueueEntry> {
+    let space = entry.space().filter(|_| entry.kind == QueueKind::Launch)?;
+    entries.iter().find(|queued| {
+        queued.id != entry.id
+            && queued.kind == QueueKind::Launch
+            && queued.state == QueueState::Queued
+            && queued.space() == Some(space)
+    })
 }
 
 /// The daemon returned the start to the queue under its own ID.
@@ -49,12 +57,34 @@ pub(crate) async fn queued_start_refusal(
 ) -> anyhow::Error {
     match disk_hold(paths).await {
         Some(disk) => held_by_disk(entry, &disk),
-        None => anyhow::anyhow!(
-            "{} did not start; the agent remains queued. Run `shoal queue` on the machine that runs it to see what holds its {}",
-            entry.name,
-            entry.kind
-        ),
+        None => {
+            let space = match entry.space() {
+                Some(id) => crate::client::spaces::shown(paths, id).await.to_string(),
+                None => entry.id.to_string(),
+            };
+            still_queued(entry, &space)
+        }
     }
+}
+
+/// `shoal queue start` takes a launch past everything but other work it
+/// waits for and a setup that does not run.
+fn still_queued(entry: &QueueEntry, space: &str) -> anyhow::Error {
+    if let Some(hold) = &entry.setup_hold {
+        return anyhow::anyhow!(
+            "{} has not started yet; its agent remains queued{}: {hold}",
+            entry.name,
+            blocked_by(entry),
+        );
+    }
+    let held = (entry.wait.as_ref())
+        .and_then(|wait| wait_label(wait, false))
+        .map_or_else(String::new, |label| format!(", {label}"));
+    anyhow::anyhow!(
+        "{} has not started yet; its agent remains queued{}{held}. Unless other work blocks it, `shoal queue start --attach {space}` starts it as soon as its setup is done",
+        entry.name,
+        blocked_by(entry),
+    )
 }
 
 /// None while nothing does, as when a hold already cleared.

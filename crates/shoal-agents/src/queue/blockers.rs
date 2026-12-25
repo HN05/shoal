@@ -442,13 +442,9 @@ impl Agents {
                 let workspace = SpaceId::from(target);
                 let exists =
                     shoal_store::spaces::find_workspace(&self.store.state(), &workspace)?.is_some();
-                let seed_build = daemon.repositories().waits_for_seed_build(&workspace);
-                Ok(match (exists, seed_build) {
-                    (true, true) => {
-                        Progress::Waiting("its setup, which waits for a seed build".to_owned())
-                    }
-                    (true, false) => Progress::Waiting("its setup".to_owned()),
-                    (false, _) => Progress::Complete,
+                Ok(match exists {
+                    true => Progress::Waiting(self.setup_label(daemon, workspace).await?),
+                    false => Progress::Complete,
                 })
             }
             BlockerKind::Issue => {

@@ -1,7 +1,6 @@
 //! The records of workspaces' setups, which the fixture keeps none of:
 //! every setup it reserves is its to run.
 use anyhow::Result;
-use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::PreparationWait;
@@ -27,7 +26,7 @@ impl SetupRecords for Recorded {
         Ok(self.preparing.lock().unwrap().contains(id))
     }
 
-    fn preparation_waits(&self, db: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>> {
-        Absent.preparation_waits(db, id)
+    fn preparation_waits(&self, _: &Read<'_>, id: &SpaceId) -> Result<Option<PreparationWait>> {
+        Ok(self.preparation_waits.lock().unwrap().get(id).cloned())
     }
 }
