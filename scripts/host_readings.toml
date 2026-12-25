@@ -35,6 +35,7 @@
 "crates/shoal-core/src/process/identity/linux.rs /proc" = "the list of processes, whose records say which are Shoal's"
 "crates/shoal-core/src/process/identity/linux.rs /proc/sys/kernel/random/boot_id" = "the boot ID, which marks the processes of this boot"
 "crates/shoal-core/src/process/identity/macos.rs sysctl" = "the records of processes and the boot they run in"
+"crates/shoal-core/src/process/locks.rs /proc/locks" = "the file locks of processes, which count only where they name a command's own processes"
 "crates/shoal-core/src/process/oom.rs /proc" = "the scores and control groups of processes, by their IDs"
 "crates/shoal-core/src/process/oom.rs /sys/fs/cgroup" = "the control groups of the daemon's own processes"
 "crates/shoal-core/src/process/sysctl.rs sysctl" = "the wrapper, whose callers are listed themselves"
