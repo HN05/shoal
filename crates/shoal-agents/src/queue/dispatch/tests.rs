@@ -24,7 +24,6 @@ fn a_restore_has_a_turn_due_for_updates_or_once_its_own_wait_ends() {
         (By::Admission { updated: true }, false, true),
         (By::Admission { updated: false }, true, true),
         (By::Request { updated: false }, false, false),
-        // A caller starts it before what it waits for comes.
         (By::Request { updated: false }, true, false),
         (By::Request { updated: true }, false, true),
     ];
@@ -33,8 +32,6 @@ fn a_restore_has_a_turn_due_for_updates_or_once_its_own_wait_ends() {
     }
 }
 
-/// A requested start of a restore that only PR or issue updates wait for
-/// records that it has a turn to start.
 #[tokio::test]
 async fn a_requested_restore_with_only_item_updates_misses_its_turn_until_it_starts() -> Result<()>
 {
@@ -63,13 +60,11 @@ async fn a_requested_restore_with_only_item_updates_misses_its_turn_until_it_sta
     Ok(())
 }
 
-/// Record a launch `id` in `state`, whose start carries an environment.
 fn launch(db: &Write<'_>, id: &str, state: EntryState) {
     let entry = crate::queue::store::seeds::QueueEntry::new(id, QueueKind::Launch, state);
     crate::queue::store::seeds::queue_entry(db, &entry).unwrap();
 }
 
-/// When marking `id` starting saw it, as its row keeps it.
 fn seen_at(db: &Write<'_>, id: &str) -> Option<UnixTime> {
     crate::queue::store::seeds::entry(&db.state(), id, |entry| entry.queued.entry().seen_at)
         .unwrap()
@@ -118,8 +113,6 @@ fn a_launch_that_left_the_queue_gives_no_start() {
     assert!(start.unwrap().is_none());
 }
 
-/// Record a launch `a` waiting in a chat, which a move then takes,
-/// returning the chat.
 fn launch_in_moving_chat(db: &Write<'_>) -> SpaceId {
     let chat = shoal_protocol::test_support::chat("talk", None, "talk", "/root".as_ref());
     seeds::chat(db, &chat).unwrap();
@@ -196,7 +189,6 @@ fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
     assert_eq!(state(&db, "a"), QueueState::Queued);
 }
 
-/// A waiting entry `id` that admission weighs as `work`.
 fn waiting(id: &str, work: Work) -> Waiting {
     Waiting {
         id: id.into(),
@@ -207,7 +199,6 @@ fn waiting(id: &str, work: Work) -> Waiting {
     }
 }
 
-/// What a launch's record keeps once it starts.
 fn launch_waiter() -> Waiter {
     Waiter {
         kind: WaitKind::Launch,
@@ -349,7 +340,6 @@ fn a_leaving_entry_records_its_estimate_or_what_its_kind_counts_at_and_a_resume_
     assert_eq!(memory("resume"), None);
 }
 
-/// The record of the launch `id`'s wait.
 fn launch_wait(id: &str) -> QueueWait {
     QueueWait {
         entry: id.into(),
@@ -366,7 +356,6 @@ fn launch_wait(id: &str) -> QueueWait {
     }
 }
 
-/// The entries whose waits `db` recorded.
 fn recorded_waits(db: &Write<'_>) -> Vec<String> {
     let recorded = crate::queue::waits::store::waits_since(&db.state(), UnixTime::EPOCH);
     (recorded.into_iter())
@@ -390,7 +379,6 @@ fn a_launch_that_starts_records_its_wait_once() {
         ADMITTED,
     )
     .unwrap();
-    // Another pass finds it starting already.
     mark_entry_starting(
         &db,
         "a".into(),
@@ -424,7 +412,6 @@ fn a_launch_a_move_keeps_waiting_records_no_wait() {
     assert!(recorded_waits(&db).is_empty());
 }
 
-/// The slot of a pooled start's claim, won for `granted`.
 fn claim_slot(granted: Option<&str>) -> Slot {
     Slot {
         repository: None,
@@ -663,7 +650,6 @@ async fn a_displaced_command_names_the_work_that_took_its_memory_and_its_space()
     );
 }
 
-/// A build whose jobs cost a GiB each, holding its one token.
 fn controlled() -> Controlled {
     use super::super::concurrency::PerJob;
     Controlled {
@@ -768,8 +754,6 @@ fn row(id: &str, kind: QueueKind, workspace: &str) -> QueuedRow {
     }
 }
 
-/// A space handed over here waits with its restore, whose band its won
-/// claim ranks by, so admission makes room for it.
 #[test]
 fn a_won_hand_over_ranks_with_its_spaces_restore() {
     let urgent = Band::Ranked {
@@ -796,8 +780,6 @@ fn a_won_hand_over_ranks_with_its_spaces_restore() {
     assert_eq!(won, [won_start("pooled-handed", urgent)]);
 }
 
-/// A command estimated at 3.6 GiB with a 1.2 GiB margin, whose repository's
-/// runs recorded 21 GiB at one job.
 fn command_beside_a_costly_repository_job(queue: &AgentQueue) -> OneShotAdmission<'_> {
     let estimate = Estimate {
         memory: 4 * GIB + 4 * GIB / 5,

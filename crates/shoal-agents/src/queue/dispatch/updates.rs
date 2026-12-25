@@ -90,7 +90,6 @@ impl WaitingWork {
 }
 
 impl Agents {
-    /// Those of `ids` that restore an agent updates wait for.
     pub(super) async fn updated_restores(
         &self,
         daemon: &dyn Daemon,
@@ -114,8 +113,7 @@ impl Agents {
     }
 }
 
-/// Whether updates wait for the agent of `space`; none where that cannot be
-/// read.
+/// `false` where that cannot be read.
 pub(in crate::queue) async fn updates_recorded(daemon: &dyn Daemon, space: &SpaceId) -> bool {
     match daemon.links().agent_updates_recorded(space).await {
         Ok(recorded) => recorded,

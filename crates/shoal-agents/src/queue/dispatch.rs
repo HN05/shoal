@@ -1,5 +1,3 @@
-//! The dispatcher's passes, which admit the waiting entries that fit and start
-//! what the daemon starts itself.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::State;
@@ -58,108 +56,77 @@ use updates::Updates;
 
 pub(crate) use shoal_schedule::overrun::PAUSE_LIMIT;
 
-/// Why a command that stayed paused that long stopped.
 const PAUSED_TOO_LONG: &str = "a pause that outlasted its limit";
 
-/// Why a command that higher-ranked work took the memory of stopped.
 const DISPLACED: &str = "higher-ranked work";
 
-/// How long a starting entry keeps its slot without a holder: long enough for
-/// a launch to hand over to the place a host opens or reconnect after a
-/// daemon restart.
+/// Long enough for a launch to hand over to the place a host opens or reconnect
+/// after a daemon restart.
 pub const START_GRACE: Duration = Duration::from_secs(120);
 
-/// An admitted entry the daemon starts itself.
 pub struct Start {
     pub id: QueueEntryId,
     pub name: SpaceName,
     pub env: BTreeMap<String, String>,
 }
 
-/// A queued restore as admission sees it: its agent's execution, what it
-/// waits for and what carries it out once admitted.
 struct QueuedRestore {
     execution: ExecutionId,
     space: SpaceId,
-    /// Whether Shoal queued it on its own.
     automatic: bool,
     wake: Wake,
     carrier: Carrier,
 }
 
 impl QueuedRestore {
-    /// Whether its agent holds no slot while it waits: every process of it
-    /// has stopped, and it does not wait for healthy readings in its
-    /// wrapper, which keeps the slot it takes back.
+    /// Every process of it has stopped, and it does not wait for healthy
+    /// readings in its wrapper, which keeps the slot it takes back.
     fn dormant(&self) -> bool {
         self.carrier != Carrier::Wrapper || self.wake != Wake::Recovery { keeps_slot: true }
     }
 }
 
-/// What a pass granted: the entries it marks starting, and the one-shot
-/// runs it let start.
 #[derive(Default)]
 struct Granted {
     entries: Vec<QueueEntryId>,
     oneshots: Vec<QueueEntryId>,
 }
 
-/// The records of the granted entries that leave the queue: those of the
-/// entries that start once marked starting, and those of the one-shot runs.
 struct Leaving {
     entries: HashMap<QueueEntryId, QueueWait>,
     oneshots: Vec<QueueWait>,
 }
 
-/// The waiting entries as admission sees them.
 #[derive(Default)]
 struct WaitingWork {
     entries: Vec<Waiting>,
-    /// Each restore that something can carry out, by entry ID.
     restores: HashMap<QueueEntryId, QueuedRestore>,
     updates: Updates,
-    /// The entries left out of `entries`, which wait before admission
-    /// weighs them, with what holds each back: jobs, the entries of a space
-    /// that moves, and restores that wait for the hub.
+    /// The entries left out of `entries` that wait before admission weighs
+    /// them: jobs, the entries of a space that moves, and restores that wait
+    /// for the hub.
     held_out: Vec<(QueueEntryId, HeldBy)>,
-    /// The executions of the restores held out for the hub or for the place
-    /// a terminal restores. The daemon starts each, so its agent holds no
-    /// slot while it waits.
+    /// The daemon starts each, so its agent holds no slot while it waits.
     held_dormant: HashSet<ExecutionId>,
-    /// The entries of `entries` whose tool's upstream is under a limit,
-    /// which wait it out.
     upstream_limited: HashMap<QueueEntryId, HeldBy>,
-    /// Which agents are light, read once for the pass while any entry waits.
     light: Light,
-    /// What each waiting entry's record keeps once it starts.
     waiters: HashMap<QueueEntryId, Waiter>,
-    /// Each ranked entry's rank, which its record keeps once it starts.
     ranks: HashMap<QueueEntryId, WaitRank>,
-    /// The warmings each ranked entry that waits for some awaits.
     awaited_warmings: HashMap<QueueEntryId, Vec<AwaitedWarming>>,
-    /// The entries left out of `entries` while their blockers hold them.
     blocked: Vec<QueueEntryId>,
-    /// The paused commands among `entries`, whose admission resumes them.
     resumes: HashSet<QueueEntryId>,
-    /// The entries a caller holds to start itself, or that wait for their
-    /// chat's attach, which the pass leaves out.
+    /// A caller holds them to start itself, or they wait for their chat's
+    /// attach.
     kept_out: Vec<QueueEntryId>,
-    /// The pooled starts and CI jobs the hub offers this machine, by
-    /// entry ID.
     pooled: HashMap<QueueEntryId, PooledOffer>,
-    /// Each space's waiting launch or job, blocked ones included, with the
-    /// band that ranks the pooled task the hub granted this machine there.
+    /// Blocked ones included. The band ranks the pooled task the hub granted
+    /// this machine there.
     spaced: HashMap<SpaceId, (QueueEntryId, Band)>,
-    /// What each waiting entry is, which a command it displaces names.
     takers: HashMap<QueueEntryId, Taker>,
-    /// What each waiting command or seed build whose key's runs predict it
-    /// is expected to hold in each step from its start.
     profiles: HashMap<QueueEntryId, shoal_curves::Profile>,
 }
 
 impl WaitingWork {
-    /// The restores whose restored place carries them out, which the daemon
-    /// starts in no place of its own.
     fn placed_restores(&self) -> HashSet<QueueEntryId> {
         (self.restores.iter())
             .filter(|(_, restore)| restore.carrier == Carrier::Place)
@@ -167,7 +134,6 @@ impl WaitingWork {
             .collect()
     }
 
-    /// The entries admission may start: those no upstream limit holds.
     fn admissible(&self) -> Vec<Waiting> {
         (self.entries.iter())
             .filter(|entry| !self.upstream_limited.contains_key(&entry.id))
@@ -175,8 +141,6 @@ impl WaitingWork {
             .collect()
     }
 
-    /// What holds back the entries of `entries` that an upstream limit
-    /// holds, leaving out those blockers took away.
     fn upstream_holds(&self) -> impl Iterator<Item = (QueueEntryId, HeldBy)> + '_ {
         (self.entries.iter()).filter_map(|entry| {
             Some((
@@ -186,10 +150,8 @@ impl WaitingWork {
         })
     }
 
-    /// The pooled starts the hub granted this machine whose claims hold
-    /// `slots`, and the won CI jobs among the `held` ones. A won job whose
-    /// entry waits for its seed build claims no room, which the build may
-    /// need, and keeps its claim on the hub.
+    /// A won job whose entry waits for its seed build claims no room, which the
+    /// build may need, and keeps its claim on the hub.
     fn won(&self, slots: &[Slot], held: &[HeldJob]) -> Vec<Won> {
         let starts = (slots.iter())
             .filter_map(|slot| slot.granted.as_ref())
@@ -200,18 +162,13 @@ impl WaitingWork {
         starts.chain(jobs).collect()
     }
 
-    /// Whether the waiting launch or job of `space` waits for its seed
-    /// build.
     fn awaits_seed_in(&self, space: &SpaceId) -> bool {
         (self.spaced.get(space)).is_some_and(|(entry, _)| self.awaited_warmings.contains_key(entry))
     }
 
-    /// The pooled task the hub granted this machine in `space`, a CI job
-    /// its claim expected to use `job` or else a start, with the band of
-    /// the space's launch or job, or unranked before its space records one.
-    /// A task whose entry admission may start now goes by that entry, so the
-    /// pass claims its memory once, and a job by its entry's cost, which
-    /// admission starts it by.
+    /// Unranked before its space records its launch or job. A task whose entry
+    /// admission may start now goes by that entry, so the pass claims its
+    /// memory once.
     fn won_in(&self, space: &SpaceId, job: Option<crate::capacity::JobCost>) -> Won {
         let (id, band) = match self.spaced.get(space) {
             Some((entry, band)) if self.is_admissible(entry) => (entry.clone(), *band),
@@ -222,8 +179,6 @@ impl WaitingWork {
         Won { id, band, job }
     }
 
-    /// What the job entry `id` is expected to use; none for an entry that
-    /// is no job or waits no more.
     fn job_cost(&self, id: &QueueEntryId) -> Option<crate::capacity::JobCost> {
         let entry = self.entries.iter().find(|entry| &entry.id == id)?;
         match entry.work {
@@ -232,8 +187,6 @@ impl WaitingWork {
         }
     }
 
-    /// What the claim of the pooled task `id` admission picked holds room
-    /// for; none for an entry that is no pooled task.
     fn claimed(&self, id: &QueueEntryId) -> Option<ClaimedWork> {
         let entry = self.entries.iter().find(|entry| &entry.id == id)?;
         match entry.work {
@@ -248,14 +201,12 @@ impl WaitingWork {
         self.entries.iter().any(|entry| &entry.id == id) && !self.upstream_limited.contains_key(id)
     }
 
-    /// Whether `admitted` holds an entry whose work is of `kind`.
     fn admits(&self, admitted: &[QueueEntryId], kind: fn(&Work) -> bool) -> bool {
         self.entries
             .iter()
             .any(|entry| kind(&entry.work) && admitted.contains(&entry.id))
     }
 
-    /// The restores in `admitted`, by entry ID.
     fn admitted_restores<'a>(
         &'a self,
         admitted: &'a [QueueEntryId],
@@ -265,9 +216,6 @@ impl WaitingWork {
             .filter_map(|id| Some((id, self.restores.get(id)?)))
     }
 
-    /// Whether `admitted` holds an entry that waited for healthy readings: a
-    /// restore of an agent load or disk space stopped mid-turn or a one-shot
-    /// run protection stopped.
     fn needs_recovery(&self, admitted: &[QueueEntryId]) -> bool {
         self.admitted_restores(admitted)
             .any(|(_, restore)| matches!(restore.wake, Wake::Recovery { .. }))
@@ -283,9 +231,6 @@ impl WaitingWork {
             })
     }
 
-    /// What held back each waiting entry the pass did not admit: what
-    /// `admission` names, its blockers, or else what it waits for besides
-    /// room, which healthy readings published or not, `recovered`, decides.
     /// An entry the pass left out waits for nothing it names.
     fn wait_reasons(
         &self,
@@ -311,9 +256,6 @@ impl WaitingWork {
         reasons
     }
 
-    /// The record of the entry `id` as it leaves for its start after
-    /// `holds`, with the memory `assumed` where it has no estimate; none for a
-    /// paused command's resume, or an entry the pass did not read.
     fn leaving(
         &self,
         id: &QueueEntryId,
@@ -336,8 +278,6 @@ impl WaitingWork {
         Some(QueueWait::new(id.clone(), waiter, rank, memory, holds))
     }
 
-    /// The executions of the restores whose agent holds no slot while it
-    /// waits.
     fn dormant(&self) -> HashSet<ExecutionId> {
         (self.restores.values())
             .filter(|restore| restore.dormant())
@@ -347,9 +287,6 @@ impl WaitingWork {
     }
 }
 
-/// What admission weighs for the waiting one-shot run `oneshot`: a review,
-/// or a command or seed build at its weight and how long it is expected to
-/// take.
 fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
     let after_stop = oneshot.after_stop;
     match oneshot.work {
@@ -364,9 +301,7 @@ fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
 }
 
 impl Agents {
-    /// One dispatcher pass: settle the starting and stopped entries, then start
-    /// the waiting entries that fit. A pass with nothing to settle or admit
-    /// claims nothing.
+    /// A pass with nothing to settle or admit claims nothing.
     pub async fn dispatch_queue(&self, daemon: &dyn Daemon) -> Result<()> {
         self.release_ended_claims().await?;
         if !self.dispatch_pending(daemon).await? {
@@ -388,11 +323,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Admit waiting entries that fit, record what holds back the others, and
-    /// start launches other than `caller`'s. Returns whether `caller`'s entry,
-    /// which the caller may hold, was admitted. An admitted restore is left to
-    /// its waiting agent. Nothing is admitted while the system shuts down or
-    /// the machine sleeps. Requires the queue gate.
+    /// Returns whether `caller`'s entry, which the caller may hold, was
+    /// admitted. Nothing is admitted while the system shuts down or the machine
+    /// sleeps. Requires the queue gate.
     pub async fn admit_waiting(
         &self,
         daemon: &dyn Daemon,
@@ -457,10 +390,7 @@ impl Agents {
         self.start_launches(daemon, starts.collect(), caller).await
     }
 
-    /// Hold room for each pooled start and CI job `admission` admitted of
-    /// `work`, for which this machine then bids, returning the other
-    /// entries it admitted. A hold that fails leaves the task in the pool
-    /// for the next pass.
+    /// A hold that fails leaves the task in the pool for the next pass.
     async fn hold_pooled(
         &self,
         daemon: &dyn Daemon,
@@ -482,10 +412,8 @@ impl Agents {
         admitted
     }
 
-    /// Tell the agent of each automatic restore in `admitted` of `work`
-    /// that an alert restores while its space is still blocked what blocks
-    /// it, before the restore lets it read its alerts. A pass that admits
-    /// it again repeats nothing, since an identical unread alert is not
+    /// Runs before the restore lets the agent read its alerts. A pass that
+    /// admits it again repeats nothing, since an identical unread alert is not
     /// queued twice.
     async fn tell_alerted_restores(
         &self,
@@ -508,10 +436,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Leave out of `work` every entry the daemon would start while an exit
-    /// holds back new work, so a stop keeps them queued for the next daemon
-    /// rather than failing them; a restore its waiting wrapper carries out
-    /// stays, since the exit may be waiting for it.
+    /// A stop then keeps them queued for the next daemon rather than failing
+    /// them. A restore its waiting wrapper carries out stays, since the exit
+    /// may be waiting for it.
     fn hold_back_for_exit(&self, work: &mut WaitingWork) {
         if self.gates.exiting().is_some() {
             let restores = &work.restores;
@@ -521,9 +448,7 @@ impl Agents {
         }
     }
 
-    /// Hold the runs of `work` whose exclusive caches others hold, or work
-    /// ranked above them takes first, out of admission, so that they claim
-    /// no memory.
+    /// Held out of admission, they claim no memory.
     fn hold_back_for_caches(&self, work: &mut WaitingWork) {
         let requests: Vec<_> = (work.entries.iter())
             .filter_map(|entry| Some((entry.id.clone(), self.agent_queue.claims_of(&entry.id)?)))
@@ -536,9 +461,6 @@ impl Agents {
         work.held_out.extend(held);
     }
 
-    /// Record what the entries of `work` that `admission` passed over
-    /// waited for, at this pass and over the passes they wait through,
-    /// which healthy readings published or not, `recovered`, decides too.
     async fn record_waits(
         &self,
         daemon: &dyn Daemon,
@@ -553,9 +475,6 @@ impl Agents {
         (self.agent_queue).observe_waits(UnixTime::now(), reasons, &admission.admitted);
     }
 
-    /// The records of the `granted` entries of `work`, which leave the queue
-    /// for their start at `now`, with the memory `assumed` where they have no
-    /// estimate.
     fn leaving_waits(
         &self,
         work: &WaitingWork,
@@ -575,9 +494,7 @@ impl Agents {
         }
     }
 
-    /// Record which of the one-shot runs a pass `granted` passed the
-    /// booking of a build ranked above them, among the `backfilled`, so
-    /// each gives way to it once it runs past its predicted end.
+    /// Each gives way to the booked build once it runs past its predicted end.
     fn mark_backfilled(&self, granted: &Granted, backfilled: &[QueueEntryId]) {
         let passed: Vec<_> = (granted.oneshots.iter())
             .filter(|id| backfilled.contains(id))
@@ -586,9 +503,7 @@ impl Agents {
         self.agent_queue.mark_backfilled(&passed);
     }
 
-    /// Keep what admission let each granted CI job of `work` start with:
-    /// the band it ranks in, which its jobs' grants compare with a
-    /// booking's, and the bytes it may use where its margin gave way.
+    /// Its jobs' grants compare its band with a booking's.
     fn admit_granted_jobs(
         &self,
         work: &WaitingWork,
@@ -606,10 +521,8 @@ impl Agents {
         self.agent_queue.admit_jobs(admitted);
     }
 
-    /// Record the bytes each granted run that started only as its margin
-    /// gave way may use, which its record counts as its estimate: a stop
-    /// past them then raises its estimate, rather than start it again
-    /// where it was stopped.
+    /// A stop past them then raises the run's estimate, rather than start it
+    /// again where it was stopped.
     fn limit_to_room(&self, granted: &Granted, margin_given_way: &HashMap<QueueEntryId, u64>) {
         let may_use: Vec<_> = (granted.oneshots.iter())
             .filter_map(|id| Some((id.clone(), *margin_given_way.get(id)?)))
@@ -617,8 +530,7 @@ impl Agents {
         self.agent_queue.limit_to_room(&may_use);
     }
 
-    /// Stop each command paused for longer than its pause limit, which may
-    /// hold what the work it gave way to waits for, so neither waits for
+    /// It may hold what the work it gave way to waits for, so neither waits for
     /// good. It runs again once it fits.
     fn end_long_pauses(&self) {
         let pauses = (self.agent_queue).long_pauses(std::time::Instant::now());
@@ -627,10 +539,6 @@ impl Agents {
         }
     }
 
-    /// Have the running work that fell out of the target set give its
-    /// memory back, as `admission` granted its claimants among the entries
-    /// of `work`: [`give_back`] decides how, from what each displaced
-    /// command holds and the machine's room for paused commands.
     fn give_memory_back(&self, work: &WaitingWork, admission: &Admission) {
         let (displaced, claimants) = (&admission.displaced, &admission.claimants);
         let holds: HashMap<QueueEntryId, CommandHold> = (displaced.iter())
@@ -648,8 +556,6 @@ impl Agents {
         self.apply_give_back(plan, stops);
     }
 
-    /// Each of the `stops` with its stop, which names the work that took
-    /// its memory as `takers` say what it is.
     fn displacements(
         &self,
         takers: &HashMap<QueueEntryId, Taker>,
@@ -671,8 +577,6 @@ impl Agents {
             .collect()
     }
 
-    /// Pause the commands `plan` names, stop each of `stops` for its
-    /// cause, and hand the plan's idle agents to the idle sweep.
     fn apply_give_back(&self, plan: GiveBack, stops: Vec<(QueueEntryId, CommandStop)>) {
         for id in plan.pauses {
             if self.agent_queue.pause_measured(&id, DISPLACED) {
@@ -687,9 +591,6 @@ impl Agents {
         self.agent_queue.displace_agents(plan.sleeps);
     }
 
-    /// The entries of `work` that fit beside the slots in use, and what holds
-    /// back the others. `recovered` says whether healthy readings are
-    /// published.
     async fn fitting_entries(
         &self,
         daemon: &dyn Daemon,
@@ -707,7 +608,6 @@ impl Agents {
         Ok(admission)
     }
 
-    /// One admission pass over the entries of `work`.
     async fn admission(
         &self,
         daemon: &dyn Daemon,
@@ -747,8 +647,6 @@ impl Agents {
         })
     }
 
-    /// The running builds under a jobserver, the CI `jobs` among them, in
-    /// the order `ranked` gives.
     fn jobs_of_builds(
         &self,
         sample: crate::capacity::HostSample,
@@ -767,10 +665,6 @@ impl Agents {
         }
     }
 
-    /// The running builds at `now`: the admitted commands and seed builds,
-    /// and the `jobs`, where a job without an estimate counts at
-    /// `unestimated`, and each at no more than `cap`; with the swap on disk
-    /// that holds their margins.
     fn timeline(
         &self,
         jobs: &[crate::capacity::Activity],
@@ -787,9 +681,6 @@ impl Agents {
         }
     }
 
-    /// Keep what this pass found of the running CI `jobs`, each counted as
-    /// [`Self::timeline`] counts it, and whether a build gave back tokens
-    /// beyond its grant, `shedding`, for protection's thread.
     fn keep_passed(
         &self,
         jobs: &[crate::capacity::Activity],
@@ -804,12 +695,10 @@ impl Agents {
         });
     }
 
-    /// Grant the `admitted` entries of `work` their start: wake the runners for
-    /// a CI job, let each restore's waiting wrapper go and admit one-shot runs
-    /// with the jobs `at_start` grants them, and record each grant for the displacements it holds. Those that waited for healthy readings use up the recovery epoch
+    /// Those that waited for healthy readings use up the recovery epoch
     /// `published`, which a restore the daemon starts keeps for its agent to
-    /// check. Returns what it granted, or none when a stop, reload or unsafe
-    /// reading withdrew the readings since; the pass it wakes decides again.
+    /// check. Returns `None` when a stop, reload or unsafe reading withdrew the
+    /// readings since; the pass it wakes decides again.
     async fn grant_admission(
         &self,
         daemon: &dyn Daemon,
@@ -859,9 +748,8 @@ impl Agents {
         Some(granted)
     }
 
-    /// The queued entries in rank order, each restore with what it waits for
-    /// and what carries it out, without those a caller holds to start itself
-    /// but `caller`'s own, and those nothing can carry out yet.
+    /// Leaves out the entries a caller holds to start itself but `caller`'s
+    /// own, and the restores nothing can carry out yet.
     async fn waiting_work(
         &self,
         daemon: &dyn Daemon,
@@ -913,7 +801,6 @@ impl Agents {
                 agent: _,
                 model: _,
                 moving,
-                // Its blockers hold it.
                 blocked: _,
                 at_once,
                 queued_at: _,
@@ -1019,10 +906,6 @@ impl Agents {
         })
     }
 
-    /// Sort `waiting` in rank order, each entry with its band, and return
-    /// each ranked entry's rank and the warmings each that waits for some
-    /// awaits; an entry that arrived since the rank was read goes last,
-    /// unranked.
     async fn in_rank_order(
         &self,
         daemon: &dyn Daemon,
@@ -1048,8 +931,6 @@ impl Agents {
         Ok((ranked.into_iter().map(wait_rank).collect(), awaited))
     }
 
-    /// Take the launches and pooled starts that blockers hold back out of
-    /// the entries of `work`.
     async fn hold_back_blocked(&self, daemon: &dyn Daemon, work: &mut WaitingWork) -> Result<()> {
         let mut readiness = self.blocker_readiness(daemon).await?;
         let offers: Vec<&PooledOffer> = work.pooled.values().collect();
@@ -1064,10 +945,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Mark `admitted` entries starting at `now`, and record the waits of
-    /// `leaving` that started, returning
-    /// the entries the daemon starts: launches and the restores that carry
-    /// a start environment.
     async fn mark_starting(
         &self,
         daemon: &dyn Daemon,
@@ -1097,9 +974,8 @@ impl Agents {
             .await
     }
 
-    /// Mark the waiting `entry` starting at its caller's request,
-    /// returning its start when the daemon starts it. A move of its space
-    /// refuses it, even one recorded since the caller chose it.
+    /// A move of its space refuses it, even one recorded since the caller chose
+    /// it.
     pub(super) async fn mark_requested_starting(
         &self,
         daemon: &dyn Daemon,
@@ -1130,8 +1006,6 @@ impl Agents {
             .await
     }
 
-    /// Start each admitted launch other than `caller`'s, which starts in the
-    /// caller, and return whether `caller`'s was among them.
     pub async fn start_launches(
         &self,
         daemon: &dyn Daemon,
@@ -1165,9 +1039,6 @@ impl Agents {
         Ok(caller_admitted)
     }
 
-    /// End starting launches and restores the daemon started whose holder has
-    /// been gone for the grace period, whose agent failed to start, so say
-    /// so; a launch stays on its space as failed.
     async fn expire_starting_entries(&self, daemon: &dyn Daemon) -> Result<()> {
         let held = self.agent_queue.held();
         let cutoff = UnixTime::now() - START_GRACE;
@@ -1180,8 +1051,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Restart every starting entry's grace period, since no holder could
-    /// reconnect while the daemon was away.
+    /// No holder could reconnect while the daemon was away.
     pub async fn refresh_starting_entries(&self) -> Result<()> {
         let now = UnixTime::now();
         self.store
@@ -1195,9 +1065,8 @@ impl Agents {
     }
 }
 
-/// The space each launch among `queued` starts its agent in, each restore
-/// restores an agent in and each job runs in, by entry ID. A space handed
-/// over here restores its agents, which rank the slot its claim won.
+/// A space handed over here restores its agents, which rank the slot its claim
+/// won.
 fn entry_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
     (queued.iter())
         .filter(|row| {
@@ -1210,8 +1079,6 @@ fn entry_spaces(queued: &[QueuedRow]) -> HashMap<QueueEntryId, SpaceId> {
         .collect()
 }
 
-/// Each of the `waiting` launches and jobs in `spaces`, with the band it
-/// ranks in, by its space.
 fn waiting_in_spaces(
     mut spaces: HashMap<QueueEntryId, SpaceId>,
     waiting: &[Waiting],
@@ -1221,10 +1088,8 @@ fn waiting_in_spaces(
         .collect()
 }
 
-/// The pooled task `offer` as admission weighs it: a start as a launch of
-/// its mode in its repository, which `light` weighs, a CI job as a job. None for a job this machine
-/// bids no more for: its repository's permits hold it back, or the machine
-/// no longer registers its repository.
+/// `None` for a job this machine bids no more for: its repository's permits
+/// hold it back, or the machine no longer registers its repository.
 async fn pooled_work(
     daemon: &dyn Daemon,
     offer: &PooledOffer,
@@ -1248,8 +1113,7 @@ async fn pooled_work(
     }))
 }
 
-/// Hold the entries of `work` that wait for warmings out of admission, so
-/// other work fills the machine until those end.
+/// Held out of admission, they leave the machine to other work.
 fn hold_back_for_warmings(work: &mut WaitingWork) {
     for entry in std::mem::take(&mut work.entries) {
         match work.awaited_warmings.get(&entry.id) {
@@ -1259,7 +1123,6 @@ fn hold_back_for_warmings(work: &mut WaitingWork) {
     }
 }
 
-/// What holds back work that awaits the warmings `awaited`.
 pub(super) fn warming_hold(awaited: &[AwaitedWarming]) -> HeldBy {
     HeldBy::Warming {
         caches: awaited
@@ -1270,8 +1133,6 @@ pub(super) fn warming_hold(awaited: &[AwaitedWarming]) -> HeldBy {
     }
 }
 
-/// The running `builds` under a jobserver in the order `ranked` gives,
-/// highest first.
 fn in_rank_order(
     mut builds: Vec<(Build, Controlled)>,
     ranked: &[Build],
@@ -1281,8 +1142,6 @@ fn in_rank_order(
     builds
 }
 
-/// What `job` of `repository` is expected to use, or what holds it back
-/// before admission weighs it: its repository's permits, all held.
 async fn job_cost(
     daemon: &dyn Daemon,
     repository: Option<&shoal_ids::repository_ids::RepositoryId>,
@@ -1309,19 +1168,15 @@ fn restore_held(state: &State, id: &QueueEntryId) -> bool {
         })
 }
 
-/// What starts a waiting entry, and whether updates wait for the agent it
-/// restores.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum By {
-    /// Admission, once what the entry waits for has come.
     Admission { updated: bool },
-    /// A caller, whatever the entry still waits for.
     Request { updated: bool },
 }
 
 impl By {
-    /// Whether a restore this starts has something to start a turn with. One
-    /// Shoal queued on its own, as `automatic` says, waited for that.
+    /// Admission starts an automatic restore once what it waited for came. A
+    /// request may start it earlier.
     fn turn_due(self, automatic: bool) -> bool {
         match self {
             Self::Admission { updated } => updated || automatic,
@@ -1330,11 +1185,9 @@ impl By {
     }
 }
 
-/// Mark the waiting entry `id` starting, recording its `wait`,
-/// and return its start when the daemon starts it. An entry that left the
-/// queue, or that another pass started, is not this pass's to start. One
-/// whose space a move recorded since its admission took keeps waiting,
-/// rather than failing to register its agent.
+/// `None` for an entry that left the queue, or that another pass started. One
+/// whose space a move recorded since its admission took keeps waiting, rather
+/// than failing to register its agent.
 fn mark_entry_starting(
     tx: &Write<'_>,
     id: QueueEntryId,
@@ -1366,8 +1219,6 @@ fn mark_entry_starting(
     Ok(env.map(|env| Start { id, name, env }))
 }
 
-/// Mark the waiting entry `id` starting as [`mark_entry_starting`] does, refusing it while a recorded move takes
-/// its `space`.
 fn mark_requested(
     tx: &Write<'_>,
     id: QueueEntryId,
@@ -1382,7 +1233,6 @@ fn mark_requested(
     mark_entry_starting(tx, id, UnixTime::now(), None, moving, by)
 }
 
-/// Whether the space the entry `id` starts in is among the `moving` ones.
 pub(super) fn entry_space_moving(
     state: &State,
     id: &QueueEntryId,

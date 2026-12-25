@@ -1,5 +1,3 @@
-//! Launches their caller runs itself, which the queue keeps for the caller
-//! while they wait.
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Caller;
 
@@ -11,11 +9,8 @@ use crate::state::QueueState;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
 impl Agents {
-    /// Start the launch `id`, which its caller held while its workspace was
-    /// prepared, in the caller. It starts at once when its start asked for that
-    /// and nothing blocks it any longer, else when the limits admit it now. One
-    /// the limits do not admit waits for the queue, which starts it once the
-    /// caller lets go.
+    /// One the limits do not admit waits for the queue, which starts it once
+    /// the caller lets go.
     pub async fn queue_claim(&self, daemon: &dyn Daemon, id: &QueueEntryId) -> Result<QueueEntry> {
         let _gate = self.claim_admission().await?;
         // The caller holds it now, and once it lets go the queue takes it.
@@ -46,8 +41,6 @@ impl Agents {
         })
     }
 
-    /// Whether the waiting launch `id` asked to start at once and nothing
-    /// blocks it any longer.
     async fn starts_released_at_once(&self, id: &QueueEntryId) -> Result<bool> {
         let id = id.to_owned();
         let state = self.store.state();
