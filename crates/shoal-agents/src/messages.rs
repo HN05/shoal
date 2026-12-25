@@ -1,5 +1,3 @@
-//! Alerts for a space's agent. `docs/design/coordination.md` says how they
-//! reach it.
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::Write;
 
@@ -25,21 +23,16 @@ pub use store::{
     user_alert_unread, waking_unread,
 };
 
-/// Which unread alerts that wake an agent wait for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WakingUnread {
     Nothing,
-    /// Only Shoal's notices that answer nothing: the one it left the agent
-    /// when it stopped it because its space was blocked, which starts the
-    /// turn of its restore, and its reminder that the agent stays idle.
-    /// Neither restores a blocked agent.
+    /// The one Shoal left the agent when it stopped it because its space was
+    /// blocked, which starts the turn of its restore, and its reminder that the
+    /// agent stays idle. Neither restores a blocked agent.
     Notices,
-    /// An alert besides those notices.
     Alerts,
 }
 
-/// An alert queued for a space's agent: its ID, and whether queueing it
-/// changed what the agent receives rather than finding it unread already.
 #[derive(Debug, Clone, Copy)]
 pub struct Queued {
     pub id: i64,
@@ -52,23 +45,15 @@ impl Queued {
         Recorded { id, new }
     }
 
-    /// What queueing it leaves to do: wake the waits for alerts when it
-    /// changed what the agent receives.
     fn follow_ups(self) -> FollowUps {
         FollowUps::wake_if(self.new, Wake::Messages)
     }
 }
 
-/// Records the copies of the files an alert attaches among the attached
-/// files of the space it goes to, by its ID, in the transaction that
-/// queues it.
+/// Runs in the transaction that queues the alert.
 pub type RecordCopies = dyn Fn(&Write<'_>, &SpaceId) -> Result<()> + Send;
 
-/// Queue Shoal's alert of `kind`, about no other space, for the agent of
-/// the space `id` in the caller's transaction, as
-/// [`Agents::queue_alert`] queues one, for a caller that decides in the
-/// same transaction whether to send it. An identical unread alert leaves
-/// nothing to follow.
+/// For a caller that decides in the same transaction whether to send it.
 pub fn queue_shoal_message(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -80,11 +65,8 @@ pub fn queue_shoal_message(
     Ok(queue_in(tx, records, id, &alert)?.follow_ups())
 }
 
-/// Queue `alert`, whose files another space's files already keep, for the
-/// agent of the space `id` in the caller's transaction, waking an idle
-/// agent when it wakes, as [`Agents::queue_alert`] queues one. The
-/// caller's subsystem wakes the waits for alerts after committing, when it
-/// is `new`.
+/// Another space's files already keep the alert's files. The caller's subsystem
+/// wakes the waits for alerts after committing, when it is `new`.
 pub fn queue_in(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -94,9 +76,8 @@ pub fn queue_in(
     store::insert(tx, records, id, alert, false, None)
 }
 
-/// Queue `alert` as [`queue_in`] does, `for_user` when the user receives
-/// it should the space go before its agent reads it, or say why the space
-/// refuses it, recording nothing.
+/// `for_user` when the user receives it should the space go before its agent
+/// reads it. A refusal records nothing.
 pub fn offer_in(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -108,9 +89,8 @@ pub fn offer_in(
 }
 
 impl Agents {
-    /// Queue `alert`, whose files the daemon copied into the space's
-    /// attached files, which `record` records in the transaction that
-    /// queues it, for the agent of the space `id`. Returns the alert's ID.
+    /// The daemon copied the alert's files already; `record` records them in
+    /// the transaction that queues it.
     pub async fn queue_copied(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -121,12 +101,10 @@ impl Agents {
         self.queue(daemon, id, alert, false, Some(record)).await
     }
 
-    /// Queue `alert` for the agent of the space `id`, whose files another
-    /// space's files already keep; `for_user` says the user receives it if
-    /// the space goes before its agent reads it. A space whose agent is not
-    /// running receives it once its agent starts. It reads the space as
-    /// recorded, stopping no chat, so a caller holding the approval
-    /// announcement claim may queue one. Returns the alert's ID.
+    /// Another space's files already keep the alert's files. `for_user` says
+    /// the user receives it if the space goes before its agent reads it. It
+    /// reads the space as recorded, stopping no chat, so a caller holding the
+    /// approval announcement claim may queue one.
     pub async fn queue_alert(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -137,10 +115,8 @@ impl Agents {
         self.queue(daemon, id, alert, for_user, None).await
     }
 
-    /// Queue `alert`, sent up, for the party `id`: a space's agent, as
-    /// [`Self::queue_alert`] does, or space 0, which records it as the
-    /// user's alert when it is `for_user` and takes nothing else. Returns
-    /// the alert's ID, none where the party took nothing.
+    /// Space 0 records it as the user's alert when it is `for_user` and takes
+    /// nothing else, returning `None`.
     pub async fn alert_party(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -158,8 +134,6 @@ impl Agents {
         }
     }
 
-    /// Queue Shoal's alert of `kind`, about no other space, for the agent
-    /// of the space `id`, waking it as `kind` does by default.
     pub async fn queue_agent_message(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -172,8 +146,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Queue `alert` for the agent of the space `id` with the files it
-    /// `copied`, then wake the waits for it. Returns the alert's ID.
     async fn queue(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -195,8 +167,6 @@ impl Agents {
         Ok(alert_id)
     }
 
-    /// The unread messages of the space `selector` names, oldest first.
-    /// They stay unread until delivered.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn agent_messages(
         &self,
@@ -207,18 +177,13 @@ impl Agents {
         Ok(self.unread_messages(&id).await?.alerts)
     }
 
-    /// The unread messages of the space `id`, oldest first, and whether one
-    /// of them wakes an idle agent.
     pub async fn unread_messages(&self, id: &SpaceId) -> Result<Unread> {
         let id = id.to_owned();
         self.store.read(move |db| store::unread(db, &id)).await
     }
 
-    /// Acknowledge what the agent of the space `selector` names received:
-    /// the item updates of `deliveries`, the alerts `messages` and the
-    /// leftover processes `leftovers` it was told of. Item updates go first:
-    /// a failure then leaves both to be delivered again, while deleted
-    /// messages could not be.
+    /// Item updates go first: a failure then leaves both to be delivered again,
+    /// while deleted messages could not be.
     pub async fn acknowledge_delivery(
         &self,
         daemon: &dyn Daemon,
@@ -238,8 +203,6 @@ impl Agents {
             .await
     }
 
-    /// Mark exactly these alerts read once the agent of the space
-    /// `selector` names has received them.
     pub async fn mark_agent_messages_delivered(
         &self,
         daemon: &dyn Daemon,
@@ -255,8 +218,6 @@ impl Agents {
     }
 }
 
-/// Mark `alerts` read once the agent of the space `space` has received
-/// them; the idle agent's waits then read what it has left.
 fn mark_delivered(tx: &Write<'_>, space: &SpaceId, alerts: Vec<MarkedAlert>) -> Result<FollowUps> {
     for alert in alerts {
         alerts::mark_read(tx, Some(space), alert);

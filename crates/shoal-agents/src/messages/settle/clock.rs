@@ -1,6 +1,5 @@
-//! The time runs of messages settle by: the wall clock and Tokio's timer when
-//! the daemon runs. A test can stop it and move it by hand, so no test depends
-//! on when the next second begins.
+//! A test can stop it and move it by hand, so no test depends on when the next
+//! second begins.
 use std::time::Duration;
 
 use crate::time::UnixTime;
@@ -14,7 +13,6 @@ pub struct SettleClock {
 }
 
 impl SettleClock {
-    /// The current time.
     pub(crate) fn now(&self) -> UnixTime {
         #[cfg(any(test, feature = "test-support"))]
         if let Some(stopped) = &*self.stopped.lock().unwrap() {
@@ -23,7 +21,6 @@ impl SettleClock {
         UnixTime::now()
     }
 
-    /// Return once `duration`, in whole seconds, has passed.
     pub(crate) async fn sleep(&self, duration: Duration) {
         #[cfg(any(test, feature = "test-support"))]
         if let Some(woken) = self.stopped_sleep(duration) {
@@ -33,7 +30,6 @@ impl SettleClock {
         tokio::time::sleep(duration).await;
     }
 
-    /// [`Self::sleep`] for `hold`, or never return without one.
     pub async fn wait_out(&self, hold: Option<Duration>) {
         match hold {
             Some(hold) => self.sleep(hold).await,
@@ -56,8 +52,6 @@ struct Sleeper {
 
 #[cfg(any(test, feature = "test-support"))]
 impl SettleClock {
-    /// Stop the clock at the current second; only [`Self::advance`] moves it
-    /// after.
     pub fn stop(&self) {
         let now = self.now();
         *self.stopped.lock().unwrap() = Some(Stopped {
@@ -66,8 +60,8 @@ impl SettleClock {
         });
     }
 
-    /// Wait until something sleeps on the stopped clock, then move it to the
-    /// end of the earliest sleep, waking every sleep that ends by then.
+    /// Waits until something sleeps, then wakes every sleep that ends by the
+    /// end of the earliest.
     pub async fn advance(&self) {
         loop {
             let sleeping = self.sleeping.notified();
@@ -92,7 +86,6 @@ impl SettleClock {
         }
     }
 
-    /// A sleep on the stopped clock, or `None` while it runs.
     fn stopped_sleep(&self, duration: Duration) -> Option<tokio::sync::oneshot::Receiver<()>> {
         let (wake, woken) = tokio::sync::oneshot::channel();
         {

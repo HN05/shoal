@@ -6,8 +6,6 @@ use crate::{follow_ups::FollowUps, stand_in::Fixture};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::delivery_ids::DeliveryId;
 
-/// Check that what the agent of `workspace` receives of its unread alerts
-/// stays within their limit.
 async fn assert_fits_one_delivery(fixture: &Fixture, workspace: &Workspace) {
     let unread = fixture
         .agents
@@ -44,7 +42,6 @@ async fn an_alert_that_waits_for_the_next_turn_wakes_only_once_queued_to_wake() 
             .unwrap()
             .wakes
     };
-    // Work running in the workspace does not make it wake.
     fixture.execution(&workspace, "command", None).await;
     queue(false).await.unwrap();
     assert!(!wakes().await);
@@ -52,7 +49,6 @@ async fn an_alert_that_waits_for_the_next_turn_wakes_only_once_queued_to_wake() 
     changed.borrow_and_update();
     queue(false).await.unwrap();
     assert!(!changed.has_changed().unwrap());
-    // Queued to wake, it wakes and stays so.
     queue(true).await.unwrap();
     assert!(changed.has_changed().unwrap());
     assert!(wakes().await);
@@ -130,7 +126,6 @@ async fn a_space_holding_its_limit_of_unread_alerts_refuses_another() {
     assert_eq!(refused, Some(Refused::Full));
 }
 
-/// News of the machine, as its agents hear it.
 fn news(text: String) -> NewAlert {
     NewAlert::shoal(AlertKind::SystemShutdown, Default::default(), text).waking(false)
 }
@@ -156,7 +151,6 @@ async fn the_machines_oldest_news_gives_way_in_a_full_inbox() {
             for n in 0..MAX_UNREAD {
                 offer(news(n.to_string()))?;
             }
-            // By their bytes, too, all the news goes before a message does.
             offer(text("a".repeat(third)))?;
             offer(text("b".repeat(third)))?;
             offer(news("n".repeat(third / 2)))?;
@@ -236,7 +230,6 @@ async fn a_delivery_of_an_alert_whose_number_another_took_since_reads_neither() 
         .await
         .unwrap();
     let to = SpaceSelector::id(&workspace.id);
-    // The agent received an earlier alert by this number, at another place.
     let stale = shoal_protocol::alerts::MarkedAlert {
         id: number,
         seq: -1,
@@ -364,7 +357,6 @@ async fn waking_unread_tells_shoals_notices_from_alerts_to_answer() {
     );
 }
 
-/// An alert that stands for the delivery `delivery` from another machine.
 fn delivered(delivery: &str) -> NewAlert {
     NewAlert {
         delivery: Some(DeliveryId::from(delivery)),
@@ -372,7 +364,6 @@ fn delivered(delivery: &str) -> NewAlert {
     }
 }
 
-/// Mark every unread alert of `workspace` as its agent's delivery does.
 async fn read_all(fixture: &Fixture, workspace: &Workspace) {
     let unread = (fixture.agents.unread_messages(&workspace.id).await)
         .unwrap()

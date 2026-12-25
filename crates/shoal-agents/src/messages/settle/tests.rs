@@ -36,7 +36,6 @@ fn a_run_settles_once_none_arrives_for_the_window() {
     let run = sent_at(&[100, 103]);
     assert_eq!(held_until(&run, secs(5), at(103)), Some(at(108)));
     assert_eq!(held_until(&run, secs(5), at(108)), None);
-    // Without a window, each message is delivered at once.
     assert_eq!(held_until(&run, secs(0), at(103)), None);
     assert_eq!(held_until(&[], secs(5), at(100)), None);
 }
