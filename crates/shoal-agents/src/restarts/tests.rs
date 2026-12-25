@@ -842,7 +842,7 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
     // before it waits for it, so the test waits for the request itself: a
     // pass that ran in between would miss it.
     let second = request();
-    while fixture.agents.restarts.waiting().is_empty() {
+    while fixture.agents.restarts.waiters.waiting().is_empty() {
         tokio::task::yield_now().await;
     }
     // As the removal of the space deletes its record.
@@ -1567,8 +1567,7 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
         .await
         .unwrap();
     let (_, generation) = found.unwrap();
-    let earlier =
-        (fixture.agents.restarts).wait_for_recorded(&workspace.id, generation, Vec::new());
+    let earlier = (fixture.agents.restarts.waiters).wait(&workspace.id, generation, Vec::new());
     (fixture
         .agents
         .set_agent_state(daemon, &space, AgentState::Idle, None, None))
