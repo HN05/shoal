@@ -18,8 +18,6 @@ use crate::queue::store::seeds;
 use crate::state::QueueKind;
 use crate::{stand_in::Fixture, state::AgentState};
 
-/// A fixture under `keep_awake = "handover"` on a machine joined to a hub,
-/// with a workspace whose agent works and one whose agent is idle.
 async fn handing_over() -> (Fixture, Workspace, Workspace) {
     let fixture = Fixture::with_config("[machine]\nkeep_awake = 'handover'\n").await;
     fixture.recorded.hands_over.store(true, Ordering::SeqCst);
@@ -37,7 +35,6 @@ async fn handing_over() -> (Fixture, Workspace, Workspace) {
     (fixture, working, idle)
 }
 
-/// The hub's word that `workspace` went to another machine.
 fn went(workspace: &Workspace) -> (Space, Handed) {
     let decision = Decision {
         machine: "desktop".into(),
@@ -58,7 +55,6 @@ fn handings(fixture: &Fixture) -> Vec<Handing> {
     fixture.recorded.handings.lock().unwrap().clone()
 }
 
-/// The spaces each shutdown's announcement to the hub left out.
 fn shutdowns(fixture: &Fixture) -> Vec<HashSet<SpaceId>> {
     fixture.recorded.shutdowns.lock().unwrap().clone()
 }
@@ -76,8 +72,6 @@ async fn the_queue_admits_nothing_while_the_user_is_away() {
     assert!(!presence.borrow().away);
 }
 
-/// Record a launch `id` of the agent of `space`, waiting in the queue,
-/// whose launch plans `plan`.
 fn seed_launch(
     db: &shoal_store::Write<'_>,
     id: &str,
@@ -114,8 +108,6 @@ async fn a_space_has_something_to_do_while_its_agent_works_waits_to_be_restored_
             let entry = serde_json::json!({"name": "restore", "agent": "codex", "created_at": 0, "seen_at": 99});
             seeds::queue_entry_with(db, &restore, serde_json::json!({"kind": "restore", "entry": entry, "env": {}}))?;
             seed_launch(db, "launch", &launching_id, serde_json::json!({"launch": {}}))?;
-            // Its space's preparation holds it back, which a package
-            // carries.
             seed_launch(db, "prepared", &preparing_id, serde_json::json!({"launch": {}}))?;
             crate::queue::blockers::wait_for_setup(db, &"prepared".into(), &preparing_id);
             Ok(())
@@ -185,12 +177,10 @@ async fn walking_away_hands_the_spaces_with_work_over_once_until_the_user_is_bac
     );
     assert!(agents.agent_queue.holds_admission());
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 0);
-    // Back, the machine admits work and retires what went.
     agents.user_away(daemon, false).await;
     assert!(!agents.agent_queue.holds_admission());
     assert!(!agents.presence().borrow().handed_over);
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
-    // The next absence hands over again.
     agents.user_away(daemon, true).await;
     assert_eq!(handings(&fixture).len(), 2);
 }
@@ -202,7 +192,6 @@ async fn a_shutdown_after_walking_away_hands_nothing_over_again() {
     fixture.recorded.handed.lock().unwrap().push(went(&working));
     agents.user_away(daemon, true).await;
     (agents.stop_for_system_shutdown(daemon, Duration::from_secs(60))).await;
-    // The shutdown hands nothing over; the hub waits for the machine.
     assert_eq!(handings(&fixture).len(), 1);
     assert_eq!(shutdowns(&fixture).len(), 1);
 }
@@ -236,13 +225,11 @@ async fn a_sleep_does_not_wait_for_a_hand_over_under_way() {
     assert!(handings(&fixture).is_empty());
 }
 
-/// Where the hub says `workspace` stays.
 fn stayed(workspace: &Workspace) -> (Space, Handed) {
     let why = "its package did not reach the hub in time";
     (Space::from(workspace.clone()), Handed::Stayed(why.into()))
 }
 
-/// The machine sleeps and wakes, as the sleep lock acts on it.
 async fn sleep_and_wake(fixture: &Fixture) {
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     agents.machine_asleep(true);
@@ -288,7 +275,6 @@ async fn a_wake_during_a_hand_over_the_sleep_froze_admits_work_once_it_ends() {
     sleep_and_wake(&fixture).await;
     drop(sending);
     walking_away.await.unwrap();
-    // The user stays away, so only their absence holds the queue.
     assert!(!fixture.agents.agent_queue.suspended());
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
 }
@@ -405,8 +391,6 @@ async fn a_space_whose_restore_starts_has_something_to_do() {
     assert_eq!(spaces, [working.id, idle.id].into());
 }
 
-/// A launch the queue admitted starts its agent here, so its space stays:
-/// no package carries a starting launch.
 #[tokio::test]
 async fn a_space_whose_launch_starts_here_stays() {
     let (fixture, working, _) = handing_over().await;
@@ -431,9 +415,6 @@ async fn a_space_whose_launch_starts_here_stays() {
     assert_eq!(spaces, [working.id].into());
 }
 
-/// A restore the queue admitted before the hand-over held it, whose agent
-/// registered as the selection read the spaces: its queue entry is gone and
-/// its agent has yet to report its state.
 async fn restore_registers(fixture: &Fixture) -> Workspace {
     let restored = fixture.workspace("restored").await;
     fixture.agent_registers(&restored.id, "restored").await;
@@ -467,8 +448,6 @@ async fn a_space_whose_agent_reported_its_state_is_no_longer_starting() {
     assert_eq!(spaces, [working.id].into());
 }
 
-/// An agent whose tool reports no state, such as a configured command,
-/// has nothing to do once it started.
 #[tokio::test]
 async fn a_started_agent_that_reports_no_state_is_not_starting() {
     let (fixture, working, _) = handing_over().await;
@@ -493,8 +472,6 @@ async fn a_started_agent_that_reports_no_state_is_not_starting() {
     assert_eq!(spaces, [working.id].into());
 }
 
-/// A launch whose agent registered is no longer held here: the stop saves
-/// its agent, which the package carries.
 #[tokio::test]
 async fn a_space_whose_launch_registered_is_handed_over() {
     let (fixture, working, _) = handing_over().await;

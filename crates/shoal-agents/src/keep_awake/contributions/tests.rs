@@ -19,8 +19,6 @@ async fn report(fixture: &Fixture, id: &SpaceId, state: AgentState) {
         .unwrap();
 }
 
-/// What `following` keeps after the changes so far, which a full read of
-/// every space must match.
 async fn kept(fixture: &Fixture, following: &mut Following) -> Contributions {
     let agents = &fixture.agents;
     let kept = following.current(agents).await.unwrap().clone();
@@ -33,8 +31,6 @@ async fn kept(fixture: &Fixture, following: &mut Following) -> Contributions {
     kept
 }
 
-/// Record a launch of the agent of `space` that waits in the queue, which a
-/// package would carry to another machine.
 async fn queue_launch(fixture: &Fixture, space: &SpaceId) {
     let space = space.clone();
     (fixture.agents.store)
@@ -54,8 +50,6 @@ async fn queue_launch(fixture: &Fixture, space: &SpaceId) {
         .unwrap();
 }
 
-/// Record that the queued launch waits for `blocker`, or that it no longer
-/// does.
 async fn set_blocker(fixture: &Fixture, (kind, target): (BlockerKind, &'static str), on: bool) {
     (fixture.agents.store)
         .write(move |db| {
@@ -87,8 +81,6 @@ async fn kept_contributions_match_a_full_read_through_turns_launches_blockers_an
     queue_launch(&fixture, &launching).await;
     let contributions = kept(&fixture, &mut following).await;
     assert!(contributions.has_work_to_hand_over() && !contributions.has(Work::Turns));
-    // A launch that waits for another of this machine's stays here until
-    // that one starts, which clears the blocker alone.
     let blocker = (BlockerKind::Launch, "local-entry");
     set_blocker(&fixture, blocker, true).await;
     assert!(!kept(&fixture, &mut following).await.has_work_to_hand_over());
@@ -96,7 +88,6 @@ async fn kept_contributions_match_a_full_read_through_turns_launches_blockers_an
     assert!(kept(&fixture, &mut following).await.has_work_to_hand_over());
     report(&fixture, &working, AgentState::Working).await;
     assert!(kept(&fixture, &mut following).await.has(Work::Turns));
-    // The last space that contributes each leaves.
     fixture.remove(&working).await;
     assert!(!kept(&fixture, &mut following).await.has(Work::Turns));
     fixture.remove(&launching).await;

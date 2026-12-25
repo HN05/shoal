@@ -21,16 +21,12 @@ async fn a_pause_holds_admission_through_a_restart_until_unpaused() {
     let fixture = Fixture::new().await;
     let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
     let (since, stop) = agents.pause().await.unwrap();
-    // Until its stop ran, an unpause is refused.
     assert!(agents.unpause(daemon).await.is_err());
     agents.stop_for_pause(daemon, stop.unwrap()).await;
     assert!(agents.agent_queue.holds_admission());
-    // Pausing again keeps since when it is paused, and stops what started
-    // since.
     let (again, stop) = agents.pause().await.unwrap();
     assert_eq!(again, since);
     agents.stop_for_pause(daemon, stop.unwrap()).await;
-    // A new daemon finds the pause in the store.
     agents.agent_queue.pause(None);
     agents.keep_pause().await.unwrap();
     assert_eq!(agents.paused_since(), Some(since));
@@ -38,7 +34,6 @@ async fn a_pause_holds_admission_through_a_restart_until_unpaused() {
     assert_eq!(agents.unpause(daemon).await.unwrap(), Some(since));
     assert!(!agents.agent_queue.holds_admission());
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
-    // Unpausing a machine that is not paused retires nothing.
     assert_eq!(agents.unpause(daemon).await.unwrap(), None);
     assert_eq!(fixture.recorded.stays.load(Ordering::SeqCst), 1);
     agents.keep_pause().await.unwrap();
@@ -75,8 +70,6 @@ async fn a_pause_hands_over_the_spaces_with_work_and_ends_ci_jobs() {
     assert_eq!(*fixture.recorded.job_stops.lock().unwrap(), [pause]);
 }
 
-/// A restore the queue admitted before the pause held it, whose agent
-/// registered as the pause read its spaces, goes with the others.
 #[tokio::test]
 async fn a_pause_hands_over_a_space_whose_restore_registers_during_the_selection() {
     let fixture = Fixture::new().await;
@@ -92,9 +85,6 @@ async fn a_pause_hands_over_a_space_whose_restore_registers_during_the_selection
     );
 }
 
-/// A daemon that ended before the pause's stop finished leaves the stop
-/// unfinished: the next one refuses an unpause and runs the stop again, its
-/// hand-over included, which then lets the unpause through.
 #[tokio::test]
 async fn a_pause_stop_a_restart_interrupted_runs_again() {
     use shoal_daemon_base::claims::{ClaimKind, Wanted};
@@ -114,7 +104,6 @@ async fn a_pause_stop_a_restart_interrupted_runs_again() {
 
     assert!(agents.unpause(daemon).await.is_err());
     let stop = agents.unfinished_pause_stop().await.unwrap();
-    // While it runs, no other daemon task runs it too.
     assert!(agents.unfinished_pause_stop().await.unwrap().is_none());
     agents.stop_for_pause(daemon, stop.unwrap()).await;
 
@@ -126,8 +115,6 @@ async fn a_pause_stop_a_restart_interrupted_runs_again() {
     assert!(agents.unpause(daemon).await.unwrap().is_some());
 }
 
-/// A pause whose stop the previous daemon left unfinished, with the unknown
-/// execution of a wrapper, a running `sleep`, that outlived that daemon.
 async fn stop_left_to_a_surviving_wrapper(fixture: &Fixture) -> (tokio::process::Child, Execution) {
     use shoal_daemon_base::claims::{ClaimKind, Wanted};
     let workspace = fixture.workspace("surviving").await;
@@ -154,9 +141,6 @@ async fn stop_left_to_a_surviving_wrapper(fixture: &Fixture) -> (tokio::process:
     (wrapper, execution)
 }
 
-/// The stop an earlier daemon left unfinished, rerun once the surviving
-/// wrapper reattached or exited, which `ends` makes it do `after` the rerun
-/// began waiting. How long the rerun waited.
 async fn rerun_stop_waits(
     ends: impl AsyncFnOnce(&Fixture, &mut tokio::process::Child, Execution),
     after: Duration,
@@ -184,7 +168,6 @@ async fn rerun_stop_waits(
 async fn a_rerun_pause_stop_waits_for_a_surviving_wrapper_to_reattach() {
     let reattaches =
         async |fixture: &Fixture, _: &mut tokio::process::Child, mut execution: Execution| {
-            // A pause meanwhile leaves the stop to the rerun, which waits.
             assert!(fixture.agents.pause().await.unwrap().1.is_none());
             execution.state = ExecutionState::Running;
             let reattached = (fixture.agents.store)
@@ -230,7 +213,6 @@ async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
     )
     .await;
     assert!(fixture.agents.unpause(&*fixture.daemon).await.is_err());
-    // A pause meanwhile leaves the stop to the one under way.
     assert!(fixture.agents.pause().await.unwrap().1.is_none());
     assert!(fixture.agents.agent_queue.holds_admission());
     drop(sending);
@@ -245,7 +227,6 @@ async fn an_unpause_is_refused_until_the_pause_s_hand_over_ends() {
     );
 }
 
-/// The stop holds an unpause off until the store records it finished.
 #[tokio::test]
 async fn a_pause_stop_the_store_refuses_to_record_finished_records_it_once_it_can() {
     use shoal_store::test_support::set_writer_read_only;

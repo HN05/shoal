@@ -1,22 +1,18 @@
-//! Which lock the keep-awake loop holds under the level in effect.
-//! `docs/design/power.md` says why `handover` holds the lid switch alone.
 use shoal_protocol::keep_awake::KeepAwake;
 
 use super::Work;
 use crate::away::Presence;
 
-/// Whether the platform's lid switch can be held apart from sleep. A closed
-/// lid sleeps a Mac that is not in closed-display mode whatever its locks.
+/// A closed lid sleeps a Mac that is not in closed-display mode whatever its
+/// locks.
 const LID_LOCK: bool = cfg!(not(target_os = "macos"));
 
-/// What the keep-awake loop holds of the platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lock {
     None,
-    /// The lid switch alone, so that a closed lid reads as the user walking
-    /// away instead of sleeping the machine.
+    /// Lets a closed lid read as the user walking away instead of sleeping the
+    /// machine.
     Lid,
-    /// Sleep, idle and the lid switch.
     Full,
 }
 
@@ -30,20 +26,13 @@ impl std::fmt::Display for Lock {
     }
 }
 
-/// What decides the lock under a level, before the loop reads what it
-/// depends on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Wants {
     Lock(Lock),
-    /// The full lock while agents have this work.
     Work(Work),
-    /// The lid lock while this machine hands work over and a space has
-    /// something to do.
     LidUntilHandedOver,
 }
 
-/// What decides the lock under `level` while the user is where `presence`
-/// says.
 pub(super) fn wants(level: KeepAwake, presence: Presence) -> Wants {
     match level {
         KeepAwake::Off => Wants::Lock(Lock::None),

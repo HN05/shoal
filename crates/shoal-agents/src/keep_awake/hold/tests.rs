@@ -6,8 +6,6 @@ use shoal_daemon_base::alerts::AlertKind;
 use super::*;
 use crate::stand_in::Fixture;
 
-/// Granted at once, it runs the command it is given until the daemon's
-/// input closes.
 fn holds(_: Lock) -> &'static [&'static str] {
     &["sh", "-c", "exec \"$@\"", "inhibitor"]
 }
@@ -16,7 +14,6 @@ fn missing(_: Lock) -> &'static [&'static str] {
     &["/nonexistent/shoal-inhibitor"]
 }
 
-/// The process of a held inhibitor.
 fn pid(hold: &Hold) -> String {
     let Some((inhibitor, _)) = &hold.held else {
         panic!("the inhibitor did not start");
@@ -24,7 +21,6 @@ fn pid(hold: &Hold) -> String {
     inhibitor.child.id().unwrap().to_string()
 }
 
-/// A hold whose full lock failed under `config`.
 fn failed_under(config: &Arc<Config>) -> Hold {
     Hold {
         held: None,
@@ -57,7 +53,6 @@ async fn a_failed_inhibitor_is_retried_under_another_config_or_lock() {
     assert_eq!(hold.lock(), Lock::Full);
     let hold = update(agents, daemon, hold, (Lock::None, false), &reloaded, holds).await;
     assert!(hold.held.is_none() && hold.failed.is_none());
-    // A failure to start notifies and waits for the next config.
     let hold = update(
         agents,
         daemon,
@@ -117,7 +112,6 @@ async fn a_sleep_starts_no_inhibitor_and_raises_no_alert() {
     let hold = failed_under(&Arc::new(Config::default()));
     let hold = update(agents, daemon, hold, (Lock::Full, true), &config, holds).await;
     assert!(hold.failed.is_some() && hold.lock() == Lock::None);
-    // One held before the sleep stays, and ends once none is wanted.
     let hold = update(
         agents,
         daemon,
@@ -131,7 +125,6 @@ async fn a_sleep_starts_no_inhibitor_and_raises_no_alert() {
     assert_eq!(hold.lock(), Lock::Lid);
     let hold = update(agents, daemon, hold, (Lock::None, true), &config, holds).await;
     assert!(hold.held.is_none() && hold.failed.is_none());
-    // One the suspend ended starts again once the machine woke.
     let hold = update(agents, daemon, hold, (Lock::Full, false), &config, holds).await;
     let error = anyhow::anyhow!("the operation is already running");
     let hold = lost(agents, daemon, (hold, error), config, true).await;
@@ -157,11 +150,9 @@ async fn a_lock_that_fails_to_replace_another_leaves_it_held() {
     let hold = update(agents, daemon, hold, (Lock::Full, false), &config, missing).await;
     assert_eq!(hold.lock(), Lock::Lid);
     assert_eq!(pid(&hold), lid);
-    // It waits for a change instead of retrying, and notified once.
     let hold = update(agents, daemon, hold, (Lock::Full, false), &config, missing).await;
     assert!(hold.failed(Lock::Full, &config));
     assert_eq!(fixture.recorded.notified.lock().unwrap().len(), 1);
-    // Once the lock held is wanted again, the next change retries.
     let hold = update(agents, daemon, hold, (Lock::Lid, false), &config, holds).await;
     let hold = update(agents, daemon, hold, (Lock::Full, false), &config, holds).await;
     assert_eq!(hold.lock(), Lock::Full);

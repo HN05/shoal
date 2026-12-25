@@ -2,8 +2,6 @@ use super::*;
 
 #[tokio::test]
 async fn an_inhibitor_lasts_until_its_input_closes() {
-    // The command reads the input the daemon holds, then the script reports
-    // its end.
     let script = "\"$@\"; echo released >&2";
     let mut inhibitor = Inhibitor::start(&["sh", "-c", script, "inhibitor"])
         .await
@@ -18,8 +16,6 @@ async fn an_inhibitor_lasts_until_its_input_closes() {
 async fn an_inhibitor_starts_once_its_lock_is_granted() {
     let granted = tempfile::NamedTempFile::new().unwrap();
     let path = granted.path().to_str().unwrap();
-    // The platform takes its time, then records the grant as it runs the
-    // command.
     let script = "sleep 0.5; echo granted > \"$0\"; exec \"$@\"";
     let inhibitor = Inhibitor::start(&["sh", "-c", script, path]).await.unwrap();
     let recorded = std::fs::read_to_string(path).unwrap();

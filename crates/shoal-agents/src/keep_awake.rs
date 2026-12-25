@@ -1,6 +1,3 @@
-//! Holding the operating system's sleep inhibitor, or a lock of its lid
-//! switch alone, as the `keep_awake` in effect asks. `docs/design/power.md`
-//! says why the inhibitor lasts only as long as a pipe the daemon holds open.
 use std::{sync::Arc, time::Duration};
 
 use shoal_protocol::{hub::packages::Leaving, keep_awake::KeepAwake};
@@ -33,8 +30,6 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     follow(&agents, &*daemon, inhibitor).await;
 }
 
-/// Hold the `inhibitor` as the level in effect and the agents' work ask,
-/// from each change of either.
 async fn follow(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -85,8 +80,6 @@ async fn follow(
     }
 }
 
-/// Record that the loop now holds `lock` under `level`, for the spaces
-/// that `contributions` names when the level reads them.
 fn log_lock(level: KeepAwake, lock: Lock, contributions: Option<&Contributions>) {
     match contributions {
         Some(contributions) => {
@@ -96,18 +89,14 @@ fn log_lock(level: KeepAwake, lock: Lock, contributions: Option<&Contributions>)
     }
 }
 
-/// The work of agents that holds the machine awake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Work {
-    /// An agent working on a turn.
     Turns,
-    /// An agent working on a turn, or idle while an open PR whose activity
-    /// Shoal delivers to it as its next turn is watched.
     TurnsAndWatches,
 }
 
-/// The lock that `wants` asks for, from the contributions `work` keeps, or
-/// `None` when they are unreadable and the current hold should stay.
+/// `None` when the contributions are unreadable and the current hold should
+/// stay.
 async fn wanted(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -138,8 +127,6 @@ async fn wanted(
     }
 }
 
-/// The caffeine generation whose level the keep-awake loop's last pass
-/// held the inhibitor for; none while no loop runs.
 pub struct Applied(pub(crate) watch::Sender<Option<Applying>>);
 
 impl Default for Applied {
@@ -148,17 +135,13 @@ impl Default for Applied {
     }
 }
 
-/// What a pass of the keep-awake loop applied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Applying {
-    /// The caffeine that stood; none under the config's level.
     pub(crate) generation: Option<u64>,
-    /// The lock it holds.
     pub(crate) lock: Lock,
 }
 
 impl Agents {
-    /// A pass of the keep-awake loop holds `lock` as `standing` asks.
     fn applied(&self, standing: Option<caffeine::Standing>, lock: Lock) {
         let generation = standing.map(caffeine::Standing::generation);
         self.applied
@@ -166,8 +149,6 @@ impl Agents {
             .send_replace(Some(Applying { generation, lock }));
     }
 
-    /// Wait until the keep-awake loop, where one runs, applied the caffeine
-    /// `generation` or a later one, or that caffeine no longer stands.
     pub(crate) async fn caffeine_applied(&self, generation: u64) {
         let mut applied = self.applied.0.subscribe();
         // The sender lives as long as `self`, so the wait cannot fail.

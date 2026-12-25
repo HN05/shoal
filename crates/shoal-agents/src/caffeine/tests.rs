@@ -7,7 +7,6 @@ use crate::{
     stand_in::Fixture,
 };
 
-/// What a new daemon follows: the caffeine the store records.
 async fn restart(agents: &Agents) {
     agents.caffeine.standing.send_replace(None);
     agents.keep_caffeine().await.unwrap();
@@ -78,7 +77,6 @@ async fn a_replaced_caffeines_end_leaves_the_new_one_of_the_same_second() {
 async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
     let fixture = Fixture::new().await;
     let agents = fixture.agents.clone();
-    // A pass of the loop under the config's level is under way.
     agents.applied.0.send_replace(Some(Applying {
         generation: None,
         lock: Lock::None,
@@ -97,7 +95,6 @@ async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
         .unwrap()
         .unwrap()
         .generation;
-    // That pass ends, applying what it read before the caffeine.
     let before = Applying {
         generation: None,
         lock: Lock::None,
@@ -116,7 +113,6 @@ async fn a_caffeine_answers_once_the_keep_awake_loop_applied_it() {
 async fn a_caffeine_the_loop_does_not_apply_in_time_fails() {
     let fixture = Fixture::new().await;
     let agents = &fixture.agents;
-    // A loop runs, but its pass never ends.
     agents.applied.0.send_replace(Some(Applying {
         generation: None,
         lock: Lock::None,
@@ -125,7 +121,6 @@ async fn a_caffeine_the_loop_does_not_apply_in_time_fails() {
         .caffeinate(KeepAwake::Off, CaffeineEnd::NextWake)
         .await;
     assert!(failed.is_err());
-    // The caffeine stays recorded, for the loop's next pass.
     assert_eq!(agents.keep_awake(), KeepAwake::Off);
 }
 
@@ -156,7 +151,6 @@ async fn a_caffeine_waits_for_a_starting_loop_to_apply_it() {
     let mut applied = agents.applied.0.subscribe();
     let daemon: Arc<dyn crate::daemon::Daemon> = fixture.daemon.clone();
     let looping = tokio::spawn(crate::keep_awake::run(agents.clone(), daemon));
-    // The loop counts as running before its first pass ends.
     let started = applied.wait_for(Option::is_some);
     guard("the loop's running mark before its first pass", started)
         .await

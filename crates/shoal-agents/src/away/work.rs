@@ -1,5 +1,3 @@
-//! Which spaces have something to do that a hand-over takes, read one space
-//! at a time so that keep-awake can follow a change in one space alone.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -14,9 +12,8 @@ use crate::{
     turn_state,
 };
 
-/// The spaces with something to do, in one snapshot of the store's state, so
-/// work that moves from one stage to the next meanwhile shows in one of
-/// them. The `open` spaces are this machine's spaces that are not done.
+/// Reads one snapshot, so work that moves from one stage to the next meanwhile
+/// shows in one of them.
 pub(crate) fn spaces_with_work(state: &State, open: &HashSet<SpaceId>) -> Result<HashSet<SpaceId>> {
     let mut spaces = HashSet::new();
     for id in candidates(state, open.iter().cloned()) {
@@ -27,8 +24,6 @@ pub(crate) fn spaces_with_work(state: &State, open: &HashSet<SpaceId>) -> Result
     Ok(spaces)
 }
 
-/// The `open` spaces and every space with a turn state, an execution, a
-/// queue entry or a run, which [`has_work`] reads.
 pub(crate) fn candidates(state: &State, open: impl Iterator<Item = SpaceId>) -> HashSet<SpaceId> {
     let turns = turn_state::all(state).into_iter().map(|(id, _)| id);
     let executions = shoal_store::executions::all(state).into_iter();
@@ -44,15 +39,10 @@ pub(crate) fn candidates(state: &State, open: impl Iterator<Item = SpaceId>) -> 
     .collect()
 }
 
-/// Whether the space `id` has something to do: an agent that works on a
-/// turn or starts, a launch that waits in the queue as another machine could
-/// queue it, also while its workspace prepares, an agent's restore that a
-/// wrapper requested, or that waits in the queue or starts, and a `shoal
-/// run` command that waits or runs. A launch waits, and a requested restore
-/// counts, only in an `open` space: one of this machine's that is not done,
-/// since a done space's launch and restores wait for the user. A space whose
-/// launch no package carries stays here with it. A hand-over holds the queue
-/// first, so nothing starts meanwhile.
+/// A launch that waits and a requested restore count only in an `open` space,
+/// since a done space's wait for the user. A space whose launch no package
+/// carries stays here with it. A hand-over holds the queue first, so nothing
+/// starts meanwhile.
 pub(crate) fn has_work(state: &State, id: &SpaceId, open: bool) -> Result<bool> {
     let starting = agent_starts(state, id);
     let launches = handover_launches(state, id)?;
@@ -71,10 +61,9 @@ fn works(state: &State, id: &SpaceId) -> bool {
     turn_state::get(state, id).is_some_and(|status| status.state == AgentState::Working)
 }
 
-/// Whether an agent of the space `id` registered and has yet to start or
-/// report its state, as once a launch or a restore the queue admitted
-/// registered, whose queue entry is gone by then. An agent whose tool
-/// reports no state counts only until it starts.
+/// Covers an agent that a launch or a restore registered, whose queue entry is
+/// gone by then. An agent whose tool reports no state counts only until it
+/// starts.
 fn agent_starts(state: &State, id: &SpaceId) -> bool {
     (shoal_store::executions::of_space(state, id).into_iter())
         .filter(|execution| execution.details.agent.is_some())
@@ -83,8 +72,6 @@ fn agent_starts(state: &State, id: &SpaceId) -> bool {
         .any(|execution| agent_states::of_execution(state, &execution.id).is_none())
 }
 
-/// Whether a wrapper requested a restore of the agent of the space `id`
-/// that the queue has yet to take, as once a stop saved it.
 fn restore_requested(state: &State, id: &SpaceId) -> bool {
     !saved_agents::rows::restore_requests(state, id).is_empty()
 }

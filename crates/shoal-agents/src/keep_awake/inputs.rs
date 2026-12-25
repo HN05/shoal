@@ -1,5 +1,3 @@
-//! The record changes that can change what a space contributes to keeping
-//! the machine awake, and the spaces each change affects.
 use std::collections::HashSet;
 
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -18,9 +16,8 @@ use crate::{
     turn_state::store::StateKind,
 };
 
-/// Register for every change that can change a space's contribution, each
-/// as its space. Ownership of an agent changes which spaces above receive
-/// the activity of the spaces below.
+/// Ownership of an agent changes which spaces above receive the activity of the
+/// spaces below.
 pub fn watch(agents: &Agents) -> Watch {
     let mut interests = vec![
         Interest::in_any_space::<StateKind>(),
@@ -39,8 +36,6 @@ pub fn watch(agents: &Agents) -> Watch {
     agents.store.watch_records(interests)
 }
 
-/// The spaces whose contribution `changes` may have changed, as of
-/// `state`; none when every space needs reading again.
 pub(super) fn affected(state: &State, changes: Changes) -> Option<HashSet<SpaceId>> {
     let Changes::Keys(keys) = changes else {
         return None;
@@ -51,7 +46,6 @@ pub(super) fn affected(state: &State, changes: Changes) -> Option<HashSet<SpaceI
     Some(changed.flat_map(|id| lineage(state, id)).collect())
 }
 
-/// Combine `changes` into those still `pending`.
 pub(super) fn combined(pending: Option<Changes>, changes: Changes) -> Changes {
     match (pending, changes) {
         (Some(Changes::Keys(mut pending)), Changes::Keys(keys)) => {
@@ -63,14 +57,11 @@ pub(super) fn combined(pending: Option<Changes>, changes: Changes) -> Changes {
     }
 }
 
-/// The space `id` and the spaces above it, which may receive its activity.
 fn lineage(state: &State, id: SpaceId) -> impl Iterator<Item = SpaceId> {
     let above = tree::above(state, &id);
     std::iter::once(id).chain(above)
 }
 
-/// A space's move or removal changes what its old and its new spaces
-/// above receive.
 struct Lineage;
 
 impl Route for Lineage {
@@ -87,8 +78,6 @@ impl Route for Lineage {
     }
 }
 
-/// A queue entry's start, such as a launch that failed, as the space its
-/// entry starts in.
 struct QueuedSpace;
 
 impl Route for QueuedSpace {
@@ -101,8 +90,6 @@ impl Route for QueuedSpace {
     }
 }
 
-/// What blocks a queue entry, such as a launch another machine could not
-/// queue as it is, as the space its entry starts in.
 struct BlockedSpace;
 
 impl Route for BlockedSpace {
@@ -115,8 +102,6 @@ impl Route for BlockedSpace {
     }
 }
 
-/// The spaces of the queue entry `entry` reads from each of `before` and
-/// `after`.
 fn entry_spaces(
     before: &State,
     after: &State,

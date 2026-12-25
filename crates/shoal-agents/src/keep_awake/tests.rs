@@ -53,11 +53,9 @@ async fn an_idle_agent_has_work_while_it_receives_an_open_prs_activity() {
         .insert(workspace.id.clone());
     report(&fixture, &workspace.id, AgentState::Idle).await;
     assert!(has_work(&fixture).await);
-    // Once the user walked away under `finish`, only a working turn holds.
     assert!(!has(&fixture, Work::Turns).await);
     report(&fixture, &workspace.id, AgentState::Working).await;
     assert!(has(&fixture, Work::Turns).await);
-    // An agent waiting for the user cannot take the PR's activity.
     report(&fixture, &workspace.id, AgentState::Waiting).await;
     assert!(!has_work(&fixture).await);
 }
@@ -70,7 +68,6 @@ async fn the_lid_lock_holds_while_this_machine_would_hand_work_over() {
     let lid = Wants::LidUntilHandedOver;
     let workspace = fixture.workspace("agent").await;
     report(&fixture, &workspace.id, AgentState::Working).await;
-    // A machine in no hub, or the hub's own, keeps its work.
     assert_eq!(
         wanted(agents, daemon, &mut work, lid).await,
         Some(Lock::None)
@@ -87,18 +84,14 @@ async fn the_lid_lock_holds_while_this_machine_would_hand_work_over() {
     );
 }
 
-/// Granted at once, it runs the command it is given until the daemon's
-/// input closes.
 fn holds(_: Lock) -> &'static [&'static str] {
     &["sh", "-c", "exec \"$@\"", "inhibitor"]
 }
 
-/// Granted at once, it ends on its own.
 fn ends(_: Lock) -> &'static [&'static str] {
     &["sh", "-c", "echo held", "inhibitor"]
 }
 
-/// Run the keep-awake loop over `inhibitor`, with what its passes apply.
 fn looping(
     fixture: &Fixture,
     inhibitor: fn(Lock) -> &'static [&'static str],
@@ -110,7 +103,6 @@ fn looping(
     (task, applied)
 }
 
-/// Wait for a pass that applies what `applied` accepts.
 async fn pass(
     applied: &mut watch::Receiver<Option<Applying>>,
     mut accepted: impl FnMut(Applying) -> bool,
@@ -147,7 +139,6 @@ async fn a_wake_starts_the_lock_that_the_sleep_held_back() {
     let fixture = Fixture::new().await;
     let workspace = fixture.workspace("agent").await;
     report(&fixture, &workspace.id, AgentState::Working).await;
-    // Unlike the loop's start, its first pass applies the caffeine.
     (fixture.agents)
         .caffeinate(KeepAwake::Work, CaffeineEnd::NextWake)
         .await
