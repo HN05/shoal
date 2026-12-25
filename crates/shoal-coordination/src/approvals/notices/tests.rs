@@ -1,6 +1,7 @@
 use anyhow::{Result, bail};
 use shoal_daemon_base::alerts::{Kept, Refused, of_recipient, unread_of};
 use shoal_daemon_base::notifications::Recorded as Queued;
+use shoal_daemon_base::signals::Wake;
 use shoal_protocol::config::permissions::PermissionKey;
 use shoal_store::{State, test_support};
 

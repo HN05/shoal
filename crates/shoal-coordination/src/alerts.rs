@@ -14,12 +14,14 @@ pub const WROTE_IN_CHAT: &str = "The agent wrote in its chat; attach to its sess
 mod reading;
 mod routing;
 mod sending;
+mod telling;
 mod up;
 
 pub use reading::users_alerts;
 pub use routing::{Reader, Recipients, party_from_in};
 pub use sending::{Outgoing, sent_alert};
 pub use sending::{recipient, send_with_files};
+pub use telling::tell_space_in;
 pub use up::{
     Up, alert_receiver_in, daemon_event_receiver, notify_in, send_up_alerted, send_up_in,
 };

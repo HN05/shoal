@@ -3,17 +3,13 @@
 //! `docs/design/coordination.md` describes.
 use anyhow::Result;
 use shoal_daemon_base::notifications::Alerted;
-use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::{
-    notices::{Fallback, HandBack},
-    routing::Told,
-};
+use shoal_protocol::hub::notices::{Fallback, HandBack};
 use shoal_store::Write;
 
 use super::{ApprovalRequest, DecisionStatus, row, store::by_key, text::RequestText};
 use crate::{
-    alerts::NewAlert,
+    alerts::{NewAlert, tell_space_in},
     daemon::Records,
     follow_ups::FollowUps,
     log,
@@ -37,7 +33,7 @@ pub(super) fn announce(
         decider: decider.clone(),
     }));
     let message = request.routed_message();
-    match tell(
+    match tell_space_in(
         tx,
         records,
         &decider,
@@ -109,7 +105,7 @@ pub(super) fn tell_requester(
     }
     let (requester, message) = (&decided.space_id, decided.decision_message());
     let kind = AlertKind::ApprovalDecided;
-    match tell(tx, records, requester, kind, message, Fallback::Log)? {
+    match tell_space_in(tx, records, requester, kind, message, Fallback::Log)? {
         Some(alerted) => Ok(alerted.into()),
         None => {
             log!(
@@ -132,7 +128,7 @@ pub(super) fn announce_withdrawal(
     if let Some(decider) = &withdrawn.decider {
         let told = format!("{}: {message}", withdrawn.space_name());
         let kind = AlertKind::ApprovalWithdrawn;
-        if let Some(alerted) = tell(tx, records, decider, kind, told, Fallback::User)? {
+        if let Some(alerted) = tell_space_in(tx, records, decider, kind, told, Fallback::User)? {
             return Ok(alerted.into());
         }
     }
@@ -163,42 +159,6 @@ fn for_user(tx: &Write<'_>, alert: &NewAlert) -> Result<Alerted> {
         user: recorded.new,
         ..Alerted::default()
     })
-}
-
-/// Queue Shoal's message for the agent of the space `id` on this machine,
-/// or record it for the hub to carry to the machine that runs the space,
-/// which takes `fallback` should that machine refuse it. None where the
-/// space here refuses it, or this machine joined no network to carry it.
-fn tell(
-    tx: &Write<'_>,
-    records: &dyn Records,
-    id: &SpaceId,
-    kind: AlertKind,
-    message: String,
-    fallback: Fallback,
-) -> Result<Option<Alerted>> {
-    if shoal_store::spaces::exists(&tx.state(), id) {
-        let alert = NewAlert::shoal(kind, About::default(), message);
-        return match records.alerts().queue_alert_in(tx, id, &alert, false)? {
-            Ok(queued) => Ok(Some(Alerted {
-                wakes: match queued.new {
-                    true => Wake::Messages.into(),
-                    false => Default::default(),
-                },
-                user: false,
-            })),
-            Err(refused) => {
-                log!("space {id} refused an approval message: {refused}");
-                Ok(None)
-            }
-        };
-    }
-    let told = Told::message(id.clone(), kind, message);
-    let wake = records.notices().record_event(tx, told, fallback)?;
-    Ok(wake.map(|wake| Alerted {
-        wakes: wake.into(),
-        user: false,
-    }))
 }
 
 #[cfg(test)]
