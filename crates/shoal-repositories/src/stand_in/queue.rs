@@ -7,7 +7,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::RunUsage;
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::scope_tokens::ScopeToken;
 
 use super::Recorded;
@@ -127,4 +127,8 @@ impl Queue for Recorded {
     }
 
     fn seed_waits_changed(&self) {}
+
+    fn asked_at_once(&self, space: &SpaceId) -> bool {
+        self.asked_at_once.lock().unwrap().contains(space)
+    }
 }

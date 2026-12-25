@@ -264,6 +264,10 @@ pub trait Queue: Send + Sync {
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>>;
 
     fn seed_waits_changed(&self);
+
+    /// Whether the user asked the agent that waits for the preparation of
+    /// `space` to start at once, whatever the queue holds.
+    fn asked_at_once(&self, space: &SpaceId) -> bool;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

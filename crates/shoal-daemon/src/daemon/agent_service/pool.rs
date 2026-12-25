@@ -165,6 +165,7 @@ impl PoolRecords for AgentRecords {
                     space: claimed.space,
                     repository: claimed.repository,
                     work: queue_work(claimed.work),
+                    asked_at_once: claimed.asked_at_once,
                 })
             })
             .collect()

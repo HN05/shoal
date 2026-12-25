@@ -96,6 +96,7 @@
       ],
       "entry": {
         "agent": "claude",
+        "asked_at_once": true,
         "between_turns": true,
         "cause": {
           "kind": "pressure",
@@ -192,6 +193,7 @@
       "automatic": true,
       "entry": {
         "agent": "claude",
+        "asked_at_once": true,
         "between_turns": true,
         "cause": {
           "kind": "pressure",

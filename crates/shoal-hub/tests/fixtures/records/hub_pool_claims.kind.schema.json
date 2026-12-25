@@ -85,6 +85,9 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "asked_at_once": {
+      "type": "boolean"
+    },
     "blocker_revision": {
       "format": "uint64",
       "minimum": 0,

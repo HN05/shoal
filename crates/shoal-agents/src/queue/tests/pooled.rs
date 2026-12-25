@@ -130,6 +130,7 @@ async fn a_claim_counts_toward_its_repositorys_limit() {
             repository: Some(repository.id.clone()),
             step: ClaimStep::Bidding,
             work: ClaimedWork::Start,
+            asked_at_once: false,
         });
     let local = add(&fixture, "local").await;
     assert!(!admitted(&local));
@@ -409,6 +410,7 @@ fn won(fixture: &Fixture, space: &shoal_ids::space_ids::SpaceId) {
             repository: None,
             step: ClaimStep::Claimed,
             work: ClaimedWork::Start,
+            asked_at_once: false,
         });
 }
 

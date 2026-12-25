@@ -81,6 +81,16 @@ impl PooledTask {
         })
     }
 
+    pub fn asked_at_once(&self) -> bool {
+        matches!(
+            self.work,
+            PooledWork::Start {
+                asked_at_once: true,
+                ..
+            }
+        )
+    }
+
     pub fn blocker_revision(&self) -> u64 {
         match &self.work {
             PooledWork::Start { edits, .. } => edits.revision,
@@ -213,6 +223,10 @@ pub enum PooledWork {
         #[serde(default)]
         edits: Box<BlockerEdits>,
         caller: Vouched,
+        /// Whether the user had the hub grant it at once, rather than a
+        /// machine win it.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        asked_at_once: bool,
     },
     CiJob {
         job: Box<QueuedJob>,

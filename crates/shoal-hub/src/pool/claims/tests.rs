@@ -18,6 +18,7 @@ pub(super) fn claims() -> Vec<Claimed> {
         repository: repository.map(|id| id.to_owned().into()),
         blocker_revision: 0,
         displaces: false,
+        asked_at_once: false,
     };
     let job_bid = Claimed {
         work: Work::Job {
@@ -39,6 +40,10 @@ pub(super) fn claims() -> Vec<Claimed> {
         Claimed {
             work: Work::Handover,
             ..claimed(6, Step::Claimed, Some("repo"))
+        },
+        Claimed {
+            asked_at_once: true,
+            ..claimed(7, Step::Claimed, Some("repo"))
         },
     ]
 }
@@ -194,6 +199,30 @@ fn a_grant_moves_a_bid_on_and_holds_room_for_the_granted_work() {
             ("start".to_owned(), Work::Start),
         ]
     );
+}
+
+#[test]
+fn a_grant_the_user_asked_for_marks_the_claim_of_a_bid_or_a_new_one() {
+    let mut db = crate::test_support::with_machines(&["laptop"]);
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let mut asked = pooled_task("asked", 7, "laptop", (None, 10));
+    let shoal_protocol::hub::pool::PooledWork::Start { asked_at_once, .. } = &mut asked.work else {
+        unreachable!()
+    };
+    *asked_at_once = true;
+    let mut unbid = asked.clone();
+    unbid.space = SpaceId::from("unbid".to_owned());
+    let won = pooled_task("won", 8, "laptop", (None, 10));
+    bid(&tx, (&asked.space, None), 0, Work::Start, false);
+    bid(&tx, (&won.space, None), 0, Work::Start, false);
+    for task in [&asked, &unbid, &won] {
+        assert_eq!(grant(&tx, task), Step::Claimed);
+    }
+    let asked: std::collections::BTreeSet<_> = (all(&tx.state()).into_iter())
+        .filter(|claimed| claimed.asked_at_once)
+        .map(|claimed| claimed.space.to_string())
+        .collect();
+    assert_eq!(asked, ["asked".to_owned(), "unbid".to_owned()].into());
 }
 
 /// A machine the hub asks to continue a space it bid for records its claim

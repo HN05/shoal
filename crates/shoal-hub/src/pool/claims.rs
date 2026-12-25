@@ -79,7 +79,7 @@ impl Work {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Claimed {
     #[serde(rename = "space_id")]
     pub space: SpaceId,
@@ -93,6 +93,9 @@ pub struct Claimed {
     pub repository: Option<RepositoryId>,
     pub blocker_revision: u64,
     pub displaces: bool,
+    /// Whether the user had the hub grant it at once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked_at_once: bool,
 }
 
 pub(super) fn bid(
@@ -110,35 +113,49 @@ pub(super) fn bid(
             repository: repository.cloned(),
             blocker_revision,
             displaces,
+            asked_at_once: false,
         };
         tx.put(&PoolClaimWriter::new(), claimed);
     }
 }
 
+#[cfg(test)]
 pub(super) fn claim(tx: &Write<'_>, space: &SpaceId, work: Work) {
-    let claimed = Claimed {
+    tx.put(&PoolClaimWriter::new(), won(space, work));
+}
+
+fn won(space: &SpaceId, work: Work) -> Claimed {
+    Claimed {
         space: space.clone(),
         step: Step::Claimed,
         work,
         repository: None,
         blocker_revision: 0,
         displaces: false,
-    };
-    tx.put(&PoolClaimWriter::new(), claimed);
+        asked_at_once: false,
+    }
 }
 
 pub(super) fn grant(tx: &Write<'_>, task: &PooledTask) -> Step {
-    let Some(kept) = claimed(&tx.state(), &task.space) else {
-        claim(tx, &task.space, Work::of(task));
-        return Step::Claimed;
+    let kept = claimed(&tx.state(), &task.space);
+    let granted = match kept.clone() {
+        Some(kept) => Claimed {
+            step: match kept.step {
+                Step::Bidding => Step::Claimed,
+                step => step,
+            },
+            work: kept.work.granted(task),
+            asked_at_once: task.asked_at_once(),
+            ..kept
+        },
+        None => Claimed {
+            asked_at_once: task.asked_at_once(),
+            ..won(&task.space, Work::of(task))
+        },
     };
-    let step = match kept.step {
-        Step::Bidding => Step::Claimed,
-        step => step,
-    };
-    let work = kept.work.granted(task);
-    if (step, work) != (kept.step, kept.work) {
-        tx.put(&PoolClaimWriter::new(), Claimed { step, work, ..kept });
+    let step = granted.step;
+    if kept.as_ref() != Some(&granted) {
+        tx.put(&PoolClaimWriter::new(), granted);
     }
     step
 }
@@ -152,6 +169,7 @@ pub(super) fn keep_queued(tx: &Write<'_>, space: &SpaceId) {
             repository: None,
             blocker_revision: 0,
             displaces: false,
+            asked_at_once: false,
         };
         tx.put(&PoolClaimWriter::new(), claimed);
     }

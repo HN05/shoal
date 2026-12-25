@@ -17,6 +17,7 @@ fn queued() -> Vec<StoredQueued> {
         issue_title: Some("Fix the login".into()),
         seen_at: Some(UnixTime::from_seconds(1_795_721_040)),
         starts_at_once: true,
+        asked_at_once: true,
         cause: Some(EndCause::Pressure {
             load: shoal_protocol::agent_ends::Load::Memory,
             reading: None,

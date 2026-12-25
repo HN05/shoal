@@ -347,6 +347,15 @@ pub(super) fn claim_at(
     Ok(Some(task))
 }
 
+/// Record on the granted `task` that the user asked for it at once.
+pub(super) fn ask_at_once(tx: &Write<'_>, mut task: PooledTask) -> Result<PooledTask> {
+    if let PooledWork::Start { asked_at_once, .. } = &mut task.work {
+        *asked_at_once = true;
+        keep_task(tx, &task)?;
+    }
+    Ok(task)
+}
+
 /// Whether `machine` may run `task` by the space it follows, which the
 /// pool names by ID, as the hub's records in `state` say where that space
 /// runs now: its source may have moved since the hub offered the start.

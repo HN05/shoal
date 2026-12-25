@@ -13,19 +13,23 @@ use crate::{
 };
 
 async fn reserved(fixture: &Fixture) -> (Workspace, QueueEntry) {
+    granted(fixture, false).await
+}
+
+/// A launch in a new workspace that the hub granted this machine, for its bid
+/// or because the user `asked`.
+async fn granted(fixture: &Fixture, asked: bool) -> (Workspace, QueueEntry) {
     let workspace = preparing(fixture).await;
+    let claim = (fixture.recorded.pool_claims.lock().unwrap()).len();
+    (fixture.recorded.pool_claims.lock().unwrap()).push(PoolClaim {
+        space: workspace.id.clone(),
+        repository: Some(workspace.repository_id().clone()),
+        step: ClaimStep::Claimed,
+        work: ClaimedWork::Start,
+        asked_at_once: asked,
+    });
     let launch = awaiting_preparation(fixture, &workspace, true).await;
-    fixture
-        .recorded
-        .pool_claims
-        .lock()
-        .unwrap()
-        .push(PoolClaim {
-            space: workspace.id.clone(),
-            repository: Some(workspace.repository_id().clone()),
-            step: ClaimStep::Recorded,
-            work: ClaimedWork::Start,
-        });
+    fixture.recorded.pool_claims.lock().unwrap()[claim].step = ClaimStep::Recorded;
     (workspace, launch)
 }
 
@@ -170,6 +174,7 @@ async fn a_claimed_heavy_chat_waits_out_a_restore_started_while_recording() {
             repository: None,
             step: ClaimStep::Claimed,
             work: ClaimedWork::Start,
+            asked_at_once: false,
         });
     let (_, restore) = stopped::queued_restore(&fixture).await;
     let started = UnixTime::now() + Duration::from_secs(3600);
@@ -200,4 +205,16 @@ async fn a_claimed_heavy_chat_waits_out_a_restore_started_while_recording() {
     assert_eq!(occupied(&fixture).await.len(), 2);
     admit_at(&fixture, started + STAGGER).await;
     assert_eq!(starts(&entry.id), 1);
+}
+
+#[tokio::test]
+async fn a_start_the_pool_placed_here_was_asked_for_at_once_only_if_the_user_had_it_granted() {
+    for asked in [false, true] {
+        let fixture = Fixture::new().await;
+        let (workspace, launch) = granted(&fixture, asked).await;
+        let state = fixture.agents.store.state();
+        let entry = record::get(&state, &launch.id).unwrap().entry();
+        assert!(entry.starts_at_once, "{launch:?}");
+        assert_eq!(fixture.agents.asked_at_once(&workspace.id), asked);
+    }
 }

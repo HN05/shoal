@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 use shoal_store::agent_queue::EntryState;
 
 use super::blockers;
+use super::pooled::PoolClaim;
 use super::store::record::{self, Entry, StoredQueued};
 use super::store::{copy_launch_waiting, entry};
 use crate::Agents;
@@ -54,7 +55,7 @@ impl Agents {
                 .write(move |db| lapse_at_once(db, &workspace))
                 .await;
         }
-        if won_start(&self.store.state(), &*self.records, workspace) {
+        if won_start(&self.store.state(), &*self.records, workspace).is_some() {
             if let Err(error) = self.admit_waiting(daemon, None).await {
                 log!("admission after setup in {workspace} failed: {error:#}");
             }
@@ -95,6 +96,13 @@ impl Agents {
             log!("returned {entry} to the agent queue to wait for the setup of {workspace}");
         }
         Ok(())
+    }
+
+    /// Whether a caller asked for a launch waiting for the setup of
+    /// `workspace` to start once that lets it, whatever the queue holds.
+    pub fn asked_at_once(&self, workspace: &SpaceId) -> bool {
+        (awaiting_setup(&self.store.state(), workspace).iter())
+            .any(|entry| asked_at_once(entry.queued.entry()))
     }
 
     /// The launch waiting for the setup of `workspace`, if one does.
@@ -170,9 +178,21 @@ fn released_at_once(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
     super::store::ids(released)
 }
 
-/// Whether this machine won the pooled start of `workspace` from the hub.
-pub(super) fn won_start(state: &State, records: &dyn Records, workspace: &SpaceId) -> bool {
-    (records.pool().pool_claims(state).iter()).any(|claim| claim.space == *workspace && claim.won())
+/// Whether a caller asked for the launch `entry` to start at once, and that
+/// has not lapsed.
+fn asked_at_once(entry: &record::StoredEntry) -> bool {
+    entry.starts_at_once && entry.asked_at_once
+}
+
+/// The claim of the pooled start of `workspace` that the hub granted this
+/// machine.
+pub(super) fn won_start(
+    state: &State,
+    records: &dyn Records,
+    workspace: &SpaceId,
+) -> Option<PoolClaim> {
+    let claims = records.pool().pool_claims(state);
+    (claims.into_iter()).find(|claim| claim.space == *workspace && claim.won())
 }
 
 /// Let the at-once admission of each launch waiting to open `workspace`

@@ -133,7 +133,8 @@ a warning. Remote space waits remain blocked while the hub is unreachable.
 `machine.max_heavy_agents` defaults to `dynamic`, which uses measured
 capacity alone. A number adds a machine cap. Zero refuses ordinary heavy
 launches. `agents.max_heavy_running` adds a per-repository cap.
-`--now` bypasses limits but a heavy agent still counts.
+`--now` bypasses limits but a heavy agent still counts. A new workspace
+still runs its setup first, without waiting for a [seed build](setup.md#new-workspaces).
 
 ### Who holds a slot
 

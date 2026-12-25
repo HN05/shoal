@@ -130,6 +130,7 @@ fn claim(space: &str, work: ClaimedWork) -> PoolClaim {
         repository: None,
         step: crate::queue::pooled::ClaimStep::Claimed,
         work,
+        asked_at_once: false,
     }
 }
 

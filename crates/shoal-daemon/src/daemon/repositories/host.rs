@@ -12,7 +12,7 @@ use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::{
     RunKey, RunStop, RunUsage, expected_memory, interruptions, record_run,
 };
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission, SeedJobs};
 use shoal_spaces::tasks::TaskSpace;
@@ -109,6 +109,10 @@ impl Queue for Manager {
 
     fn seed_waits_changed(&self) {
         self.agents.agent_queue().wake();
+    }
+
+    fn asked_at_once(&self, space: &SpaceId) -> bool {
+        self.agents.asked_at_once(space)
     }
 }
 

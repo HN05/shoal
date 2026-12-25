@@ -839,6 +839,9 @@
         "agent": {
           "$ref": "#/$defs/Agent"
         },
+        "asked_at_once": {
+          "type": "boolean"
+        },
         "between_turns": {
           "type": "boolean"
         },

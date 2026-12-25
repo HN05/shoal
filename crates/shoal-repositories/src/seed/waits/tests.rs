@@ -268,6 +268,35 @@ async fn a_new_worktree_that_waits_for_no_build_starts_at_once() {
 }
 
 #[tokio::test]
+async fn a_new_worktree_whose_agent_starts_at_once_waits_for_no_build() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "now", None).await;
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+    let at_once = &fixture.recorded.asked_at_once;
+    at_once.lock().unwrap().push(workspace.id.clone());
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let applying = repositories.apply_seed(
+            daemon,
+            &repo,
+            &workspace,
+            &settings,
+            SeedStart::AfterPendingBuild,
+        );
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
+        builds.release(&repo.id);
+        applied.expect("the worktree waited for the pending build");
+    };
+    tokio::join!(repositories.refresh_seeds(daemon), preparing);
+}
+
+#[tokio::test]
 async fn a_removal_ends_the_seed_wait_of_a_new_worktree() {
     let fixture = Fixture::new().await;
     let repo = script_seeded(&fixture).await;

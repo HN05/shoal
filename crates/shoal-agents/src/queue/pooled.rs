@@ -108,6 +108,8 @@ pub struct PoolClaim {
     pub repository: Option<RepositoryId>,
     pub step: ClaimStep,
     pub work: ClaimedWork,
+    /// Whether the user had the hub grant it at once.
+    pub asked_at_once: bool,
 }
 
 /// Where this machine's claim of a pooled start or CI job stands.

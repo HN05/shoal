@@ -529,6 +529,7 @@ impl Hub {
             mut launch,
             caller,
             edits,
+            asked_at_once: _,
         } = task.work
         else {
             anyhow::bail!("the pooled task of space {} is no start", task.space);

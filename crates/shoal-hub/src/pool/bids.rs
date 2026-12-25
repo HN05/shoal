@@ -23,6 +23,14 @@ use crate::{
 use waiting::{Waiting, waiting};
 use window::{Window, won_or_lost};
 
+/// Who had the hub grant a pooled task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum GrantedBy {
+    Bid,
+    /// The user, who asked for it at once.
+    User,
+}
+
 #[derive(Default)]
 pub(crate) struct Bids(Mutex<HashMap<SpaceId, Window>>);
 
@@ -214,7 +222,7 @@ impl Hub {
             Arbitration::Wait { closes } => return Ok(Some(closes)),
             Arbitration::Grant(winner) => winner,
         };
-        let task = self.grant_pooled(space, &winner, revision).await?;
+        let task = (self.grant_pooled(space, (&winner, GrantedBy::Bid), revision)).await?;
         if task.is_some() {
             log!(
                 "hub: granted the pooled task of space {space} to machine {winner} among {} bids",
@@ -266,7 +274,7 @@ impl Hub {
     pub(super) async fn grant_pooled(
         &self,
         space: &SpaceId,
-        machine: &MemberId,
+        (machine, by): (&MemberId, GrantedBy),
         revision: u64,
     ) -> Result<Option<PooledTask>> {
         let _held = self.hold_assignees(space).await?;
@@ -284,6 +292,10 @@ impl Hub {
                         handovers::records::continue_won(tx, (&from, &space), &machine)?;
                     return Ok((continues.then_some(task), follow_ups));
                 }
+                let task = match by {
+                    GrantedBy::User => records::ask_at_once(tx, task)?,
+                    GrantedBy::Bid => task,
+                };
                 let task = super::assignees::carry(tx, others.links(), task)?;
                 Ok((Some(task), FollowUps::default()))
             })

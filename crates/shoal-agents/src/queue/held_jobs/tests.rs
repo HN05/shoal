@@ -14,6 +14,7 @@ fn claim(space: &str, step: ClaimStep, work: ClaimedWork) -> PoolClaim {
         repository: None,
         step,
         work,
+        asked_at_once: false,
     }
 }
 

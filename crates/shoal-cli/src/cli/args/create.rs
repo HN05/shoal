@@ -221,7 +221,8 @@ pub struct StartArgs {
     /// that conversation, which stays unchanged.
     #[arg(long, conflicts_with = "checkpoint")]
     pub fork: bool,
-    /// Start the agent now even when max_heavy_agents is reached, instead of queuing it.
+    /// Start the agent now even when max_heavy_agents is reached, instead of
+    /// queuing it. A new workspace does not wait for a seed build.
     #[arg(long)]
     pub now: bool,
     /// Queue the agent until this work is complete: a space, such as s12,
@@ -379,7 +380,8 @@ pub struct ContributeArgs {
     /// Start a built-in agent or a configured command after worktree creation.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
-    /// Start the agent now even when max_heavy_agents is reached, instead of queuing it.
+    /// Start the agent now even when max_heavy_agents is reached, instead of
+    /// queuing it. A new workspace does not wait for a seed build.
     #[arg(long)]
     pub now: bool,
     #[command(flatten)]

@@ -127,6 +127,10 @@ pub struct StoredEntry {
     /// holds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub starts_at_once: bool,
+    /// Whether a caller asked for that, rather than the hub's pool, whose
+    /// claim held a slot for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked_at_once: bool,
     /// Why Shoal stopped the agent a restore it queued on its own brings
     /// back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -148,6 +152,7 @@ impl StoredEntry {
             issue_title: None,
             seen_at: None,
             starts_at_once: false,
+            asked_at_once: false,
             cause: None,
             between_turns: false,
         }

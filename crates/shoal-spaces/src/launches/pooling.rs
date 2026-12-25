@@ -198,6 +198,7 @@ impl Spaces {
                 edits: Box::default(),
                 launch: Box::new(launch),
                 caller: daemon.relay().vouch(caller).await?,
+                asked_at_once: false,
             },
             assignees: Vec::new(),
         })

@@ -18,7 +18,7 @@ impl Agents {
     /// as far as admission's holds allow. Returns whether none still waits.
     pub async fn start_won(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {
         let _gate = self.claim_admission().await?;
-        let won = won_start(&self.store.state(), &*self.records, space);
+        let won = won_start(&self.store.state(), &*self.records, space).is_some();
         if won
             && !self.agent_queue.holds_admission()
             && let Err(error) = self.admit_waiting(daemon, None).await

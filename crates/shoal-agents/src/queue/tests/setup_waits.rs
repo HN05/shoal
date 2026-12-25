@@ -121,6 +121,7 @@ async fn a_start_now_waits_for_its_preparation_then_starts_past_the_limits() {
     let entry = awaiting_preparation(&fixture, &workspace, true).await;
     assert_eq!(entry.state, QueueState::Queued);
     assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
+    assert!(fixture.agents.asked_at_once(&workspace.id));
     release(&fixture, &workspace).await;
     assert_eq!(
         listed(&fixture, &entry.id).await.state,
@@ -165,6 +166,7 @@ async fn a_queued_start_waits_for_its_preparation_then_for_the_limits() {
     add(&fixture, "first").await;
     let workspace = preparing(&fixture).await;
     let entry = awaiting_preparation(&fixture, &workspace, false).await;
+    assert!(!fixture.agents.asked_at_once(&workspace.id));
     release(&fixture, &workspace).await;
     let waiting = listed(&fixture, &entry.id).await;
     assert_eq!(waiting.state, QueueState::Queued);

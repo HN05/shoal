@@ -12,7 +12,7 @@ use shoal_protocol::{
     protocol::Body,
 };
 
-use super::decide;
+use super::{bids::GrantedBy, decide};
 use crate::{
     Hub,
     daemon::Daemon,
@@ -42,7 +42,11 @@ impl Hub {
         let reach = self.reach(member)?;
         let space = &entry.task.space;
         let Some(task) = self
-            .grant_pooled(space, &member.id, entry.task.blocker_revision())
+            .grant_pooled(
+                space,
+                (&member.id, GrantedBy::User),
+                entry.task.blocker_revision(),
+            )
             .await?
         else {
             let message = format!(

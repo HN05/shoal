@@ -14,6 +14,7 @@ fn labelled_start() -> PooledTask {
             ..Launch::default()
         }),
         caller: shoal_protocol::hub::routing::Vouched::User,
+        asked_at_once: false,
     };
     task
 }

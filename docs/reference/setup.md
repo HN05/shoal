@@ -414,6 +414,11 @@ Of the snapshots that match, the worktree takes the one whose commit has the
 same build inputs as its own, then the one whose commit differs from its own in
 the fewest files, then the newest. The daemon log names the commit it chose.
 
+While a seed build that brings the worktree's build inputs waits or runs, and
+no snapshot has them, the worktree waits for that build. An agent started with
+`--now` or `--focus` does not wait: its worktree takes the best snapshot there
+is, or none, and may build more itself.
+
 The worktree keeps any path that already exists. The daemon keeps one spare
 clone of the newest snapshot in `.seed/snapshot`, which a new worktree without
 any of the paths takes instead of cloning. The daemon clones the next spare in

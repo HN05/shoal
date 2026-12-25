@@ -13,6 +13,7 @@ fn claim(space: &str, step: ClaimStep) -> PoolClaim {
         repository: None,
         step,
         work: ClaimedWork::Start,
+        asked_at_once: false,
     }
 }
 

@@ -167,8 +167,9 @@ impl Repositories {
         self.seeds.stop_preparing(space);
     }
 
-    /// Returns whether the worktree starts from the seed: a failed check starts
-    /// it at once, and [`Self::stop_seed_wait`] without the seed.
+    /// Returns whether the worktree starts from the seed: a failed check, or an
+    /// agent to start at once, starts it from the snapshots there are, and
+    /// [`Self::stop_seed_wait`] without the seed.
     pub(super) async fn await_seed_build(
         &self,
         daemon: &dyn Daemon,
@@ -181,6 +182,10 @@ impl Repositories {
         let mut moves = self.seeds.moves();
         loop {
             match (self.preparation_awaits(daemon, repo, plan, &workspace.path)).await {
+                Ok(true) if daemon.queue().asked_at_once(&workspace.id) => {
+                    log!("{name} starts at once, without waiting for its seed build");
+                    return true;
+                }
                 Ok(true) => {}
                 Ok(false) => return true,
                 Err(error) => {

@@ -66,5 +66,16 @@
     "work": {
       "kind": "handover"
     }
+  },
+  {
+    "asked_at_once": true,
+    "blocker_revision": 0,
+    "displaces": false,
+    "repository_id": "repo",
+    "space_id": "space-7",
+    "step": "claimed",
+    "work": {
+      "kind": "start"
+    }
   }
 ]

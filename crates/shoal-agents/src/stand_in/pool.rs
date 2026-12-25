@@ -32,6 +32,7 @@ impl Pool for Recorded {
             repository: offer.repository.clone(),
             step: ClaimStep::Bidding,
             work: claimed,
+            asked_at_once: false,
         });
         (self.pool_bids.lock().unwrap()).insert(offer.space.clone(), displaces);
         Box::pin(async { Ok(()) })

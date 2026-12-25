@@ -584,6 +584,8 @@ pub fn insert_launch(
             .space
             .as_ref()
             .is_some_and(|space| blockers::space_blocked(records, &tx.state(), space));
+    let won = (launch.space.as_ref())
+        .and_then(|space| super::setup_waits::won_start(&tx.state(), records, space));
     if let Some(space) = &launch.space {
         super::failures::replace(tx, space);
     }
@@ -602,6 +604,7 @@ pub fn insert_launch(
         issue_title: fields.issue_title,
         seen_at: (launch.state == EntryState::Starting).then_some(now),
         starts_at_once: at_once,
+        asked_at_once: at_once && won.is_none_or(|claim| claim.asked_at_once),
         ..StoredEntry::new(request.name.clone(), fields.agent, now)
     };
     let row = StoredQueueEntry {
@@ -728,6 +731,7 @@ pub fn copy_launch_waiting(
     let entry = copied.entry_mut();
     entry.seen_at = None;
     entry.starts_at_once = false;
+    entry.asked_at_once = false;
     let row = StoredQueueEntry {
         id: id.clone(),
         number: record::next_number(tx),

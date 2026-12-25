@@ -72,6 +72,19 @@ fn a_stale_bid_cannot_grant_a_changed_start() {
 }
 
 #[test]
+fn a_start_the_user_asked_for_says_so_to_the_machine_granted_it() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    put(&tx, &member("laptop"), &task(), at(20)).unwrap();
+    let server = member("server");
+    let won = claim(&tx, &task().space, &server, at(30)).unwrap().unwrap();
+    assert!(!won.asked_at_once());
+    assert!(super::ask_at_once(&tx, won).unwrap().asked_at_once());
+    let granted = super::granted(&tx.state(), &server);
+    assert!(granted[0].task.asked_at_once(), "{granted:?}");
+}
+
+#[test]
 fn one_machine_is_granted_a_task_and_another_finds_it_taken() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();

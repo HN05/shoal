@@ -239,6 +239,7 @@ pub(crate) struct Recorded {
     strained: Arc<AtomicBool>,
     container_jobs: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) seed_builds: SeedBuilds,
+    pub(crate) asked_at_once: Arc<Mutex<Vec<SpaceId>>>,
 }
 
 pub(crate) struct Supplied {
