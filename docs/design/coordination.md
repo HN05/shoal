@@ -37,6 +37,9 @@ receive the alert. Both return the wakes to perform after commit and
 whether to notify followers of the user's alerts. To find the recipient
 of a daemon event without sending anything, use `daemon_event_receiver`.
 
+To tell one space's own agent, use `tell_space_in`. It returns nothing when
+that space takes no alert, so the caller decides who hears it instead.
+
 Record local delivery in the recipient's queue or in space 0. For a
 remote party, commit an [outbox event](hub.md#pending-daemon-notices).
 Only after commit should the daemon wake agents or followers and the hub
