@@ -87,6 +87,10 @@ pub struct ToDirectory {
     /// The worktree the space leaves and releases.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub releasing: Option<WorktreeId>,
+    /// The mode the space takes there, as a worker returning to its
+    /// restored worktree takes its mode back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<ModeName>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -108,6 +112,7 @@ impl ToDirectory {
             execution,
             worktree,
             releasing: None,
+            mode: None,
             held: false,
             restart: None,
         }
@@ -138,17 +143,18 @@ impl<'de> Deserialize<'de> for Pending {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Decoded as the fields it has tell its kind apart, so that a
         // failure names what the record lacks rather than that no kind
-        // matched: only a workspace's names its mode, only an agent's whom
-        // it takes, only a chat's the chat, and a directory change none.
+        // matched: only an agent's names whom it takes, only a workspace's
+        // and a chat's name the chat, and of those only a workspace's names
+        // its mode.
         let record = serde_json::Value::deserialize(deserializer)?;
-        let decoded = if record.get("mode").is_some() {
-            serde_json::from_value(record).map(Self::Workspace)
-        } else if record.get("taking").is_some() {
+        let decoded = if record.get("taking").is_some() {
             serde_json::from_value(record).map(Self::Agent)
-        } else if record.get("chat").is_some() {
-            serde_json::from_value(record).map(Self::Chat)
-        } else {
+        } else if record.get("chat").is_none() {
             serde_json::from_value(record).map(Self::Directory)
+        } else if record.get("mode").is_some() {
+            serde_json::from_value(record).map(Self::Workspace)
+        } else {
+            serde_json::from_value(record).map(Self::Chat)
         };
         decoded.map_err(D::Error::custom)
     }

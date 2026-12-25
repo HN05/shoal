@@ -1,7 +1,8 @@
 use anyhow::{Context as _, Result, ensure};
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_protocol::model::{RestoredWorktree, WorktreeSelector};
+use shoal_protocol::model::{RestoredWorktree, ReturningWorker, WorktreeSelector};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_store::Write;
 use shoal_store::workspace_records::StoredCheckout;
@@ -9,6 +10,8 @@ use shoal_store::workspace_records::StoredCheckout;
 use super::records::{self, RemovedWorktree};
 use crate::Spaces;
 use crate::config::modes::ModeName;
+use crate::conversions::pending::ToDirectory;
+use crate::conversions::to_directory::Moved;
 use crate::daemon::Daemon;
 use crate::model::{KeptWorktree, Space, Workspace};
 use crate::restore::worktree::Kept;
@@ -51,15 +54,54 @@ impl Spaces {
         self.reopen_removed(daemon, &removed, &plan.opener, &mut warnings)
             .await?;
         let worktree = &removed.worktree_id;
-        let worker = match &plan.opener {
-            Opener::Worker(worker) => self.find_space(&worker.space_id).await?,
-            Opener::Holder(_) => None,
+        let (worker, returning) = match &plan.opener {
+            Opener::Worker(worker) => (self.find_space(&worker.space_id).await?, None),
+            Opener::Holder(_) => {
+                let returned = self.return_worker(daemon, &removed).await;
+                let returning = returned.unwrap_or_else(|error| {
+                    warnings.push(format!(
+                        "its worker did not move back into worktree w{}: {error:#}",
+                        removed.number
+                    ));
+                    None
+                });
+                (None, returning)
+            }
         };
         Ok(RestoredWorktree {
             worktree: self.selected_worktree(&WorktreeSelector::Id(worktree.clone()))?,
             worker: worker.map(Box::new),
+            returning,
             warnings,
         })
+    }
+
+    /// Moves the worker of `removed`, which another space opened again, back
+    /// into it, unless the worker went or works in another worktree since.
+    async fn return_worker(
+        &self,
+        daemon: &dyn Daemon,
+        removed: &RemovedWorktree,
+    ) -> Result<Option<ReturningWorker>> {
+        let Some(kept) = &removed.worker else {
+            return Ok(None);
+        };
+        let Some(space) = self.find_space(&kept.space_id).await? else {
+            return Ok(None);
+        };
+        if space.worktree().is_some() {
+            return Ok(None);
+        }
+        let to = ToDirectory {
+            mode: kept.mode.clone(),
+            ..ToDirectory::new(ExecutionId::generate(), Some(removed.worktree_id.clone()))
+        };
+        let moved = self.move_space_to(daemon, &kept.space_id, to).await?;
+        Ok(Some(ReturningWorker {
+            number: space.number,
+            name: space.name,
+            after_turn: matches!(moved, Moved::AfterTurn),
+        }))
     }
 
     pub(crate) async fn reopen_held_worktree(
@@ -161,6 +203,7 @@ impl Spaces {
         Ok(RestoredWorktree {
             worktree: self.selected_worktree(&WorktreeSelector::Id(found.id.clone()))?,
             worker: worker.map(Box::new),
+            returning: None,
             warnings: Vec::new(),
         })
     }
@@ -209,7 +252,7 @@ impl Spaces {
             disposable: false,
         };
         let place = match opener {
-            Opener::Worker(worker) => NewPlace::Replacing(Box::new(ReturningWorker {
+            Opener::Worker(worker) => NewPlace::Replacing(Box::new(AgentlessWorker {
                 space: space.clone(),
                 mode: worker.mode.clone(),
             })),
@@ -263,12 +306,12 @@ impl Spaces {
 }
 
 #[derive(Debug)]
-struct ReturningWorker {
+struct AgentlessWorker {
     space: Space,
     mode: Option<ModeName>,
 }
 
-impl ReplacedChat for ReturningWorker {
+impl ReplacedChat for AgentlessWorker {
     fn mode(&self) -> Option<&ModeName> {
         self.mode.as_ref()
     }

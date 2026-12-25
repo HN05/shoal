@@ -145,7 +145,8 @@ impl Spaces {
         to: ToDirectory,
     ) -> Result<()> {
         let space = self.space(&SpaceSelector::id(id)).await?;
-        let mode = (space.mode.clone()).unwrap_or_else(|| super::to_agent::default_mode(&space));
+        let mode = (to.mode.clone()).or(space.mode.clone());
+        let mode = mode.unwrap_or_else(|| super::to_agent::default_mode(&space));
         let leaving = self.leaving_agent(id, &to.execution).await?;
         let origin = leaving.as_ref().and_then(|leaving| leaving.origin.clone());
         let saved = (self.save_forked(daemon, id, leaving, (mode, space.narrowing))).await?;

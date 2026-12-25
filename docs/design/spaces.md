@@ -483,9 +483,12 @@ Require control of a surviving accessor. Restore grants and holds to
 surviving spaces. Refuse a plan without a worker or holder.
 
 A former worker can return in its previous mode if it is still a chat and
-its agent never ran. Otherwise a saved agent stays in the checkout because
-its session belongs there. Its space gets write access and a hold.
-Moving that agent back is proposed in #4377.
+its agent never ran. Otherwise a holder opens the worktree, and a worker
+that still works in its checkout then moves back through a
+[directory change](#the-agent-moves-after-its-turn) in its previous mode.
+A running agent follows once its turn ends. A stopped agent's saved session
+forks into the worktree at once, and the agent stays stopped. A failed move
+leaves the worktree restored and warns.
 
 Without a returning worker, prefer the caller if it held the worktree,
 then the first surviving holder. Run setup as the space opening it.

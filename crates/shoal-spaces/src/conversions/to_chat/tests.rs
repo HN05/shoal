@@ -16,6 +16,31 @@ async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
         .unwrap()
 }
 
+fn saved_session(execution: &ExecutionId) -> crate::execution::recovery::SavedEntry {
+    let carried_on = crate::execution::recovery::LastSession {
+        turn: None,
+        execution: execution.clone(),
+        agent: "claude".into(),
+        session: Some("s1".into()),
+        moved: false,
+        copied: None,
+        converted: false,
+        handoff: None,
+        origin: None,
+        stop: None,
+        model: Default::default(),
+        mode: crate::config::modes::ModeName::DEFAULT,
+        narrowing: Default::default(),
+    };
+    crate::execution::recovery::SavedEntry {
+        execution: execution.clone(),
+        saved_at: crate::time::UnixTime::from_seconds(1),
+        restorer: shoal_protocol::executions::Restorer::User,
+        claimed: false,
+        value: crate::execution::recovery::SavedValue::LastSession(Box::new(carried_on)),
+    }
+}
+
 async fn refusal(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> String {
     let refused = manager
         .spaces
@@ -262,6 +287,66 @@ async fn a_worker_whose_agent_never_ran_works_in_its_restored_worktree_again() {
 }
 
 #[tokio::test]
+async fn a_worker_whose_agent_saved_its_session_moves_back_into_its_restored_worktree() {
+    let manager = Fixture::new().await;
+    let root = &manager.root;
+    let repo = registered(root.path(), &manager).await;
+    let workspace = manager
+        .create_workspace(&repo.id, "worker".into(), None, None, None)
+        .await
+        .unwrap();
+    let id = workspace.id.clone();
+    let mode = crate::config::modes::ModeName::from("review");
+    let recorded = mode.clone();
+    (manager.store)
+        .write(move |tx| crate::spaces::records::set_mode(tx, &id, Some(recorded)))
+        .await
+        .unwrap();
+    let execution = ExecutionId::generate();
+    manager.save_entry(&workspace.id, saved_session(&execution));
+    let chat = ConvertedChat {
+        agent: "claude".into(),
+        execution,
+        origin: None,
+        mode: crate::model::chat_mode(),
+        narrowing: Default::default(),
+    };
+    (manager.spaces)
+        .convert_worktree_to_chat(&*manager, &workspace.id, &chat)
+        .await
+        .unwrap();
+
+    let number = workspace.repository.worktree.number;
+    let selector = shoal_protocol::model::WorktreeSelector::Number(number);
+    let restored = (manager.spaces)
+        .restore_worktree(&*manager, &selector, None)
+        .await
+        .unwrap();
+
+    let returning = shoal_protocol::model::ReturningWorker {
+        number: workspace.number,
+        name: workspace.name.clone(),
+        after_turn: false,
+    };
+    assert_eq!(
+        restored.returning,
+        Some(returning),
+        "{:?}",
+        restored.warnings
+    );
+    assert!(restored.worker.is_none());
+    let state = manager.store.state();
+    let worktree = &workspace.repository.worktree.id;
+    assert_eq!(
+        shoal_store::spaces::worktree_of(&state, &workspace.id).as_ref(),
+        Some(worktree)
+    );
+    let space = shoal_store::spaces::space(&state, &workspace.id).unwrap();
+    assert_eq!(space.record.mode.as_ref(), Some(&mode));
+    assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
+}
+
+#[tokio::test]
 async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     let manager = Fixture::new().await;
     let root = &manager.root;
@@ -289,28 +374,7 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
     .await
     .unwrap();
     let execution = ExecutionId::generate();
-    let carried_on = crate::execution::recovery::LastSession {
-        turn: None,
-        execution: execution.clone(),
-        agent: "claude".into(),
-        session: Some("s1".into()),
-        moved: false,
-        copied: None,
-        converted: false,
-        handoff: None,
-        origin: None,
-        stop: None,
-        model: Default::default(),
-        mode: crate::config::modes::ModeName::DEFAULT,
-        narrowing: Default::default(),
-    };
-    let saved = crate::execution::recovery::SavedEntry {
-        execution: execution.clone(),
-        saved_at: crate::time::UnixTime::from_seconds(1),
-        restorer: shoal_protocol::executions::Restorer::User,
-        claimed: false,
-        value: crate::execution::recovery::SavedValue::LastSession(Box::new(carried_on)),
-    };
+    let saved = saved_session(&execution);
     manager.save_entry(&workspace.id, saved);
     let chat = ConvertedChat {
         agent: "claude".into(),

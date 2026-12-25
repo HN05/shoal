@@ -6658,6 +6658,7 @@
     "record": {
       "execution": "e11",
       "held": true,
+      "mode": "review",
       "worktree": "w12"
     },
     "state": "waiting",

@@ -382,8 +382,8 @@ works there or on a space that holds the worktree refuse it, and so does a
 worktree another builds on. You may remove a worktree you read when you
 control every space that holds it. `shoal restore w12` opens it again at that
 checkpoint and gives each space left its access back; a space whose agent
-never ran works there again, while one with a saved agent gets write access
-and stays in the checkout. You may restore it when you control one of those
+never ran works there again, and one whose agent ran moves back, its running
+agent once its turn ends. You may restore it when you control one of those
 spaces.
 
 ## Coordinate spaces below

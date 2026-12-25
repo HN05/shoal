@@ -42,7 +42,7 @@ fn resuming() -> crate::conversions::pending::Pending {
 /// worktree it leaves, which came without a migration.
 fn directory_changes() -> impl Iterator<Item = crate::conversions::pending::Pending> {
     let changes = [
-        serde_json::json!({"execution": "e11", "worktree": "w12", "held": true}),
+        serde_json::json!({"execution": "e11", "worktree": "w12", "mode": "review", "held": true}),
         serde_json::json!({"execution": "e12", "releasing": "work", "restart": {"execution": "e12"}}),
     ];
     changes

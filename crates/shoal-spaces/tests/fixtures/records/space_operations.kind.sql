@@ -307,7 +307,7 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-100',101,0,'{"nam
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (101,'space-100','to_agent','waiting','{"execution":"e10","taking":{"agent":"claude-personal","mode":"chat","model":{},"narrowing":{},"resumes":"s1"}}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-101','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-101',102,0,'{"name":"space-101","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (102,'space-101','to_directory','waiting','{"execution":"e11","worktree":"w12","held":true}',1);
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (102,'space-101','to_directory','waiting','{"execution":"e11","worktree":"w12","mode":"review","held":true}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-102','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-102',103,0,'{"name":"space-102","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (103,'space-102','to_directory','waiting',7,'{"execution":"e12","releasing":"work","restart":{"execution":"e12"}}',1);

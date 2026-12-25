@@ -9150,6 +9150,30 @@
         "number": 13,
         "path": "/home/user/repo-review"
       }
+    },
+    {
+      "returning": {
+        "after_turn": true,
+        "name": "fix-login",
+        "number": 7
+      },
+      "worktree": {
+        "branch": "fix-login",
+        "id": "5a7c9e1b-3d4f-4a6b-8c0d-2e4f6a8b0c1d",
+        "number": 14,
+        "path": "/home/user/repo-fix-login"
+      }
+    },
+    {
+      "returning": {
+        "name": "own",
+        "number": 9
+      },
+      "worktree": {
+        "id": "6b8d0f2c-4e5a-4b7c-9d1e-3f5a7b9c1d2e",
+        "number": 15,
+        "path": "/home/user/repo-own"
+      }
     }
   ]
 ]

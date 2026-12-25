@@ -2068,6 +2068,12 @@
         "held": {
           "type": "boolean"
         },
+        "mode": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "releasing": {
           "anyOf": [
             {

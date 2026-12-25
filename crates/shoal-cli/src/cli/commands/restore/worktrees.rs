@@ -140,6 +140,13 @@ fn line(restored: &RestoredWorktree) -> String {
         worktree.label(),
         worktree.path.display()
     );
+    if let Some(returning) = &restored.returning {
+        let name = &returning.name;
+        text.push_str(&match returning.after_turn {
+            true => format!("\n{name} moves back into it once its agent's turn ends"),
+            false => format!("\n{name} works in it again, with its agent stopped"),
+        });
+    }
     for warning in &restored.warnings {
         text.push_str(&format!("\nwarning: {warning}"));
     }

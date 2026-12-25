@@ -5019,6 +5019,16 @@
     },
     "RestoredWorktree": {
       "properties": {
+        "returning": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReturningWorker"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "warnings": {
           "items": {
             "type": "string"
@@ -5086,6 +5096,24 @@
       },
       "required": [
         "space"
+      ],
+      "type": "object"
+    },
+    "ReturningWorker": {
+      "properties": {
+        "after_turn": {
+          "type": "boolean"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "number",
+        "name"
       ],
       "type": "object"
     },

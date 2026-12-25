@@ -136,6 +136,9 @@ pub fn moved_directory(
         ensure_moves_in(&tx.state(), id, worktree)?;
     }
     spaces::work_in(tx, id, to.worktree.as_ref());
+    if let Some(mode) = &to.mode {
+        spaces::set_mode(tx, id, Some(mode.clone()))?;
+    }
     if let Some(left) = (to.releasing.as_ref())
         .filter(|left| crate::accesses::records::access(&tx.state(), id, left).is_some())
     {

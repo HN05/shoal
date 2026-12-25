@@ -34,8 +34,21 @@ pub struct RestoredWorktree {
     /// The space that works there again, whose setup is still to run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<Box<super::Space>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returning: Option<ReturningWorker>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
+}
+
+/// The space that worked in a restored worktree and moves back into it from
+/// a fork of its agent's session: at once when its agent was stopped, else
+/// once its agent's turn ends.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReturningWorker {
+    pub number: SpaceNumber,
+    pub name: SpaceName,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_turn: bool,
 }
 
 /// Who sets a worktree up: `workspace` is the worktree as the space that

@@ -197,6 +197,7 @@ async fn each_conversion_round_trips_through_its_operation_in_its_first_step() {
         (
             "m",
             Pending::Directory(ToDirectory {
+                mode: Some(crate::config::modes::ModeName::from("review")),
                 releasing: Some(WorktreeId::from("w3".to_owned())),
                 ..to_directory()
             }),

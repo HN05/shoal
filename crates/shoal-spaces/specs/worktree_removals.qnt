@@ -147,6 +147,17 @@ module worktreeRemovals {
     },
   }
 
+  // Models `return_worker` and `record::moved_directory`: a restored
+  // worktree's former worker, whose access and hold came back, moves in.
+  action movesBackIn(s: int): bool = all {
+    w.life.get(s) == Alive,
+    w.tree == Present,
+    w.worker == 0,
+    w.access.get(s) == Write,
+    w.hold.get(s),
+    w' = { ...w, worker: s },
+  }
+
   // Models `space_removals::reserve`.
   action begins(root: int): bool = all {
     w.life.get(root) == Alive,
@@ -310,6 +321,7 @@ module worktreeRemovals {
       any { grants(s, a, h), changes(s, a, h) },
       releases(s),
       movesOut(s),
+      movesBackIn(s),
       begins(s),
       stepBegins(s),
       stepEnds(s),
@@ -464,7 +476,7 @@ module worktreeRemovals {
       .then(restoresTree(1, true))
       .fail()
 
-  run aWorkerWithASavedAgentHoldsItsRestoredWorktreeTest =
+  run aWorkerWithASavedAgentMovesBackIntoItsRestoredWorktreeTest =
     start(3, Set(1))
       .then(removesForAll)
       .then(keepsForAll)
@@ -472,6 +484,8 @@ module worktreeRemovals {
       .then(restoresTree(1, false))
       .expect(w.tree == Present and w.worker == 0 and w.hold.get(3)
         and w.access.get(3) == Write and w.hold.get(1))
+      .then(movesBackIn(3))
+      .expect(w.worker == 3)
 
   run aRestoreWithOnlyAReaderLeftIsRefusedTest =
     start(3, Set())

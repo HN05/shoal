@@ -181,8 +181,9 @@ its ID and reserved number back. Surviving spaces regain access and holds.
 You must control at least one of them and at least one must keep the files.
 
 * A former worker whose agent never ran can work there again.
-* A worker with a saved agent gets write access and a hold. Its agent
-  stays in the checkout.
+* A worker whose agent ran moves back in its previous mode. A running
+  agent follows from a fork of its session once its turn ends. A stopped
+  agent's session moves at once, and the agent stays stopped.
 * If removal stopped partway, finish with `shoal worktree rm w12`.
   If creation failed during restore, retry `shoal restore w12`.
 * If the last holder's removal took the worktree, restore the space first.
