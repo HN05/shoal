@@ -167,6 +167,7 @@ coverage! {
         SetWorktreeAccess => Planned,
         ReleaseWorktree => Planned,
         ListWorktrees => Planned,
+        ChangeDirectory => Planned,
         SetSpace => Exposed(&["shoal/spaces/set"]),
         ReparentSpace => Exposed(&["shoal/spaces/reparent"]),
         IssueScope => Excluded(SCOPES),

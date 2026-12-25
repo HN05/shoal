@@ -16,7 +16,7 @@ use crate::cli::{
         sessions::{AttachArgs, DemoCommand, DemoHelpArgs, DemoOpenArgs, SessionsCommand},
         space::{SpaceCommand, StatusArgs},
         space_arg::{ItemSpace, SpaceArg},
-        workspace::{CdArgs, WorkspaceCommand, WorktreeAddArgs, WorktreeCommand},
+        workspace::{CdArgs, CdTarget, WorkspaceCommand, WorktreeAddArgs, WorktreeCommand},
     },
     context::Context,
     ui::Key,
@@ -261,13 +261,13 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             })),
         }),
         Row::Workspace(workspace) => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
-            workspace: Some(SpaceSelector::id(&workspace).into()),
+            workspace: Some(CdTarget::Space(SpaceSelector::id(&workspace).into())),
             by_item: ItemSpace::default(),
         })),
         Row::Alert(id) => {
             ensure!(!id.is_empty(), "the notification names no workspace");
             Command::Workspace(WorkspaceCommand::Cd(CdArgs {
-                workspace: Some(SpaceSelector::Id(id.into()).into()),
+                workspace: Some(CdTarget::Space(SpaceSelector::Id(id.into()).into())),
                 by_item: ItemSpace::default(),
             }))
         }
@@ -302,7 +302,7 @@ async fn workspace_command(
 ) -> Result<Command> {
     Ok(match action {
         Action::Enter => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
-            workspace: workspace.map(SpaceArg::from),
+            workspace: workspace.map(|workspace| CdTarget::Space(workspace.into())),
             by_item: ItemSpace::default(),
         })),
         Action::Delete => Command::Lifecycle(LifecycleCommand::Rm(RmArgs {

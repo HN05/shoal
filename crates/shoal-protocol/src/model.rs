@@ -5,6 +5,7 @@ mod checkpoints;
 mod cleanup;
 mod completion;
 mod conflicts;
+mod directories;
 mod executions;
 mod found;
 mod holds;
@@ -35,6 +36,7 @@ pub use completion::{Completion, HandedBack};
 pub use conflicts::{
     ChangedOnBothSides, ConfirmedWarning, ConflictCheck, DiffBase, DiffRun, MergeWarning,
 };
+pub use directories::{DirectoryChange, DirectoryTarget};
 pub use executions::{
     AgentMove, CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };

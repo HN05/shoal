@@ -1,13 +1,111 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "path": {
+  "$defs": {
+    "BranchName": {
       "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
+      ],
+      "type": "object"
     }
   },
-  "required": [
-    "path"
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "moves": {
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/SpaceName"
+            },
+            "number": {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            "worktree": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/WorktreeRef"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "number",
+            "name"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "moves"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "enters": {
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "enters"
+      ],
+      "type": "object"
+    }
   ],
-  "title": "Directory",
-  "type": "object"
+  "title": "DirectoryChange"
 }

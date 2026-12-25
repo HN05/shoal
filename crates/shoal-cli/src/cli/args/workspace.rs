@@ -7,9 +7,13 @@ use crate::cli::args::space_arg::SpaceArg;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum WorkspaceCommand {
-    /// Enter a workspace, or use - for the one you were in before.
+    /// Enter a workspace, a worktree as w12, or a repository's checkout as r3, or use - for the
+    /// workspace you were in before.
     ///
-    /// Omit the workspace to open the picker, even inside a workspace.
+    /// r enters the checkout of your space's repository. Run by a space's agent, a worktree or
+    /// its repository's checkout moves the space there once the agent's turn ends, and the agent
+    /// continues there from a fork of its session. Omit the target to open the picker, even
+    /// inside a workspace.
     Cd(CdArgs),
     /// Open a shell in a workspace's worktree from Home, your session on Shoal's Rex server.
     ///
@@ -236,9 +240,42 @@ pub struct WorktreeRmArgs {
 
 #[derive(Debug, Args)]
 pub struct CdArgs {
-    pub workspace: Option<SpaceArg>,
+    pub workspace: Option<CdTarget>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
+}
+
+/// What `shoal cd` enters: a worktree as w12, a repository's checkout as r3,
+/// that of the caller's space's repository as r, or a space.
+#[derive(Debug, Clone)]
+pub enum CdTarget {
+    Worktree(shoal_protocol::model::WorktreeSelector),
+    Checkout(Option<String>),
+    Space(SpaceArg),
+}
+
+impl CdTarget {
+    fn parse(text: &str) -> anyhow::Result<Self> {
+        let number = shoal_protocol::model::WorktreeSelector::Number;
+        if let Some(parsed) = super::worktree_number(text) {
+            return parsed.map(|parsed| Self::Worktree(number(parsed)));
+        }
+        match text.strip_prefix('r') {
+            Some("") => Ok(Self::Checkout(None)),
+            Some(digits) if digits.bytes().all(|byte| byte.is_ascii_digit()) => {
+                Ok(Self::Checkout(Some(text.to_owned())))
+            }
+            _ => SpaceArg::parse(text).map(Self::Space),
+        }
+    }
+}
+
+impl clap::builder::ValueParserFactory for CdTarget {
+    type Parser = fn(&str) -> anyhow::Result<Self>;
+
+    fn value_parser() -> Self::Parser {
+        Self::parse
+    }
 }
 
 #[derive(Debug, Args)]

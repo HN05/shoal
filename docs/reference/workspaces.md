@@ -369,7 +369,8 @@ does, keeping a checkpoint and its branch for `shoal restore`. For the same
 reason, read and write refuse to drop the last hold; release the worktree
 instead. The space working in a worktree keeps its access and hold.
 
-A space with access keeps its own working directory. Its agent tool gets
+A space with access keeps its own working directory until it
+[changes it](#change-the-directory-a-space-works-in). Its agent tool gets
 each other worktree as a directory, and its rules list them; an agent that
 is running gets a new one when it next starts. Its Shoal commands read a
 space whose worktree it reads, such as `shoal diff --space`, `shoal status`
@@ -379,6 +380,22 @@ Removing the worktree ends every access and alerts the spaces that had one.
 Removing a space with `done` or `rm` ends its accesses and holds. Moving
 the space ends its accesses, and restoring a space does not renew access
 to worktrees that stayed.
+
+### Change the directory a space works in
+
+```sh
+shoal cd w7    # The agent moves its space into worktree 7
+shoal cd r     # The agent moves its space back into its repository's checkout
+```
+
+Run by a space's agent, `shoal cd` with a worktree the space has access to,
+or with `r` for its repository's checkout, moves the space there once the
+agent's turn ends. The agent continues there from a fork of its session, in
+the same mode. The space keeps its accesses and holds. The agent's
+`shoal cd` refuses a worktree another space works in, which the agent reads
+from where it works. Run anywhere else, `shoal cd w7` enters worktree 7,
+`shoal cd r3` repository 3's checkout and `shoal cd r` the checkout of the
+space's repository.
 
 ## Space numbers
 

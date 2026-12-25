@@ -1,19 +1,19 @@
-use anyhow::Result;
+use anyhow::{Result, ensure};
 
 use crate::cli::{
-    args::workspace::CdArgs,
+    args::{space_arg::ItemSpace, workspace::CdArgs},
     context::CommandContext,
     leaf::{Effect, LeafCommand},
     recent, shell,
     ui::{self, Acting},
 };
-use crate::client::output::workspaces::Directory;
+use shoal_protocol::model::{DirectoryChange, DirectoryTarget};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CdArgs {
     const PATH: &'static [&'static str] = &["cd"];
     const EFFECT: Effect = Effect::Read;
-    type Output = Directory;
+    type Output = DirectoryChange;
 }
 
 pub(in crate::cli::commands) async fn cd(
@@ -33,8 +33,40 @@ pub(in crate::cli::commands) async fn cd(
     Ok(0)
 }
 
+pub(in crate::cli::commands) async fn change_directory(
+    ctx: &CommandContext<CdArgs>,
+    to: DirectoryTarget,
+    by_item: &ItemSpace,
+) -> Result<i32> {
+    ensure!(
+        by_item.pr.is_none() && by_item.issue.is_none(),
+        "--pr and --issue select a space, which a worktree or checkout replaces"
+    );
+    let change = (crate::client::spaces::change_directory(to))
+        .send(&ctx.paths)
+        .await?;
+    match change {
+        DirectoryChange::Enters { path } => navigate(ctx, &path)?,
+        DirectoryChange::Moves {
+            number,
+            ref name,
+            ref worktree,
+        } => {
+            let space = shoal_protocol::space_names::label(number, name);
+            let to = (worktree.as_ref())
+                .map_or("its repository's checkout".to_owned(), |worktree| {
+                    worktree.label()
+                });
+            let text =
+                format!("{space} moves into {to} once this turn ends, and you continue there");
+            ctx.emit(&text, change.clone())?;
+        }
+    }
+    Ok(0)
+}
+
 fn navigate(ctx: &CommandContext<CdArgs>, path: &std::path::Path) -> Result<()> {
-    let directory = Directory {
+    let directory = DirectoryChange::Enters {
         path: path.to_owned(),
     };
     ctx.emit(&path.display().to_string(), directory)?;

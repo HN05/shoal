@@ -1,7 +1,8 @@
 use anyhow::{Result, ensure};
+use shoal_protocol::model::DirectoryTarget;
 
 use crate::cli::{
-    args::workspace::{SetupTarget, WorkspaceCommand, WorktreeCommand},
+    args::workspace::{CdTarget, SetupTarget, WorkspaceCommand, WorktreeCommand},
     commands::{
         cd, edit, home, refresh, restore, setup, worktree_access, worktree_add, worktree_rm,
     },
@@ -13,7 +14,18 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
     match command {
         WorkspaceCommand::Cd(args) => {
             let ctx = ctx.typed(&args);
-            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            let directory = |to| cd::change_directory(&ctx, to, &args.by_item);
+            let space = match args.workspace {
+                Some(CdTarget::Space(space)) => Some(space),
+                None => None,
+                Some(CdTarget::Worktree(worktree)) => {
+                    return directory(DirectoryTarget::Worktree(worktree)).await;
+                }
+                Some(CdTarget::Checkout(repository)) => {
+                    return directory(DirectoryTarget::Checkout(repository.map(Into::into))).await;
+                }
+            };
+            let workspace = ui::given_space(&ctx, space, args.by_item).await?;
             cd::cd(&ctx, workspace).await
         }
         WorkspaceCommand::Home(args) => {

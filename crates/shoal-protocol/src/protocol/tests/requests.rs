@@ -64,6 +64,7 @@ const REQUESTS: &[&str] = &[
     r#"{"set_worktree_access":{"space":"3","worktree":{"number":7},"access":"read","hold":{"reason":"reviews it"}}}"#,
     r#"{"release_worktree":{"space":"3","worktree":{"number":7}}}"#,
     r#""list_worktrees""#,
+    r#"{"change_directory":{"to":{"worktree":{"number":7}}}}"#,
     r#"{"space_places":{"space":"fix"}}"#,
     r#"{"check_base_workspace":{"workspace":"part","base":"fix"}}"#,
     r#"{"set_base_workspace":{"workspace":"part","base":"fix"}}"#,
@@ -417,6 +418,17 @@ fn confirming_a_plan_larger_than_one_frame_fits_in_one_request() {
         deletion: BranchDeletion::Merged(BranchPlanDigest::of(&plan).unwrap()),
     };
     frame(&Method::from(method)).unwrap();
+}
+
+#[test]
+fn a_directory_change_to_a_checkout_keeps_its_json() {
+    for wire in [
+        r#"{"change_directory":{"to":{"checkout":"r3"}}}"#,
+        r#"{"change_directory":{"to":{"checkout":null}}}"#,
+    ] {
+        let method: Method = serde_json::from_str(wire).unwrap();
+        assert_eq!(serde_json::to_string(&method).unwrap(), wire);
+    }
 }
 
 #[test]

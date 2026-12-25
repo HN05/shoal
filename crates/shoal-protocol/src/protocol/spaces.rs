@@ -199,6 +199,12 @@ pub enum SpaceMethod {
     /// This machine's worktrees with the spaces that have access to them,
     /// answered with [`super::Body::Worktrees`].
     ListWorktrees,
+    /// Move the caller's space into `to` once the turn of its agent, the
+    /// caller, ends, or tell another caller the path of `to`, answered with
+    /// [`super::Body::DirectoryChange`].
+    ChangeDirectory {
+        to: crate::model::DirectoryTarget,
+    },
     SetSpace {
         space: SpaceSelector,
         change: SpaceChange,
@@ -350,6 +356,7 @@ impl SpaceMethod {
             | Self::SpaceLog { .. }
             | Self::ListWorktrees => true,
             Self::SetSpace { .. }
+            | Self::ChangeDirectory { .. }
             | Self::ReparentSpace { .. }
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
@@ -392,8 +399,10 @@ impl SpaceMethod {
             | Self::SetWorktreeAccess { .. } => true,
             // A repeat finds the space below the parent and changes nothing.
             Self::ReparentSpace { .. } => true,
-            // A repeat refuses the access the first one ended.
+            // A repeat refuses the access the first one ended, or the move
+            // the first one recorded.
             Self::ReleaseWorktree { .. }
+            | Self::ChangeDirectory { .. }
             | Self::SetSpace { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
@@ -429,6 +438,7 @@ impl SpaceMethod {
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
             | Self::ListWorktrees
+            | Self::ChangeDirectory { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -480,6 +490,7 @@ impl SpaceMethod {
             | Self::SpaceEnvironment { .. }
             | Self::SpaceSessions { .. }
             | Self::EnterSpace { .. }
+            | Self::ChangeDirectory { .. }
             | Self::WatchSpaceEvents { .. } => Forwarding::Never,
         }
     }
@@ -512,6 +523,7 @@ impl SpaceMethod {
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
             | Self::ListWorktrees
+            | Self::ChangeDirectory { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. } => None,

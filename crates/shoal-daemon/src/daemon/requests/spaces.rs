@@ -234,6 +234,11 @@ pub(super) async fn handle(
             Body::ReleasedWorktree(goes.map_or(WorktreeRelease::Kept, WorktreeRelease::Removed))
         }
         SpaceMethod::ListWorktrees => Body::Worktrees(readable_worktrees(manager, caller).await?),
+        SpaceMethod::ChangeDirectory { to } => Body::DirectoryChange(
+            (manager.spaces)
+                .change_directory_for(&**manager, caller, to)
+                .await?,
+        ),
         SpaceMethod::IssueScope { space } => {
             Body::ScopeToken(manager.spaces.issue_scope(&space).await?)
         }
@@ -419,6 +424,7 @@ impl Checked for SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::ListWorktrees
+            | Self::ChangeDirectory { .. }
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
@@ -459,6 +465,9 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::SelectorCandidates { .. } => None,
             // It lists only the worktrees the caller reads.
             SpaceMethod::ListWorktrees => None,
+            // It moves only the caller's own space, as its agent, and enters
+            // only a worktree the caller reads.
+            SpaceMethod::ChangeDirectory { .. } => None,
             // A space gets no wider access than the caller has.
             SpaceMethod::SetWorktreeAccess {
                 space,
@@ -528,6 +537,7 @@ impl Scoped for SpaceMethod {
             SpaceMethod::SetSpace { .. }
             | SpaceMethod::SetWorktreeAccess { .. }
             | SpaceMethod::ReleaseWorktree { .. }
+            | SpaceMethod::ChangeDirectory { .. }
             | SpaceMethod::IssueScope { .. }
             | SpaceMethod::RevokeScope { .. }
             | SpaceMethod::SpaceEnvironment { .. }

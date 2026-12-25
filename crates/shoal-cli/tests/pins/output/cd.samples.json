@@ -1,5 +1,36 @@
 [
   {
-    "path": "/home/user/src/repo-0/path"
+    "enters": {
+      "path": "/home/user/src/repo-0/path"
+    }
+  },
+  {
+    "moves": {
+      "name": "review",
+      "number": 3,
+      "worktree": {
+        "branch": "feature",
+        "id": "work",
+        "number": 12,
+        "path": "/home/user/src/repo-0/work"
+      }
+    }
+  },
+  {
+    "moves": {
+      "name": "review",
+      "number": 3
+    }
+  },
+  {
+    "moves": {
+      "name": "docs",
+      "number": 4,
+      "worktree": {
+        "id": "detached",
+        "number": 13,
+        "path": "/home/user/src/repo-0/detached"
+      }
+    }
   }
 ]

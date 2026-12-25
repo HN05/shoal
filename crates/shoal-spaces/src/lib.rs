@@ -43,6 +43,7 @@ pub mod completion_cleanup;
 pub mod conversions;
 pub mod coordinated;
 pub mod daemon;
+pub mod directory_changes;
 mod executions;
 pub mod follow_ups;
 pub mod holds;

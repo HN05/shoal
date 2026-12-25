@@ -287,6 +287,7 @@ response_bodies! {
     GivenAccess(Box<crate::model::GivenAccess>),
     ReleasedWorktree(crate::removal::WorktreeRelease),
     Worktrees(Vec<crate::model::ListedWorktree>),
+    DirectoryChange(crate::model::DirectoryChange),
     Launched(super::Launched),
     Settling(crate::launches::settling::Settling),
     LaunchModes(crate::config::modes::ModeShapes),
