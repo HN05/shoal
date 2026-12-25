@@ -531,6 +531,9 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.network.rename("laptop", "desk")` | `shoal.rpc.network.rename("laptop", name="desk")` |
 | `shoal.network.revoke(devices=True, all=True)` | `shoal.rpc.network.revoke_all_devices()` |
 | `shoal.network.pair()`, and `leave` and `revoke(target)` alike | `shoal.rpc.network.pair()` |
+| `shoal.config.show()` | `shoal.rpc.config.show()` |
+| `shoal.config.reload()` | `shoal.rpc.config.reload()` |
+| `shoal.repo.config("r3")` | `shoal.rpc.repositories.config(repository="r3")` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.

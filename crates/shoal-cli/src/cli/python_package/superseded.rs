@@ -51,6 +51,8 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["shoal/ci/act_on_run", "shoal/ci/act_on_checks"],
     ),
     (&["ci", "run"], &["shoal/ci/start"]),
+    (&["config", "reload"], &["shoal/config/reload"]),
+    (&["config", "show"], &["shoal/config/show"]),
     (
         &["demo", "ls"],
         &["shoal/demos/list", "shoal/demos/configured"],
@@ -147,6 +149,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["release", "secret"], &["shoal/leases/release_secret"]),
     (&["release", "sim"], &["shoal/leases/release_simulator"]),
     (&["repo", "add"], &["shoal/repositories/add"]),
+    (&["repo", "config"], &["shoal/repositories/config"]),
     (&["repo", "ls"], &["shoal/repositories/list"]),
     (&["repo", "rename"], &["shoal/repositories/rename"]),
     (&["repo", "share"], &["shoal/repositories/share"]),
