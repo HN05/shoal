@@ -193,13 +193,20 @@ async fn a_held_worktree_takes_its_seed_at_once_and_an_own_one_after_the_build()
 }
 
 async fn taking_issues(refusing: bool) -> (Fixture, crate::stand_in::links::SetIssues) {
+    taking_issues_with_config(refusing, crate::stand_in::CONFIG).await
+}
+
+async fn taking_issues_with_config(
+    refusing: bool,
+    config: &str,
+) -> (Fixture, crate::stand_in::links::SetIssues) {
     use crate::stand_in::{
         Supplied,
         links::{NothingLinked, TakenIssues},
     };
     let issues = crate::stand_in::links::SetIssues::default();
     let recorded = issues.clone();
-    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+    let manager = Fixture::supplying(config, move |supplied| {
         Supplied::alone(supplied);
         let issues = match refusing {
             true => TakenIssues::Refused,
@@ -894,22 +901,26 @@ fn skipping() -> CreationOptions {
     }
 }
 
-#[tokio::test]
-async fn the_issue_a_space_takes_on_names_the_branch_it_adds() {
+fn issue_worktree() -> AddedWorktree {
     use shoal_protocol::links::issue::Claim;
-    let (manager, _) = taking_issues(false).await;
-    let repository = manager.repository("repo").await;
-    let space = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
-        .await
-        .unwrap();
-    let added = AddedWorktree {
+    AddedWorktree {
         start: crate::protocol::WorktreeStart::Branch {
             branch: None,
             base: None,
         },
         issue: Some((issue_url().into(), Claim::Sole)),
         ..branch("unused", CreationOptions::default())
-    };
+    }
+}
+
+#[tokio::test]
+async fn the_issue_a_space_takes_on_names_the_branch_it_adds() {
+    let (manager, _) = taking_issues(false).await;
+    let repository = manager.repository("repo").await;
+    let space = (manager.create_workspace(&repository.id, "topic".into(), None, None, None))
+        .await
+        .unwrap();
+    let added = issue_worktree();
 
     let started = (manager.spaces)
         .add_worktree_for(
@@ -978,5 +989,33 @@ async fn space_0_takes_on_the_issue_that_names_its_branch() {
     let branch = started.workspace.branch().map(|branch| branch.as_str());
     assert_eq!(branch, Some(named.as_str()));
     let taken = (SpaceSelector::id(&root), issue_url().into(), Claim::Sole);
+    assert_eq!(*issues.lock().unwrap(), [taken]);
+}
+
+#[tokio::test]
+async fn adding_an_issue_worktree_keeps_a_chat_light_on_a_machine_without_heavy_slots() {
+    use shoal_protocol::links::issue::Claim;
+    let config = "[machine]\nmax_heavy_agents = 0\n";
+    let (manager, issues) = taking_issues_with_config(false, config).await;
+    let repository = manager.repository("repo").await;
+    let chat = manager.chat("talk", "chat", Some(&repository), None).await;
+    manager.run_agent(&chat.id).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let added = issue_worktree();
+
+    let started = (manager.spaces)
+        .add_worktree_for(
+            &manager.daemon(),
+            Some(&selector),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(started.workspace.id, chat.id);
+    assert_eq!(started.workspace.mode, Some("chat".into()));
+    let taken = (selector, issue_url().into(), Claim::Sole);
     assert_eq!(*issues.lock().unwrap(), [taken]);
 }
