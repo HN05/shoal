@@ -97,7 +97,7 @@ macro_rules! coverage {
 coverage! {
     Daemon(DaemonMethod) {
         Status => Planned,
-        ReloadConfig => Planned,
+        ReloadConfig => Exposed(&["shoal/config/reload"]),
         SlowUnits => Planned,
         ChangeLog => Planned,
         ChangeLogRecords => Planned,
@@ -113,8 +113,8 @@ coverage! {
         HoldContribution => Excluded(CONNECTION),
         RenameRepository => Exposed(&["shoal/repositories/rename"]),
         ShareRepository => Exposed(&["shoal/repositories/share", "shoal/repositories/unshare"]),
-        LocalConfigPath => Planned,
-        EditLocalConfig => Planned,
+        LocalConfigPath => Exposed(&["shoal/repositories/config"]),
+        EditLocalConfig => Exposed(&["shoal/repositories/edit_config"]),
         RemoveRepository => Planned,
         PreviewRepositoryRemoval => Planned,
         PlanRepositoryMoves => Planned,
@@ -204,7 +204,7 @@ coverage! {
         AgentAbilities => Planned,
         NamedCommand => Planned,
         Commands => Planned,
-        Report => Planned,
+        Report => Exposed(&["shoal/config/show"]),
         ConfigFiles => Planned,
         Demos => Exposed(&["shoal/demos/configured"]),
         InstalledAgents => Planned,

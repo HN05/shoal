@@ -11,6 +11,7 @@ use super::*;
 
 mod branches;
 mod ci;
+mod config;
 mod demos;
 mod files;
 mod forge;

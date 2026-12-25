@@ -8,6 +8,7 @@ pub mod approvals;
 pub mod assignments;
 pub mod branches;
 pub mod ci;
+pub mod config;
 pub mod demos;
 pub mod edits;
 pub mod files;
@@ -169,6 +170,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<repositories::Share>();
     visit.method::<repositories::Unshare>();
     visit.method::<repositories::SyncRepository>();
+    visit.method::<repositories::Config>();
+    visit.method::<repositories::EditConfig>();
+    visit.method::<config::Show>();
+    visit.method::<config::Reload>();
     visit.method::<branches::List>();
     visit.method::<branches::PlanMergedDeletion>();
     visit.method::<branches::DeleteMerged>();

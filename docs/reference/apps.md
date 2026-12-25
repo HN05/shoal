@@ -177,9 +177,19 @@ the network's other machines register. Register one with
 `shoal/repositories/add`, from a checkout's path or a URL to clone.
 `shoal/repositories/rename`, `share`, `unshare` and `sync` act on the
 registered repository `repository` names, else on the one the client runs
-in. Remove one with `shoal repo rm`, and move repositories to another root
-with `shoal repo move`, which stops and restores the agents that work in
-them.
+in. `shoal/repositories/config` reads one's local config file, and
+`shoal/repositories/edit_config` sets and removes its keys. Remove one
+with `shoal repo rm`, and move repositories to another root with
+`shoal repo move`, which stops and restores the agents that work in them.
+
+### Config
+
+`shoal/config/show` lists each setting with the layer and file it comes
+from, as a workspace, a registered repository or the global and shared
+config read them, else as the space or checkout the client runs in does.
+`shoal/config/reload` has the daemon read the global and shared files
+again and returns what it found wrong in them. Edit the global file with
+`shoal config set`.
 
 ### Branches
 

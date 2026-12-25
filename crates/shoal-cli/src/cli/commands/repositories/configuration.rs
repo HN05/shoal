@@ -1,11 +1,9 @@
-use std::path::PathBuf;
-
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
 use super::selection::chosen;
 use crate::cli::{
     args::repository::RepoConfigArgs,
-    context::{CommandContext, Context},
+    context::CommandContext,
     leaf::{Effect, LeafCommand},
 };
 use crate::client::output::repositories::LocalConfig;
@@ -21,21 +19,9 @@ pub(super) async fn show(
     repository: Option<String>,
 ) -> Result<i32> {
     let repository = chosen(ctx, repository).await?;
-    let path = local_config_path(ctx, repository).await?;
-    let toml =
-        crate::fsutil::read_optional(&path).with_context(|| format!("read {}", path.display()))?;
-    let config = LocalConfig { path, toml };
+    let config = crate::client::repositories::local_config(&ctx.paths, repository).await?;
     ctx.show(config, render)?;
     Ok(0)
-}
-
-/// The repository's local config file, whose directory the daemon reserves
-/// when the repository has none yet.
-async fn local_config_path(
-    ctx: &Context,
-    repository: crate::repository::Selector,
-) -> Result<PathBuf> {
-    crate::client::repositories::local_config_path(&ctx.paths, repository).await
 }
 
 fn render(config: &LocalConfig) {

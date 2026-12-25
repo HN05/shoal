@@ -18,3 +18,25 @@ async fn a_renamed_repository_lists_by_its_new_name() {
         .collect();
     assert!(names.contains(&&json!("renamed")), "{listed}");
 }
+
+#[tokio::test]
+async fn a_repositorys_config_edit_reads_back_and_the_daemon_reloads() {
+    let fixture = Fixture::start().await;
+    let mut user = fixture.client(fixture.user()).await;
+    let path = fixture.daemon.repository.path.display().to_string();
+
+    let before = (user.result("shoal/repositories/config", json!({"repository": path}))).await;
+    let change = json!({"key": "pr.draft", "value": "true"});
+    let edit = json!({"changes": [change], "repository": path});
+    let edited = user.result("shoal/repositories/edit_config", edit).await;
+    let after = (user.result("shoal/repositories/config", json!({"repository": path}))).await;
+    let reloaded = user.result("shoal/config/reload", json!({})).await;
+
+    assert_eq!(before["toml"], Value::Null, "{before}");
+    conforms(&edited, "shoal/repositories/edit_config");
+    conforms(&after, "shoal/repositories/config");
+    assert_eq!(after["path"], edited["config"], "{after}");
+    let toml = after["toml"].as_str().unwrap_or_default();
+    assert!(toml.contains("draft = true"), "{after}");
+    conforms(&reloaded, "shoal/config/reload");
+}

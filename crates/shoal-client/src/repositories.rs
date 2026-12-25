@@ -160,6 +160,24 @@ pub async fn local_config_path(daemon: &impl Daemon, repository: Selector) -> Re
     request(daemon, RepositoryMethod::LocalConfigPath { repository }).await
 }
 
+/// The repository's local config file, whose directory the daemon reserves
+/// when the repository has none yet, with its text once the file exists.
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn local_config(
+    daemon: &impl Daemon,
+    repository: Selector,
+) -> Result<crate::output::repositories::LocalConfig> {
+    use anyhow::Context as _;
+
+    let path = local_config_path(daemon, repository).await?;
+    let toml = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error).with_context(|| format!("read {}", path.display())),
+    };
+    Ok(crate::output::repositories::LocalConfig { path, toml })
+}
+
 pub async fn edit_local_config(
     daemon: &impl Daemon,
     repository: Selector,

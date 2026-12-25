@@ -6,10 +6,11 @@ use std::path::PathBuf;
 
 use schemars::JsonSchema;
 use serde::Deserialize;
-use shoal_client::{connection::Daemon, repositories};
+use shoal_client::{connection::Daemon, output::repositories::LocalConfig, repositories};
 use shoal_protocol::{
+    config::edit::Change,
     hub::repository_listing::RepositoryListing,
-    model::{Repository, SyncedRepository},
+    model::{LocalConfigEdit, Repository, SyncedRepository},
     protocol::ErrorCode,
     repository::Selector,
 };
@@ -197,5 +198,65 @@ impl Method for SyncRepository {
     ) -> anyhow::Result<SyncedRepository> {
         let repository = selected(context, self.repository).await?;
         repositories::sync(&context.daemon, repository).await
+    }
+}
+
+/// A registered repository's local config file, with its text unless no
+/// file exists yet.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    #[serde(default)]
+    pub repository: Option<String>,
+}
+
+impl Declaration for Config {
+    const NAME: &'static str = "shoal/repositories/config";
+    const CLIENT: Option<&'static str> = Some("shoal_client::repositories::local_config");
+    const EFFECT: Effect = Effect::Read;
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = LocalConfig;
+}
+
+impl Method for Config {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<LocalConfig> {
+        let repository = selected(context, self.repository).await?;
+        repositories::local_config(&context.daemon, repository).await
+    }
+}
+
+/// Set each key of `changes` in a registered repository's local config to
+/// its value, TOML or an unquoted string, or remove it without one; with
+/// `shared`, in the repository's settings the network's machines share.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditConfig {
+    pub changes: Vec<Change>,
+    #[serde(default)]
+    pub shared: bool,
+    #[serde(default)]
+    pub repository: Option<String>,
+}
+
+impl Declaration for EditConfig {
+    const NAME: &'static str = "shoal/repositories/edit_config";
+    const CLIENT: Option<&'static str> = Some("shoal_client::repositories::edit_local_config");
+    const EFFECT: Effect = Effect::Write;
+    const TARGET: Option<&'static str> = Some("changes");
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = LocalConfigEdit;
+}
+
+impl Method for EditConfig {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<LocalConfigEdit> {
+        let repository = selected(context, self.repository).await?;
+        let changes = self.changes;
+        repositories::edit_local_config(&context.daemon, repository, self.shared, changes).await
     }
 }

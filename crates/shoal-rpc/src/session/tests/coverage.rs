@@ -165,6 +165,12 @@ fn params(method: &str) -> Value {
         "shoal/network/join" => json!({"via": {"command": ["ssh", "hub", "shoal", "relay"]}}),
         "shoal/network/rename" => json!({"member": "laptop", "name": "desk"}),
         "shoal/network/revoke" => json!({"target": "laptop"}),
+        "shoal/config/show" => json!({"global": true}),
+        "shoal/config/reload" => json!({}),
+        "shoal/repositories/config" => json!({"repository": "r1"}),
+        "shoal/repositories/edit_config" => {
+            json!({"changes": [{"key": "agent", "value": "codex"}], "repository": "r1"})
+        }
         "shoal/repositories/list" => json!({}),
         "shoal/repositories/add" => json!({"source": "https://example.com/team/web"}),
         "shoal/repositories/rename" => json!({"name": "web", "repository": "r1"}),

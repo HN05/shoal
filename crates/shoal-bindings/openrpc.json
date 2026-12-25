@@ -1734,6 +1734,21 @@
         ],
         "type": "object"
       },
+      "Change": {
+        "description": "One key to set, or to remove when `value` is `None`.",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
       "ChangedOnBothSides": {
         "properties": {
           "files": {
@@ -3032,6 +3047,26 @@
           "local_config"
         ],
         "type": "string"
+      },
+      "ConfigReport": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/Entry2"
+            },
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries"
+        ],
+        "type": "object"
       },
       "ConflictPolicy": {
         "enum": [
@@ -4847,6 +4882,26 @@
         "required": [
           "capability",
           "supported"
+        ],
+        "type": "object"
+      },
+      "Entry2": {
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/ConfigLayer"
+          },
+          "value": true
+        },
+        "required": [
+          "key",
+          "value",
+          "layer"
         ],
         "type": "object"
       },
@@ -8719,6 +8774,35 @@
         ],
         "type": "string"
       },
+      "LocalConfig": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "toml": {
+            "description": "Unset while the file does not exist.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "LocalConfigEdit": {
+        "properties": {
+          "backup": {
+            "type": "string"
+          },
+          "config": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "config"
+        ],
+        "type": "object"
+      },
       "LockMode": {
         "enum": [
           "permit",
@@ -12288,6 +12372,20 @@
           "related"
         ],
         "type": "string"
+      },
+      "ReloadReport": {
+        "properties": {
+          "diagnostics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "diagnostics"
+        ],
+        "type": "object"
       },
       "Renamed": {
         "properties": {
@@ -26256,6 +26354,186 @@
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "A registered repository's local config file, with its text unless no\nfile exists yet.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/config",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/LocalConfig"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::local_config",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Set each key of `changes` in a registered repository's local config to\nits value, TOML or an unquoted string, or remove it without one; with\n`shared`, in the repository's settings the network's machines share.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/edit_config",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "changes",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "shared",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/LocalConfigEdit"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::edit_local_config",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "changes"
+    },
+    {
+      "description": "Each setting, with the layer and file it comes from, as the workspace\n`workspace` names reads them, else the registered repository\n`repository` names, else the global and shared config alone with\n`global`. Without any, as the space or checkout the client runs in reads\nthem, else the global and shared config.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/show",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "global",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConfigReport"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::report",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Have the daemon read the global and shared config files again, with\nwhat it found wrong in them.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/reload",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ReloadReport"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::reload",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
           "scope_denied"
         ],
         "data": {
