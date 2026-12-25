@@ -9,6 +9,7 @@ use shoal_protocol::{model::Workspace, space_names::SpaceSelector};
 
 use super::*;
 
+mod branches;
 mod ci;
 mod demos;
 mod files;

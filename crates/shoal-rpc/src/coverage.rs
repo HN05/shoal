@@ -134,12 +134,12 @@ coverage! {
         CreateChild => Planned,
         AddWorktree => Planned,
         OpenPullHead => Planned,
-        RenameBranch => Planned,
-        CreateBranch => Planned,
+        RenameBranch => Exposed(&["shoal/branches/rename"]),
+        CreateBranch => Exposed(&["shoal/branches/create"]),
         UntrackedWorktrees => Planned,
         CheckBaseWorkspace => Planned,
-        SetBaseWorkspace => Planned,
-        InspectWorkspace => Planned,
+        SetBaseWorkspace => Exposed(&["shoal/branches/set_base", "shoal/branches/clear_base"]),
+        InspectWorkspace => Exposed(&["shoal/branches/base"]),
         CopyOrigin => Planned,
         VerifyWorkspace => Planned,
         FastForwardWorkspace => Planned,
@@ -438,9 +438,9 @@ coverage! {
         StartCiRun => Exposed(&["shoal/ci/start"]),
     }
     Branch(BranchMethod) {
-        ListForgeBranches => Planned,
-        PlanMergedBranchDeletion => Planned,
-        DeleteForgeBranches => Planned,
+        ListForgeBranches => Exposed(&["shoal/branches/list"]),
+        PlanMergedBranchDeletion => Exposed(&["shoal/branches/plan_merged_deletion"]),
+        DeleteForgeBranches => Exposed(&["shoal/branches/delete", "shoal/branches/delete_merged"]),
     }
     Alert(AlertMethod) {
         ListAlerts => Exposed(&["shoal/alerts/list"]),

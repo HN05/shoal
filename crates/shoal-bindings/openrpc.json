@@ -1394,6 +1394,27 @@
         ],
         "type": "object"
       },
+      "Bases": {
+        "properties": {
+          "base_worktree": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WrittenWorktree"
+              }
+            ]
+          },
+          "stacked_worktrees": {
+            "items": {
+              "$ref": "#/components/schemas/WrittenWorktree"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "stacked_worktrees"
+        ],
+        "type": "object"
+      },
       "BlockerEvent": {
         "properties": {
           "cleared": {
@@ -1439,6 +1460,48 @@
       },
       "BranchName": {
         "type": "string"
+      },
+      "BranchSpace": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "number": {
+            "$ref": "#/components/schemas/SpaceNumber"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SpaceWork"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "BranchTarget": {
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "head": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          }
+        },
+        "required": [
+          "repository_id",
+          "branch",
+          "head"
+        ],
+        "type": "object"
       },
       "Capabilities": {
         "properties": {
@@ -3232,6 +3295,21 @@
         "required": [
           "capacity",
           "resources"
+        ],
+        "type": "object"
+      },
+      "DeletedBranch": {
+        "properties": {
+          "head": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/BranchName"
+          }
+        },
+        "required": [
+          "name",
+          "head"
         ],
         "type": "object"
       },
@@ -8362,6 +8440,51 @@
           "parent",
           "status",
           "reported_at"
+        ],
+        "type": "object"
+      },
+      "ListedBranch": {
+        "properties": {
+          "committed_at": {
+            "type": "string"
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "head": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "merged": {
+            "type": "boolean"
+          },
+          "name": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "open_prs": {
+            "items": {
+              "format": "uint64",
+              "pattern": "^-?[0-9]+$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protected": {
+            "type": "boolean"
+          },
+          "space": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchSpace"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "head",
+          "protected",
+          "default",
+          "open_prs"
         ],
         "type": "object"
       },
@@ -15014,6 +15137,14 @@
         "enum": [
           "seed_build",
           "ci_job"
+        ],
+        "type": "string"
+      },
+      "SpaceWork": {
+        "enum": [
+          "active",
+          "done",
+          "merged"
         ],
         "type": "string"
       },
@@ -25388,6 +25519,496 @@
       "x-shoal-effect": "write",
       "x-shoal-errors": {
         "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The forge's branches, only the merged or only the unmerged ones when\n`merged` says, each with its open PRs and the space that works on it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/list",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "merged",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/ListedBranch"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::branches::list",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The merged branches `shoal/branches/delete_merged` would delete from\nthe forge, each at the commit it is at.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/plan_merged_deletion",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/BranchTarget"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::branches::plan_merged_deletion",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Delete the merged branches `plan`, from\n`shoal/branches/plan_merged_deletion`, names from the forge, only while\nthe forge's merged branches are still those, at the same commits.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/delete_merged",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/BranchTarget"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/DeletedBranch"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::branches::delete",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Delete `branches` from the forge; one that isn't merged only when\n`force`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/delete",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "branches",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/BranchName"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "force",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/DeletedBranch"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::branches::delete",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "branches"
+    },
+    {
+      "description": "Put a workspace on the new branch `name` at its current commit or,\nwith `pull_head` in place of a name, on `pr-<number>`, which pushes to\nthe head branch of the fork PR it is at.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/create",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "pull_head",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Space2"
+        }
+      },
+      "x-shoal-client": "shoal_client::workspaces::create_branch",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Rename a workspace's branch to `name`, on the forge too once pushed.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/rename",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Space2"
+        }
+      },
+      "x-shoal-client": "shoal_client::workspaces::rename_branch",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The worktree a workspace's branch builds on, and those that build on\nit.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/base",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Bases"
+        }
+      },
+      "x-shoal-client": "shoal_client::workspaces::inspect",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Build a workspace's branch on the workspace `base` names, such as\n`s12` or its name.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/set_base",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "base",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Bases"
+        }
+      },
+      "x-shoal-client": "shoal_client::workspaces::set_base",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "base"
+    },
+    {
+      "description": "Build a workspace's branch on the default branch again.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/clear_base",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Bases"
+        }
+      },
+      "x-shoal-client": "shoal_client::workspaces::set_base",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
           "scope_denied"
         ],
         "data": {

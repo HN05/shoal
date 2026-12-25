@@ -181,6 +181,24 @@ in. Remove one with `shoal repo rm`, and move repositories to another root
 with `shoal repo move`, which stops and restores the agents that work in
 them.
 
+### Branches
+
+`shoal/branches/rename` renames a workspace's branch, and
+`shoal/branches/create` puts it on a new one. `shoal/branches/base` shows
+the worktree its branch builds on and those that build on it.
+`shoal/branches/set_base` builds it on another workspace, and
+`shoal/branches/clear_base` on the default branch again. Each acts on the
+workspace `workspace` names, else on the caller's own.
+
+`shoal/branches/list` lists the forge's branches, with their open PRs and
+the spaces that work on them. `shoal/branches/delete` deletes the named
+ones. To delete the merged ones, read them with
+`shoal/branches/plan_merged_deletion` and pass that plan to
+`shoal/branches/delete_merged`, which refuses once the merged branches
+differ. These act on the repository `repository` names, a registered one
+by its selector, such as `r3`, or any by OWNER/NAME or URL, from the
+space `space` names. Without either, they act where the client runs.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

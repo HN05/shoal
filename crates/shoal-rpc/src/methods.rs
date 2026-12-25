@@ -6,6 +6,7 @@ pub mod agents;
 pub mod alerts;
 pub mod approvals;
 pub mod assignments;
+pub mod branches;
 pub mod ci;
 pub mod demos;
 pub mod edits;
@@ -167,6 +168,15 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<repositories::Share>();
     visit.method::<repositories::Unshare>();
     visit.method::<repositories::SyncRepository>();
+    visit.method::<branches::List>();
+    visit.method::<branches::PlanMergedDeletion>();
+    visit.method::<branches::DeleteMerged>();
+    visit.method::<branches::Delete>();
+    visit.method::<branches::Create>();
+    visit.method::<branches::Rename>();
+    visit.method::<branches::Base>();
+    visit.method::<branches::SetBase>();
+    visit.method::<branches::ClearBase>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }
