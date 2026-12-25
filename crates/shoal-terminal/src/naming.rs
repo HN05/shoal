@@ -2,6 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::Repository;
 
+const ISSUE_NUMBER: &str = "{issue_number}";
+const ISSUE_TITLE: &str = "{issue_title}";
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PlaceName {
     template: Option<String>,
@@ -18,6 +21,14 @@ impl PlaceName {
             issue_number: issue.map(|(number, _)| number),
             issue_title: issue.map(|(_, title)| title.to_owned()),
         }
+    }
+
+    /// Whether `template` fills in the linked issue, which a caller has to
+    /// look up.
+    pub fn names_issue(template: &str) -> bool {
+        [ISSUE_NUMBER, ISSUE_TITLE]
+            .iter()
+            .any(|field| template.contains(field))
     }
 
     pub fn templated(&self, template: Option<String>) -> Self {
@@ -42,13 +53,10 @@ impl PlaceName {
                 ("{branch}", branch),
                 ("{name}", name),
                 (
-                    "{issue_number}",
+                    ISSUE_NUMBER,
                     &self.issue_number.map(|n| n.to_string()).unwrap_or_default(),
                 ),
-                (
-                    "{issue_title}",
-                    self.issue_title.as_deref().unwrap_or_default(),
-                ),
+                (ISSUE_TITLE, self.issue_title.as_deref().unwrap_or_default()),
             ],
         )
     }

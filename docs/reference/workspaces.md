@@ -287,7 +287,7 @@ alone. With `--recursive`, only the priority reaches the spaces below the
 target.
 
 The tabs, windows and blocks Shoal opened for the space, and those its agents
-run in, take the new name wherever the command runs, while they still show the
+run in, take the new name whichever client renames it, while they still show the
 label Shoal gave them. One the user named keeps its label. The worktree
 directory, branch and zmx session keep their names.
 

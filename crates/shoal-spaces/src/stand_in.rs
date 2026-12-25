@@ -213,6 +213,8 @@ pub(crate) struct StandIn {
     pub(crate) gates: Arc<Gates>,
     pub(crate) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
     pub(crate) relabelled_sessions: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
+    /// The spaces whose places were relabelled, each with its earlier name.
+    pub(crate) relabelled_places: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
     agents: Arc<RunningAgents>,
     supplied: Arc<Supplied>,
     supply: Supply,
@@ -232,6 +234,7 @@ impl StandIn {
         let agents = Arc::new(RunningAgents::default());
         let closed_places = Arc::default();
         let relabelled_sessions = Arc::default();
+        let relabelled_places = Arc::default();
         let recorded = Recorded(Arc::new(State {
             store: store.clone(),
             paths: paths.clone(),
@@ -242,6 +245,7 @@ impl StandIn {
             connections: Default::default(),
             closed_places: Arc::clone(&closed_places),
             relabelled_sessions: Arc::clone(&relabelled_sessions),
+            relabelled_places: Arc::clone(&relabelled_places),
             sessions: Default::default(),
             saved: Default::default(),
             agent_settings: Default::default(),
@@ -305,6 +309,7 @@ impl StandIn {
             gates,
             closed_places,
             relabelled_sessions,
+            relabelled_places,
             agents,
             supplied,
             supply,

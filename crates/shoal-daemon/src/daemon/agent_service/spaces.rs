@@ -88,12 +88,11 @@ impl Spaces for Manager {
         &'a self,
         id: &'a SpaceId,
         name: &'a SpaceName,
-    ) -> BoxFuture<'a, Result<()>> {
+    ) -> BoxFuture<'a, Result<Option<SpaceName>>> {
         Box::pin(async move {
-            self.spaces
-                .rename_space(&SpaceSelector::id(id), name)
-                .await?;
-            Ok(())
+            let selector = SpaceSelector::id(id);
+            let renamed = self.spaces.rename_space(&selector, name).await?;
+            Ok(renamed.previous_name)
         })
     }
 

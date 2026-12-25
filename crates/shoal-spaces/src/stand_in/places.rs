@@ -1,6 +1,6 @@
 use anyhow::Result;
 use futures_util::future::BoxFuture;
-use shoal_daemon_base::Absent;
+use shoal_daemon_base::{Absent, callers::Caller};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::SpaceName;
@@ -21,6 +21,17 @@ impl Places for Recorded {
     ) -> BoxFuture<'a, ()> {
         let relabelled = (id.clone(), name.clone());
         self.relabelled_sessions.lock().unwrap().push(relabelled);
+        Box::pin(async {})
+    }
+
+    fn relabel_space_places<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        previous: &'a SpaceName,
+        _: &'a Caller,
+    ) -> BoxFuture<'a, ()> {
+        let relabelled = (id.clone(), previous.clone());
+        self.relabelled_places.lock().unwrap().push(relabelled);
         Box::pin(async {})
     }
 
@@ -53,6 +64,15 @@ impl Places for Unopened {
         name: &'a SpaceName,
     ) -> BoxFuture<'a, ()> {
         Places::relabel_space_session(&self.0, id, name)
+    }
+
+    fn relabel_space_places<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        previous: &'a SpaceName,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, ()> {
+        Places::relabel_space_places(&self.0, id, previous, caller)
     }
 
     fn owned_places(&self, _: Option<SpaceId>) -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>> {

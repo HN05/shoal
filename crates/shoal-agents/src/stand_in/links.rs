@@ -3,9 +3,10 @@ use crate::queue::wake::UpdateCheck;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
-use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
+use shoal_forge_types::items::{issue::IssueDetails, link::LinkKind, reference::ItemInput};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::model::{Relation, Space, Workspace};
+use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 use tokio::sync::watch;
@@ -74,5 +75,15 @@ impl Links for Recorded {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>> {
         Absent.link_item(selector, kind, item, relation, caller)
+    }
+
+    fn issue_details<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+        closed: bool,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<IssueDetails>> {
+        Absent.issue_details(context, item, closed, caller)
     }
 }

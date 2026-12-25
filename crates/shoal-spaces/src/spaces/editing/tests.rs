@@ -93,7 +93,7 @@ async fn a_request_cannot_create_a_space_under_a_name_no_one_could_set() {
 }
 
 #[tokio::test]
-async fn only_a_request_that_changes_the_name_relabels_the_session() {
+async fn only_a_request_that_changes_the_name_relabels_the_session_and_places() {
     use shoal_protocol::{priority::Priority, protocol::SpaceChange, space_names::SpaceSelector};
     let manager = Fixture::new().await;
     let checkout = repository(manager.root.path(), "repo");
@@ -119,6 +119,10 @@ async fn only_a_request_that_changes_the_name_relabels_the_session() {
     assert_eq!(
         *manager.relabelled_sessions.lock().unwrap(),
         [(workspace.id.clone(), "Review".into())]
+    );
+    assert_eq!(
+        *manager.relabelled_places.lock().unwrap(),
+        [(workspace.id.clone(), "topic".into())]
     );
 }
 

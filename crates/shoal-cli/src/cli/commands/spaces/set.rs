@@ -19,7 +19,6 @@ use crate::{
     },
 };
 
-mod labels;
 mod recursive;
 mod request;
 
@@ -135,7 +134,6 @@ async fn ask_name(ctx: &Context) -> Result<SpaceName> {
 async fn apply(ctx: &Context, target: SpaceSelector, change: SpaceChange) -> Result<SpaceEdit> {
     let priority = change.priority;
     let updated = spaces::set_space(target, change).send(&ctx.paths).await?;
-    labels::refresh(ctx, &updated).await;
     Ok(SpaceEdit::new(updated, priority))
 }
 

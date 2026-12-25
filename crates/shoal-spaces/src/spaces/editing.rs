@@ -39,13 +39,15 @@ impl Spaces {
         };
         let (space, follow) = self.apply_change(id, change, ceiling, blockers).await?;
         self.follow_up(daemon, follow).await?;
-        let renamed =
-            (space.previous_name.as_ref()).is_some_and(|previous| *previous != space.space.name);
-        if renamed {
-            let renamed = &space.space;
-            daemon
-                .places()
+        let renamed = &space.space;
+        let previous = (space.previous_name.as_ref()).filter(|previous| **previous != renamed.name);
+        if let Some(previous) = previous {
+            let places = daemon.places();
+            places
                 .relabel_space_session(&renamed.id, &renamed.name)
+                .await;
+            places
+                .relabel_space_places(&renamed.id, previous, caller)
                 .await;
         }
         Ok(space)

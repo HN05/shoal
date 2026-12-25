@@ -14,6 +14,7 @@ mod edit_records;
 mod elsewhere;
 mod fixture;
 mod handovers;
+pub(crate) mod herdr;
 mod hooks;
 mod job_records;
 mod job_stops;

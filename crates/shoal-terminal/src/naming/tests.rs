@@ -34,3 +34,12 @@ fn places_take_the_name_or_the_template_filled_with_it() {
         "[x] {title}"
     );
 }
+
+#[test]
+fn only_a_template_with_an_issue_field_names_the_issue() {
+    assert!(PlaceName::names_issue("{repo}#{issue_number}"));
+    assert!(PlaceName::names_issue("{issue_title}"));
+    assert!(!PlaceName::names_issue(
+        "{repo}: {branch} {name} issue_title"
+    ));
+}

@@ -36,6 +36,7 @@ pub struct Gates {
     simulators: Arc<Tracked>,
     containers: Keyed<Tracked>,
     edits: Keyed<Tracked>,
+    place_labels: Keyed<Tracked>,
     proposal_files: Arc<Tracked>,
     git: Keyed<Tracked>,
     repository_paths: Keyed<Tracked>,
@@ -249,6 +250,14 @@ impl Gates {
     pub fn lock_edits(&self, id: &SpaceId) -> impl Future<Output = Gate> {
         let gate = self.edits.gate(id.as_str());
         gate.wait("edits", &self.waits, Location::caller())
+    }
+
+    /// Serialize relabelling the places of the space `id`, each of which
+    /// reads the space's name and then writes it to terminal hosts.
+    #[track_caller]
+    pub fn lock_place_labels(&self, id: &SpaceId) -> impl Future<Output = Gate> {
+        let gate = self.place_labels.gate(id.as_str());
+        gate.wait("place_labels", &self.waits, Location::caller())
     }
 
     /// [`Self::lock_simulators`] when no transition is in progress.

@@ -1,6 +1,7 @@
 //! The links and watches that follow an agent's work.
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
+use crate::forge::items::issue::IssueDetails;
 use crate::forge::items::link::LinkKind;
 use crate::forge::items::reference::ItemInput;
 use crate::model::{Relation, Space, Workspace};
@@ -10,6 +11,7 @@ use shoal_agents::daemon::Links;
 use shoal_agents::queue::wake::UpdateCheck;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::links::issue::Claim;
+use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 
@@ -83,5 +85,18 @@ impl Links for Manager {
                 .await?;
             Ok(linked.warnings)
         })
+    }
+
+    fn issue_details<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+        closed: bool,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<IssueDetails>> {
+        Box::pin(
+            self.links
+                .issue_details(self, context, item, closed, caller),
+        )
     }
 }

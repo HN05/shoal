@@ -34,6 +34,7 @@ pub(crate) struct State {
     pub(super) connections: tokio::sync::Mutex<()>,
     pub(super) closed_places: Arc<std::sync::Mutex<Vec<SpaceId>>>,
     pub(super) relabelled_sessions: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
+    pub(super) relabelled_places: Arc<std::sync::Mutex<Vec<(SpaceId, SpaceName)>>>,
     pub(super) sessions: std::sync::Mutex<
         std::collections::HashMap<
             ExecutionId,

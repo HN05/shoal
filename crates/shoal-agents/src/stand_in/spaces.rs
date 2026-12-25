@@ -93,12 +93,12 @@ impl Spaces for Recorded {
         &'a self,
         id: &'a SpaceId,
         name: &'a SpaceName,
-    ) -> BoxFuture<'a, Result<()>> {
+    ) -> BoxFuture<'a, Result<Option<SpaceName>>> {
         let mut spaces = self.spaces.lock().unwrap();
         let renamed = (spaces.iter_mut().find(|space| space.id == *id))
-            .map(|space| space.name = name.clone());
+            .map(|space| std::mem::replace(&mut space.name, name.clone()));
         let renamed = renamed.ok_or_else(|| anyhow::anyhow!("no space {id}"));
-        Box::pin(async { renamed })
+        Box::pin(async { renamed.map(Some) })
     }
 
     /// No worktrees for overload protection to sample the disk of.

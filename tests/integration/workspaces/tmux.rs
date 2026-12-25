@@ -290,6 +290,62 @@ fn a_workspace_title_from_outside_tmux_relabels_the_window_on_its_recorded_serve
     assert_eq!(tmux.windows(), ["mine", "Login retries"]);
 }
 
+/// Rename the space `id` as a client of `shoal rpc` does, which cancels the
+/// calls that wait when its input ends.
+fn rename_over_rpc(fixture: &Fixture, id: &str, name: &str) {
+    let schema = fixture.ok(&["rpc", "--schema"]);
+    let protocol = &schema["info"]["version"];
+    let messages = [
+        serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "shoal/initialize",
+            "params": {"protocol": protocol, "client": "tests"}}),
+        serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "shoal/spaces/set",
+            "params": {"space": id, "name": name}}),
+    ];
+    let frames: String = (messages.iter().map(Value::to_string))
+        .map(|body| format!("Content-Length: {}\r\n\r\n{body}", body.len()))
+        .collect();
+    let answers = fixture.root.path().join("rpc-answers");
+    let mut rpc = (fixture.command().arg("rpc"))
+        .stdin(Stdio::piped())
+        .stdout(fs::File::create(&answers).unwrap())
+        .spawn()
+        .unwrap();
+    let mut input = rpc.stdin.take().unwrap();
+    input.write_all(frames.as_bytes()).unwrap();
+    let answers = || fs::read_to_string(&answers).unwrap();
+    wait_until("the rename to be answered", || {
+        answers().contains("\"id\":2")
+    });
+    drop(input);
+    assert!(rpc.wait().unwrap().success());
+    let renamed = format!("\"name\":\"{name}\"");
+    assert!(answers().contains(&renamed), "{}", answers());
+}
+
+#[test]
+fn a_rename_through_the_public_api_relabels_the_window() {
+    let fixture = Fixture::with_config(Some(
+        "[terminal.tmux]\nenabled = true\nwindow_name = '{branch}: {name}'\n",
+    ));
+    let Some(tmux) = TmuxServer::start(&fixture) else {
+        return;
+    };
+    fixture.add("titled");
+    let id = fixture.id("titled");
+    let window = tmux.new_window("titled: titled");
+    let recorded = fixture.request(serde_json::json!({"record_owned_place": {
+        "workspace": id, "origin": tmux.origin(&window),
+    }}));
+    assert!(recorded.get("error").is_none(), "{recorded}");
+
+    rename_over_rpc(&fixture, &id, "Login retries");
+    assert_eq!(tmux.windows(), ["mine", "titled: Login retries"]);
+    let output = tmux.tmux(&["rename-window", "-t", &window, "notes"]);
+    assert!(output.status.success(), "{}", printed(&output));
+    rename_over_rpc(&fixture, &id, "Login backoff");
+    assert_eq!(tmux.windows(), ["mine", "notes"]);
+}
+
 #[test]
 fn chat_rename_relabels_a_tmux_window_that_still_shows_the_old_name() {
     let fixture = Fixture::with_config(Some("[terminal.tmux]\nenabled = true\n"));

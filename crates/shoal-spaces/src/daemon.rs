@@ -644,6 +644,14 @@ pub trait Places: Send + Sync {
         name: &'a SpaceName,
     ) -> BoxFuture<'a, ()>;
 
+    /// A rename from `previous` runs this once it has committed.
+    fn relabel_space_places<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        previous: &'a SpaceName,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, ()>;
+
     fn owned_places(&self, space: Option<SpaceId>)
     -> BoxFuture<'_, Result<Vec<(SpaceId, Origin)>>>;
 

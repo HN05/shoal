@@ -26,12 +26,13 @@ use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     stops::HandoverHold,
 };
-use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
+use shoal_forge_types::items::{issue::IssueDetails, link::LinkKind, reference::ItemInput};
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, queue_entry_ids::QueueEntryId,
     repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId,
 };
 use shoal_interface_derive::interface;
+use shoal_protocol::protocol::ItemContext;
 use shoal_protocol::{
     agent::Agent,
     approvals::{ApprovalRequest, Released},
@@ -192,11 +193,12 @@ pub trait Spaces: Send + Sync {
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;
 
+    /// Returns the name the space had before.
     fn rename_space<'a>(
         &'a self,
         id: &'a SpaceId,
         name: &'a SpaceName,
-    ) -> BoxFuture<'a, Result<()>>;
+    ) -> BoxFuture<'a, Result<Option<SpaceName>>>;
 
     /// The agent the space `id` runs, or last ran, as recorded.
     fn agent_of<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Agent>>>;
@@ -790,6 +792,15 @@ pub trait Links: Send + Sync {
         relation: Relation,
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<Vec<String>>>;
+
+    /// A `closed` issue is refused unless asked for.
+    fn issue_details<'a>(
+        &'a self,
+        context: &'a ItemContext,
+        item: &'a ItemInput,
+        closed: bool,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, Result<IssueDetails>>;
 }
 
 /// The CI jobs this machine runs.

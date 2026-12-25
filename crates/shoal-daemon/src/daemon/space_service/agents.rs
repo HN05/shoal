@@ -461,6 +461,15 @@ impl shoal_spaces::daemon::Places for Manager {
         Box::pin(self.agents.relabel_space_session(id, name))
     }
 
+    fn relabel_space_places<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        previous: &'a SpaceName,
+        caller: &'a Caller,
+    ) -> BoxFuture<'a, ()> {
+        Box::pin(self.agents.relabel_space_places(self, id, previous, caller))
+    }
+
     fn owned_places(
         &self,
         space: Option<SpaceId>,

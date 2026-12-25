@@ -56,7 +56,7 @@ pub(super) async fn workspace_label(
     }
 }
 
-pub async fn place_name(paths: &CommandPaths, workspace: &Workspace) -> Result<PlaceName> {
+async fn place_name(paths: &CommandPaths, workspace: &Workspace) -> Result<PlaceName> {
     let repositories = crate::client::repositories::list(paths).await?;
     let repo = repositories
         .iter()

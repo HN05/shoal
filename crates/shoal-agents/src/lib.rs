@@ -65,6 +65,7 @@ pub mod overload;
 pub mod overload_recovery;
 pub mod own_agents;
 pub mod pause;
+mod place_labels;
 pub mod place_watchers;
 pub mod places;
 pub mod profile_switches;

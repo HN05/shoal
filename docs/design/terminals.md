@@ -105,6 +105,11 @@ the caller is still there. Render labels in shared code and update only
 labels that still match what Shoal set. A user may have renamed the
 window or split off a pane since launch.
 
+The daemon relabels a renamed space's places after the rename commits, so
+every client gets the same result. Renames can finish out of order. Relabel
+one at a time per space, from each rename's earlier name to the name the
+space has now.
+
 ### Queued starts
 
 A queued start falls back in order:
