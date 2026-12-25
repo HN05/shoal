@@ -58,8 +58,8 @@ async fn a_request_right_after_a_reconnect_reaches_the_machine_once_its_link_ser
     assert!(refused.contains("offline"), "{refused}");
     let registration = hub.links.register(&laptop, "laptop").unwrap();
     let mut routed = Box::pin(route());
-    let early = tokio::time::timeout(std::time::Duration::from_millis(50), &mut routed).await;
-    assert!(early.is_err(), "{early:?}");
+    let early = futures_util::poll!(&mut routed);
+    assert!(early.is_pending(), "{early:?}");
 
     let link = answering(|_| Reply::Delivered);
     registration.serve_calls(link.opener.clone());
