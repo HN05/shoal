@@ -266,7 +266,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         | ("target", "", "diff")
         | ("in_workspace", _, "start")
         | ("copy", "", "start")
-        | ("reads", _, "start" | "read" | "unread") => Some(Target::Workspaces),
+        | ("reads", _, "start") => Some(Target::Workspaces),
         ("parent", "", "start" | "restore") | ("into", "", "absorb") | ("from", "files", "add") => {
             Some(Target::Spaces)
         }

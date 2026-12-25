@@ -30,8 +30,8 @@ pub use acting::Acting;
 pub use answers::{Answering, pick_answer};
 pub use current::{
     current_item, current_repository, current_selector, current_space, current_space_text,
-    in_current_repository, launch_named, named_current, named_currents, named_item, named_items,
-    named_repository, named_space, named_start_target, own_repository,
+    in_current_repository, launch_named, named_current, named_item, named_items, named_repository,
+    named_space, named_start_target, own_repository,
 };
 use elsewhere::elsewhere_entries;
 pub use item_spaces::{

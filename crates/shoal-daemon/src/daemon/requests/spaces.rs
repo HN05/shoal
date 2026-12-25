@@ -9,14 +9,18 @@ use tokio::net::UnixStream;
 use super::super::{
     Manager,
     answer::{Answer, OperationGuard},
-    scope::{Caller, Need, Scoped, confine_read, confine_target, denied},
+    scope::{Caller, Need, Scoped, confine_access, confine_target, denied},
     target_checks::{Checked, TargetCheck},
 };
 use crate::protocol::{self, Body, ErrorCode, Response, SpaceMethod};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
-    events::EventCursor, model::Everywhere, scope_tokens::ScopeToken, space_names::SpaceSelector,
+    events::EventCursor,
+    model::{Everywhere, ListedWorktree},
+    removal::WorktreeRelease,
+    scope_tokens::ScopeToken,
+    space_names::SpaceSelector,
 };
 use shoal_spaces::spaces::following::bodies::BodyAt;
 
@@ -207,16 +211,29 @@ pub(super) async fn handle(
                 .reparent_space(&**manager, &space, &parent, caller)
                 .await?,
         )),
-        SpaceMethod::ReadWorktrees { space, reads } => {
-            let reader = manager.spaces.space(&space).await?.id;
-            (manager.spaces.read(&**manager, &reader, &reads)).await?;
-            Body::Reads(manager.spaces.reads_of(&reader).await?)
+        SpaceMethod::SetWorktreeAccess {
+            space,
+            worktree,
+            access,
+            hold,
+        } => {
+            let space = manager.spaces.space(&space).await?.id;
+            let worktree = manager.spaces.selected_worktree(&worktree)?.id;
+            let set = manager
+                .spaces
+                .set_worktree_access(&**manager, &space, &worktree, access, hold);
+            Body::GivenAccess(Box::new(set.await?))
         }
-        SpaceMethod::UnreadWorktrees { space, reads } => {
-            let reader = manager.spaces.space(&space).await?.id;
-            manager.spaces.unread(&reader, &reads).await?;
-            Body::Reads(manager.spaces.reads_of(&reader).await?)
+        SpaceMethod::ReleaseWorktree { space, worktree } => {
+            let space = manager.spaces.space(&space).await?.id;
+            let worktree = manager.spaces.selected_worktree(&worktree)?.id;
+            let goes = (manager
+                .spaces
+                .release_worktree(&**manager, &space, &worktree))
+            .await?;
+            Body::ReleasedWorktree(goes.map_or(WorktreeRelease::Kept, WorktreeRelease::Removed))
         }
+        SpaceMethod::ListWorktrees => Body::Worktrees(readable_worktrees(manager, caller).await?),
         SpaceMethod::IssueScope { space } => {
             Body::ScopeToken(manager.spaces.issue_scope(&space).await?)
         }
@@ -378,8 +395,8 @@ impl Checked for SpaceMethod {
         match self {
             Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
-            | Self::ReadWorktrees { .. }
-            | Self::UnreadWorktrees { .. }
+            | Self::SetWorktreeAccess { .. }
+            | Self::ReleaseWorktree { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -401,6 +418,7 @@ impl Checked for SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::ListWorktrees
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
@@ -439,11 +457,16 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. } => None,
-            // A space comes to read only spaces the caller reads.
-            SpaceMethod::ReadWorktrees { space, reads } => {
-                for read in reads {
-                    confine_read(manager, caller, space, read).await?;
-                }
+            // It lists only the worktrees the caller reads.
+            SpaceMethod::ListWorktrees => None,
+            // A space gets no wider access than the caller has.
+            SpaceMethod::SetWorktreeAccess {
+                space,
+                worktree,
+                access,
+                hold,
+            } => {
+                confine_access(manager, caller, space, worktree, (*access, hold.is_some())).await?;
                 Some(space)
             }
             // Both are confined there, so it names no space left to confine.
@@ -451,9 +474,9 @@ impl Scoped for SpaceMethod {
                 confine_reparent(manager, caller, space, parent).await?;
                 None
             }
-            // Ending a reading grants nothing, so it needs only the reader,
-            // whatever the caller reaches of what it reads.
-            SpaceMethod::UnreadWorktrees { space, .. } => Some(space),
+            // Ending an access grants nothing, so it needs only the space,
+            // whatever the caller reaches of the worktree.
+            SpaceMethod::ReleaseWorktree { space, .. } => Some(space),
             SpaceMethod::SetSpace { space, .. }
             | SpaceMethod::SpaceStatus { space }
             | SpaceMethod::EnterSpace { space }
@@ -482,6 +505,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::FindWorktree { .. }
+            | SpaceMethod::ListWorktrees
             | SpaceMethod::WorktreeSetup { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
@@ -502,8 +526,8 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::EnterSpace { .. }
             | SpaceMethod::SpaceLog { .. } => Need::ReadControlled(Reading::Only),
             SpaceMethod::SetSpace { .. }
-            | SpaceMethod::ReadWorktrees { .. }
-            | SpaceMethod::UnreadWorktrees { .. }
+            | SpaceMethod::SetWorktreeAccess { .. }
+            | SpaceMethod::ReleaseWorktree { .. }
             | SpaceMethod::IssueScope { .. }
             | SpaceMethod::RevokeScope { .. }
             | SpaceMethod::SpaceEnvironment { .. }
@@ -512,6 +536,22 @@ impl Scoped for SpaceMethod {
             SpaceMethod::ReparentSpace { .. } => Need::Below,
         }
     }
+}
+
+async fn readable_worktrees(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+) -> Result<Vec<ListedWorktree>> {
+    let mut readable = Vec::new();
+    for listed in manager.spaces.listed_worktrees() {
+        let reads = (manager.coordination)
+            .worktree_decision(&**manager, caller, &listed.worktree.id, Question::Read)
+            .await?;
+        if reads == shoal_daemon_base::callers::reach::worktrees::Decision::Yes {
+            readable.push(listed);
+        }
+    }
+    Ok(readable)
 }
 
 /// Confine a reparent of `caller` to a space below its own, which its scope

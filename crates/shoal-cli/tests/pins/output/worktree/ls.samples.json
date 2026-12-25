@@ -1,0 +1,45 @@
+[
+  [
+    {
+      "accessors": [
+        {
+          "access": "write",
+          "hold": {
+            "reason": "keeps the fix"
+          },
+          "id": "fix",
+          "name": "fix-login",
+          "number": 12,
+          "works_there": true
+        },
+        {
+          "access": "read",
+          "id": "review",
+          "name": "review",
+          "number": 4
+        },
+        {
+          "access": "read",
+          "hold": {},
+          "id": "held",
+          "name": "held",
+          "number": 5
+        }
+      ],
+      "worktree": {
+        "branch": "fix-login",
+        "id": "wt-7",
+        "number": 7,
+        "path": "/work/fix-login"
+      }
+    },
+    {
+      "worktree": {
+        "id": "wt-9",
+        "number": 9,
+        "path": "/work/at-commit"
+      }
+    }
+  ],
+  []
+]

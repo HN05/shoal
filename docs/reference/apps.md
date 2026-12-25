@@ -227,9 +227,8 @@ and `shoal/network/revoke` revokes a machine, client or device.
 its labels, or changes its own agent settings. With `agent_settings`
 `defaults`, the space follows its mode's settings again. Its blockers
 change through `shoal/progress/add_blocker` and `remove_blocker`.
-`shoal/spaces/read` lets a space read the worktrees of `spaces`, and
-`shoal/spaces/unread` stops it. Each acts on the space `space` names,
-else on the caller's own. `shoal/spaces/reparent` moves a space, with
+It acts on the space `space` names, else on the caller's own.
+`shoal/spaces/reparent` moves a space, with
 the spaces below it, below `parent`, or to the top level for `0`.
 
 ### Checkpoints
@@ -573,8 +572,6 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.config.reload()` | `shoal.rpc.config.reload()` |
 | `shoal.repo.config("r3")` | `shoal.rpc.repositories.config(repository="r3")` |
 | `shoal.reparent("s3", "s1")` | `shoal.rpc.spaces.reparent("s3", parent="s1")` |
-| `shoal.read("s3")` | `shoal.rpc.spaces.read(["s3"])` |
-| `shoal.unread("s3")` | `shoal.rpc.spaces.unread(["s3"])` |
 | `shoal.checkpoint(name="kept")` | `shoal.rpc.checkpoints.take(name="kept")` |
 | `shoal.caffeinate("work", for_="2h")` | `shoal.rpc.machines.caffeinate("work", until=int(time.time()) + 7200)` |
 | `shoal.conflicts(target="main")` | `shoal.rpc.diffs.conflicts(target="main")` |

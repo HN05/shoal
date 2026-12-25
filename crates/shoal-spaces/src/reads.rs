@@ -8,7 +8,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::{
     accesses::records,
     fsutil::off_runtime,
-    model::{Access, Reads, SpaceRef, Workspace, WorktreeAccess},
+    model::{Access, SpaceRef, Workspace, WorktreeAccess},
     scope::{Caller, unreached_worktree},
 };
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
@@ -94,46 +94,6 @@ impl Spaces {
             }
         }
         (read, warnings)
-    }
-
-    /// Refuses a target by the name given: the caller may reach the reader but
-    /// not the target, so the refusal tells nothing of a space the reader does
-    /// not read.
-    pub async fn unread(
-        &self,
-        reader: &SpaceId,
-        targets: &[SpaceSelector],
-    ) -> Result<Vec<WorktreeAccess>> {
-        let mut named = Vec::new();
-        for target in targets {
-            let id = self.space(target).await.ok().map(|space| space.id);
-            named.push((target.to_string(), id));
-        }
-        let reader = reader.to_owned();
-        self.store
-            .write(move |tx| {
-                let state = tx.state();
-                let mut ending = Vec::new();
-                for (target, id) in &named {
-                    let read = (id.iter()).flat_map(|id| records::read_from(&state, &reader, id));
-                    let before = ending.len();
-                    ending.extend(read);
-                    ensure!(
-                        ending.len() > before,
-                        "this space does not read the worktree of space {target}"
-                    );
-                }
-                for worktree in &ending {
-                    records::end(tx, &reader, worktree);
-                }
-                Ok(records::of(&tx.state(), &reader))
-            })
-            .await
-    }
-
-    pub async fn reads_of(&self, reader: &SpaceId) -> Result<Reads> {
-        let reader = Box::new(self.space_by_id(reader).await?);
-        Ok(Reads { reader })
     }
 
     pub async fn readers(&self, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {

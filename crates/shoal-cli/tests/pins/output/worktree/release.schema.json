@@ -1,0 +1,40 @@
+{
+  "$defs": {
+    "WorktreeGoes": {
+      "oneOf": [
+        {
+          "const": "now",
+          "type": "string"
+        },
+        {
+          "const": "after_turn",
+          "type": "string"
+        },
+        {
+          "const": "shortly",
+          "type": "string"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "const": "kept",
+      "type": "string"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "removed": {
+          "$ref": "#/$defs/WorktreeGoes"
+        }
+      },
+      "required": [
+        "removed"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "WorktreeRelease"
+}

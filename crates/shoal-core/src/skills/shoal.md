@@ -109,14 +109,19 @@ acts on, such as `start` or `ci ls`, keeps that meaning. A name
 never selects a space. A removed workspace has no number, so select it by its
 ID.
 
-A space may read other spaces' worktrees: `shoal read <space>...` and
-`shoal start --read <space>` make it a reader, and `shoal unread <space>...`
-ends that; `-s` names another reader. The reader keeps its own directory. Its
-agent tool gets each read worktree as a readable directory from its next
-start, and its overview lists them under `reads`. It changes nothing
-there, and `--space <space>` reads that space's diff, status, issue, PRs and
-CI runs. Removing, converting or moving the read space ends the reading and
-tells the reader.
+A space may have read or write access to other worktrees, and hold them so
+cleanup keeps them. `shoal worktree read w7` gives read access, `--hold`
+adds a hold; `shoal worktree write w7` gives write access with a hold,
+`--no-hold` leaves it out; `--reason` says why it holds it. Running either
+again changes the access, and `-s` names another space. `shoal worktree
+release w7` ends the access and hold. A worktree goes once no space works in
+or holds it, so releasing its last hold removes it, which `shoal restore w7`
+undoes. `shoal worktree ls` lists each worktree's spaces, access and holds.
+`shoal start --read <space>` gives a new space read access to that space's
+worktree. The space keeps its own directory. Its agent tool gets each other
+worktree as a directory from its next start, and `--space <space>` reads
+that space's diff, status, issue, PRs and CI runs. Removing the worktree ends
+the access and tells the space.
 
 ## Start agents
 

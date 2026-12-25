@@ -333,36 +333,52 @@ waits for [setup](setup.md). Use `--skip-setup` to defer it and
   for a saved state. A path such as `../old` copies a linked worktree.
   [`--adopt`](#adopting-a-worktree) takes ownership in place.
 
-## Read another space's worktree
+## Give a space access to a worktree
 
 ```sh
-shoal read 7 9          # This space reads the worktrees of spaces 7 and 9
-shoal unread 9          # It no longer reads space 9's
-shoal read 7 -s 12      # Space 12 reads space 7's worktree
+shoal worktree read w7              # This space reads worktree 7
+shoal worktree read w7 --hold --reason "reviews the fix"
+shoal worktree write w7 -s 12       # Space 12 writes and holds worktree 7
+shoal worktree write w7 --no-hold   # Write access that keeps nothing
+shoal worktree release w7           # End this space's access and hold
+shoal worktree ls                   # Each worktree's spaces, access and holds
 shoal start -m chat --read 7 --prompt "Why does the build fail?"
 ```
 
-`shoal read SPACE... [-s READER]` makes a space a reader of the worktrees of
-the spaces it names, and `shoal unread SPACE... [-s READER]` ends that. The
-reader is the space this runs in, else the one `-s/--space` names, else one a
-terminal picks. `shoal start --read SPACE`, repeatable, makes the new space a
-reader from its start. Each command prints the worktrees the reader reads
-then, with their paths.
+A space has `read` or `write` access to a worktree, and may hold it. A hold
+keeps the worktree from cleanup. `shoal worktree read` gives read access
+without a hold unless `--hold`. `shoal worktree write` gives write access
+with a hold unless `--no-hold`. `--reason` records why the space holds the
+worktree, which `shoal worktree ls` shows. For a worktree the space already
+has access to, either command changes that access. The space is the one
+this runs in, else the one `-s/--space` names. Without a worktree, each
+command takes the one containing the current directory, which a terminal
+confirms, else offers a picker. `shoal start --read SPACE`, repeatable,
+gives the new space read access to that space's worktree from its start.
 
-Any space reads the worktree of a ready workspace on its machine, but its
-own. A scoped caller names only spaces it reads itself, as its
-[`read_any_space`](../design/permissions.md#reaching-any-space) permission
-decides. `unread` refuses a space the reader does not read, before it ends
-any.
+A scoped caller gives access only to a space it controls, and no wider than
+its own. Read access without a hold needs the caller to read the worktree,
+as its [`read_any_space`](../design/permissions.md#reaching-any-space)
+permission decides. A hold or write access needs it to control a space with
+write access to the worktree, or an approval.
 
-A reader keeps its own working directory. Its agent tool gets each worktree
-it reads as a readable directory, and its rules list them; an agent that is
-running gets a new one when it next starts. Its Shoal commands read a space
-it reads, such as `shoal diff --space`, `shoal status` and `shoal view`, and refuse any change to it.
+`shoal worktree release` ends the space's access and hold. A worktree goes
+once no space works in it or holds it, so the release of its last hold
+removes it for every space, as [`shoal worktree rm`](removal.md#remove-a-worktree)
+does, keeping a checkpoint and its branch for `shoal restore`. For the same
+reason, read and write refuse to drop the last hold; release the worktree
+instead. The space working in a worktree keeps its access and hold.
 
-Removing the worktree ends access and alerts readers. A read grant alone
-cannot keep the files from cleanup. Moving or removing the reader ends its
-grants and restoring the reader does not renew them.
+A space with access keeps its own working directory. Its agent tool gets
+each other worktree as a directory, and its rules list them; an agent that
+is running gets a new one when it next starts. Its Shoal commands read a
+space whose worktree it reads, such as `shoal diff --space`, `shoal status`
+and `shoal view`, and refuse any change to it.
+
+Removing the worktree ends every access and alerts the spaces that had one.
+Removing a space with `done` or `rm` ends its accesses and holds. Moving
+the space ends its accesses, and restoring a space does not renew access
+to worktrees that stayed.
 
 ## Space numbers
 

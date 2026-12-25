@@ -66,7 +66,75 @@ pub enum WorktreeCommand {
     /// containing the current directory, which a terminal confirms, else
     /// offers a picker.
     Rm(WorktreeRmArgs),
+    /// Give a space read access to a worktree, without a hold unless
+    /// --hold.
+    ///
+    /// The space keeps its own working directory, and its agent tool gets
+    /// the worktree's directory once its agent starts again. For a worktree
+    /// the space has access to, changes that access. Without a worktree,
+    /// takes the one containing the current directory, which a terminal
+    /// confirms, else offers a picker.
+    Read(WorktreeReadArgs),
+    /// Give a space write access to a worktree, with a hold unless
+    /// --no-hold.
+    ///
+    /// A hold keeps the worktree from cleanup. For a worktree the space has
+    /// access to, changes that access. Without a worktree, takes the one
+    /// containing the current directory, which a terminal confirms, else
+    /// offers a picker.
+    Write(WorktreeWriteArgs),
+    /// End a space's access to a worktree and its hold.
+    ///
+    /// A worktree that no other space works in or holds goes for every
+    /// space, as `shoal worktree rm` removes it. Without a worktree, takes
+    /// the one containing the current directory, which a terminal confirms,
+    /// else offers a picker.
+    Release(WorktreeReleaseArgs),
+    /// List this machine's worktrees with each space's access and hold.
+    Ls(WorktreeLsArgs),
 }
+
+#[derive(Debug, Args)]
+pub struct WorktreeReadArgs {
+    /// The worktree, by number, as w12.
+    pub worktree: Option<shoal_protocol::model::WorktreeSelector>,
+    /// Hold the worktree as well, which keeps it from cleanup.
+    #[arg(long)]
+    pub hold: bool,
+    /// Why the space holds the worktree, which `shoal worktree ls` shows.
+    #[arg(long, requires = "hold")]
+    pub reason: Option<String>,
+    /// The space, by number or ID; defaults to the current space.
+    #[arg(short = 's', long)]
+    pub space: Option<shoal_protocol::space_names::SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct WorktreeWriteArgs {
+    /// The worktree, by number, as w12.
+    pub worktree: Option<shoal_protocol::model::WorktreeSelector>,
+    /// Leave the hold out, so the worktree may go while the space writes it.
+    #[arg(long)]
+    pub no_hold: bool,
+    /// Why the space holds the worktree, which `shoal worktree ls` shows.
+    #[arg(long, conflicts_with = "no_hold")]
+    pub reason: Option<String>,
+    /// The space, by number or ID; defaults to the current space.
+    #[arg(short = 's', long)]
+    pub space: Option<shoal_protocol::space_names::SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct WorktreeReleaseArgs {
+    /// The worktree, by number, as w12.
+    pub worktree: Option<shoal_protocol::model::WorktreeSelector>,
+    /// The space, by number or ID; defaults to the current space.
+    #[arg(short = 's', long)]
+    pub space: Option<shoal_protocol::space_names::SpaceSelector>,
+}
+
+#[derive(Debug, Args)]
+pub struct WorktreeLsArgs {}
 
 #[derive(Debug, Default, Args)]
 pub struct WorktreeAddArgs {

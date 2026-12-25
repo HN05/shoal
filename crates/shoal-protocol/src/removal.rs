@@ -318,6 +318,16 @@ fn describe_unsaved(files: bool, detached_commits: u64) -> Vec<String> {
     work
 }
 
+/// What `shoal worktree release` leaves of the worktree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WorktreeRelease {
+    /// Another space keeps it.
+    Kept,
+    /// The space kept it alone, so it goes for every space.
+    Removed(WorktreeGoes),
+}
+
 /// When a worktree `shoal worktree rm` removes for every space goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

@@ -181,18 +181,24 @@ pub enum SpaceMethod {
         machines: Vec<crate::hub::MachineSelector>,
         below: bool,
     },
-    /// Make `space` a reader of the worktrees of the spaces `reads` names,
-    /// answered with every worktree it reads then.
-    ReadWorktrees {
+    /// Give `space` `access` to `worktree`, held as `hold` says, or change
+    /// the access it has, answered with [`super::Body::GivenAccess`].
+    SetWorktreeAccess {
         space: SpaceSelector,
-        reads: Vec<SpaceSelector>,
+        worktree: crate::model::WorktreeSelector,
+        access: crate::model::Access,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold: Option<crate::model::WorktreeHold>,
     },
-    /// End `space`'s reading of the worktrees of the spaces `reads` names,
-    /// answered with the worktrees it still reads.
-    UnreadWorktrees {
+    /// End `space`'s access to `worktree` and its hold, answered with
+    /// [`super::Body::ReleasedWorktree`].
+    ReleaseWorktree {
         space: SpaceSelector,
-        reads: Vec<SpaceSelector>,
+        worktree: crate::model::WorktreeSelector,
     },
+    /// This machine's worktrees with the spaces that have access to them,
+    /// answered with [`super::Body::Worktrees`].
+    ListWorktrees,
     SetSpace {
         space: SpaceSelector,
         change: SpaceChange,
@@ -341,11 +347,12 @@ impl SpaceMethod {
             | Self::ReadSessionPage { .. }
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. }
-            | Self::SpaceLog { .. } => true,
+            | Self::SpaceLog { .. }
+            | Self::ListWorktrees => true,
             Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
-            | Self::ReadWorktrees { .. }
-            | Self::UnreadWorktrees { .. }
+            | Self::SetWorktreeAccess { .. }
+            | Self::ReleaseWorktree { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -381,11 +388,12 @@ impl SpaceMethod {
             | Self::SpaceLog { .. }
             | Self::SpaceEnvironment { .. }
             | Self::WatchSpaceEvents { .. }
-            | Self::ReadWorktrees { .. } => true,
+            | Self::ListWorktrees
+            | Self::SetWorktreeAccess { .. } => true,
             // A repeat finds the space below the parent and changes nothing.
             Self::ReparentSpace { .. } => true,
-            // A repeat refuses the worktrees the first one stopped reading.
-            Self::UnreadWorktrees { .. }
+            // A repeat refuses the access the first one ended.
+            Self::ReleaseWorktree { .. }
             | Self::SetSpace { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
@@ -418,8 +426,9 @@ impl SpaceMethod {
             | Self::SelectSpaces { .. }
             | Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
-            | Self::ReadWorktrees { .. }
-            | Self::UnreadWorktrees { .. }
+            | Self::SetWorktreeAccess { .. }
+            | Self::ReleaseWorktree { .. }
+            | Self::ListWorktrees
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -438,8 +447,8 @@ impl SpaceMethod {
         match self {
             Self::SetSpace { .. }
             | Self::ReparentSpace { .. }
-            | Self::ReadWorktrees { .. }
-            | Self::UnreadWorktrees { .. }
+            | Self::SetWorktreeAccess { .. }
+            | Self::ReleaseWorktree { .. }
             | Self::ListSpaces { .. }
             | Self::SpaceLog { .. }
             | Self::WorktreeSetup { .. }
@@ -461,6 +470,7 @@ impl SpaceMethod {
             | Self::ResolveCurrent { .. }
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
+            | Self::ListWorktrees
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -478,8 +488,8 @@ impl SpaceMethod {
         match self {
             Self::SetSpace { space, .. }
             | Self::ReparentSpace { space, .. }
-            | Self::ReadWorktrees { space, .. }
-            | Self::UnreadWorktrees { space, .. }
+            | Self::SetWorktreeAccess { space, .. }
+            | Self::ReleaseWorktree { space, .. }
             | Self::IssueScope { space }
             | Self::RevokeScope { space, .. }
             | Self::SpaceEnvironment { space }
@@ -501,6 +511,7 @@ impl SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
+            | Self::ListWorktrees
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. } => None,

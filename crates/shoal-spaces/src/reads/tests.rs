@@ -102,21 +102,6 @@ async fn a_space_reads_neither_itself_nor_a_space_without_a_worktree() {
 }
 
 #[tokio::test]
-async fn unread_ends_only_what_the_space_reads_and_refuses_the_rest_first() {
-    let manager = Fixture::new().await;
-    let (fix, docs, chat) = spaces(&manager).await;
-    (manager.spaces.read(&*manager, &chat.id, &[selector(&fix)]))
-        .await
-        .unwrap();
-    let both = [selector(&fix), selector(&docs)];
-    let error = manager.spaces.unread(&chat.id, &both).await.unwrap_err();
-    assert!(error.to_string().contains("does not read"), "{error}");
-    assert_eq!(read_names(&manager, &chat.id).await, ["fix"]);
-    let left = manager.spaces.unread(&chat.id, &[selector(&fix)]).await;
-    assert!(left.unwrap().is_empty());
-}
-
-#[tokio::test]
 async fn removing_a_read_workspace_ends_its_reading_tells_the_reader_and_keeps_it() {
     let manager = Fixture::new().await;
     let (fix, docs, chat) = spaces(&manager).await;

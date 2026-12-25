@@ -235,11 +235,6 @@ impl TryFrom<crate::protocol::Body> for Updated {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
-pub struct Reads {
-    pub reader: Box<Space>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceTarget {
     Item {

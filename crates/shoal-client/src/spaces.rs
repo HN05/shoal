@@ -7,10 +7,11 @@ use shoal_protocol::reach::Question;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
-        Everywhere, FoundSpaces, HiddenSpaces, Located, Reads, Space, SpaceOffer, SpaceTarget,
-        Spaces, Updated,
+        Access, Everywhere, FoundSpaces, GivenAccess, HiddenSpaces, ListedWorktree, Located, Space,
+        SpaceOffer, SpaceTarget, Spaces, Updated, WorktreeHold, WorktreeSelector,
     },
     protocol::{Operation, SpaceChange, SpaceMethod},
+    removal::WorktreeRelease,
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
     status::StatusAnswer,
@@ -117,12 +118,29 @@ pub async fn environment(
     shoal_protocol::env::export_configured(values, inherited)
 }
 
-pub fn read(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads> {
-    Prepared::new(SpaceMethod::ReadWorktrees { space, reads })
+pub fn set_worktree_access(
+    space: SpaceSelector,
+    worktree: WorktreeSelector,
+    access: Access,
+    hold: Option<WorktreeHold>,
+) -> Prepared<Box<GivenAccess>> {
+    Prepared::new(SpaceMethod::SetWorktreeAccess {
+        space,
+        worktree,
+        access,
+        hold,
+    })
 }
 
-pub fn unread(space: SpaceSelector, reads: Vec<SpaceSelector>) -> Prepared<Reads> {
-    Prepared::new(SpaceMethod::UnreadWorktrees { space, reads })
+pub fn release_worktree(
+    space: SpaceSelector,
+    worktree: WorktreeSelector,
+) -> Prepared<WorktreeRelease> {
+    Prepared::new(SpaceMethod::ReleaseWorktree { space, worktree })
+}
+
+pub fn list_worktrees() -> Prepared<Vec<ListedWorktree>> {
+    Prepared::new(SpaceMethod::ListWorktrees)
 }
 
 pub fn set_space(space: SpaceSelector, change: SpaceChange) -> Prepared<Updated> {

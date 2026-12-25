@@ -70,7 +70,7 @@ pub use repositories::{
 pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
-    Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer, Reads,
+    Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer,
     RefWorktree, Reparented, RepositoryPart, Space, SpaceOffer, SpaceRef, SpaceRepository,
     SpaceTarget, SpaceTask, Spaces, Updated, UpdatedSpace, Workdir,
 };

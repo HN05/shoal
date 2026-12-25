@@ -32,14 +32,6 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SpaceCommand) -
             log::run(&ctx.typed(&args), args).await
         }
         SpaceCommand::Reparent(args) => spaces::reparent(&ctx.typed(&args), args).await,
-        SpaceCommand::Read(args) => {
-            let ctx = ctx.typed(&args);
-            spaces::read(&ctx, spaces::Reading::Read, args).await
-        }
-        SpaceCommand::Unread(args) => {
-            let ctx = ctx.typed(&args);
-            spaces::read(&ctx, spaces::Reading::Unread, args.reading).await
-        }
         SpaceCommand::Set(args) => spaces::set(&ctx.typed(&args), args).await,
     }
 }

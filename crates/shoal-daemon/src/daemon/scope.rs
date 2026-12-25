@@ -100,33 +100,24 @@ pub(in crate::daemon) async fn confine_target(
         .await
 }
 
-/// Refuse `caller` giving the space `reader` read access to the worktree
-/// of the space `target` unless it may, as the decision of giving access
-/// says, and name the target by ID. A target without a worktree takes the
-/// read question of the space itself, which refuses it later.
-pub(in crate::daemon) async fn confine_read(
+/// Refuse `caller` giving the space `space` the access `giving` to
+/// `worktree` unless it may, as the decision of giving access says, and name
+/// both by ID.
+pub(in crate::daemon) async fn confine_access(
     manager: &Manager,
     caller: &Caller,
-    reader: &SpaceSelector,
-    target: &mut SpaceSelector,
+    space: &mut SpaceSelector,
+    worktree: &mut shoal_protocol::model::WorktreeSelector,
+    (access, hold): (shoal_protocol::model::Access, bool),
 ) -> Result<()> {
-    if caller.names_vouched_own(target) {
-        return Ok(());
-    }
-    let space = manager.spaces.space(target).await?;
-    let coordination = &manager.coordination;
-    match space.worktree() {
-        Some(worktree) => {
-            let reader = manager.spaces.space(reader).await?.id;
-            let giving = (&reader, shoal_protocol::model::Access::Read, false);
-            let message = shoal_coordination::scope::unreached_worktree(&space.label());
-            let gives =
-                coordination.ensure_gives_access(manager, caller, &worktree.id, giving, message);
-            gives.await?
-        }
-        None => (coordination.ensure_reaches(manager, caller, &space, Question::Read)).await?,
-    }
-    *target = SpaceSelector::id(&space.id);
+    let to = manager.spaces.space(space).await?.id;
+    let found = manager.spaces.selected_worktree(worktree)?;
+    let message = format!("you cannot give access to {}", found.label());
+    (manager.coordination)
+        .ensure_gives_access(manager, caller, &found.id, (&to, access, hold), message)
+        .await?;
+    *space = SpaceSelector::id(&to);
+    *worktree = shoal_protocol::model::WorktreeSelector::Id(found.id);
     Ok(())
 }
 

@@ -19,8 +19,6 @@ const GROUPS: &[(&str, &[&str])] = &[
             "open",
             "set",
             "reparent",
-            "read",
-            "unread",
             "setup",
             "refresh",
             "checkpoint",

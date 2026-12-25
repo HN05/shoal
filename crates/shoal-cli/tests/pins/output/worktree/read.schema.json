@@ -1,0 +1,125 @@
+{
+  "$defs": {
+    "Access": {
+      "enum": [
+        "read",
+        "write"
+      ],
+      "type": "string"
+    },
+    "BranchName": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeAccessor": {
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/Access"
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeHold"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "works_there": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "access"
+      ],
+      "type": "object"
+    },
+    "WorktreeHold": {
+      "properties": {
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "accessor": {
+      "$ref": "#/$defs/WorktreeAccessor"
+    },
+    "worktree": {
+      "$ref": "#/$defs/WorktreeRef"
+    }
+  },
+  "required": [
+    "worktree",
+    "accessor"
+  ],
+  "title": "GivenAccess",
+  "type": "object"
+}

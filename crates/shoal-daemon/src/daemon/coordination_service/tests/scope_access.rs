@@ -729,18 +729,21 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
     let refused = scope::authorize(&manager, Some(&token), &mut rename).await;
     assert_eq!(outside(refused.map(drop)), Some(vec![workspace.id.clone()]));
     // Its read access lets it read the worktree, and let a space read it;
-    // it may stop reading it.
-    let reads = || vec![SpaceSelector::id(&workspace.id)];
-    let mut granting = crate::protocol::SpaceMethod::ReadWorktrees {
+    // it may end that access.
+    let selector =
+        || shoal_protocol::model::WorktreeSelector::Id(workspace.repository.worktree.id.clone());
+    let mut granting = crate::protocol::SpaceMethod::SetWorktreeAccess {
         space: SpaceSelector::id(&chat.id),
-        reads: reads(),
+        worktree: selector(),
+        access: shoal_protocol::model::Access::Read,
+        hold: None,
     };
     scope::authorize(&manager, Some(&token), &mut granting)
         .await
         .unwrap();
-    let mut ending = crate::protocol::SpaceMethod::UnreadWorktrees {
+    let mut ending = crate::protocol::SpaceMethod::ReleaseWorktree {
         space: SpaceSelector::id(&chat.id),
-        reads: reads(),
+        worktree: selector(),
     };
     scope::authorize(&manager, Some(&token), &mut ending)
         .await
@@ -749,8 +752,8 @@ async fn a_reader_changing_the_workspace_it_reads_asks_to_reach_it() {
 
 /// Under `read_any_space = "propose"`, a coordinator asks to read a
 /// worktree no space it reads has access to, by the worktree's ID. Once a
-/// space below it reads the worktree, it reads it too, and grants and ends
-/// that space's reading without asking.
+/// space below it reads the worktree, it reads it too, and gives and ends
+/// that space's access without asking.
 #[tokio::test]
 async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope() {
     let (temp, manager) = manager().await;
@@ -787,9 +790,13 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
     let child = child.await.unwrap();
     let read = [SpaceSelector::id(&workspace.id)];
     let token = manager.spaces.chat_scope(&lead.id).await.unwrap();
-    let granting = || crate::protocol::SpaceMethod::ReadWorktrees {
+    let selector =
+        || shoal_protocol::model::WorktreeSelector::Id(workspace.repository.worktree.id.clone());
+    let granting = || crate::protocol::SpaceMethod::SetWorktreeAccess {
         space: SpaceSelector::id(&child.id),
-        reads: read.to_vec(),
+        worktree: selector(),
+        access: shoal_protocol::model::Access::Read,
+        hold: None,
     };
     let refused = scope::authorize(&manager, Some(&token), &mut granting()).await;
     let asked = refused
@@ -811,9 +818,9 @@ async fn a_coordinator_ends_a_child_s_reading_of_a_workspace_outside_its_scope()
     scope::authorize(&manager, Some(&token), &mut granting())
         .await
         .unwrap();
-    let mut ending = crate::protocol::SpaceMethod::UnreadWorktrees {
+    let mut ending = crate::protocol::SpaceMethod::ReleaseWorktree {
         space: SpaceSelector::id(&child.id),
-        reads: read.to_vec(),
+        worktree: selector(),
     };
     scope::authorize(&manager, Some(&token), &mut ending)
         .await

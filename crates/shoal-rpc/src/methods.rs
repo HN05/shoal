@@ -45,8 +45,6 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<spaces::ResolveCurrent>();
     visit.method::<space_edits::Set>();
     visit.method::<space_edits::Reparent>();
-    visit.method::<space_edits::Read>();
-    visit.method::<space_edits::Unread>();
     visit.method::<checkpoints::Take>();
     visit.method::<checkpoints::List>();
     visit.method::<checkpoints::Restore>();

@@ -1,12 +1,12 @@
-//! Changing a space: its name, priority, labels and agent settings, its
-//! place in the tree and the other spaces' worktrees it reads.
+//! Changing a space: its name, priority, labels and agent settings, and its
+//! place in the tree.
 use schemars::JsonSchema;
 use serde::Deserialize;
 use shoal_client::{connection::Daemon, output::spaces::SpaceEdit, spaces};
 use shoal_protocol::{
     agent_tiers::AgentSettingsChange,
     labels,
-    model::{Reads, Reparented},
+    model::Reparented,
     priority::Priority,
     protocol::{ErrorCode, SpaceChange},
     space_names::{SpaceName, SpaceSelector},
@@ -104,77 +104,4 @@ impl Method for Reparent {
         let reparented = spaces::reparent_space(space, parent);
         Ok(*reparented.send(&context.daemon).await?)
     }
-}
-
-/// Let the space `space`, else the caller's own, read the worktrees of
-/// `spaces`, so it sees their changes while they work.
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Read {
-    pub spaces: Vec<SpaceSelector>,
-    #[serde(default)]
-    pub space: Option<SpaceSelector>,
-}
-
-impl Declaration for Read {
-    const NAME: &'static str = "shoal/spaces/read";
-    const CLIENT: Option<&'static str> = Some("shoal_client::spaces::read");
-    const EFFECT: Effect = Effect::Write;
-    const TARGET: Option<&'static str> = Some("spaces");
-    const ERRORS: &'static [ErrorCode] = ERRORS;
-    type Result = Reads;
-}
-
-impl Method for Read {
-    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
-        self,
-        context: &Context<D>,
-    ) -> anyhow::Result<Reads> {
-        let (reader, reads) = reading(context, self.space, self.spaces).await?;
-        spaces::read(reader, reads).send(&context.daemon).await
-    }
-}
-
-/// Stop the space `space`, else the caller's own, reading the worktrees of
-/// `spaces`.
-#[derive(Debug, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Unread {
-    pub spaces: Vec<SpaceSelector>,
-    #[serde(default)]
-    pub space: Option<SpaceSelector>,
-}
-
-impl Declaration for Unread {
-    const NAME: &'static str = "shoal/spaces/unread";
-    const CLIENT: Option<&'static str> = Some("shoal_client::spaces::unread");
-    const EFFECT: Effect = Effect::Write;
-    const TARGET: Option<&'static str> = Some("spaces");
-    const ERRORS: &'static [ErrorCode] = ERRORS;
-    type Result = Reads;
-}
-
-impl Method for Unread {
-    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
-        self,
-        context: &Context<D>,
-    ) -> anyhow::Result<Reads> {
-        let (reader, reads) = reading(context, self.space, self.spaces).await?;
-        spaces::unread(reader, reads).send(&context.daemon).await
-    }
-}
-
-/// The reading space and the spaces it names, each resolved where the
-/// client runs.
-async fn reading<D: Daemon>(
-    context: &Context<D>,
-    reader: Option<SpaceSelector>,
-    named: Vec<SpaceSelector>,
-) -> anyhow::Result<(SpaceSelector, Vec<SpaceSelector>)> {
-    let reader = current::own_space(context, reader).await?;
-    let mut reads = Vec::with_capacity(named.len());
-    for space in named {
-        reads.push(current::space(context, space).await?);
-    }
-    Ok((reader, reads))
 }

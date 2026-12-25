@@ -12352,17 +12352,6 @@
         ],
         "type": "string"
       },
-      "Reads": {
-        "properties": {
-          "reader": {
-            "$ref": "#/components/schemas/Space"
-          }
-        },
-        "required": [
-          "reader"
-        ],
-        "type": "object"
-      },
       "ReadyOutcome": {
         "description": "The daemon sends the reply as a list so that it pages like every other\nlist.",
         "oneOf": [
@@ -18651,112 +18640,6 @@
         }
       },
       "x-shoal-target": "space"
-    },
-    {
-      "description": "Let the space `space`, else the caller's own, read the worktrees of\n`spaces`, so it sees their changes while they work.",
-      "errors": [
-        {
-          "code": 1,
-          "message": "Shoal failure"
-        }
-      ],
-      "name": "shoal/spaces/read",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "spaces",
-          "required": true,
-          "schema": {
-            "items": {
-              "$ref": "#/components/schemas/SpaceSelector"
-            },
-            "type": "array"
-          }
-        },
-        {
-          "name": "space",
-          "required": false,
-          "schema": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpaceSelector"
-              }
-            ],
-            "default": null
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/Reads"
-        }
-      },
-      "x-shoal-client": "shoal_client::spaces::read",
-      "x-shoal-effect": "write",
-      "x-shoal-errors": {
-        "codes": [
-          "not_found",
-          "scope_denied"
-        ],
-        "data": {
-          "$ref": "#/components/schemas/Failure"
-        }
-      },
-      "x-shoal-target": "spaces"
-    },
-    {
-      "description": "Stop the space `space`, else the caller's own, reading the worktrees of\n`spaces`.",
-      "errors": [
-        {
-          "code": 1,
-          "message": "Shoal failure"
-        }
-      ],
-      "name": "shoal/spaces/unread",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "spaces",
-          "required": true,
-          "schema": {
-            "items": {
-              "$ref": "#/components/schemas/SpaceSelector"
-            },
-            "type": "array"
-          }
-        },
-        {
-          "name": "space",
-          "required": false,
-          "schema": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpaceSelector"
-              }
-            ],
-            "default": null
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/Reads"
-        }
-      },
-      "x-shoal-client": "shoal_client::spaces::unread",
-      "x-shoal-effect": "write",
-      "x-shoal-errors": {
-        "codes": [
-          "not_found",
-          "scope_denied"
-        ],
-        "data": {
-          "$ref": "#/components/schemas/Failure"
-        }
-      },
-      "x-shoal-target": "spaces"
     },
     {
       "description": "Keep the worktree of the workspace `workspace`, else the caller's own,\nwith its unsaved files, as a new checkpoint named `name`.",

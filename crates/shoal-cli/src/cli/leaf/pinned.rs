@@ -141,7 +141,6 @@ macro_rules! with_pinned_commands {
             release_resource: resources::ReleaseResourceArgs,
             release_secret: resources::ReleaseSecretArgs,
             release_sim: resources::ReleaseSimArgs,
-            read: space::ReadArgs,
             set: space::SetArgs,
             reparent: space::ReparentArgs,
             repo_add: repository::RepoAddArgs,
@@ -189,12 +188,15 @@ macro_rules! with_pinned_commands {
             unlink: items::UnlinkArgs,
             unmerge: changes::UnmergeArgs,
             unpause: sessions::UnpauseArgs,
-            unread: space::UnreadArgs,
             update: service::UpdateArgs,
             view: items::ViewArgs,
             watch: items::WatchArgs,
             worktree_add: workspace::WorktreeAddArgs,
+            worktree_ls: workspace::WorktreeLsArgs,
+            worktree_read: workspace::WorktreeReadArgs,
+            worktree_release: workspace::WorktreeReleaseArgs,
             worktree_rm: workspace::WorktreeRmArgs,
+            worktree_write: workspace::WorktreeWriteArgs,
         }
     };
 }
