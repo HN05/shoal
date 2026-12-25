@@ -30,8 +30,6 @@ fn an_unnamed_wait_is_the_update_or_readings_it_waits_for_else_other() {
     }
 }
 
-/// A waiting command or seed build `id` of `kind`, serving the space
-/// `work`.
 fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
     WaitingOneShot {
         id: id.to_owned().into(),
@@ -97,7 +95,6 @@ fn a_seed_build_records_its_task_space_and_a_command_the_space_it_serves() {
     );
 }
 
-/// A launch waiting in the queue for the space `space`.
 fn launch(id: &str, space: &str) -> QueuedRow {
     QueuedRow {
         id: id.to_owned().into(),

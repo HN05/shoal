@@ -1,5 +1,3 @@
-//! The queued agents an upstream limit holds, read from what each would
-//! send its requests as: its tool, model and proxy.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -19,8 +17,6 @@ use crate::upstream_limits::QueuedSender;
 use shoal_store::State;
 
 impl Agents {
-    /// The agents of `queued` that an upstream limit standing now holds,
-    /// with the hold each waits for.
     pub(super) async fn upstream_limited(
         &self,
         daemon: &dyn Daemon,
@@ -34,8 +30,6 @@ impl Agents {
         Ok(self.upstream_holds(senders, now))
     }
 
-    /// What each queued agent would send its requests as, in the order the
-    /// queue would start them.
     pub(crate) async fn ranked_senders(&self, daemon: &dyn Daemon) -> Result<Vec<QueuedSender>> {
         let records = self.records.clone();
         let queued = queued_rows(&self.store.state(), &*records);
@@ -48,10 +42,7 @@ impl Agents {
         Ok(senders)
     }
 
-    /// What each agent of `queued` would send its requests as: its tool's
-    /// route and its model, a restore's as its agent ran, else as its
-    /// settings resolve the launch's. An agent whose settings do not
-    /// resolve is left out.
+    /// Leaves out an agent whose settings do not resolve.
     async fn queued_senders(
         &self,
         daemon: &dyn Daemon,
@@ -72,8 +63,6 @@ impl Agents {
         Ok(senders)
     }
 
-    /// The model each restore of `agents` ran its agent with, by its
-    /// execution, for those whose record names one.
     async fn restored_models(&self, agents: &[&QueuedRow]) -> Result<HashMap<ExecutionId, String>> {
         let restored: Vec<_> = (agents.iter())
             .filter(|row| row.kind == QueueKind::Restore)
@@ -82,8 +71,6 @@ impl Agents {
         Ok(models_run(&self.store.state(), &restored))
     }
 
-    /// The settings of `row`'s repository, or the global ones without one,
-    /// read once into `cache`; none when they do not resolve.
     async fn entry_settings<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -98,8 +85,6 @@ impl Agents {
     }
 }
 
-/// The model `row` asks for over its configured one: a restore's, the one
-/// its agent ran with as `ran` holds it, and a launch's, its own.
 fn requested_model(row: &QueuedRow, ran: &HashMap<ExecutionId, String>) -> ModelChoice {
     let model = match row.kind {
         QueueKind::Restore => (row.execution.as_ref()).and_then(|id| ran.get(id).cloned()),
@@ -113,8 +98,6 @@ fn requested_model(row: &QueuedRow, ran: &HashMap<ExecutionId, String>) -> Model
     }
 }
 
-/// What `row` would send its requests as under `settings`, asking for
-/// `requested`.
 fn sender(row: &QueuedRow, settings: &Effective, requested: ModelChoice) -> QueuedSender {
     QueuedSender {
         entry: row.id.clone(),
@@ -126,8 +109,6 @@ fn sender(row: &QueuedRow, settings: &Effective, requested: ModelChoice) -> Queu
     }
 }
 
-/// The model each of `executions` ran with, of those whose record names
-/// one.
 fn models_run(state: &State, executions: &[ExecutionId]) -> HashMap<ExecutionId, String> {
     let mut models = HashMap::new();
     for id in executions {

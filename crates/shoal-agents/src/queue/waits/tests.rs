@@ -12,8 +12,6 @@ fn hold(reason: WaitReason, seconds: u64) -> Hold {
     Hold { reason, seconds }
 }
 
-/// The tallies after passes at each time of `passes`, each seeing the
-/// entry `entry` held by its reason.
 fn after(passes: &[(i64, WaitReason)]) -> HashMap<QueueEntryId, Tally> {
     (passes.iter()).fold(HashMap::new(), |tallies, (seconds, reason)| {
         let reasons = HashMap::from([(id("entry"), *reason)]);

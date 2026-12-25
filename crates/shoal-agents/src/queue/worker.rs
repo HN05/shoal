@@ -1,6 +1,3 @@
-//! The one agent of a workspace's own: a launch there starts only while no
-//! other runs, waits or is stopped there, unless it replaces a stopped one.
-//! Its readers never count.
 use anyhow::{Result, bail};
 use shoal_selectors::Selector;
 
@@ -14,12 +11,10 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
-    /// Refuse a launch in `space` while it has an agent of its own: a running
-    /// one, one in the agent queue, or a stopped or asleep one awaiting
-    /// `shoal resume`, which a replacing launch discards first. A last session
-    /// does not count, since the new agent replaces it. Nor does a start whose
-    /// setup failed, whose place the waiting agent takes. Requires the queue
-    /// gate, which keeps another launch out until this one is recorded.
+    /// A last session does not count, since the new agent replaces it. Nor does
+    /// a start whose setup failed, whose place the waiting agent takes.
+    /// Requires the queue gate, which keeps another launch out until this one
+    /// is recorded.
     pub async fn ensure_takes_worker(&self, space: &Space) -> Result<()> {
         let asleep = !self.asleep_restores(space).await?.is_empty();
         // An asleep agent's wrapper may still wait to restore it, which runs
@@ -34,11 +29,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Plan the replacement of the stopped or asleep agent of `space`,
-    /// refusing it while an agent of its own runs there or waits in the
-    /// agent queue, so a start never cuts off a live turn. Requires the
-    /// queue gate, and that [`Self::stop_asleep_wrappers`] stopped the
-    /// wrappers waiting to restore the agent, which would refuse it too.
+    /// Requires the queue gate, and that [`Self::stop_asleep_wrappers`] stopped
+    /// the wrappers waiting to restore the agent, which would refuse it too.
     pub(super) async fn plan_replacement(&self, space: &Space) -> Result<Replacement> {
         self.ensure_no_live_worker(space).await?;
         Ok(Replacement {
@@ -47,9 +39,6 @@ impl Agents {
         })
     }
 
-    /// Discard the agent `replacement` plans to replace, with its last
-    /// sessions and stopped commands, so that a new agent can take its
-    /// place. Requires the queue gate taken for its plan.
     pub(super) async fn replace_stopped_worker(
         &self,
         daemon: &dyn Daemon,
@@ -65,15 +54,11 @@ impl Agents {
             }
             None => {}
         }
-        // An asleep agent's restore leaves the queue once its record goes.
         self.forget_resolved_restores().await
     }
 
-    /// Discard the stopped or asleep agent of `space` as a launch that
-    /// replaces it does, without queueing one: first stop the wrappers that
-    /// wait to restore it, then hold the queue gate while it goes. With
-    /// `taking`, save it as the space's last session in the transaction that
-    /// discards the agent.
+    /// The wrappers that wait to restore the agent stop before this takes the
+    /// queue gate, which their ends need.
     pub async fn discard_replaced_worker(
         &self,
         daemon: &dyn Daemon,
@@ -87,9 +72,6 @@ impl Agents {
             .await
     }
 
-    /// Refuse the scoped `caller` a launch that `replaces` the stopped
-    /// agent of the workspace `selector` names, unless it may discard that
-    /// agent: one of a space below its own.
     pub async fn ensure_may_replace(
         &self,
         daemon: &dyn Daemon,
@@ -106,8 +88,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Refuse a launch in `space` while an agent of its own runs there or
-    /// waits in the agent queue, which a replacing launch refuses too.
     async fn ensure_no_live_worker(&self, space: &Space) -> Result<()> {
         let number = space.number;
         if self.running_agent_workspaces().await.contains(&space.id)
@@ -127,15 +107,11 @@ impl Agents {
         Ok(())
     }
 
-    /// The restores of the asleep agent of `space` that wait in the queue.
     async fn asleep_restores(&self, space: &Space) -> Result<Vec<QueueEntryId>> {
         let id = space.id.clone();
         Ok(super::store::asleep_restores(&self.store.state(), &id))
     }
 
-    /// Refuse a launch in `space` that replaces its stopped agent while an
-    /// agent of its own runs there or waits in the agent queue, as
-    /// replacing it would; an asleep agent's waiting wrapper runs no turn.
     pub async fn ensure_replaceable(&self, space: &Space) -> Result<()> {
         match self.asleep_restores(space).await?.is_empty() {
             true => self.ensure_no_live_worker(space).await,
@@ -143,10 +119,8 @@ impl Agents {
         }
     }
 
-    /// Stop the wrappers that wait to restore the asleep agent of `space`, and
-    /// wait until they end, so the agent stays stopped for its replacement to
-    /// discard. A wrapper's end takes its restore out of the queue, so this
-    /// runs without the queue gate.
+    /// A wrapper's end takes its restore out of the queue, so this runs without
+    /// the queue gate.
     pub async fn stop_asleep_wrappers(&self, daemon: &dyn Daemon, space: &Space) -> Result<()> {
         let restores = self.asleep_restores(space).await?;
         let entries = self.queue_entries(daemon).await?.into_iter();
@@ -160,8 +134,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Take the `restores` of an asleep agent out of the queue, which no
-    /// wrapper waits for once [`Self::stop_asleep_wrappers`] stopped them.
     /// Requires the queue gate.
     async fn retire_asleep_restores(&self, restores: Vec<QueueEntryId>) -> Result<()> {
         for restore in restores {
@@ -170,12 +142,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Take the queue gate for an agent that registers in `space` without a
-    /// queue entry, such as a restored one or a resumed last session. Refuses
-    /// it while a launch waits or starts there, which holds the workspace's one
-    /// agent, and while disk protection holds the queue, whose stop would end
-    /// the agent at once. The gate's claim, held until the agent is tracked,
-    /// keeps a launch from being admitted there meanwhile.
+    /// The gate's claim, held until the agent is tracked, keeps a launch from
+    /// being admitted there meanwhile.
     pub async fn reserve_worker(
         &self,
         daemon: &dyn Daemon,
@@ -202,16 +170,13 @@ impl Agents {
     }
 }
 
-/// The stopped or asleep agent of a space that a new agent replaces, once
-/// nothing refuses the replacement. Only [`Agents::plan_replacement`] builds
-/// one, and only [`Agents::replace_stopped_worker`] discards that agent.
+/// Only [`Agents::plan_replacement`] builds one, and only
+/// [`Agents::replace_stopped_worker`] discards that agent.
 pub(super) struct Replacement {
     space: Space,
     restores: Vec<QueueEntryId>,
 }
 
-/// The refusal of a launch in a workspace that has an agent of its own,
-/// which names the command that reaches that agent.
 #[derive(Debug)]
 pub struct HasAgent(String);
 
@@ -223,8 +188,6 @@ impl std::fmt::Display for HasAgent {
 
 impl std::error::Error for HasAgent {}
 
-/// The refusal of a launch in `space`, whose stopped or asleep agent it
-/// does not replace, naming how to resume or replace that agent.
 fn stopped_agent(space: &Space) -> Refusal {
     let number = space.number;
     let message = format!(

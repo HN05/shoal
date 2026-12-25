@@ -1,5 +1,3 @@
-//! What the record of a waiting entry keeps once it starts, as an
-//! admission pass reads it.
 use std::collections::{HashMap, HashSet};
 
 use shoal_daemon_base::run_usage::RunKey;
@@ -13,9 +11,6 @@ use crate::queue::store::QueuedRow;
 use crate::queue::weight::Light;
 use crate::state::QueueKind;
 
-/// What held back an entry whose `work` the pass passed over without
-/// naming why: an update a restore waits for, healthy readings that were
-/// not `recovered`, or else nothing it names, such as the stagger.
 pub fn unnamed_wait(work: Work, recovered: bool) -> WaitReason {
     match work {
         Work::Restore {
@@ -27,7 +22,6 @@ pub fn unnamed_wait(work: Work, recovered: bool) -> WaitReason {
     }
 }
 
-/// The rank the record of the entry `ranked` keeps once it starts.
 pub fn wait_rank(ranked: Ranked) -> (QueueEntryId, WaitRank) {
     let rank = WaitRank {
         priority: ranked.rank.priority,
@@ -37,9 +31,6 @@ pub fn wait_rank(ranked: Ranked) -> (QueueEntryId, WaitRank) {
     (ranked.id, rank)
 }
 
-/// What the record of each waiting entry, `queued` and `oneshots`, keeps
-/// once it starts, as `light` reads its agents' weight. The launches and
-/// CI jobs of the spaces in `pooled` came from the hub's pool.
 pub fn waiters(
     queued: &[QueuedRow],
     oneshots: &[WaitingOneShot],
@@ -57,8 +48,6 @@ pub fn waiters(
     rows.chain(runs).collect()
 }
 
-/// What the record of a waiting queue `row`, which starts a light agent or
-/// not and came from the hub's pool or not, keeps once it starts.
 fn row_waiter(row: &QueuedRow, light: bool, pooled: bool) -> Waiter {
     let kind = match row.kind {
         QueueKind::Launch => WaitKind::Launch,
@@ -78,8 +67,6 @@ fn row_waiter(row: &QueuedRow, light: bool, pooled: bool) -> Waiter {
     }
 }
 
-/// What the record of the waiting one-shot run `oneshot` keeps once it
-/// starts.
 fn oneshot_waiter(oneshot: &WaitingOneShot) -> Waiter {
     let serving = oneshot
         .serving

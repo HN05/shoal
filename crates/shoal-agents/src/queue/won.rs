@@ -1,6 +1,3 @@
-//! The agents of a space whose hand-over this machine won from the hub's
-//! pool, which start in the slot the claim held, as
-//! `docs/design/queue.md#pooled-starts` says.
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_store::State;
@@ -13,9 +10,7 @@ use crate::log;
 use crate::state::{QueueKind, QueueState};
 
 impl Agents {
-    /// Admit the waiting launches and restores of `space`, whose hand-over
-    /// this machine won from the hub's pool, into the slot its claim holds,
-    /// as far as admission's holds allow. Returns whether none still waits.
+    /// Returns whether none still waits.
     pub async fn start_won(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {
         let _gate = self.claim_admission().await?;
         let won = won_start(&self.store.state(), &*self.records, space).is_some();
@@ -29,8 +24,6 @@ impl Agents {
     }
 }
 
-/// The launches and restores of `space` that wait in the queue and that
-/// nothing blocks.
 fn waiting_agents(state: &State, space: &SpaceId) -> Vec<QueueEntryId> {
     let waiting = (record::of_space(state, space).into_iter()).filter(|entry| {
         matches!(entry.kind(), QueueKind::Launch | QueueKind::Restore)

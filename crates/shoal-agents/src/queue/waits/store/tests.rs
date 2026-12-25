@@ -31,7 +31,6 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(seconds)
 }
 
-/// A wait of `kind` for `run`, holding each sample a different part.
 fn wait(number: usize, kind: WaitKind, run: Option<RunKey>) -> QueueWait {
     QueueWait {
         entry: format!("entry-{number}").into(),
@@ -55,8 +54,6 @@ fn wait(number: usize, kind: WaitKind, run: Option<RunKey>) -> QueueWait {
     }
 }
 
-/// A wait of each kind, each reason and each run key, with each optional
-/// part present and absent.
 fn waits() -> Vec<QueueWait> {
     let command = RunKey::Command(CommandKey::Named("test".into()));
     let job = RunKey::CiJob {
@@ -111,8 +108,6 @@ fn waits() -> Vec<QueueWait> {
     waits
 }
 
-/// The waits as their records keep them, started a second apart in the
-/// order recorded, as their migration sample's rows hold them.
 pub(crate) fn samples() -> Vec<StoredWait> {
     (waits().into_iter().zip(1..))
         .map(|(wait, number)| StoredWait {

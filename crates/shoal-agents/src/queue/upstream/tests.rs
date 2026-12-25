@@ -1,6 +1,5 @@
 use super::*;
 
-/// A queued entry of `kind`, for `execution`, asking for `model`.
 fn row(kind: QueueKind, execution: Option<&str>, model: Option<&str>) -> QueuedRow {
     QueuedRow {
         id: QueueEntryId::from("q1".to_owned()),
