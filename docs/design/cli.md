@@ -61,6 +61,9 @@ set of them:
 | `post` | post | per thread, issue or PR, from 1 |
 | `review` | review | per PR or space, from 1 |
 
+A machine that joined no network has no number, and `m.` names it; see
+[member numbers](hub.md#member-numbers).
+
 `/` joins an owner and an item it numbers, and the owner keeps its prefix:
 `r12/pr42`, `s3/t2`, `s3/ap2`. Without its owner, an item takes the owner
 of the space a command acts in: `pr42` is a PR of that space's repository,

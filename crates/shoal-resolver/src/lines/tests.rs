@@ -13,7 +13,7 @@ use shoal_protocol::status_lines::{
 use shoal_protocol::threads::ThreadKind;
 
 use super::*;
-use crate::daemon::SpaceFacts;
+use crate::daemon::{Measured, Place, SpaceFacts};
 use crate::stand_in::{StandIn, stand_in, thread, url};
 
 async fn lines_of(daemon: &StandIn, context: Option<&str>, selectors: &[&str]) -> Vec<StatusLine> {
@@ -81,6 +81,29 @@ async fn a_space_line_names_its_blockers_by_their_selectors_where_they_have_one(
         name: "issue https://elsewhere.example/a/b/issues/1".into(),
     };
     assert_eq!(space.blockers, vec![entity("r12/i7"), entity("s3"), named]);
+}
+
+#[tokio::test]
+async fn the_machine_alone_measures_its_line_and_goes_unnamed_on_its_spaces() {
+    let mut daemon = stand_in();
+    daemon
+        .machines
+        .retain(|machine| machine.id.as_str() == "m-one");
+    daemon.machines[0].place = Place::Alone;
+    daemon.measured = Measured {
+        memory_free: Some(1 << 30),
+        paused: true,
+    };
+    let (machine, space) = (
+        lines_of(&daemon, None, &["m."]),
+        lines_of(&daemon, None, &["s3"]),
+    );
+    let (machine, space) = (machine.await.remove(0).line, space.await.remove(0).line);
+    let (Line::Machine(machine), Line::Space(space)) = (machine, space) else {
+        panic!("m. is a machine and s3 a space");
+    };
+    assert_eq!((machine.memory_free, machine.paused), (Some(1 << 30), true));
+    assert_eq!(space.machine, None, "{space:?}");
 }
 
 #[tokio::test]

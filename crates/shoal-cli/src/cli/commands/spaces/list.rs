@@ -37,7 +37,13 @@ pub(in crate::cli::commands) async fn list(
     // Hidden spaces too, whose numbers the rows of the tasks queued in them
     // lead with; the list leaves them out below.
     let everywhere = everywhere::spaces(ctx, HiddenSpaces::Shown, Question::Read).await?;
-    let machine = listing::MachineFilter::resolve(machine, everywhere.elsewhere.as_ref())?;
+    let machine = match everywhere.elsewhere.as_ref() {
+        Some(view) => listing::MachineFilter::resolve(machine, view)?,
+        None => {
+            let selected = super::super::listing_machine::select(ctx, machine.cloned()).await?;
+            listing::MachineFilter::selected(selected.as_ref())
+        }
+    };
     let numbers = queued_agents::numbers_anywhere(&everywhere);
     let controlled = everywhere.controlled;
     let (here, view) = (shown_here(everywhere.here, hidden), everywhere.elsewhere);

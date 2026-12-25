@@ -28,6 +28,7 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_protocol::space_state::SpaceState;
 use shoal_protocol::status_lines::QueuePlace;
 use shoal_protocol::threads::Thread;
+use shoal_selectors::Selector;
 
 pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
@@ -105,10 +106,41 @@ pub struct Reported {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundMachine {
     pub id: MemberId,
-    pub number: MemberNumber,
     pub name: String,
     pub online: bool,
-    /// The bytes of memory new work may use, where it reported them.
+    pub place: Place,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// A machine of the network, with the figures it last reported.
+    Network {
+        number: MemberNumber,
+        reported: Measured,
+    },
+    /// This machine, which joined no network, so no number names it, and
+    /// which reports its figures to none, so it measures them when they are
+    /// read.
+    Alone,
+}
+
+impl FoundMachine {
+    pub fn number(&self) -> Option<MemberNumber> {
+        match self.place {
+            Place::Network { number, .. } => Some(number),
+            Place::Alone => None,
+        }
+    }
+
+    pub fn selector(&self) -> Selector {
+        self.number()
+            .map_or(Selector::ThisMachine, Selector::Machine)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Measured {
+    /// The bytes of memory new work may use, where it reads them.
     pub memory_free: Option<u64>,
     pub paused: bool,
 }
@@ -163,7 +195,11 @@ pub trait Machines: Send + Sync {
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>>;
 
-    fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>>;
+    /// This machine's ID among the machines that selectors number.
+    fn here(&self) -> BoxFuture<'_, Result<MemberId>>;
+
+    /// What this machine measures now.
+    fn measure(&self) -> BoxFuture<'_, Result<Measured>>;
 }
 
 #[interface]

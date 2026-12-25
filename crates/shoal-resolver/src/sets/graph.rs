@@ -31,7 +31,7 @@ pub(crate) enum Shared {
 }
 
 pub(crate) struct Graph {
-    pub here: Option<MemberId>,
+    pub here: MemberId,
     pub spaces: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
     pub repositories: Vec<RegisteredRepository>,
@@ -138,7 +138,7 @@ pub(crate) fn machine_candidate(machine: &FoundMachine) -> Candidate {
     Candidate {
         shared: None,
         queue_position: None,
-        selector: Selector::Machine(machine.number),
+        selector: machine.selector(),
         entity: Entity::Machine {
             id: machine.id.clone(),
             name: machine.name.clone(),

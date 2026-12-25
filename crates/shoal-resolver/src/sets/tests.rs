@@ -358,7 +358,13 @@ async fn a_set_says_it_lacks_the_other_machines_while_the_hub_cannot_be_asked() 
 async fn conditioned(selectors: &[&str]) -> Members {
     let mut daemon = stand_in();
     daemon.spaces[2].priority = shoal_protocol::priority::Priority::try_from(90).unwrap();
-    daemon.machines[0].memory_free = Some(1 << 30);
+    daemon.machines[0].place = crate::daemon::Place::Network {
+        number: shoal_ids::member_ids::MemberNumber::new(1),
+        reported: crate::daemon::Measured {
+            memory_free: Some(1 << 30),
+            paused: false,
+        },
+    };
     let selectors: Vec<Query> = (selectors.iter())
         .map(|text| text.parse().unwrap())
         .collect();

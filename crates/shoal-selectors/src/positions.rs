@@ -71,6 +71,10 @@ impl Position {
     fn check(self, text: &str, selector: Selector) -> Result<Selector, Refusal> {
         match self.kinds.contains(&selector.kind()) {
             true => Ok(selector),
+            false if selector == Selector::ThisMachine => Err(Refusal::CurrentKind {
+                text: text.to_owned(),
+                kinds: self.kinds.to_vec(),
+            }),
             false => Err(Refusal::Kind {
                 text: text.to_owned(),
                 given: selector.kind(),

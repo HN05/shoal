@@ -111,6 +111,12 @@ fn a_current_entity_of_no_kind_that_fits_is_refused_naming_those_that_do() {
 }
 
 #[test]
+fn this_machine_where_it_does_not_fit_is_refused_as_a_current_entity() {
+    let message = SPACE.parse("m.").unwrap_err().to_string();
+    assert!(message.contains("say s."), "{message}");
+}
+
+#[test]
 fn a_bare_number_where_only_posts_fit_names_what_a_post_follows() {
     let refusal = Position::of(&[Kind::Post]).parse("3").unwrap_err();
     assert!(matches!(refusal, Refusal::Within { .. }), "{refusal}");

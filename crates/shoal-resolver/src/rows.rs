@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use anyhow::{Result, bail};
@@ -9,7 +10,7 @@ use shoal_protocol::entities::Page;
 use shoal_protocol::view_rows::{
     Field, Layout, NamedSection, ViewRow, ViewRows, names_one_section,
 };
-use shoal_selectors::{Entities, Member, Path, Property, Query, Reader, Selector};
+use shoal_selectors::{Current, Entities, Member, Path, Property, Query, Reader, Selector};
 
 use crate::daemon::Daemon;
 use crate::lines::{self, Describing};
@@ -44,7 +45,7 @@ pub async fn view_rows(
     let mut found = Vec::new();
     let mut named: HashMap<Reached, Named> = HashMap::new();
     for path in paths {
-        let candidates = match finding.found(query(path)?).await {
+        let candidates = match finding.found(&*query(path)?).await {
             Ok(candidates) => candidates,
             Err(refusal) => return task_row(daemon, caller, paths, refusal).await,
         };
@@ -198,11 +199,13 @@ impl Shown<'_> {
     }
 }
 
-/// The entities `path` starts from; the client resolves a current entity
-/// before it asks.
-fn query(path: &Path) -> Result<&Query> {
+/// The entities `path` starts from. The client resolves a current entity
+/// before it asks, except this machine, which is the daemon's own and names
+/// itself `m.` in no network.
+fn query(path: &Path) -> Result<Cow<'_, Query>> {
     match &path.entities {
-        Entities::Query(query) => Ok(query),
+        Entities::Query(query) => Ok(Cow::Borrowed(query)),
+        Entities::Current(Current::Machine) => Ok(Cow::Owned(Query::One(Selector::ThisMachine))),
         Entities::Current(_) => bail!("`{path}` names a current entity, which the client resolves"),
     }
 }

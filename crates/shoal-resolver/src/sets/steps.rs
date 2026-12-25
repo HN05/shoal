@@ -133,7 +133,9 @@ pub(crate) async fn step(
 ) -> Result<Vec<Candidate>> {
     match (from, entity) {
         (Selector::Space(_), Entity::Space { id, .. }) => from_space(at, relation, id).await,
-        (Selector::Machine(_), Entity::Machine { id, .. }) => from_machine(at, relation, id).await,
+        (Selector::Machine(_) | Selector::ThisMachine, Entity::Machine { id, .. }) => {
+            from_machine(at, relation, id).await
+        }
         (Selector::Repository(number), Entity::Repository { .. }) => {
             from_repository(at, relation, number).await
         }
@@ -167,10 +169,9 @@ async fn from_machine(
 
 async fn machine_alerts(at: &Stepping<'_>, id: &MemberId) -> Result<Vec<Candidate>> {
     let alerts = at.daemon.alerts().held(at.caller).await?;
-    let here = at.graph.here.as_ref();
     let from_machine = |alert: &&Alert| match &alert.machine {
         Some(machine) => &machine.id == id,
-        None => here == Some(id),
+        None => &at.graph.here == id,
     };
     Ok(alerts.iter().filter(from_machine).map(alert).collect())
 }

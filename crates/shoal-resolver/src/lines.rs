@@ -134,7 +134,7 @@ impl Describing<'_> {
     pub(crate) async fn line(&self, candidate: &Candidate) -> Result<Line> {
         Ok(match (candidate.selector, &candidate.entity) {
             (_, Entity::Space { id, .. }) => Line::Space(self.space(id).await?),
-            (_, Entity::Machine { id, .. }) => Line::Machine(self.machine(id)?),
+            (_, Entity::Machine { id, .. }) => Line::Machine(self.machine(id).await?),
             (Selector::Repository(number), _) => Line::Repository(self.repository(number).await?),
             (Selector::Issue(item), Entity::Item { url }) => {
                 Line::Issue(self.issue(item, url).await?)

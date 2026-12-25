@@ -14,7 +14,13 @@ async fn rows_as(caller: &Caller, texts: &[&str]) -> Result<ViewRows> {
 
 async fn laid_out(caller: &Caller, layout: Layout, texts: &[&str]) -> Result<ViewRows> {
     let mut daemon = stand_in();
-    daemon.machines[0].memory_free = Some(1 << 30);
+    daemon.machines[0].place = crate::daemon::Place::Network {
+        number: shoal_ids::member_ids::MemberNumber::new(1),
+        reported: crate::daemon::Measured {
+            memory_free: Some(1 << 30),
+            paused: false,
+        },
+    };
     rows_of(&daemon, caller, layout, texts).await
 }
 
@@ -176,5 +182,33 @@ async fn an_offline_hub_makes_only_rows_that_read_records_partial() {
     ] {
         let rows = rows_of(&daemon, Caller::root(), Layout::Fitting, &[text]).await;
         assert_eq!(!rows.unwrap().partial.is_empty(), partial, "{text}");
+    }
+}
+
+#[tokio::test]
+async fn the_current_machine_is_the_daemon_s_own() {
+    let rows = rows(&["m./name"]).await;
+    assert_eq!(shown(&rows), ["m1 name=m-one"]);
+}
+
+#[tokio::test]
+async fn the_machine_alone_shows_what_it_measures_as_m_dot() {
+    let mut daemon = stand_in();
+    daemon
+        .machines
+        .retain(|machine| machine.id.as_str() == "m-one");
+    daemon.machines[0].place = crate::daemon::Place::Alone;
+    daemon.measured = crate::daemon::Measured {
+        memory_free: Some(1 << 30),
+        paused: false,
+    };
+    for texts in [["m./name", "m./memory/free"], ["m/name", "m/memory/free"]] {
+        let rows = rows_of(&daemon, Caller::root(), Layout::Fitting, &texts);
+        let rows = rows.await.unwrap();
+        assert_eq!(
+            shown(&rows),
+            ["m. name=m-one memory/free=1GiB"],
+            "{texts:?}"
+        );
     }
 }

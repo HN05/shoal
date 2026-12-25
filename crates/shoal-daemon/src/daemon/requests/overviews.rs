@@ -249,6 +249,7 @@ fn qualified(selector: Selector, number: RepositoryNumber) -> Result<Selector> {
         | Selector::Review(_)
         | Selector::Space(_)
         | Selector::Machine(_)
+        | Selector::ThisMachine
         | Selector::Repository(_)
         | Selector::Alert(_)
         | Selector::Thread(_)

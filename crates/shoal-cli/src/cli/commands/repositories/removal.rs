@@ -1,6 +1,6 @@
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_client::output::repositories::RemovedRepository;
-use shoal_protocol::hub::{MachineSelector, repository_listing::RepositoryElsewhere};
+use shoal_protocol::hub::{Location, MachineSelector, repository_listing::RepositoryElsewhere};
 
 use super::elsewhere;
 use crate::{
@@ -75,6 +75,10 @@ async fn targets(ctx: &Context, named: Option<String>, machines: Machines) -> Re
         named if named.only_this() => (Vec::new(), None),
         Machines::Named(_) | Machines::All => elsewhere::registered(ctx).await?,
     };
+    let machines = &match (&view, machines) {
+        (None, Machines::Named(named)) => Machines::Named(selected(ctx, named).await?),
+        (_, machines) => machines.clone(),
+    };
     let registered = Registered {
         here: local,
         here_origin: local.and_then(Repository::origin_key),
@@ -88,6 +92,21 @@ async fn targets(ctx: &Context, named: Option<String>, machines: Machines) -> Re
         Resolved::Targets(targets) => Ok(targets),
         Resolved::Choose(candidates) => Ok(vec![Target::Elsewhere(pick(ctx, &named, candidates)?)]),
     }
+}
+
+/// Each of `named` as the daemon selects it, this machine's as
+/// [`MachineSelector::This`]. Only the daemon tells a machine in no network,
+/// the only one it numbers, from one whose hub it cannot ask.
+async fn selected(ctx: &Context, named: &[MachineSelector]) -> Result<Vec<MachineSelector>> {
+    let mut selected = Vec::new();
+    for selector in named {
+        let machine = super::super::listing_machine::select(ctx, Some(selector.clone())).await?;
+        selected.push(match machine.map(|machine| machine.location) {
+            Some(Location::Here) => MachineSelector::This,
+            _ => selector.clone(),
+        });
+    }
+    Ok(selected)
 }
 
 enum Chosen {

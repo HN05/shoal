@@ -384,4 +384,31 @@ fn current_label_selectors_follow_the_worktree_checkout_and_standalone_machine()
     let machine = view(worktree, "m./labels");
     assert_eq!(machine["entities"][0]["selector"], "m.", "{machine}");
     assert_eq!(view(base.root.path(), "./labels"), machine);
+    let named = view(worktree, "m/name");
+    assert_eq!(named["total"], 1, "{named}");
+    assert_eq!(named["views"][0]["selector"], "m.", "{named}");
+    assert!(
+        !named["views"][0]["fields"][0]["value"].is_null(),
+        "{named}"
+    );
+}
+
+#[test]
+fn a_machine_in_no_network_has_no_number_for_its_machine_flags() {
+    use support::fixture::{Base, home};
+    let base = Base::start(home(), "", "app", &[]);
+    let named = base.ok(&["view", "m./name"]);
+    let name = named["views"][0]["fields"][0]["value"]["value"].as_str();
+    let name = name.unwrap_or_else(|| panic!("{named}")).to_owned();
+    base.ok(&["list", "--machine", &name]);
+    let refused = base.run(&["list", "--machine", "m1"]);
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let refused = printed(&refused).to_string();
+    assert!(
+        refused.contains("machines have numbers only in a network"),
+        "{refused}"
+    );
+    let mut checkout = base.command();
+    checkout.current_dir(&base.repo);
+    base.ok_from(&mut checkout, &["repo", "rm", "--machine", &name, "--yes"]);
 }

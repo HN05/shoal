@@ -21,7 +21,10 @@ impl Reader {
             Selector::Thread(item) | Selector::Approval(item) => {
                 item.space.is_some() && item.space == self.space
             }
-            Selector::Space(_) | Selector::Machine(_) | Selector::Repository(_) => false,
+            Selector::Space(_)
+            | Selector::Machine(_)
+            | Selector::ThisMachine
+            | Selector::Repository(_) => false,
             Selector::Alert(_) | Selector::Post(_) | Selector::Review(_) => false,
         };
         match given {

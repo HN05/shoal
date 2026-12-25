@@ -103,20 +103,24 @@ impl<'a> MachineReads<'a> {
     /// does not keep.
     async fn ensure_here(&self, section: Section) -> Result<()> {
         let here = shoal_resolver::daemon::Machines::here(self.manager).await?;
-        if here.as_ref() != Some(&self.id) {
+        if here != self.id {
             bail!("this machine reads the {section} of no other machine");
         }
         Ok(())
     }
 
     async fn usage(&self) -> Result<Content> {
-        let machines = self.manager.hub.joined_machines(self.manager).await?;
+        let machines = self.manager.hub.selectable_machines(self.manager).await?;
         let machine = (machines.into_iter())
             .find(|machine| machine.id == self.id)
             .with_context(|| format!("machine {} is gone", self.id))?;
+        let capacity = match machine.is_alone() {
+            true => Some(self.manager.agents.queue_room(self.manager).await?),
+            false => machine.capacity,
+        };
         Ok(Content::MachineUsage(Box::new(MachineUsage {
             online: machine.connected,
-            capacity: machine.capacity,
+            capacity,
         })))
     }
 }

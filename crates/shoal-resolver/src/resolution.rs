@@ -54,6 +54,7 @@ pub(crate) async fn one(
     Ok(match selector {
         Selector::Space(number) => (space_numbered(daemon, caller, number).await?, selector),
         Selector::Machine(number) => (machine(daemon, number).await?, selector),
+        Selector::ThisMachine => this_machine(daemon).await?,
         Selector::Repository(number) => (repository(daemon, number).await?, selector),
         Selector::Alert(number) => (alert(daemon, caller, number).await?, selector),
         Selector::Issue(item) => forge_item(daemon, reader, space, LinkKind::Issue, item).await?,
@@ -188,6 +189,20 @@ async fn space_numbered(
         .await?;
     let (id, name) = (found.id, found.name);
     Ok(Entity::Space { id, name })
+}
+
+/// This machine, by its number where its network numbers it.
+pub(crate) async fn this_machine(daemon: &dyn Daemon) -> Result<(Entity, Selector)> {
+    let id = daemon.machines().here().await?;
+    let machines = daemon.machines().machines().await?;
+    let found = (machines.into_iter()).find(|machine| machine.id == id);
+    let found = found.ok_or_else(|| {
+        let message = "this machine knows no machine of its network while the hub cannot be asked";
+        anyhow::Error::from(Refusal::new(Reason::NotFound, message))
+    })?;
+    let selector = found.selector();
+    let (id, name) = (found.id, found.name);
+    Ok((Entity::Machine { id, name }, selector))
 }
 
 async fn machine(daemon: &dyn Daemon, number: MemberNumber) -> Result<Entity> {

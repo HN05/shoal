@@ -1,7 +1,7 @@
-use anyhow::{Result, bail};
+use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::{
-    MachineSelector,
+    Location, MachineSelector, SelectedMachine,
     directory::{HubView, Listed},
 };
 
@@ -18,18 +18,12 @@ impl MachineFilter {
     /// machine joined, as `shoal network ls` lists them.
     pub(in crate::cli::commands) fn resolve(
         selector: Option<&MachineSelector>,
-        view: Option<&HubView>,
+        view: &HubView,
     ) -> Result<Self> {
         let named = match selector {
             None => return Ok(Self::Every),
             Some(MachineSelector::This) => return Ok(Self::Here),
             Some(MachineSelector::Named(named)) => named,
-        };
-        let Some(view) = view else {
-            bail!(
-                "no other machine's spaces are listed here, so --machine {named} names none; \
-                 pass --machine without a value for this machine's"
-            );
         };
         let member = (view.directory)
             .named_machine(named)
@@ -38,6 +32,16 @@ impl MachineFilter {
             true => Self::Here,
             false => Self::Other(member.id.clone()),
         })
+    }
+
+    /// The machine the daemon selected, which alone tells a machine in no
+    /// network from one whose hub it cannot ask.
+    pub(in crate::cli::commands) fn selected(selected: Option<&SelectedMachine>) -> Self {
+        match selected.map(|machine| &machine.location) {
+            None => Self::Every,
+            Some(Location::Here) => Self::Here,
+            Some(Location::Other(id)) => Self::Other(id.clone()),
+        }
     }
 
     pub(in crate::cli::commands) fn keeps_here(&self) -> bool {

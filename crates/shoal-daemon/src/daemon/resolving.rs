@@ -25,15 +25,16 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::HubView;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::model::{Located, Space, Workspace};
+use shoal_protocol::placement::snapshot::Capacity;
 use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::refusal::Reason;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status_lines::QueuePlace;
 use shoal_protocol::threads::{Thread, ThreadNumber, ThreadState};
 use shoal_resolver::daemon::{
-    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
-    NumberedItems, Reach, Reached, RegisteredRepository, Repositories, Reviews, SpaceFacts, Spaces,
-    TaskFacts,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Measured,
+    Numbered, NumberedItems, Place, Reach, Reached, RegisteredRepository, Repositories, Reviews,
+    SpaceFacts, Spaces, TaskFacts,
 };
 
 use super::Manager;
@@ -96,14 +97,26 @@ fn found_space(located: Located) -> FoundSpace {
     }
 }
 
+fn measured(capacity: Option<&Capacity>) -> Measured {
+    Measured {
+        memory_free: capacity.and_then(|capacity| capacity.memory_free),
+        paused: capacity.is_some_and(|capacity| capacity.paused.is_some()),
+    }
+}
+
 fn found_machine(member: Member) -> FoundMachine {
+    let place = match member.is_alone() {
+        true => Place::Alone,
+        false => Place::Network {
+            number: member.number,
+            reported: measured(member.capacity.as_ref()),
+        },
+    };
     FoundMachine {
         id: member.id,
-        number: member.number,
         name: member.name,
         online: member.connected,
-        memory_free: (member.capacity.as_ref()).and_then(|capacity| capacity.memory_free),
-        paused: (member.capacity.as_ref()).is_some_and(|capacity| capacity.paused.is_some()),
+        place,
     }
 }
 
@@ -131,13 +144,12 @@ impl Manager {
         let (view, unreachable) = reached(self.hub.hub_view(self, caller, Question::Read).await);
         let repositories = self.repositories.list();
         let own = self.own_machine().await?;
-        let own = own.as_ref();
         // A hidden task space, such as a seed build's, is in no set, as in
         // no listing.
         let state = self.store.state();
         let mut found: Vec<SpaceFacts> = (here.iter())
             .filter(|space| !space.hidden)
-            .filter_map(|space| facts::here(&state, space, own, &repositories))
+            .filter_map(|space| facts::here(&state, space, &own, &repositories))
             .collect();
         found.extend(view.iter().flat_map(facts::listed));
         Ok(Reached {
@@ -146,11 +158,10 @@ impl Manager {
         })
     }
 
-    /// This machine's ID at the hub, as it joined it, which holds while the
-    /// hub cannot be reached; none on a machine in no hub.
-    async fn own_machine(&self) -> Result<Option<MemberId>> {
-        let machine = self.hub.this_machine(self).await?;
-        Ok(machine.map(|machine| machine.id))
+    /// This machine's ID among the machines that selectors number, which
+    /// holds while the hub cannot be reached.
+    async fn own_machine(&self) -> Result<MemberId> {
+        self.hub.selectable_here(self).await
     }
 
     async fn registered_repositories(&self) -> Result<Reached<RegisteredRepository>> {
@@ -164,10 +175,9 @@ impl Manager {
         let local: Vec<_> = repositories.into_iter().zip(urls).collect();
         let (view, unreachable) = reached(self.hub.repositories_view(self).await);
         let own = self.own_machine().await?;
-        let own = own.as_ref();
         let listed = (view.as_ref()).map_or(&[][..], |view| &view.directory.repositories);
         Ok(Reached {
-            members: facts::registered(local, own, listed),
+            members: facts::registered(local, &own, listed),
             unreachable,
         })
     }
@@ -226,7 +236,7 @@ impl Spaces for Manager {
             let own = self.own_machine().await?;
             let repositories = self.repositories.list();
             let state = self.store.state();
-            Ok(facts::here(&state, &space, own.as_ref(), &repositories))
+            Ok(facts::here(&state, &space, &own, &repositories))
         })
     }
 
@@ -280,14 +290,21 @@ impl Machines for Manager {
         })
     }
 
-    fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
+    fn here(&self) -> BoxFuture<'_, Result<MemberId>> {
         Box::pin(self.own_machine())
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {
         Box::pin(async move {
-            let machines = self.hub.joined_machines(self).await?;
+            let machines = self.hub.selectable_machines(self).await?;
             Ok(machines.into_iter().map(found_machine).collect())
+        })
+    }
+
+    fn measure(&self) -> BoxFuture<'_, Result<Measured>> {
+        Box::pin(async move {
+            let capacity = self.agents.queue_room(self).await?;
+            Ok(measured(Some(&capacity)))
         })
     }
 }

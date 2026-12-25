@@ -14,6 +14,9 @@ use crate::{Kind, Refusal};
 pub enum Selector {
     Space(SpaceNumber),
     Machine(MemberNumber),
+    /// This machine where it joined no network, which numbers no machine:
+    /// `m.`.
+    ThisMachine,
     Repository(RepositoryNumber),
     Alert(u64),
     Issue(RepositoryItem),
@@ -105,7 +108,12 @@ impl Reviewed {
 }
 
 impl Selector {
+    const THIS_MACHINE: &str = "m.";
+
     pub fn parse(text: &str) -> Result<Self, Refusal> {
+        if text == Self::THIS_MACHINE {
+            return Ok(Self::ThisMachine);
+        }
         let (owner, item) = match text.rsplit_once('/') {
             None => (None, text),
             Some((owner, item)) => (Some(owner), item),
@@ -204,7 +212,7 @@ impl Selector {
     pub fn kind(&self) -> Kind {
         match self {
             Self::Space(_) => Kind::Space,
-            Self::Machine(_) => Kind::Machine,
+            Self::Machine(_) | Self::ThisMachine => Kind::Machine,
             Self::Repository(_) => Kind::Repository,
             Self::Alert(_) => Kind::Alert,
             Self::Issue(_) => Kind::Issue,
@@ -221,6 +229,7 @@ impl Selector {
         match self {
             Self::Space(number) => number.get().into(),
             Self::Machine(number) => number.get().into(),
+            Self::ThisMachine => 0,
             Self::Repository(number) => number.get().into(),
             Self::Alert(number) => *number,
             Self::Issue(item) | Self::Pr(item) | Self::Ci(item) => item.number,
@@ -240,7 +249,11 @@ impl Selector {
             }
             Self::Post(item) => Some(item.conversation.selector().number()),
             Self::Review(item) => item.reviewed.selector().map(|reviewed| reviewed.number()),
-            Self::Space(_) | Self::Machine(_) | Self::Repository(_) | Self::Alert(_) => None,
+            Self::Space(_)
+            | Self::Machine(_)
+            | Self::ThisMachine
+            | Self::Repository(_)
+            | Self::Alert(_) => None,
         }
     }
 
@@ -325,6 +338,9 @@ impl Part {
 
 impl fmt::Display for Selector {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Self::ThisMachine = self {
+            return f.write_str(Self::THIS_MACHINE);
+        }
         let kind = self.kind();
         let within = match self {
             Self::Post(item) => Some(item.conversation.selector()),

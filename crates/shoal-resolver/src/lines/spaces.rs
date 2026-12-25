@@ -14,7 +14,7 @@ use shoal_protocol::status_lines::{
 use shoal_selectors::Selector;
 
 use super::Describing;
-use crate::daemon::SpaceFacts;
+use crate::daemon::{FoundMachine, Measured, Place, SpaceFacts};
 use crate::sets::graph;
 
 impl Describing<'_> {
@@ -22,7 +22,8 @@ impl Describing<'_> {
         let facts = self.facts(id).await?;
         let machine = (facts.machine.as_ref())
             .and_then(|id| self.graph.machine(id))
-            .map(|machine| Selector::Machine(machine.number));
+            .and_then(FoundMachine::number)
+            .map(Selector::Machine);
         let mut prs = Vec::new();
         for url in own_prs(&facts) {
             prs.extend(self.linked_pr(url).await);
@@ -109,16 +110,23 @@ impl Describing<'_> {
         }
     }
 
-    pub(super) fn machine(&self, id: &MemberId) -> Result<MachineLine> {
+    pub(super) async fn machine(&self, id: &MemberId) -> Result<MachineLine> {
         let machine = (self.graph.machine(id)).with_context(|| format!("machine {id} is gone"))?;
         let runs =
             |space: &&&SpaceFacts| (space.state.as_ref()).is_some_and(|state| state.agent.runs());
+        let Measured {
+            memory_free,
+            paused,
+        } = match &machine.place {
+            Place::Network { reported, .. } => reported.clone(),
+            Place::Alone => self.daemon.machines().measure().await?,
+        };
         Ok(MachineLine {
             name: machine.name.clone(),
             online: machine.online,
             agents: self.graph.on_machine(id).iter().filter(runs).count(),
-            memory_free: machine.memory_free,
-            paused: machine.paused,
+            memory_free,
+            paused,
         })
     }
 

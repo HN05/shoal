@@ -23,7 +23,7 @@ fn listed(machine: &str, pooled: bool) -> Listed {
 }
 
 fn resolved(selector: Option<MachineSelector>) -> MachineFilter {
-    MachineFilter::resolve(selector.as_ref(), Some(&view())).unwrap()
+    MachineFilter::resolve(selector.as_ref(), &view()).unwrap()
 }
 
 fn named(machine: &str) -> Option<MachineSelector> {
@@ -67,11 +67,23 @@ fn no_machine_keeps_every_space() {
 }
 
 #[test]
-fn a_named_machine_is_refused_without_a_network() {
-    let refused = MachineFilter::resolve(named("desk").as_ref(), None).unwrap_err();
-    let refused = format!("{refused:#}");
-    assert!(refused.contains("without a value"), "{refused}");
-    let unknown = MachineFilter::resolve(named("nowhere").as_ref(), Some(&view())).unwrap_err();
+fn a_machine_the_network_lacks_is_refused() {
+    let unknown = MachineFilter::resolve(named("nowhere").as_ref(), &view()).unwrap_err();
     let unknown = format!("{unknown:#}");
     assert!(unknown.contains("no machine nowhere"), "{unknown}");
+}
+
+#[test]
+fn without_a_view_the_daemon_s_selection_decides() {
+    let selected = |location| SelectedMachine {
+        name: "desk".into(),
+        location,
+        online: true,
+    };
+    assert_eq!(MachineFilter::selected(None), MachineFilter::Every);
+    let here = selected(Location::Here);
+    assert_eq!(MachineFilter::selected(Some(&here)), MachineFilter::Here);
+    let desk = selected(Location::Other("desk".to_owned().into()));
+    let other = MachineFilter::Other("desk".to_owned().into());
+    assert_eq!(MachineFilter::selected(Some(&desk)), other);
 }

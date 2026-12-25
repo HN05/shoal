@@ -15,7 +15,7 @@ use shoal_resolver::daemon::{
 pub(super) fn here(
     state: &shoal_store::State,
     space: &Space,
-    machine: Option<&MemberId>,
+    machine: &MemberId,
     repositories: &[Repository],
 ) -> Option<SpaceFacts> {
     let parent = shoal_store::parent_records::link(state, &space.id)?
@@ -33,7 +33,7 @@ pub(super) fn here(
         number: space.number,
         name: space.name.clone(),
         parent,
-        machine: machine.cloned(),
+        machine: Some(machine.clone()),
         repository: repository.map(|repository| repository.number),
         branch: branch.map(|branch| branch.to_string()),
         state: Some(space.space_state.clone()),
@@ -147,7 +147,7 @@ fn numbered(
 /// its number with every machine that registers it.
 pub(super) fn registered(
     local: Vec<(Repository, Option<String>)>,
-    own: Option<&MemberId>,
+    own: &MemberId,
     listed: &[ListedRepository],
 ) -> Vec<RegisteredRepository> {
     let mut registered: Vec<RegisteredRepository> = (local.into_iter())
@@ -158,7 +158,7 @@ pub(super) fn registered(
                 number: repository.number,
             },
             origin,
-            machines: own.cloned().into_iter().collect(),
+            machines: vec![own.clone()],
             here: true,
         })
         .collect();

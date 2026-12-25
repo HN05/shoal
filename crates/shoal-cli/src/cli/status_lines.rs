@@ -66,7 +66,7 @@ fn joined(columns: [String; 3]) -> String {
 /// then its selector, as in `desk (m1)`, and any other by its selector.
 pub fn label(selector: Selector, name: Option<&str>) -> String {
     match (selector, name) {
-        (Selector::Machine(_) | Selector::Repository(_), Some(name)) => {
+        (Selector::Machine(_) | Selector::ThisMachine | Selector::Repository(_), Some(name)) => {
             let name = shoal_text::cut_width(name.to_owned(), NAME_COLUMNS);
             format!("{name} ({selector})")
         }

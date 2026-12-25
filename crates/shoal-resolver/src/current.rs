@@ -148,21 +148,7 @@ impl Here<'_> {
     }
 
     async fn machine(&self) -> Result<(Entity, Selector)> {
-        let no_hub = || {
-            none(
-                Current::Machine,
-                "this machine is in no hub, which numbers machines",
-            )
-        };
-        let id = self.daemon.machines().here().await?.ok_or_else(no_hub)?;
-        let machines = self.daemon.machines().machines().await?;
-        let found = (machines.into_iter()).find(|machine| machine.id == id);
-        let found = found.ok_or_else(no_hub)?;
-        let (id, name) = (found.id, found.name);
-        Ok((
-            Entity::Machine { id, name },
-            Selector::Machine(found.number),
-        ))
+        crate::resolution::this_machine(self.daemon).await
     }
     async fn pr(&self) -> Result<(Entity, Selector)> {
         let space = self.space(Current::Pr)?;

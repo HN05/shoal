@@ -11,6 +11,7 @@ use shoal_selectors::Kind;
 
 use crate::time::UnixTime;
 
+#[derive(Clone)]
 pub(in crate::cli::commands::repositories) enum Machines {
     /// Wherever the repository is registered: here, else the one other
     /// machine that registers it.
@@ -122,9 +123,7 @@ fn on_machine(
         return here(named, registered);
     };
     let Some(view) = registered.view else {
-        bail!(
-            "this machine joined no network, so its repositories are here; pass --machine without a value"
-        );
+        bail!("the hub cannot be asked, so --machine {machine} names no machine here");
     };
     let member = view
         .directory

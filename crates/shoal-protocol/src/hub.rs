@@ -294,7 +294,38 @@ pub struct Member {
     pub unreported: Option<placement::Unreported>,
 }
 
+/// The ID a machine that joined no network goes by.
+const ALONE: &str = "alone";
+
 impl Member {
+    /// This machine, which joined no network, under `name`. No network
+    /// numbers it, and it reports its capacity to none, so a reader measures
+    /// what it shows.
+    pub fn alone(name: String) -> Self {
+        Self {
+            name,
+            version: Some(env!("CARGO_PKG_VERSION").into()),
+            connected: true,
+            ..Self::unlisted(Self::alone_id())
+        }
+    }
+
+    pub fn alone_id() -> MemberId {
+        MemberId::from(ALONE.to_owned())
+    }
+
+    pub fn is_alone(&self) -> bool {
+        self.id.as_str() == ALONE
+    }
+
+    /// `m.` for this machine alone, which has no number.
+    pub fn selector(&self) -> shoal_selectors::Selector {
+        match self.is_alone() {
+            true => shoal_selectors::Selector::ThisMachine,
+            false => shoal_selectors::Selector::Machine(self.number),
+        }
+    }
+
     pub fn unlisted(id: MemberId) -> Self {
         Self {
             name: id.to_string(),

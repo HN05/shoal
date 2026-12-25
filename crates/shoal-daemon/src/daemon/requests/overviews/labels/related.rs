@@ -19,7 +19,7 @@ impl Inventory<'_> {
                     kind == Kind::Space,
                     "unsupported label path {parent}/{word}"
                 );
-                return self.standalone_spaces(report).await;
+                return self.spaces_here(report).await;
             }
             let path = if direct {
                 path
@@ -54,13 +54,14 @@ impl Inventory<'_> {
             .collect())
     }
 
-    async fn standalone_spaces(&self, report: &mut Report) -> Result<SelectionSet> {
+    async fn spaces_here(&self, report: &mut Report) -> Result<SelectionSet> {
+        let here = self.manager.hub.selectable_here(self.manager).await?;
         let spaces = Spaces::readable(self.manager, self.caller).await?;
         report.partial.extend(spaces.unreachable);
         Ok(spaces
             .members
             .into_iter()
-            .filter(|space| space.machine.is_none())
+            .filter(|space| space.machine.as_ref() == Some(&here))
             .map(|space| Selector::Space(space.number))
             .collect())
     }

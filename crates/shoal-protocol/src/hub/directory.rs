@@ -421,25 +421,31 @@ impl Directory {
     }
 
     pub fn named_machine(&self, named: &str) -> Result<&Member, String> {
-        let machines = || self.machines.iter();
-        let unknown = || format!("the network has no machine {named}; shoal network ls lists them");
-        if let Some(machine) = machines().find(|machine| machine.id.as_str() == named) {
-            return Ok(machine);
-        }
-        if let Some(digits) = shoal_selectors::Kind::Machine.digits(named) {
-            let number = digits.parse::<MemberNumber>().ok();
-            return machines()
-                .find(|machine| Some(machine.number) == number)
-                .ok_or_else(unknown);
-        }
-        let mut found = machines().filter(|machine| machine.name == named);
-        match (found.next(), found.next()) {
-            (Some(machine), None) => Ok(machine),
-            (Some(_), Some(_)) => Err(format!(
-                "several machines are named {named}; name one by the number shoal network ls shows"
-            )),
-            (None, _) => Err(unknown()),
-        }
+        named_member(&self.machines, named)
+    }
+}
+
+/// The member of `machines` that `named` names by its ID, its number or its
+/// name.
+pub fn named_member<'a>(machines: &'a [Member], named: &str) -> Result<&'a Member, String> {
+    let machines = || machines.iter();
+    let unknown = || format!("the network has no machine {named}; shoal network ls lists them");
+    if let Some(machine) = machines().find(|machine| machine.id.as_str() == named) {
+        return Ok(machine);
+    }
+    if let Some(digits) = shoal_selectors::Kind::Machine.digits(named) {
+        let number = digits.parse::<MemberNumber>().ok();
+        return machines()
+            .find(|machine| Some(machine.number) == number)
+            .ok_or_else(unknown);
+    }
+    let mut found = machines().filter(|machine| machine.name == named);
+    match (found.next(), found.next()) {
+        (Some(machine), None) => Ok(machine),
+        (Some(_), Some(_)) => Err(format!(
+            "several machines are named {named}; name one by the number shoal network ls shows"
+        )),
+        (None, _) => Err(unknown()),
     }
 }
 

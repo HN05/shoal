@@ -5,23 +5,19 @@ use shoal_protocol::hub::{Member, availability::Availability};
 impl Inventory<'_> {
     pub(super) async fn machines(&self, word: &str) -> Result<Vec<(Option<MemberId>, Group)>> {
         let manager = self.manager;
-        let own = manager
-            .hub
-            .this_machine(manager)
-            .await?
-            .map(|machine| machine.id);
-        let members = manager.hub.joined_machines(manager).await?;
+        let own = manager.hub.selectable_here(manager).await?;
+        let members = manager.hub.selectable_machines(manager).await?;
         let mut groups = Vec::new();
         for member in &members {
-            let here = Some(&member.id) == own.as_ref();
-            let selector = Selector::Machine(member.number).to_string();
+            let here = member.id == own;
+            let selector = member.selector().to_string();
             if selected(word, "m", &selector) || (word == "m." && here) {
                 let group = machine(manager, &selector, Some(member), here);
                 groups.push((Some(member.id.clone()), group));
             }
         }
         if members.is_empty() && matches!(word, "" | "m" | "m.") {
-            groups.push((own, machine(manager, "m.", None, true)));
+            groups.push((Some(own), machine(manager, "m.", None, true)));
         }
         Ok(groups)
     }

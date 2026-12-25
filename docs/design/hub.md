@@ -145,6 +145,15 @@ and a rename, and renames no member that has such a name. A selector made
 only of digits is always a number. A joined machine learns its own number
 and name from the hub's welcome on each link.
 
+A machine that joined no network has no number, since only a hub numbers
+machines. `m.` names it, under its hostname and the ID `alone`, and `m` and
+`--machine` with its name select it. `m1` and every other machine number name
+nothing there, and a refusal says that `m.` names this machine. It reports its
+capacity to nobody, so it measures free memory only for a view that shows it,
+such as `shoal view m./memory/free`. Its spaces' status lines leave out their
+machine, which is always this one. Joining a network gives it the number and
+ID the hub records.
+
 ### Member names
 
 The hub's record of a member holds its name, which lists show and selectors

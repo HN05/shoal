@@ -36,9 +36,9 @@ use shoal_protocol::threads::{Holder, PartyNumber, Post, Thread, ThreadKind, Thr
 use shoal_protocol::time::UnixTime;
 
 use crate::daemon::{
-    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Numbered,
-    NumberedItems, Reach, Reached, RegisteredRepository, Reported, Repositories, Reviews,
-    SpaceFacts, Spaces, TaskFacts,
+    Alerts, Daemon, Forge, FoundMachine, FoundRepository, FoundSpace, Listed, Machines, Measured,
+    Numbered, NumberedItems, Place, Reach, Reached, RegisteredRepository, Reported, Repositories,
+    Reviews, SpaceFacts, Spaces, TaskFacts,
 };
 
 pub(crate) struct StandIn {
@@ -52,6 +52,8 @@ pub(crate) struct StandIn {
     pub forge_down: bool,
     pub unread: Vec<SpaceFacts>,
     pub machines: Vec<FoundMachine>,
+    /// What this machine measures when a figure is read.
+    pub measured: Measured,
     pub repositories: Vec<RegisteredRepository>,
     pub numbered: HashMap<ItemNumber, ItemKind>,
     pub items: Vec<Item>,
@@ -134,11 +136,12 @@ fn waiting_job() -> TaskFacts {
 fn machine(id: &str, number: u32, online: bool) -> FoundMachine {
     FoundMachine {
         id: MemberId::from(id.to_owned()),
-        number: MemberNumber::new(number),
         name: id.into(),
         online,
-        memory_free: None,
-        paused: false,
+        place: Place::Network {
+            number: MemberNumber::new(number),
+            reported: Measured::default(),
+        },
     }
 }
 
@@ -333,6 +336,7 @@ pub(crate) fn stand_in() -> StandIn {
         forge_down: false,
         unread: vec![space("four", 4, "m-one", ListStatus::Working)],
         machines: vec![machine("m-one", 1, true), machine("m-two", 2, false)],
+        measured: Measured::default(),
         repositories: vec![
             RegisteredRepository {
                 repository: FoundRepository {
@@ -558,16 +562,20 @@ impl Machines for StandIn {
         let found = self
             .machines
             .iter()
-            .find(|machine| machine.number == number);
+            .find(|machine| machine.number() == Some(number));
         ready(found.cloned())
     }
 
-    fn here(&self) -> BoxFuture<'_, Result<Option<MemberId>>> {
-        ready(Some(MemberId::from(HERE.to_owned())))
+    fn here(&self) -> BoxFuture<'_, Result<MemberId>> {
+        ready(MemberId::from(HERE.to_owned()))
     }
 
     fn machines(&self) -> BoxFuture<'_, Result<Vec<FoundMachine>>> {
         ready(self.machines.clone())
+    }
+
+    fn measure(&self) -> BoxFuture<'_, Result<Measured>> {
+        ready(self.measured.clone())
     }
 }
 

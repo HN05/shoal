@@ -30,7 +30,7 @@ pub(crate) fn selector() -> impl Strategy<Value = Selector> {
         .prop_map(|selector| Reviewed::of(selector).expect("a review's kinds are reviewed"));
     let reviews = (reviewed, 1u32..1000)
         .prop_map(|(reviewed, number)| Selector::Review(ReviewItem { reviewed, number }));
-    prop_oneof![owned(&alone), posts, reviews]
+    prop_oneof![owned(&alone), posts, reviews, Just(Selector::ThisMachine)]
 }
 
 proptest! {
