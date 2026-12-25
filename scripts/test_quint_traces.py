@@ -1,9 +1,12 @@
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 import quint_traces
 
@@ -14,6 +17,22 @@ printf 'progress\\n{"status": "%s", "bestTraces": [%s]}\\n' "${STATUS:-ok}" "$(c
 
 
 class QuintTracesTests(unittest.TestCase):
+    def test_workers_respect_the_process_cpu_set(self):
+        with (mock.patch.object(os, "sched_getaffinity", return_value={3, 6}, create=True),
+              mock.patch.object(os, "cpu_count", return_value=16)):
+            self.assertEqual(quint_traces.workers(), 2)
+
+    def test_seeds_stay_on_the_batch_worker(self):
+        worker = threading.current_thread()
+
+        def run(*args, **kwargs):
+            self.assertIs(threading.current_thread(), worker)
+            return subprocess.CompletedProcess(args, 0, '{"status":"ok","bestTraces":[]}')
+
+        with (mock.patch("sys.stdin", io.StringIO("{}")), mock.patch("sys.stdout", io.StringIO()),
+              mock.patch.object(subprocess, "run", run)):
+            quint_traces.evaluate("evaluator", [7, 3], [])
+
     def evaluate(self, seeds, **environment):
         """The outcome of the batch home's evaluator for *seeds*."""
         with tempfile.TemporaryDirectory() as directory:

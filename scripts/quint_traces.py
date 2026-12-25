@@ -11,8 +11,14 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+
+def workers():
+    """Count only CPUs the process can run on inside a restricted runner."""
+    if hasattr(os, "sched_getaffinity"):
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
 
 
 def quint_home():
@@ -73,8 +79,8 @@ def evaluate(evaluator, seeds, arguments):
                              check=True, stdout=subprocess.PIPE, text=True)
         return json.loads(ran.stdout.splitlines()[-1])
 
-    with ThreadPoolExecutor() as pool:
-        print(json.dumps(merged(list(pool.map(outcome, seeds)))))
+    # Each batch already occupies one worker in the spec or fresh-trace pool.
+    print(json.dumps(merged([outcome(seed) for seed in seeds])))
 
 
 if __name__ == "__main__":

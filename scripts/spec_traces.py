@@ -4,7 +4,6 @@ traces of random seeds, as CI's fresh-trace job does.
 docs/design/states.md#replay says how a replay ties a spec to the code."""
 import argparse
 import json
-import os
 import random
 import subprocess
 import sys
@@ -136,7 +135,7 @@ def replay_fresh(specs, owner, count):
     """Replay *count* traces of random seeds of each of *specs* with the
     fresh-trace test of its package, and return the specs that fail."""
     failed = []
-    with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(os.cpu_count()) as pool:
+    with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(quint_traces.workers()) as pool:
         written = {spec: pool.submit(write_shards, spec, count, make(directory, index))
                    for index, spec in enumerate(specs)}
         built = test_binaries(sorted({owner(spec) for spec in specs}))

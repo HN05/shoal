@@ -16,7 +16,7 @@ def selected(changed, files):
 
 
 def commands(path, text):
-    return check.commands(path, text, traces=50, threads=2)
+    return check.commands(path, text, traces=50)
 
 
 class CheckSpecsTests(unittest.TestCase):
@@ -62,6 +62,10 @@ class CheckSpecsTests(unittest.TestCase):
         text = "module spaces {\n  val invariants = true\n  run startsTest = init\n}\n"
         self.assertEqual([command[1] for command in commands("spaces.qnt", text)],
                          ["test", "run"])
+
+    def test_a_simulation_uses_one_worker_even_for_a_single_spec(self):
+        [run] = commands("spaces.qnt", "val invariants = true")
+        self.assertEqual(run[run.index("--n-threads") + 1], "1")
 
     def test_a_spec_runs_its_own_tests_without_those_it_imports(self):
         text = ("module spaces {\n  import moves as M from \"./moves\"\n"

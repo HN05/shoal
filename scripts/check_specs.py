@@ -4,7 +4,6 @@ import or through their corpus of traces, or every spec without a base.
 A spec the branch changes is simulated with many traces. The others, which
 a change of the check itself or `--brief` selects, get fewer."""
 import argparse
-import os
 import posixpath
 import re
 import subprocess
@@ -13,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from affected_packages import changed_paths
 from spec_traces import spec_of, stale
+import quint_traces
 import space_guards
 
 TESTS = re.compile(r"^\s*run\s+(\w+Test)\b", re.MULTILINE)
@@ -93,7 +93,7 @@ def samples(changed, files, brief):
     return planned
 
 
-def commands(path, text, traces, threads):
+def commands(path, text, traces):
     """The commands that check *path*, which can run at once. `quint test` and
     `quint run` typecheck the spec themselves. A module that only declares
     what specs import has neither tests nor invariants."""
@@ -107,7 +107,7 @@ def commands(path, text, traces, threads):
     if INVARIANTS.search(text):
         planned.append(["quint", "run", path, "--invariant", "invariants",
                         "--max-steps", str(STEPS), "--max-samples", str(traces),
-                        "--n-threads", str(threads)])
+                        "--n-threads", "1"])
     if path == space_guards.SPEC:
         planned.append([sys.executable, "scripts/space_guards.py", "--check"])
     return planned or [["quint", "typecheck", path]]
@@ -133,13 +133,11 @@ def check_corpus(path):
 def check(planned, files):
     """{path: (passed, output)} of the paths of *planned*, the traces to
     simulate of each."""
-    cores = os.cpu_count() or 1
-    threads = max(1, cores // len(planned))
-    with ThreadPoolExecutor(max_workers=cores) as pool:
+    with ThreadPoolExecutor(max_workers=quint_traces.workers()) as pool:
         # The largest specs take the longest, so they start first.
         order = sorted(planned, key=lambda path: len(files[path]), reverse=True)
         checks = {path: [*(pool.submit(run, command)
-                           for command in commands(path, files[path], planned[path], threads)),
+                           for command in commands(path, files[path], planned[path])),
                          pool.submit(check_corpus, path)]
                   for path in order}
     results = {path: [ran.result() for ran in checks[path]] for path in sorted(checks)}
