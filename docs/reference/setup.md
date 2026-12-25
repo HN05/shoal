@@ -77,7 +77,8 @@ or delete the new workspace and branch. If setup never started, only
 retry and keep are available. Noninteractive starts keep the workspace
 and exit nonzero with setup output on stderr.
 
-* Run `shoal setup 3` after fixing the cause. A failed post-setup hook
+* Run `shoal setup 3` after fixing the cause. While setup already runs, it
+  follows that run, and interrupting it stops the setup. A failed post-setup hook
   leaves the workspace ready but the agent waiting.
 * Use `shoal setup 3 --skip` to keep partial results and accept the failure.
   Scoped callers need [admin access](modes.md#permitted-actions).

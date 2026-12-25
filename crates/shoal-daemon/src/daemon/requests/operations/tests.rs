@@ -21,6 +21,9 @@ fn a_setup_of_a_named_worktree_is_judged_by_its_space_alone() {
 
     assert_eq!(
         checks,
-        (Some(TargetCheck::Space), Some(TargetCheck::SetupWorkspace))
+        (
+            Some(TargetCheck::Space),
+            Some(TargetCheck::PreparedWorkspace)
+        )
     );
 }

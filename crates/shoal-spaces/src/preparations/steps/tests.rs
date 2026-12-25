@@ -7,6 +7,9 @@ use shoal_protocol::protocol::operations::preparation::{
 use shoal_protocol::protocol::operations::{Ended, Failure, OperationSpec, Outcome, Preparation};
 use shoal_protocol::space_names::SpaceSelector;
 
+use shoal_protocol::state::ExecutionState;
+use shoal_store::test_support::seeds;
+
 use crate::model::Workspace;
 use crate::notifications::AlertKind;
 use crate::preparations::operation::{self, Preparing};
@@ -335,6 +338,49 @@ async fn a_request_follows_the_preparation_that_covers_it_and_another_gets_its_o
     let mut expected = [attempt(&operation, 1), attempt(&own, 1)];
     expected.sort();
     assert_eq!(workers, expected);
+}
+
+#[tokio::test]
+async fn a_setup_is_refused_for_other_work_but_not_for_the_setup_it_follows() {
+    use crate::target_checks::{TargetCheck, Verdict};
+    let manager = Fixture::new().await;
+    let workspace = created(&manager).await;
+    let steps = Preparation {
+        post_setup: true,
+        ..setup()
+    };
+    let operation = prepare(&manager, &workspace, steps.clone()).await.unwrap();
+    let running = worker(&manager, &operation, 1).await;
+    step(&manager, &running, PreparationEvent::Begun).await;
+    let id = workspace.id.clone();
+    (manager.store)
+        .write(move |tx| seeds::bare_execution(tx, "setup", &id, ExecutionState::Running))
+        .await
+        .unwrap();
+    let space = manager.spaces.space_by_id(&workspace.id).await.unwrap();
+    let judged = async |check| {
+        let spaces = std::slice::from_ref(&space);
+        let daemon = manager.daemon();
+        let facts = (manager.spaces).facts(&*daemon, Caller::root(), check, spaces);
+        facts.await.judge(check, &space)
+    };
+
+    let follows = judged(TargetCheck::PreparedWorkspace).await;
+    assert!(matches!(follows, Verdict::Accepted), "{follows:?}");
+    let runs_own = judged(TargetCheck::SetupWorkspace).await;
+    assert!(matches!(runs_own, Verdict::Refused(..)), "{runs_own:?}");
+    assert_eq!(
+        prepare(&manager, &workspace, steps).await.unwrap(),
+        operation
+    );
+
+    let done = PreparationEvent::Done {
+        step: PreparationStep::SetUp,
+        agent: None,
+    };
+    step(&manager, &running, done).await;
+    let over = judged(TargetCheck::PreparedWorkspace).await;
+    assert!(matches!(over, Verdict::Refused(..)), "{over:?}");
 }
 
 #[tokio::test]

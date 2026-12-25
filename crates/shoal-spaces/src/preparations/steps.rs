@@ -71,6 +71,28 @@ impl Spaces {
         (self.start_preparation_worker(daemon, preparing, claim, &caller)).await
     }
 
+    /// Whether a setup of `workspace` that `caller` asks for follows a
+    /// preparation under way, whose setup is then all that runs there.
+    pub(crate) fn setup_under_way(&self, workspace: &SpaceId, caller: &Caller) -> bool {
+        let steps = StoredSteps::from(Preparation {
+            setup: true,
+            post_setup: true,
+            ..Default::default()
+        });
+        let asked = Asked {
+            steps: &steps,
+            asker: caller.kind(),
+            worktree: None,
+        };
+        match operation::covering_operation(&self.store.state(), workspace, asked) {
+            Ok(operation) => operation.is_some(),
+            Err(error) => {
+                log!("the preparation of {workspace} not read: {error:#}");
+                false
+            }
+        }
+    }
+
     pub(crate) fn preparation_recorded(&self, workspace: &SpaceId) -> bool {
         match operation::of_workspace(&self.store.state(), workspace) {
             Ok(recorded) => !recorded.is_empty(),

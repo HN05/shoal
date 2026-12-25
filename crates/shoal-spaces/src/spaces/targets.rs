@@ -84,6 +84,11 @@ impl Spaces {
         Facts {
             busy: match check {
                 TargetCheck::SetupWorkspace => Some(self.busy_spaces(own)),
+                TargetCheck::PreparedWorkspace => {
+                    let mut busy = self.busy_spaces(own);
+                    busy.retain(|space| !self.setup_under_way(space, caller));
+                    Some(busy)
+                }
                 _ => None,
             },
             sessions: match check {

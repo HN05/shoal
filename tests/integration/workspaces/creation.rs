@@ -1109,7 +1109,7 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
     let mut fixture = Fixture::new();
     install_test_script(
         fixture.repo.join("setup.sh"),
-        "#!/bin/sh\nprintf partial > setup-started\nwhile :; do sleep 1; done\n",
+        "#!/bin/sh\necho installing\nprintf partial > setup-started\nwhile :; do sleep 1; done\n",
     );
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let mut add = fixture
@@ -1155,17 +1155,26 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
             .status
             .success()
     );
-    assert!(
-        !fixture
-            .run(&["--json", "setup", &fixture.id("interrupted")])
-            .status
-            .success()
-    );
+    let shown = fixture.root.path().join("followed-setup");
+    let mut follower = fixture
+        .command()
+        .args(["setup", &fixture.id("interrupted")])
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&shown).unwrap())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    wait_until("a second setup to follow the one that runs", || {
+        assert!(follower.try_wait().unwrap().is_none());
+        fs::read_to_string(&shown).unwrap().contains("installing")
+    });
     // Signal the CLI, which interrupts the setup's wrapper so it can stop its
     // recorded process group and report failure.
     rustix::process::kill_process(Pid::from_child(&add), Signal::TERM).unwrap();
     let status = wait_for("setup to stop", || add.try_wait().unwrap());
     assert!(!status.success());
+    let followed = wait_for("the second setup to end", || follower.try_wait().unwrap());
+    assert!(!followed.success());
     let inspection = fixture.space(&fixture.id("interrupted"));
     let inspection_usage = fixture.section(&fixture.id("interrupted"), "usage");
     assert_eq!(inspection["state"], "failed");

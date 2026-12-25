@@ -38,6 +38,9 @@ pub enum TargetCheck {
     /// Preparing, ready or failed, with no execution in it but the caller's
     /// own.
     SetupWorkspace,
+    /// As `SetupWorkspace`, or with a setup under way that the request
+    /// follows instead of running its own.
+    PreparedWorkspace,
     /// A ready workspace, or a failed one an interrupted operation left for
     /// the request to finish.
     SettledWorkspace,
@@ -135,6 +138,7 @@ impl TargetCheck {
             | Self::AwaitedReadySpace
             | Self::JobSpace
             | Self::SetupWorkspace
+            | Self::PreparedWorkspace
             | Self::SettledWorkspace
             | Self::SettledSpace
             | Self::LinkingSpace
@@ -171,12 +175,13 @@ impl TargetCheck {
         if let Some(task) = space.task().filter(|_| !Self::takes_task(Some(self))) {
             return Verdict::Lacking(Some(task.refusal(space.number)));
         }
-        if matches!(self, Self::SetupWorkspace | Self::SettledWorkspace)
-            && matches!(
-                space.space_state.presence,
-                crate::space_state::Presence::Moving { .. }
-            )
-        {
+        if matches!(
+            self,
+            Self::SetupWorkspace | Self::PreparedWorkspace | Self::SettledWorkspace
+        ) && matches!(
+            space.space_state.presence,
+            crate::space_state::Presence::Moving { .. }
+        ) {
             return moving(space);
         }
         match self {
@@ -185,7 +190,7 @@ impl TargetCheck {
             Self::ReadyWorkspace => workspace(space, |w| ready(space, w.state)),
             Self::ReadySpace => ready_space(space),
             Self::AwaitedReadySpace | Self::JobSpace => awaited_ready(space),
-            Self::SetupWorkspace => setup(space),
+            Self::SetupWorkspace | Self::PreparedWorkspace => setup(space),
             Self::SettledWorkspace => workspace(space, |w| settled(space, w.state)),
             Self::SettledSpace => settled_space(space),
             Self::LinkingSpace => linking_space(space),

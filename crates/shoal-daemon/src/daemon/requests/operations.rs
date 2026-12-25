@@ -291,7 +291,7 @@ fn operation_check(spec: &OperationSpec) -> Option<TargetCheck> {
         } => Some(TargetCheck::Space),
         // One that only runs the post-setup hook starts no setup there.
         OperationSpec::Prepare { steps, .. } => Some(match steps.setup {
-            true => TargetCheck::SetupWorkspace,
+            true => TargetCheck::PreparedWorkspace,
             false => TargetCheck::Workspace,
         }),
         OperationSpec::Merge { .. } | OperationSpec::Unmerge { .. } => {
