@@ -8,6 +8,6 @@ fn a_firing_s_launch_is_kept_until_its_time_has_passed() {
         space: "work".into(),
         queued_at,
     };
-    assert!(launch.kept(queued_at + KEPT - Duration::from_secs(1)));
-    assert!(!launch.kept(queued_at + KEPT));
+    assert!(launch.kept(queued_at + RETENTION - Duration::from_secs(1)));
+    assert!(!launch.kept(queued_at + RETENTION));
 }

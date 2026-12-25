@@ -13,7 +13,7 @@ use tokio::time::Instant;
 use crate::process::load::{MemoryPressure, MemoryReading, WorkMemory};
 use crate::time::UnixTime;
 
-const KEPT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 shoal_store::stored_record! {
     pub(crate) OverrunKind(OverrunRecord) kind memory_overruns {
@@ -478,7 +478,7 @@ fn higher(one: Option<f64>, other: Option<f64>) -> Option<f64> {
 pub(crate) fn record(tx: &Write<'_>, overrun: &OverrunRecord, now: UnixTime) {
     let writer = OverrunWriter::new();
     let expired: Vec<Key> = (tx.state().all::<OverrunKind>())
-        .filter(|kept| now.duration_since(kept.began) >= KEPT)
+        .filter(|kept| now.duration_since(kept.began) >= RETENTION)
         .map(overrun_key)
         .collect();
     for key in &expired {

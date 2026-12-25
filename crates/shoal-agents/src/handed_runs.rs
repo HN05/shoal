@@ -28,10 +28,10 @@ use crate::{daemon::Records, follow_ups::FollowUps, messages};
 pub use service::{Followers, Runner, RunnerExit, RunnerStart};
 
 /// So its caller can still follow it.
-const RETAIN: Duration = Duration::from_secs(60 * 60);
+const RETENTION: Duration = Duration::from_secs(60 * 60);
 
 shoal_store::stored_record! {
-    /// Kept until its space hands over another run [`RETAIN`] or more after it
+    /// Kept until its space hands over another run [`RETENTION`] or more after it
     /// ended, or the space goes.
     pub(crate) RunKind(StoredRun) kind handed_runs {
         const REFERENCES: &'static [Reference<StoredRun>] = &[kind_references::space()];
@@ -148,7 +148,7 @@ fn missed(run: &StoredRun, idle_since: Option<UnixTime>) -> bool {
 }
 
 fn expired(run: &StoredRun, now: UnixTime) -> bool {
-    run.ended.is_some_and(|ended| ended.at + RETAIN <= now)
+    run.ended.is_some_and(|ended| ended.at + RETENTION <= now)
 }
 
 pub(crate) fn ended_with(

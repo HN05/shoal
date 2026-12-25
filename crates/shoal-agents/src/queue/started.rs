@@ -7,7 +7,7 @@ use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
 
-const KEPT: Duration = Duration::from_secs(15 * 60);
+const RETENTION: Duration = Duration::from_secs(15 * 60);
 
 shoal_store::stored_record! {
     /// Outlives the queue entry and the workspace, until it expires.
@@ -34,7 +34,7 @@ pub(crate) struct StoredStart {
 
 impl StoredStart {
     fn kept(&self, now: UnixTime) -> bool {
-        self.started_at > now - KEPT
+        self.started_at > now - RETENTION
     }
 }
 

@@ -8,7 +8,7 @@ use shoal_store::{Key, State, Write};
 use crate::time::UnixTime;
 
 /// Bounds how long a restart may come after the firing.
-const KEPT: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+const RETENTION: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 shoal_store::stored_record! {
     /// Outlives the queue entry, whether it started, failed or was cancelled,
@@ -36,7 +36,7 @@ pub(crate) struct StoredFiring {
 
 impl StoredFiring {
     fn kept(&self, now: UnixTime) -> bool {
-        self.queued_at > now - KEPT
+        self.queued_at > now - RETENTION
     }
 }
 

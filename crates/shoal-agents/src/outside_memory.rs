@@ -7,16 +7,16 @@ use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
 
-const HORIZON: Duration = Duration::from_secs(15 * 60);
+const TYPICAL_BUILD: Duration = Duration::from_secs(15 * 60);
 
-const EVERY: Duration = Duration::from_secs(5 * 60);
+const ORIGIN_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
-/// Those that start in the horizon before the rise's end, and those while it
-/// lasts, for a rise no longer than a build's typical length.
-const SEEING_ONE_RISE: u64 = 2 * HORIZON.as_secs() / EVERY.as_secs();
+/// A rise as long as a typical build is seen by the origins that start while it
+/// lasts, and by those that started up to that long before it.
+const SEEING_ONE_RISE: u64 = 2 * TYPICAL_BUILD.as_secs() / ORIGIN_INTERVAL.as_secs();
 
 /// A day, so that the hours the user works count however long ago they were.
-const KEPT: Duration = Duration::from_secs(24 * 60 * 60);
+const ORIGIN_RETENTION: Duration = Duration::from_secs(24 * 60 * 60);
 
 shoal_store::stored_record! {
     pub(crate) OriginKind(Origin) kind outside_memory {
@@ -46,7 +46,7 @@ pub struct Origin {
 
 impl Origin {
     pub(crate) fn ended_at(&self) -> UnixTime {
-        self.at + HORIZON
+        self.at + TYPICAL_BUILD
     }
 
     fn growth(&self) -> u64 {
@@ -81,7 +81,7 @@ impl Series {
             origin.highest = origin.highest.max(outside);
         }
         let ended = self.ended(at);
-        if (self.open.back()).is_none_or(|latest| at.duration_since(latest.at) >= EVERY) {
+        if (self.open.back()).is_none_or(|latest| at.duration_since(latest.at) >= ORIGIN_INTERVAL) {
             self.open.push_back(Origin {
                 at,
                 outside,
@@ -94,7 +94,7 @@ impl Series {
     fn ended(&mut self, at: UnixTime) -> Vec<Origin> {
         let mut ended = Vec::new();
         while let Some(origin) = self.open.front()
-            && at.duration_since(origin.at) >= HORIZON
+            && at.duration_since(origin.at) >= TYPICAL_BUILD
         {
             ended.extend(self.open.pop_front());
         }
@@ -134,7 +134,7 @@ fn enough_origins() -> usize {
 }
 
 fn expired(origin: &Origin, now: UnixTime) -> bool {
-    now.duration_since(origin.at) >= KEPT
+    now.duration_since(origin.at) >= ORIGIN_RETENTION
 }
 
 pub(crate) fn record(tx: &Write<'_>, ended: &[Origin], now: UnixTime) {

@@ -19,13 +19,13 @@ fn follow(series: &mut Series, until: Duration, outside: impl Fn(u64) -> u64) ->
 }
 
 #[test]
-fn an_origin_ends_after_its_horizon_with_the_most_read_since() {
+fn an_origin_ends_after_a_typical_build_with_the_most_read_since() {
     let mut series = Series::default();
     let spike = |seconds| match seconds {
         600 => 7 * GIB,
         _ => 6 * GIB,
     };
-    let ended = follow(&mut series, HORIZON + EVERY, spike);
+    let ended = follow(&mut series, TYPICAL_BUILD + ORIGIN_INTERVAL, spike);
     let expected = [
         Origin {
             at: at(0),
@@ -33,7 +33,7 @@ fn an_origin_ends_after_its_horizon_with_the_most_read_since() {
             highest: 7 * GIB,
         },
         Origin {
-            at: at(EVERY.as_secs()),
+            at: at(ORIGIN_INTERVAL.as_secs()),
             outside: 6 * GIB,
             highest: 7 * GIB,
         },
@@ -44,22 +44,22 @@ fn an_origin_ends_after_its_horizon_with_the_most_read_since() {
 #[test]
 fn a_gap_or_a_missing_reading_drops_the_open_origins() {
     let mut series = Series::default();
-    let ended = follow(&mut series, EVERY, |_| 6 * GIB);
+    let ended = follow(&mut series, ORIGIN_INTERVAL, |_| 6 * GIB);
     assert!(ended.is_empty());
-    let late = EVERY + GAP + POLL;
+    let late = ORIGIN_INTERVAL + GAP + POLL;
     assert!(
         series
             .observe(at(late.as_secs()), Some(GIB), GAP)
             .is_empty()
     );
-    let after = (late + HORIZON).as_secs();
+    let after = (late + TYPICAL_BUILD).as_secs();
     let ended = series.observe(at(after), Some(GIB), GAP);
     assert!(ended.is_empty(), "{ended:?}");
     let mut series = Series::default();
-    follow(&mut series, EVERY, |_| 6 * GIB);
+    follow(&mut series, ORIGIN_INTERVAL, |_| 6 * GIB);
     assert!(
         series
-            .observe(at(EVERY.as_secs() + 10), None, GAP)
+            .observe(at(ORIGIN_INTERVAL.as_secs() + 10), None, GAP)
             .is_empty()
     );
     assert!(series.open.is_empty());
@@ -125,7 +125,7 @@ async fn kept_origins_set_the_margin_until_they_expire() -> Result<(), anyhow::E
     let store = &fixture.agents.store;
     let origins: Vec<Origin> = (0..enough_origins() as u64)
         .map(|index| Origin {
-            at: at(index * EVERY.as_secs()),
+            at: at(index * ORIGIN_INTERVAL.as_secs()),
             outside: 4 * GIB,
             highest: 6 * GIB,
         })
@@ -139,7 +139,7 @@ async fn kept_origins_set_the_margin_until_they_expire() -> Result<(), anyhow::E
         })
         .await?;
     assert_eq!(margin(&store.state(), now), 2 * GIB);
-    let later = at(KEPT.as_secs());
+    let later = at(ORIGIN_RETENTION.as_secs());
     assert_eq!(margin(&store.state(), later), 0);
     store
         .write(move |tx| {

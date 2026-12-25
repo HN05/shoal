@@ -8,6 +8,6 @@ fn a_started_launch_is_kept_until_its_time_has_passed() {
         workspace: "work".into(),
         started_at,
     };
-    assert!(start.kept(started_at + KEPT - std::time::Duration::from_secs(1)));
-    assert!(!start.kept(started_at + KEPT));
+    assert!(start.kept(started_at + RETENTION - std::time::Duration::from_secs(1)));
+    assert!(!start.kept(started_at + RETENTION));
 }

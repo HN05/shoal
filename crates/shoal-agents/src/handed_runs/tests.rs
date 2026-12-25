@@ -6,7 +6,7 @@ use shoal_protocol::processes::{Identity, UniqueId};
 use shoal_protocol::runs::{CommandKey, Configured};
 
 use super::{
-    Delivery, Ended, RETAIN, StoredRun, cancelled_by_leaving, delivery, expired, missed,
+    Delivery, Ended, RETENTION, StoredRun, cancelled_by_leaving, delivery, expired, missed,
     restores_stopped_agent,
 };
 use crate::time::UnixTime;
@@ -127,7 +127,7 @@ pub(super) fn samples() -> Vec<StoredRun> {
     let lost = StoredRun {
         ended: Some(Ended {
             result: None,
-            ..ended(STARTED + RETAIN, Delivery::Update).ended.unwrap()
+            ..ended(STARTED + RETENTION, Delivery::Update).ended.unwrap()
         }),
         ..running()
     };
@@ -171,9 +171,9 @@ pub(super) fn samples() -> Vec<StoredRun> {
         running(),
         started,
         kept,
-        ended(STARTED + RETAIN, Delivery::Follower),
-        ended(STARTED + RETAIN, Delivery::Update),
-        ended(STARTED + RETAIN, Delivery::Carried),
+        ended(STARTED + RETENTION, Delivery::Follower),
+        ended(STARTED + RETENTION, Delivery::Update),
+        ended(STARTED + RETENTION, Delivery::Carried),
         handing,
         carried_in,
         named,
@@ -249,8 +249,8 @@ fn an_ended_run_expires_once_it_was_kept_long_enough() {
     let run = ended(STARTED, Delivery::Follower);
     assert!(!expired(
         &run,
-        STARTED + RETAIN - std::time::Duration::from_secs(1)
+        STARTED + RETENTION - std::time::Duration::from_secs(1)
     ));
-    assert!(expired(&run, STARTED + RETAIN));
-    assert!(!expired(&running(), STARTED + RETAIN * 2));
+    assert!(expired(&run, STARTED + RETENTION));
+    assert!(!expired(&running(), STARTED + RETENTION * 2));
 }
