@@ -14,9 +14,6 @@ workspace = true
 doctest = false
 
 [features]
-# What the daemon's tests drive of the service directly, such as the clock
-# alerts settle by, and the `Absent` stand-in of each interface, for the
-# tests of the crates that implement them.
 test-support = ["dep:rustix", "shoal-store/test-support"]
 
 [dependencies]
@@ -25,7 +22,6 @@ backon.workspace = true
 futures-util.workspace = true
 rmpv.workspace = true
 rusqlite = { workspace = true, features = ["bundled"] }
-# The test executions end their process groups.
 rustix = { workspace = true, features = ["process"], optional = true }
 schemars.workspace = true
 serde.workspace = true

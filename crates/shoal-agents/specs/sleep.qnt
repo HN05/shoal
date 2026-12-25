@@ -1,13 +1,9 @@
 module sleep {
   type Mode = Awake | Turn | Recurring | Manual
   type Activity = Passive | Waking | Timer
-  // outdated_wrappers::WrapperRelease
+  // Models `outdated_wrappers::WrapperRelease`.
   type Release = Current | Outdated | Replacing
-  // `replaced` is a replacement the store records, which outlives a daemon.
-  // `background` is work an idle agent left running, as turns::agent_turns
-  // counts it. `unheard` is a turn whose end has not reached the daemon, which
-  // still counts the agent as working. `unturned` is a restored agent that has
-  // started no turn, as first_turns::since_restore says.
+  // `unturned` models `first_turns::since_restore`.
   type State = {
     mode: Mode, pending: Set[Activity], timer: bool, working: bool, armed: bool,
     wrapper: Release, replaced: bool, background: bool, unheard: bool, told: bool,
@@ -21,45 +17,41 @@ module sleep {
     unturned: false,
   }
 
-  // idle_wakes::sleep::record
+  // Models `idle_wakes::sleep::record`.
   action request(mode: Mode, timer: bool): bool = all {
     s.mode != Manual or mode == Manual or mode == Awake,
     s' = s.with("mode", mode).with("timer", mode != Awake and (timer or s.timer))
   }
 
-  // messages::queue_in and wake_timers. No activity of an agent that has taken
-  // no turn since its restore would carry a message, so the message wakes it.
+  // Models `messages::queue_in`, `wake_timers`.
   action receive(activity: Activity): bool = all {
     activity != Timer or s.timer,
     s' = s.with("pending", s.pending.union(Set(if (activity == Passive and s.unturned) Waking else activity)))
       .with("timer", activity != Timer and s.timer)
   }
 
-  // links::wait::wake and turn_state::save
+  // Models `links::wait::wake`, `turn_state::save`.
   val due = s.mode != Manual and not(s.working) and not(s.unheard) and s.pending.exclude(Set(Passive)) != Set()
-  // An outdated wrapper hears of no wake, since it could not make it.
   action arm = all {
     not(s.armed), due, not(s.replaced), s.wrapper == Current,
     s' = s.with("armed", true)
   }
-  // outdated_wrappers::replace_once_due. The user's typing only delays it.
+  // Models `outdated_wrappers::replace_once_due`.
   action replace = all {
     due, s.wrapper == Outdated, not(s.replaced), not(s.background),
     s' = s.with("replaced", true).with("wrapper", Replacing)
   }
-  // The agent opens in a new wrapper, between turns, with what waits for it.
   action resume = all {
     s.replaced, not(s.working),
     s' = s.with("replaced", false).with("wrapper", Current).with("armed", false)
       .with("told", false).with("unturned", not(due)).with("working", due).with("pending", if (due) Set() else s.pending)
       .with("mode", if (due and s.mode == Turn) Awake else s.mode)
   }
-  // outdated_wrappers::unseen_turns, for the turn of an ACP agent.
+  // Models `outdated_wrappers::unseen_turns`.
   action tell = all {
     s.working or s.unheard, s.wrapper != Current, s.pending.exclude(Set(Passive)) != Set(),
     s' = s.with("told", true)
   }
-  // The stop and the resume that the alert names.
   action recover = all {
     s.told, not(s.replaced),
     s' = s.with("told", false).with("unheard", false).with("background", false)
@@ -67,9 +59,8 @@ module sleep {
       .with("working", s.pending.exclude(Set(Passive)) != Set()).with("pending", Set())
       .with("unturned", s.pending.exclude(Set(Passive)) == Set())
   }
-  // The wrapper runs on, and failed_wakes tells of the wake it cannot make.
   action failReplacement = all { s.replaced, s' = s.with("replaced", false) }
-  // execution::wake::prompt_when_due when a claim or sleep prevents submission.
+  // Models `execution::wake::prompt_when_due`.
   action skipPrompt = all { s.armed, s' = s.with("armed", false) }
   action wake = all {
     s.armed, due,
@@ -77,27 +68,24 @@ module sleep {
       .with("unturned", false)
       .with("mode", if (s.mode == Turn) Awake else s.mode)
   }
-  // queue::entries::reserve_queue_entry
+  // Models `queue::entries::reserve_queue_entry`.
   action requeueRestore = all { s.armed, s.mode == Manual, s' = s.with("armed", false) }
-  // first_turns::restoring: what people and agents sent wakes the agent.
+  // Models `first_turns::restoring`.
   action startRestore = all {
     s.mode != Manual, not(s.working),
     s' = s.with("pending", if (s.pending.contains(Passive)) s.pending.union(Set(Waking)) else s.pending)
       .with("unturned", true)
   }
-  // The report of an ACP turn's end is lost while no daemon answers, and refused
-  // from an outdated wrapper.
   action finish(background: bool, unheard: bool): bool = all {
     s.working,
     s' = s.with("working", false).with("background", background or s.background)
       .with("unheard", unheard)
   }
-  // execution::acp::reports::send_turn, through the installed release once the
-  // daemon refuses the wrapper. A wrapper from before it never does.
+  // Models `execution::acp::reports::send_turn`.
   action hear = all { s.unheard, s' = s.with("unheard", false) }
   action endBackground = all { s.background, s' = s.with("background", false) }
   action restart = s' = s.with("armed", false)
-  // execution_connection::reattach to a daemon of another release.
+  // Models `execution_connection::reattach`.
   action upgrade = s' = s.with("armed", false).with("wrapper", Outdated)
 
   action step = any {

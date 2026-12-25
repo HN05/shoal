@@ -97,6 +97,13 @@ you are changing.
   [lifecycle reservations](../../crates/shoal-spaces/specs/lifecycle.qnt).
 - For agent interruptions see [sleep](../../crates/shoal-agents/specs/sleep.qnt)
   and [ACP requests](../../crates/shoal-workers/specs/agent_requests.qnt).
+- For executions see [their model](../../crates/shoal-agents/specs/executions.qnt).
+  It leaves out that a connection which fails before its wrapper reports the
+  exit verifies the end too.
+- For the agent queue see [launches](../../crates/shoal-agents/specs/queue.qnt),
+  which counts every agent as heavy and leaves the order of the entries open, and
+  [memory](../../crates/shoal-agents/specs/displacement.qnt), which omits
+  protection, the stagger, slots, readings and the guard of young work.
 - For coordination see [assignment delivery](../../crates/shoal-links/specs/assignment.qnt),
   [review requests](../../crates/shoal-reviews/specs/requests.qnt) and
   [attestation](../../crates/shoal-reviews/specs/attestation.qnt).
