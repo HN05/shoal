@@ -132,6 +132,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         ],
     ),
     (&["react"], &["shoal/threads/react", "shoal/items/react"]),
+    (&["read"], &["shoal/spaces/read"]),
     (
         &["ready"],
         &["shoal/assignments/ready", "shoal/assignments/unready"],
@@ -148,6 +149,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["release", "resource"], &["shoal/leases/release_resource"]),
     (&["release", "secret"], &["shoal/leases/release_secret"]),
     (&["release", "sim"], &["shoal/leases/release_simulator"]),
+    (&["reparent"], &["shoal/spaces/reparent"]),
     (&["repo", "add"], &["shoal/repositories/add"]),
     (&["repo", "config"], &["shoal/repositories/config"]),
     (&["repo", "ls"], &["shoal/repositories/list"]),
@@ -191,6 +193,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["trigger", "resume"], &["shoal/triggers/resume"]),
     (&["trigger", "run"], &["shoal/triggers/run"]),
     (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
+    (&["unread"], &["shoal/spaces/unread"]),
 ];
 
 pub(super) fn superseded(path: &[&str]) -> bool {

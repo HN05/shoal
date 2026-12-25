@@ -545,6 +545,9 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.config.show()` | `shoal.rpc.config.show()` |
 | `shoal.config.reload()` | `shoal.rpc.config.reload()` |
 | `shoal.repo.config("r3")` | `shoal.rpc.repositories.config(repository="r3")` |
+| `shoal.reparent("s3", "s1")` | `shoal.rpc.spaces.reparent("s3", parent="s1")` |
+| `shoal.read("s3")` | `shoal.rpc.spaces.read(["s3"])` |
+| `shoal.unread("s3")` | `shoal.rpc.spaces.unread(["s3"])` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.
