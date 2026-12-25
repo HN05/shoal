@@ -155,6 +155,20 @@ fn omits_null_fields_but_keeps_null_map_values() {
 }
 
 #[test]
+fn keeps_a_required_field_that_holds_null() {
+    let mut definitions = definitions();
+    let post = definitions.get_mut("Post").unwrap();
+    post["properties"]["value"] = json!(true);
+    post["required"] = json!(["id", "created_at", "value"]);
+    let schema = json!({ "$ref": "#/components/schemas/Post" });
+    let mut value = json!({ "id": 1, "created_at": 1, "value": null });
+
+    Definitions(&definitions).to_public(&mut value, &schema);
+
+    assert_eq!(value, json!({ "id": "1", "created_at": 1, "value": null }));
+}
+
+#[test]
 fn reads_decimal_strings_back_exactly() {
     let definitions = definitions();
     let schema = json!({ "$ref": "#/components/schemas/Post" });

@@ -188,7 +188,7 @@ impl Definitions<'_> {
         candidates: &[&Value],
         direction: Direction,
     ) {
-        object.retain(|name, value| !(value.is_null() && declared(candidates, name)));
+        object.retain(|name, value| !(value.is_null() && optional(candidates, name)));
         for (name, value) in object.iter_mut() {
             let children: Vec<&Value> = (candidates.iter())
                 .filter_map(|candidate| property_schema(candidate, name))
@@ -272,11 +272,18 @@ fn discriminated_out(object: &Map<String, Value>, value: &Value) -> bool {
     })
 }
 
-fn declared(candidates: &[&Value], name: &str) -> bool {
-    candidates.iter().any(|candidate| {
+/// Whether `candidates` declare the property `name` and none requires it,
+/// as publishing leaves a property that admits null.
+fn optional(candidates: &[&Value], name: &str) -> bool {
+    let declared = candidates.iter().any(|candidate| {
         (candidate.get("properties").and_then(Value::as_object))
             .is_some_and(|properties| properties.contains_key(name))
-    })
+    });
+    let required = candidates.iter().any(|candidate| {
+        (candidate.get("required").and_then(Value::as_array))
+            .is_some_and(|required| required.iter().any(|field| field == name))
+    });
+    declared && !required
 }
 
 fn property_schema<'s>(schema: &'s Value, name: &str) -> Option<&'s Value> {
