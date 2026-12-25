@@ -48,7 +48,6 @@ fn a_command_blocked_on_another_s_lock_waits_for_it() {
 #[test]
 fn a_lock_held_outside_the_commands_or_within_one_names_no_wait() {
     let processes = owned(&[("lint", 20), ("lint", 21)]);
-    // An editor holds one lock, and lint blocks on its own.
     let locks = [contended(&[99], &[20]), contended(&[21], &[20])];
     assert!(lock_sightings(&locks, &processes, |_| true).is_empty());
 }
@@ -163,8 +162,6 @@ mod linux {
         identity::capture(child.id().unwrap()).unwrap().unwrap()
     }
 
-    /// Two isolated processes, each a command's, contend for a lock as two
-    /// builds of one workspace contend for Cargo's build directory.
     #[tokio::test]
     async fn the_lock_table_shows_which_command_blocks_on_which() {
         let directory = tempfile::tempdir().unwrap();

@@ -3,10 +3,6 @@ use crate::config::overload::Overload;
 use crate::model::{HoldCause, MemoryLevel, MissingReading, OpenLevels};
 use crate::process::load;
 
-/// What holds every build's start on the machine whose memory and disk
-/// `sample` reads, from the `memory` it read under `settings`: memory that
-/// reads anything but healthy, low disk, or a memory reading that is
-/// missing.
 pub fn machine_hold(
     sample: &HostSample,
     memory: &MemoryRead,
@@ -30,8 +26,7 @@ pub fn machine_hold(
     }
 }
 
-/// The hold of memory that `reading` shows unhealthy: macOS's own level
-/// where that is past normal, else what Shoal's levels read.
+/// macOS's own level decides where it is past normal.
 fn memory_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause {
     match reading.native {
         Some(pressure) => HoldCause::NativeMemory { pressure },
@@ -39,9 +34,6 @@ fn memory_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause
     }
 }
 
-/// The hold of memory that Shoal's levels read unhealthy in `reading`: the
-/// most in use and stalled of the machine's memory and the work's under its
-/// limit, against the levels admission opens below and the stop levels.
 fn level_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause {
     let (work_memory, work_stall) = match reading.work {
         Some(load::WorkMemory::Read { memory, stall, .. }) => (Some(memory), stall),
@@ -69,9 +61,6 @@ fn level_cause(reading: &load::MemoryReading, settings: &Overload) -> HoldCause 
     }
 }
 
-/// The levels memory reads healthy below: the recovery levels and the
-/// warning levels alike, the warning's stall being every task's over ten
-/// seconds.
 fn open_levels(settings: &Overload) -> OpenLevels {
     OpenLevels {
         used_percent: (settings.recovery.memory_used_percent)
@@ -81,8 +70,6 @@ fn open_levels(settings: &Overload) -> OpenLevels {
     }
 }
 
-/// A percentage as a whole number, rounded down so a reading just short
-/// of a level never shows at it.
 fn percent(value: f64) -> u8 {
     value.clamp(0.0, 100.0) as u8
 }

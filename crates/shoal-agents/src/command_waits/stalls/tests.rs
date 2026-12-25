@@ -40,7 +40,6 @@ fn a_command_whose_processes_used_cpu_time_or_started_used_cpu_time() {
         ("test", 20, "b", 700),
         ("doctest", 30, "c", 9),
     ]);
-    // Test's PID now names another process, which started since.
     let now = read(&[
         ("lint", 10, "a", 500),
         ("test", 20, "d", 1),

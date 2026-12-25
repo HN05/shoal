@@ -87,8 +87,6 @@ fn unhealthy_memory_names_its_reading_and_levels() {
     assert_eq!(held, Some(expected));
 }
 
-/// Every task's ten-second stall past its warning level holds admission
-/// while memory in use and the minute's stall read low.
 #[test]
 fn a_ten_second_stall_names_its_reading_and_its_level() {
     let settings = Overload::default();
@@ -112,7 +110,6 @@ fn a_ten_second_stall_names_its_reading_and_its_level() {
     );
 }
 
-/// Memory reads healthy only below the warning's use level too.
 #[test]
 fn admission_opens_below_the_lower_of_the_recovery_and_warning_use() {
     let mut settings = Overload::default();
@@ -175,8 +172,6 @@ fn low_disk_names_what_is_free_before_memory() {
     assert_eq!(held, Some(HoldCause::Disk { path, free, opens }));
 }
 
-/// Disk reads healthy only at or above the stop space too, which a
-/// configuration may set above the warning's.
 #[test]
 fn a_disk_hold_opens_at_the_higher_of_the_warning_and_stop_space() {
     let mut settings = Overload::default();
@@ -192,7 +187,6 @@ fn a_disk_hold_opens_at_the_higher_of_the_warning_and_stop_space() {
     assert_eq!(held, Some(HoldCause::Disk { path, free, opens }));
 }
 
-/// macOS's own level decides its memory, whatever Shoal's levels read.
 #[test]
 fn macos_pressure_holds_by_its_level() {
     let settings = Overload::default();
@@ -209,8 +203,6 @@ fn macos_pressure_holds_by_its_level() {
     assert_eq!(held, Some(HoldCause::NativeMemory { pressure }));
 }
 
-/// An unread disk holds nothing, as a failed read of a removed
-/// workspace's path must not hold the machine.
 #[test]
 fn a_missing_reading_names_it_and_an_unread_disk_holds_nothing() {
     let settings = Overload::default();

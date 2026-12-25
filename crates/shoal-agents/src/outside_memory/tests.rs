@@ -3,7 +3,6 @@ use crate::stand_in::Fixture;
 
 const GIB: u64 = 1 << 30;
 
-/// The poll interval the samples below come at, and the gap they allow.
 const POLL: Duration = Duration::from_secs(10);
 const GAP: Duration = Duration::from_secs(30);
 
@@ -11,8 +10,6 @@ fn at(seconds: u64) -> UnixTime {
     UnixTime::EPOCH + Duration::from_secs(seconds)
 }
 
-/// The origins `series` ends as it reads `outside(t)` every poll from 0
-/// until `until`.
 fn follow(series: &mut Series, until: Duration, outside: impl Fn(u64) -> u64) -> Vec<Origin> {
     let polls = until.as_secs() / POLL.as_secs();
     (0..=polls)
@@ -24,7 +21,6 @@ fn follow(series: &mut Series, until: Duration, outside: impl Fn(u64) -> u64) ->
 #[test]
 fn an_origin_ends_after_its_horizon_with_the_most_read_since() {
     let mut series = Series::default();
-    // Outside memory rises by a GiB for one sample ten minutes in.
     let spike = |seconds| match seconds {
         600 => 7 * GIB,
         _ => 6 * GIB,
@@ -50,7 +46,6 @@ fn a_gap_or_a_missing_reading_drops_the_open_origins() {
     let mut series = Series::default();
     let ended = follow(&mut series, EVERY, |_| 6 * GIB);
     assert!(ended.is_empty());
-    // A reading long after the last starts over from it.
     let late = EVERY + GAP + POLL;
     assert!(
         series
@@ -60,7 +55,6 @@ fn a_gap_or_a_missing_reading_drops_the_open_origins() {
     let after = (late + HORIZON).as_secs();
     let ended = series.observe(at(after), Some(GIB), GAP);
     assert!(ended.is_empty(), "{ended:?}");
-    // So does a missing reading.
     let mut series = Series::default();
     follow(&mut series, EVERY, |_| 6 * GIB);
     assert!(
@@ -74,10 +68,7 @@ fn a_gap_or_a_missing_reading_drops_the_open_origins() {
 #[test]
 fn a_steady_series_gives_a_smaller_margin_than_a_growing_one() {
     let day = Duration::from_secs(6 * 60 * 60);
-    // A machine that only runs Shoal: outside memory wavers by a few MiB.
     let steady = |seconds: u64| 4 * GIB + (seconds % 7) * (1 << 20);
-    // A machine the user works at: outside memory climbs by 3 GiB each
-    // hour, as a browser fills, then falls back.
     let working = |seconds: u64| 4 * GIB + (seconds % 3600) * 3 * GIB / 3600;
     let steady = follow(&mut Series::default(), day, steady);
     let working = follow(&mut Series::default(), day, working);
@@ -90,13 +81,10 @@ fn a_steady_series_gives_a_smaller_margin_than_a_growing_one() {
 #[test]
 fn a_one_off_rise_sets_no_margin() {
     let hours = |count: u64| Duration::from_secs(count * 60 * 60);
-    // Outside memory holds 4 GiB but for a build outside Shoal that takes
-    // 6 GiB more for ten minutes, once in six hours.
     let once = |seconds: u64| match seconds {
         10_800..11_400 => 10 * GIB,
         _ => 4 * GIB,
     };
-    // The same build every hour.
     let hourly = |seconds: u64| match seconds % 3600 {
         1800..2400 => 10 * GIB,
         _ => 4 * GIB,
@@ -110,8 +98,6 @@ fn a_one_off_rise_sets_no_margin() {
 
 #[test]
 fn a_one_off_rise_over_a_build_s_length_sets_no_margin_from_the_least_history() {
-    // Outside memory climbs by 6 GiB over fifteen minutes, an hour in, and
-    // falls back half an hour later.
     let ramp = |seconds: u64| match seconds {
         3600..4500 => 4 * GIB + (seconds - 3600) * 6 * GIB / 900,
         4500..6300 => 10 * GIB,
@@ -153,8 +139,6 @@ async fn kept_origins_set_the_margin_until_they_expire() -> Result<(), anyhow::E
         })
         .await?;
     assert_eq!(margin(&store.state(), now), 2 * GIB);
-    // A day after the first, it no longer counts, and the next write
-    // forgets it.
     let later = at(KEPT.as_secs());
     assert_eq!(margin(&store.state(), later), 0);
     store

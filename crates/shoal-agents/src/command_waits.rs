@@ -1,8 +1,3 @@
-//! Look for waits between the admitted commands every
-//! [`LOOK_EVERY`]: in the kernel's table of file locks where the platform
-//! keeps one, and in commands that stall beside a paused command of their
-//! workspace. The queue's waits take in each look. `docs/design/queue.md`
-//! gives the rules under Waits between commands.
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -25,7 +20,6 @@ use stalls::Progress;
 
 pub async fn run(agents: Arc<Agents>) {
     let mut progress = Progress::default();
-    // Logged once until looking works again.
     let mut failing = false;
     loop {
         let looked = agents.look_for_command_waits(&mut progress);
@@ -41,9 +35,8 @@ pub async fn run(agents: Arc<Agents>) {
 }
 
 impl Agents {
-    /// Look once and take the look in. A source that fails to read is left
-    /// out of it, so its waits end, and its error returns once the look is
-    /// taken in.
+    /// A source that fails to read is left out of it, so its waits end, and its
+    /// error returns once the look is taken in.
     async fn look_for_command_waits(&self, progress: &mut Progress) -> Result<()> {
         let commands = self.agent_queue.admitted_commands();
         let (contended, unread) = match tokio::task::spawn_blocking(locks::contended).await? {
@@ -78,10 +71,10 @@ impl Agents {
         }
     }
 
-    /// The processes of each of `commands`: those carrying its execution's
-    /// marker, else those below its child, or its seed build's step's
-    /// process group. A process two commands share is the innermost's: a
-    /// `shoal run` inside another runs as an execution of its own.
+    /// Finds them by the execution's marker, else below its child, or in its
+    /// seed build's step's process group. A process two commands share is the
+    /// innermost's: a `shoal run` inside another runs as an execution of its
+    /// own.
     async fn command_processes(
         &self,
         commands: &[AdmittedCommand],
@@ -131,9 +124,6 @@ impl Agents {
     }
 }
 
-/// Whether a look of `commands` scans their processes, whose markers cost
-/// to read: only for a `contended` lock, a command that may stall behind
-/// another, or a probe, which needs both commands' CPU time.
 fn scans(
     commands: &[AdmittedCommand],
     contended: Option<&[locks::Contended]>,
@@ -143,10 +133,6 @@ fn scans(
     commands.len() > 1 && (contending || probing || stalls::possible(commands))
 }
 
-/// What one look finds of `commands`, whose processes are `processes`, and
-/// the CPU time it read for the next look to compare with: the waits on
-/// the `contended` locks where the platform keeps a table of them, and the
-/// stalls since `previous`.
 fn look(
     commands: &[AdmittedCommand],
     processes: &[(Command, identity::Identity)],
@@ -183,10 +169,8 @@ fn look(
     (look, progress)
 }
 
-/// The waits `contended` shows between the commands that own
-/// `processes`: each command blocked on a lock another holds. A process
-/// that no longer lives, as `alive` says, may have had its PID taken by
-/// another since, so it counts for none.
+/// A process that no longer lives, as `alive` says, may have had its PID taken
+/// by another since, so it counts for none.
 fn lock_sightings(
     contended: &[locks::Contended],
     processes: &[(Command, identity::Identity)],
@@ -221,7 +205,6 @@ fn lock_sightings(
     sightings
 }
 
-/// `change` for the log, naming each command by its label.
 fn described(change: &Change, labels: &HashMap<&QueueEntryId, &str>) -> String {
     let name = |id: &QueueEntryId| {
         labels

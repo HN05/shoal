@@ -18,7 +18,6 @@ fn running(age: Duration, memory: Option<u64>) -> Activity {
     Activity::Running { age, memory }
 }
 
-/// A job admitted `age` ago, expected to use `expected` and using `used`.
 fn job(age: Duration, expected: Option<u64>, used: Option<u64>) -> Activity {
     Activity::Job {
         age,
@@ -30,7 +29,6 @@ fn job(age: Duration, expected: Option<u64>, used: Option<u64>) -> Activity {
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A sample whose fullest filesystem has `free` bytes.
 fn on_disk(free: u64, memory_room: u64) -> HostSample {
     HostSample {
         disk: Some(DiskFree {
@@ -87,12 +85,10 @@ fn low_disk_holds_a_command_and_critical_disk_an_idle_machine_but_an_unread_one_
         measured_room(&on_disk(warning - 1, 20 * GIB), one, &settings),
         Room::Held(HeldBy::Disk)
     );
-    // Below the stop level, disk holds even an idle machine.
     assert_eq!(
         measured_room(&on_disk(stop - 1, 20 * GIB), Agents::default(), &settings),
         Room::Held(HeldBy::Disk)
     );
-    // Without a reading, disk holds nothing.
     assert_eq!(
         measured_room(&sample(20 * GIB), one, &settings).fits_measured(Some(GIB)),
         Ok(())
@@ -132,7 +128,6 @@ fn slots_count_by_how_far_their_memory_shows() {
             job(MINUTE, None, Some(GIB)),
             job(SETTLES_IN, Some(GIB), Some(GIB / 2)),
             Activity::Stopped,
-            // A command holds no slot and staggers nothing.
             Activity::Measured {
                 expected: Some(4 * GIB),
                 margin: GIB,
@@ -146,11 +141,8 @@ fn slots_count_by_how_far_their_memory_shows() {
             granted_jobs: 0,
             settled_memory: 3 * GIB,
             measured: 1,
-            // 1 GiB, then 3 GiB a starting agent counts at less the 1 GiB
-            // used, then half of 1 GiB.
             job_reservation: GIB + 2 * GIB + GIB / 2,
             commands: 1,
-            // 3 GiB left, the last of it its margin's.
             command_reservation: 2 * GIB,
             margin_reserve: GIB,
             newest: Some(MINUTE),
@@ -170,20 +162,15 @@ fn an_agent_reserves_nothing_and_a_build_without_an_estimate_counts_at_the_settl
         deficit: 0,
         unestimated,
     };
-    // Before any agent has settled, the build counts at 2 GiB.
     assert_eq!(room(&[Activity::Starting(MINUTE)]), free(20 * GIB, 2 * GIB));
-    // Settled agents set it: their workspaces' average, here 4 GiB.
     let learned = [
         running(SETTLES_IN, Some(3 * GIB)),
         running(SETTLES_IN, Some(5 * GIB)),
         running(MINUTE, None),
     ];
     assert_eq!(room(&learned), free(20 * GIB, 4 * GIB));
-    // It counts at 1 GiB at least.
     let small = [running(SETTLES_IN, Some(GIB / 10)), running(MINUTE, None)];
     assert_eq!(room(&small), free(20 * GIB, GIB));
-    // A job without earlier runs reserves as much, one with them what they
-    // reached.
     let jobs = [job(MINUTE, None, None), job(MINUTE, Some(3 * GIB), None)];
     assert_eq!(room(&jobs), free(15 * GIB, 2 * GIB));
     assert_eq!(
@@ -197,8 +184,6 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
     let settings = Overload::default();
     let cost = JobCost::counted_at(6 * GIB);
     let agents = |used| Agents::count([job(SETTLES_IN * 5, Some(6 * GIB), used)]);
-    // Long past its start, a job using 2 GiB of its 6 reserves the other 4,
-    // which holds a job that would fit without them.
     assert_eq!(
         measured_room(&sample(9 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
         Err(Some(HeldBy::Memory {
@@ -211,7 +196,6 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
         measured_room(&sample(11 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
         Ok(())
     );
-    // Before its first usage sample it reserves the whole of it.
     assert_eq!(
         measured_room(&sample(12 * GIB), agents(None), &settings).fits_job(cost),
         Err(Some(HeldBy::Memory {
@@ -220,7 +204,6 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
             whole_machine: false,
         }))
     );
-    // Using its expected peak or more, it reserves nothing.
     for used in [6 * GIB, 7 * GIB] {
         assert_eq!(
             measured_room(&sample(7 * GIB), agents(Some(used)), &settings).fits_job(cost),
@@ -232,7 +215,6 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
 #[test]
 fn a_job_without_runs_reserves_the_settled_average_less_its_use() {
     let settings = Overload::default();
-    // Settled agents set its count at 4 GiB; the job uses 1 GiB.
     let agents = Agents::count([
         running(SETTLES_IN, Some(4 * GIB)),
         job(SETTLES_IN * 5, None, Some(GIB)),
@@ -308,7 +290,6 @@ fn critical_memory_missing_readings_low_disk_and_the_stagger_hold_an_agent() {
     let warning = settings.warning.disk_free_bytes();
     let stop = settings.disk.stop_free_bytes();
     let low_disk = on_disk(warning - 1, 20 * GIB);
-    // Even on an idle machine, but for low disk above its stop level.
     for (sample, held) in [
         (reading(MemoryState::Critical), HeldBy::Pressure),
         (
@@ -335,14 +316,12 @@ fn critical_memory_missing_readings_low_disk_and_the_stagger_hold_an_agent() {
         agent_room(&low_disk, one, &settings),
         AgentRoom::Held(HeldBy::Disk)
     );
-    // An idle machine starts one there; stopped agents run nothing.
     for idle in [Agents::default(), Agents::count([Activity::Stopped])] {
         let room = agent_room(&low_disk, idle, &settings);
         assert_eq!(room, AgentRoom::OneOnly);
         assert_eq!(room.fits(), Ok(()));
         assert_eq!(room.after_start(), AgentRoom::Staggered);
     }
-    // A start just now holds the next without a reason to report.
     let recent = Agents::count([job(Duration::from_secs(1), None, None)]);
     let room = agent_room(&sample(20 * GIB), recent, &settings);
     assert_eq!(room, AgentRoom::Staggered);
@@ -357,8 +336,6 @@ fn memory_stall_holds_starts_as_memory_in_use_does() {
         warning: false,
         safe: true,
     };
-    // Stall that has yet to hold stops nothing, but starts nothing either,
-    // even on an idle machine.
     let stalled = load::MemoryPressure {
         stalled: Some(shoal_protocol::test_support::pressure::FULL_STALL),
         ..calm
@@ -411,13 +388,11 @@ fn a_build_stays_held_after_a_warning_until_memory_is_safe() {
         ..calm
     };
     assert!(!admits(warning));
-    // One quiet sample, while the one-minute average stays past recovery.
     let quiet = load::MemoryPressure {
         safe: false,
         ..calm
     };
     assert!(!admits(quiet));
-    // A burst that warns before the one-minute average has risen.
     let burst = load::MemoryPressure {
         warning: true,
         ..calm
@@ -603,13 +578,10 @@ fn without_memory_readings_no_start_waits_for_the_stagger() {
         AgentRoom::Open,
         "a recent start staggers nothing"
     );
-    // No idle exception either, whose first start would hold the rest of the
-    // pass.
     for agents in [Agents::default(), recent] {
         let room = measured_room(&sample(20 * GIB), agents, &settings);
         assert!(matches!(room, Room::Free { .. }), "{room:?}");
     }
-    // Disk still holds a start beside running work, but not the first.
     let warning = settings.warning.disk_free_bytes();
     let low_disk = HostSample {
         paced: false,
@@ -635,13 +607,11 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
             &settings,
         )
     };
-    // Agents alone free nothing by its waiting, however recent their start.
     let agents = [
         Activity::Starting(Duration::ZERO),
         running(SETTLES_IN, None),
     ];
     assert_eq!(room(&agents[..]), Room::Idle { beside: None });
-    // Unhealthy memory holds back even the first.
     let unhealthy = HostSample {
         memory: MemoryState::Unhealthy,
         ..sample(20 * GIB)
@@ -654,7 +624,6 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
             whole_machine: false,
         }))
     );
-    // Low disk holds it back all the same.
     let warning = settings.warning.disk_free_bytes();
     let low_disk = on_disk(warning - 1, 20 * GIB);
     assert_eq!(
@@ -797,7 +766,6 @@ fn a_granted_job_leaves_the_first_job_s_exception_to_itself() {
     );
 }
 
-/// A reserve whose `bytes` swap on disk holds.
 fn covered(bytes: u64) -> Reserve {
     Reserve {
         lent: Lent::default(),
@@ -853,8 +821,6 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
     let left = beside.unwrap_or_default();
     let build = |whole, central| Some(Footprint { whole, central });
     assert_eq!(room.fits_beside_outside(build(left, left)), Ok(None));
-    // Only its central prediction fits, so its margin gives way to
-    // memory outside Shoal, which leaves it all that is left.
     assert_eq!(
         room.fits_beside_outside(build(left + gib(10), left)),
         Ok(Some(left))
@@ -875,9 +841,6 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
     );
 }
 
-/// Three builds each missing by their whole margin at once is far rarer
-/// than one in ten, so their margins reserve the root of the sum of their
-/// squares together. One build keeps its whole margin.
 #[test]
 fn running_builds_pool_what_their_margins_have_left() {
     let build = |margin| Activity::Measured {
@@ -896,7 +859,6 @@ fn running_builds_pool_what_their_margins_have_left() {
     assert_eq!(three.margin_reserve, pooled_margin([4 * GIB; 3]));
     assert!(three.margin_reserve < 7 * GIB, "{}", three.margin_reserve);
 
-    // A build past its central prediction has used part of its margin.
     let past = Activity::Measured {
         expected: Some(10 * GIB),
         margin: 4 * GIB,
@@ -916,8 +878,6 @@ fn a_build_adds_only_what_its_margin_grows_the_pool_by() {
     assert_eq!(added_to_pool(3 * GIB, 0), 0);
 }
 
-/// A command's and a CI job's margins pool together, as any two running
-/// builds' do.
 #[test]
 fn commands_and_ci_jobs_pool_their_margins_together() {
     let command = Activity::Measured {
