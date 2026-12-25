@@ -12,7 +12,7 @@ FILES = {
 
 
 def selected(changed, files):
-    return sorted(check.samples(changed, files, brief=False))
+    return sorted(check.samples(changed, files))
 
 
 def commands(path, text):
@@ -75,7 +75,7 @@ class CheckSpecsTests(unittest.TestCase):
 
     def test_a_changed_spec_gets_the_full_simulation_and_the_rest_a_brief_one(self):
         planned = check.samples(["scripts/check_specs.py", "crates/core/specs/presence.qnt"],
-                                FILES, brief=False)
+                                FILES)
         self.assertEqual(planned, {
             "crates/core/specs/presence.qnt": check.SAMPLES,
             "crates/daemon/specs/spaces.qnt": check.SAMPLES,
@@ -83,10 +83,8 @@ class CheckSpecsTests(unittest.TestCase):
             "crates/hub/specs/handovers.qnt": check.BRIEF_SAMPLES,
         })
 
-    def test_without_a_base_every_spec_gets_the_simulation_asked_for(self):
-        self.assertEqual(set(check.samples(None, FILES, brief=False).values()), {check.SAMPLES})
-        self.assertEqual(set(check.samples(None, FILES, brief=True).values()),
-                         {check.BRIEF_SAMPLES})
+    def test_without_a_base_every_spec_gets_the_full_simulation(self):
+        self.assertEqual(set(check.samples(None, FILES).values()), {check.SAMPLES})
 
     def test_a_module_without_tests_or_invariants_is_only_typechecked(self):
         text = "module presence {\n  // run notATest\n  pure def isLive(p) = true\n}\n"

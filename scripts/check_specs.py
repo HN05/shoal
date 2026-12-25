@@ -2,7 +2,7 @@
 import or through their corpus of traces, or every spec without a base.
 
 A spec the branch changes is simulated with many traces. The others, which
-a change of the check itself or `--brief` selects, get fewer."""
+a change of the check itself selects, get fewer."""
 import argparse
 import posixpath
 import re
@@ -11,6 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from affected_packages import changed_paths
+from spec_report import report
 from spec_traces import spec_of, stale
 import quint_traces
 import space_guards
@@ -82,11 +83,11 @@ def affected(changed, files):
     return {path for path in files if reads(path, files) & changed}
 
 
-def samples(changed, files, brief):
+def samples(changed, files):
     """The traces to simulate of each path of *files* to check. *changed* is
     None without a base."""
     if changed is None:
-        return dict.fromkeys(files, BRIEF_SAMPLES if brief else SAMPLES)
+        return dict.fromkeys(files, SAMPLES)
     planned = dict.fromkeys(affected(changed, files), SAMPLES)
     if any(path in CHECK_INPUTS for path in changed):
         return {**dict.fromkeys(files, BRIEF_SAMPLES), **planned}
@@ -149,21 +150,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", default="",
                         help="the commit a PR's branch is compared with; empty checks every spec")
-    parser.add_argument("--brief", action="store_true",
-                        help=f"without a base, simulate {BRIEF_SAMPLES} traces of each spec "
-                             f"instead of {SAMPLES}")
     arguments = parser.parse_args()
     files = quint_files()
-    planned = samples(changed_paths(arguments.base) if arguments.base else None, files,
-                      arguments.brief)
+    planned = samples(changed_paths(arguments.base) if arguments.base else None, files)
     if not planned:
         print("the change touches no spec: skipping the check")
         return
-    failed = []
-    for path, (passed, printed) in check(planned, files).items():
-        print(f"::group::{path}\n{printed}\n::endgroup::")
-        if not passed:
-            failed.append(path)
+    results = check(planned, files)
+    print(report({path: (passed, f"::group::{path}\n{printed}\n::endgroup::")
+                  for path, (passed, printed) in results.items()}))
+    failed = [path for path, (passed, _) in results.items() if not passed]
     for path in failed:
         print(f"::error file={path}::{path} fails its check; its log above says how",
               file=sys.stderr)

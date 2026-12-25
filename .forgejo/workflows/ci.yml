@@ -344,6 +344,7 @@ jobs:
             esac
           done <<< "$steps"
 
+  # The nightly specs.yml checks every spec, with fresh traces.
   spec:
     name: spec (quint)
     needs: gate
@@ -354,7 +355,7 @@ jobs:
       - name: Checkout
         id: checkout
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           SHA: ${{ github.sha }}
           TOKEN: ${{ github.token }}
         run: |
@@ -370,34 +371,4 @@ jobs:
           BASE: ${{ steps.checkout.outputs.base }}
           # Where the image keeps Quint's evaluator.
           QUINT_HOME: /usr/local/share/quint
-          # A push's specs passed the full simulation in their PR. A dispatch
-          # repeats it for every spec.
-          BRIEF: ${{ github.event_name == 'push' && '--brief' || '' }}
-        run: python3 scripts/check_specs.py --base "$BASE" $BRIEF
-
-  spec-fresh:
-    name: spec (fresh traces)
-    needs: gate
-    if: "!cancelled() && github.event_name == 'push'"
-    runs-on: shoal
-    # A Shoal runner never stops a running job on its own.
-    timeout-minutes: 120
-    defaults:
-      run:
-        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
-    env:
-      # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
-    steps:
-      # One step, because the target directory slot lasts as long as the
-      # step's shell.
-      - name: Replay fresh traces of each spec (holding a target directory slot)
-        shell: bash
-        run: |
-          set -euo pipefail
-          . .forgejo/scripts/ci-toolchain.sh quint
-          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
-          . .forgejo/scripts/lock-target-dir.sh
-          python3 scripts/spec_traces.py fresh
+        run: python3 scripts/check_specs.py --base "$BASE"

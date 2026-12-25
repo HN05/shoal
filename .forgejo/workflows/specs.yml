@@ -1,0 +1,114 @@
+# docs/ci.md describes this workflow. ci.yml checks only the specs a change
+# reaches.
+
+name: specs
+
+on:
+  schedule:
+    # Off the hour, and clear of flaky.yml's and crates.yml's starts.
+    - cron: '7 3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: specs
+  # Two failed runs could each open an issue.
+  cancel-in-progress: false
+
+env:
+  # The failure issue quotes the log.
+  CARGO_TERM_COLOR: never
+
+jobs:
+  spec:
+    name: spec (quint, every spec)
+    runs-on: docker
+    container:
+      image: git.henriknordvik.com/hn05/ci-shoal:1.100
+    steps:
+      - name: Checkout
+        env:
+          SHA: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
+          git checkout -q FETCH_HEAD
+
+      - name: Check every spec
+        shell: bash
+        env:
+          # Where the image keeps Quint's evaluator.
+          QUINT_HOME: /usr/local/share/quint
+        run: |
+          set -euo pipefail
+          # Unbuffered, so the failed specs' errors end the log.
+          python3 -u scripts/check_specs.py 2>&1 | tee specs.log
+
+      - name: Open or comment on the failure issue
+        if: failure()
+        env:
+          # Forgejo's run URL takes the run number, not the internal run id.
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/specs.yml
+          FORGE_API: ${{ github.api_url }}
+          FORGE_REPO: ${{ github.repository }}
+          FORGE_TOKEN: ${{ github.token }}
+          CHECK: The nightly check of every spec
+          RERUN: shoal ci run specs.yml --branch main
+          ISSUE_MODE: failure
+          ISSUE_TITLE: Nightly spec check failed
+          ISSUE_LABELS: area/infra,type/bug,ready
+        run: |
+          .forgejo/scripts/failure-report.sh specs.log > failure.md
+          cat failure.md
+          .forgejo/scripts/publish-report.sh failure.md
+
+  spec-fresh:
+    name: spec (fresh traces)
+    runs-on: shoal
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+    env:
+      # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      # One step, because the target directory slot lasts as long as the
+      # step's shell.
+      - name: Replay fresh traces of each spec (holding a target directory slot)
+        shell: bash
+        run: |
+          set -euo pipefail
+          replay_fresh_traces() {
+            . .forgejo/scripts/ci-toolchain.sh quint
+            CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
+            . .forgejo/scripts/lock-target-dir.sh
+            python3 scripts/spec_traces.py fresh
+          }
+          replay_fresh_traces 2>&1 | tee fresh.log
+
+      # Each job's issue has a title of its own, so the two jobs cannot both
+      # open the same issue.
+      - name: Open or comment on the failure issue
+        if: failure()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/specs.yml
+          FORGE_API: ${{ github.api_url }}
+          FORGE_REPO: ${{ github.repository }}
+          FORGE_TOKEN: ${{ github.token }}
+          CHECK: The nightly replay of fresh spec traces
+          RERUN: shoal ci run specs.yml --branch main
+          ISSUE_MODE: failure
+          ISSUE_TITLE: Nightly fresh spec traces failed
+          ISSUE_LABELS: area/infra,type/bug,ready
+        run: |
+          .forgejo/scripts/failure-report.sh fresh.log > failure.md
+          cat failure.md
+          .forgejo/scripts/publish-report.sh failure.md

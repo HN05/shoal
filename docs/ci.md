@@ -45,14 +45,21 @@ stale entries.
 | Plain time limits on waits in tests | `hang_guards.toml` |
 
 For API changes, check the [protocol version and generated contract](design/apps.md#the-committed-contract).
-The optional [Quint jobs](design/states.md#the-spec) check changed specs,
-corpora and importers on PRs, all specs on main and dispatch, and fresh
-random traces on main.
 
-A changed spec is simulated with 20,000 random traces. Each push to main
-simulates every spec with 2,000 new ones, since their PRs ran the full
-simulation. For a full simulation of every spec, dispatch `ci.yml` or run
-`python3 scripts/check_specs.py`.
+### The specs
+
+`spec (quint)` checks the [specs](design/states.md#the-spec), corpora and
+importers a change reaches: a PR's since its base, a push's since main's
+previous head. A dispatch checks every spec. Nightly
+[specs.yml](../.forgejo/workflows/specs.yml) checks every spec and replays
+fresh random traces of each spec with a corpus. Each of its two jobs opens or
+comments on an issue of its own when it fails. Dispatch it with
+`shoal ci run specs.yml --branch main`.
+
+A changed spec is simulated with 20,000 random traces, and a change of the
+check itself simulates every other spec with 2,000. The nightly run, a
+dispatch of `ci.yml` and `python3 scripts/check_specs.py` simulate every spec
+in full.
 
 ## Shoal runners
 
@@ -213,3 +220,4 @@ the workflow and branch you need.
 - Nightly `crates.yml` checks packages alone on musl, with and without tests,
   so feature unification cannot mask a missing dependency. It also checks
   opted-in Wasm crates. Treat a nightly failure as an ordinary bug.
+- Nightly `specs.yml` checks [the specs](#the-specs).

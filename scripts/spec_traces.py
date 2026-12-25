@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from affected_packages import Workspace, cargo_metadata
 from cargo_test_binaries import built_binaries, cargo_env
+from spec_report import report
 import quint_traces
 
 # The most steps a trace takes, as many as the spec job's simulation.
@@ -133,8 +134,8 @@ def replay(spec, binary, traces):
 
 def replay_fresh(specs, owner, count):
     """Replay *count* traces of random seeds of each of *specs* with the
-    fresh-trace test of its package, and return the specs that fail."""
-    failed = []
+    fresh-trace test of its package, and return {spec: (passed, output)}."""
+    results = {}
     with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(quint_traces.workers()) as pool:
         written = {spec: pool.submit(write_shards, spec, count, make(directory, index))
                    for index, spec in enumerate(specs)}
@@ -144,11 +145,9 @@ def replay_fresh(specs, owner, count):
                    for spec, shard in written.items()}
         for spec, shard in replays.items():
             failures = [output for passed, output in (ran.result() for ran in shard) if not passed]
-            print(f"{spec}: {count} traces, {len(failures)} of {len(shard)} shards fail", flush=True)
-            if failures:
-                print("\n".join(failures), flush=True)
-                failed.append(spec)
-    return failed
+            summary = f"{spec}: {count} traces, {len(failures)} of {len(shard)} shards fail"
+            results[spec] = (not failures, "\n".join([summary, *failures]))
+    return results
 
 
 def make(directory, index):
@@ -182,7 +181,9 @@ def main():
         write_all(arguments.spec, chosen, directory)
         return
     workspace = Workspace.from_metadata(cargo_metadata())
-    failed = replay_fresh(replayed_specs(), workspace.owner, arguments.count)
+    results = replay_fresh(replayed_specs(), workspace.owner, arguments.count)
+    print(report(results), flush=True)
+    failed = [spec for spec, (passed, _) in results.items() if not passed]
     for spec in failed:
         print(f"::error file={spec}::a fresh trace of {spec} does not replay; the failure "
               f"names its seed, and `python3 scripts/spec_traces.py corpus {spec} --seed "
