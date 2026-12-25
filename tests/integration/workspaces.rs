@@ -13,6 +13,7 @@ mod executions;
 mod fixture;
 mod forge;
 mod happy;
+mod held_worktrees;
 mod herdr;
 mod herdr_default;
 mod hooks;
