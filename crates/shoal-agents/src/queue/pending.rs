@@ -1,6 +1,3 @@
-//! Whether the agent queue's pass has anything to settle or admit, read
-//! before it claims the queue's gate, so a pass with nothing to do writes
-//! nothing.
 use anyhow::Result;
 use shoal_store::State;
 
@@ -8,11 +5,9 @@ use crate::Agents;
 use crate::daemon::Daemon;
 
 impl Agents {
-    /// Whether a pass has work: an entry in the queue, a restore a stopped
-    /// agent requested, a waiting one-shot run, a restart whose new wrapper
-    /// starts from the queue, or a start the hub's pool offers. What adds
-    /// work after this read wakes the queue again: a write to the store, or
-    /// the queue's own wake.
+    /// Read before the pass claims the queue's gate, so a pass with nothing to
+    /// do writes nothing. What adds work after this read wakes the queue again:
+    /// a write to the store, or the queue's own wake.
     pub(crate) async fn dispatch_pending(&self, daemon: &dyn Daemon) -> Result<bool> {
         // A pause, its reclaim's included, ends once it lasts too long.
         let queue = &self.agent_queue;
@@ -24,9 +19,7 @@ impl Agents {
     }
 }
 
-/// Whether the queue holds an entry, in any state, a stopped agent
-/// requested a restore for the queue to record, or a restart's new wrapper
-/// starts from an entry the pass may find gone.
+/// The pass may find a restart's new wrapper's entry gone.
 fn stored_work(state: &State, records: &dyn crate::daemon::Records) -> Result<bool> {
     let renewals = crate::restarts::record::renewals(state)?;
     Ok(!shoal_store::agent_queue::all(state).is_empty()

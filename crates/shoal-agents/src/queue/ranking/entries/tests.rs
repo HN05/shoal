@@ -131,7 +131,6 @@ fn a_seed_build_is_marked_as_one_of_its_repository_and_takes_no_priority() {
     );
 }
 
-/// A waiting job whose run `trigger` started, on the default branch or not.
 fn job(trigger: Trigger, default_branch: bool) -> QueuedJob {
     QueuedJob {
         job: serde_json::from_value(serde_json::json!({

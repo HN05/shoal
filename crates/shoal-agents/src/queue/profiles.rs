@@ -1,6 +1,3 @@
-//! The profile each ranked launch starts: the queue chooses it again each
-//! pass from its space's agent tiers, so a launch a usage limit holds moves
-//! to an available profile, and launches spread across a tier.
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -23,19 +20,14 @@ use crate::daemon::Daemon;
 use crate::state::{QueueKind, QueueState};
 use crate::time::UnixTime;
 
-/// How long a profile whose launch failed stays unavailable to ranked
-/// launches. A start's failure does not say whether the profile caused it,
-/// so the profile gets another try after this delay.
+/// A start's failure does not say whether the profile caused it, so the profile
+/// gets another try after this delay.
 pub const FAILED_PROFILE_RETRY: Duration = Duration::from_secs(10 * 60);
 
-/// The time each profile's last launch on this machine failed, kept until
-/// it next starts. A daemon restart forgets them.
 #[derive(Default)]
 pub struct FailedProfiles(Mutex<HashMap<Agent, UnixTime>>);
 
 impl FailedProfiles {
-    /// Record that the last launch of `agent` failed at `at`, or started
-    /// without one.
     pub fn launched(&self, agent: &Agent, failed_at: Option<UnixTime>) {
         let mut profiles = self.0.lock().unwrap();
         match failed_at {
@@ -44,36 +36,29 @@ impl FailedProfiles {
         };
     }
 
-    /// Whether the last launch of `agent` failed less than
-    /// [`FAILED_PROFILE_RETRY`] before `now`.
     pub(crate) fn failed(&self, agent: &Agent, now: UnixTime) -> bool {
         let profiles = self.0.lock().unwrap();
         (profiles.get(agent)).is_some_and(|at| now < *at + FAILED_PROFILE_RETRY)
     }
 }
 
-/// A ranked launch waiting in the queue, as its record keeps it.
 struct Ranked {
     entry: QueueEntryId,
     repository: Option<RepositoryId>,
     mode: ModeName,
     agent: Agent,
-    /// Its own settings over its space's.
     own: SpaceAgentSettings,
     space: Option<SpaceId>,
-    /// The model it asks for over the configured one.
     model: Option<String>,
-    /// It forks a session, or names a model, which only its agent's
-    /// harness takes.
+    /// It forks a session, or names a model, which only its agent's harness
+    /// takes.
     keeps_harness: bool,
     row: usize,
 }
 
 impl Agents {
-    /// Choose again the profile of each ranked launch of `rows`, in queue
-    /// order, and record and apply each change. A launch whose space has
-    /// no available profile keeps its own, which the limit that holds it
-    /// names.
+    /// A launch whose space has no available profile keeps its own, which the
+    /// limit that holds it names.
     pub(super) async fn choose_profiles(
         &self,
         daemon: &dyn Daemon,
@@ -111,8 +96,6 @@ impl Agents {
         self.record_profiles(chosen).await
     }
 
-    /// The agent the space above the space `id` runs, or last ran; none
-    /// at the top, and for a space another machine runs.
     pub(crate) async fn agent_above(
         &self,
         daemon: &dyn Daemon,
@@ -126,9 +109,6 @@ impl Agents {
         }
     }
 
-    /// The profile `launch` takes under `settings`, with `running` agents
-    /// of each, if any is available at `now`. `parent` is the agent of the
-    /// space above.
     fn profile_for(
         &self,
         settings: &Effective,
@@ -147,8 +127,6 @@ impl Agents {
         ranked_profile(&choice, launch, &harness, &available, running)
     }
 
-    /// The settings of `repository`, or the global ones without one, read
-    /// once into `cache`; none when they do not resolve.
     async fn cached_settings<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -162,7 +140,6 @@ impl Agents {
         cache.get(repository)?.as_ref()
     }
 
-    /// Record `chosen`, each entry's new profile, while it still waits.
     async fn record_profiles(&self, chosen: Vec<(QueueEntryId, Agent)>) -> Result<()> {
         if chosen.is_empty() {
             return Ok(());
@@ -182,10 +159,7 @@ impl Agents {
     }
 }
 
-/// The launches of `ranked` whose profile changes, in order, with the
-/// profile each takes: what `profile` chooses given the agents of each
-/// profile that run, `running`, and the launches assigned before it,
-/// else its own.
+/// Counts the launches assigned before each among its profile's running agents.
 fn assign(
     ranked: &[Ranked],
     mut running: HashMap<Agent, usize>,
@@ -202,9 +176,6 @@ fn assign(
     chosen
 }
 
-/// The profile `launch` takes under `choice` with `running` agents of each:
-/// an `available` one, of its own harness, as `harness` names it, when it
-/// must keep it.
 fn ranked_profile(
     choice: &AgentChoice,
     launch: &Ranked,
@@ -222,7 +193,6 @@ fn ranked_profile(
     launch_profile(choice, &standing)
 }
 
-/// The ranked launches of `rows`, in their order.
 fn ranked_launches(state: &State, rows: &[QueuedRow]) -> Vec<Ranked> {
     (rows.iter().enumerate())
         .filter(|(_, row)| row.kind == QueueKind::Launch)
@@ -253,7 +223,6 @@ fn ranked_launches(state: &State, rows: &[QueuedRow]) -> Vec<Ranked> {
         .collect()
 }
 
-/// How many agents of each profile run on this machine, or start there.
 fn running_profiles(state: &State) -> HashMap<Agent, usize> {
     let running = (crate::executions::records::connected(state).into_iter())
         .filter_map(|id| crate::executions::execution_agent(state, &id));

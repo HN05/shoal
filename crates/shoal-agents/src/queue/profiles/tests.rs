@@ -1,13 +1,10 @@
 use super::*;
 
-/// `work` and `personal` are Claude Code profiles, `codex` a Codex one.
 fn harness(agent: &Agent) -> Option<String> {
     let claude = ["work", "personal"].contains(&agent.name());
     Some(if claude { "claude" } else { "codex" }.to_owned())
 }
 
-/// The choice of a launch below a space that runs `parent`, whose family it
-/// avoids, among the `written` tiers of these profiles.
 fn choice(written: &[&[&str]], parent: Option<&str>) -> AgentChoice {
     let text = format!(
         "[agents]\nranking = {written:?}\n[agents.profiles.work]\nbase = 'claude'\n\
@@ -34,8 +31,6 @@ fn launch(entry: &str, agent: &str, keeps_harness: bool) -> Ranked {
     }
 }
 
-/// The profile each of `launches` changes to under `written` tiers, with
-/// `unavailable` profiles and `running` agents.
 fn assigned(
     written: &[&[&str]],
     launches: &[Ranked],

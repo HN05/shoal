@@ -1,4 +1,3 @@
-//! Ranking the queue under its policy.
 pub mod entries;
 
 use anyhow::Result;
@@ -15,15 +14,11 @@ use shoal_schedule::{
 };
 
 impl Agents {
-    /// The waiting entries, one-shot runs among them, in the order they
-    /// start, each with its rank.
     pub async fn ranked_queue(&self, daemon: &dyn Daemon) -> Result<Vec<Ranked>> {
         let snapshot = daemon.ranking().ranking_snapshot().await?;
         Ok(Ranking.rank(&snapshot))
     }
 
-    /// The spaces `ids` in the order their agents would start, first
-    /// first, each with its priority, as the queue ranks its entries.
     pub async fn ranked_spaces(
         &self,
         daemon: &dyn Daemon,
@@ -33,8 +28,7 @@ impl Agents {
         Ok(Ranking.spaces_in_order(&snapshot, ids))
     }
 
-    /// The `running` work in the order the policy stops it; without the
-    /// queue's rank, its agents' spaces rank alike.
+    /// Without the queue's rank, its agents' spaces rank alike.
     pub async fn order_stops(&self, daemon: &dyn Daemon, running: Running) -> StopOrder {
         let mut snapshot = daemon
             .ranking()

@@ -66,16 +66,12 @@ fn a_space_without_a_launch_keeps_none() {
     assert_eq!(kept(None, None), None);
 }
 
-/// A launch waiting for no more than admission and preparation waits for
-/// the resume of its space's agents wherever the space opens.
 #[test]
 fn a_waiting_launch_waits_for_the_resume() {
     let kept = kept(waiting(start(), Vec::new()), None);
     assert_eq!(kept, Some(KeptLaunch::waiting(start())));
 }
 
-/// A waiting launch keeps the issues, PRs and CI runs it waits for, by
-/// their URLs, so its resume waits for them again.
 #[test]
 fn a_waiting_launch_keeps_its_blockers_and_priority() {
     let blockers = vec![
@@ -97,8 +93,6 @@ fn a_waiting_launch_keeps_its_blockers_and_priority() {
     assert_eq!(kept.failed, None);
 }
 
-/// What a waiting launch waits for stays with this machine's queue, so the
-/// launch is kept failed with why, with the blockers that can go.
 #[test]
 fn a_waiting_launch_whose_wait_stays_behind_is_kept_failed() {
     let issue = waited(BlockerKind::Issue, ISSUE);
@@ -117,8 +111,6 @@ fn a_waiting_launch_whose_wait_stays_behind_is_kept_failed() {
     assert_eq!(failure(forking), Some(Some(FORK.to_owned())));
 }
 
-/// A launch set aside with blockers keeps them and its priority, so each
-/// later package of its space carries them on.
 #[test]
 fn a_launch_set_aside_keeps_its_blockers_and_priority() {
     let blockers = vec![item(PR)];
@@ -132,16 +124,12 @@ fn a_launch_set_aside_keeps_its_blockers_and_priority() {
     assert_eq!(kept.priority, Some(Priority::URGENT));
 }
 
-/// A launch whose start failed keeps its error, so the space it opens
-/// in shows it failed rather than having no agent at all.
 #[test]
 fn a_failed_launch_keeps_its_error() {
     let kept = kept(None, failed(start(), "no claude on PATH", false));
     assert_eq!(failure(kept), Some(Some("no claude on PATH".to_owned())));
 }
 
-/// A launch set aside as its space moved never failed, so it waits for the
-/// resume again, unless what it needs stays behind.
 #[test]
 fn a_launch_set_aside_waits_unless_its_wait_stays_behind() {
     let set_aside = kept(None, failed(start(), "set aside", true));
@@ -150,7 +138,6 @@ fn a_launch_set_aside_waits_unless_its_wait_stays_behind() {
     assert_eq!(failure(forking), Some(Some(FORK.to_owned())));
 }
 
-/// A new launch replaces a failed one, so the waiting one is what starts.
 #[test]
 fn a_waiting_launch_comes_before_a_failed_one() {
     let kept = kept(waiting(start(), Vec::new()), failed(forked(), "old", false));

@@ -1,6 +1,3 @@
-//! The CI jobs this machine's pooled claims hold room for, apart from the
-//! jobs its runner starts or runs: a bid's, and a won job's until its entry
-//! leaves the queue here, as `docs/design/queue.md#pooled-starts` says.
 use shoal_store::State;
 use std::{collections::HashSet, time::Duration};
 
@@ -14,19 +11,17 @@ use crate::{
     state::QueueKind,
 };
 
-/// A CI job a pooled claim holds room for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldJob {
     pub space: SpaceId,
     pub cost: JobCost,
-    /// Whether the hub granted it this machine.
     pub won: bool,
 }
 
 impl HeldJob {
-    /// What it does to measured memory: a bid reserves the job's expected
-    /// memory as a job that just started, and a won job counts as a job
-    /// whose memory the target set claims in its band.
+    /// A bid reserves the job's expected memory as a job that just started, and
+    /// a won job counts as a job whose memory the target set claims in its
+    /// band.
     pub fn activity(&self) -> Activity {
         match self.won {
             false => Activity::Job {
@@ -40,11 +35,8 @@ impl HeldJob {
     }
 }
 
-/// The CI jobs `claims` hold room for, where the spaces of `waiting` hold
-/// a job entry that waits in the queue here: a bid's, a won job's while
-/// its claim records it, and one whose entry waits. Once admission takes
-/// the entry, the job's own load counts it. A start's claim holds an
-/// agent's slot instead.
+/// Once admission takes a job's entry, the job's own load counts it. A start's
+/// claim holds an agent's slot instead.
 pub fn held_jobs(claims: &[PoolClaim], waiting: &HashSet<SpaceId>) -> Vec<HeldJob> {
     (claims.iter())
         .filter_map(|claim| {
@@ -61,7 +53,6 @@ pub fn held_jobs(claims: &[PoolClaim], waiting: &HashSet<SpaceId>) -> Vec<HeldJo
         .collect()
 }
 
-/// The spaces whose job entry waits in the queue.
 fn waiting_job_spaces(state: &State) -> HashSet<SpaceId> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Job)
@@ -71,7 +62,6 @@ fn waiting_job_spaces(state: &State) -> HashSet<SpaceId> {
 }
 
 impl Agents {
-    /// The CI jobs this machine's pooled claims hold room for.
     pub async fn held_jobs(&self) -> Result<Vec<HeldJob>> {
         let state = self.store.state();
         let claims = self.records.pool().pool_claims(&state);

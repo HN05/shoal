@@ -1,4 +1,3 @@
-//! The queue's CI job entries, which the runner queues, admits and forgets.
 use super::store::record::{self, StoredEntry, StoredQueued};
 use shoal_store::agent_queue::{EntryState, Starts, StoredQueueEntry};
 use shoal_store::{State, Write};
@@ -14,19 +13,15 @@ use crate::{
     state::{QueueKind, QueueState},
 };
 
-/// A job's entry in the queue.
 #[derive(Debug, Clone)]
 pub struct JobEntry {
     pub id: QueueEntryId,
     pub repository: RepositoryId,
     pub name: SpaceName,
     pub job: QueuedJob,
-    /// The space recorded for the job, which its entry names.
     pub space: Option<SpaceId>,
 }
 
-/// Queue `job` of `repository`, which arrived `at`, in the space recorded
-/// for it.
 pub fn queue(
     tx: &Write<'_>,
     repository: &RepositoryId,
@@ -47,8 +42,6 @@ pub fn queue(
     record::insert(tx, row, StoredQueued::Job(record::JobEntry { entry }));
 }
 
-/// The job entries in `state`, of every repository or of `repository`
-/// alone, in the order they joined the queue.
 pub fn in_state(
     records: &State,
     state: QueueState,
@@ -72,7 +65,6 @@ pub fn in_state(
         .collect()
 }
 
-/// The job entries of `repository`, waiting or admitted.
 fn of_repository<'s>(
     state: &'s State,
     repository: &RepositoryId,
@@ -81,20 +73,16 @@ fn of_repository<'s>(
         .filter(|entry| entry.kind() == QueueKind::Job)
 }
 
-/// The job entry `id`, waiting or admitted.
 fn job_entry<'s>(state: &'s State, id: &QueueEntryId) -> Option<&'s StoredQueueEntry> {
     shoal_store::agent_queue::get(state, id).filter(|entry| entry.kind() == QueueKind::Job)
 }
 
-/// Forget the job entry `id`, waiting or admitted.
 pub fn remove(tx: &Write<'_>, id: &QueueEntryId) {
     if job_entry(&tx.state(), id).is_some() {
         record::remove(tx, id);
     }
 }
 
-/// Forget every job entry of `repository`, returning the spaces they
-/// named.
 pub fn forget_all(tx: &Write<'_>, repository: &RepositoryId) -> Vec<SpaceId> {
     let state = tx.state();
     let mut spaces = Vec::new();
@@ -105,17 +93,12 @@ pub fn forget_all(tx: &Write<'_>, repository: &RepositoryId) -> Vec<SpaceId> {
     spaces
 }
 
-/// The job entries [`forget_unlisted`] keeps and the spaces of those it
-/// forgot.
 #[derive(Debug, Default)]
 pub struct Unlisted {
-    /// The handles of the jobs it keeps: listed, or admitted.
     pub kept: HashSet<String>,
     pub forgotten: Vec<SpaceId>,
 }
 
-/// Forget `repository`'s waiting job entries whose handles are not among
-/// `listed`.
 pub fn forget_unlisted(
     tx: &Write<'_>,
     repository: &RepositoryId,
@@ -137,12 +120,10 @@ pub fn forget_unlisted(
     unlisted
 }
 
-/// The space the job entry `id` names, if it is still queued or admitted.
 pub fn space_of(state: &State, id: &QueueEntryId) -> Option<SpaceId> {
     job_entry(state, id)?.space_id.clone()
 }
 
-/// The job entry that names the space `space`, if one does.
 pub fn entry_of_space(state: &State, space: &SpaceId) -> Option<SpaceJob> {
     (shoal_store::agent_queue::of_space(state, space).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Job)
@@ -155,7 +136,6 @@ pub fn entry_of_space(state: &State, space: &SpaceId) -> Option<SpaceJob> {
         })
 }
 
-/// The spaces the job entries name, waiting or admitted.
 pub fn spaces(state: &State) -> HashSet<SpaceId> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Job)

@@ -1,5 +1,3 @@
-//! What admission counts CI jobs at. A job under a jobserver counts by its
-//! jobs, as `docs/design/queue.md#concurrency` says.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -16,28 +14,21 @@ use crate::{
     daemon::Daemon,
 };
 
-/// A CI job this machine's runner starts or runs, in `space` once claimed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct JobActivity {
     pub space: Option<SpaceId>,
     pub activity: Activity,
-    /// The band it ranked in as admission let it start, once claimed: the
-    /// stop order ranks no running job.
     pub band: Option<Band>,
 }
 
-/// The CI jobs in use, and those among them whose jobs the daemon grants.
 #[derive(Debug, Default)]
 pub struct JobsInUse {
     pub activities: Vec<Activity>,
     pub controlled: Vec<(Build, Controlled)>,
-    /// The band each claimed job ranked in as it started.
     pub bands: HashMap<Build, Band>,
 }
 
 impl Agents {
-    /// The CI jobs in use: those this machine's runner starts or runs, and
-    /// the `held` ones its pooled claims hold room for.
     pub async fn job_activities(&self, daemon: &dyn Daemon, held: &[HeldJob]) -> Result<JobsInUse> {
         let mut jobs = JobsInUse::default();
         for job in daemon.jobs().job_activities().await? {
@@ -57,8 +48,6 @@ impl Agents {
         Ok(jobs)
     }
 
-    /// The running CI jobs, each with what admission reserves for it: what
-    /// it counts the job at less what the job holds.
     pub async fn running_job_builds(&self, daemon: &dyn Daemon) -> Result<Vec<RunningBuild>> {
         let counting = self.agent_queue.counting();
         let counted: HashMap<SpaceId, Option<u64>> = (daemon.jobs().job_activities().await?)
@@ -97,10 +86,8 @@ impl Agents {
     }
 }
 
-/// `activity` as admission counts it: a job by its jobs where it runs
-/// under a jobserver, `controlled`, at one job while it starts under one,
-/// else at its whole estimate. A job the daemon has yet to hear from after
-/// a restart may run many jobs, as its earlier grant let it.
+/// A job the daemon has yet to hear from after a restart may run many jobs, as
+/// its earlier grant let it.
 fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
     let Activity::Job {
         age,
@@ -128,8 +115,7 @@ fn counted(activity: Activity, controlled: Option<&Controlled>) -> Activity {
     }
 }
 
-/// What admission counts a waiting CI job at: one job where it will run
-/// under a jobserver, since it grows from there, else its whole estimate.
+/// It grows from one job where it will run under a jobserver.
 pub fn waiting_job_cost(cost: JobCost) -> JobCost {
     match PerJob::of_job(&cost, cores()) {
         Some(per_job) => at_one_job(cost, &per_job),
@@ -137,7 +123,6 @@ pub fn waiting_job_cost(cost: JobCost) -> JobCost {
     }
 }
 
-/// `cost` counted at one job of `per_job`.
 fn at_one_job(cost: JobCost, per_job: &PerJob) -> JobCost {
     counted_by(
         cost,
@@ -146,9 +131,7 @@ fn at_one_job(cost: JobCost, per_job: &PerJob) -> JobCost {
     )
 }
 
-/// `cost` counted at `memory` bytes, `margin` of them for how far its
-/// predictions miss, as `per_job` counts it: whose errors set the margin
-/// is its model's where it has one.
+/// Whose errors set the margin is its model's where it has one.
 fn counted_by(cost: JobCost, per_job: &PerJob, (memory, margin): (u64, u64)) -> JobCost {
     let estimate = (cost.estimate).map(|estimate| {
         let errors = (per_job.model).map(|model| model.errors);

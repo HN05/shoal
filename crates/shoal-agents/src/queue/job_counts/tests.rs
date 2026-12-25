@@ -7,8 +7,6 @@ use super::*;
 
 const GIB: u64 = 1 << 30;
 
-/// A job estimated at 20 GiB, a GiB of it margin, whose jobs cost 2 GiB
-/// each where it runs under a jobserver.
 fn cost(under_jobserver: bool) -> JobCost {
     let estimate = Estimate {
         memory: 20 * GIB,
@@ -58,8 +56,6 @@ fn a_waiting_job_under_a_jobserver_counts_at_one_job() {
     assert_eq!(margin, cost(true).estimate.unwrap().margin);
 }
 
-/// `cost(true)` whose runs fit a 4 GiB overhead and a GiB a job up to
-/// eight jobs, with half a GiB of margin a job from its repository's misses.
 fn fitted() -> JobCost {
     let mut cost = cost(true);
     cost.jobs = (cost.jobs).map(|jobs| Jobs {

@@ -6,7 +6,6 @@ use shoal_store::test_support::{migrated_with, seeded, seeds};
 
 use super::*;
 
-/// A database with the repositories `a` and `b`.
 fn database() -> rusqlite::Connection {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     for id in ["a", "b"] {
@@ -24,7 +23,6 @@ fn job(handle: &str) -> QueuedJob {
     .unwrap()
 }
 
-/// Queue a job for each of `handles`, each in a space named after it.
 fn queue_jobs(db: &shoal_store::Write<'_>, repository: &str, handles: &[&str]) {
     for handle in handles {
         let space = SpaceId::from(*handle);
@@ -44,7 +42,6 @@ fn sorted(spaces: Vec<SpaceId>) -> Vec<String> {
     spaces
 }
 
-/// Admit the job entry of `handle`, as the queue does once it starts.
 fn admit(db: &shoal_store::Write<'_>, handle: &str) {
     let waiting = in_state(&db.state(), QueueState::Queued, None);
     let entry = (waiting.iter()).find(|entry| entry.job.job.handle == handle);

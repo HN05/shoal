@@ -6,8 +6,9 @@ use super::concurrency::PerJob;
 use crate::Agents;
 
 impl Agents {
-    /// Without memory readings nothing could size a run's jobs, and without
-    /// an estimate nothing says what a job costs.
+    /// `None` without memory readings, which leave nothing to size a run's
+    /// jobs, or without an estimate, which leaves nothing to say what a job
+    /// costs.
     pub fn per_job(
         &self,
         state: &shoal_store::State,
@@ -17,7 +18,6 @@ impl Agents {
         self.per_job_of(estimate, expected_jobs(state, repository, key, None))
     }
 
-    /// [`Self::per_job`] of a key whose runs show `jobs`.
     pub fn per_job_of(&self, estimate: Option<Estimate>, jobs: Jobs) -> Option<PerJob> {
         let estimate =
             estimate.filter(|_| self.config.current().machine.overload.memory.enabled)?;

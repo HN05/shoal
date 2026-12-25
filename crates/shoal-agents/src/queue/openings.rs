@@ -1,5 +1,3 @@
-//! Opening the space of a starting launch for the agent its caller runs there
-//! now, the last step of every queued start.
 use crate::follow_ups::{Call, FollowUps};
 use anyhow::{Context as _, Result};
 
@@ -15,8 +13,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
-    /// Open the space of the starting launch `id` for the agent `caller`
-    /// runs there now, and return the launch's plan.
     pub async fn open_queued_start(
         &self,
         daemon: &dyn Daemon,
@@ -33,10 +29,8 @@ impl Agents {
         Ok(queued)
     }
 
-    /// Open `workspace` for the agent of the starting launch `id`: refuse
-    /// one that is no longer its ready, verified worktree, give it the
-    /// launch's entry, which its agent takes over, bring its branch up to
-    /// date, then link `pr`.
+    /// Refuses a workspace that is no longer the launch's ready, verified
+    /// worktree.
     async fn open_admitted(
         &self,
         daemon: &dyn Daemon,
@@ -63,9 +57,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Link `pr` as the PR the agent starting in `workspace` works on,
-    /// telling the workspace's starter what that warns of, or why it was
-    /// refused, which leaves the start to go on without it.
+    /// A refusal leaves the start to go on without the PR.
     async fn link_start_pr(
         &self,
         daemon: &dyn Daemon,

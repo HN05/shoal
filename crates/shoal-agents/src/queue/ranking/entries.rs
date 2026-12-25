@@ -1,5 +1,3 @@
-//! The waiting entries as ranking sees them: the queue's waiting rows and
-//! the one-shot runs waiting for admission, in the order they arrived.
 use shoal_store::State;
 use std::collections::HashMap;
 
@@ -19,14 +17,9 @@ use shoal_schedule::{
     snapshot::{Entry, PINNED, Work},
 };
 
-/// Whether a waiting job's run is on a PR head that Shoal recorded
-/// conflicting with its base.
 pub type Conflicting<'a> = &'a dyn Fn(&JobRun) -> Result<bool>;
 
-/// The waiting entries, the queue's and `oneshots`, in the order they joined
-/// it, which [`in_arrival_order`] orders by arrival; `jobs` holds the spaces each waiting job serves now. What
-/// each of the [`consumers`](crate::queue::cache_needs::consumers) awaits is
-/// left to the caller.
+/// What each consumer awaits is left to the caller.
 pub fn waiting(
     state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
@@ -41,9 +34,8 @@ pub fn waiting(
     Ok(arrived.into_iter().map(|(_, entry)| entry).collect())
 }
 
-/// `entries` numbered by when they arrived, those of one second in the order
-/// given. A command that asked an earlier daemon, or a job a machine won from
-/// the pool, joined the queue later than it arrived.
+/// A command that asked an earlier daemon, or a job a machine won from the pool,
+/// joined the queue later than it arrived.
 pub fn in_arrival_order(mut entries: Vec<Entry>) -> Vec<Entry> {
     entries.sort_by_key(|entry| entry.queued_at);
     (entries.into_iter().enumerate())
@@ -51,11 +43,10 @@ pub fn in_arrival_order(mut entries: Vec<Entry>) -> Vec<Entry> {
         .collect()
 }
 
-/// When an entry joined the queue: after the queue entry of this sequence number, as
-/// a one-shot run, or as that entry itself.
+/// The sequence number of the queue entry it joined after, as a one-shot run, or
+/// that entry's own.
 type Joined = (i64, bool);
 
-/// The queue's waiting entries in the order they joined it, each with when it did.
 fn queued(
     state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
@@ -97,8 +88,7 @@ fn queued(
     Ok(entries)
 }
 
-/// The waiting one-shot run `oneshot`, with when it joined the queue: one
-/// that serves nothing did after every queue entry.
+/// One that serves nothing joined after every queue entry.
 fn oneshot(oneshot: &WaitingOneShot) -> (Joined, Entry) {
     let serving = oneshot.serving.as_ref();
     let after = serving.map_or(i64::MAX, |serving| serving.queued_after);
@@ -117,7 +107,6 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Joined, Entry) {
     ((after, true), entry)
 }
 
-/// What the waiting one-shot run `oneshot` starts.
 fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
     match &oneshot.work {
         OneShotWork::Measured(Measured {
@@ -132,7 +121,6 @@ fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
     }
 }
 
-/// What `shoal queue` calls a one-shot run of `work`.
 pub fn oneshot_name(work: &OneShotWork) -> String {
     match work {
         OneShotWork::Review => "review".into(),
@@ -143,8 +131,6 @@ pub fn oneshot_name(work: &OneShotWork) -> String {
     }
 }
 
-/// What an entry of `kind` in `space` starts; `job` is a job's entry's job,
-/// and `linked` the spaces it serves now, when known.
 fn work(
     kind: QueueKind,
     space: Option<SpaceId>,
@@ -163,8 +149,6 @@ fn work(
     })
 }
 
-/// What a waiting `job` for `spaces` starts, whose run `conflicting` says
-/// is on a PR head that conflicts with its base.
 pub fn job_work(
     job: &QueuedJob,
     spaces: Vec<SpaceId>,
@@ -178,10 +162,9 @@ pub fn job_work(
     })
 }
 
-/// A job's own tier: conflicting on a PR head that must be rebased before
-/// it merges, checking on another PR head or the default branch, which every
-/// agent with an open PR waits for, merging on the merge queue's candidate,
-/// which every queued PR waits for, else new.
+/// A conflicting PR head must be rebased before it merges, every agent with an
+/// open PR waits for the default branch, and every queued PR for the merge
+/// queue's candidate.
 fn job_tier(job: &QueuedJob, conflicting: Conflicting<'_>) -> Result<Tier> {
     Ok(match &job.run.trigger {
         Trigger::Pull { .. } if conflicting(&job.run)? => Tier::Conflicting,

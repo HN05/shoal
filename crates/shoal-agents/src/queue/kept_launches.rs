@@ -1,6 +1,3 @@
-//! The launch of a space's agent that had yet to start, as the space's
-//! removal record keeps it: one the resume of the space's agents queues, or
-//! one kept failed, with why, for `shoal resume`.
 use anyhow::Result;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::priority::Priority;
@@ -8,28 +5,24 @@ use shoal_protocol::priority::Priority;
 use crate::model::{KeptLaunch, LaunchBlocker, QueuedStart};
 use crate::state::BlockerKind;
 
-/// A launch that waits in the queue to start a space's agent.
 pub struct Waiting {
     pub start: QueuedStart,
-    /// What it waits for besides its space's preparation.
     pub blockers: Vec<Waited>,
     pub assignment_blockers: Vec<Vec<String>>,
     pub priority: Option<Priority>,
 }
 
-/// One blocker of a waiting launch, as the queue records it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Waited {
     pub kind: BlockerKind,
     pub target: String,
 }
 
-/// A space's failed launch.
 pub struct Failed {
     pub start: QueuedStart,
     pub error: String,
-    /// It never failed: it waits there for a resume, as when its space left
-    /// this machine or came here.
+    /// It waits there for a resume, as when its space left this machine or came
+    /// here.
     pub set_aside: bool,
     pub blockers: Vec<LaunchBlocker>,
     pub assignment_blockers: Vec<Vec<String>>,
@@ -37,9 +30,7 @@ pub struct Failed {
 }
 
 pub const HELD: &str = "the launch waited for work only its original queue can identify";
-/// Why a waiting launch is kept failed when its caller's terminal runs it.
 pub const HERE: &str = "it was to run in its caller's terminal";
-/// Why a waiting launch is kept failed when it forks a session.
 pub const FORK: &str = "it was to fork a session that only the machine it was queued on holds";
 
 impl Waiting {
@@ -108,8 +99,7 @@ fn carried_blockers(waited: Vec<Waited>) -> (Vec<LaunchBlocker>, bool) {
     (carried, held)
 }
 
-/// What of `start` only this machine's queue holds, which another machine
-/// cannot start as it is.
+/// Another machine cannot start it as it is.
 fn stays_behind(start: &QueuedStart) -> Option<&'static str> {
     if start.launch.here {
         return Some(HERE);
@@ -117,7 +107,6 @@ fn stays_behind(start: &QueuedStart) -> Option<&'static str> {
     start.launch.fork.as_ref().map(|_| FORK)
 }
 
-/// The launch the record of `space` keeps, as [`kept`] says.
 pub fn read(state: &shoal_store::State, space: &SpaceId) -> Result<Option<KeptLaunch>> {
     let waiting = super::store::waiting_launch(state, space)?;
     let failed = super::failures::failed_launch_of_space(state, space)?;
