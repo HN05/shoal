@@ -148,6 +148,9 @@ fn released_text(worktree: &WorktreeRef, released: WorktreeRelease) -> String {
         WorktreeRelease::Removed(WorktreeGoes::AfterTurn | WorktreeGoes::Shortly) => format!(
             "No other space kept {label}, so Shoal removes it for every space once the agent working there moves out. {restore}."
         ),
+        WorktreeRelease::MovesOut => format!(
+            "The space works in {label}, so it moves into its repository's checkout once its agent's turn ends, and then lets {label} go."
+        ),
     }
 }
 

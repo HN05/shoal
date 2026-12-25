@@ -367,7 +367,11 @@ once no space works in it or holds it, so the release of its last hold
 removes it for every space, as [`shoal worktree rm`](removal.md#remove-a-worktree)
 does, keeping a checkpoint and its branch for `shoal restore`. For the same
 reason, read and write refuse to drop the last hold; release the worktree
-instead. The space working in a worktree keeps its access and hold.
+instead. The space working in a worktree keeps its hold and write access
+until it releases the worktree. That release first moves the space into its
+repository's checkout, once its agent's turn ends, and its agent continues
+there from a fork of its session. A stopped agent's space moves at once,
+and the agent stays stopped.
 
 A space with access keeps its own working directory until it
 [changes it](#change-the-directory-a-space-works-in). Its agent tool gets

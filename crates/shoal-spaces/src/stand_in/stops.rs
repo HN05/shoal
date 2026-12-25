@@ -29,10 +29,10 @@ impl Stops for Stopped {
 
     fn stop_space_agent_executions<'a>(
         &'a self,
-        id: &'a SpaceId,
-        request: &'a StopRequest,
+        _: &'a SpaceId,
+        _: &'a StopRequest,
     ) -> BoxFuture<'a, Result<()>> {
-        Stops::stop_space_agent_executions(&Absent, id, request)
+        Box::pin(async { Ok(()) })
     }
 
     fn cancel_removed_commands(&self, _: &SpaceId) {}

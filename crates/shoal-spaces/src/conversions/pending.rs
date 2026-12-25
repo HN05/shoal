@@ -84,6 +84,9 @@ pub struct ToDirectory {
     pub execution: ExecutionId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<WorktreeId>,
+    /// The worktree the space leaves and releases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub releasing: Option<WorktreeId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -95,6 +98,20 @@ pub struct Restart {
     pub execution: ExecutionId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+}
+
+impl ToDirectory {
+    /// The move of the space whose agent ran as `execution` into `worktree`,
+    /// or without one into its repository's checkout.
+    pub fn new(execution: ExecutionId, worktree: Option<WorktreeId>) -> Self {
+        Self {
+            execution,
+            worktree,
+            releasing: None,
+            held: false,
+            restart: None,
+        }
+    }
 }
 
 impl Pending {
@@ -441,21 +458,25 @@ pub fn record_stopped_switch(
 }
 
 /// Records only while the agent's execution runs, so its turn's end moves it.
-pub fn record_directory_change(
+pub fn record_directory_change(tx: &Write<'_>, id: &SpaceId, to: ToDirectory) -> Result<FollowUps> {
+    ensure_runs(tx, id, &to.execution, "run the command again")?;
+    record(tx, id, &Pending::Directory(to))?;
+    Ok(waits_for_turn())
+}
+
+/// No agent starts there until its saved session is forked into the new
+/// directory, and it stays stopped after.
+pub fn record_stopped_directory_change(
     tx: &Write<'_>,
     id: &SpaceId,
-    execution: ExecutionId,
-    worktree: Option<WorktreeId>,
-) -> Result<FollowUps> {
-    ensure_runs(tx, id, &execution, "run shoal cd again")?;
-    let pending = Pending::Directory(ToDirectory {
-        execution,
-        worktree,
-        held: false,
-        restart: None,
-    });
-    record(tx, id, &pending)?;
-    Ok(waits_for_turn())
+    to: ToDirectory,
+) -> Result<()> {
+    record(
+        tx,
+        id,
+        &Pending::Directory(ToDirectory { held: true, ..to }),
+    )
+    .map(drop)
 }
 
 fn ensure_runs(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, retry: &str) -> Result<()> {

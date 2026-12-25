@@ -131,6 +131,22 @@ module worktreeRemovals {
     w' = { ...w, access: w.access.set(s, NoAccess), hold: w.hold.set(s, false) },
   }
 
+  // Models `record::moved_directory` for a release by the space working in
+  // the worktree. It ends the access when another space keeps the worktree,
+  // and otherwise leaves the hold for the release that removes it for every
+  // space, as `removesForAll` does, once the move ends.
+  action movesOut(s: int): bool = all {
+    w.life.get(s) == Alive,
+    w.tree == Present,
+    w.worker == s,
+    val ends = keptByOthers(s)
+    w' = { ...w,
+      worker: 0,
+      access: if (ends) w.access.set(s, NoAccess) else w.access,
+      hold: if (ends) w.hold.set(s, false) else w.hold,
+    },
+  }
+
   // Models `space_removals::reserve`.
   action begins(root: int): bool = all {
     w.life.get(root) == Alive,
@@ -293,6 +309,7 @@ module worktreeRemovals {
       nondet h = Set(true, false).oneOf()
       any { grants(s, a, h), changes(s, a, h) },
       releases(s),
+      movesOut(s),
       begins(s),
       stepBegins(s),
       stepEnds(s),
@@ -511,4 +528,19 @@ module worktreeRemovals {
       .then(removesForAll)
       .then(restores(3))
       .fail()
+
+  run aWorkerMovesOutAndLeavesTheWorktreeToItsHolderTest =
+    start(3, Set(1))
+      .then(movesOut(3))
+      .expect(w.worker == 0 and w.access.get(3) == NoAccess and w.hold.get(1)
+        and w.tree == Present)
+
+  run theLastKeeperMovesOutBeforeItsReleaseRemovesTheWorktreeTest =
+    start(3, Set())
+      .then(movesOut(3))
+      .expect(w.worker == 0 and w.hold.get(3))
+      .then(removesForAll)
+      .then(keepsForAll)
+      .then(removedForAll)
+      .expect(w.tree == Gone and w.access.get(3) == NoAccess)
 }

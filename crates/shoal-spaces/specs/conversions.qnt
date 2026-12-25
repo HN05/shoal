@@ -614,6 +614,21 @@ module conversions {
     s' = { ...s, step: ToDirectory(Waiting), pending: NO_PENDING },
   }
 
+  // Models `move_space_to` and `begin_stopped_move`, which record the move
+  // of a space whose agent is stopped and claim its step at once.
+  action changesStoppedDirectory = all {
+    s.step == NoConversion,
+    s.task == NoTask,
+    s.claim == Free,
+    not(s.moving),
+    s.presence == P::Ready,
+    s.agent == Stopped,
+    s' = { ...s,
+      step: ToDirectory(HandingOff), pending: { ...NO_PENDING, held: true },
+      claim: ConversionStep, task: DirectoryTask,
+    },
+  }
+
   // Models `move_directory`'s `save_forked` and stop.
   action directoryMoveSaves = all {
     s.claim == ConversionStep,
@@ -807,6 +822,7 @@ module conversions {
       switchRecordsRestart,
       switchEnds,
       changesDirectory,
+      changesStoppedDirectory,
       directoryMoveSaves,
       directoryMoves,
       directoryMoveFails,
@@ -1088,6 +1104,19 @@ module conversions {
       .then(directoryMoveSaves)
       .then(directoryMoves)
       .expect(s.step == NoConversion and s.agent == Stopped and s.why == UserStop
+        and s.startedElsewhere)
+      .then(userResumes)
+      .then(agentAdmitted)
+      .expect(s.agent == Working and not(s.startedElsewhere))
+
+  run aStoppedAgentsSpaceMovesAtOnceAndItsAgentStaysStoppedTest =
+    init
+      .then(userStops)
+      .then(changesStoppedDirectory)
+      .expect(s.claim == ConversionStep and s.agent == Stopped)
+      .then(directoryMoveSaves)
+      .then(directoryMoves)
+      .expect(s.step == NoConversion and s.claim == Free and s.agent == Stopped
         and s.startedElsewhere)
       .then(userResumes)
       .then(agentAdmitted)

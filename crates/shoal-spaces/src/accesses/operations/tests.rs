@@ -1,10 +1,11 @@
+use crate::accesses::records;
 use crate::lifecycle::Removal;
 use crate::model::{Access, Workspace, WorktreeHold};
 use crate::notifications::AlertKind;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
-use shoal_protocol::removal::WorktreeGoes;
+use shoal_protocol::removal::{WorktreeGoes, WorktreeRelease};
 use shoal_protocol::space_names::SpaceSelector;
 
 async fn workspaces(manager: &Fixture) -> (Workspace, Workspace) {
@@ -91,7 +92,7 @@ async fn a_release_leaves_the_worktree_to_the_space_that_works_there() {
     let goes = manager
         .spaces
         .release_worktree(&*manager, &docs.id, worktree);
-    assert_eq!(goes.await.unwrap(), None);
+    assert_eq!(goes.await.unwrap(), WorktreeRelease::Kept);
     let again = manager
         .spaces
         .release_worktree(&*manager, &docs.id, worktree);
@@ -100,15 +101,63 @@ async fn a_release_leaves_the_worktree_to_the_space_that_works_there() {
 }
 
 #[tokio::test]
-async fn the_space_working_in_a_worktree_keeps_its_access_and_hold() {
+async fn a_stopped_worker_moves_to_the_checkout_and_leaves_the_worktree_to_its_holder() {
+    let manager = Fixture::new().await;
+    let (fix, docs) = workspaces(&manager).await;
+    let worktree = &fix.repository.worktree.id;
+    (manager.spaces)
+        .set_worktree_access(
+            &*manager,
+            &docs.id,
+            worktree,
+            Access::Read,
+            held("keeps it"),
+        )
+        .await
+        .unwrap();
+
+    let released = (manager.spaces)
+        .release_worktree(&*manager, &fix.id, worktree)
+        .await
+        .unwrap();
+
+    assert_eq!(released, WorktreeRelease::Kept);
+    let state = manager.store.state();
+    let row = shoal_store::spaces::space(&state, &fix.id).unwrap();
+    assert_eq!(row.worktree, None);
+    assert_eq!(records::access(&state, &fix.id, worktree), None);
+    assert!(records::access(&state, &docs.id, worktree).is_some());
+}
+
+#[tokio::test]
+async fn a_running_worker_s_release_waits_for_its_agent_s_turn() {
     let manager = Fixture::new().await;
     let (fix, _docs) = workspaces(&manager).await;
     let worktree = &fix.repository.worktree.id;
-    let release = manager
-        .spaces
-        .release_worktree(&*manager, &fix.id, worktree);
-    let error = release.await.unwrap_err();
-    assert!(error.to_string().contains("works in"), "{error}");
+    manager.run_agent(&fix.id).await;
+
+    let released = (manager.spaces)
+        .release_worktree(&*manager, &fix.id, worktree)
+        .await
+        .unwrap();
+
+    assert_eq!(released, WorktreeRelease::MovesOut);
+    let state = manager.store.state();
+    let pending = crate::conversions::pending::conversion(&state, &fix.id).unwrap();
+    match pending.map(|conversion| conversion.pending) {
+        Some(crate::conversions::pending::Pending::Directory(to)) => {
+            assert_eq!((to.worktree, to.releasing.as_ref()), (None, Some(worktree)));
+        }
+        other => panic!("expected the recorded move out: {other:?}"),
+    }
+    assert!(records::access(&state, &fix.id, worktree).is_some());
+}
+
+#[tokio::test]
+async fn the_space_working_in_a_worktree_keeps_its_hold_and_write_access() {
+    let manager = Fixture::new().await;
+    let (fix, _docs) = workspaces(&manager).await;
+    let worktree = &fix.repository.worktree.id;
     let dropped = (manager.spaces)
         .set_worktree_access(&*manager, &fix.id, worktree, Access::Write, None)
         .await
@@ -147,7 +196,10 @@ async fn the_last_holders_release_removes_the_worktree_and_tells_its_readers() {
         .spaces
         .release_worktree(&*manager, &docs.id, worktree);
 
-    assert_eq!(goes.await.unwrap(), Some(WorktreeGoes::Now));
+    assert_eq!(
+        goes.await.unwrap(),
+        WorktreeRelease::Removed(WorktreeGoes::Now)
+    );
     let listed = manager.spaces.listed_worktrees();
     assert!(
         listed.iter().all(|listed| listed.worktree.id != *worktree),

@@ -2068,6 +2068,16 @@
         "held": {
           "type": "boolean"
         },
+        "releasing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "restart": {
           "anyOf": [
             {

@@ -5951,6 +5951,7 @@
   },
   {
     "execution": "e12",
+    "releasing": "work",
     "restart": {
       "execution": "e12"
     }

@@ -404,11 +404,13 @@ a different harness uses this handoff. The same harness can resume the
 existing session.
 
 A directory change moves a space into a worktree it has access to, or into
-its repository's checkout. It records the move only while the agent that
-asked for it runs, and moves the space once that agent's turn ends. The
-agent restarts there from a fork of its session in the same mode. A space
-that lost its access meanwhile stays where it was, and Shoal tells the user
-to resume its stopped agent. The [conversion model](../../crates/shoal-spaces/specs/conversions.qnt)
+its repository's checkout. While the space's agent runs, it records the move
+and moves the space once that agent's turn ends. The agent restarts there
+from a fork of its session in the same mode. A space whose agent is stopped
+moves at once: its saved session forks into the new directory, and the agent
+stays stopped, so nothing waits on the space. A space that lost its access
+meanwhile stays where it was, and Shoal tells the user to resume its stopped
+agent. The [conversion model](../../crates/shoal-spaces/specs/conversions.qnt)
 checks that an agent never runs outside the directory its space works in.
 
 A space moves only into a worktree that no other space works in, because
@@ -431,8 +433,13 @@ A worktree goes once no space works in it or holds it, so each decision
 reads in its transaction whether another space keeps the worktree. A change
 that drops the last hold is refused. The last holder's release runs the
 removal for every space instead, which ends its hold only when the worktree
-goes, so a failed removal leaves the hold. A space keeps its access to the
-worktree it works in. The [removal model](../../crates/shoal-spaces/specs/worktree_removals.qnt)
+goes, so a failed removal leaves the hold. The space working in the
+worktree keeps its hold and write access. Its release moves it into its
+repository's checkout first, as a directory change, which ends the access
+in the move's transaction when another space keeps the worktree. A last
+keeper's hold stays until the move ends, and its release then removes the
+worktree for every space. A stopped agent's space moves at once, from a
+fork of its saved session, and its agent stays stopped. The [removal model](../../crates/shoal-spaces/specs/worktree_removals.qnt)
 covers releases and changes interleaved with removals.
 
 ### Removing a worktree with a space

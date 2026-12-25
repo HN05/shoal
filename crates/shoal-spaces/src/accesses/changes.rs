@@ -23,6 +23,9 @@ pub(crate) enum Release {
     End,
     /// The space keeps the worktree alone, which goes for every space.
     RemoveForAll,
+    /// The space works there, so it moves into its repository's checkout
+    /// before it lets the worktree go.
+    MoveOut,
 }
 
 /// How people name the space and the worktree in a refusal.
@@ -91,7 +94,7 @@ pub(crate) fn released(standing: &Standing, names: &Names<'_>) -> Result<Release
         bail!("{space} has no access to {worktree}");
     }
     if standing.works_there {
-        bail!("{space} works in {worktree}, so it keeps its access");
+        return Ok(Release::MoveOut);
     }
     Ok(match standing.holds && !standing.kept_by_others {
         true => Release::RemoveForAll,

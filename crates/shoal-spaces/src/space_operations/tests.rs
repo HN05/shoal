@@ -38,12 +38,12 @@ fn resuming() -> crate::conversions::pending::Pending {
     crate::conversions::pending::Pending::Agent(switch)
 }
 
-/// Moves of a space into a worktree and back to its checkout, which came
-/// without a migration.
+/// Moves of a space into a worktree, and back to its checkout releasing the
+/// worktree it leaves, which came without a migration.
 fn directory_changes() -> impl Iterator<Item = crate::conversions::pending::Pending> {
     let changes = [
         serde_json::json!({"execution": "e11", "worktree": "w12", "held": true}),
-        serde_json::json!({"execution": "e12", "restart": {"execution": "e12"}}),
+        serde_json::json!({"execution": "e12", "releasing": "work", "restart": {"execution": "e12"}}),
     ];
     changes
         .into_iter()

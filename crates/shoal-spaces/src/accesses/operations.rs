@@ -1,8 +1,8 @@
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_protocol::removal::WorktreeGoes;
-use shoal_store::State;
+use shoal_protocol::removal::WorktreeRelease;
+use shoal_store::{State, Write};
 
 use super::changes::{self, Names, Release};
 use super::records;
@@ -51,31 +51,24 @@ impl Spaces {
     }
 
     /// Ends `space`'s access to `worktree` and its hold. Without another
-    /// space that keeps it, the worktree goes for every space.
+    /// space that keeps it, the worktree goes for every space. A space that
+    /// works there moves into its repository's checkout first.
     pub async fn release_worktree(
         &self,
         daemon: &dyn Daemon,
         space: &SpaceId,
         worktree: &WorktreeId,
-    ) -> Result<Option<WorktreeGoes>> {
+    ) -> Result<WorktreeRelease> {
         let (releasing, released) = (space.clone(), worktree.clone());
         let release = (self.store)
-            .write(move |tx| {
-                let state = tx.state();
-                let standing = changes::standing(&state, &releasing, &released);
-                let (shown, label) = names(&state, &releasing, &released);
-                let release = changes::released(&standing, &Names::of(&shown, &label))?;
-                if release == Release::End {
-                    records::end(tx, &releasing, &released);
-                }
-                Ok(release)
-            })
+            .write(move |tx| release(tx, &releasing, &released))
             .await?;
         match release {
-            Release::End => Ok(None),
+            Release::End => Ok(WorktreeRelease::Kept),
             Release::RemoveForAll => (self.remove_worktree_for_all(daemon, worktree, Some(space)))
                 .await
-                .map(Some),
+                .map(WorktreeRelease::Removed),
+            Release::MoveOut => self.move_out_of(daemon, space, worktree).await,
         }
     }
 
@@ -93,6 +86,19 @@ impl Spaces {
         listed.sort_by_key(|listed| listed.worktree.number);
         listed
     }
+}
+
+/// Ends the access unless the worktree goes for every space or the space
+/// moves out first, which the caller then runs.
+pub(crate) fn release(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) -> Result<Release> {
+    let state = tx.state();
+    let standing = changes::standing(&state, space, worktree);
+    let (shown, label) = names(&state, space, worktree);
+    let release = changes::released(&standing, &Names::of(&shown, &label))?;
+    if release == Release::End {
+        records::end(tx, space, worktree);
+    }
+    Ok(release)
 }
 
 fn ensure_ready(state: &State, worktree: &WorktreeId) -> Result<()> {

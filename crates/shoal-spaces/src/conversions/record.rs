@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::{State, Write};
 use std::path::PathBuf;
 
@@ -124,17 +123,24 @@ fn ensure_moves_in(
 }
 
 /// Moves the space `id` into `worktree`, or without one into its
-/// repository's checkout.
+/// repository's checkout, and ends its access to the worktree it releases
+/// as it leaves. A worktree no other space keeps stays held, for the
+/// release that removes it for every space once the move ends.
 pub fn moved_directory(
     tx: &Write<'_>,
     id: &SpaceId,
-    worktree: Option<&WorktreeId>,
+    to: &super::pending::ToDirectory,
     restart: &Restart,
 ) -> Result<FollowUps> {
-    if let Some(worktree) = worktree {
+    if let Some(worktree) = &to.worktree {
         ensure_moves_in(&tx.state(), id, worktree)?;
     }
-    spaces::work_in(tx, id, worktree);
+    spaces::work_in(tx, id, to.worktree.as_ref());
+    if let Some(left) = (to.releasing.as_ref())
+        .filter(|left| crate::accesses::records::access(&tx.state(), id, left).is_some())
+    {
+        crate::accesses::operations::release(tx, id, left)?;
+    }
     handed_over(tx, id, Some(restart))?;
     Ok(FollowUps::wake(Wake::Agents))
 }

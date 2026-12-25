@@ -326,6 +326,9 @@ pub enum WorktreeRelease {
     Kept,
     /// The space kept it alone, so it goes for every space.
     Removed(WorktreeGoes),
+    /// The space works there, so its agent's turn ends first. The space then
+    /// moves into its repository's checkout and lets the worktree go.
+    MovesOut,
 }
 
 /// When a worktree `shoal worktree rm` removes for every space goes.

@@ -143,12 +143,10 @@ pub(crate) fn to_agent() -> ToAgent {
 }
 
 pub(crate) fn to_directory() -> ToDirectory {
-    ToDirectory {
-        execution: ExecutionId::generate(),
-        worktree: Some(WorktreeId::from("w12".to_owned())),
-        held: false,
-        restart: None,
-    }
+    ToDirectory::new(
+        ExecutionId::generate(),
+        Some(WorktreeId::from("w12".to_owned())),
+    )
 }
 
 async fn stored_in(
@@ -193,6 +191,13 @@ async fn each_conversion_round_trips_through_its_operation_in_its_first_step() {
             "r",
             Pending::Directory(ToDirectory {
                 worktree: None,
+                ..to_directory()
+            }),
+        ),
+        (
+            "m",
+            Pending::Directory(ToDirectory {
+                releasing: Some(WorktreeId::from("w3".to_owned())),
                 ..to_directory()
             }),
         ),
@@ -394,17 +399,19 @@ async fn a_directory_change_waits_for_a_running_agent_s_turn_and_refuses_a_stopp
             seeds::bare_space(tx, &id)?;
             let stopped = crate::state::ExecutionState::Finished;
             seeds::bare_execution(tx, "stopped", &id, stopped)?;
-            let refused = record_directory_change(tx, &id, "stopped".into(), None);
+            let refused =
+                record_directory_change(tx, &id, ToDirectory::new("stopped".into(), None));
             let running = crate::state::ExecutionState::Running;
             seeds::bare_execution(tx, "running", &id, running)?;
-            let recorded = record_directory_change(tx, &id, "running".into(), None)?;
+            let recorded =
+                record_directory_change(tx, &id, ToDirectory::new("running".into(), None))?;
             Ok((refused.map_err(|error| error.to_string()), recorded))
         })
         .await
         .unwrap();
     let (refused, follow_ups) = recorded;
     let refusal = refused.unwrap_err();
-    assert!(refusal.contains("shoal cd again"), "{refusal}");
+    assert!(refusal.contains("run the command again"), "{refusal}");
     assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
 }
 

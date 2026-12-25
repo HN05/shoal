@@ -18,7 +18,6 @@ use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
     events::EventCursor,
     model::{Everywhere, ListedWorktree},
-    removal::WorktreeRelease,
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
 };
@@ -227,11 +226,8 @@ pub(super) async fn handle(
         SpaceMethod::ReleaseWorktree { space, worktree } => {
             let space = manager.spaces.space(&space).await?.id;
             let worktree = manager.spaces.selected_worktree(&worktree)?.id;
-            let goes = (manager
-                .spaces
-                .release_worktree(&**manager, &space, &worktree))
-            .await?;
-            Body::ReleasedWorktree(goes.map_or(WorktreeRelease::Kept, WorktreeRelease::Removed))
+            let released = (manager.spaces).release_worktree(&**manager, &space, &worktree);
+            Body::ReleasedWorktree(released.await?)
         }
         SpaceMethod::ListWorktrees => Body::Worktrees(readable_worktrees(manager, caller).await?),
         SpaceMethod::ChangeDirectory { to } => Body::DirectoryChange(

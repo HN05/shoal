@@ -6670,6 +6670,7 @@
     "kind": "to_directory",
     "record": {
       "execution": "e12",
+      "releasing": "work",
       "restart": {
         "execution": "e12"
       }

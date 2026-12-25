@@ -206,5 +206,5 @@ INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (10
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-0',102,0,'{"name":"space-directory-0","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (102,'space-directory-0','to_directory','waiting','{"execution":"e11","worktree":"w12","held":true}',1);
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-1',103,0,'{"name":"space-directory-1","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (103,'space-directory-1','to_directory','waiting','{"execution":"e12","restart":{"execution":"e12"}}',1);
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (103,'space-directory-1','to_directory','waiting','{"execution":"e12","releasing":"work","restart":{"execution":"e12"}}',1);
 COMMIT;

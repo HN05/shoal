@@ -125,9 +125,17 @@ impl Spaces {
             }
             self.restart_handed_over(daemon, id).await
         };
-        if let Err(error) = relocated.await {
-            self.report_failed_relocation(daemon, id, &pending, &error)
-                .await;
+        match (relocated.await, &pending) {
+            (Err(error), _) => {
+                self.report_failed_relocation(daemon, id, &pending, &error)
+                    .await;
+            }
+            (Ok(()), Pending::Directory(to)) => {
+                if let Err(error) = self.release_left(daemon, id, to).await {
+                    self.report_kept_worktree(daemon, id, to, &error).await;
+                }
+            }
+            (Ok(()), _) => {}
         }
         // An agent kept down or not restarted no longer works its issues.
         let settled = FollowUps::call(FollowUp::SettleAgents(id.clone()));
@@ -699,6 +707,45 @@ impl Spaces {
                 daemon.coordination_daemon(),
                 About::space(&name, id),
                 AlertKind::RecoveryBlocked,
+                message,
+            )
+            .await;
+    }
+
+    /// The space moved out of the worktree it releases, whose release then
+    /// failed, so the space still keeps it.
+    async fn report_kept_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        to: &ToDirectory,
+        error: &anyhow::Error,
+    ) {
+        log!("space {id} kept the worktree it left: {error:#}");
+        let Some(left) = &to.releasing else {
+            return;
+        };
+        let Ok(space) = self.space(&SpaceSelector::id(id)).await else {
+            return;
+        };
+        let worktrees =
+            crate::accesses::records::worktrees(&self.store.state(), std::slice::from_ref(left));
+        let Some(worktree) = worktrees.first() else {
+            return;
+        };
+        let message = format!(
+            "{name} moved out of {label}, whose release failed: {error:#}; it keeps its access to {label} until shoal worktree release w{worktree} -s {number} lets it go",
+            name = space.name,
+            label = worktree.label(),
+            worktree = worktree.number,
+            number = Selector::from(space.number)
+        );
+        daemon
+            .coordination()
+            .notify_about(
+                daemon.coordination_daemon(),
+                About::space(&space.name, id),
+                AlertKind::RemovalFailed,
                 message,
             )
             .await;

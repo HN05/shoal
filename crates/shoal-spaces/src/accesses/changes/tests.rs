@@ -78,6 +78,15 @@ fn a_reader_without_a_hold_only_ends_its_access() {
 }
 
 #[test]
+fn the_space_working_in_a_worktree_moves_out_before_its_release() {
+    let worker = Standing {
+        works_there: true,
+        ..holder(false)
+    };
+    assert_eq!(released(&worker, &NAMES).unwrap(), Release::MoveOut);
+}
+
+#[test]
 fn a_release_without_access_is_refused() {
     let stranger = Standing {
         access: None,

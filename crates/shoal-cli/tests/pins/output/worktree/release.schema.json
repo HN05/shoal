@@ -34,6 +34,10 @@
         "removed"
       ],
       "type": "object"
+    },
+    {
+      "const": "moves_out",
+      "type": "string"
     }
   ],
   "title": "WorktreeRelease"
