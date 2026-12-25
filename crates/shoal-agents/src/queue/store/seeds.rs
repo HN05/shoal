@@ -1,5 +1,3 @@
-//! The queue entries tests record, and the entries they read where the
-//! queue offers no operation that reads them.
 use anyhow::{Context, Result, bail};
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
@@ -15,26 +13,20 @@ use std::collections::BTreeMap;
 
 use super::record::{self, Entry, JobEntry, LaunchEntry, RestoreEntry, StoredEntry, StoredQueued};
 
-/// An entry of the agent queue a test records.
 pub struct QueueEntry {
     pub id: QueueEntryId,
     pub kind: QueueKind,
     pub state: EntryState,
     pub repository: Option<RepositoryId>,
     pub space: Option<SpaceId>,
-    /// The execution a restore brings back.
     pub execution: Option<ExecutionId>,
     pub name: String,
     pub job: Option<QueuedJob>,
-    /// Whether Shoal queued the restore on its own.
     pub automatic: bool,
     pub created_at: UnixTime,
 }
 
 impl QueueEntry {
-    /// The entry `id` of `kind` in `state`, named after its ID, of no
-    /// repository, space, execution or job, queued by the user at the
-    /// epoch.
     pub fn new(id: &str, kind: QueueKind, state: EntryState) -> Self {
         Self {
             id: id.into(),
@@ -51,14 +43,11 @@ impl QueueEntry {
     }
 }
 
-/// Record `entry`, whose launch plans nothing and whose launch or restore
-/// starts Claude Code, as a job's starts no agent.
 pub fn queue_entry(tx: &Write<'_>, entry: &QueueEntry) -> Result<()> {
     let queued = queued(entry)?;
     queue_entry_as(tx, entry, queued)
 }
 
-/// What [`queue_entry`] records `entry` to start.
 fn queued(entry: &QueueEntry) -> Result<StoredQueued> {
     let claude = || {
         StoredEntry::new(
@@ -93,7 +82,6 @@ fn queued(entry: &QueueEntry) -> Result<StoredQueued> {
     })
 }
 
-/// Record `entry`, which starts as `queued` says.
 fn queue_entry_as(tx: &Write<'_>, entry: &QueueEntry, queued: StoredQueued) -> Result<()> {
     let starts = match entry.kind {
         QueueKind::Launch => Starts::Launch,
@@ -122,8 +110,6 @@ fn queue_entry_as(tx: &Write<'_>, entry: &QueueEntry, queued: StoredQueued) -> R
     Ok(())
 }
 
-/// Record `entry` with `record`, the JSON of its record, in place of the
-/// one [`queue_entry`] gives it.
 pub fn queue_entry_with(
     tx: &Write<'_>,
     entry: &QueueEntry,
@@ -134,8 +120,6 @@ pub fn queue_entry_with(
     queue_entry_as(tx, entry, queued)
 }
 
-/// What `read` reads of each launch queued in a chat, oldest first, while
-/// it waits or starts.
 pub fn chat_launches<T>(
     state: &State,
     mut read: impl FnMut(Entry<'_>) -> Result<T>,
@@ -152,13 +136,11 @@ pub fn chat_launches<T>(
     Ok(launches)
 }
 
-/// What `read` reads of the queue entry `id`, while it waits or starts.
 pub fn entry<T>(state: &State, id: &str, read: impl FnOnce(Entry<'_>) -> T) -> Result<T> {
     let entry = record::entry(state, &id.into()).with_context(|| format!("no entry {id}"))?;
     Ok(read(entry))
 }
 
-/// How many entries the queue records.
 pub fn entry_count(state: &State) -> usize {
     record::entries(state).len()
 }

@@ -1,4 +1,3 @@
-//! The queue's rows.
 use crate::follow_ups::FollowUps;
 use std::collections::{HashMap, HashSet};
 
@@ -30,9 +29,8 @@ use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::space_state::{PendingStart, StartKind};
 use shoal_protocol::time::UnixTime;
 
-/// Take the entries `ids` out of the queue, and drop the undelivered
-/// retries of the ended executions whose restores went. Returns how many
-/// it took out.
+/// Also drops the undelivered retries of the ended executions whose restores
+/// went.
 pub(crate) fn remove_entries(tx: &Write<'_>, ids: &[QueueEntryId]) -> Result<usize> {
     let mut removed = 0;
     for id in ids {
@@ -47,9 +45,6 @@ pub(crate) fn remove_entries(tx: &Write<'_>, ids: &[QueueEntryId]) -> Result<usi
     Ok(removed)
 }
 
-/// What a change of a record of the queue entry `entry` affects among the
-/// protocol records: those of the space it starts in, whose agent waits
-/// for it.
 pub fn affected_by_entry(
     state: &State,
     entry: &QueueEntryId,
@@ -62,7 +57,6 @@ pub fn affected_by_entry(
         .collect()
 }
 
-/// The entries in `state`, in the order they joined the queue.
 pub fn in_state(state: &State, entry_state: EntryState) -> Vec<QueueEntryId> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.state == entry_state)
@@ -70,7 +64,6 @@ pub fn in_state(state: &State, entry_state: EntryState) -> Vec<QueueEntryId> {
         .collect()
 }
 
-/// The spaces entries of `kinds` start in, waiting or starting.
 pub fn spaces_of_kinds(state: &State, kinds: &[QueueKind]) -> HashSet<SpaceId> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| kinds.contains(&entry.kind()))
@@ -78,49 +71,32 @@ pub fn spaces_of_kinds(state: &State, kinds: &[QueueKind]) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The IDs of `entries`.
 pub(crate) fn ids<'s>(entries: impl IntoIterator<Item = Entry<'s>>) -> Vec<QueueEntryId> {
     (entries.into_iter())
         .map(|entry| entry.id().clone())
         .collect()
 }
 
-/// A waiting row of the queue.
 pub struct QueuedRow {
     pub id: QueueEntryId,
-    /// The repository of the space it starts in; none for a chat without
-    /// one.
     pub repository: Option<RepositoryId>,
     pub kind: QueueKind,
     pub execution: Option<ExecutionId>,
     pub workspace: Option<SpaceId>,
-    /// Whether the daemon starts it, rather than a waiting wrapper.
     pub started_here: bool,
-    /// Whether Shoal queued the restore on its own.
     pub automatic: bool,
-    /// A job's entry's job.
     pub job: Option<QueuedJob>,
-    /// The mode a launch's agent starts in.
     pub mode: Option<crate::config::modes::ModeName>,
-    /// The agent it starts.
     pub agent: shoal_protocol::agent::Agent,
-    /// The model a launch asks for over the configured one.
     pub model: Option<String>,
-    /// Whether a recorded move takes its space, which holds it until the
-    /// move ends.
     pub moving: bool,
-    /// Whether it waits for a blocker besides its own setup, such as other
-    /// work, and so for no room until then.
     pub blocked: bool,
-    /// Whether its start asked to start it at once once its setup lets it.
     pub at_once: bool,
-    /// When it joined the queue.
     pub queued_at: UnixTime,
 }
 
-/// The waiting rows of the queue, in order.
-/// Its rows and the spaces a move takes show one commit, so a row's
-/// `moving` holds for the row it read.
+/// The rows and the spaces a move takes show one commit, so a row's `moving`
+/// holds for the row it read.
 pub fn queued_rows(state: &State, records: &dyn crate::daemon::Records) -> Vec<QueuedRow> {
     let moving = records.spaces().moving_spaces(state);
     (record::entries(state).into_iter())
@@ -145,7 +121,6 @@ pub fn queued_rows(state: &State, records: &dyn crate::daemon::Records) -> Vec<Q
         .collect()
 }
 
-/// The start the queued launch `queued` plans.
 pub fn queued_start(queued: &StoredQueued) -> Result<QueuedStart> {
     let StoredQueued::Launch(launch) = queued else {
         anyhow::bail!("the queue entry is no launch");
@@ -153,7 +128,6 @@ pub fn queued_start(queued: &StoredQueued) -> Result<QueuedStart> {
     launch.clone().planned().start()
 }
 
-/// A launch in the queue, with its record.
 struct QueuedLaunchRecord<'s> {
     id: &'s QueueEntryId,
     repository: Option<&'s RepositoryId>,
@@ -161,7 +135,6 @@ struct QueuedLaunchRecord<'s> {
     launch: &'s LaunchEntry,
 }
 
-/// Each queued launch's record, waiting or starting, in the queue's order.
 fn launches(state: &State) -> Vec<QueuedLaunchRecord<'_>> {
     (record::entries(state).into_iter())
         .filter_map(|entry| match entry.queued {
@@ -185,8 +158,6 @@ pub fn queued_issues(state: &State) -> HashSet<ItemRef> {
         .collect()
 }
 
-/// The issue and the PR that each of the queue's launches starts on, by
-/// its entry.
 pub fn queued_items(state: &State) -> Vec<(QueueEntryId, PlannedItem)> {
     (launches(state).into_iter())
         .flat_map(|QueuedLaunchRecord { id, launch, .. }| {
@@ -195,8 +166,6 @@ pub fn queued_items(state: &State) -> Vec<(QueueEntryId, PlannedItem)> {
         .collect()
 }
 
-/// A waiting launch in a repository, with the labels of its issue as it
-/// was queued with them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LabelledLaunch {
     pub id: QueueEntryId,
@@ -204,7 +173,6 @@ pub struct LabelledLaunch {
     pub labels: Vec<String>,
 }
 
-/// A restore in the queue, with its record.
 pub struct QueuedRestore {
     pub id: QueueEntryId,
     pub space: SpaceId,
@@ -213,7 +181,6 @@ pub struct QueuedRestore {
     pub restore: RestoreEntry,
 }
 
-/// Each restore in the queue, waiting or starting, in the queue's order.
 pub fn restores(state: &State) -> Vec<QueuedRestore> {
     record::entries(state)
         .into_iter()
@@ -240,22 +207,17 @@ fn queued_restore(entry: Entry<'_>) -> Option<QueuedRestore> {
     })
 }
 
-/// Whether a restore of the agent of `space` waits in the queue or starts.
 pub(crate) fn restore_queued(state: &State, space: &SpaceId) -> bool {
     (shoal_store::agent_queue::of_space(state, space).iter())
         .any(|entry| entry.execution().is_some())
 }
 
-/// The restores that wait in the queue or start now, each with its space
-/// and the execution it restores.
 pub fn restoring(state: &State) -> Vec<(SpaceId, ExecutionId)> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter_map(|entry| Some((entry.space_id.clone()?, entry.execution()?.clone())))
         .collect()
 }
 
-/// The waiting launches in a repository that were queued with their
-/// issue's labels, in order.
 pub fn labelled_launches(state: &State) -> Vec<LabelledLaunch> {
     (launches(state).into_iter())
         .filter(|queued| queued.state == QueueState::Queued)
@@ -269,43 +231,33 @@ pub fn labelled_launches(state: &State) -> Vec<LabelledLaunch> {
         .collect()
 }
 
-/// A launch to record in the queue.
 pub struct Launch {
     pub id: QueueEntryId,
-    /// The repository of the space it starts in; none for a chat without
-    /// one.
     pub repository: Option<RepositoryId>,
     pub request: LaunchRequest,
     pub state: EntryState,
-    /// The recorded space the launch starts its agent in; none for a chat's
-    /// its caller records once admitted.
+    /// `None` for a chat's its caller records once admitted.
     pub space: Option<SpaceId>,
-    /// The space whose scoped process queued a chat's launch, in whose
-    /// scope the launch records the chat.
+    /// The launch records the chat in that scope.
     pub scope: Option<SpaceId>,
-    /// What a launch waits for there.
     pub awaits: Awaits,
 }
 
-/// What a launch waits for before it may start.
 #[derive(Debug, Clone, Copy, Default)]
 pub enum Awaits {
-    /// A retried setup, when the workspace's setup failed or never started.
     #[default]
     FailedSetup,
-    /// A new workspace waits for its post-setup hook. A chat needs no setup.
-    /// A pooled launch uses its reserved slot when `at_once`.
+    /// A chat needs no setup. A pooled launch uses its reserved slot when
+    /// `at_once`.
     NewSpace { at_once: bool },
 }
 
-/// What a launch asks for, a workspace's or a chat's, as its row records it.
 pub struct LaunchRequest {
     pub name: shoal_protocol::space_names::SpaceName,
     pub start: QueuedStart,
     pub env: std::collections::BTreeMap<String, String>,
     pub assignment_blockers: Vec<Vec<String>>,
     pub blockers: Vec<shoal_protocol::progress::Blocker>,
-    /// The spaces of other machines that `blockers` name.
     pub elsewhere: blockers::SpacesElsewhere,
     pub priority: Option<shoal_protocol::priority::Priority>,
 }
@@ -324,9 +276,8 @@ impl From<QueueRequest> for LaunchRequest {
     }
 }
 
-/// End the starting launches that created or opened `workspace` whose setup
-/// failed, freeing their slots, whether or not their caller is still there to
-/// end them. The launch left waiting for its setup takes their place.
+/// Whether or not their caller is still there to end them. The launch left
+/// waiting for the setup takes their place.
 fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     let state = tx.state();
     let starting = (record::of_space(&state, workspace).into_iter())
@@ -335,10 +286,9 @@ fn end_failed_starts(tx: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Whether an agent of `workspace`'s own waits in the queue or starts there.
-/// The starting launches whose setup failed there do not count, since the
-/// launch left waiting for that setup takes their place. Nor does an asleep
-/// agent's waiting restore, which counts as its stopped agent.
+/// Starting launches whose setup failed there do not count, since the launch
+/// left waiting for that setup takes their place. Nor does an asleep agent's
+/// waiting restore, which counts as its stopped agent.
 pub fn queues_agent_in(state: &State, workspace: &SpaceId) -> Result<bool> {
     let failed_setup = setup_failed(state, workspace)?;
     Ok(
@@ -352,8 +302,6 @@ pub fn queues_agent_in(state: &State, workspace: &SpaceId) -> Result<bool> {
     )
 }
 
-/// The restores of an asleep agent of `workspace`, which Shoal queued on
-/// its own, that wait in the queue.
 pub fn asleep_restores(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
     let asleep = (record::of_space(state, workspace).into_iter()).filter(|entry| {
         entry.kind() == QueueKind::Restore
@@ -363,7 +311,6 @@ pub fn asleep_restores(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> 
     ids(asleep)
 }
 
-/// The entries of `space` of `kind`, waiting or starting.
 fn of_space_kind<'s>(
     state: &'s State,
     space: &SpaceId,
@@ -373,48 +320,36 @@ fn of_space_kind<'s>(
         .filter(move |entry| entry.kind() == kind)
 }
 
-/// Whether a launch waits in the queue or starts in `workspace`, holding
-/// its one agent.
 pub fn queues_launch_in(state: &State, workspace: &SpaceId) -> bool {
     of_space_kind(state, workspace, QueueKind::Launch)
         .next()
         .is_some()
 }
 
-/// The agent a launch that waits in the queue or starts in `workspace`
-/// starts.
 pub fn launching_agent_in(state: &State, workspace: &SpaceId) -> Option<crate::agent::Agent> {
     (record::of_space(state, workspace).into_iter())
         .find_map(|entry| Some(entry.queued.launch()?.entry.agent.clone()))
 }
 
-/// Whether a launch or a restore of the space `id`'s agent waits or starts
-/// in the queue.
 pub fn queues_agent_of(state: &State, id: &SpaceId) -> bool {
     (shoal_store::agent_queue::of_space(state, id).into_iter())
         .any(|entry| matches!(entry.kind(), QueueKind::Launch | QueueKind::Restore))
 }
 
-/// Whether the queue holds an entry of `repository`, waiting or starting.
 pub fn queues_in(state: &State, repository: &RepositoryId) -> bool {
     !shoal_store::agent_queue::of_repository(state, repository).is_empty()
 }
 
-/// Whether the queue holds an entry of `repository` besides its waiting
-/// CI jobs, which hold nothing in its directory yet.
 pub fn queues_work_in(state: &State, repository: &RepositoryId) -> bool {
     (shoal_store::agent_queue::of_repository(state, repository).into_iter())
         .any(|entry| !(entry.kind() == QueueKind::Job && entry.state == EntryState::Queued))
 }
 
-/// Whether a queued launch waits to start its agent in `workspace`.
 pub fn launch_waits_to_open(state: &State, workspace: &SpaceId) -> bool {
     of_space_kind(state, workspace, QueueKind::Launch)
         .any(|entry| entry.state == EntryState::Queued)
 }
 
-/// The launches that wait in the queue in a space, with the space each
-/// starts its agent in.
 pub(super) fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>, &SpaceId)> {
     (record::entries(state).into_iter()).filter_map(|entry| {
         let waiting = entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued;
@@ -423,14 +358,10 @@ pub(super) fn waiting_launches(state: &State) -> impl Iterator<Item = (Entry<'_>
     })
 }
 
-/// What the launches of `space` that wait in the queue leave to a
-/// hand-over.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct HandoverLaunches {
-    /// A launch a package carries to another machine.
     pub carried: bool,
-    /// A launch no package can carry, which keeps the space on this
-    /// machine.
+    /// No package can carry it, which keeps the space on this machine.
     pub held: bool,
 }
 
@@ -448,8 +379,6 @@ pub(crate) fn handover_launches(state: &State, space: &SpaceId) -> Result<Handov
     Ok(launches)
 }
 
-/// The launch waiting in the queue to start the agent of `space`, with its
-/// priority and what it waits for besides its space's preparation.
 pub fn waiting_launch(
     state: &State,
     space: &SpaceId,
@@ -473,8 +402,6 @@ fn waiting_entry(state: &State, entry: Entry<'_>) -> Result<super::kept_launches
     })
 }
 
-/// The blockers of the waiting launch `entry` besides its space's
-/// preparation, in the order they were recorded.
 pub(super) fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept_launches::Waited> {
     (super::blockers::records::of_entry(state, entry).into_iter())
         .filter(|blocker| blocker.kind != crate::state::BlockerKind::Setup)
@@ -485,13 +412,10 @@ pub(super) fn waited_for(state: &State, entry: &QueueEntryId) -> Vec<super::kept
         .collect()
 }
 
-/// Whether the queue starts the launch of the agent of `space` now.
 pub(crate) fn launch_starts(state: &State, space: &SpaceId) -> bool {
     of_space_kind(state, space, QueueKind::Launch).any(|entry| entry.state == EntryState::Starting)
 }
 
-/// The first start of the agent of each space `among` covers that waits in
-/// the queue or starts, or else its failed launch.
 pub fn pending_starts(state: &State, among: &Among) -> HashMap<SpaceId, PendingStart> {
     let failed = PendingStart {
         kind: StartKind::Launch,
@@ -514,7 +438,6 @@ pub fn pending_starts(state: &State, among: &Among) -> HashMap<SpaceId, PendingS
     pending
 }
 
-/// The kind of start an entry of `kind` makes of a space's agent.
 fn pending_kind(kind: QueueKind) -> Option<StartKind> {
     match kind {
         QueueKind::Launch => Some(StartKind::Launch),
@@ -523,14 +446,12 @@ fn pending_kind(kind: QueueKind) -> Option<StartKind> {
     }
 }
 
-/// Whether an agent launch in the space `id`, or one of a chat its scoped
-/// process queued that has not recorded the chat, waits in the queue or
-/// starts.
+/// Counts one of a chat the space's scoped process queued that has not recorded
+/// the chat.
 pub fn has_queued_launch(state: &State, id: &SpaceId) -> bool {
     queued_launches(state, &Among::new([id])).contains(id)
 }
 
-/// The spaces `among` covers for which [`has_queued_launch`] holds.
 pub fn queued_launches(state: &State, among: &Among) -> HashSet<SpaceId> {
     let ids: HashSet<&SpaceId> = among.ids().iter().collect();
     (shoal_store::agent_queue::all(state).into_iter())
@@ -541,15 +462,13 @@ pub fn queued_launches(state: &State, among: &Among) -> HashSet<SpaceId> {
         .collect()
 }
 
-/// The agent the newest queue entry of the space `id` starts.
 pub fn queued_agent(state: &State, id: &SpaceId) -> Option<crate::agent::Agent> {
     let newest = record::of_space(state, id).pop()?;
     Some(newest.queued.entry().agent.clone())
 }
 
-/// Whether `workspace`'s setup failed, or never started and runs in no
-/// execution, as when the daemon refused it, either of which a retried
-/// setup can ready.
+/// A setup that never started and runs in no execution counts, as when the
+/// daemon refused it. A retried setup can ready either.
 fn setup_failed(state: &State, workspace: &SpaceId) -> Result<bool> {
     use crate::state::WorkspaceState;
     let facts = shoal_store::spaces::facts(state, workspace);
@@ -562,9 +481,6 @@ fn setup_failed(state: &State, workspace: &SpaceId) -> Result<bool> {
     })
 }
 
-/// Record `launch` once [`ensure_recordable`] lets it: it takes the place
-/// of the start whose setup failed in a workspace it waits in, and of its
-/// space's failed launch.
 pub fn insert_launch(
     tx: &Write<'_>,
     records: &dyn Records,
@@ -645,8 +561,6 @@ pub fn insert_launch(
         .unwrap_or_default())
 }
 
-/// The space `launch` starts its agent in when that space has a worktree,
-/// whose setup the launch may wait for.
 fn launch_workspace<'a>(state: &State, launch: &'a Launch) -> Result<Option<&'a SpaceId>> {
     Ok(match &launch.space {
         Some(space) if shoal_store::spaces::is_workspace(state, space) => Some(space),
@@ -654,10 +568,7 @@ fn launch_workspace<'a>(state: &State, launch: &'a Launch) -> Result<Option<&'a 
     })
 }
 
-/// Refuse `launch` while its repository queues another launch in the same
-/// workspace or is being removed, and once the space it names is gone.
-/// Names repeat, so they tell no two launches apart. A launch in a workspace needs it ready in the same transaction, or
-/// failed in its setup for one that waits its turn. A launch a space queued
+/// Names repeat, so they tell no two launches apart. A launch a space queued
 /// needs that space present and not being removed: removal reserves the space
 /// before its final checks, so the launch either precedes them, which keeps the
 /// space, or is refused here. Returns whether it waits for the workspace's
@@ -715,8 +626,6 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     Ok(waits_for_setup)
 }
 
-/// Record a launch `id`, waiting to open `workspace`, that keeps what
-/// [`insert_launch`] recorded for the launch `from`.
 pub fn copy_launch_waiting(
     tx: &Write<'_>,
     from: &QueueEntryId,
@@ -743,16 +652,13 @@ pub fn copy_launch_waiting(
     Ok(())
 }
 
-/// The restore of a stopped agent whose wrapper waits for it.
 pub struct WaitingRestore {
     pub space: crate::model::Space,
     pub execution: ExecutionId,
     pub agent: crate::agent::Agent,
 }
 
-/// Record `restore` behind the work already waiting, as Shoal's own,
-/// returning its entry's ID. One already recorded keeps its place and waits
-/// again.
+/// One already recorded keeps its place and waits again.
 pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Result<QueueEntryId> {
     let now = UnixTime::now();
     let space = &restore.space;
@@ -794,36 +700,28 @@ pub fn record_waiting_restore(db: &Write<'_>, restore: &WaitingRestore) -> Resul
     Ok(id)
 }
 
-/// Return the entry `id` to wait for admission, whether it waits or starts,
-/// returning whether it is still in the queue.
 pub fn wait_again(db: &Write<'_>, id: &QueueEntryId) -> bool {
     let from = [EntryState::Queued, EntryState::Starting];
     match transition(db, id, &from, EntryState::Queued) {
         Transition::Moved => true,
-        // An entry holds no state but those it moves from.
         Transition::Stale(_) | Transition::Gone => false,
     }
 }
 
-/// The entry of `execution`'s restore, while it is in the queue.
 pub fn restore_of(state: &State, execution: &ExecutionId) -> Option<QueueEntryId> {
     let entry = shoal_store::agent_queue::of_execution(state, execution)?;
     Some(entry.id.clone())
 }
 
-/// Return the entry `id` to the queue while it still starts, to be admitted
-/// again.
 pub fn return_start(db: &Write<'_>, id: &QueueEntryId) {
     match transition(db, id, &[EntryState::Starting], EntryState::Queued) {
-        // One that waits again, or has left, has no start to give back.
         Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
     }
 }
 
-/// Return the entry `id` to the queue while it still starts, to be admitted
-/// again in its place. A launch waits under a new entry ID, so that nothing
-/// its start's worker sends later, such as its failure, reaches the next
-/// start. A restore keeps its ID, which its execution keys.
+/// A launch waits under a new entry ID, so that nothing its start's worker
+/// sends later, such as its failure, reaches the next start. A restore keeps
+/// its ID, which its execution keys.
 pub fn requeue_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     let state = db.state();
     let starting = shoal_store::agent_queue::get(&state, id)
@@ -838,8 +736,6 @@ pub fn requeue_start(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     }
 }
 
-/// Move the starting launch `id` to wait under a new entry ID, with its
-/// place, record and blockers.
 fn renew_launch(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     let state = db.state();
     let entry = record::entry(&state, id).context("a starting launch keeps its record")?;
@@ -857,14 +753,12 @@ fn renew_launch(db: &Write<'_>, id: &QueueEntryId) -> Result<()> {
     Ok(())
 }
 
-/// Return `execution`'s restore to the queue while it still starts.
 pub fn return_restore(db: &Write<'_>, execution: &ExecutionId) {
     if let Some(id) = restore_of(&db.state(), execution) {
         return_start(db, &id);
     }
 }
 
-/// What the queue shows of `entry`.
 pub fn entry(entry: Entry<'_>) -> Result<QueueEntry> {
     let Entry { core, queued } = entry;
     let narrowing = (queued.launch())

@@ -5,8 +5,6 @@ use crate::queue::tests::{claude, queued_in};
 use crate::stand_in::Fixture;
 use shoal_protocol::launches::LaunchSource;
 
-/// A start that gives every field of its launch a queue request keeps,
-/// with its caller starting it.
 fn everything() -> QueuedStart {
     let launch = QueuedLaunch {
         prompt: Some("Fix the login".into()),
@@ -42,7 +40,6 @@ fn everything() -> QueuedStart {
     QueuedStart { launch, pr }
 }
 
-/// The plan `entry`'s record keeps, and the start the record gives back.
 fn stored(fixture: &Fixture, entry: &QueueEntry) -> (serde_json::Value, QueuedStart) {
     let state = fixture.agents.store.state();
     crate::queue::store::seeds::entry(&state, entry.id.as_str(), |entry| {
@@ -73,9 +70,6 @@ async fn a_launch_row_gives_back_the_start_it_keeps_in_its_columns_and_plan() {
     assert_eq!(launch["issue"], "https://forge.example/team/repo/issues/7");
 }
 
-/// Plans as launches' rows keep them, which take every part of their shape.
-/// A ranked launch's plan with each of the agent settings a start may
-/// give.
 pub(crate) fn ranked_plans() -> Vec<super::StoredStart> {
     let settings = shoal_protocol::test_support::agent_tiers::settings();
     (settings.into_iter())

@@ -1,9 +1,5 @@
 use super::*;
 
-/// Queue entries as their records keep them, which take every part of their
-/// shape: a launch of each plan, with and without what a launch may leave
-/// out, restores the daemon starts and those a waiting wrapper carries out,
-/// and a job.
 fn queued() -> Vec<StoredQueued> {
     let entry = || {
         StoredEntry::new(
@@ -91,7 +87,6 @@ fn queued() -> Vec<StoredQueued> {
             }))
         }),
     );
-    // A restore Shoal queued on its own for an agent of each cause.
     queued.extend(
         shoal_protocol::test_support::end_causes::samples()
             .into_iter()
@@ -109,9 +104,8 @@ fn queued() -> Vec<StoredQueued> {
     queued
 }
 
-/// The records of [`queued`]'s starts, as their migration sample's entries
-/// keep them: each restore of a cause apart from the rest, and the restore
-/// of an unreported cause, which the sample gained later, by its own name.
+/// The restore of an unreported cause has its own name, since the sample gained
+/// it later.
 pub(super) fn samples() -> Vec<StoredQueuedEntry> {
     let queued = queued();
     let causes = shoal_protocol::test_support::end_causes::samples().len();

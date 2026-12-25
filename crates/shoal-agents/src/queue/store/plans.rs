@@ -1,7 +1,3 @@
-//! How a launch keeps the start it plans, in the agent queue's record and
-//! a failed launch's alike: its agent, mode and issue title,
-//! its permissions, source and issue labels, and the rest as a
-//! [`StoredStart`].
 use std::collections::BTreeMap;
 
 use anyhow::Context as _;
@@ -18,19 +14,15 @@ use crate::forge::items::reference::{ItemInput, ItemRef};
 use crate::model::QueuedStart;
 use crate::protocol::operations::{LaunchIssue, QueuedLaunch};
 
-/// What a launch plans, as the queue's record and a failed launch's record
-/// keep it.
 pub struct Planned {
     pub fields: PlannedFields,
     pub plan: StoredStart,
-    /// Each key its `--permission` narrowing sets, with its value.
     pub narrowing: BTreeMap<String, String>,
     pub issue_labels: Vec<String>,
     pub source: Option<StoredSource>,
 }
 
 impl Planned {
-    /// What `start` plans.
     pub fn of(start: &QueuedStart) -> Self {
         let QueuedStart { launch, pr } = start;
         let QueuedLaunch {
@@ -83,8 +75,7 @@ impl Planned {
         }
     }
 
-    /// The start it plans; refused when its narrowing names a key this
-    /// build lacks or its issue has no title.
+    /// Refuses a narrowing that names a key this build lacks.
     pub fn start(self) -> anyhow::Result<QueuedStart> {
         let Self {
             fields:
@@ -142,28 +133,23 @@ impl Planned {
     }
 }
 
-/// What a launch plans that its record keeps beside its plan.
 pub struct PlannedFields {
     pub agent: Agent,
     pub mode: Option<ModeName>,
     pub issue_title: Option<String>,
 }
 
-/// The issue or PR a queued launch starts on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlannedItem {
     Url(ItemRef),
-    /// A PR of the launch's repository, by its number.
     PrNumber(u64),
 }
 
 impl StoredStart {
-    /// The issue the launch starts on, if any.
     pub fn issue(&self) -> Option<&ItemRef> {
         self.launch.issue.as_ref()
     }
 
-    /// The issue the launch starts on, and its PR.
     pub fn items(&self) -> Vec<PlannedItem> {
         let pr = self.pr.clone().map(|pr| match pr {
             ItemInput::Url(url) => PlannedItem::Url(url),
@@ -175,7 +161,6 @@ impl StoredStart {
     }
 }
 
-/// What a launch keeps of the start it plans.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct StoredStart {
     launch: StoredLaunch,
@@ -184,29 +169,23 @@ pub struct StoredStart {
 }
 
 impl StoredStart {
-    /// The model the launch asks for over the configured one.
     pub fn model(&self) -> Option<&str> {
         self.launch.model.model.as_deref()
     }
 
-    /// Whether the queue chooses the launch's agent from the space's agent
-    /// tiers.
     pub fn ranked(&self) -> bool {
         self.launch.ranked
     }
 
-    /// The agent settings the start gives its space.
     pub fn agent_settings(&self) -> &SpaceAgentSettings {
         &self.launch.agent_settings
     }
 
-    /// Whether it forks a session, which only its agent's harness resumes.
     pub fn forks(&self) -> bool {
         self.launch.fork.is_some()
     }
 }
 
-/// What a launch keeps of its [`QueuedLaunch`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredLaunch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -217,8 +196,7 @@ struct StoredLaunch {
     args: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fork: Option<AgentSessionId>,
-    /// The URL of the issue it works on, whose title and labels the row's
-    /// columns hold.
+    /// The row's columns hold its title and labels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     issue: Option<ItemRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -237,7 +215,6 @@ struct StoredLaunch {
     ranked: bool,
 }
 
-/// What a launch keeps of its [`LaunchSource`].
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StoredSource {
@@ -253,7 +230,6 @@ impl StoredSource {
         }
     }
 
-    /// The firing a trigger's launch came from.
     pub fn firing(&self) -> Option<&FiringId> {
         match self {
             Self::Manual => None,
