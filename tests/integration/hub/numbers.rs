@@ -1,6 +1,6 @@
 use std::{collections::HashSet, fs};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::{
     directory::{hub_connected, join, listed, machine, workspace},
@@ -14,7 +14,7 @@ fn number(machine: &Base, id: &str) -> Value {
     own.unwrap_or_else(|| panic!("no space {id}: {spaces}"))["number"].clone()
 }
 
-pub(super) fn reroute(machine: &Base, command: Option<&str>) {
+fn write_hub_route(machine: &Base, command: Option<&str>) {
     let file = machine.root.path().join(".config/shoal/config.toml");
     let config = fs::read_to_string(&file).unwrap();
     let (kept, _) = config.split_once("[machine.hub]").unwrap_or((&config, ""));
@@ -22,7 +22,12 @@ pub(super) fn reroute(machine: &Base, command: Option<&str>) {
         format!("[machine.hub]\nconnect = [{command:?}]\n")
     });
     fs::write(&file, format!("{kept}{route}")).unwrap();
-    machine.ok(&["config", "reload"]);
+}
+
+pub(super) fn reroute(machine: &Base, command: Option<&str>) {
+    write_hub_route(machine, command);
+    let reply = machine.request(json!("reload_config"));
+    assert_eq!(reply["data"]["diagnostics"], json!([]), "{reply}");
     wait_for("the link to the hub", || {
         (hub_connected(machine)? == command.is_none()).then_some(())
     });
