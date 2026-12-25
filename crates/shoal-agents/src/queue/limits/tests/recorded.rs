@@ -1,17 +1,14 @@
-//! Recorded runs of one key replayed through admission: one runs, matched
-//! step by step against the whole runs before it, while the next run of
-//! its key waits beside it on a machine where both fit only one at a time
-//! at the 95th percentile of their peaks.
+//! One run is matched step by step against the whole runs before it, while the
+//! next run of its key waits beside it on a machine where both fit only one at
+//! a time at the 95th percentile of their peaks.
 use shoal_curves::{Cpu, Curve, Forecast, Programs, READ_STEP, Reading, Step, waiting_profile};
 use shoal_daemon_base::run_usage::recorded::{Fixture, FixtureRun};
 
 use super::*;
 use crate::queue::state::{PauseState, RunningMeasured};
 
-/// How many of a key's latest whole runs its prediction reads.
 const EARLIER: usize = 20;
 
-/// The reading the step `index` of a curve stands for.
 fn reading(index: usize, step: &Step) -> Reading {
     let at = READ_STEP * u32::try_from(index).unwrap();
     let used = |millicores: u32| READ_STEP * millicores / 1000;
@@ -28,15 +25,12 @@ fn reading(index: usize, step: &Step) -> Reading {
     }
 }
 
-/// What the 95th percentile of the `earlier` runs' peaks reach.
 fn peaks_covered(earlier: &[&FixtureRun]) -> u64 {
     let mut peaks: Vec<u64> = earlier.iter().map(|run| run.peak_memory).collect();
     peaks.sort_unstable();
     peaks[(peaks.len() * 95).div_ceil(100) - 1]
 }
 
-/// The running run that holds `using`, counted at `counted`, with what
-/// its curve so far predicts it holds in each step from now, if anything.
 fn running(counted: u64, using: u64, rest: Option<shoal_curves::Profile>) -> RunningMeasured {
     RunningMeasured {
         id: "running".into(),
@@ -58,19 +52,13 @@ fn running(counted: u64, using: u64, rest: Option<shoal_curves::Profile>) -> Run
     }
 }
 
-/// A recorded run of a key and the whole runs of its key before it.
 struct Replayed<'a> {
     run: &'a FixtureRun,
     earlier: Vec<Curve>,
-    /// What the 95th percentile of the earlier runs' peaks reach, which
-    /// both the running run and the waiting one count at.
     counted: u64,
 }
 
 impl Replayed<'_> {
-    /// The first step of the run at which admission starts the next run
-    /// of its key beside it on a machine whose work may use `work` bytes,
-    /// by the predicted curves where `curves`, else at their peaks.
     fn starts_beside(&self, work: u64, curves: bool) -> Option<usize> {
         let mut forecast = Forecast::new(&self.earlier, None, Default::default());
         let profile = waiting_profile(&self.earlier).filter(|_| curves);
@@ -102,7 +90,6 @@ impl Replayed<'_> {
         None
     }
 
-    /// The step at which the run reached its peak.
     fn peak_step(&self) -> usize {
         let memory =
             |(_, step): &(usize, &Option<Step>)| step.as_ref().map_or(0, |step| step.memory);
@@ -111,8 +98,6 @@ impl Replayed<'_> {
     }
 }
 
-/// Each whole run of `fixture` after the first few, with the whole runs
-/// before it.
 fn replayed(fixture: &Fixture) -> Vec<Replayed<'_>> {
     let whole: Vec<&FixtureRun> = (fixture.runs.iter())
         .filter(|run| run.whole && !run.oom_killed)

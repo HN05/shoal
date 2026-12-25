@@ -6,7 +6,6 @@ use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
 const GIB: u64 = 1 << 30;
 
-/// The footprint of a build expected to use `bytes`, without a margin.
 fn certain(bytes: u64) -> capacity::Footprint {
     capacity::Footprint {
         whole: bytes,
@@ -14,15 +13,12 @@ fn certain(bytes: u64) -> capacity::Footprint {
     }
 }
 
-/// No reading of the machine's memory.
 fn unread() -> HeldBy {
     HeldBy::Reading {
         reading: crate::model::MissingReading::Memory,
     }
 }
 
-/// Room for `memory` bytes, where a build without an estimate counts at
-/// 2 GiB.
 fn free(memory: u64) -> capacity::Room {
     capacity::Room::Free {
         memory,
@@ -31,8 +27,6 @@ fn free(memory: u64) -> capacity::Room {
     }
 }
 
-/// Limits where the readings leave `measured` for jobs and commands, and
-/// let an agent start unless they hold every start.
 fn dynamic(measured: capacity::Room) -> Limits {
     let agent = match &measured {
         capacity::Room::Held(held) => capacity::AgentRoom::Held(held.clone()),
@@ -65,7 +59,6 @@ fn job(id: &str, memory: u64) -> Waiting {
     }
 }
 
-/// A command whose estimate is unknown.
 fn unestimated(id: &str) -> Waiting {
     Waiting {
         work: Work::Measured {
@@ -82,7 +75,6 @@ fn band(priority: Priority, tier: Tier) -> Band {
     Band::Ranked { priority, tier }
 }
 
-/// The entries a pass admits beside the slots of `occupied` repositories.
 fn admit(
     occupied: &[RepositoryId],
     waiting: &[Waiting],
@@ -93,7 +85,6 @@ fn admit(
     super::admit(&occupied, waiting, limits, recovered).admitted
 }
 
-/// What holds back each entry a pass passes over, by entry ID.
 fn held(occupied: &[&str], waiting: &[Waiting], limits: &Limits) -> Vec<(String, HeldBy)> {
     let occupied: Vec<_> = occupied.iter().map(|id| Some((*id).into())).collect();
     let mut held: Vec<_> = super::admit(&occupied, waiting, limits, false)
@@ -105,8 +96,6 @@ fn held(occupied: &[&str], waiting: &[Waiting], limits: &Limits) -> Vec<(String,
     held
 }
 
-/// The counts `global` and `repositories`, where measured memory leaves
-/// ample room.
 fn limits(global: Option<u32>, repositories: &[(&str, Option<u32>)]) -> Limits {
     Limits {
         global,
@@ -141,12 +130,9 @@ fn waiting(entries: &[(&str, &str)]) -> Vec<Waiting> {
 #[test]
 fn a_count_passes_over_full_repositories_and_a_pass_starts_one_agent() {
     let queue = waiting(&[("a1", "a"), ("a2", "a"), ("b1", "b"), ("b2", "b")]);
-    // Repository a may run one agent and already does; b has no limit of its own.
     let limits = limits(Some(3), &[("a", Some(1)), ("b", None)]);
     assert_eq!(admit(&["a".into()], &queue, &limits, false), ["b1"]);
-    // A full machine admits nothing, whatever the repositories allow.
     assert!(admit(&vec![RepositoryId::from("b"); 3], &queue, &limits, false).is_empty());
-    // Without a count, a pass starts one, whatever the slots in use.
     assert_eq!(
         admit(
             &vec![RepositoryId::from("b"); 9],
@@ -173,7 +159,6 @@ fn zero_limits_start_only_light_agents() {
     assert!(!room_for_a_job(&[], &none));
 }
 
-/// The launches a pass finds it can never start, by entry ID.
 fn unadmittable(waiting: &[Waiting], limits: &Limits) -> Vec<(String, Unadmittable)> {
     (super::admit(&[], waiting, limits, true)
         .unadmittable
@@ -184,7 +169,6 @@ fn unadmittable(waiting: &[Waiting], limits: &Limits) -> Vec<(String, Unadmittab
 
 #[test]
 fn a_machine_without_heavy_agents_never_admits_a_heavy_launch() {
-    // Restores are named r…, light launches l….
     let queue = waiting(&[("a1", "a"), ("l1", "a"), ("ra", "a")]);
     assert_eq!(
         unadmittable(&queue, &limits(Some(0), &[])),
@@ -204,7 +188,6 @@ fn a_launch_that_starts_at_once_is_never_unadmittable() {
 #[test]
 fn a_launch_that_waits_for_room_is_never_unadmittable() {
     let queue = waiting(&[("a1", "a"), ("a2", "a")]);
-    // A full machine, a full repository and low disk all free up.
     let full = limits(Some(1), &[("a", Some(1))]);
     let held = super::admit(&[Some("a".into())], &queue, &full, false);
     assert!(held.unadmittable.is_empty(), "{:?}", held.unadmittable);
@@ -217,7 +200,6 @@ fn jobs_count_only_against_their_own_limits_and_share_the_pass_start() {
     let mut queue = waiting(&[("a1", "a")]);
     queue.insert(0, job("j1", 4 * GIB));
     queue.push(job("j2", 4 * GIB));
-    // A full agent limit holds back agents, not jobs; max_jobs holds jobs.
     let fixed = Limits {
         jobs: JobLimits {
             running: 1,
@@ -227,13 +209,8 @@ fn jobs_count_only_against_their_own_limits_and_share_the_pass_start() {
         ..limits(Some(1), &[])
     };
     assert_eq!(admit(&["a".into()], &queue, &fixed, false), ["j1"]);
-    // Measured memory starts one entry a pass, a job or an agent, where it
-    // fits.
     assert_eq!(admit(&[], &queue, &dynamic(free(5 * GIB)), false), ["j1"]);
-    // A job too big for the room keeps its place, and the agent behind it
-    // starts.
     assert_eq!(admit(&[], &queue, &dynamic(free(3 * GIB)), false), ["a1"]);
-    // An agent that started takes the pass's start from the job behind it.
     let agent_first = [queue[1].clone(), queue[0].clone()];
     assert_eq!(
         admit(&[], &agent_first, &dynamic(free(10 * GIB)), false),
@@ -299,15 +276,12 @@ fn an_unpaced_pass_starts_one_job_while_the_cpu_decides_the_next() {
     };
     let queue = [job("j1", GIB), job("j2", GIB)];
     assert_eq!(admit(&[], &queue, &idle_cpu(None), false), ["j1"]);
-    // A count reads no CPU, so it starts each job it allows.
     assert_eq!(admit(&[], &queue, &idle_cpu(Some(2)), false), ["j1", "j2"]);
 }
 
 #[test]
 fn the_forge_is_read_while_any_room_is_left_for_a_job() {
-    // Agents have no room; a job's room is that of commands.
     let room = |room| Limits::new(capacity::AgentRoom::Staggered, room);
-    // Any room fits a job whose runs used less.
     assert!(room_for_a_job(&[], &room(free(1))));
     assert!(!room_for_a_job(&[], &room(free(0))));
     assert!(!room_for_a_job(
@@ -327,7 +301,6 @@ fn the_forge_is_read_while_any_room_is_left_for_a_job() {
 
 #[test]
 fn restores_take_back_their_own_slot_under_counts() {
-    // Restores are named r…; each one's stopped agent holds a slot in `occupied`.
     let queue = waiting(&[("a1", "a"), ("ra", "a"), ("b1", "b")]);
     let occupied = |repositories: &[&str]| -> Vec<RepositoryId> {
         repositories.iter().map(|id| (*id).into()).collect()
@@ -345,7 +318,6 @@ fn restores_take_back_their_own_slot_under_counts() {
         admit(&occupied(&["a", "b"]), &queue, &lowered, true),
         ["ra"]
     );
-    // So does a lowered repository limit, which holds back only its own entries.
     let lowered = limits(Some(4), &[("a", Some(1))]);
     assert_eq!(
         admit(&occupied(&["a", "a"]), &queue, &lowered, true),
@@ -358,10 +330,7 @@ fn restores_wait_for_healthy_readings_without_holding_back_later_entries() {
     let mut queue = waiting(&[("ra", "a"), ("rb", "b"), ("b1", "b")]);
     let occupied = vec!["a".into(), "b".into()];
     let unlimited = limits(None, &[]);
-    // Without healthy readings the restores keep their place and the
-    // launch behind them starts.
     assert_eq!(admit(&occupied, &queue, &unlimited, false), ["b1"]);
-    // A healthy interval restores the first.
     assert_eq!(admit(&occupied, &queue, &unlimited, true), ["ra"]);
     // A restore takes back the slot its agent kept, so a full machine
     // restores it; one whose agent kept none, as one the daemon starts,
@@ -374,7 +343,6 @@ fn restores_wait_for_healthy_readings_without_holding_back_later_entries() {
         wake: Wake::Recovery { keeps_slot: true },
     };
     assert_eq!(admit(&full_machine, &queue, &full, true), ["rb"]);
-    // It starts whatever memory is left.
     assert_eq!(
         admit(&occupied, &queue[1..], &dynamic(free(0)), true),
         ["rb"]
@@ -388,11 +356,8 @@ fn stopped_oneshot_runs_restart_one_per_healthy_interval() {
         entry.work = Work::OneShot { after_stop: true };
     }
     let fixed = limits(Some(5), &[]);
-    // Without healthy readings both wait; the launch behind them starts.
     assert_eq!(admit(&[], &queue, &fixed, false), ["a1"]);
-    // One healthy interval restarts one of them, under a count too.
     assert_eq!(admit(&[], &queue, &fixed, true), ["o1"]);
-    // A run nothing stopped needs no healthy readings.
     queue[1].work = Work::OneShot { after_stop: false };
     assert_eq!(admit(&[], &queue, &fixed, false), ["o2"]);
 }
@@ -407,12 +372,9 @@ fn restores_between_turns_wait_only_for_an_update_and_a_free_slot() {
     queue[0].work = update(false);
     let occupied = vec!["b".into()];
     let unlimited = limits(None, &[]);
-    // Without an update the restore holds back nothing behind it.
     assert_eq!(admit(&occupied, &queue, &unlimited, true), ["a1"]);
-    // An update starts it without healthy readings.
     queue[0].work = update(true);
     assert_eq!(admit(&occupied, &queue, &unlimited, false), ["ra"]);
-    // Its agent holds no slot, so it needs a free one as a launch does.
     let full = limits(Some(2), &[]);
     assert_eq!(admit(&occupied, &queue, &full, false), ["ra"]);
     assert!(admit(&vec![RepositoryId::from("b"); 2], &queue, &full, false).is_empty());
@@ -426,7 +388,6 @@ fn each_entry_passed_over_names_what_holds_it() {
             .map(|(id, held)| (id.to_string(), held.clone()))
             .collect()
     };
-    // Counts: the repository's, then the machine's once it fills.
     let queue = waiting(&[("a1", "a"), ("b1", "b"), ("b2", "b")]);
     let fixed = limits(Some(2), &[("a", Some(1))]);
     assert_eq!(
@@ -436,7 +397,6 @@ fn each_entry_passed_over_names_what_holds_it() {
             ("b2", HeldBy::MaxHeavyAgents)
         ])
     );
-    // A full max_jobs holds every job.
     let jobs = [job("j1", GIB)];
     let full = Limits {
         jobs: JobLimits {
@@ -447,7 +407,6 @@ fn each_entry_passed_over_names_what_holds_it() {
         ..limits(None, &[])
     };
     assert_eq!(held(&[], &jobs, &full), held_by(&[("j1", HeldBy::MaxJobs)]));
-    // Low disk beside a count holds them as disk.
     let low_disk = Limits {
         jobs: JobLimits {
             running: 1,
@@ -462,8 +421,6 @@ fn each_entry_passed_over_names_what_holds_it() {
         held(&["b"], &queue, &low_disk),
         held_by(&[("a1", HeldBy::Disk), ("j1", HeldBy::Disk)])
     );
-    // Measured memory names what the job needs and what is left, and the
-    // agent behind it starts.
     let booked = HeldBy::Booked {
         needed: 4 * GIB,
         left: GIB,
@@ -474,7 +431,6 @@ fn each_entry_passed_over_names_what_holds_it() {
         held(&[], &queue, &dynamic(free(GIB))),
         held_by(&[("j1", booked)])
     );
-    // An entry behind the pass's one start is held by nothing to report.
     assert!(held(&[], &queue, &dynamic(free(10 * GIB))).is_empty());
     let reading = capacity::Room::Held(unread());
     assert_eq!(
@@ -549,20 +505,15 @@ fn a_oneshot_run_holds_no_slot_and_waits_for_low_disk_but_no_memory() {
         band: band(Priority::default(), Tier::New),
     }];
     let admitted = |limits: &Limits| !admit(&["a".into()], &review, limits, false).is_empty();
-    // The machine's and the repository's one slot is taken.
     assert!(admitted(&limits(Some(1), &[("a", Some(1))])));
     assert!(admitted(&dynamic(free(0))));
     assert!(!admitted(&dynamic(capacity::Room::Held(HeldBy::Disk))));
 }
 
-/// Limits where measured memory leaves 1 GiB for jobs and commands
-/// alike.
 fn one_gib_left() -> Limits {
     dynamic(free(GIB))
 }
 
-/// Limits where measured memory leaves 1 GiB for jobs and commands
-/// alike, beside `givers`, which the target set's budget counts.
 fn one_gib_beside(givers: Vec<Giver>) -> Limits {
     Limits {
         givers,
@@ -581,7 +532,6 @@ fn ranked(mut entry: Waiting, priority: Priority, tier: Tier) -> Waiting {
     entry
 }
 
-/// The work of the givers `pass` displaced.
 fn displaced(pass: &Admission) -> Vec<Giving> {
     pass.displaced
         .iter()
@@ -630,8 +580,6 @@ fn higher_ranked_work_takes_the_memory_of_lower_ranked_running_work() {
     let pass = super::admit(&[], &queue, &limits, false);
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert_eq!(displaced(&pass), [Giving::Run("build".into())]);
-    // The job waits for the memory the command gives back, which the
-    // lower-ranked command may not take meanwhile.
     let memory = HeldBy::Memory {
         needed: 4 * GIB,
         left: GIB,
@@ -795,16 +743,11 @@ fn a_paused_command_resumes_only_where_all_it_uses_fits_beside_outside_memory() 
         };
         super::admit(&[], &[resume], &limits, false).admitted
     };
-    // It holds 6 GiB of its 14 GiB in RAM, so its resume weighs 8 GiB.
     let holding = (8 * GIB, 14 * GIB);
     assert!(paused(holding, 10 * GIB).is_empty());
     assert_eq!(paused(holding, 14 * GIB), ["resume"]);
 }
 
-/// A first build that fits only while memory outside Shoal stays flat
-/// waits, takes no memory from the idle agent it would displace, and books
-/// no start, since no running build's end frees outside memory: a smaller
-/// build behind it starts.
 #[test]
 fn the_first_build_waits_where_it_does_not_fit_beside_outside_memory() {
     let idle = Giver::new(
@@ -833,8 +776,6 @@ fn the_first_build_waits_where_it_does_not_fit_beside_outside_memory() {
     );
 }
 
-/// A CI job expected to use `central` bytes plus a `margin` for how far
-/// its predictions miss.
 fn noisy_job(id: &str, central: u64, margin: u64) -> Waiting {
     let estimate = shoal_protocol::runs::Estimate {
         memory: central + margin,
@@ -855,9 +796,9 @@ fn noisy_job(id: &str, central: u64, margin: u64) -> Waiting {
     }
 }
 
-/// Desktop on 16 December: about 21 GiB left beside memory outside Shoal,
-/// and every waiting build's margin pushing its estimate past that. With
-/// no build running, none would ever finish to correct its estimate.
+/// Desktop on 16 December: about 21 GiB left beside memory outside Shoal, and
+/// every waiting build's margin pushing its estimate past that. With no build
+/// running, none would ever finish to correct its estimate.
 #[test]
 fn an_idle_machine_starts_the_first_build_whose_central_prediction_fits_beside_outside_memory() {
     let limits = Limits {
@@ -921,9 +862,6 @@ fn a_build_whose_whole_estimate_fits_beside_outside_memory_keeps_its_margin() {
     );
 }
 
-/// Beside running builds whose margins pool to 3 GiB, a job of a 6 GiB
-/// median and a 4 GiB margin grows the pool by 2 GiB, so it needs 8 GiB
-/// rather than 10 GiB.
 #[test]
 fn a_build_beside_running_builds_reserves_what_its_margin_adds_to_their_pool() {
     let pooled = |pool| {
@@ -938,9 +876,6 @@ fn a_build_beside_running_builds_reserves_what_its_margin_adds_to_their_pool() {
     assert!(pooled(0).is_empty(), "alone, it keeps its whole margin");
 }
 
-/// A stopped command the pass leaves out until healthy readings recover
-/// does not join the pool, so the build after it still counts its whole
-/// margin.
 #[test]
 fn a_build_the_pass_leaves_out_does_not_join_the_pool() {
     let measured = |id, after_stop| Waiting {
@@ -961,7 +896,6 @@ fn a_build_the_pass_leaves_out_does_not_join_the_pool() {
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
 }
 
-/// Each build the pass starts joins the pool, so the next adds less.
 #[test]
 fn builds_a_pass_starts_join_the_pool() {
     let limits = Limits {
@@ -988,7 +922,6 @@ fn builds_a_pass_starts_join_the_pool() {
 
 #[test]
 fn a_job_beside_agents_and_no_build_starts_whatever_its_estimate() {
-    // Agents run, but no job, command or seed build.
     let limits = Limits {
         measured: capacity::Room::Idle { beside: None },
         ..one_gib_beside(Vec::new())
@@ -1003,7 +936,6 @@ fn a_job_beside_agents_and_no_build_starts_whatever_its_estimate() {
 
 #[test]
 fn an_entry_needing_all_that_is_left_takes_none_of_it() {
-    // As admission, the target needs more left than an entry's estimate.
     let limits = one_gib_beside(Vec::new());
     let queue = [command("exact", GIB)];
     let pass = super::admit(&[], &queue, &limits, false);
@@ -1078,7 +1010,6 @@ fn a_count_with_room_left_holds_a_build_memory_does_not_fit() {
         waiting(&[("agent", "a")]).remove(0),
         command("build", 2 * GIB),
     ];
-    // The job books and the build behind it waits for it. The agent starts.
     let booked = HeldBy::Booked {
         needed: 2 * GIB,
         left: GIB,
@@ -1128,8 +1059,6 @@ fn a_job_takes_an_idle_agents_memory_under_an_agent_count() {
     ];
     let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
-    // The command behind the job waits for it to start in the agent's
-    // memory.
     let behind = HeldBy::BehindBooking {
         booked: Some(UnixTime::EPOCH),
         ends: None,
@@ -1161,13 +1090,9 @@ fn a_claim_leaves_the_room_its_admission_needs() {
         Tier::Checking,
     )];
     let pass = super::admit(&[], &queue, &limits, false);
-    // The job needs more than 4 GiB free, which only the agent's sleep
-    // leaves.
     assert_eq!(displaced(&pass), [Giving::Agent("idle".into())]);
 }
 
-/// Less than 1 GiB is left, and a build that ranks above waits for memory
-/// that lower-ranked work and an idle agent hold.
 #[test]
 fn an_agent_starts_and_restores_with_no_memory_left_and_a_build_waiting() {
     let low = band(Priority::LOW, Tier::New);
@@ -1198,12 +1123,10 @@ fn an_agent_starts_and_restores_with_no_memory_left_and_a_build_waiting() {
     ];
     for agent in agents {
         let id = agent.id.clone();
-        // Alone, it takes memory from no running work and no idle agent.
         let alone = [ranked(agent.clone(), Priority::URGENT, Tier::New)];
         let pass = super::admit(&[], &alone, &short(givers()), false);
         assert_eq!(pass.admitted, std::slice::from_ref(&id));
         assert!(pass.displaced.is_empty(), "{id}: {:?}", pass.displaced);
-        // Behind a build that waits for memory, it starts all the same.
         let running = command_giver("running", new, 4 * GIB);
         let behind = [command("big", 10 * GIB), agent];
         let pass = super::admit(&[], &behind, &short(vec![running]), false);
@@ -1216,8 +1139,6 @@ fn an_agent_starts_and_restores_with_no_memory_left_and_a_build_waiting() {
     }
 }
 
-/// An agent's start takes nothing from what builds may claim, so a build
-/// that fits starts in the same pass.
 #[test]
 fn an_agent_s_start_leaves_builds_their_memory() {
     let queue = [launch("agent"), command("build", GIB)];
@@ -1243,7 +1164,6 @@ fn a_seed_build_nothing_needs_takes_memory_from_no_running_work() {
 
 #[test]
 fn a_full_slot_limit_names_its_hold_where_the_readings_hold_the_entry_too() {
-    // Low disk, and repository a's one slot taken.
     let limits = Limits {
         room: capacity::AgentRoom::Held(HeldBy::Disk),
         ..limits(Some(2), &[("a", Some(1))])
@@ -1264,7 +1184,6 @@ fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
         light,
         band: band(Priority::default(), Tier::New),
     };
-    // Repository a's one slot is taken, and the machine has another.
     let limits = limits(Some(2), &[("a", Some(1))]);
     let in_a = Some(RepositoryId::from("a"));
     let pass =
@@ -1273,7 +1192,6 @@ fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
         pass(std::slice::from_ref(&in_a), chat(false)).admitted,
         ["chat"]
     );
-    // Its slot fills the machine for a heavy chat, but not for a light one.
     let full = [in_a, None];
     let held = pass(&full, chat(false)).held;
     assert_eq!(
@@ -1281,7 +1199,6 @@ fn a_chat_without_a_repository_meets_the_machines_limits_alone() {
         Some(&HeldBy::MaxHeavyAgents)
     );
     assert_eq!(pass(&full, chat(true)).admitted, ["chat"]);
-    // It counts toward no repository's limit.
     let in_repository = waiting(&[("a1", "a")]).remove(0);
     assert_eq!(pass(&[None], in_repository).admitted, ["a1"]);
 }
@@ -1366,7 +1283,6 @@ fn a_command_waits_for_the_pass_that_measures_a_job_started_before_it() {
 #[tokio::test]
 async fn disk_admission_reads_the_directory_of_a_repository_without_workspaces() {
     let fixture = crate::stand_in::Fixture::new().await;
-    // Its seed builds there, on a disk no workspace may share.
     let repo = fixture.repository().await;
     let paths = fixture
         .agents
@@ -1376,7 +1292,6 @@ async fn disk_admission_reads_the_directory_of_a_repository_without_workspaces()
     assert!(paths.contains(&repo.workspaces_dir), "{paths:?}");
 }
 
-/// A pooled start the hub offers, in repository `a`.
 fn pooled(id: &str) -> Waiting {
     Waiting {
         work: Work::Pooled,
@@ -1416,7 +1331,6 @@ fn a_pooled_start_bids_whatever_memory_is_left_and_waits_for_readings_and_limits
     assert!(admit(&["a".into()], &queue, &repository_full, false).is_empty());
 }
 
-/// A pooled start the hub granted this machine, of `band`.
 fn won_start(id: &str, band: Band) -> Won {
     Won {
         id: id.into(),
@@ -1425,8 +1339,6 @@ fn won_start(id: &str, band: Band) -> Won {
     }
 }
 
-/// A pooled CI job the hub granted this machine, of `band`, expected to
-/// use `memory`.
 fn won_job(id: &str, band: Band, memory: u64) -> Won {
     Won {
         job: Some(capacity::JobCost::counted_at(memory)),
@@ -1434,8 +1346,6 @@ fn won_job(id: &str, band: Band, memory: u64) -> Won {
     }
 }
 
-/// A pooled CI job the hub offers, in repository `a`, expected to use
-/// `memory`.
 fn pooled_job(id: &str, memory: u64) -> Waiting {
     let cost = capacity::JobCost::counted_at(memory);
     Waiting {
@@ -1446,7 +1356,6 @@ fn pooled_job(id: &str, memory: u64) -> Waiting {
 
 #[test]
 fn a_job_s_bid_keeps_its_room_from_local_work_after_it() {
-    // The local job would fit beside the build, which it may not displace.
     let new = band(Priority::NORMAL, Tier::New);
     let limits = one_gib_beside(vec![command_giver("build", new, 4 * GIB)]);
     let queue = [
@@ -1642,9 +1551,6 @@ fn a_job_a_limit_of_its_kind_holds_holds_back_no_build_without_an_estimate() {
     );
 }
 
-/// Limits whose readings leave 6 GiB for jobs and whose target set has
-/// 2 GiB free beside `givers`, with `running` jobs under a
-/// `machine.max_jobs` of `max_jobs`.
 fn jobs_beside(givers: Vec<Giver>, (running, max_jobs): (u32, Option<u32>)) -> Limits {
     Limits {
         jobs: JobLimits {
@@ -1706,9 +1612,6 @@ fn a_won_job_starts_past_the_job_limits_its_claim_counted() {
     assert_eq!(pass.held.get("urgent"), Some(&HeldBy::MaxJobs));
 }
 
-/// A running 4 GiB build ends in five minutes. The urgent command that needs
-/// its room books that end, though the hub granted a lower-ranked job that
-/// no longer fits.
 #[test]
 fn a_won_job_that_no_longer_fits_leaves_the_booking_to_work_ranked_above_it() {
     let new = band(Priority::NORMAL, Tier::New);
@@ -1747,8 +1650,6 @@ fn a_won_job_that_no_longer_fits_leaves_the_booking_to_work_ranked_above_it() {
     );
 }
 
-/// The won job's claim takes one of two slots, so a job that fits beside its
-/// booking takes the other.
 #[test]
 fn a_booked_won_job_leaves_the_free_job_slot_to_others() {
     let new = band(Priority::NORMAL, Tier::New);
@@ -1781,7 +1682,6 @@ fn a_booked_won_job_leaves_the_free_job_slot_to_others() {
     assert_eq!(pass.admitted, ["beside"], "{:?}", pass.held);
 }
 
-/// The command and the won job each fit the 2 GiB left, but not both.
 #[test]
 fn a_won_job_starts_after_work_ranked_above_it() {
     let new = band(Priority::NORMAL, Tier::New);
@@ -1859,14 +1759,11 @@ fn a_won_job_whose_entry_is_not_queued_yet_keeps_its_room_at_its_rank() {
     assert!(kept.admitted.is_empty(), "{:?}", kept.admitted);
     assert_eq!(kept.claimants, [("pooled-won".into(), normal)]);
     assert_eq!(pass(half_left, urgent).admitted, ["urgent"]);
-    // One that no longer fits takes no room.
     assert_eq!(pass(6 * GIB, low()).admitted, ["low"]);
 }
 
 #[test]
 fn a_seed_build_fits_only_where_no_won_job_claims_its_room() {
-    // The 1.5 GiB job and the 1 GiB seed build each fit the 2 GiB builds
-    // may take, but not both.
     let urgent = band(Priority::URGENT, Tier::New);
     let queue = [ranked(command("seed", GIB), Priority::NORMAL, Tier::New)];
     let limits = |won| Limits {
@@ -1875,7 +1772,6 @@ fn a_seed_build_fits_only_where_no_won_job_claims_its_room() {
     };
     let claimed = limits(vec![won_job("pooled-won", urgent, GIB + GIB / 2)]);
     assert!(admit(&[], &queue, &claimed, false).is_empty());
-    // A job held for its seed build claims nothing, so the build starts.
     assert_eq!(admit(&[], &queue, &limits(Vec::new()), false), ["seed"]);
 }
 
@@ -1912,12 +1808,9 @@ fn a_pooled_job_bids_for_memory_only_its_win_frees() {
     assert_eq!(pass.admitted, ["pooled"]);
     assert_eq!(pass.displacing, ["pooled".into()].into());
     assert!(pass.displaced.is_empty(), "{:?}", pass.displaced);
-    // A local job waits for the memory its claim makes running work give
-    // back.
     let pass = super::admit(&[], &[urgent(job("local", 4 * GIB))], &limits, false);
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert!(!pass.displaced.is_empty(), "the claim displaces the build");
-    // A critical reading holds the bid back all the same.
     let held = Limits {
         measured: capacity::Room::Held(unread()),
         ..limits
@@ -1970,7 +1863,6 @@ fn a_won_job_its_bid_took_the_idle_machine_s_exception_for_starts_whatever_its_e
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A command expected to use `expected` bytes and to take `runs_for`.
 fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
     Waiting {
         work: Work::Measured {
@@ -1983,8 +1875,6 @@ fn timed(id: &str, expected: u64, runs_for: Duration) -> Waiting {
     }
 }
 
-/// Limits where measured memory leaves `free` bytes beside running builds
-/// that each hold their bytes until their predicted end.
 fn beside_running(free: u64, running: &[(u64, Option<Duration>)]) -> Limits {
     use crate::queue::timeline::End;
     let running = (running.iter())
@@ -2025,8 +1915,6 @@ fn the_highest_ranked_build_waiting_for_memory_books_the_end_that_frees_it() {
 
 #[test]
 fn a_short_command_passes_a_waiting_build_and_a_long_one_does_not() {
-    // The big build starts once the running one ends in 10 minutes, with
-    // 2 GiB beside it.
     let limits = beside_running(4 * GIB, &[(8 * GIB, Some(10 * MINUTE))]);
     let waiting = [
         command("big", 10 * GIB),
@@ -2107,7 +1995,6 @@ fn a_job_passes_a_waiting_build_only_as_a_command_does() {
     assert_eq!(admit(&[], &waiting, &limits, false), ["short"]);
 }
 
-/// A heavy agent's launch.
 fn launch(id: &str) -> Waiting {
     Waiting {
         work: Work::Launch { at_once: false },
@@ -2115,7 +2002,6 @@ fn launch(id: &str) -> Waiting {
     }
 }
 
-/// A restore of a stopped agent.
 fn restore(id: &str) -> Waiting {
     Waiting {
         work: Work::Restore {
@@ -2126,7 +2012,6 @@ fn restore(id: &str) -> Waiting {
     }
 }
 
-/// A CI job expected to use `memory` and to take `runs_for`.
 fn timed_job(id: &str, memory: u64, runs_for: Duration) -> Waiting {
     let mut cost = capacity::JobCost::counted_at(memory);
     if let Some(estimate) = cost.estimate.as_mut() {
@@ -2168,7 +2053,6 @@ fn a_job_beside_a_booked_job_leaves_it_the_only_job_slot() {
         ends: at(30 * MINUTE),
     };
     assert_eq!(pass.held.get("long"), Some(&behind));
-    // A command beside it takes no job slot.
     let command = [
         timed_job("head", 10 * GIB, 30 * MINUTE),
         command("beside", GIB),
@@ -2279,16 +2163,12 @@ fn a_won_job_above_the_machine_claims_what_its_work_may_use() {
     assert_eq!(displaced(&pass), [Giving::Run("large".into())]);
 }
 
-/// The launch or restore that a won hand-over's import queues takes the
-/// slot its claim holds, and waits as a won start does while memory is
-/// critical.
 #[test]
 fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
     let restore = Work::Restore {
         holds_slot: false,
         wake: Wake::Slot,
     };
-    // A carried launch queues again as a failed setup's does.
     for carried in [Work::Launch { at_once: false }, restore] {
         let mut queue = waiting(&[("other", "a"), ("won", "a")]);
         queue[1].work = carried;
@@ -2306,10 +2186,6 @@ fn a_won_hand_over_s_agent_takes_its_claimed_slot_and_honors_pressure() {
     }
 }
 
-/// A running command under a jobserver, ranked in `band`, beside a CI job
-/// of normal priority that waits for memory: the job books its start, and
-/// the command grows past that booking only where it ranks with the job or
-/// above it.
 fn grants_beside_a_waiting_job(band: Band) -> Vec<(concurrency::Build, u32)> {
     let command = concurrency::Build::Run("command".into());
     let controlled = concurrency::Controlled {
@@ -2360,11 +2236,8 @@ fn a_pass_grows_only_the_running_builds_that_rank_with_the_booked_one_or_above()
     assert!(grants_beside_a_waiting_job(band(Priority::LOW, Tier::Finishing)).is_empty());
 }
 
-/// Running margins of 4 and 3 GiB pool into 5 GiB, beside which a waiting
-/// job's 4 GiB margin adds 1.4 GiB now. Once the 4 GiB build ends at the
-/// booking, the pool is 3 GiB, beside which it adds 2 GiB: the booking
-/// counts it whole, so it leaves no spare that a build beside it would take
-/// from the booked job.
+/// Once the 4 GiB build ends at the booking, the pool shrinks from 5 to 3 GiB,
+/// beside which the job's 4 GiB margin adds 2 GiB rather than 1.4.
 #[test]
 fn a_booking_counts_the_booked_build_at_its_whole_margin() {
     let running = |holds, margin, minutes: u64| crate::queue::timeline::Running {
@@ -2399,9 +2272,6 @@ fn a_booking_counts_the_booked_build_at_its_whole_margin() {
     );
 }
 
-/// A pooled job of a 6 GiB median and a 4 GiB margin bids at 8 GiB beside
-/// running builds whose margins pool to 3 GiB. Once the hub grants it, its
-/// claim counts it as its bid did, so 9 GiB free lets it start.
 #[test]
 fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
     let new = band(Priority::NORMAL, Tier::New);
@@ -2427,10 +2297,6 @@ fn a_won_job_claims_what_it_bid_beside_the_running_builds_pool() {
     assert_eq!(pass.admitted, ["won"], "{:?}", pass.held);
 }
 
-/// A long command the pass starts joins the running builds' pool, so the
-/// running build's end, at the head's booking, releases less of it: the
-/// booking counts that, and leaves no spare that a 2 GiB build beside it
-/// would take from the head.
 #[test]
 fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
     let hours = Duration::from_secs(10 * 60 * 60);
@@ -2475,11 +2341,9 @@ fn a_booking_counts_the_builds_the_pass_started_in_the_pool() {
     );
 }
 
-/// A running command of the head's band holds 1 GiB beside an unused
-/// 6 GiB margin, the running builds' whole pool, and keeps it. The head
-/// needs 3 GiB beside a 6 GiB margin: beside that command's margin it needs
-/// about 5.5 GiB, and its booking at that command's end counts it whole, at
-/// 9 GiB, which leaves room beside it for a 1.5 GiB build.
+/// Beside that command's margin the head needs about 5.5 GiB, and its booking
+/// at that command's end counts it whole, at 9 GiB, which leaves room beside it
+/// for a 1.5 GiB build.
 #[test]
 fn a_booking_behind_a_giver_of_its_band_counts_the_head_whole() {
     let same = band(Priority::default(), Tier::New);
@@ -2573,7 +2437,6 @@ fn a_predicted_command_counts_its_margin_in_every_step() {
     assert_eq!(admit(&[], &queue, &predicted(7 * GIB), false), ["next"]);
 }
 
-/// The settings of a machine under `load`, its other settings left out.
 fn under(load: &str) -> config::machine::Machine {
     serde_json::from_value(serde_json::json!({ "load": load })).unwrap()
 }

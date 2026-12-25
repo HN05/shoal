@@ -1,5 +1,3 @@
-//! Admission limits, and which waiting entries fit them beside the slots in
-//! use.
 use shoal_ids::repository_ids::RepositoryId;
 use std::{
     collections::{HashMap, HashSet},
@@ -35,102 +33,66 @@ use shoal_curves::Profile;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::rank::Band;
 
-/// The machine's agent limits and each repository's. A build fits what
-/// measured memory and disk leave, and an agent waits only for readings
-/// that hold every start; a number caps the count on top of that.
+/// A build fits what measured memory and disk leave, and an agent waits only
+/// for readings that hold every start; a number caps the count on top of that.
 #[derive(Debug)]
 pub struct Limits {
-    /// `machine.max_heavy_agents` when a number.
     pub global: Option<u32>,
-    /// What the readings leave for an agent's start.
     pub room: capacity::AgentRoom,
-    /// What measured memory and disk leave for a job's, a command's or a
-    /// seed build's start.
     pub measured: capacity::Room,
     pub repositories: HashMap<RepositoryId, Option<u32>>,
     pub jobs: JobLimits,
-    /// The running work that gives its memory back to higher-ranked work,
-    /// in stop order.
     pub givers: Vec<Giver>,
-    /// The memory the target set fills, where readings leave a number of
-    /// bytes free.
     pub budget: Option<capacity::Budget>,
-    /// What the running work's predicted curves leave beyond its
-    /// reservations in each step ahead.
     pub relief: Profile,
-    /// How far, and for how long, the work admission plans may run past
-    /// the memory free below the warning threshold.
     pub allowance: Overrun,
-    /// What each waiting command or seed build whose key's runs predict it
-    /// is expected to hold in each step from its start.
     pub profiles: HashMap<QueueEntryId, Profile>,
-    /// The pooled starts and CI jobs the hub granted this machine that
-    /// have yet to start.
     pub won: Vec<Won>,
-    /// Whether a pass waits for the next reading after a start, as it does
-    /// where [`capacity::HostSample::paced`]. Otherwise each start takes its
-    /// share of the rooms, and the rest of the pass fills what is left.
+    /// A paced pass waits for the next reading after a start. Otherwise each
+    /// start takes its share of the rooms, and the rest of the pass fills what
+    /// is left.
     pub paced: bool,
-    /// The running builds, with when each is predicted to end.
     pub timeline: Timeline,
-    /// What admission counts a build's memory at most at.
     pub cap: MachineCap,
-    /// The running builds' margins, pooled as [`capacity::pooled_margin`]
-    /// says, which a waiting build's margin joins.
+    /// Pooled as [`capacity::pooled_margin`] says. A waiting build's margin
+    /// joins them.
     pub margin_pool: u64,
-    /// What holds the machine, which the pass records.
     pub held_machine: Option<HoldCause>,
     pub jobs_of_builds: JobsOfBuilds,
-    /// What the settled agents use on average, none before any has settled.
     pub settled_agents: Option<u64>,
 }
 
-/// What one measure of the machine read: its sample, and the memory reading
-/// it took that from.
 struct Measured {
     sample: capacity::HostSample,
     memory: capacity::MemoryRead,
-    /// What free swap on disk may hold of the running work's
-    /// reservations as the sample read it.
     swap: SwapCover,
 }
 
-/// A pooled start or CI job the hub granted this machine, which has yet to
-/// start. One whose launch or job waits among the entries goes by that
-/// entry's ID, which then claims nothing more.
+/// One whose launch or job waits among the entries goes by that entry's ID,
+/// which then claims nothing more.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Won {
     pub id: QueueEntryId,
     pub band: Band,
-    /// What a CI job is expected to use; none for a start, which claims no
-    /// memory.
     pub job: Option<capacity::JobCost>,
 }
 
-/// The machine's limits on CI jobs, which agents' limits do not count.
 #[derive(Debug, Default)]
 pub struct JobLimits {
-    /// The jobs starting or running.
     pub running: u32,
-    /// `machine.max_jobs` when a number.
     pub fixed: Option<u32>,
-    /// The machine's busy CPU against the level a further job waits at,
-    /// under `dynamic`.
     pub cpu: Option<capacity::Cpu>,
 }
 
 impl JobLimits {
-    /// Whether a CI job running holds back another: a number caps their
-    /// count, and `dynamic` holds a further one for the busy CPU.
+    /// A number caps their count, and `dynamic` holds a further one for the
+    /// busy CPU.
     fn gates_jobs_beside(&self) -> bool {
         self.fixed.is_some() || self.cpu.is_some()
     }
 }
 
 impl Limits {
-    /// Limits that cap no count, where the readings leave `room` for an
-    /// agent's start and `measured` for a job's, a command's or a seed
-    /// build's.
     pub fn new(room: capacity::AgentRoom, measured: capacity::Room) -> Self {
         Self {
             global: None,
@@ -159,44 +121,43 @@ impl Limits {
     }
 }
 
-/// What a waiting entry starts, as admission sees it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Work {
-    /// A launch. One whose start asked to start it `at_once` waits only
-    /// until its setup lets it, when that start takes it past the limits.
-    Launch { at_once: bool },
-    /// A CI job expected to use `cost`.
-    Job { cost: capacity::JobCost },
-    /// A one-shot run. One protection stopped waits for healthy readings
-    /// `after_stop`.
-    OneShot { after_stop: bool },
-    /// A command or seed build expected to use `expected` bytes, none while
-    /// its estimate is unknown, and to take `runs_for`, none while that is
-    /// unknown; one protection stopped waits for healthy readings
-    /// `after_stop`. `footprint` is all it uses once it runs, which a
-    /// paused command's `expected` leaves what it holds out of.
+    /// One whose start asked to start it `at_once` waits only until its setup
+    /// lets it, when that start takes it past the limits.
+    Launch {
+        at_once: bool,
+    },
+    Job {
+        cost: capacity::JobCost,
+    },
+    OneShot {
+        after_stop: bool,
+    },
+    /// `footprint` is all it uses once it runs, which a paused command's
+    /// `expected` leaves what it holds out of.
     Measured {
         expected: Option<u64>,
         footprint: Option<capacity::Footprint>,
         runs_for: Option<Duration>,
         after_stop: bool,
     },
-    /// A stopped agent's restore. `holds_slot` says its agent keeps its slot
-    /// while it waits, as one whose wrapper waits for healthy readings does.
-    Restore { holds_slot: bool, wake: Wake },
-    /// A start the hub's pool offers this machine, which admission weighs
-    /// as a heavy launch and holds a slot for while the machine bids.
+    /// `holds_slot` says its agent keeps its slot while it waits, as one whose
+    /// wrapper waits for healthy readings does.
+    Restore {
+        holds_slot: bool,
+        wake: Wake,
+    },
+    /// Weighed as a heavy launch, holding a slot while the machine bids.
     Pooled,
-    /// A CI job the hub's pool offers this machine, expected to use
-    /// `cost`, which admission weighs as a job and holds a job's room for
-    /// while the machine bids. Its bid takes only memory no running work
-    /// holds, so it displaces nothing until the hub grants it.
-    PooledJob { cost: capacity::JobCost },
+    /// Its bid takes only memory no running work holds, so it displaces nothing
+    /// until the hub grants it.
+    PooledJob {
+        cost: capacity::JobCost,
+    },
 }
 
 impl Work {
-    /// The job, command or seed build `self` as admission counts it under
-    /// `cap`, and whether that cut its memory.
     fn capped(self, cap: MachineCap) -> (Self, bool) {
         match self {
             Work::Measured {
@@ -226,8 +187,6 @@ impl Work {
         }
     }
 
-    /// What a job's, command's or seed build's estimate adds for how far
-    /// its predictions miss, none for other work.
     fn margin(self) -> u64 {
         match self {
             Work::Measured {
@@ -243,9 +202,6 @@ impl Work {
         }
     }
 
-    /// The job, command or seed build `self` counted at what its margin
-    /// adds to the running builds' margins, pooled into `pool`, rather
-    /// than at the whole of it.
     fn pooled(self, pool: u64) -> Self {
         let margin = self.margin();
         let added = capacity::added_to_pool(pool, margin);
@@ -272,9 +228,6 @@ impl Work {
         }
     }
 
-    /// What the job, command or seed build `self` claims of the target
-    /// set, whose budget pools its margin; none while its estimate is
-    /// unknown, and for other work.
     fn claim_cost(self) -> Option<Cost> {
         let margin = self.margin();
         let expected = match self {
@@ -288,7 +241,6 @@ impl Work {
         })
     }
 
-    /// Whether it is a job, command or seed build rather than an agent's.
     fn is_build(self) -> bool {
         matches!(
             self,
@@ -296,8 +248,6 @@ impl Work {
         )
     }
 
-    /// How long a job, command or seed build is expected to take, none
-    /// while that is unknown, and for an agent.
     fn runs_for(self) -> Option<Duration> {
         match self {
             Work::Measured { runs_for, .. } => runs_for,
@@ -310,7 +260,6 @@ impl Work {
         }
     }
 
-    /// Whether it waits for healthy readings after a stop.
     pub fn waits_for_recovery(self) -> bool {
         matches!(
             self,
@@ -326,25 +275,24 @@ impl Work {
     }
 }
 
-/// What a queued restore waits for besides a slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
     /// Sustained healthy readings, for an agent load or disk space stopped
-    /// mid-turn, or one the OOM killer ended once any update it waits for
-    /// came. `keeps_slot` says its waiting wrapper keeps the agent's slot, as
-    /// after a stop mid-turn.
+    /// mid-turn, or one the OOM killer ended once any update it waits for came.
+    /// `keeps_slot` says its waiting wrapper keeps the agent's slot, as after a
+    /// stop mid-turn.
     Recovery { keeps_slot: bool },
-    /// An update for an agent stopped between turns, which holds no slot
-    /// meanwhile; `due` once one waits.
+    /// For an agent stopped between turns, which holds no slot meanwhile; `due`
+    /// once one waits.
     Update { due: bool },
-    /// Only a free slot, for a restore `shoal resume` asked for or an agent
-    /// stopped mid-turn otherwise, which holds none meanwhile.
+    /// For a restore `shoal resume` asked for or an agent stopped mid-turn
+    /// otherwise, which holds no slot meanwhile.
     Slot,
 }
 
 impl Wake {
-    /// What admits a restore with this wake: the recovery `epoch` its
-    /// healthy readings used up, when it needs them.
+    /// The grant keeps the recovery `epoch` its healthy readings used up, when
+    /// it needs them.
     pub fn grant(self, epoch: Option<u64>) -> Option<Grant> {
         match self {
             Wake::Recovery { .. } => epoch.map(Grant::Recovery),
@@ -353,9 +301,6 @@ impl Wake {
         }
     }
 
-    /// Whether what the restore waits for besides a slot has come, so only
-    /// admission holds it back: for [`Wake::Recovery`], once healthy
-    /// readings were `recovered`.
     pub fn has_come(self, recovered: bool) -> bool {
         match self {
             Wake::Recovery { .. } => recovered,
@@ -365,29 +310,21 @@ impl Wake {
     }
 }
 
-/// A queued entry and the repository it starts an agent in.
 #[derive(Clone)]
 pub struct Waiting {
     pub id: QueueEntryId,
-    /// The repository of its space; none for a chat without one.
     pub repository: Option<RepositoryId>,
     pub work: Work,
-    /// Whether it starts a light agent, which needs no slot and staggers
-    /// nothing.
     pub light: bool,
-    /// The band it ranks in.
     pub band: Band,
 }
 
-/// Why the machine's limits never admit a waiting launch, whatever frees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unadmittable {
-    /// `machine.max_heavy_agents` is 0, so no heavy agent starts.
     NoHeavyAgents,
 }
 
 impl Unadmittable {
-    /// The error its failed launch keeps, which says what lets it start.
     pub fn error(self) -> &'static str {
         match self {
             Unadmittable::NoHeavyAgents => {
@@ -399,55 +336,33 @@ impl Unadmittable {
     }
 }
 
-/// The memory of work that has no estimate of its own, as a pass saw it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Assumed {
-    /// What a build counted at, none where admission measured no memory.
     pub build: Option<u64>,
-    /// What the settled agents used on average, none before any settled.
     pub agent: Option<u64>,
 }
 
-/// What one admission pass decided.
 #[derive(Debug, Default)]
 pub struct Admission {
-    /// The waiting entries that fit, in queue order.
     pub admitted: Vec<QueueEntryId>,
-    /// The running work that falls out of the target set, which gives its
-    /// memory back.
     pub displaced: Vec<Giver>,
-    /// The entries that took memory of the target set, each with its band:
-    /// displaced work gives its memory back while any of a higher band
-    /// lives. A pooled job's bid is none, since it displaces nothing.
     pub claimants: Vec<(QueueEntryId, Band)>,
-    /// The admitted pooled jobs this machine starts only by displacing
-    /// running work, as its bid says.
     pub displacing: HashSet<QueueEntryId>,
-    /// The pooled starts and jobs the hub granted this machine, which stand
-    /// as granted.
     pub won: Vec<QueueEntryId>,
-    /// What held back each other entry the pass could have started.
     pub held: HashMap<QueueEntryId, HeldBy>,
-    /// The launches the limits never admit, which fail rather than wait.
     pub unadmittable: Vec<(QueueEntryId, Unadmittable)>,
-    /// What the records of the work it started hold where that has no
-    /// estimate.
     pub assumed: Assumed,
-    /// What held the machine.
     pub held_machine: Option<HoldCause>,
-    /// The admitted builds that passed the booking of a build ranked above
-    /// them, as predicted to end first: a command among them gives way to
-    /// it once it runs past that.
+    /// Predicted to end before the booking they passed: a command among them
+    /// gives way to the booked build once it runs past that.
     pub backfilled: Vec<QueueEntryId>,
-    /// The admitted builds that an idle machine starts only as their
-    /// margins give way to memory outside Shoal, each with the bytes that
-    /// memory leaves it, which is all it may use.
+    /// An idle machine starts them only as their margins give way to memory
+    /// outside Shoal. The bytes are all each may use.
     pub margin_given_way: HashMap<QueueEntryId, u64>,
     pub grants: concurrency::Grants,
 }
 
 impl Admission {
-    /// Admit the build `entry`, which fit as `fit` says.
     fn admit_build(&mut self, entry: &Waiting, fit: &BuildFit) {
         if fit.pass == Some(Pass::EndsFirst) {
             self.backfilled.push(entry.id.clone());
@@ -465,10 +380,8 @@ impl Admission {
     }
 }
 
-/// The waiting entries that fit, in queue order, and what holds back the
-/// others. `occupied` holds one repository ID per used slot, none for a chat
-/// without one. `docs/design/queue.md` gives the rules each kind of entry
-/// meets.
+/// `occupied` holds one repository ID per used slot, `None` for a chat without
+/// one. `docs/design/queue.md` gives the rules each kind of entry meets.
 pub fn admit(
     occupied: &[Option<RepositoryId>],
     waiting: &[Waiting],
@@ -486,16 +399,12 @@ pub fn admit(
     pass.finish()
 }
 
-/// What a pass weighs next.
 enum Turn<'a> {
     Entry(&'a Waiting),
-    /// The room of a won CI job, expected to use this much, whose entry
-    /// admission cannot start yet.
     Reserve(&'a Won, capacity::JobCost),
 }
 
 impl Turn<'_> {
-    /// Whether it weighs an entry's build that ranks below `band`.
     fn is_build_below(&self, band: Band) -> bool {
         match self {
             Turn::Entry(entry) => entry.work.is_build() && entry.band < band,
@@ -504,13 +413,11 @@ impl Turn<'_> {
     }
 }
 
-/// The turns of a pass over `waiting`, in queue order. The agents' starts
-/// the hub granted this machine, among `won`, go first, since their claims
-/// hold their slots already. A won CI job goes at its entry's place, so it
-/// takes no memory ahead of work that ranks above it; one whose entry
-/// admission cannot start yet goes ahead of the first entry of a lower band.
-/// One just granted has no entry to rank it yet, so it keeps the room its bid
-/// held from every entry until it has.
+/// The agents' starts the hub granted go first, since their claims hold their
+/// slots already. A won CI job goes at its entry's place, so it takes no memory
+/// ahead of work that ranks above it; one whose entry admission cannot start yet
+/// goes ahead of the first entry of a lower band. One just granted has no entry
+/// to rank it yet, so it keeps the room its bid held from every entry.
 fn turns<'a>(waiting: &'a [Waiting], won: &'a [Won]) -> Vec<Turn<'a>> {
     let granted =
         |entry: &&Waiting| !entry.work.is_build() && won.iter().any(|won| won.id == entry.id);
@@ -527,22 +434,15 @@ fn turns<'a>(waiting: &'a [Waiting], won: &'a [Won]) -> Vec<Turn<'a>> {
     turns
 }
 
-/// One admission pass as it weighs the waiting entries in rank order: the
-/// slots, jobs and rooms its starts take, the target set's budget and the
-/// booking of the builds that wait.
 struct AdmissionPass<'a> {
     limits: &'a Limits,
-    /// The heavy slots in use, machine-wide and by repository.
     total: usize,
     used: HashMap<RepositoryId, usize>,
     jobs: u32,
     rooms: Rooms,
     target: Target,
     builds: Builds<'a>,
-    /// The margins of the running builds and of those the pass started,
-    /// pooled.
     margin_pool: u64,
-    /// Whether healthy readings let one stopped run start this pass.
     recovered: bool,
     admission: Admission,
 }
@@ -575,10 +475,8 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// Keep the room of the CI job `won`, expected to use `cost`, from the
-    /// entries after it, where the job fits. One that does not takes
-    /// nothing, but for the idle machine's exception, which its bid took:
-    /// its entry waits at its place once admission may start it.
+    /// One that does not fit takes nothing, but for the idle machine's exception,
+    /// which its bid took: its entry waits at its place once admission may start it.
     fn reserve_won(&mut self, won: &Won, cost: capacity::JobCost) {
         let cost = self.limits.cap.cost(cost);
         let work = Work::Job { cost };
@@ -598,8 +496,6 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// Weigh the job, command or seed build `entry`, counted at no more
-    /// than the machine's work may use.
     fn admit_build(&mut self, entry: &Waiting) {
         let (work, capped) = entry.work.capped(self.limits.cap);
         let entry = &Waiting {
@@ -620,12 +516,8 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// Weigh the build `entry`: it starts where it fits and passes any
-    /// booking, and otherwise waits for what this returns, booking its
-    /// start where it is the first to wait for memory. Its cost is pooled
-    /// beside the running builds' margins, which `discount` takes off its
-    /// own; a booking counts it whole, since the pool may have shrunk by
-    /// then.
+    /// A booking counts the build's margin whole, since the pool may have
+    /// shrunk by then.
     fn weigh_build(
         &mut self,
         entry: &Waiting,
@@ -660,9 +552,6 @@ impl<'a> AdmissionPass<'a> {
         Ok(Weighed::Started)
     }
 
-    /// What holds back the build `entry`, or how it fits, where a booking
-    /// counts `discount` more of it, and the target set's budget pools the
-    /// margin of its `claim`.
     fn build_fit(
         &mut self,
         entry: &Waiting,
@@ -696,7 +585,6 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// Weigh the agent's start, one-shot run or pooled start `entry`.
     fn admit_agent(&mut self, entry: &Waiting) {
         let Some(own) = self.own_slots(entry) else {
             return;
@@ -719,13 +607,11 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// How many of the used slots are `entry`'s own already, none where the
-    /// pass leaves it out: a restore that waits for an update, or a stopped
-    /// run while healthy readings have not recovered.
+    /// `None` where the pass leaves it out: a restore that waits for an update,
+    /// or a stopped run while healthy readings have not recovered.
     fn own_slots(&self, entry: &Waiting) -> Option<usize> {
         match entry.work {
             Work::OneShot { after_stop: true } if !self.recovered => None,
-            // A won start's claim holds the slot its launch takes over.
             Work::Launch { .. } => Some(usize::from(self.admission.won.contains(&entry.id))),
             Work::OneShot { .. } | Work::Pooled => Some(0),
             Work::Restore {
@@ -736,7 +622,6 @@ impl<'a> AdmissionPass<'a> {
                 wake: Wake::Update { due: false },
                 ..
             } => None,
-            // A won hand-over's claim holds the slot its restore takes over.
             Work::Restore { .. } if self.admission.won.contains(&entry.id) => Some(1),
             Work::Restore { .. } if !self.recovered => None,
             Work::Restore { holds_slot, .. } => Some(usize::from(holds_slot)),
@@ -744,9 +629,7 @@ impl<'a> AdmissionPass<'a> {
         }
     }
 
-    /// What holds back the heavy agent `entry`, `own` of whose slots it
-    /// holds already: a count, unless the hub `won` it for this machine, or
-    /// the readings.
+    /// No count holds back one the hub `won` for this machine.
     fn agent_fit(&self, entry: &Waiting, own: usize, won: bool) -> Result<(), Unfit> {
         // A one-shot run, such as a review, holds no heavy slot, so no count
         // limits it.
@@ -758,15 +641,12 @@ impl<'a> AdmissionPass<'a> {
         self.rooms.fits_agent()
     }
 
-    /// The count the agent's start of `entry` would exceed, `own` of whose
-    /// slots it holds already.
     fn full_limit(&self, entry: &Waiting, own: usize) -> Option<HeldBy> {
         let repository = entry.repository.as_ref();
         let in_repository = (repository).map_or(0, |id| self.used.get(id).copied().unwrap_or(0));
         full_limit(self.limits, repository, [self.total, in_repository], own)
     }
 
-    /// Start the agent of `entry`, which takes the slots beyond its `own`.
     fn start_agent(&mut self, entry: &Waiting, own: usize) {
         if !matches!(entry.work, Work::OneShot { .. }) {
             if let Some(repository) = entry.repository.as_ref() {
@@ -794,8 +674,6 @@ impl<'a> AdmissionPass<'a> {
 }
 
 impl AdmissionPass<'_> {
-    /// A job takes only memory free beside the running work, displacing
-    /// none.
     fn room_for_jobs(&self) -> concurrency::Room {
         let kept = (self.target.kept_free_for_builds()).map(|kept| kept.max(0));
         let kept = kept.map(|kept| u64::try_from(kept).unwrap_or(u64::MAX));
@@ -812,33 +690,17 @@ impl AdmissionPass<'_> {
     }
 }
 
-/// The jobs, commands and seed builds waiting as one admission pass
-/// weighs them, and the booking of the highest-ranked one that waits for
-/// memory.
 struct Builds<'a> {
     timeline: &'a Timeline,
-    /// Whether one the pass weighed waits.
     waiting: bool,
-    /// Whether one the pass weighed waits without an estimate.
     unestimated_waits: bool,
-    /// When the highest-ranked one that waits for memory starts, once the
-    /// pass weighed it.
     booking: Option<Booking>,
-    /// Whether `machine.max_jobs` holds back a CI job beside another.
     gated_jobs: bool,
-    /// Whether the booked build is a CI job, which takes one of those
-    /// slots at its booking.
     booked_job: bool,
-    /// The band of the booked build, which running builds of that band or
-    /// above pass when they grow.
     booked_band: Option<Band>,
-    /// The margins of the builds the pass started, which pool with the
-    /// running builds' at a booking.
     started_margins: Vec<u64>,
 }
 
-/// A build as a booking weighs it: what it is expected to use and to take,
-/// none while unknown, and whether it is a CI job, which takes a job slot.
 #[derive(Debug, Clone, Copy)]
 struct Build {
     memory: Option<u64>,
@@ -846,18 +708,13 @@ struct Build {
     job: bool,
 }
 
-/// What weighing a build decided, where nothing holds it back: that it
-/// starts, or that the pass leaves it out, as a stopped run while healthy
-/// readings have not recovered.
+/// The pass leaves out a stopped run while healthy readings have not recovered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Weighed {
     Started,
     LeftOut,
 }
 
-/// How a build fits: how it passes a booking, whether it starts only by
-/// displacing running work, and the bytes it may use where it fits beside
-/// memory outside Shoal only as its margin gives way.
 #[derive(Debug, Clone, Copy, Default)]
 struct BuildFit {
     pass: Option<Pass>,
@@ -865,26 +722,21 @@ struct BuildFit {
     may_use: Option<u64>,
 }
 
-/// What holds back a build, and where its memory stands in the target set.
 #[derive(Debug, Clone)]
 struct Held {
     unfit: Unfit,
     target: InTarget,
 }
 
-/// Where the memory of a build held back for it stands in the target set.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum InTarget {
-    /// It did not fit, with this much left beside the running work that
-    /// keeps its memory.
     Short(i128),
-    /// It took its memory, which the running work it displaced has yet to
-    /// give back, with this much left beside it and the claims before it.
+    /// The running work it displaced has yet to give its memory back, with this
+    /// much left beside it and the claims before it.
     Claimed(i128),
-    /// No target set weighs memory, such as without memory readings.
     Unweighed,
-    /// It does not fit beside memory outside Shoal, which no running
-    /// build's end frees, so it books no start.
+    /// No running build's end frees memory outside Shoal, so the build books no
+    /// start.
     Outside,
 }
 
@@ -911,11 +763,8 @@ impl<'a> Builds<'a> {
         }
     }
 
-    /// What holds back `build`, or how it passes a booking: while its
-    /// estimate is unknown, a build that ranks ahead of it and waits; any
-    /// build ranked below one that waits without an estimate, so that one
-    /// starts once room for it frees; and below a booked one, a build that
-    /// neither ends before the booking nor fits beside it.
+    /// Any build ranked below one that waits without an estimate waits, so that
+    /// one starts once room for it frees.
     fn fits(&self, build: Build) -> Result<Option<Pass>, Unfit> {
         if build.memory.is_none() && self.waiting {
             return Err(Some(HeldBy::Unestimated));
@@ -935,20 +784,15 @@ impl<'a> Builds<'a> {
         }
     }
 
-    /// Whether `build`, passing the booking as `pass` says, would still
-    /// hold back the booked CI job at its booking: a job beside it under
-    /// `machine.max_jobs` holds a slot, or the busy CPU a further job waits
-    /// for, past the booking.
+    /// A job beside the booked one under `machine.max_jobs` holds a slot, or
+    /// the busy CPU a further job waits for, past the booking.
     fn takes_booked_slot(&self, build: Build, pass: Pass) -> bool {
         let beside = matches!(pass, Pass::Beside(_));
         beside && build.job && self.booked_job && self.gated_jobs
     }
 
-    /// A build expected to use `memory`, none while unknown, which is a CI
-    /// `job` or not, waits for `held`, which this returns, with its booking
-    /// for the first that waits for memory with an estimate. A build counts
-    /// as waiting only for memory, which every build takes, rather than a
-    /// limit of its kind, such as `machine.max_jobs`.
+    /// A build counts as waiting only for memory, which every build takes,
+    /// rather than a limit of its kind, such as `machine.max_jobs`.
     fn held(&mut self, (memory, job, band): (Option<u64>, bool, Band), held: Held) -> Unfit {
         let for_memory = matches!(
             held.unfit,
@@ -969,11 +813,8 @@ impl<'a> Builds<'a> {
         }
     }
 
-    /// Book the start of the highest-ranked build that waits for memory,
-    /// which needs more than `needed` where `left` is left, as `target`
-    /// says where its memory stands, and say what holds it back. Its
-    /// booking counts it `whole`, its margin as a whole too, since running
-    /// builds that end by then leave a smaller pool.
+    /// The booking counts the build `whole`, since running builds that end by
+    /// then leave a smaller pool.
     fn book(&mut self, (needed, whole): (u64, u64), left: u64, target: InTarget) -> Unfit {
         let free = match target {
             // Its start waits only for the memory displaced work gives back.
@@ -999,14 +840,12 @@ impl<'a> Builds<'a> {
         })
     }
 
-    /// Leave less beside the booking once a build that passed it started.
     fn passed(&mut self, pass: Option<Pass>) {
         if let (Some(booking), Some(pass)) = (self.booking.as_mut(), pass) {
             booking.passed(pass);
         }
     }
 
-    /// When `booking` starts its build, none while that is unknown.
     fn booked_at(&self, booking: Booking) -> Option<shoal_protocol::time::UnixTime> {
         match booking {
             Booking::At { after, .. } => Some(self.timeline.at(after)),
@@ -1015,8 +854,6 @@ impl<'a> Builds<'a> {
     }
 }
 
-/// `held` for a build that `capped` counts at all the machine's work may
-/// use, which its estimate passes.
 fn needs_whole_machine(held: HeldBy, capped: bool) -> HeldBy {
     if !capped {
         return held;
@@ -1039,10 +876,8 @@ fn needs_whole_machine(held: HeldBy, capped: bool) -> HeldBy {
     }
 }
 
-/// What holds back the command or seed build `entry`, expected to use
-/// `expected` bytes more, none while its estimate is unknown, `footprint`
-/// in all, and to take `runs_for`, or how it fits. Beside memory outside Shoal it needs room for all it uses, since what a paused
-/// command holds already counts as Shoal's work.
+/// Beside memory outside Shoal it needs room for all it uses, since what a
+/// paused command holds already counts as Shoal's work.
 fn measured_fit(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     entry: &Waiting,
@@ -1067,11 +902,10 @@ fn measured_fit(
     })
 }
 
-/// What holds back the CI job `entry`, expected to use `cost`, or how it
-/// fits, under the limits and beside the running jobs of `jobs`: none for
-/// a job the hub granted this machine, whose claim counted it there
-/// already. An offer's bid displaces nothing, so one that fits only by
-/// displacing waits for no memory that only its win frees.
+/// A `won` job's claim counted it under `machine.max_jobs` and the CPU rule
+/// already, and it waited its turn as an offer, so only room holds it back. An
+/// offer's bid displaces nothing, so one that fits only by displacing waits for
+/// no memory that only its win frees.
 fn job_fits(
     (builds, target, rooms): (&Builds, &mut Target, &Rooms),
     jobs: Option<(&JobLimits, u32)>,
@@ -1101,8 +935,6 @@ fn job_fits(
     })
 }
 
-/// `cost` counted at what its margin adds to the running builds' margins,
-/// pooled into `pool`, rather than at the whole of it.
 fn pooled_cost(cost: capacity::JobCost, pool: u64) -> capacity::JobCost {
     let estimate = (cost.estimate).map(|estimate| {
         let margin = estimate.margin.map_or(0, |margin| margin.memory);
@@ -1119,15 +951,10 @@ fn pooled_cost(cost: capacity::JobCost, pool: u64) -> capacity::JobCost {
     capacity::JobCost { estimate, ..cost }
 }
 
-/// What a CI job expected to use `cost` needs beside memory outside Shoal,
-/// none while its estimate is unknown.
 fn job_footprint(cost: &capacity::JobCost) -> Option<capacity::Footprint> {
     cost.estimate.as_ref().map(capacity::Footprint::of)
 }
 
-/// What holds back a build of `footprint`, where it is known, beside
-/// memory outside Shoal, or the bytes it may use there where its margin
-/// gives way.
 fn outside_fit(
     rooms: &Rooms,
     footprint: Option<capacity::Footprint>,
@@ -1135,7 +962,6 @@ fn outside_fit(
     (rooms.fits_beside_outside(footprint)).map_err(|unfit| Box::new(outside_held(unfit)))
 }
 
-/// A build held back by `unfit` beside memory outside Shoal.
 fn outside_held(unfit: Unfit) -> Held {
     Held {
         unfit,
@@ -1143,9 +969,6 @@ fn outside_held(unfit: Unfit) -> Held {
     }
 }
 
-/// Take the memory of the CI job `entry`, expected to use `cost`, from the
-/// target set, returning whether it starts only by displacing running
-/// work, or what holds it back.
 fn claim_job(target: &mut Target, entry: &Waiting, claim: Option<Cost>) -> Result<bool, Box<Held>> {
     match entry.work {
         Work::PooledJob { .. } => {
@@ -1155,9 +978,6 @@ fn claim_job(target: &mut Target, entry: &Waiting, claim: Option<Cost>) -> Resul
     }
 }
 
-/// What holds back the build `entry` from `target`'s claim of its cost,
-/// with what the target set leaves free beside the running work that keeps
-/// its memory.
 fn claimed(target: &mut Target, entry: &Waiting, claim: Option<Cost>) -> Result<(), Box<Held>> {
     match target.claim(entry, claim) {
         Some(held) => Err(target.held_short(held)),
@@ -1165,20 +985,11 @@ fn claimed(target: &mut Target, entry: &Waiting, claim: Option<Cost>) -> Result<
     }
 }
 
-/// The target set's budget as one admission pass fills it, while measured
-/// memory leaves a number of bytes free.
 struct Target {
     budget: Option<Budget>,
-    /// What a build without an estimate counts at.
     unestimated: u64,
-    /// What each waiting command or seed build whose key's runs predict it
-    /// is expected to hold in each step from its start.
     profiles: HashMap<QueueEntryId, Profile>,
-    /// Whether a job, command or seed build that does not fit takes all
-    /// that is left, as the first one starts whatever its estimate while no
-    /// job, command or seed build runs.
     first_measured: bool,
-    /// The entries whose claims the budget granted, with their bands.
     claimants: Vec<(QueueEntryId, Band)>,
 }
 
@@ -1207,9 +1018,6 @@ impl Target {
         }
     }
 
-    /// Take what the build `entry` is expected to use, none while that is
-    /// unknown, returning what holds it back when it falls outside the
-    /// target set.
     fn claim(&mut self, entry: &Waiting, cost: Option<Cost>) -> Option<HeldBy> {
         let cost = self.over_time(entry, cost);
         let first = self.first_measured;
@@ -1236,9 +1044,7 @@ impl Target {
         })
     }
 
-    /// What `entry` claims, `cost` or else an unestimated build's, its central
-    /// part held in each step as its key's runs predict, where they do, and
-    /// no step above what it claims as one number.
+    /// No step above what it claims as one number.
     fn over_time(&self, entry: &Waiting, cost: Option<Cost>) -> Cost {
         let cost = cost.unwrap_or(Cost::from(self.unestimated));
         match self.profiles.get(&entry.id) {
@@ -1250,10 +1056,6 @@ impl Target {
         }
     }
 
-    /// What `entry`, counted at `needed`, is expected to hold in each step
-    /// from its start: where its key's runs predict a profile, that profile
-    /// up to its `claim`'s central part, plus the rest of `needed`, its
-    /// margin, in every step, and `needed` throughout otherwise.
     fn profile(&self, entry: &Waiting, needed: u64, claim: Option<&Cost>) -> Profile {
         match self.profiles.get(&entry.id) {
             Some(profile) => {
@@ -1264,10 +1066,8 @@ impl Target {
         }
     }
 
-    /// Take what the pooled CI job `entry` bids for is expected to use, none
-    /// while that is unknown, from what no running work holds, so the bid
-    /// displaces nothing. Returns whether the job's claim once won would displace running work, or what holds it back
-    /// where even that leaves no room.
+    /// Takes only memory no running work holds, so the bid displaces nothing.
+    /// Returns whether the job's claim once won would displace running work.
     fn bid(&mut self, entry: &Waiting, cost: Option<Cost>) -> Result<bool, HeldBy> {
         let (cost, first) = (self.over_time(entry, cost), self.first_measured);
         let Some(budget) = self.budget.as_mut() else {
@@ -1287,16 +1087,10 @@ impl Target {
         Ok(displaces)
     }
 
-    /// What the budget leaves a build beside the running work that keeps
-    /// its memory, the bytes only builds may claim included, none without
-    /// one.
     fn kept_free_for_builds(&self) -> Option<i128> {
         (self.budget.as_ref()).map(|budget| budget.kept_free() + i128::from(budget.builds_only()))
     }
 
-    /// What holds back a build the budget, if any, found no room for, as
-    /// `held` says, with what it leaves free beside the running work that
-    /// keeps its memory.
     fn held_short(&self, held: HeldBy) -> Box<Held> {
         Box::new(Held {
             unfit: Some(held),
@@ -1304,8 +1098,6 @@ impl Target {
         })
     }
 
-    /// What holds back a build that the budget, if any, let take its
-    /// memory, where the room now free does not fit it for `unfit`.
     fn held_after_claim(&self, unfit: Unfit) -> Box<Held> {
         let target = match &self.budget {
             Some(budget) => InTarget::Claimed(budget.left_beside_claims()),
@@ -1319,16 +1111,13 @@ impl Target {
     }
 }
 
-/// Why `limits` never admit a heavy agent's start of `work`. Only a launch
-/// has a failed state to turn to, and one that starts at once never waits
-/// for the limits.
+/// Only a launch has a failed state to turn to, and one that starts at once
+/// never waits for the limits.
 fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
     let none = work == Work::Launch { at_once: false } && limits.global == Some(0);
     none.then_some(Unadmittable::NoHeavyAgents)
 }
 
-/// Whether a job's start beside `running` jobs fits before memory: the
-/// count of `machine.max_jobs`, or else under `dynamic` the busy CPU.
 fn job_fit(limits: &JobLimits, running: u32) -> Result<(), Unfit> {
     if limits.fixed.is_some_and(|limit| running >= limit) {
         return Err(Some(HeldBy::MaxJobs));
@@ -1336,17 +1125,12 @@ fn job_fit(limits: &JobLimits, running: u32) -> Result<(), Unfit> {
     let Some(cpu) = limits.cpu else {
         return Ok(());
     };
-    // The CPU reading predates the pass's starts, so it shows nothing of a
-    // job the pass started.
     if running > limits.running {
         return Err(None);
     }
     cpu.fits_job(running).map_err(Some)
 }
 
-/// The count an agent's start in `repository` would exceed. `own` of the
-/// repository's `used` slots are the entry's own already. A chat without a
-/// repository meets the machine's limit alone.
 fn full_limit(
     limits: &Limits,
     repository: Option<&RepositoryId>,
@@ -1365,9 +1149,7 @@ fn full_limit(
     }
 }
 
-/// Whether `limits` admit some job beside the `occupied` slots: one that
-/// needs no more than whatever room is left, since a waiting job's cost may
-/// be that small.
+/// A waiting job's cost may be as small as whatever room is left.
 pub fn room_for_a_job(occupied: &[Option<RepositoryId>], limits: &Limits) -> bool {
     let probe = [Waiting {
         id: QueueEntryId::from(String::new()),
@@ -1381,9 +1163,6 @@ pub fn room_for_a_job(occupied: &[Option<RepositoryId>], limits: &Limits) -> boo
     !admit(occupied, &probe, limits, false).admitted.is_empty()
 }
 
-/// What the admitted one-shot run `oneshot` does to measured memory: a
-/// review's agent counts as a running agent, a command or seed build at
-/// what it has yet to use of its expected memory.
 fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
     if oneshot.paused {
         return Activity::Paused;
@@ -1401,9 +1180,8 @@ fn oneshot_activity(oneshot: AdmittedOneShot) -> Activity {
     }
 }
 
-/// A repository's configured value as a slot count. Memory admission
-/// measures the whole machine, so a repository's `dynamic` adds no limit of
-/// its own.
+/// Memory admission measures the whole machine, so a repository's `dynamic`
+/// adds no limit of its own.
 fn repository_limit(limit: RunLimit) -> Option<u32> {
     match limit {
         RunLimit::Fixed(value) => Some(value.get()),
@@ -1412,9 +1190,8 @@ fn repository_limit(limit: RunLimit) -> Option<u32> {
 }
 
 impl Agents {
-    /// The limits given the agents' `slots` and the `jobs` in use, with each
-    /// named repository's. A repository without its own value inherits the
-    /// global one, which the machine limit already covers.
+    /// A repository without its own value inherits the global one, which the
+    /// machine limit already covers.
     pub async fn agent_limits(
         &self,
         daemon: &dyn Daemon,
@@ -1426,8 +1203,7 @@ impl Agents {
         Ok(limits)
     }
 
-    /// The reading [`Agents::agent_limits`] measures with the limits it
-    /// gives, so what reads both goes by one reading.
+    /// What reads both the reading and the limits goes by one reading.
     pub async fn measured_limits(
         &self,
         daemon: &dyn Daemon,
@@ -1476,8 +1252,7 @@ impl Agents {
         Ok((sample, limits))
     }
 
-    /// Whether some CI job could start now beside the agents and jobs in
-    /// use; the forge's waiting jobs are read only then.
+    /// The forge's waiting jobs are read only then.
     pub async fn job_could_start(&self, daemon: &dyn Daemon) -> Result<bool> {
         let any_runner = self.records.jobs().runners_registered(&self.store.state());
         if !any_runner {
@@ -1494,8 +1269,6 @@ impl Agents {
         Ok(room_for_a_job(&occupied, &limits))
     }
 
-    /// What the agents' `slots`, the `jobs` and the admitted one-shot runs
-    /// do to measured memory.
     fn activities(&self, slots: &[Slot], jobs: &[Activity]) -> Vec<Activity> {
         // A one-shot run holds no slot, but uses the machine's memory.
         (slots.iter())
@@ -1510,9 +1283,6 @@ impl Agents {
             .collect()
     }
 
-    /// A reading of the machine's memory and disk, the cap it sets on
-    /// what admission counts a build at, and `activities` as it counts
-    /// them under that cap.
     async fn measure(
         &self,
         daemon: &dyn Daemon,
@@ -1561,9 +1331,6 @@ impl Agents {
         reserve_swap(&self.config.current().machine, swap_free)
     }
 
-    /// The machine's busy CPU over the CPU warning's window, against the level
-    /// at which a job beside running ones waits. None once the overload
-    /// monitor's sampling pauses.
     fn job_cpu(&self, overload: &Overload) -> capacity::Cpu {
         let window = Duration::from_secs(overload.warning.cpu_sustained_seconds);
         let gap = crate::overload::sample_gap(overload);
@@ -1573,9 +1340,6 @@ impl Agents {
         }
     }
 
-    /// Whether free disk space holds back new starts, as it holds back an
-    /// agent's beside running work: below the warning threshold, with disk
-    /// protection on.
     pub async fn disk_holds_back_starts(&self, daemon: &dyn Daemon) -> Result<bool> {
         let config = self.config.current();
         let paths = self.admission_paths(daemon).await?;
@@ -1587,9 +1351,9 @@ impl Agents {
         ))
     }
 
-    /// The paths whose free space admission reads: daemon state first, then
-    /// every workspace, then each repository's directory of workspaces, which
-    /// also holds its seed and the workspaces it has none of yet.
+    /// Daemon state first, then every workspace, then each repository's
+    /// directory of workspaces, which also holds its seed and the workspaces it
+    /// has none of yet.
     async fn admission_paths(&self, daemon: &dyn Daemon) -> Result<Vec<PathBuf>> {
         let repositories = daemon.repositories().list().await?;
         Ok(std::iter::once(self.paths.state.clone())
@@ -1601,17 +1365,13 @@ impl Agents {
 
 mod rooms;
 
-/// Whether `work`, which the hub `won` for this machine, starts in the
-/// slot its claim holds: a pooled start's
-/// launch, or the launch or restore an import of a space handed over
-/// queued.
+/// A pooled start's launch does, and the launch or restore an import of a space
+/// handed over queued.
 fn starts_in_won_slot(work: Work, won: bool) -> bool {
     won && matches!(work, Work::Launch { .. } | Work::Restore { .. })
 }
 
-/// The free swap on disk, of `swap_free` bytes, that may hold the reserve
-/// for mispredictions under `machine`: none where `load` keeps the reserve
-/// in RAM.
+/// Zero where `load` keeps the reserve in RAM.
 pub(crate) fn reserve_swap(machine: &config::machine::Machine, swap_free: u64) -> u64 {
     match machine.swap_covers_reserve() {
         true => swap_free,
@@ -1619,9 +1379,8 @@ pub(crate) fn reserve_swap(machine: &config::machine::Machine, swap_free: u64) -
     }
 }
 
-/// What the running jobs, commands and seed builds reserve beyond what
-/// they hold: their margins, pooled, and what they have yet to use of
-/// their central predictions.
+/// Beyond what they hold: their margins, pooled, and what they have yet to use
+/// of their central predictions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Reserved {
     pub margins: u64,
@@ -1637,13 +1396,9 @@ impl Reserved {
     }
 }
 
-/// What free swap on disk may hold of the running work's reservations:
-/// `free` bytes of it and the work's `reserved` bytes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct SwapCover {
     pub free: u64,
-    /// Whether admission may plan work into it, as sharing memory that way
-    /// is not known to hurt.
     pub plans: bool,
     pub reserved: Reserved,
 }
@@ -1654,25 +1409,18 @@ impl SwapCover {
     }
 }
 
-/// The bytes of the running work's pooled margins that free swap on disk
-/// holds under `machine`, which the machine's RAM then leaves for new
-/// work.
 pub(crate) fn covered_reserve(machine: &config::machine::Machine, swap: SwapCover) -> u64 {
     (swap.reserved.margins).min(reserve_swap(machine, swap.free))
 }
 
-/// The bytes of what the running builds have yet to use of their central
-/// predictions that free swap on disk holds under a load that plans
-/// overruns: up to what the overrun margin leaves once swap holds the
-/// margins.
+/// Up to what the overrun margin leaves once swap holds the margins.
 pub(crate) fn lent_to_builds(machine: &config::machine::Machine, swap: SwapCover) -> u64 {
     let margin = swap.planned(machine).bytes;
     (swap.reserved.central).min(margin.saturating_sub(covered_reserve(machine, swap)))
 }
 
-/// How far admission may plan the work's memory past the warning
-/// threshold under `machine`, and for how long: what the overrun margin
-/// leaves once swap holds the margins and the `lent` bytes of the room.
+/// What the overrun margin leaves once swap holds the margins and the `lent`
+/// bytes of the room.
 pub(crate) fn planned_overrun(
     machine: &config::machine::Machine,
     swap: SwapCover,

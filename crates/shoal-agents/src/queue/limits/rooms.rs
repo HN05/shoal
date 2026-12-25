@@ -4,35 +4,20 @@ use crate::capacity::{self, AgentRoom, JobCost, Room, Unfit};
 use crate::model::HeldBy;
 use crate::queue::target::{Left, Overrun};
 
-/// What measured memory and disk leave for the starts of one admission
-/// pass, as each start it admits takes its share.
 pub(super) struct Rooms {
     agent: AgentRoom,
-    /// What is left for a job's, a command's or a seed build's start.
     measured: Room,
-    /// What `measured` leaves in each step ahead, with what the running
-    /// work's predicted curves leave beyond their reservations, where it
-    /// leaves a number of bytes.
     ahead: Option<Left>,
-    /// How far a command's or seed build's start may run past `ahead`.
     allowance: Overrun,
-    /// Whether the pass waits for the next reading after a start, as it does
-    /// while it reads memory.
     paced: bool,
-    /// Whether the pass admitted a start. Paced, no agent or job starts
-    /// beside it, since the reading predates it.
+    /// Paced, no agent or job starts beside it, since the reading predates it.
     started: bool,
-    /// Whether the pass admitted a job. Paced, no command starts beside it,
-    /// since commands' room counts its memory only once the next pass reads
-    /// it.
+    /// Paced, no command starts beside it, since commands' room counts its
+    /// memory only once the next pass reads it.
     unmeasured: bool,
 }
 
 impl Rooms {
-    /// Rooms filled one start a pass where `paced`, or else start by start,
-    /// where the running work's predicted curves leave `relief` beyond
-    /// their reservations and a start may run past what is left by
-    /// `allowance`.
     pub(super) fn new(
         (agent, measured): (AgentRoom, Room),
         (relief, allowance): (&Profile, Overrun),
@@ -69,16 +54,12 @@ impl Rooms {
         self.measured.fits_job(cost)
     }
 
-    /// What holds back the bid for a job that fits only by displacing
-    /// running work, which waits for no memory that only its win frees.
+    /// It waits for no memory that only its win frees.
     pub(super) fn fits_displacing_job_bid(&self) -> Result<(), Unfit> {
         self.beside_starts()?;
         self.measured.fits_without_more_memory()
     }
 
-    /// Whether a command or seed build expected to use `expected`, and to
-    /// hold `profile` in each step from its start, fits; `expected` is none
-    /// while its estimate is unknown.
     pub(super) fn fits_command(
         &self,
         expected: Option<u64>,
@@ -111,9 +92,6 @@ impl Rooms {
         }
     }
 
-    /// Whether a job, command or seed build of `footprint`, where it is
-    /// known, fits beside memory outside Shoal's work, and the bytes it may
-    /// use where only its margin giving way lets it.
     pub(super) fn fits_beside_outside(
         &self,
         footprint: Option<capacity::Footprint>,
@@ -121,15 +99,12 @@ impl Rooms {
         self.measured.fits_beside_outside(footprint)
     }
 
-    /// Take an agent's start, whose memory counts once a reading holds it.
+    /// Its memory counts once a reading holds it.
     pub(super) fn start_agent(&mut self) {
         self.agent = self.agent.clone().after_start();
         self.started = true;
     }
 
-    /// Take the start of a build expected to use `memory`, none while its
-    /// estimate is unknown, which holds `profile` in each step from its
-    /// start, else what it counts at throughout. `job` says it is a CI job.
     pub(super) fn start_build(
         &mut self,
         (memory, profile): (Option<u64>, Option<&Profile>),
@@ -149,7 +124,6 @@ impl Rooms {
         self.unmeasured |= job;
     }
 
-    /// What holds back an agent or a job beside the pass's starts.
     fn beside_starts(&self) -> Result<(), Unfit> {
         match self.paced && self.started {
             true => Err(None),
@@ -158,8 +132,6 @@ impl Rooms {
     }
 }
 
-/// What holds back a light agent in `room`: only a critical or missing
-/// reading, or low disk beside running work.
 pub(super) fn light_hold(room: &AgentRoom) -> Unfit {
     match room {
         AgentRoom::Held(held) => Some(held.clone()),
