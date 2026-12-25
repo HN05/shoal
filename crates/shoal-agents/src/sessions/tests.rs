@@ -17,8 +17,6 @@ use crate::model::Workspace;
 use crate::places::ExecutionPlace;
 use crate::stand_in::Fixture;
 
-/// A host whose `remaining` sessions are open, each labelled for a space,
-/// which closes those it may and notes them.
 #[derive(Default)]
 pub(crate) struct FakeHost {
     name: Option<HostName>,
@@ -37,8 +35,6 @@ impl FakeHost {
         self.closed.lock().unwrap().clone()
     }
 
-    /// Whether `owner` owns the open session `name`, as the host's labels
-    /// or the daemon's record prove it.
     fn owns(&self, name: &str, owner: &Owner) -> bool {
         // A Rex block or a Herdr pane carries no labels: the daemon's
         // record proves it Shoal's.
@@ -100,8 +96,6 @@ impl Host for FakeHost {
     }
 }
 
-/// A workspace `removed` whose agents' places run in a fake host of each
-/// of `names`.
 async fn fixture_with(names: &[&'static str]) -> (Fixture, Workspace, Vec<Arc<FakeHost>>) {
     let hosts: Vec<_> = (names.iter())
         .map(|name| {
@@ -117,19 +111,15 @@ async fn fixture_with(names: &[&'static str]) -> (Fixture, Workspace, Vec<Arc<Fa
     (fixture, workspace, hosts)
 }
 
-/// [`fixture_with`] one host, `name`.
 async fn fixture_for(name: &'static str) -> (Fixture, Workspace, Arc<FakeHost>) {
     let (fixture, workspace, mut hosts) = fixture_with(&[name]).await;
     (fixture, workspace, hosts.remove(0))
 }
 
-/// [`fixture_for`] a Zmx host.
 async fn fixture() -> (Fixture, Workspace, Arc<FakeHost>) {
     fixture_for("zmx").await
 }
 
-/// A Rex host whose `remaining` blocks are open, with `owned` recorded as
-/// Shoal's for the workspace.
 pub(crate) async fn rex_fixture(owned: &[&str]) -> (Fixture, Workspace, Arc<FakeHost>) {
     let (fixture, workspace, host) = fixture_for("rex").await;
     for block in owned {
@@ -144,7 +134,6 @@ pub(crate) async fn rex_fixture(owned: &[&str]) -> (Fixture, Workspace, Arc<Fake
     (fixture, workspace, host)
 }
 
-/// The request of an execution running in `origin`, an agent or not.
 fn placed(origin: Origin, agent: bool) -> ExecutionRequest {
     ExecutionRequest {
         place: Some(ExecutionPlace { origin, agent }),
@@ -152,9 +141,6 @@ fn placed(origin: Origin, agent: bool) -> ExecutionRequest {
     }
 }
 
-/// Start the chat `name` of the fixture's repository in `place`, which its
-/// record takes as spaces record it, with its agent running there, as its
-/// wrapper registers it.
 async fn chat_in(fixture: &Fixture, name: &str, place: Origin) -> SpaceId {
     let repo = fixture.repository().await;
     let chat = fixture.stopped_chat(name, "chat", Some(&repo)).await;
@@ -186,7 +172,6 @@ async fn chat_in(fixture: &Fixture, name: &str, place: Origin) -> SpaceId {
     chat
 }
 
-/// The owners of the places recorded as Shoal's.
 async fn owners(fixture: &Fixture) -> Vec<SpaceId> {
     let places = fixture.agents.owned_places(None).await.unwrap();
     places.into_iter().map(|(owner, _)| owner).collect()
@@ -196,7 +181,6 @@ async fn owners(fixture: &Fixture) -> Vec<SpaceId> {
 async fn removal_closes_only_the_blocks_shoal_recorded_creating() {
     let (fixture, workspace, host) = rex_fixture(&["created"]).await;
     host.add("created", workspace.id.as_str());
-    // The user's own block ran an agent, but Shoal never recorded creating it.
     host.add("users", workspace.id.as_str());
     (fixture.agents)
         .close_owned_places(&*fixture.daemon, Some(workspace.id.clone()))
@@ -217,7 +201,6 @@ async fn the_sweep_retries_failed_closes_once_the_workspace_is_gone() {
         .await;
     assert_eq!(host.closed(), ["live"]);
     assert_eq!(owners(&fixture).await.len(), 1);
-    // A sweep leaves the places of a workspace that still exists.
     host.fail.store(false, Ordering::Relaxed);
     fixture.agents.cleanup_orphan_sessions(daemon).await;
     assert_eq!(host.closed(), ["live"]);
@@ -272,14 +255,12 @@ async fn an_agent_of_another_workspace_takes_over_a_block_shoal_created() {
         )
         .await
         .unwrap();
-    // A creation record that arrives late does not take the block back.
     let selector = SpaceSelector::id(&workspace.id);
     (fixture
         .agents
         .record_owned_place(daemon, &selector, shared()))
     .await
     .unwrap();
-    // The first workspace's removal and its watcher leave the block open.
     (fixture.agents)
         .close_owned_places(daemon, Some(workspace.id.clone()))
         .await;
@@ -289,7 +270,6 @@ async fn an_agent_of_another_workspace_takes_over_a_block_shoal_created() {
     };
     assert_eq!(close(&workspace.id).await, PlaceClose::OwnedElsewhere);
     assert!(host.closed().is_empty());
-    // It closes with the workspace whose agent took it over.
     assert_eq!(close(&taker.id).await, PlaceClose::Closed);
     assert_eq!(host.closed(), ["shared"]);
     assert_eq!(close(&taker.id).await, PlaceClose::NotRecorded);
@@ -322,7 +302,6 @@ async fn a_nested_command_or_a_chat_leaves_the_owner_of_a_block() {
     host.add("parent", workspace.id.as_str());
     host.add("chatted", workspace.id.as_str());
     let block = |name: &str| Origin::created(HostName::Rex, name.into());
-    // A parent agent's `shoal run --workspace child` runs in the parent's block.
     let request = placed(block("parent"), false);
     let selector = SpaceSelector::id(&child.id);
     let _nested = (fixture.agents)
@@ -344,7 +323,6 @@ async fn a_nested_command_or_a_chat_leaves_the_owner_of_a_block() {
         closed.unwrap()
     };
     assert_eq!(close(&child.id, "parent").await, PlaceClose::OwnedElsewhere);
-    // A chat that starts in a block takes it from the workspace.
     let mut chat_place = block("chatted");
     chat_place.owned = false;
     chat_in(&fixture, "chat", chat_place).await;
@@ -396,8 +374,6 @@ async fn panes_of_different_servers_under_one_id_are_different_places() {
     .await
     .unwrap();
     host.add("w1:p1", workspace.id.as_str());
-    // An agent in the user's pane of the same ID on another server takes
-    // nothing over, and records nothing.
     let mut users = on("second");
     users.owned = false;
     let request = placed(users.clone(), true);
@@ -421,7 +397,6 @@ async fn panes_of_different_servers_under_one_id_are_different_places() {
     };
     let space = PlaceOwnership::Space;
     assert!(ownership(&workspace.id, &on("first")).await == space);
-    // A variable of the pane's that names no server leaves it the same place.
     let mut shell = on("first");
     shell.data.insert("HERDR_THEME".into(), "dark".into());
     assert!(ownership(&workspace.id, &shell).await == space);
@@ -471,8 +446,6 @@ async fn the_sweep_leaves_a_chats_places_while_it_is_recorded() {
 async fn a_session_a_chat_recorded_taking_over_stays_open_until_it_relabels_it() {
     let (fixture, workspace, host) = fixture().await;
     let daemon = &*fixture.daemon;
-    // Each chat recorded its session before relabelling it: one still shows
-    // the workspace's label, the other a removed space's.
     host.add("taken", workspace.id.as_str());
     host.add("orphaned", "gone");
     for (name, session) in [("taker", "taken"), ("adopter", "orphaned")] {
@@ -491,8 +464,6 @@ async fn a_session_a_chat_recorded_taking_over_stays_open_until_it_relabels_it()
 async fn a_labelled_session_a_chat_runs_in_stays_open_before_it_is_recorded() {
     let (fixture, workspace, host) = fixture().await;
     let daemon = &*fixture.daemon;
-    // Each chat started in place in a session no record names, which still
-    // shows the workspace's label or a removed space's.
     host.add("labelled", workspace.id.as_str());
     host.add("orphaned", "gone");
     for (name, session) in [("guest", "labelled"), ("stray", "orphaned")] {

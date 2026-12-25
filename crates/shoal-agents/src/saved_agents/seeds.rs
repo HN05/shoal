@@ -1,5 +1,3 @@
-//! What tests save as spaces' saved agents and read back, through the
-//! writers and reads the daemon uses.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -14,8 +12,6 @@ use crate::Agents;
 use crate::execution::recovery::{LastSession, Record, SavedValue};
 
 impl Agents {
-    /// Save `record` as what `execution` saved in `space`, restored by what
-    /// `restore` names, else as before.
     pub async fn seed_saved_record(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -35,8 +31,6 @@ impl Agents {
         .await
     }
 
-    /// Save `agent`, which runs as `execution` in `space`, as a stop saves
-    /// it before it is delivered.
     pub async fn seed_stopping(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -50,8 +44,6 @@ impl Agents {
             .await
     }
 
-    /// Save `agent`, which exited on its own as `execution` in `space`, as a
-    /// last session.
     pub async fn seed_exited(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -77,8 +69,6 @@ impl Agents {
         self.save_last_session(daemon, space, last).await
     }
 
-    /// Save the record `json`, as a stop's file kept it, as what
-    /// `execution` saved in `space`.
     pub async fn seed_saved_json(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -92,8 +82,6 @@ impl Agents {
             .await
     }
 
-    /// Have the agent queue restore the agent stopped as `execution` with
-    /// `environment`.
     pub async fn seed_restore_request(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -108,7 +96,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Save the command `argv`, which a pause stopped as `execution`.
     pub async fn seed_stopped_command(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -122,8 +109,6 @@ impl Agents {
             .await
     }
 
-    /// Record `session` as the one the hooks of the agent `execution` runs
-    /// in `space` reported.
     pub async fn seed_reported_session(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -140,9 +125,6 @@ impl Agents {
         .await
     }
 
-    /// Keep, for the agent `execution` of the space `space_id`, what the
-    /// saved agent of the executions `restored_from` it restores carries, as
-    /// the start of a restore does.
     pub async fn carry_restored_session(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -160,8 +142,6 @@ impl Agents {
         .await
     }
 
-    /// Claim what `execution` saved, as a restore does before its agent
-    /// starts.
     pub async fn claim_saved_for_test(&self, execution: &ExecutionId) -> Result<()> {
         let (run, execution) = (self.claims.run().clone(), execution.clone());
         (self.store)
@@ -169,7 +149,6 @@ impl Agents {
             .await
     }
 
-    /// Forget what `executions` saved, as a restore that took it does.
     pub async fn forget_saved_for_test(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -186,7 +165,6 @@ impl Agents {
         .await
     }
 
-    /// The record of the agent stopped as `execution`, if it saved one.
     pub async fn saved_record(&self, execution: &ExecutionId) -> Option<Record> {
         match self.saved_of(execution).await.unwrap()?.1.value {
             SavedValue::Stopped(record) => Some(*record),
@@ -194,7 +172,6 @@ impl Agents {
         }
     }
 
-    /// The last session `execution` kept, if it kept one.
     pub async fn saved_last_session(&self, execution: &ExecutionId) -> Option<LastSession> {
         match self.saved_of(execution).await.unwrap()?.1.value {
             SavedValue::LastSession(last) => Some(*last),
@@ -202,15 +179,11 @@ impl Agents {
         }
     }
 
-    /// Whether the space keeps a stopped agent or command, which is
-    /// unfinished work.
     pub async fn saved_pending(&self, space: &SpaceId) -> bool {
         let saved = self.saved(space).await.unwrap();
         crate::execution::recovery::pending_except(&saved, |_| false)
     }
 
-    /// The restores the space's stopped agents ask the agent queue for, by
-    /// execution, with the variables each starts with.
     pub async fn restore_requests_of(
         &self,
         space: &SpaceId,
@@ -219,12 +192,9 @@ impl Agents {
     }
 }
 
-/// The schemas whose records the seeds of a daemon's store write.
 const SCHEMAS: shoal_store::Schemas = &[&crate::SCHEMA];
 
-/// Save the record `json`, as a stop's file kept it, as what `execution`
-/// saved in `space`, in the store of a stopped daemon that `db` opened, as
-/// a test of the binary does: a running daemon keeps the records it loaded.
+/// The daemon must be stopped: a running one keeps the records it loaded.
 pub fn saved_json_into(
     db: &mut rusqlite::Connection,
     space: &SpaceId,
@@ -239,8 +209,6 @@ pub fn saved_json_into(
     tx.commit()
 }
 
-/// Save the last session `json`, as an agent's exit kept it, in `space`, in
-/// the store of a stopped daemon that `db` opened.
 pub fn last_session_into(db: &mut rusqlite::Connection, space: &SpaceId, json: &str) -> Result<()> {
     let last: LastSession = serde_json::from_str(json)?;
     let tx = shoal_store::test_support::write_with(db, SCHEMAS)?;
@@ -248,8 +216,6 @@ pub fn last_session_into(db: &mut rusqlite::Connection, space: &SpaceId, json: &
     tx.commit()
 }
 
-/// What `space` keeps saved in the store a running daemon serves, which
-/// `db` opened.
 pub fn saved_in(
     db: &rusqlite::Connection,
     space: &SpaceId,
@@ -258,16 +224,12 @@ pub fn saved_in(
     Ok(rows::of_space(read.state(), space))
 }
 
-/// Forget what `execution` saved, in the store of a stopped daemon that
-/// `db` opened.
 pub fn forget_in(db: &mut rusqlite::Connection, execution: &ExecutionId) -> Result<()> {
     let tx = shoal_store::test_support::write_with(db, SCHEMAS)?;
     drop(rows::forget_tracked(&tx, execution)?);
     tx.commit()
 }
 
-/// Save `argv` as the command `execution` ran in `space` when a stop ended
-/// it, in the store of a stopped daemon that `db` opened.
 pub fn command_into(
     db: &mut rusqlite::Connection,
     space: &SpaceId,

@@ -1,5 +1,3 @@
-//! The writers that save a stopped agent, a last session or a stopped
-//! command.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -16,23 +14,16 @@ use crate::execution::recovery::SavedStage;
 use crate::follow_ups::FollowUps;
 use crate::saved_agents::stored::{AgentDetails, SavedDetails};
 
-/// What brings a saved agent back besides `shoal resume`, with what it
-/// needs to.
 #[derive(Debug, Clone)]
 pub enum Restore {
     User,
-    /// This waiting wrapper.
     Wrapper(Identity),
-    /// The agent queue, which starts it with these variables of its
-    /// terminal host.
     Queue(BTreeMap<String, String>),
 }
 
-/// Save `record`, the agent `execution` ran in `space`, `at`, over what it
-/// saved before, which keeps the fields `record` leaves out and the stage
-/// it reached. `restore`, when given, says what brings it back; otherwise it
-/// keeps what did before. Its session is the one `carried` gives when the
-/// record names none.
+/// Keeps the fields `record` leaves out and the stage the earlier save reached.
+/// Without `restore`, what brought the agent back before still does. Its
+/// session is the one `carried` gives when the record names none.
 pub fn save_agent(
     tx: &Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),
@@ -83,7 +74,6 @@ pub fn save_agent(
     Ok(FollowUps::wake(Wake::Agents))
 }
 
-/// Apply `restore` to `details`, returning the restorer it names.
 pub(super) fn applied(details: &mut AgentDetails, restore: Restore) -> Restorer {
     match restore {
         Restore::User => Restorer::User,
@@ -98,8 +88,6 @@ pub(super) fn applied(details: &mut AgentDetails, restore: Restore) -> Restorer 
     }
 }
 
-/// Save `last`, a last session of `space`, `at`, replacing what its
-/// execution saved before.
 pub fn save_last_session(
     tx: &Write<'_>,
     space: &SpaceId,
@@ -119,8 +107,6 @@ pub fn save_last_session(
     Ok(FollowUps::wake(Wake::Agents))
 }
 
-/// Save the command `argv`, which a pause stopped as `execution` in
-/// `space`, `at`.
 pub fn save_command(
     tx: &Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),

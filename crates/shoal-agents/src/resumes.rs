@@ -1,6 +1,3 @@
-//! `shoal resume` of a space's agent, which the space's daemon decides and
-//! carries out. `docs/design/agent-lifecycle.md` says what a resume brings
-//! back.
 mod launches;
 mod saved;
 mod turns;
@@ -16,10 +13,6 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
-    /// Resume the agent of the space `selector` names as `resume` says, for
-    /// `caller`, whose scope the request was checked against; without
-    /// executions, a turn an interrupt ended continues and a failed launch
-    /// queues again before anything saved restores.
     pub async fn resume_space(
         &self,
         daemon: &dyn Daemon,
@@ -45,8 +38,6 @@ impl Agents {
         self.restore_saved(daemon, caller, &space, resume).await
     }
 
-    /// Refuse `space` when it is a workspace whose agent waits for its
-    /// preparation, naming what moves that on; a chat has no setup.
     async fn refuse_held_preparation(&self, space: &Space) -> Result<()> {
         let Some(_) = space.worktree() else {
             return Ok(());

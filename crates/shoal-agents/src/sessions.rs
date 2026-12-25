@@ -1,6 +1,3 @@
-//! Ending the terminal sessions Shoal created once their owner ends or its
-//! agent left them, including leftovers from failed closes. Hosts supply
-//! discovery and close operations, not lifecycle policy.
 pub mod left;
 pub mod pending;
 
@@ -18,11 +15,10 @@ use shoal_terminal::sessions::Owner;
 use shoal_terminal::sessions::PlaceClose;
 
 impl Agents {
-    /// End the places of the space `id`, named `name`, which every removal
-    /// runs once it committed; failures are visible and the next orphan
-    /// sweep retries them without restoring the space. Its recorded places
-    /// close before its sessions, whose hosts may keep what a session still
-    /// holds, as Rex moves its windows to Home.
+    /// Runs once the removal committed: failures are visible and the next
+    /// orphan sweep retries them without restoring the space. The recorded
+    /// places close before the sessions, whose hosts may keep what a session
+    /// still holds, as Rex moves its windows to Home.
     pub async fn close_space_places(&self, daemon: &dyn Daemon, id: &SpaceId, name: &SpaceName) {
         self.close_owned_places(daemon, Some(id.clone())).await;
         for host in &self.session_hosts {
@@ -51,8 +47,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Whether `host` labels its session `place` as one Shoal created for
-    /// `space`, which the space's removal closes.
     pub async fn labels_session(
         &self,
         host: HostName,
@@ -94,8 +88,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Close the places Shoal created for `space`, which removal ended, or
-    /// for every space whose record is gone.
     pub async fn close_owned_places(&self, daemon: &dyn Daemon, space: Option<SpaceId>) {
         let sweep = space.is_none();
         let places = match self.owned_places(space).await {
@@ -110,10 +102,9 @@ impl Agents {
         }
     }
 
-    /// Close `place`, recorded as one Shoal created, and forget it while
-    /// its record still names `space` its owner: an agent of another space
-    /// or a chat may have taken it over since. A host the daemon cannot
-    /// close places of leaves that to the place's watcher.
+    /// An agent of another space or a chat may have taken the place over since
+    /// it was recorded. A host the daemon cannot close places of leaves that to
+    /// the place's watcher.
     pub async fn close_recorded_place(
         &self,
         space: &SpaceId,
@@ -123,7 +114,6 @@ impl Agents {
         self.close_recorded(space, place).await
     }
 
-    /// [`Self::close_recorded_place`] once its caller claims the place.
     async fn close_recorded(&self, space: &SpaceId, place: &Origin) -> Result<PlaceClose> {
         if self.place_runs_elsewhere(place, space).await? {
             return Ok(PlaceClose::OwnedElsewhere);
@@ -153,9 +143,8 @@ impl Agents {
         Ok(PlaceClose::Closed)
     }
 
-    /// Close `place`, which the daemon keeps no record of, when its host
-    /// labels it as `space`'s session, as zmx does a session from before
-    /// Shoal recorded them; the host's close verifies the labels again.
+    /// The host labels it as `space`'s session, as zmx does a session from
+    /// before Shoal recorded them. The host's close verifies the labels again.
     async fn close_labelled_session(&self, space: &SpaceId, place: &Origin) -> Result<PlaceClose> {
         if !self.labels_session(place.host, place.id(), space).await? {
             return Ok(PlaceClose::NotRecorded);
@@ -190,8 +179,7 @@ impl Agents {
         }
     }
 
-    /// Close `close`'s place, and the session nested in it, which outlives
-    /// a closed place, while `close`'s owner still owns each.
+    /// A nested session outlives its closed place.
     async fn close_pending_session(&self, close: pending::Close) -> Result<()> {
         for place in close.place.with_nested() {
             let host = self
@@ -215,10 +203,9 @@ impl Agents {
             .await
     }
 
-    /// Close the session a host labelled as `space`'s, unless another space
-    /// took it over: a chat or agent that starts in a session is recorded
-    /// there, and records the session, before it relabels it. Both are read
-    /// under the place's claim, which takeovers wait for.
+    /// A chat or agent that starts in a session is recorded there, and records
+    /// the session, before it relabels it. Both are read under the place's
+    /// claim, which takeovers wait for.
     async fn close_session(
         &self,
         daemon: &dyn Daemon,
@@ -236,7 +223,6 @@ impl Agents {
         }
     }
 
-    /// [`Self::close_session`] once its caller claims the place.
     async fn close_labelled(
         &self,
         host: &dyn shoal_terminal::sessions::Host,

@@ -1,8 +1,7 @@
-//! Claims on saved agents and stopped commands that a restore run outside
-//! the daemon takes, so only one restore takes each. The store records each
-//! claim with the row it holds, as `docs/design/daemon.md#claims` says. A
-//! claim lasts until the restored agent's start forgets what it took, the
-//! restore releases it, its claimant's process ends, or the daemon starts.
+//! Only one restore run outside the daemon may take each saved agent or
+//! command. A claim lasts until the restored agent's start forgets what it
+//! took, the restore releases it, its claimant's process ends, or the daemon
+//! starts.
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -21,11 +20,8 @@ use crate::execution::recovery::{RecordExt as _, SavedEntry, SavedKind, SavedVal
 use crate::follow_ups::FollowUps;
 
 impl Agents {
-    /// Claim, for a restore its caller runs, the saved agent or last session
-    /// of `execution` in the existing space `selector` names, with the
-    /// stopped commands no other restore holds, which its agent is told of.
-    /// Refuses one that a restore holds or whose execution is still
-    /// recorded.
+    /// Also claims the stopped commands no other restore holds, which the
+    /// restored agent is told of.
     pub async fn claim_saved(
         &self,
         daemon: &dyn Daemon,
@@ -74,8 +70,6 @@ impl Agents {
         Ok(ClaimedSaved { agent, commands })
     }
 
-    /// Release what a restore claimed of `executions` in the existing space
-    /// `selector` names, once it did not start.
     pub async fn release_saved(
         &self,
         daemon: &dyn Daemon,
@@ -88,15 +82,11 @@ impl Agents {
         self.release_claims(held).await
     }
 
-    /// Release the claim a restore of the agent `execution`, which the
-    /// daemon tracks itself, holds on what it saved.
     pub async fn release_tracked(&self, execution: &ExecutionId) -> Result<()> {
         let held = rows::claim_of(&self.store.state(), execution);
         self.release_claims(held).await
     }
 
-    /// Release the claims on saved work whose claimant's process ended, as
-    /// its file lock once ended with it. A claim it cannot tell about stays.
     pub(crate) async fn release_abandoned_claims(&self) {
         let abandoned = self.claimants.abandoned();
         if let Err(error) = self.release_claims(abandoned).await {
@@ -104,8 +94,6 @@ impl Agents {
         }
     }
 
-    /// Release `held` through the claims' release, which tries a release
-    /// the store refuses again, as `docs/design/daemon.md#claims` says.
     async fn release_claims(&self, held: impl IntoIterator<Item = ClaimId>) -> Result<()> {
         // Each claim's release goes on to retry on its own, so one that
         // fails holds back none of the others.
@@ -118,9 +106,8 @@ impl Agents {
         failed.map_or(Ok(()), Err)
     }
 
-    /// Take those of the stopped `commands` of `space` that no restore
-    /// holds, which go to the user rather than to a restored agent, each as
-    /// its arguments: the daemon forgets them.
+    /// The commands go to the user rather than to a restored agent, so the
+    /// daemon forgets them.
     pub async fn take_commands(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -153,9 +140,6 @@ impl Agents {
         .await
     }
 
-    /// Take those of the stopped commands of `executions` in the existing
-    /// space `selector` names that no restore holds, for a resume without an
-    /// agent to report them to its user once: the daemon forgets them.
     pub async fn take_stopped_commands(
         &self,
         daemon: &dyn Daemon,
@@ -184,7 +168,6 @@ impl Agents {
     }
 }
 
-/// The stopped command `entry` saved, if it saved one.
 fn command(entry: SavedEntry) -> Option<SavedCommand> {
     match entry.value {
         SavedValue::Command(argv) => Some(SavedCommand {
@@ -195,9 +178,7 @@ fn command(entry: SavedEntry) -> Option<SavedCommand> {
     }
 }
 
-/// The process that holds each of this daemon run's claims on saved work.
-/// Startup releases the claims of earlier runs, so memory keeps the
-/// claimants.
+/// Startup releases the claims of earlier runs, so memory keeps the claimants.
 #[derive(Default)]
 pub struct Claimants(Mutex<HashMap<ClaimId, Identity>>);
 
@@ -210,7 +191,6 @@ impl Claimants {
         held.extend(claims.into_iter().map(|claim| (claim, claimant.clone())));
     }
 
-    /// Take the claims whose claimant's process ended.
     fn abandoned(&self) -> Vec<ClaimId> {
         let mut held = self
             .0

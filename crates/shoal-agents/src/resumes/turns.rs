@@ -1,5 +1,4 @@
-//! Continuing the turn an interrupt ended: the daemon queues a message for
-//! the agent that wakes it, so the wrapper that runs it types its wake
+//! The message wakes the agent, so the wrapper that runs it types its wake
 //! prompt in the agent's terminal and the agent's hook delivers the message.
 use anyhow::Result;
 
@@ -10,12 +9,9 @@ use crate::state::AgentState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What the agent of an interrupted turn receives to continue it.
 pub const CONTINUE_MESSAGE: &str = "Continue where you left off.";
 
 impl Agents {
-    /// The agent of `space` that idles after an interrupt ended its turn,
-    /// if one does.
     pub(super) async fn interrupted_agent(
         &self,
         daemon: &dyn Daemon,
@@ -27,8 +23,6 @@ impl Agents {
             .find(|agent| agent.interrupted && agent.state == Some(AgentState::Idle)))
     }
 
-    /// Continue the interrupted turn of `agent` in `space` with a message
-    /// that wakes it.
     pub(super) async fn continue_turn(
         &self,
         daemon: &dyn crate::daemon::Daemon,

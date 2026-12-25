@@ -6,7 +6,6 @@ fn this() -> Identity {
         .expect("the test's own process")
 }
 
-/// A process that ran and ended.
 fn ended() -> Identity {
     let mut child = std::process::Command::new("sleep")
         .arg("60")
@@ -29,6 +28,5 @@ fn only_the_claims_of_ended_claimants_are_abandoned() {
     let mut abandoned = claimants.abandoned();
     abandoned.sort();
     assert_eq!(abandoned, [ClaimId::for_test(1), ClaimId::for_test(2)]);
-    // Each is released once.
     assert!(claimants.abandoned().is_empty());
 }

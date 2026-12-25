@@ -188,7 +188,6 @@ fn a_shutdown_pause_is_a_shutdown_and_a_plain_stop_saves_nothing() {
     assert_eq!(Halt::sent(&stop), None);
 }
 
-/// Any halt, as the daemon sends one or a signal ends a session.
 fn halts() -> impl proptest::strategy::Strategy<Value = Halt> {
     use proptest::{option, prelude::*, sample::select};
     let cause = || select(shoal_protocol::test_support::end_causes::samples());
@@ -214,10 +213,6 @@ fn halts() -> impl proptest::strategy::Strategy<Value = Halt> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// Only an agent's waiting wrapper restores one protection stopped to
-    /// restore, only the agent queue one a signal or shutdown ended without
-    /// the user closing its place or one put to sleep that only a launch
-    /// restores, and nothing but the user one that needs the user.
     #[test]
     fn each_restorer_takes_only_the_agents_it_can_restore(
         halt in halts(),

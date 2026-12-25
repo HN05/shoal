@@ -1,5 +1,3 @@
-//! What each record of `saved_work` keeps of an agent or command, and how
-//! it becomes the agent's record or last session that a restore reads.
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;
@@ -15,8 +13,6 @@ use shoal_protocol::sessions::Origin;
 use shoal_protocol::state::AgentState;
 use shoal_protocol::time::UnixTime;
 
-/// What an execution saved: an agent, stopped or as a last session, or a
-/// stopped command.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SavedDetails {
@@ -28,7 +24,6 @@ pub enum SavedDetails {
 }
 
 impl SavedDetails {
-    /// When it was saved, which is when its agent or command stopped.
     pub fn saved_at(&self) -> UnixTime {
         match self {
             Self::Agent(agent) => agent.saved_at,
@@ -37,8 +32,6 @@ impl SavedDetails {
     }
 }
 
-/// A saved agent: what its restore runs it with and is told, where it ran,
-/// and what brings it back besides `shoal resume`.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AgentDetails {
     pub agent: Agent,
@@ -50,8 +43,6 @@ pub struct AgentDetails {
     pub saved_at: UnixTime,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<EndCause>,
-    /// It is the last session of an agent that exited on its own, which no
-    /// stop ended.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exited: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,18 +61,15 @@ pub struct AgentDetails {
     pub turn: Option<AgentState>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_load: bool,
-    /// The wrapper that waits to restore it, while its restorer is that
-    /// wrapper.
+    /// Set while its restorer is that wrapper.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waiting: Option<Identity>,
-    /// The variables of its terminal host, which a restore the agent queue
-    /// starts runs with, while its restorer is the queue.
+    /// Set while its restorer is the agent queue.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub environment: BTreeMap<String, String>,
 }
 
 impl AgentDetails {
-    /// The stopped agent `record`, saved `at`.
     pub fn of_record(record: Record, at: UnixTime) -> Self {
         Self {
             agent: record.agent,
@@ -104,7 +92,6 @@ impl AgentDetails {
         }
     }
 
-    /// The last session `last`, saved `at` unless its stop says when.
     pub fn of_last_session(last: LastSession, at: UnixTime) -> Self {
         let (exited, cause, saved_at) = match last.stop {
             Some(stop) => (false, stop.cause, stop.at.unwrap_or(at)),
@@ -131,7 +118,6 @@ impl AgentDetails {
         }
     }
 
-    /// The record of this stopped agent at `stage`.
     pub fn record(&self, stage: Stage) -> Record {
         Record {
             agent: self.agent.clone(),
@@ -152,8 +138,6 @@ impl AgentDetails {
         }
     }
 
-    /// This agent as the last session of `execution`, which keeps its
-    /// stop unless it exited on its own.
     pub fn last_session(&self, execution: ExecutionId) -> LastSession {
         LastSession {
             execution,
@@ -175,9 +159,8 @@ impl AgentDetails {
         }
     }
 
-    /// This save over the `earlier` one of the same agent: a later save
-    /// without a field, such as shutdown racing an overload stop, keeps the
-    /// value saved first.
+    /// A later save without a field, such as shutdown racing an overload stop,
+    /// keeps the value saved first.
     pub fn over(self, earlier: &Self) -> Self {
         Self {
             cause: self.cause.or_else(|| earlier.cause.clone()),

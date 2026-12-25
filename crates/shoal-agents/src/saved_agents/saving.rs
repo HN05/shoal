@@ -1,5 +1,3 @@
-//! Saving what a wrapper reports it stopped: its paused agent, with what
-//! brings it back, and a command a pause stopped.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::report_ids::ReportId;
 use shoal_ids::space_ids::SpaceId;
@@ -17,7 +15,6 @@ use crate::execution::recovery::{Record, RecordExt as _, Stage};
 use crate::follow_ups::FollowUps;
 use crate::log;
 
-/// The agent a wrapper paused, as it reported the pause.
 pub struct PausedAgent<'a> {
     pub space: &'a SpaceId,
     pub execution: &'a ExecutionId,
@@ -25,16 +22,13 @@ pub struct PausedAgent<'a> {
     pub halt: &'a Halt,
     /// Its restore command restores it without the user.
     pub restores: bool,
-    /// The variables of its terminal host, which a restore the agent queue
-    /// starts runs with.
     pub environment: BTreeMap<String, String>,
 }
 
 impl Agents {
-    /// Save the agent `paused` names, deciding what restores it besides
-    /// `shoal resume`, which this returns. An agent that cannot be saved
-    /// fails its execution's connection, so the execution stays recorded
-    /// for reconciliation to save once its processes are proven stopped.
+    /// An agent that cannot be saved fails its execution's connection, so the
+    /// execution stays recorded for reconciliation to save once its processes
+    /// are proven stopped.
     pub async fn save_paused_agent(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -72,9 +66,6 @@ impl Agents {
             .with_context(|| format!("save paused agent {}", paused.execution))
     }
 
-    /// Leave the restore of the agent stopped as `execution`, whose waiting
-    /// wrapper's session ended, to the agent queue, which starts it with
-    /// `environment`. An agent that saved nothing has nothing to restore.
     pub async fn leave_restore_to_queue(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -95,8 +86,6 @@ impl Agents {
         }
     }
 
-    /// Keep the command `argv`, which a pause stopped as `execution`, for
-    /// `shoal resume` to report.
     pub async fn save_stopped_command(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -113,10 +102,8 @@ impl Agents {
     }
 }
 
-/// Keep `argv`, a command the stop of the space's execution ended, for
-/// `shoal resume`, as `report` reports it at `now`. A report sent again
-/// after a lost answer keeps nothing more, even once a resume took the
-/// command it kept.
+/// A report sent again after a lost answer keeps nothing more, even once a
+/// resume took the command it kept.
 pub(crate) fn save_command(
     tx: &shoal_store::Write<'_>,
     key: (&SpaceId, &ExecutionId),

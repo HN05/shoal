@@ -1,6 +1,5 @@
 use super::{StoredClose, StoredOrigin, StoredOwner};
 
-/// Queued closes, whose places and owners take every part of their shape.
 pub(super) fn closes() -> Vec<StoredClose> {
     let demo = |(at, origin)| StoredClose {
         id: format!("close-{at}"),
@@ -17,7 +16,6 @@ pub(super) fn closes() -> Vec<StoredClose> {
     closes
 }
 
-/// Places as queued closes keep them, which take every part of their shape.
 fn places() -> Vec<StoredOrigin> {
     let places = serde_json::json!([
         {

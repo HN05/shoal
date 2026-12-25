@@ -1,8 +1,3 @@
-//! What each space saved for `shoal resume`, which the store keeps and only
-//! the daemon writes: its stopped agents, last sessions and stopped
-//! commands, and the sessions of its running agents.
-//! [`docs/design/agent-lifecycle.md`](../../../docs/design/agent-lifecycle.md#recovery-records)
-//! says who saves what.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
@@ -17,24 +12,18 @@ use crate::log;
 use crate::time::UnixTime;
 
 impl Agents {
-    /// What the space saved: its stopped agents, then its last sessions,
-    /// then its stopped commands.
     pub async fn saved_entries(&self, space: &SpaceId) -> Result<Vec<SavedEntry>> {
         Ok(rows::of_space(&self.store.state(), space))
     }
 
-    /// What the space saved, as listings and restores read it.
     pub async fn saved(&self, space: &SpaceId) -> Result<Saved> {
         Ok(Saved::of_entries(&self.saved_entries(space).await?))
     }
 
-    /// What `execution` saved, in the space it saved it in.
     pub async fn saved_of(&self, execution: &ExecutionId) -> Result<Option<(SpaceId, SavedEntry)>> {
         Ok(rows::of_execution(&self.store.state(), execution))
     }
 
-    /// The executions of the space's stopped agents whose restore the agent
-    /// queue is asked to start.
     pub async fn restore_requested(
         &self,
         space: &SpaceId,
@@ -46,8 +35,6 @@ impl Agents {
             .collect())
     }
 
-    /// Run `write`, a change of what spaces saved, and its follow-ups once
-    /// it commits.
     pub(crate) async fn write_saved<T: Send + 'static>(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -58,8 +45,6 @@ impl Agents {
         Ok(value)
     }
 
-    /// Save `last` as one of the space's last sessions, replacing what its
-    /// execution saved before.
     pub async fn save_last_session(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -74,8 +59,6 @@ impl Agents {
         .await
     }
 
-    /// Save a restored space's stopped `agents`, which wait for `shoal
-    /// resume`, and its `last_sessions`.
     pub async fn save_restored(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -105,8 +88,6 @@ impl Agents {
         .await
     }
 
-    /// Forget what the space's agents saved and the sessions its running
-    /// agents report, as its state goes.
     pub async fn forget_space_saved(&self, daemon: &dyn crate::daemon::Daemon, space: &SpaceId) {
         let id = space.clone();
         let forgotten = self.write_saved(daemon, move |tx| {

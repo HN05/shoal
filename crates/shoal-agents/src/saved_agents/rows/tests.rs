@@ -20,7 +20,6 @@ fn record(stage: Stage, cause: Option<EndCause>) -> Record {
     Record::new(&TrackedAgent::named("claude"), cause.as_ref(), stage, None)
 }
 
-/// The cause memory pressure saves.
 fn memory() -> EndCause {
     EndCause::Pressure {
         load: shoal_protocol::agent_ends::Load::Memory,
@@ -114,7 +113,6 @@ fn what_restores_an_agent_follows_the_last_save_that_names_it() -> Result<()> {
         [(execution.clone(), environment)]
     );
 
-    // A save that names no restorer keeps the one before.
     let _ = save_agent(&tx, key, record(Stage::Stopped, None), None, at(2))?;
     assert_eq!(restore_requests(&tx.state(), &space).len(), 1);
 
@@ -232,7 +230,6 @@ fn a_claimed_agent_refuses_another_claim_and_changes_until_released() -> Result<
     assert!(change_permission(&tx, &execution, &change).is_err());
     assert!(!keep_as_last_session(&tx, &execution)?.0);
 
-    // Releasing the claim clears it from the record as its write commits.
     let held = claim_of(&tx.state(), &execution).expect("the claim the restore took");
     let _ = shoal_daemon_base::claims::records::release(&tx, held);
     tx.commit()?;
@@ -354,8 +351,6 @@ fn an_execution_that_goes_releases_the_claim_its_restore_held() -> Result<()> {
 
     let _ = release_with_execution(&tx, &execution)?;
 
-    // The saved agent stays for `shoal resume`, unclaimed at once, so the
-    // rest of the write may claim it again.
     let kept = of_space(&tx.state(), &space);
     assert_eq!(kinds(&kept), [("execution", SavedKind::Stopped)]);
     assert!(!kept[0].claimed);
@@ -421,8 +416,6 @@ fn a_claim_its_space_s_removal_left_gives_way_to_the_next() -> Result<()> {
     };
     let _ = save(&tx)?;
     let _ = claim(&tx, &DaemonRun::new(), &execution)?;
-    // The space goes with its records, then a restore of it saves the agent
-    // again under its execution.
     shoal_store::test_support::seeds::forget_space(&tx, &space)?;
     tx.commit()?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
@@ -433,9 +426,6 @@ fn a_claim_its_space_s_removal_left_gives_way_to_the_next() -> Result<()> {
     Ok(())
 }
 
-/// What executions saved, as their records keep them: each kind of detail
-/// at the stage and restorer its migration sample's row gives it, and one
-/// a claim restores while its stop has yet to reach the agent.
 pub(crate) fn samples() -> Vec<StoredSaved> {
     let details = crate::saved_agents::stored::tests::samples();
     let mut samples: Vec<StoredSaved> = (details.into_iter().enumerate())

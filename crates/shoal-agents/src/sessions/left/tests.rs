@@ -8,10 +8,6 @@ use crate::executions::{ExecutionKind, ExecutionRequest};
 use crate::places::ExecutionPlace;
 use crate::sessions::tests::rex_fixture;
 
-/// An agent that restores saved agents in another block than the ones they
-/// stopped in leaves those blocks, which close; a block where something
-/// still runs, where another saved agent waits, or that it runs in again
-/// stays open.
 #[tokio::test]
 async fn a_restore_that_runs_elsewhere_closes_the_blocks_its_records_left() {
     let blocks = ["stopped", "busy", "waiting", "resumed"];

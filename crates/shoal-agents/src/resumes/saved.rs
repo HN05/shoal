@@ -1,5 +1,3 @@
-//! Restoring what a stop saved of a space: its stopped agents, its last
-//! sessions and its stopped commands.
 use anyhow::{Context as _, Result, ensure};
 
 use crate::Agents;
@@ -13,9 +11,6 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
-    /// Restore what `space` saved, only what restoring `resume`'s
-    /// executions takes when it names any, for `caller`, once nothing
-    /// refuses any of it.
     pub(super) async fn restore_saved(
         &self,
         daemon: &dyn Daemon,
@@ -50,7 +45,6 @@ impl Agents {
         }
         let entries = (self.queue_restores(daemon, space, &saved, resume)).await?;
         let selector = SpaceSelector::id(&space.id);
-        // A resume the user makes is their interaction with its agent.
         (self.record_user_interaction(daemon, caller, &selector)).await;
         let commands = match saved.restores_outside_wrappers() {
             true => Vec::new(),
@@ -62,10 +56,8 @@ impl Agents {
         Ok(ResumeOutcome::Queued { entries, commands })
     }
 
-    /// Refuse the restores of `saved` that the daemon would start from the
-    /// background when no host can take them there from the caller's place
-    /// `resume` records. A waiting wrapper restores its agent where it
-    /// stopped, and an agent that runs detached needs no place.
+    /// A waiting wrapper restores its agent where it stopped, and an agent that
+    /// runs detached needs no place.
     async fn ensure_restores_start(
         &self,
         daemon: &dyn Daemon,
@@ -97,11 +89,9 @@ impl Agents {
             })
     }
 
-    /// Refuse to restore an agent of `saved` whose execution still runs in
-    /// `space`, and clear one a daemon restart or an unproven stop left
-    /// unknown once its processes are proven gone; an agent whose wrapper
-    /// waits to restore it is stopped, not running. A chat's agent registers
-    /// only while none of it runs.
+    /// Clears an execution that a daemon restart or an unproven stop left
+    /// unknown once its processes are proven gone. An agent whose wrapper waits
+    /// to restore it is stopped, not running.
     async fn ensure_stopped(
         &self,
         daemon: &dyn Daemon,
@@ -138,10 +128,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Queue the restore of each agent and last session `saved` keeps of
-    /// `space`, starting it at once when `resume` asks for it; a last session,
-    /// which holds no heavy slot, continues at once when the resume names its
-    /// space alone and no stopped agent restores with it.
+    /// A last session holds no heavy slot, so it continues at once when the
+    /// resume names its space alone and no stopped agent restores with it.
     async fn queue_restores(
         &self,
         daemon: &dyn Daemon,
@@ -163,8 +151,6 @@ impl Agents {
     }
 }
 
-/// The agents and last sessions `saved` keeps of `space`, as a change to
-/// the permissions they were given names them.
 fn saved_agents(space: &Space, saved: &Saved) -> Vec<SavedAgent> {
     (saved.agents.iter().chain(&saved.sessions))
         .map(|session| SavedAgent {

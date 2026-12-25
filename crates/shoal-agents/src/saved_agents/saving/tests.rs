@@ -22,12 +22,10 @@ async fn a_stopped_command_sent_again_after_a_resume_took_it_stays_taken() {
     ))
     .await
     .unwrap();
-    // A resume takes it.
     (agents.forget_saved_for_test(&*fixture.daemon, std::slice::from_ref(&execution)))
         .await
         .unwrap();
 
-    // The wrapper sends it again, its answer lost to a disconnect.
     (agents.save_stopped_command(&*fixture.daemon, &space, &execution, (make_test(), report)))
         .await
         .unwrap();
@@ -41,7 +39,6 @@ async fn a_stopped_command_the_store_refuses_fails_to_be_kept() {
     let fixture = Fixture::new().await;
     let space = fixture.workspace("stopped").await.id;
     let execution = ExecutionId::from("command");
-    // The store refuses the record, as it does once the disk is full.
     let full = Refusal::of(&["saved_work"], "database or disk is full");
     full.impose_in(&fixture.agents.store).await.unwrap();
 

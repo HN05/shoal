@@ -1,6 +1,3 @@
-//! The records of `agent_sessions`: the session each running agent's hooks
-//! report, and what an agent restored from a saved one carries until they
-//! report one of its own.
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -14,8 +11,6 @@ use crate::execution::recovery::{Carried, SavedValue};
 use crate::kind_references::{self, OfSpace};
 
 shoal_store::stored_record! {
-    /// A running agent's session, as its hooks reported it or as it
-    /// carries it from the agent it restored, which goes with its space.
     pub(crate) SessionKind(StoredSession) kind agent_sessions {
         const REFERENCES: &'static [Reference<StoredSession>] = &[kind_references::space()];
         const INDEXES: &'static [Index<StoredSession>] = &[BY_SPACE];
@@ -39,13 +34,11 @@ shoal_store::stored_record! {
         .collect();
 }
 
-/// The sessions of each space's agents.
 const BY_SPACE: Index<StoredSession> = Index {
     name: "by_space",
     key: |session| Some(Key::new(session.space_id.as_str())),
 };
 
-/// The session of the agent `execution_id` runs in `space_id`.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSession {
     execution_id: ExecutionId,
@@ -62,16 +55,13 @@ impl OfSpace for StoredSession {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct SessionDetails {
-    /// The session its hooks last reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reported: Option<AgentSessionId>,
-    /// What it carries from the saved agent it restored, until they report
-    /// one.
+    /// Until its hooks report a session of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     carried: Option<CarriedDetails>,
 }
 
-/// What a restored agent carries, as [`Carried`] says.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct CarriedDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -146,8 +136,6 @@ fn write(
     Ok(())
 }
 
-/// Record `session`, which the hooks of the agent `execution` runs in
-/// `space` report, writing only a change; whether it changed.
 pub fn report(
     tx: &Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),
@@ -165,8 +153,6 @@ pub fn report(
     Ok(true)
 }
 
-/// Keep `carried`, what the saved agent the agent `execution` restores in
-/// `space` carries, until its hooks report a session.
 pub fn carry(
     tx: &Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),
@@ -181,8 +167,6 @@ pub fn carry(
     )
 }
 
-/// Keep, for the agent `execution` of `space`, what the first saved agent
-/// of `restored_from` there carries, until its hooks report a session.
 pub fn carry_restored(
     tx: &Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),
@@ -202,8 +186,8 @@ pub fn carry_restored(
     Ok(())
 }
 
-/// The session the agent `execution` continues: the one its hooks
-/// reported, else what it carries from the saved agent it restored.
+/// Prefers the session the agent's hooks reported over what it carries from the
+/// saved agent it restored.
 pub fn continued(state: &State, execution: &ExecutionId) -> Carried {
     let Some(details) = read(state, execution) else {
         return Carried::default();
@@ -217,14 +201,12 @@ pub fn continued(state: &State, execution: &ExecutionId) -> Carried {
     }
 }
 
-/// The sessions the space's running agents continue.
 pub fn of_space(state: &State, space: &SpaceId) -> Vec<AgentSessionId> {
     (state.find::<SessionKind>(&BY_SPACE, &Key::new(space.as_str())))
         .filter_map(|stored| continued(state, &stored.execution_id).session)
         .collect()
 }
 
-/// Forget the sessions of the space's agents.
 pub fn forget_space(tx: &Write<'_>, space: &SpaceId) {
     let state = tx.state();
     for stored in state.find::<SessionKind>(&BY_SPACE, &Key::new(space.as_str())) {
@@ -235,7 +217,6 @@ pub fn forget_space(tx: &Write<'_>, space: &SpaceId) {
     }
 }
 
-/// Forget the session of an execution that has ended, and what it carried.
 pub fn forget(tx: &Write<'_>, execution: &ExecutionId) {
     tx.remove(&SessionWriter::new(), &Key::new(execution.as_str()));
 }

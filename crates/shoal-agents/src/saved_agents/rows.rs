@@ -1,7 +1,3 @@
-//! The records of `saved_work`: one per stopped agent, last session or
-//! stopped command, and the reads other subsystems reach through their
-//! interfaces. Its submodules hold the writers, which return the agents'
-//! follow-ups.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Result, ensure};
@@ -37,9 +33,6 @@ pub use forgetting::{discard_undelivered, forget, forget_last_sessions, forget_t
 pub use saving::{Restore, save_agent, save_command, save_last_session};
 
 shoal_store::stored_record! {
-    /// What an execution saved for `shoal resume`: a stopped agent, a last
-    /// session or a stopped command. It goes with its space, and the
-    /// release of the claim that restores it clears that claim.
     pub(crate) SavedWorkKind(StoredSaved) kind saved_work {
         const REFERENCES: &'static [Reference<StoredSaved>] = &[kind_references::space(), CLAIM];
         const INDEXES: &'static [Index<StoredSaved>] = &[BY_SPACE];
@@ -80,14 +73,11 @@ const CLAIM: Reference<StoredSaved> = Reference::kind_cleared::<ClaimsKind>(
     },
 );
 
-/// What each space saved.
 const BY_SPACE: Index<StoredSaved> = Index {
     name: "by_space",
     key: |saved| Some(Key::new(saved.space_id.as_str())),
 };
 
-/// What an execution saved, with its stage, who restores it and the claim
-/// of this daemon run that does.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSaved {
     execution_id: ExecutionId,
@@ -107,7 +97,6 @@ impl OfSpace for StoredSaved {
 }
 
 impl StoredSaved {
-    /// What `execution` saved in `space` at `stage`, unclaimed.
     fn new(
         (space, execution): (&SpaceId, &ExecutionId),
         stage: SavedStage,
@@ -124,12 +113,10 @@ impl StoredSaved {
         }
     }
 
-    /// The claim that restores it.
     fn claim(&self) -> Option<ClaimId> {
         self.claim
     }
 
-    /// It as other code reads it.
     fn entry(&self) -> SavedEntry {
         let execution = self.execution_id.clone();
         let saved_at = self.details.saved_at();
@@ -159,7 +146,6 @@ impl StoredSaved {
     }
 }
 
-/// The stop's stage a stopped agent saved at `stage` records.
 fn stop_stage(stage: SavedStage) -> Stage {
     match stage {
         SavedStage::Stopping => Stage::Stopping,
@@ -167,7 +153,6 @@ fn stop_stage(stage: SavedStage) -> Stage {
     }
 }
 
-/// The stage of a stopped agent whose record says `stage`.
 fn saved_stage(stage: Option<Stage>) -> SavedStage {
     match stage {
         Some(Stage::Stopping) => SavedStage::Stopping,
@@ -175,8 +160,6 @@ fn saved_stage(stage: Option<Stage>) -> SavedStage {
     }
 }
 
-/// Stopped agents before last sessions before stopped commands, each by
-/// execution.
 fn order(saved: &StoredSaved) -> (u8, &str) {
     let group = match saved.stage {
         SavedStage::Stopping | SavedStage::Stopped => 0,
@@ -186,12 +169,10 @@ fn order(saved: &StoredSaved) -> (u8, &str) {
     (group, saved.execution_id.as_str())
 }
 
-/// What `execution` saved.
 fn read<'s>(state: &'s State, execution: &ExecutionId) -> Option<&'s StoredSaved> {
     state.get::<SavedWorkKind>(&Key::new(execution.as_str()))
 }
 
-/// What the space `space` saved, in [`order`].
 fn of_space_records<'s>(state: &'s State, space: &SpaceId) -> Vec<&'s StoredSaved> {
     let mut saved: Vec<_> =
         (state.find::<SavedWorkKind>(&BY_SPACE, &Key::new(space.as_str()))).collect();
@@ -199,8 +180,6 @@ fn of_space_records<'s>(state: &'s State, space: &SpaceId) -> Vec<&'s StoredSave
     saved
 }
 
-/// The executions in a connected phase whose agent a stop saved before its
-/// wrapper paused it, with their spaces.
 pub fn pausing(state: &State) -> HashMap<ExecutionId, SpaceId> {
     (state.all::<SavedWorkKind>())
         .filter(|saved| saved.stage == SavedStage::Stopping)
@@ -209,16 +188,12 @@ pub fn pausing(state: &State) -> HashMap<ExecutionId, SpaceId> {
         .collect()
 }
 
-/// What the space saved: its stopped agents, then its last sessions, then
-/// its stopped commands.
 pub fn of_space(state: &State, space: &SpaceId) -> Vec<SavedEntry> {
     (of_space_records(state, space).into_iter())
         .map(StoredSaved::entry)
         .collect()
 }
 
-/// What each space `among` covers that saved anything saved, as
-/// [`of_space`] lists it.
 pub fn of_spaces(state: &State, among: &Among) -> HashMap<SpaceId, Vec<SavedEntry>> {
     (among.ids().iter())
         .map(|space| (space.clone(), of_space(state, space)))
@@ -226,7 +201,6 @@ pub fn of_spaces(state: &State, among: &Among) -> HashMap<SpaceId, Vec<SavedEntr
         .collect()
 }
 
-/// What each space that saved anything saved, as [`of_space`] lists it.
 pub fn by_space(state: &State) -> HashMap<SpaceId, Vec<SavedEntry>> {
     let spaces: HashSet<&SpaceId> = (state.all::<SavedWorkKind>())
         .map(|saved| &saved.space_id)
@@ -236,12 +210,10 @@ pub fn by_space(state: &State) -> HashMap<SpaceId, Vec<SavedEntry>> {
         .collect()
 }
 
-/// What `execution` saved, in the space it saved it in.
 pub fn of_execution(state: &State, execution: &ExecutionId) -> Option<(SpaceId, SavedEntry)> {
     read(state, execution).map(|saved| (saved.space_id.clone(), saved.entry()))
 }
 
-/// What `execution` saved in `space`; none for what it saved in another.
 pub fn of_execution_in(
     state: &State,
     space: &SpaceId,
@@ -251,8 +223,6 @@ pub fn of_execution_in(
     saved.map(StoredSaved::entry)
 }
 
-/// Those of `executions` that saved something in `space`, so a request
-/// that names its space acts on no other's.
 fn executions_in(state: &State, space: &SpaceId, executions: &[ExecutionId]) -> Vec<ExecutionId> {
     (executions.iter())
         .filter(|execution| read(state, execution).is_some_and(|saved| saved.space_id == *space))
@@ -260,14 +230,12 @@ fn executions_in(state: &State, space: &SpaceId, executions: &[ExecutionId]) -> 
         .collect()
 }
 
-/// Those of `executions` whose saved work in `space` an agent's start may
-/// take: what a restore claimed, what a restore the agent queue holds
-/// restores, and, for a start whose caller may restore the space, what
-/// no claim holds (`unclaimed`). A start names no other's, as only a
-/// restore takes saved work. Refuses a saved agent whose permissions are
-/// no longer the `narrowing` the starting agent runs with, as once a
-/// daemon restart released its claim and a change landed before another
-/// resume claimed it again: that change waits for the next resume.
+/// A restore's start may take what a restore claimed, what a restore the agent
+/// queue holds restores, and, with `unclaimed`, what no claim holds. Refuses a
+/// saved agent whose permissions are no longer the `narrowing` the starting
+/// agent runs with, as once a daemon restart released its claim and a change
+/// landed before another resume claimed it again: that change waits for the
+/// next resume.
 pub fn restored_by_start(
     state: &State,
     space: &SpaceId,
@@ -297,8 +265,6 @@ pub fn restored_by_start(
     Ok(taken)
 }
 
-/// The variables each of the space's agents that the agent queue restores
-/// starts with, by execution.
 pub fn restore_requests(
     state: &State,
     space: &SpaceId,
@@ -314,21 +280,16 @@ pub fn restore_requests(
         .collect()
 }
 
-/// Keep `saved` in place of whatever its execution saved before, at any
-/// stage.
 fn replace(tx: &Write<'_>, saved: StoredSaved) {
     let writer = SavedWriter::new();
     tx.remove(&writer, &Key::new(saved.execution_id.as_str()));
     tx.put(&writer, saved);
 }
 
-/// Keep `saved` in place of what its execution saved, whose stage may
-/// move only as the kind's lifecycle allows.
 fn update(tx: &Write<'_>, saved: StoredSaved) {
     tx.put(&SavedWriter::new(), saved);
 }
 
-/// Forget what `execution` saved, returning whether it saved anything.
 fn remove(tx: &Write<'_>, execution: &ExecutionId) -> bool {
     tx.remove(&SavedWriter::new(), &Key::new(execution.as_str()))
 }

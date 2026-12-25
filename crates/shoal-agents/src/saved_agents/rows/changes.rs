@@ -1,5 +1,3 @@
-//! The writers that change a saved agent: what restores it, the marks and
-//! permissions it restores with, and whether it stays stopped.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -19,9 +17,6 @@ use crate::saved_agents::stored::{AgentDetails, SavedDetails};
 use crate::terminal::detached_start_environment;
 use shoal_core::env::Environment;
 
-/// Keep `turn`, the state the agent of `execution` last reported, in the
-/// record it saved, unless that has one. An execution that saved nothing
-/// stopped nothing.
 pub fn keep_turn(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -34,9 +29,6 @@ pub fn keep_turn(
     })
 }
 
-/// Name `cause`, which cancelled the restore of the agent of `execution`,
-/// as why it stays stopped. An execution that saved no agent stopped
-/// nothing.
 pub fn name_cancellation(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -49,15 +41,12 @@ pub fn name_cancellation(
     })
 }
 
-/// Clear the mark of an agent stopped for load or free disk space, whose
-/// restore healthy readings admitted already. Refuses one a restore holds.
+/// Healthy readings admitted the restore already.
 pub fn clear_load_mark(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
     refuse_claimed(&tx.state(), std::slice::from_ref(execution))?;
     change_agent(tx, execution, |agent| std::mem::take(&mut agent.for_load))
 }
 
-/// Make `change` to the permissions the saved agent of `execution` restores
-/// under. Refuses one a restore holds.
 pub fn change_permission(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -72,9 +61,6 @@ pub fn change_permission(
     })
 }
 
-/// Have the agent queue restore the stopped agent of `execution` with
-/// `environment`, the variables of its terminal host, once its execution
-/// has ended. Whether it saved an agent to restore.
 pub fn request_restore(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -83,12 +69,9 @@ pub fn request_restore(
     set_restorer(tx, execution, Restore::Queue(environment))
 }
 
-/// Have the agent queue restore the stopped agent of `execution`, whose
-/// waiting wrapper ended without finishing before the queue held its
-/// restore, from the place it stopped in, as a daemon that inherited
-/// `inherited` starts it; leave it to `shoal resume` when no session to
-/// resume is known. The queue's pass adopts a restore the wrapper queued,
-/// and a wrapper that finished took its restore with it.
+/// The queue's pass adopts a restore the wrapper queued, and a wrapper that
+/// finished took its restore with it. An agent with no known session to resume
+/// is left to `shoal resume`.
 pub fn leave_lost_wait_to_queue(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -110,7 +93,6 @@ pub fn leave_lost_wait_to_queue(
     Ok(set_restorer(tx, execution, restore)?.1)
 }
 
-/// Leave the stopped agent of `execution` to `shoal resume`.
 pub fn clear_restore_request(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
     Ok(set_restorer(tx, execution, Restore::User)?.1)
 }
@@ -145,10 +127,8 @@ fn set_restorer(
     Ok((true, FollowUps::wake(Wake::Agents)))
 }
 
-/// Move the record of `execution`, saved before its stop was delivered, to
-/// `stopped`, as its wrapper reattached holding the agent paused for that
-/// stop, a pause the daemon that sent it never heard. Whether it moved: a
-/// record at another stage stays.
+/// The agent's wrapper reattached holding it paused, a pause the daemon that
+/// sent the stop never heard. A record at another stage stays.
 pub fn paused_unheard(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, FollowUps)> {
     let stopping = read(&tx.state(), execution)
         .filter(|saved| saved.stage == SavedStage::Stopping)
@@ -161,9 +141,8 @@ pub fn paused_unheard(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, 
     Ok((moved, FollowUps::wake_if(moved, Wake::Agents)))
 }
 
-/// Keep the stopped agent of `execution` as a last session, which holds no
-/// heavy slot and nothing restores on its own. Whether it did: an agent a
-/// restore holds stays stopped.
+/// A last session holds no heavy slot and nothing restores it on its own. An
+/// agent a restore holds stays stopped.
 pub fn keep_as_last_session(tx: &Write<'_>, execution: &ExecutionId) -> Result<(bool, FollowUps)> {
     let Some(saved) = read(&tx.state(), execution).cloned() else {
         return Ok((false, FollowUps::default()));
@@ -187,8 +166,6 @@ pub fn keep_as_last_session(tx: &Write<'_>, execution: &ExecutionId) -> Result<(
     Ok((true, FollowUps::wake(Wake::Agents)))
 }
 
-/// Change the saved agent of `execution` as `change` does, which says
-/// whether it changed anything.
 fn change_agent(
     tx: &Write<'_>,
     execution: &ExecutionId,

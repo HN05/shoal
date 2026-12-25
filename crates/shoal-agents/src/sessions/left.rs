@@ -1,7 +1,3 @@
-//! The places a space's agent left, such as those of the saved agents it
-//! restores once it runs elsewhere. Shoal closes the ones it created, and keeps
-//! those where another saved agent waits for its restore.
-
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
@@ -14,11 +10,8 @@ use shoal_terminal::sessions::Origin;
 use shoal_terminal::sessions::OriginExt as _;
 
 impl Agents {
-    /// The places the agent `execution` of `space` leaves: those the saved
-    /// agents at `restored_from`, which it restores, ran in, except where it
-    /// starts and where another saved agent waits. Read them before the
-    /// start takes the saved agents. Saved agents that cannot be read leave
-    /// none.
+    /// Read them before the start takes the saved agents. Saved agents that
+    /// cannot be read leave none.
     pub async fn left_places(
         &self,
         space: &SpaceId,
@@ -55,9 +48,6 @@ impl Agents {
         left
     }
 
-    /// Close `places`, which the agent of `space` left, where the space's
-    /// record or its host's label says Shoal created them for it; failures
-    /// are visible and the place stays.
     pub async fn close_left_places(
         &self,
         daemon: &dyn Daemon,
@@ -71,8 +61,7 @@ impl Agents {
         }
     }
 
-    /// Close `place`, which the agent of `space` left, unless an execution
-    /// is recorded there now, read under the place's claim, which
+    /// Reads the executions recorded there under the place's claim, which
     /// registrations wait for.
     async fn close_left_place(&self, space: &SpaceId, place: &Origin) -> Result<()> {
         let _closing = self.claim_place(place).await?;
@@ -83,8 +72,8 @@ impl Agents {
     }
 }
 
-/// Whether `a` and `b` name one place, by host, server and ID as the
-/// daemon keys its records of places, whatever else each records of it.
+/// Compares what the daemon keys its records of places by, whatever else each
+/// records of it.
 fn same_place(a: &Origin, b: &Origin) -> bool {
     a.host == b.host && a.server() == b.server() && a.id() == b.id()
 }
