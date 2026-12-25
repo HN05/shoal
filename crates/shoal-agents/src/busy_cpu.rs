@@ -1,7 +1,3 @@
-//! The machine's busy CPU, niced time included, over the overload monitor's
-//! recent samples, which job admission reads under a `dynamic`
-//! `machine.max_jobs`: CI jobs run niced, so only this reading shows them
-//! competing for the cores.
 use std::{collections::VecDeque, sync::Mutex, time::Duration};
 
 use tokio::time::Instant;
@@ -10,16 +6,12 @@ use crate::process::load::CpuTicks;
 
 #[derive(Default)]
 pub struct BusyCpu {
-    /// Continuous samples, oldest first, back to the newest one a window
-    /// old.
     samples: Mutex<VecDeque<(Instant, CpuTicks)>>,
 }
 
 impl BusyCpu {
-    /// Keep the `ticks` sampled at `now`, or forget every sample on a
-    /// failed reading or one more than `gap` after the previous, since a
-    /// window must be continuous. Samples older than the newest `window` old
-    /// go.
+    /// Forgets every sample on a failed reading or a gap over `gap`, since a
+    /// window must be continuous.
     pub fn observe(&self, now: Instant, ticks: Option<CpuTicks>, gap: Duration, window: Duration) {
         let mut samples = self.samples.lock().unwrap();
         let Some(ticks) = ticks else {
@@ -41,9 +33,9 @@ impl BusyCpu {
         }
     }
 
-    /// The busy percentage at `now` between the newest sample and the newest
-    /// one at least `window` older; `None` until the samples span the window,
-    /// or once the newest is more than `gap` old, as while sampling pauses.
+    /// Counts niced time, since CI jobs run niced and only then show as
+    /// competing for the cores. `None` until the samples span the window, or
+    /// once the newest is more than `gap` old, as while sampling pauses.
     pub fn percent(&self, now: Instant, window: Duration, gap: Duration) -> Option<f64> {
         let samples = self.samples.lock().unwrap();
         let (newest, ticks) = samples.back()?;

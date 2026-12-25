@@ -1,5 +1,3 @@
-//! Message running agents when machine load nears a protection's stop
-//! threshold, so they know of it before Shoal stops or cleans anything.
 use std::collections::HashMap;
 
 use shoal_daemon_base::{
@@ -36,9 +34,6 @@ impl Signal {
     }
 }
 
-/// A warning's text: the load it reports, the queued entries it holds,
-/// and, where the agent of a space can relieve it in a worktree it writes,
-/// how; and what it is about, such as the filesystem that is low.
 pub struct Warning {
     cause: String,
     load: String,
@@ -47,7 +42,6 @@ pub struct Warning {
 }
 
 impl Warning {
-    /// This warning, once its load holds `holding` queued entries.
     pub fn holding(self, holding: usize) -> Self {
         Self { holding, ..self }
     }
@@ -56,11 +50,6 @@ impl Warning {
         Ongoing::new(signal.condition(), self.cause.as_str())
     }
 
-    /// Its alert for the agent of a space, which has write access to the
-    /// worktree it works in as `writes` says. A remedy wakes the agent of a
-    /// space that writes its worktree to act on it there; otherwise the warning waits for
-    /// the agent's next activity, as its kind does. One that holds no queued
-    /// entries is a heads-up that asks for nothing.
     fn for_space(&self, writes: bool) -> NewAlert {
         let load = match self.holding {
             0 => self.load.clone(),
@@ -76,18 +65,12 @@ impl Warning {
     }
 }
 
-/// Where one sample puts a signal.
 pub enum Level {
-    /// Past its warning threshold.
     High(Warning),
-    /// Back below it for long enough that its return is news.
     Cleared,
 }
 
-/// Tell the machine's owner and each agent running here that `signal` is
-/// past its warning threshold, once each until it clears, including agents
-/// started meanwhile, as [`Warning::for_space`] gives it for the space. The
-/// caller holds an operation.
+/// The caller holds an operation.
 pub async fn warn(agents: &Agents, daemon: &dyn Daemon, signal: Signal, warning: &Warning) {
     let writes: HashMap<SpaceId, bool> = running_agent_spaces(agents).await.into_iter().collect();
     let running: Vec<SpaceId> = writes.keys().cloned().collect();
@@ -115,13 +98,11 @@ pub async fn warn(agents: &Agents, daemon: &dyn Daemon, signal: Signal, warning:
     }
 }
 
-/// Whether agents heard of `signal`, for any cause, since it last cleared.
 pub fn reported(agents: &Agents, signal: Signal) -> bool {
     !conditions::ended(&agents.store.state(), signal.condition(), |_| false).is_empty()
 }
 
-/// Count `signal` as news again for each cause it was reported for that
-/// `lasts` no longer holds for. The caller holds an operation.
+/// The caller holds an operation.
 pub async fn clear(agents: &Agents, signal: Signal, lasts: impl Fn(&str) -> bool) {
     let ended = conditions::end(&agents.store, signal.condition(), lasts);
     if let Err(error) = ended.await {
@@ -129,8 +110,6 @@ pub async fn clear(agents: &Agents, signal: Signal, lasts: impl Fn(&str) -> bool
     }
 }
 
-/// Each space with a running agent, with whether it has write access to a
-/// worktree, while it is recorded.
 async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
     let running = agents.running_agent_workspaces().await;
     let state = agents.store.state();
@@ -144,17 +123,11 @@ async fn running_agent_spaces(agents: &Agents) -> Vec<(SpaceId, bool)> {
         .collect()
 }
 
-/// What a warning without a remedy tells the agent: that it reports the
-/// machine's load without asking the agent to change its work.
 const HEADS_UP: &str = "No action needed.";
 
-/// What a memory warning tells the agent of admission, which opens again
-/// only once memory reads safe.
 const HELD: &str =
     "Shoal delays new heavy agents, CI jobs and commands until memory pressure drops.";
 
-/// The warning of memory pressure, the machine's or, where `limited`,
-/// that of Shoal's work against its memory limit.
 pub fn memory(settings: &Overload, limited: bool) -> Warning {
     let used = match limited {
         true => "RAM or Shoal's memory limit",
@@ -198,8 +171,6 @@ pub fn cpu(settings: &Overload) -> Warning {
     }
 }
 
-/// `available` describes the filesystem with the least free space, which
-/// `filesystem` identifies.
 pub fn disk(settings: &Overload, filesystem: String, available: &str) -> Warning {
     Warning {
         cause: filesystem,

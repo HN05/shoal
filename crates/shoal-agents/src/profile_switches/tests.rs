@@ -12,8 +12,6 @@ const NOW: UnixTime = UnixTime::from_seconds(1_800_000_000);
 const HOURS: Duration = Duration::from_secs(3 * 60 * 60);
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A retry of a turn that failed on `failure`, due once a reset `lifts_in`
-/// passes, when it `knows` the reset, else after a backoff that long.
 fn recorded(failure: TurnFailure, lifts_in: Duration, knows: bool) -> Recorded {
     let reset = NOW + lifts_in;
     Recorded {
@@ -72,8 +70,6 @@ fn other_failures_and_delivered_retries_switch_nothing() {
     assert_eq!(usage_limit(&delivered, None, NOW), None);
 }
 
-/// Claude Code profiles `claude` and `personal` that retry turns, `sh`
-/// standing in for the tool, with `switch` and `ranking` under `[agents]`.
 fn config(ranking: &str, switch: &str) -> String {
     format!(
         "[agents]\nranking = {ranking}\nswitch = '{switch}'\n\
@@ -82,7 +78,6 @@ fn config(ranking: &str, switch: &str) -> String {
     )
 }
 
-/// A workspace whose `claude` agent runs as execution `agent`.
 async fn limited_agent(config: &str) -> (Fixture, Workspace) {
     let fixture = Fixture::with_config(config).await;
     let workspace = fixture.workspace("agent").await;
@@ -92,8 +87,6 @@ async fn limited_agent(config: &str) -> (Fixture, Workspace) {
     (fixture, workspace)
 }
 
-/// Report that the agent's turn failed on a rate limit that resets in
-/// `resets_in`.
 async fn fail(fixture: &Fixture, workspace: &Workspace, resets_in: Duration) {
     let failed = FailedTurn {
         failure: TurnFailure::RateLimited,
@@ -193,7 +186,6 @@ async fn a_user_s_message_that_no_profile_can_take_waits_and_the_user_hears_once
 #[tokio::test]
 async fn a_user_s_thread_post_switches_the_agent_to_a_lower_tier_before_it_wakes() {
     let (fixture, workspace) = limited_agent(&config("['claude', 'personal']", "any")).await;
-    // Under `switch_after_minutes`, so the failed turn waits on its profile.
     fail(&fixture, &workspace, 20 * MINUTE).await;
     assert!(fixture.recorded.switched.lock().unwrap().is_empty());
     let post = NewAlert {

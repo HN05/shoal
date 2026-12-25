@@ -1,8 +1,7 @@
-//! Telling a coordinator of the updates that wait for a turn whose end the
-//! daemon may never hear of. No hook reports the turns of an ACP agent. A
-//! wrapper from before it relayed its reports loses them once outdated, and any
-//! outdated wrapper holds a turn open for an answer it cannot read. The protocol
-//! does not tell the two apart, so both alert, like a turn that goes on.
+//! No hook reports the turns of an ACP agent. A wrapper from before it relayed
+//! its reports loses them once outdated, and any outdated wrapper holds a turn
+//! open for an answer it cannot read. The protocol does not tell the two apart,
+//! so both alert, like a turn that goes on.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -25,20 +24,16 @@ use crate::{
     turn_state,
 };
 
-/// The unseen turns that updates wait for.
 #[derive(Debug, Default)]
 pub(super) struct UnseenTurns(HashMap<ExecutionId, Wait>);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wait {
     Since(UnixTime),
-    /// The coordinator heard.
     Told,
 }
 
 impl UnseenTurns {
-    /// Whether updates have waited for the turn of `id` through [`GRACE`] at
-    /// `now`, when they still do, and nobody heard.
     fn lasts(&mut self, id: &ExecutionId, now: UnixTime) -> bool {
         match *self.0.entry(id.clone()).or_insert(Wait::Since(now)) {
             Wait::Since(since) => now.duration_since(since) >= GRACE,
@@ -48,8 +43,6 @@ impl UnseenTurns {
 }
 
 impl Agents {
-    /// Alerts once of each unseen turn that updates have waited for long
-    /// enough at `now`.
     pub(super) async fn tell_unseen_turns(
         &self,
         daemon: &dyn Daemon,
@@ -114,7 +107,6 @@ impl Agents {
     }
 }
 
-/// Whether the agent of the space `id` last reported a turn that has not ended.
 fn in_turn(state: &State, id: &SpaceId) -> bool {
     turn_state::current(state, id).is_some_and(|status| status.state != AgentState::Idle)
 }

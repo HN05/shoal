@@ -1,5 +1,3 @@
-//! The spaces a recorded move takes, whose agents stay stopped here until
-//! the move ends, so they never run on two machines.
 use shoal_store::State;
 use std::collections::HashSet;
 
@@ -8,7 +6,7 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::refusal::{Reason, Refusal};
 
-/// Refuse an agent in the space `id` while it is among the `moving` spaces.
+/// An agent that started here could run on two machines.
 pub(crate) fn ensure_not_moving(
     state: &State,
     moving: &HashSet<SpaceId>,
@@ -24,8 +22,7 @@ pub(crate) fn ensure_not_moving(
     Ok(())
 }
 
-/// Refuse a wait for the space `id` while it is among the `moving` spaces:
-/// the move would end it here and so clear the wait.
+/// The move would end the wait here and so clear it.
 pub(crate) fn ensure_waitable(
     state: &State,
     moving: &HashSet<SpaceId>,

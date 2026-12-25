@@ -1,6 +1,3 @@
-//! The replay of `specs/handed_runs.qnt` against the changes a run's
-//! record goes through. The replay plays the agent, its clients, the runner
-//! and the daemon's watch, which the spec models besides the record.
 use std::{path::Path, time::Duration};
 
 use serde::{Deserialize, Serialize};
@@ -14,8 +11,6 @@ use crate::handed_runs::{
 use crate::time::UnixTime;
 use shoal_protocol::handed_runs::RunResult;
 
-/// The spec's variable, a record. A Quint sum type is a `tag` with a
-/// `value`, an empty tuple for each variant here.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Spec {
     s: State,
@@ -62,9 +57,8 @@ enum SpecDelivery {
     Carried,
 }
 
-/// The run's record, and what the replay plays around it: the spec's
-/// state, whose `running`, `lost`, `kept`, `delivery` and `ended_idle` the
-/// record decides, when the agent's turn ended, and the clock.
+/// The record decides the spec's `running`, `lost`, `kept`, `delivery` and
+/// `ended_idle`, and the replay plays the rest.
 #[derive(Clone)]
 struct Code {
     played: State,
@@ -102,17 +96,12 @@ impl Code {
         }
     }
 
-    /// The run ends now, as its runner reports or the daemon's watch
-    /// decides. The agent reads a result a client passes on in a turn.
-    /// The run is its space's here again, as a stay or a restart gives it
-    /// back, and the agent receives a result the hand-over's stop ended.
     fn give_back(&mut self) {
         let sent = matches!(observed(&self.run).1, Some((Delivery::Carried, _)));
         self.run = uncarried(&self.run).unwrap_or_else(|| self.run.clone());
         self.played.informed |= sent;
     }
 
-    /// The run ends with `result`, none for a lost run.
     fn end(&mut self, result: Option<RunResult>) {
         let followed = self.played.followers > 0;
         if let Some(ended) = ended_with(&self.run, result, (followed, self.now)) {
@@ -123,8 +112,6 @@ impl Code {
         }
     }
 
-    /// The daemon ends the run with the result its runner wrote, or as
-    /// lost.
     fn notice(&mut self) {
         self.end(self.played.written.then_some(RESULT));
     }
@@ -278,7 +265,6 @@ fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::start, Code::observe, actions)
 }
 
-/// Each step happens a second after the one before.
 fn tick(code: &mut Code) {
     code.now = code.now + Duration::from_secs(1);
 }

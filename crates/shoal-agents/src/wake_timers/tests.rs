@@ -4,18 +4,15 @@ use shoal_protocol::space_names::SpaceSelector;
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-/// A recorded workspace `name`, as a selector names it.
 async fn workspace(fixture: &Fixture, name: &str) -> SpaceSelector {
     SpaceSelector::id(&fixture.workspace(name).await.id)
 }
 
-/// When the timer of the space `selector` names fires.
 async fn wake_at(fixture: &Fixture, selector: &SpaceSelector) -> Option<UnixTime> {
     let id = selector.given_id().unwrap();
     due_at(&fixture.agents.store.state(), id)
 }
 
-/// A timer `minutes` from now with `message`.
 fn timer(minutes: u32, message: Option<&str>) -> WakeTimer {
     WakeTimer {
         at: UnixTime::now() + MINUTE * minutes,
@@ -23,7 +20,6 @@ fn timer(minutes: u32, message: Option<&str>) -> WakeTimer {
     }
 }
 
-/// The unread messages of the space `selector` names.
 async fn messages(fixture: &Fixture, selector: &SpaceSelector) -> Vec<String> {
     (fixture
         .agents
@@ -35,7 +31,6 @@ async fn messages(fixture: &Fixture, selector: &SpaceSelector) -> Vec<String> {
     .collect()
 }
 
-/// Fire the timers due `minutes` from now.
 async fn fire_in(fixture: &Fixture, minutes: u32) -> Option<UnixTime> {
     let later = UnixTime::now() + MINUTE * minutes;
     fixture
@@ -66,7 +61,6 @@ async fn a_timer_sends_its_message_once_due_and_a_new_one_replaces_it() {
     .unwrap();
     assert_eq!(slept.wake_at, Some(second.at));
     assert_eq!(wake_at(&fixture, &selector).await, Some(second.at));
-    // A plain sleep keeps the timer.
     let slept = (fixture
         .agents
         .sleep(&*fixture.daemon, &selector, Some(Sleep::Permanent), None))
@@ -122,7 +116,6 @@ async fn a_failed_firing_holds_back_only_the_timer_that_failed() {
         .unwrap();
     }
     assert_eq!(wake_at(&fixture, &failed).await, Some(later));
-    // A timer set after the firing failed keeps its own time.
     let kept = wake_at(&fixture, &replaced).await;
     assert_eq!(kept, Some(replacement.at));
 }

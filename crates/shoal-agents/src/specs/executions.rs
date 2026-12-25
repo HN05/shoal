@@ -1,7 +1,3 @@
-//! Replays the traces of `specs/executions.qnt` against the decisions of
-//! an execution's lifecycle and its connection. The replay plays the
-//! wrapper and the effects the decisions start, each as the spec's action
-//! names it, and has every effect succeed.
 use std::collections::VecDeque;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -25,7 +21,6 @@ mod spec;
 
 use spec::{Spec, Wrapper};
 
-/// The spec's execution: an agent's wrapper of this release.
 const EXECUTION: Execution = Execution {
     kind: ExecutionKind::Command,
     agent: true,
@@ -34,12 +29,10 @@ const EXECUTION: Execution = Execution {
     hears_restore_waits: true,
 };
 
-/// The replay of the spec's traces.
 pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-/// Each of the spec's actions, by name.
 pub fn actions() -> [(&'static str, Action<Code>); 17] {
     [
         ("init", init),
@@ -62,27 +55,17 @@ pub fn actions() -> [(&'static str, Action<Code>); 17] {
     ]
 }
 
-/// One execution as the daemon's records and its connection hold it, with
-/// the wrapper the replay plays.
 #[derive(Debug, Clone)]
 pub struct Code {
-    /// The phase its record holds; none once it is forgotten.
     recorded: Option<ExecutionState>,
-    /// The stop request recorded beside it.
     stop: Option<StopRequest>,
-    /// The restart under way of its agent.
     restart: Option<RestartState>,
-    /// What its agent's record holds of a stop.
     saved: SavedStop,
-    /// Its wrapper's connection to the running daemon, kept once it ended.
     connection: Option<Connection>,
-    /// The exit its wrapper reported on the connection, which ends its agent
-    /// for a stop when `true`.
+    /// `true` when the exit ends its agent for a stop.
     reported: Option<(Exit, bool)>,
     wrapper: Wrapper,
-    /// How its agent's end was recorded.
     ended: Option<EndKind>,
-    /// The store refused its end, which reconciliation takes over.
     unrecorded: bool,
 }
 
@@ -102,7 +85,6 @@ impl Default for Code {
     }
 }
 
-/// The spec's state that `code` stands for.
 fn observe(code: &Code) -> Spec {
     Spec {
         phase: code.recorded.map_or(spec::Phase::Gone, phase),
@@ -143,8 +125,6 @@ impl Code {
         }
     }
 
-    /// Whether the connection would end the agent for a stop, were its
-    /// wrapper to report its exit now.
     fn connection_stop(&self) -> bool {
         let Some(connection) = self.connection.clone() else {
             return false;
@@ -154,8 +134,6 @@ impl Code {
         matches!(decision.end, Some(End::Finished { stopped: true, .. }))
     }
 
-    /// Decides `event` on the connection, then each result of the effects
-    /// its decisions start, and returns the controls they sent the wrapper.
     fn connect(&mut self, event: Event) -> Result<Vec<Control>> {
         ensure!(self.reported.is_none(), "the connection ended");
         let mut sent = Vec::new();
@@ -179,15 +157,12 @@ impl Code {
         Ok(sent)
     }
 
-    /// Runs `step` as its effect would succeed, and returns the result it
-    /// reports.
     fn run(&mut self, step: Step, sent: &mut Vec<Control>) -> Result<Option<Event>> {
         let result = match step {
             Step::Send(control) | Step::Tell(control) => {
                 sent.push(control);
                 None
             }
-            // The wrapper resumes its agent.
             Step::Resume(_) => Some(Event::Started(child(true))),
             Step::AcknowledgeStart { child, .. } => {
                 self.record_start(&child);
@@ -207,7 +182,6 @@ impl Code {
                 self.restart = None;
                 None
             }
-            // Its result is the restore's, which `resumes` delivers.
             Step::Prove { .. } => None,
             Step::Hold(_) | Step::RecordPause { .. } | Step::Checkpoint | Step::Log(_) => None,
             step => bail!("the replay runs no effect for {step:?}"),
@@ -215,8 +189,6 @@ impl Code {
         Ok(result)
     }
 
-    /// A restored child's start takes the agent's record of its stop, and
-    /// ends the restart that stopped it.
     fn record_start(&mut self, child: &StartedChild) {
         if child.restored {
             self.saved = SavedStop::None;
@@ -233,8 +205,6 @@ impl Code {
         Event::AgentSaved(Ok(pauses::decide(halt, paused).restorer))
     }
 
-    /// Moves the recorded phase to the completion step `step`, from a phase
-    /// that reaches it.
     fn complete_step(&mut self, step: ExecutionState) -> Result<()> {
         let sources = lifecycle::completion_sources(step).context("no completion step")?;
         let recorded = self.recorded.context("the execution is forgotten")?;
@@ -246,8 +216,6 @@ impl Code {
         Ok(())
     }
 
-    /// Returns the unknown execution to the phase a reattaching wrapper
-    /// takes, and the stop recorded beside it.
     fn reattach(&mut self) -> Result<Option<StopRequest>> {
         ensure!(
             self.recorded == Some(ExecutionState::Unknown),
@@ -261,7 +229,6 @@ impl Code {
         self.connection.as_ref().map(|connection| &connection.phase)
     }
 
-    /// The exit reported on the connection, with how it ended there.
     fn reported(&self) -> Result<(&Connection, Reported<'_>)> {
         let (exit, stopped) = self.reported.as_ref().context("no exit was reported")?;
         let connection = self
@@ -292,7 +259,6 @@ fn child(restored: bool) -> StartedChild {
     }
 }
 
-/// The wrapper registers and starts its agent.
 fn init(code: &mut Code, _: &Picks) -> Result<()> {
     *code = Code {
         recorded: Some(ExecutionState::Running),
@@ -304,7 +270,6 @@ fn init(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// `shoal stop` asks the execution to stop.
 fn request_stop(code: &mut Code, _: &Picks) -> Result<()> {
     match lifecycle::stop(code.recorded) {
         lifecycle::Stop::Record => {
@@ -316,8 +281,6 @@ fn request_stop(code: &mut Code, _: &Picks) -> Result<()> {
     }
 }
 
-/// The connection asks the wrapper to stop, which pauses its agent for a
-/// stop that saves it.
 fn deliver_stop(code: &mut Code, _: &Picks) -> Result<()> {
     let sent = code.connect(Event::StopAsked)?;
     let stop = sent
@@ -330,15 +293,11 @@ fn deliver_stop(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The connection asks the wrapper to stop once its command exited, which
-/// it ignores.
 fn stop_crosses_exit(code: &mut Code, _: &Picks) -> Result<()> {
     code.connect(Event::StopAsked)?;
     Ok(())
 }
 
-/// The wrapper pauses its agent for a restart, which records no stop
-/// request, unless it paused already.
 fn pauses(code: &mut Code, _: &Picks) -> Result<()> {
     let paused = matches!(
         code.connection_phase(),
@@ -364,9 +323,6 @@ fn pauses(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The wrapper restores its paused agent: once the restart's wait proved
-/// its processes stopped, or at once for a wrapper that reattached with its
-/// child running.
 fn resumes(code: &mut Code, _: &Picks) -> Result<()> {
     let event = match code.connection_phase() {
         Some(Phase::Waiting(Wait::Restart(RestartStep::Proving))) => {
@@ -379,7 +335,6 @@ fn resumes(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The wrapper's command exits, which it reports with `reportExit`.
 fn command_exits(code: &mut Code, _: &Picks) -> Result<()> {
     code.wrapper = Wrapper::Reported;
     Ok(())
@@ -402,8 +357,6 @@ fn verify(code: &mut Code, _: &Picks) -> Result<()> {
     code.complete_step(ExecutionState::Verifying)
 }
 
-/// The verified end records the agent's end and forgets the execution with
-/// its stop request.
 fn complete(code: &mut Code, _: &Picks) -> Result<()> {
     let (connection, reported) = code.reported()?;
     let records = ExitRecords {
@@ -424,7 +377,6 @@ fn complete(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The next daemon marks the connected execution unknown.
 fn daemon_restarts(code: &mut Code, _: &Picks) -> Result<()> {
     let recorded = code.recorded.context("the execution is forgotten")?;
     ensure!(recorded.connected(), "{recorded} is not connected");
@@ -435,15 +387,12 @@ fn daemon_restarts(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The wrapper reattaches with its child running.
 fn reattach(code: &mut Code, _: &Picks) -> Result<()> {
     let stop = code.reattach()?;
     code.connection = Some(Connection::reattached(stop, true, false));
     Ok(())
 }
 
-/// The wrapper reattaches waiting to restore its agent, which the previous
-/// daemon saved as it paused for a restart.
 fn reattach_paused(code: &mut Code, _: &Picks) -> Result<()> {
     code.saved = SavedStop::Paused;
     code.restart.get_or_insert(RestartState::Begun);
@@ -453,7 +402,6 @@ fn reattach_paused(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// Reconciliation forgets the unknown execution, whose wrapper is gone.
 fn wrapper_lost(code: &mut Code, _: &Picks) -> Result<()> {
     ensure!(
         code.recorded == Some(ExecutionState::Unknown),
@@ -465,9 +413,6 @@ fn wrapper_lost(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// The wrapper's exit reaches the connection, unless it did already, and
-/// the store refuses the end: the connection ends, and the record keeps its
-/// phase.
 fn end_unrecorded(code: &mut Code, _: &Picks) -> Result<()> {
     ensure!(code.wrapper == Wrapper::Reported, "the command runs");
     if code.reported.is_none() {
@@ -481,8 +426,6 @@ fn end_unrecorded(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
-/// Reconciliation marks the execution whose end the store refused unknown,
-/// as `lifecycle::mark_unknown` moves a connected phase.
 fn mark_unrecorded(code: &mut Code, _: &Picks) -> Result<()> {
     ensure!(code.unrecorded, "no end went unrecorded");
     let recorded = code.recorded.context("the execution is forgotten")?;

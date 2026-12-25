@@ -1,5 +1,3 @@
-//! Waking an agent that has stayed idle as long as its mode's
-//! `idle_wake_minutes`, as a backup to the wakes its updates bring.
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -18,7 +16,6 @@ use shoal_ids::space_ids::SpaceId;
 
 pub mod sleep;
 
-/// How often Shoal looks for agents due a wake.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
@@ -33,15 +30,10 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// When Shoal last woke each idle agent, so one that stays idle is woken
-/// again only after another period.
 #[derive(Debug, Default)]
 pub struct Woken(HashMap<SpaceId, UnixTime>);
 
 impl Woken {
-    /// Whether an agent of the space `id`, idle since `since`, is due a wake
-    /// at `now` after `period`: it has been idle that long, and that long
-    /// has passed since its last wake.
     fn due(&self, id: &SpaceId, since: UnixTime, period: Duration, now: UnixTime) -> bool {
         let from = self.0.get(id).map_or(since, |woken| since.max(*woken));
         now.duration_since(from) >= period
@@ -49,7 +41,6 @@ impl Woken {
 }
 
 impl Agents {
-    /// Wake each idle agent due a wake at `now`.
     pub async fn wake_idle_agents(
         &self,
         daemon: &dyn Daemon,
@@ -68,10 +59,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Wake the `idle` agent when its mode wakes it and it is due at `now`,
-    /// unless the space is done or the agent sleeps. The transaction that
-    /// queues the wake checks all of that again, since a turn, a sleep or
-    /// `shoal done` may have come while the mode's settings were read.
+    /// The transaction that queues the wake checks all of that again, since a
+    /// turn, a sleep or `shoal done` may have come while the mode's settings
+    /// were read.
     async fn wake_if_due(
         &self,
         daemon: &dyn Daemon,
@@ -108,9 +98,6 @@ impl Agents {
         Ok(())
     }
 
-    /// How many minutes the agent of `space` may stay idle before Shoal
-    /// wakes it, as its mode sets; none when it never does or the space has
-    /// had no agent.
     pub async fn idle_wake_minutes(
         &self,
         daemon: &dyn Daemon,
@@ -127,15 +114,12 @@ impl Agents {
     }
 }
 
-/// Whether the agent of the space `id` is still idle in the turn
-/// generation `turn`, neither sleeping nor in a space whose work is done.
 fn still_idle(state: &State, records: &dyn Records, id: &SpaceId, turn: i64) -> bool {
     turn_state::idle_in(state, id, turn)
         && sleep::current(state, id).is_none()
         && !records.spaces().space_done(state, id)
 }
 
-/// What a wake tells an agent idle for `minutes`.
 fn wake_message(minutes: u64) -> String {
     format!(
         "You have been idle for {minutes} minutes. Continue your work if any remains; otherwise run `shoal sleep`."

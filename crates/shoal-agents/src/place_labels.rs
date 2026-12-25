@@ -1,6 +1,5 @@
-//! The labels of the places that show a space. After a rename, a place takes
-//! the new label only while it still shows the one Shoal gave it, since
-//! another is the user's.
+//! After a rename, a place takes the new label only while it still shows the one
+//! Shoal gave it, since another is the user's.
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
@@ -16,17 +15,13 @@ use shoal_terminal::{Configured, PlaceName, Places};
 
 use crate::{Agents, config::Effective, daemon::Daemon, log};
 
-/// How long a rename's reply waits for the relabeling: an earlier rename's,
-/// the issue lookup and every host together.
+/// Covers an earlier rename's relabeling, the issue lookup and every host.
 const RELABEL_LIMIT: Duration = Duration::from_secs(10);
 
 impl Agents {
-    /// Relabel the places that show the space `id` once a rename from
-    /// `previous` committed. A failure is logged and leaves the old label.
-    ///
-    /// Renames of one space may arrive here out of order. Each reads the
-    /// space's current name under the gate, so the one that finds its own
-    /// label on a place leaves the latest name there.
+    /// Renames of one space may arrive here out of order. Each reads the space's
+    /// current name under the gate, so the one that finds its own label on a place
+    /// leaves the latest name there.
     pub async fn relabel_space_places(
         &self,
         daemon: &dyn Daemon,
@@ -73,8 +68,7 @@ impl Agents {
     }
 }
 
-/// The places the agents of `executions` run in and those Shoal `owned` for
-/// the space, each once. A command's place is the user's.
+/// A command's place is the user's.
 fn shown_places(
     executions: Vec<Execution>,
     owned: impl IntoIterator<Item = Origin>,
@@ -90,7 +84,6 @@ fn shown_places(
     shown
 }
 
-/// The places of one enabled host that names its places.
 struct Shown {
     host: HostName,
     names: &'static dyn Places,
@@ -153,7 +146,6 @@ impl Labels {
     }
 }
 
-/// Only a workspace fills in a `template`. A chat's places take its name.
 async fn labels(
     daemon: &dyn Daemon,
     space: &Space,

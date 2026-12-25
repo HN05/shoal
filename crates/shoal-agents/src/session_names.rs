@@ -1,6 +1,3 @@
-//! The names of spaces and their sessions on Shoal's dedicated Rex server,
-//! which [`shoal_terminal::follow_session_names`] keeps the same both ways
-//! while the server holds sessions.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -12,12 +9,10 @@ use shoal_terminal::SpaceNames;
 
 use crate::{Agents, daemon::Daemon, log};
 
-/// How long the follower waits before it looks for a server again: Shoal
-/// starts the server on demand, outside the daemon.
+/// Shoal starts the server on demand, outside the daemon, so the follower polls
+/// for it.
 const SERVER_CHECK_INTERVAL: Duration = Duration::from_secs(30);
 
-/// Follow the dedicated server's session names whenever it runs. A test
-/// daemon, whose terminal hosts are fakes, follows none.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     if agents.operations.fakes() {
         return;
@@ -36,9 +31,8 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Agents {
-    /// Give the session of the space `id` its new `name` once a rename
-    /// committed. A failure leaves the old label, which the next follower
-    /// connection replaces.
+    /// A failure leaves the old label, which the next follower connection
+    /// replaces.
     pub async fn relabel_space_session(&self, id: &SpaceId, name: &SpaceName) {
         let relabelled = shoal_terminal::relabel_space_session(&self.paths.state, id, name);
         if let Err(error) = relabelled.await {

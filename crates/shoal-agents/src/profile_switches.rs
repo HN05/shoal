@@ -1,6 +1,3 @@
-//! Switching a space's agent to another profile of its agent tiers once its
-//! own runs out of usage, when the agent has a turn to run.
-//! `docs/design/agents.md` says when it switches and to what.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -21,22 +18,15 @@ use crate::time::UnixTime;
 use crate::turn_retry::RESET_MARGIN;
 use crate::turn_retry::store::Recorded;
 
-/// How far off a rate limit's stated reset must be for it to count as a
-/// usage limit where the upstream does not say: a short rate limit lifts
-/// within minutes, which the turn retry waits out.
+/// A short rate limit lifts within minutes, which the turn retry waits out.
 pub const USAGE_LIMIT_AFTER: Duration = Duration::from_secs(15 * 60);
 
-/// The usage limit an agent's turn failed on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UsageLimit {
-    /// When it lifts, where known.
     pub until: Option<UnixTime>,
 }
 
-/// The usage limit the space's pending turn retry `recorded` waits for at
-/// `now`, if any: one its proxy names as exhausted usage, `met`, or a rate
-/// limit whose known reset lies at least [`USAGE_LIMIT_AFTER`] away. The
-/// retry is due just past the limit's end when its key or reset is known.
+/// The retry is due just past the limit's end when its key or reset is known.
 pub fn usage_limit(
     recorded: &Recorded,
     met: Option<ServiceLimit>,
@@ -52,23 +42,16 @@ pub fn usage_limit(
     (met == Some(ServiceLimit::Exhausted) || far).then_some(UsageLimit { until })
 }
 
-/// What became of an agent with a turn to run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Switched {
-    /// No usage limit holds its turn.
     Unlimited,
-    /// It continues on another profile.
     Switched,
-    /// No other profile may take it, so it waits for the usage limit.
     Waits(UsageLimit),
 }
 
 impl Agents {
-    /// Continue the agent of `space`, which runs `agent` as `execution` and
-    /// whose turn retry waits for a usage limit, on another profile of its
-    /// agent tiers when one may take it, `user_waits` with a message from
-    /// the user. The switch is recorded, as the space's conversion, before
-    /// its retry goes.
+    /// The switch is recorded, as the space's conversion, before its retry
+    /// goes.
     pub(crate) async fn switch_limited_agent(
         &self,
         daemon: &dyn Daemon,
@@ -113,11 +96,7 @@ impl Agents {
         Ok(Switched::Switched)
     }
 
-    /// Switch the agent of the space `id`, which an alert `from_user` or
-    /// from another agent wakes, when its turn retry waits for a usage
-    /// limit. When no profile may take it, the user's message waits with
-    /// the retry, and the user hears which limit it waits for. Failures
-    /// only log, since the alert stays queued.
+    /// Failures only log, since the alert stays queued.
     pub(crate) async fn switch_on_wake(&self, daemon: &dyn Daemon, id: &SpaceId, from_user: bool) {
         let Some((execution, agent)) = self.limited_turn(id).await else {
             return;
@@ -137,16 +116,12 @@ impl Agents {
         }
     }
 
-    /// The execution whose failed turn the space `id`'s pending retry
-    /// retries, with the agent it runs.
     async fn limited_turn(&self, id: &SpaceId) -> Option<(ExecutionId, Agent)> {
         let recorded = crate::turn_retry::store::get(&self.store.state(), id)?;
         let agent = self.agent_name(&recorded.execution).await?;
         Some((recorded.execution, agent))
     }
 
-    /// Hold the user's messages to the agent of `space`, which runs `agent`,
-    /// until its turn retry is delivered, and tell the user once.
     async fn hold_user_messages(
         &self,
         daemon: &dyn Daemon,
@@ -166,9 +141,7 @@ impl Agents {
         alerts.notify(None, AlertKind::AgentLimited, told).await;
     }
 
-    /// Switch the agent `execution` runs, whose proxy met a usage limit,
-    /// when its failed turn's retry waits for it. Failures only log, since
-    /// the retry waits regardless.
+    /// Failures only log, since the retry waits regardless.
     pub(crate) async fn switch_after_limit(&self, daemon: &dyn Daemon, execution: &ExecutionId) {
         let state = self.store.state();
         let Some(recorded) = shoal_store::executions::get(&state, execution) else {
@@ -187,8 +160,6 @@ impl Agents {
         }
     }
 
-    /// The usage limit the turn retry of `space`'s agent, run as
-    /// `execution`, waits for at `now`.
     fn waited_usage_limit(
         &self,
         space: &Space,
@@ -200,8 +171,6 @@ impl Agents {
         usage_limit(&recorded, met, now)
     }
 
-    /// The profile `limited` moves the agent of `space`, which runs `agent`,
-    /// to under `settings`, if any. `parent` is the agent of the space above.
     fn switch_target(
         &self,
         settings: &Effective,
@@ -227,7 +196,6 @@ impl Agents {
     }
 }
 
-/// What a new session is told of why it took the work over.
 fn switch_note(from: &Agent, to: &Agent, limit: UsageLimit) -> String {
     format!(
         "Shoal moved this work from {from} to {to}: {from} ran out of usage{}.",
@@ -235,7 +203,6 @@ fn switch_note(from: &Agent, to: &Agent, limit: UsageLimit) -> String {
     )
 }
 
-/// The coordinator's alert of the switch of the space `label`.
 fn switch_alert(label: &str, from: &Agent, to: &Agent, limit: UsageLimit) -> String {
     format!(
         "{label} switched {from} → {to}: usage limit{}",
@@ -249,26 +216,19 @@ fn until_text(limit: UsageLimit) -> String {
         .unwrap_or_default()
 }
 
-/// The spaces whose agents wait for a usage limit with a message from the
-/// user held back, which their turn retry delivers. A daemon restart
-/// forgets them, so such a message then wakes the agent.
+/// A daemon restart forgets them, so such a message then wakes the agent.
 #[derive(Default)]
 pub struct UserHolds(std::sync::Mutex<std::collections::HashSet<SpaceId>>);
 
 impl UserHolds {
-    /// Hold the user's messages to the agent of the space `id`; whether
-    /// they were not held yet.
     fn hold(&self, id: &SpaceId) -> bool {
         self.0.lock().unwrap().insert(id.clone())
     }
 
-    /// Whether the user's messages to the agent of the space `id` wait for
-    /// its turn retry.
     pub fn holds(&self, id: &SpaceId) -> bool {
         self.0.lock().unwrap().contains(id)
     }
 
-    /// Stop holding them, once the retry went.
     pub fn release(&self, id: &SpaceId) {
         self.0.lock().unwrap().remove(id);
     }

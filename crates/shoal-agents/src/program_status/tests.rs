@@ -33,8 +33,6 @@ fn waiting(item: u32, about: &str) -> Option<Waiting> {
     })
 }
 
-/// The state and message `facts` report for an agent that does not report
-/// itself.
 fn reported(facts: &Facts) -> (ProgramState, Option<String>) {
     let status = decision::status(facts, false);
     assert_eq!(status.title, "Fix login");

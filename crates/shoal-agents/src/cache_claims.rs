@@ -1,7 +1,5 @@
-//! Which admitted work holds which exclusive caches. A claim outlives the
-//! daemon and goes with the record of the execution that holds it, which stays
-//! until its processes are proven gone. `docs/design/queue.md` (Exclusive
-//! caches) gives the reasons.
+//! A claim outlives the daemon and goes with the record of the execution that
+//! holds it, which stays until its processes are proven gone.
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use anyhow::{Context, Result};
@@ -20,8 +18,6 @@ use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, RecordedExecutionKind, State, Write};
 
 shoal_store::stored_record! {
-    /// The exclusive caches admitted work of a repository holds, and those it
-    /// has an empty directory of its own for.
     pub(crate) ClaimedKind(StoredClaim) kind cache_claims {
         const REFERENCES: &'static [Reference<StoredClaim>] =
             &[Reference::kind::<RecordedExecutionKind>("execution", execution_key, OnRemove::Cascade)];
@@ -68,7 +64,6 @@ shoal_store::stored_record! {
 pub(crate) struct StoredClaim {
     id: CacheClaimId,
     repository: RepositoryId,
-    /// The space whose work it serves; none for a warming.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     space: Option<SpaceId>,
     holder: Holder,
@@ -78,33 +73,25 @@ pub(crate) struct StoredClaim {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Holder {
-    /// Admitted work that has registered no execution, so runs nothing yet.
     Admission,
     Execution {
         execution: ExecutionId,
     },
-    /// The warming of `cache`, whose steps the daemon runs, each marked with
-    /// the claim.
     Warming {
         cache: String,
     },
-    /// The warming of `cache` that an earlier daemon ran, whose steps may
-    /// still write.
+    /// Its steps, which an earlier daemon ran, may still write.
     LeftWarming {
         cache: String,
     },
 }
 
-/// What claims caches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Claimant {
-    /// Work of the space, which runs as an execution.
     Space(Option<SpaceId>),
-    /// The warming of the cache.
     Warming(String),
 }
 
-/// The exclusive caches of `repository` that admitted work needs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
     pub repository: RepositoryId,
@@ -113,7 +100,6 @@ pub struct Request {
 }
 
 impl Request {
-    /// The caches whose holder it waits for.
     pub fn awaited(&self) -> Vec<String> {
         (self.needs.iter())
             .filter(|need| need.when_busy == WhenBusy::Wait)
@@ -140,14 +126,12 @@ fn holding<'a>(
         .map(|(claim, (cache, _))| (cache, claim))
 }
 
-/// The caches of `repository` that work holds.
 pub fn held(state: &State, repository: &RepositoryId) -> HashSet<String> {
     holding(state, repository)
         .map(|(cache, _)| cache.clone())
         .collect()
 }
 
-/// What holds `cache` of `repository`, if anything.
 pub fn holder(state: &State, repository: &RepositoryId, cache: &str) -> Option<CacheHolder> {
     let (_, claim) = holding(state, repository).find(|(held, _)| *held == cache)?;
     Some(match (warmed(claim), &claim.space) {
@@ -161,7 +145,6 @@ pub fn holder(state: &State, repository: &RepositoryId, cache: &str) -> Option<C
     })
 }
 
-/// The caches whose warmings hold any of `caches` of `repository`.
 pub fn warmings_holding(
     state: &State,
     repository: &RepositoryId,
@@ -176,7 +159,6 @@ pub fn warmings_holding(
     warmings
 }
 
-/// The claims that hold any of `caches` of `repository`.
 pub fn holding_any(
     state: &State,
     repository: &RepositoryId,
@@ -188,7 +170,6 @@ pub fn holding_any(
         .collect()
 }
 
-/// The claims in `repository`.
 pub fn claims_in(state: &State, repository: &RepositoryId) -> HashSet<CacheClaimId> {
     (state.all::<ClaimedKind>())
         .filter(|claim| claim.repository == *repository)
@@ -196,8 +177,6 @@ pub fn claims_in(state: &State, repository: &RepositoryId) -> HashSet<CacheClaim
         .collect()
 }
 
-/// The claims that warmings of an earlier daemon left in `repository`, each
-/// with the cache it warmed.
 pub fn left_warmings(state: &State, repository: &RepositoryId) -> HashMap<CacheClaimId, String> {
     (state.all::<ClaimedKind>())
         .filter(|claim| claim.repository == *repository)
@@ -208,7 +187,6 @@ pub fn left_warmings(state: &State, repository: &RepositoryId) -> HashMap<CacheC
         .collect()
 }
 
-/// Those of `claims` that warmings hold.
 pub fn warmings_among(state: &State, claims: &[CacheClaimId]) -> HashSet<CacheClaimId> {
     let warming = |id: &&CacheClaimId| {
         let stored = state.get::<ClaimedKind>(&key(id));
@@ -224,8 +202,6 @@ fn warmed(claim: &StoredClaim) -> Option<&str> {
     }
 }
 
-/// Claim every cache `request` needs as its work is admitted. None without
-/// claiming any where one it waits for is held.
 pub fn claim(tx: &Write<'_>, request: &Request) -> Option<Claim> {
     let needs = &request.needs;
     let granted = exclusive::grant(&held(&tx.state(), &request.repository), needs)?;
@@ -257,9 +233,8 @@ pub fn claim(tx: &Write<'_>, request: &Request) -> Option<Claim> {
     Some(Claim { id, caches })
 }
 
-/// Give the claim `id` to the `execution` that its work registers, in that
-/// transaction. Refused where the claim went, as when the daemon restarted
-/// before the work registered: another may hold its caches now.
+/// Refused where the claim went, as when the daemon restarted before the work
+/// registered: another may hold its caches now.
 pub fn give_to_execution(
     tx: &Write<'_>,
     id: &CacheClaimId,
@@ -282,7 +257,6 @@ pub fn give_to_execution(
     Ok(claim)
 }
 
-/// The claim that `execution` holds.
 pub fn of_execution(state: &State, execution: &ExecutionId) -> Option<Claim> {
     let holder = Holder::Execution {
         execution: execution.clone(),
@@ -295,8 +269,7 @@ pub fn of_execution(state: &State, execution: &ExecutionId) -> Option<Claim> {
         })
 }
 
-/// Release the claim `id` of work whose admission ended, unless an execution
-/// holds it, whose record then releases it. The steps of a warming are gone.
+/// An execution that holds the claim releases it with its record.
 pub fn end(tx: &Write<'_>, id: &CacheClaimId) {
     let by_execution = |claim: &StoredClaim| matches!(claim.holder, Holder::Execution { .. });
     let stored = tx.state().get::<ClaimedKind>(&key(id)).map(by_execution);
@@ -305,9 +278,7 @@ pub fn end(tx: &Write<'_>, id: &CacheClaimId) {
     }
 }
 
-/// Take over the claims of an earlier daemon, as this one starts: release
-/// those of admitted work that registered no execution, and leave its warmings
-/// to be ended once their steps are gone.
+/// Warmings keep their claims until their steps are gone.
 pub fn take_over(tx: &Write<'_>) {
     let earlier: Vec<StoredClaim> = (tx.state().all::<ClaimedKind>()).cloned().collect();
     for claim in earlier {

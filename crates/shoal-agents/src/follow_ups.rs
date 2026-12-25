@@ -1,6 +1,3 @@
-//! What follows a committed change of the agents' records, as values the
-//! change's writer returns and [`Agents::follow_up`] runs after the commit.
-//! See `docs/design/daemon.md#transactions`.
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_store::operations::OperationId;
 
@@ -38,7 +35,6 @@ pub(crate) enum Call {
     StartWarnings(Box<crate::model::Space>, Vec<String>),
     Refresh(Box<crate::model::Workspace>),
     Settle(SpaceId),
-    /// What follows the completion a restore withdrew.
     Reopened(shoal_daemon_base::foreign_follow_ups::ForeignFollowUps),
     WakeJobs,
     StillBlocked(SpaceId, crate::queue::wake::StillBlocked),
@@ -46,20 +42,14 @@ pub(crate) enum Call {
     NotifySpace(SpaceName, SpaceId, AlertKind, String),
 }
 
-/// The follow-ups of one or more changes.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct FollowUps {
     calls: Vec<Call>,
-    /// Coalesce local wakes and answers at the first local change.
     local_at: Option<usize>,
     wakes: Wakes,
-    /// Wake the agent queue's dispatcher: a slot may have freed or a
-    /// launch may go.
     queue: bool,
-    /// Answer the requests for each restart, by its generation.
     answers: Vec<(OperationId, Answer)>,
-    /// Wake the followers of the user's alerts: space 0 took a new one.
     user_alerted: bool,
 }
 
@@ -106,7 +96,6 @@ impl FollowUps {
         }
     }
 
-    /// What follows an alert the change recorded.
     pub fn alerted(alerted: shoal_daemon_base::notifications::Alerted) -> Self {
         if alerted == Default::default() {
             return Self::default();
@@ -127,7 +116,6 @@ impl FollowUps {
         }
     }
 
-    /// Answer the requests for the restart of `generation`.
     pub fn answer(generation: OperationId, answer: Answer) -> Self {
         Self {
             local_at: Some(0),
@@ -136,7 +124,6 @@ impl FollowUps {
         }
     }
 
-    /// `wake` when `changed`, else none.
     pub fn wake_if(changed: bool, wake: Wake) -> Self {
         match changed {
             true => Self::wake(wake),
@@ -144,7 +131,6 @@ impl FollowUps {
         }
     }
 
-    /// `self`'s follow-ups and `later`'s.
     pub fn and(self, later: Self) -> Self {
         let local_at = self
             .local_at
@@ -165,7 +151,6 @@ impl FollowUps {
 }
 
 impl Agents {
-    /// Runs `follow_ups` after the commit of the change that returned them.
     pub async fn follow_up(&self, daemon: &dyn crate::daemon::Daemon, follow_ups: FollowUps) {
         let mut calls = follow_ups.calls.into_iter();
         for call in calls.by_ref().take(follow_ups.local_at.unwrap_or_default()) {

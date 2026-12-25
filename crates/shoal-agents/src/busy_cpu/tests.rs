@@ -4,7 +4,6 @@ const SECOND: Duration = Duration::from_secs(1);
 const GAP: Duration = Duration::from_secs(6);
 const WINDOW: Duration = Duration::from_secs(10);
 
-/// Cumulative ticks with `busy` of `total` busy, half of them niced.
 fn ticks(busy: u64, total: u64) -> Option<CpuTicks> {
     Some(CpuTicks {
         used: busy / 2,
@@ -17,8 +16,6 @@ fn ticks(busy: u64, total: u64) -> Option<CpuTicks> {
 fn the_reading_spans_the_latest_window_once_samples_cover_it() {
     let cpu = BusyCpu::default();
     let start = Instant::now();
-    // A sample every 2 seconds of 200 ticks, 98% busy for the first 10
-    // seconds and 80% after.
     for n in 0..=10u32 {
         let busy = match u64::from(n) {
             n @ 0..=5 => 196 * n,
@@ -71,7 +68,6 @@ fn a_gap_or_a_failed_reading_starts_the_window_over() {
     assert_eq!(percent(10), Some(90.0));
     observe(15, None);
     assert_eq!(percent(15), None);
-    // Samples a gap apart never span a window.
     observe(20, ticks(1800, 2000));
     observe(30, ticks(2700, 3000));
     assert_eq!(percent(30), None);

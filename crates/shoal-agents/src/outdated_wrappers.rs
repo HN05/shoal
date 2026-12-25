@@ -1,8 +1,7 @@
-//! Replacing the wrapper an upgrade left on an earlier release, once its idle
-//! agent is due a wake. The daemon refuses the requests such a wrapper needs to
-//! wake its agent, while a new wrapper runs the installed release. A sweep
-//! finds the wakes, since what an earlier release asks for or reports, and
-//! whether it asks again, is its own.
+//! The daemon refuses the requests an outdated wrapper needs to wake its agent,
+//! while a new wrapper runs the installed release. A sweep finds the wakes,
+//! since what an earlier release asks for or reports, and whether it asks again,
+//! is its own.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -30,7 +29,6 @@ use unseen_turns::UnseenTurns;
 
 const SWEEP_INTERVAL: Duration = Duration::from_secs(10);
 
-/// Why a wrapper that stays wakes no agent.
 const OUTDATED: &str = "its wrapper runs an earlier Shoal release and cannot read them";
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
@@ -46,31 +44,24 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// The release an agent's wrapper runs, as its connection shows.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum WrapperRelease {
     #[default]
     Current,
-    /// Another protocol than the daemon's.
     Outdated,
-    /// Outdated, and the daemon asked for a restart. Asking once keeps a
-    /// restart that fails from repeating with each sweep.
+    /// Asking once keeps a restart that fails from repeating with each sweep.
     Replacing,
 }
 
-/// The outdated wrapper of a connected agent, with the agent it runs.
 struct Outdated {
     space: SpaceId,
     execution: ExecutionId,
     release: WrapperRelease,
     agent: Agent,
-    /// Whether a restart can resume the agent's session.
     resumable: bool,
 }
 
 impl Agents {
-    /// Records the release of the wrapper of `id`, which reattached or
-    /// registered speaking `protocol`.
     pub(crate) async fn note_wrapper_protocol(&self, id: &ExecutionId, protocol: u32) {
         let release = match protocol == crate::protocol::VERSION {
             true => WrapperRelease::Current,
@@ -81,8 +72,6 @@ impl Agents {
             .await;
     }
 
-    /// Whether the wrapper of the space `id` is of an earlier release, which
-    /// can make no wake it hears of.
     pub async fn wrapper_outdated(&self, id: &SpaceId) -> bool {
         (self.executions)
             .with_agents(|agents| {
@@ -93,9 +82,6 @@ impl Agents {
             .await
     }
 
-    /// Replaces each outdated wrapper whose idle agent is due a wake, or
-    /// records that the wake failed. A failure in one space does not skip the
-    /// others.
     pub async fn replace_outdated_wrappers(&self, daemon: &dyn Daemon) {
         for outdated in self.outdated_wrappers().await {
             if let Err(error) = self.replace_once_due(daemon, &outdated).await {
@@ -123,8 +109,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Whether the agent of `outdated` is due a wake that its wrapper would
-    /// make: one its hook cannot make, or any for an agent without one.
     async fn wake_due(
         &self,
         daemon: &dyn Daemon,
@@ -145,8 +129,8 @@ impl Agents {
         daemon.links().wake_due(space, hooked).await
     }
 
-    /// Whether a new wrapper takes over from `outdated`. None does while the
-    /// agent has work in flight, which its wrapper's end would stop.
+    /// None takes over while the agent has work in flight, which its wrapper's end
+    /// would stop.
     async fn replace(
         &self,
         daemon: &dyn Daemon,
@@ -200,10 +184,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Put the agent of `execution`, idle in `turn`, to sleep, which the agent
-    /// queue ends for the updates that wait. Whether it stops: a done space's
-    /// agent waits for `shoal resume`, and one that started another turn takes
-    /// them itself.
+    /// A done space's agent waits for `shoal resume`, and one that started another
+    /// turn takes its updates itself.
     async fn relaunch_outdated(
         &self,
         daemon: &dyn Daemon,
@@ -222,7 +204,6 @@ impl Agents {
         Ok(record::find_generation(&self.store.state(), id)?.is_some())
     }
 
-    /// None that is stopping.
     async fn outdated_wrappers(&self) -> Vec<Outdated> {
         (self.executions)
             .with_agents(|agents| {
@@ -241,8 +222,6 @@ impl Agents {
             .await
     }
 
-    /// Whether the user may be typing to the idle agent of the space `id`,
-    /// with no message of theirs waiting for it.
     pub(crate) async fn user_may_type(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         let state = self.store.state();
         let Some(idle) = turn_state::get(&state, id) else {

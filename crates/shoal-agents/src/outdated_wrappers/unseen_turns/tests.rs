@@ -3,8 +3,6 @@ use crate::{executions::StartedExecution, protocol::VERSION, stand_in::Fixture};
 
 const START: UnixTime = UnixTime::from_seconds(1_800_000_000);
 
-/// A space with updates waiting, whose agent `name` last reported `state` under
-/// a wrapper that speaks `protocol`. The agent runs while its execution is kept.
 async fn agent(
     fixture: &Fixture,
     name: &str,
@@ -32,7 +30,6 @@ async fn report(fixture: &Fixture, id: &SpaceId, state: AgentState, run: Executi
         .unwrap();
 }
 
-/// Sweeps at `at` and returns every alert the user has.
 async fn sweep(fixture: &Fixture, unseen: &mut UnseenTurns, at: UnixTime) -> Vec<String> {
     (fixture.agents)
         .tell_unseen_turns(&*fixture.daemon, unseen, at)

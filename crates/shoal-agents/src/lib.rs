@@ -1,7 +1,6 @@
 //! The daemon's agents: their executions, the agent queue, their stops,
-//! restores and protection, and what their hooks report. [`Agents`] holds what
-//! they keep in memory and offers their operations; [`daemon`] is what they
-//! need of the rest of the daemon.
+//! restores and protection, and what their hooks report. [`Agents`] offers
+//! their operations; [`daemon`] is what they need of the rest of the daemon.
 use shoal_core::host_readings::HostReadings;
 use shoal_daemon_base::claims::Claims;
 use shoal_daemon_base::operations::Operations;
@@ -100,12 +99,9 @@ mod usage;
 pub mod wake_timers;
 pub mod warnings;
 
-/// The agents' service, which `Manager` holds.
 pub struct Agents {
     store: Store,
     gates: Arc<Gates>,
-    /// The slow units of work the daemon keeps, which this service's
-    /// units join.
     slow_record: Arc<SlowRecord>,
     claims: Arc<Claims>,
     config: Arc<ConfigState>,
@@ -114,68 +110,37 @@ pub struct Agents {
     file_access: Arc<FileAccess>,
     operations: Arc<Operations>,
     paths: Paths,
-    /// The Python package's modules that the CLI generates, which each
-    /// agent's start installs.
     python: Arc<shoal_core::python::CommandModules>,
-    /// What the inventories of this user's processes remember.
     inventories: crate::process::identity::Inventories,
     records: Arc<dyn daemon::Records>,
-    /// The removals under way, which the records of new work read.
     removals: Arc<dyn daemon::Removals>,
     alerts: Arc<dyn daemon::AlertRecords>,
     completions: Arc<dyn daemon::CompletionRecords>,
-    /// When each space's agent state was last reported.
     report_times: lost_reports::ReportTimes,
-    /// The time runs of agent messages settle by.
     settle_clock: messages::SettleClock,
-    /// The executions the daemon tracks and the agents they run.
     executions: executions::Executions,
-    /// The restarts of agents the daemon took, and the line of sequential
-    /// ones.
     restarts: restarts::Restarts,
-    /// The hosts whose sessions the places of agents run in.
     session_hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>,
     /// Held through a stop before a shutdown; true once one finished, until
     /// a system shutdown is cancelled, so later ones leave the work alone.
     shutdown_stopped: tokio::sync::Mutex<bool>,
-    /// The busy CPU the overload monitor reads for job admission.
     busy_cpu: busy_cpu::BusyCpu,
     memory_judged: memory_pressure::Judged,
-    /// What the agent queue keeps in memory.
     agent_queue: queue::AgentQueue,
     agent_time: queue::demand::LatestAgentTime,
-    /// Whether the user is away, as `keep_awake` acts on it.
     presences: away::Presences,
-    /// The user's caffeine, a `keep_awake` level in effect whatever the
-    /// config says.
     caffeine: caffeine::Caffeinated,
-    /// The caffeine the keep-awake loop last applied.
     applied: keep_awake::Applied,
-    /// Whether the machine goes to sleep.
     machine_sleep: machine_sleep::MachineSleep,
-    /// When agents protection stopped may start again.
     overload_recovery: overload_recovery::OverloadRecovery,
-    /// The retry each proxied execution's proxy waits to make.
     proxy_retries: std::sync::Mutex<HashMap<ExecutionId, proxy_retries::ProxyRetry>>,
-    /// The connected executions whose agents' turns an interrupt cancels.
     turn_cancels: execution_connection::turn_cancels::TurnCancels,
-    /// The limits proxied executions' proxies found their upstreams under,
-    /// which a turn retry's write reads.
     upstream_limits: Arc<std::sync::Mutex<upstream_limits::standing::Limits>>,
-    /// The profiles whose last launch failed, which ranked launches pass
-    /// over.
     failed_profiles: queue::profiles::FailedProfiles,
-    /// The spaces whose agents hold the user's messages until a usage
-    /// limit lifts.
     user_holds: profile_switches::UserHolds,
-    /// What this machine shares of its upstream limits with the hub's other
-    /// machines, and what the hub told of theirs.
     shared_limits: Arc<shoal_daemon_base::shared_limits::SharedLimits>,
-    /// Where admission and overload protection read the machine.
     host: HostReadings,
-    /// The processes that hold this daemon run's claims on saved work.
     claimants: saved_agents::claims::Claimants,
-    /// The clients that follow the runs callers handed to runners.
     handed_runs: handed_runs::Followers,
 }
 
@@ -254,13 +219,10 @@ impl Agents {
         &self.host
     }
 
-    /// Forget the order and times of the state reports of the space `id`,
-    /// which is gone.
     pub fn forget_reports(&self, id: &shoal_ids::space_ids::SpaceId) {
         self.report_times.forget(id);
     }
 
-    /// The executions recorded in the space `id`.
     pub async fn space_executions(
         &self,
         id: &shoal_ids::space_ids::SpaceId,
@@ -269,12 +231,10 @@ impl Agents {
         shoal_store::executions(&self.store.state(), &id)
     }
 
-    /// The executions the daemon tracks and the agents they run.
     pub fn executions(&self) -> &executions::Executions {
         &self.executions
     }
 
-    /// The proxy retries each execution's agent reported.
     #[cfg(any(test, feature = "test-support"))]
     pub fn proxy_retries(
         &self,
@@ -282,46 +242,37 @@ impl Agents {
         &self.proxy_retries
     }
 
-    /// The upstream limits executions' agents reported.
     #[cfg(any(test, feature = "test-support"))]
     pub fn upstream_limits(&self) -> &std::sync::Mutex<upstream_limits::standing::Limits> {
         &self.upstream_limits
     }
 
-    /// What this machine shares of its upstream limits with the hub's
-    /// other machines, and what the hub told of theirs.
     #[cfg(any(test, feature = "test-support"))]
     pub fn shared_limits(&self) -> &shoal_daemon_base::shared_limits::SharedLimits {
         &self.shared_limits
     }
 
-    /// Replace the hosts whose sessions agents run in, as a test injects.
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_session_hosts(&mut self, hosts: Vec<Arc<dyn shoal_terminal::sessions::Host>>) {
         self.session_hosts = hosts;
     }
 
-    /// The queue of agents waiting for admission.
     pub fn agent_queue(&self) -> &queue::AgentQueue {
         &self.agent_queue
     }
 
-    /// Held while the daemon stops every agent for a shutdown or its exit.
     pub fn shutdown_stopped(&self) -> &tokio::sync::Mutex<bool> {
         &self.shutdown_stopped
     }
 
-    /// The busy CPU the overload monitor reads for job admission.
     pub fn busy_cpu(&self) -> &busy_cpu::BusyCpu {
         &self.busy_cpu
     }
 
-    /// When agents protection stopped may start again.
     pub fn overload_recovery(&self) -> &overload_recovery::OverloadRecovery {
         &self.overload_recovery
     }
 
-    /// Admit an agent to the space `selector` names, unless it converts.
     /// The claim, held until the agent is tracked, keeps a workspace from
     /// becoming a chat, or another agent tool's switch from being recorded,
     /// meanwhile.
@@ -336,7 +287,6 @@ impl Agents {
         Ok(admitted)
     }
 
-    /// The clock runs of agent messages settle by.
     pub fn settle_clock(&self) -> &messages::SettleClock {
         &self.settle_clock
     }

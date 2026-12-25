@@ -1,5 +1,3 @@
-//! The agent tiers and switch a space has of its own, over its mode's, which
-//! `shoal start` and `shoal set` give it.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +8,6 @@ use shoal_store::{Key, State, Write};
 use crate::kind_references::{self, OfSpace};
 
 shoal_store::stored_record! {
-    /// A space's own agent settings, which go with the space.
     pub(crate) SettingsKind(StoredSettings) kind space_agent_settings {
         const REFERENCES: &'static [Reference<StoredSettings>] = &[kind_references::space()];
 
@@ -47,7 +44,6 @@ impl OfSpace for StoredSettings {
     }
 }
 
-/// The agent settings the space `id` has of its own.
 pub fn get(state: &State, id: &SpaceId) -> SpaceAgentSettings {
     let stored = state.get::<SettingsKind>(&Key::new(id.as_str()));
     stored
@@ -55,7 +51,6 @@ pub fn get(state: &State, id: &SpaceId) -> SpaceAgentSettings {
         .unwrap_or_default()
 }
 
-/// Apply `change` to the agent settings of the space `id`.
 pub fn change(tx: &Write<'_>, id: &SpaceId, change: &AgentSettingsChange) {
     let settings = change.applied(get(&tx.state(), id));
     if settings.is_empty() {

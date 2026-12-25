@@ -1,12 +1,8 @@
-//! Alerting a space's agent once its command runs far past its expected
-//! duration, so a hung command does not hold the machine unnoticed. Shoal
-//! leaves the command running.
 use std::{sync::Arc, time::Duration};
 
 use crate::{Agents, daemon::Daemon, log, queue::LongRun};
 use shoal_daemon_base::alerts::AlertKind;
 
-/// How often Shoal looks for commands that run long.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
@@ -18,7 +14,6 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Agents {
-    /// Alert the agent of each space whose command newly runs long.
     pub async fn alert_long_runs(&self, daemon: &dyn Daemon) {
         let long_runs = self.agent_queue.take_long_runs(std::time::Instant::now());
         for long_run in long_runs {
@@ -32,7 +27,6 @@ impl Agents {
     }
 }
 
-/// What the alert of `long_run` tells its space's agent.
 fn long_run_message(long_run: &LongRun) -> String {
     let ran = shoal_daemon_base::log::elapsed(long_run.active);
     let expected = shoal_daemon_base::log::elapsed(long_run.expected);

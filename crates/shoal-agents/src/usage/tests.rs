@@ -4,7 +4,6 @@ use shoal_store::test_support::seeds;
 
 use super::*;
 
-/// What the agents recorded for usage, each as a line.
 #[derive(Default)]
 struct Recorder(Mutex<Vec<String>>);
 
@@ -45,8 +44,6 @@ impl UsageRecords for Recorder {
     }
 }
 
-/// Record the space `space` with the execution `execution`, which runs
-/// `agent` where it names one.
 fn seeded(tx: &Write<'_>, (space, execution): (&str, &str), agent: Option<&str>) -> Result<()> {
     seeds::bare_space(tx, &SpaceId::from(space))?;
     let mut recorded = shoal_protocol::test_support::execution(execution, space);

@@ -1,6 +1,3 @@
-//! Keeps what this machine measured of its memory, for whoever plans on it.
-//! `docs/design/protection.md` gives the rules under What an action frees and
-//! Overlap.
 use std::time::Duration;
 
 use schemars::JsonSchema;
@@ -16,7 +13,6 @@ use shoal_store::{Key, State};
 use crate::{Agents, log};
 
 shoal_store::stored_record! {
-    /// What the machine measured, of which it keeps one record.
     pub(crate) MeasuredKind(Stored) kind memory_measurements {
         fn key(_stored: &Stored) -> Key {
             Key::new(THE_MACHINE)
@@ -67,7 +63,6 @@ pub(crate) struct Stored {
     overlaps: Vec<Overlapped>,
 }
 
-/// An overrun whose runs sharing memory through swap either helped or hurt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Overlapped {
     pub at: UnixTime,
@@ -86,7 +81,6 @@ struct StoredRelief {
 }
 
 shoal_states::states! {
-    /// The action that a stored measurement is of.
     StoredAction {
         Pause => "pause",
         Stop => "stop",
@@ -94,7 +88,6 @@ shoal_states::states! {
     }
 }
 
-/// What the machine measured with the RAM and swap it has now.
 #[derive(Debug, Default)]
 pub(crate) struct Measured {
     pub reliefs: Reliefs,
@@ -109,7 +102,6 @@ impl Measured {
         self.overlaps.drain(..surplus);
     }
 
-    /// Whether each overlap that still stands at `now` hurt.
     pub(crate) fn hurt(&self, now: UnixTime) -> Vec<bool> {
         (self.overlaps.iter())
             .filter(|overlap| now.duration_since(overlap.at) < STANDS_FOR)
@@ -136,9 +128,8 @@ impl Machine {
         })
     }
 
-    /// Whether `other` has the same memory. The kernel reserves some RAM at
-    /// boot, which differs a little from one boot to the next, and zram is
-    /// often sized by the rest.
+    /// The kernel reserves some RAM at boot, which differs a little from one boot
+    /// to the next, and zram is often sized by the rest.
     fn is(&self, other: &Self) -> bool {
         let alike = |one: u64, other: u64| one.abs_diff(other) <= one.max(other) / 16;
         alike(self.ram, other.ram)
@@ -181,7 +172,6 @@ impl StoredRelief {
     }
 }
 
-/// What was measured on `machine`: nothing once its RAM or swap changed.
 fn measured(state: &State, machine: Machine) -> Measured {
     (state.get::<MeasuredKind>(&Key::new(THE_MACHINE)))
         .filter(|stored| stored.machine.is(&machine))
@@ -193,13 +183,12 @@ fn measured(state: &State, machine: Machine) -> Measured {
 }
 
 impl Agents {
-    /// None while the machine's RAM or swap cannot be read.
     pub(crate) fn measured(&self) -> Option<Measured> {
         Some(measured(&self.store.state(), Machine::read(&self.host)?))
     }
 
-    /// Add a measurement. A machine whose RAM or swap cannot be read keeps
-    /// nothing, since nothing would tell when it expires.
+    /// A machine whose RAM or swap cannot be read keeps nothing, since nothing
+    /// would tell when it expires.
     pub(crate) async fn keep_measured(&self, add: impl FnOnce(&mut Measured) + Send + 'static) {
         let Some(machine) = Machine::read(&self.host) else {
             return;

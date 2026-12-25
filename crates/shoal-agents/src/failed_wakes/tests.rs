@@ -8,8 +8,6 @@ use crate::{
 
 const START: UnixTime = UnixTime::from_seconds(1_800_000_000);
 
-/// A workspace whose agent, which a restart can resume, idles with updates
-/// waiting.
 async fn idle_with_updates(fixture: &Fixture) -> Workspace {
     idle_with_updates_as(fixture, "codex", true).await
 }
@@ -36,7 +34,6 @@ async fn fail(fixture: &Fixture, workspace: &Workspace, error: &str) {
         .unwrap();
 }
 
-/// The errors of the failed wakes the log of the space `id` keeps.
 pub(crate) async fn logged(fixture: &Fixture, id: &SpaceId) -> Vec<String> {
     let id = id.clone();
     let events = (fixture.agents.store)
@@ -49,7 +46,6 @@ pub(crate) async fn logged(fixture: &Fixture, id: &SpaceId) -> Vec<String> {
         .collect()
 }
 
-/// Sweeps at `at` and returns every alert the user has.
 async fn sweep(fixture: &Fixture, waiting: &mut Waiting, at: UnixTime) -> Vec<String> {
     (fixture.agents)
         .tell_failed_wakes(&*fixture.daemon, waiting, at)

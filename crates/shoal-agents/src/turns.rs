@@ -1,7 +1,3 @@
-//! What each tracked agent is doing, as protection reads it: the turn state
-//! its hooks last reported, where an idle agent that still runs a subagent,
-//! or work outside its process group, counts as working, since that work
-//! may start its next turn.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::{HashMap, HashSet};
@@ -14,8 +10,6 @@ use crate::{
     state::AgentState, subagents, time::UnixTime,
 };
 
-/// An agent's turn state, when it began and the turn generation of its
-/// space it is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Turn {
     pub state: AgentState,
@@ -29,8 +23,6 @@ impl Turn {
     }
 }
 
-/// The turn each execution last reported, an idle one working while it
-/// runs a subagent at `now`, with the records of the idle ones.
 fn reported(state: &State, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>, Vec<Execution>)> {
     let mut turns = last_turns(state);
     count_subagents(&mut turns, subagents::running(state, now));
@@ -41,7 +33,6 @@ fn reported(state: &State, now: UnixTime) -> Result<(HashMap<ExecutionId, Turn>,
     Ok((turns, idle))
 }
 
-/// The turn each execution last reported.
 fn last_turns(state: &State) -> HashMap<ExecutionId, Turn> {
     let mut turns = HashMap::new();
     for (space, recorded) in crate::turn_state::store::all(state) {
@@ -57,8 +48,6 @@ fn last_turns(state: &State) -> HashMap<ExecutionId, Turn> {
     turns
 }
 
-/// Count the idle `turns` of the executions that run a subagent, as
-/// `running` names them, as working.
 fn count_subagents(turns: &mut HashMap<ExecutionId, Turn>, running: HashSet<ExecutionId>) {
     for id in running {
         if let Some(turn) = turns.get_mut(&id).filter(|turn| turn.idle()) {
@@ -68,13 +57,13 @@ fn count_subagents(turns: &mut HashMap<ExecutionId, Turn>, running: HashSet<Exec
 }
 
 impl Agents {
-    /// The turn each execution reported last, without the process scan
-    /// that tells an idle one with work in flight.
+    /// Skips the process scan that finds the work in flight of an idle agent.
     pub async fn reported_turns(&self) -> Result<HashMap<ExecutionId, Turn>> {
         Ok(reported(&self.store.state(), UnixTime::now())?.0)
     }
 
-    /// The turn of each execution that reported one.
+    /// An idle agent that still runs a subagent, or work outside its process
+    /// group, counts as working, since that work may start its next turn.
     pub async fn agent_turns(&self) -> Result<HashMap<ExecutionId, Turn>> {
         let (mut turns, idle) = reported(&self.store.state(), UnixTime::now())?;
         if idle.is_empty() {
@@ -97,8 +86,6 @@ impl Agents {
 }
 
 impl Agents {
-    /// Whether the agent of the space `id` ended its turn: it reported
-    /// itself idle, or no agent `runs` matches runs any longer.
     pub async fn turn_ended(
         &self,
         id: &SpaceId,

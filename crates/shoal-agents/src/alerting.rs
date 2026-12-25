@@ -1,6 +1,3 @@
-//! Shoal's alerts about the agents, recorded in the transaction of the
-//! change they report, as `docs/design/agents.md#alerts-in-the-agents-writes`
-//! describes.
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -15,9 +12,6 @@ use crate::daemon::{AlertRecords, Records};
 use crate::follow_ups::FollowUps;
 use crate::restarts::failures::Failures;
 
-/// What records Shoal's alerts in a write of the agents' records. The
-/// agents that ran here as the write began, with the conversions the write
-/// reads, decide where an alert goes up, as the daemon tracks agents.
 #[derive(Clone)]
 pub struct Alerting {
     alerts: Arc<dyn AlertRecords>,
@@ -27,13 +21,10 @@ pub struct Alerting {
 }
 
 impl Alerting {
-    /// What records the alert of a restart that the write fails.
     pub(crate) fn restart_failures(&self) -> &Failures {
         &self.restart_failures
     }
 
-    /// Leave the agents of the spaces `gone` out, as those that went to
-    /// other machines.
     pub(crate) fn without(mut self, gone: &HashSet<SpaceId>) -> Self {
         self.running.retain(|space| !gone.contains(space));
         self
@@ -46,7 +37,6 @@ impl Alerting {
         Ok(FollowUps::alerted(alerted))
     }
 
-    /// [`Self::notify`] of an event in the space `id`, named `name`.
     pub fn notify_space(
         &self,
         tx: &Write<'_>,
@@ -57,8 +47,6 @@ impl Alerting {
         self.notify(tx, NewAlert::shoal(kind, About::space(name, id), message))
     }
 
-    /// [`Self::notify`] of an event in a space known by `name` alone, or in
-    /// none.
     pub fn notify_named(
         &self,
         tx: &Write<'_>,
@@ -72,7 +60,6 @@ impl Alerting {
 
 #[cfg(test)]
 impl Alerting {
-    /// What records each alert for the user, with no agent running here.
     pub(crate) fn for_user() -> Self {
         let recorded = crate::stand_in::Recorded::default();
         let records = crate::stand_in::SuppliedRecords::recorded(&recorded);
@@ -87,8 +74,6 @@ impl Alerting {
 }
 
 impl Agents {
-    /// What records Shoal's alerts in the next write, which reads the
-    /// agents that run here now.
     pub(crate) async fn alerting(&self) -> Alerting {
         Alerting {
             alerts: self.alerts.clone(),

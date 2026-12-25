@@ -1,6 +1,5 @@
-//! Telling an idle agent's coordinator that its updates wait and its wrapper
-//! cannot wake it. A wrapper tries a failed wake again, and a daemon restart
-//! alone fails one, so the alert waits until updates outlast the failure.
+//! A wrapper tries a failed wake again, and a daemon restart alone fails one,
+//! so the alert waits until updates outlast the failure.
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -35,14 +34,10 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// Since when updates wait for each idle agent whose wake failed, with the
-/// turn it idles in.
 #[derive(Debug, Default)]
 pub struct Waiting(HashMap<SpaceId, (i64, UnixTime)>);
 
 impl Waiting {
-    /// Whether updates have waited for `idle` through [`GRACE`] at `now`,
-    /// when they still do.
     fn lasts(&mut self, idle: &Idle, now: UnixTime) -> bool {
         let since = self.0.entry(idle.space.clone()).or_insert((idle.turn, now));
         if since.0 != idle.turn {
@@ -53,8 +48,6 @@ impl Waiting {
 }
 
 impl Agents {
-    /// Records that the wrapper of the idle agent of the space `selector`
-    /// names failed to wake it with `error`, until its next turn.
     pub async fn note_failed_wake(
         &self,
         daemon: &dyn Daemon,
@@ -65,9 +58,6 @@ impl Agents {
         self.record_failed_wake(id, error).await
     }
 
-    /// Records that the wake of the idle agent of the space `id` failed with
-    /// `error`, as [`Self::note_failed_wake`] does. The space log gets the
-    /// first failure of an idle stretch.
     pub(crate) async fn record_failed_wake(&self, id: SpaceId, error: &str) -> Result<()> {
         let error =
             shoal_text::cut_middle(&error.replace(char::is_control, " "), ERROR_BYTES).into_owned();
@@ -82,8 +72,6 @@ impl Agents {
             .await
     }
 
-    /// Alerts, once per idle stretch, of each agent whose wake failed and
-    /// whose updates have waited long enough at `now`.
     pub async fn tell_failed_wakes(
         &self,
         daemon: &dyn Daemon,
@@ -143,7 +131,6 @@ impl Agents {
         Ok(())
     }
 
-    /// How to have the agent of `space` read its updates, and what that ends.
     pub(crate) async fn remedy(&self, daemon: &dyn Daemon, space: &Space) -> Result<String> {
         let agent = (self.executions)
             .with_agents(|agents| {

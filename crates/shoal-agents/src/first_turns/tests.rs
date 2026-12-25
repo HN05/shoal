@@ -9,7 +9,6 @@ fn an_unprompted_session_waits_at_its_empty_prompt_until_a_turn_starts() {
     let id = SpaceId::from("space");
     opened(db, &id, NewSession::Unprompted);
     assert!(at_empty_prompt(&db.state(), &id));
-    // Its session start reports it idle, which starts no turn.
     follow_state(db, &id, AgentState::Idle);
     assert!(at_empty_prompt(&db.state(), &id));
     follow_state(db, &id, AgentState::Working);
@@ -26,9 +25,6 @@ fn a_prompted_session_replaces_one_that_waited_at_its_empty_prompt() {
     assert!(!at_empty_prompt(&db.state(), &id));
 }
 
-/// What the agent of a new workspace did since a restore, whose wait ended
-/// when `due`, from the stop that saved `record`, with each of `sent` queued
-/// to it unread.
 async fn after_restore(record: &str, due: bool, sent: Vec<NewAlert>) -> SinceRestore {
     let fixture = Fixture::new().await;
     let id = fixture.workspace("work").await.id;
@@ -45,7 +41,6 @@ async fn after_restore(record: &str, due: bool, sent: Vec<NewAlert>) -> SinceRes
     }
     let write = move |tx: &Write<'_>| {
         restoring(tx, &id, &execution, due);
-        // Its session start reports it idle, which starts no turn.
         follow_state(tx, &id, AgentState::Idle);
         let since = since_restore(&tx.state(), &id);
         follow_state(tx, &id, AgentState::Working);

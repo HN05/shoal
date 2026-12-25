@@ -1,5 +1,3 @@
-//! The sleep `shoal sleep` sets. `docs/design/agent-lifecycle.md` says what it
-//! ends and what wakes the agent.
 use crate::kind_references::{self, OfSpace};
 use anyhow::{Result, ensure};
 use schemars::JsonSchema;
@@ -22,7 +20,6 @@ use shoal_protocol::{
 };
 
 shoal_store::stored_record! {
-    /// How long a space's agent sleeps, which goes with the space.
     pub(crate) SleepKind(StoredSleep) kind space_sleep {
         const REFERENCES: &'static [Reference<StoredSleep>] = &[kind_references::space()];
 
@@ -43,7 +40,6 @@ shoal_store::stored_record! {
     ];
 }
 
-/// A space's sleep.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredSleep {
     space_id: SpaceId,
@@ -56,7 +52,6 @@ impl OfSpace for StoredSleep {
     }
 }
 
-/// How long the agent of the space `id` sleeps.
 pub fn current(state: &State, id: &SpaceId) -> Option<Sleep> {
     let sleep = state.get::<SleepKind>(&Key::new(id.as_str()))?;
     Some(sleep.sleep)
@@ -66,8 +61,6 @@ pub fn manual(state: &State, id: &SpaceId) -> bool {
     current(state, id) == Some(Sleep::Manual)
 }
 
-/// Record that the agent of the space `id` sleeps as `sleep` says, or
-/// wakes with none.
 fn set(tx: &Write<'_>, id: &SpaceId, sleep: Option<Sleep>) {
     let writer = SleepWriter::new();
     match sleep {
@@ -81,10 +74,6 @@ fn set(tx: &Write<'_>, id: &SpaceId, sleep: Option<Sleep>) {
     }
 }
 
-/// End the sleep that lasts until the next turn of the agent of the space
-/// `id`, in the transaction that records its state going from `previous`
-/// to `state`: a turn starts when an agent that was idle, or had reported
-/// nothing, works.
 pub fn follow_state(tx: &Write<'_>, id: &SpaceId, previous: Option<AgentState>, state: AgentState) {
     let starts_turn = state == AgentState::Working
         && previous.is_none_or(|previous| previous == AgentState::Idle);
@@ -93,8 +82,7 @@ pub fn follow_state(tx: &Write<'_>, id: &SpaceId, previous: Option<AgentState>, 
     }
 }
 
-/// Refuse a timer without a sleep, since waking the agent cancels its
-/// timer, and a timer's message an agent message could not carry.
+/// Waking the agent cancels its timer, so a timer needs a sleep.
 fn check(sleep: Option<Sleep>, timer: Option<&WakeTimer>) -> Result<()> {
     ensure!(
         sleep.is_some() || timer.is_none(),
@@ -165,7 +153,6 @@ fn record(
         }
         Release::None => follow_ups,
     };
-    // A sleeping agent leaves its slot, and a woken one may take one.
     let follow_ups = follow_ups.and(FollowUps::wake_queue());
     let state = tx.state();
     Ok((

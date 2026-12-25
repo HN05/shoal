@@ -9,8 +9,6 @@ use crate::{
     stand_in::{Fixture, background_command},
 };
 
-/// A workspace whose agent `name` idles, due a wake, under a wrapper that
-/// speaks `protocol`.
 async fn idle_agent(
     fixture: &Fixture,
     protocol: u32,
@@ -33,8 +31,6 @@ async fn sweep(fixture: &Fixture) {
         .await;
 }
 
-/// Sweeps, and returns whether the agent of `execution` gives way to a new
-/// wrapper.
 async fn replaces(fixture: &Fixture, execution: &StartedExecution) -> bool {
     sweep(fixture).await;
     !kept(fixture).is_empty() || *execution.stop.borrow()
@@ -69,7 +65,6 @@ async fn a_due_wake_restarts_the_agent_of_an_outdated_wrapper_once() {
         assert_eq!(kept(&fixture), std::slice::from_ref(&restart));
     }
     assert!(failed_wakes(&fixture).is_empty());
-    // A restart that ended without a new wrapper does not repeat.
     let selector = SpaceSelector::id(&workspace.id);
     (fixture.agents)
         .cancel_restart(&*fixture.daemon, &selector)

@@ -63,7 +63,6 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_where_it_writes_a_worktr
             crate::agent::Agent::from("claude"),
         )
         .await;
-    // A tracked command runs beside the agent.
     let _command = fixture
         .agents
         .begin_execution(
@@ -121,8 +120,6 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_where_it_writes_a_worktr
     );
     assert!(message.contains("builds finish"), "{message}");
     assert!(!message.ends_with(HEADS_UP), "{message}");
-    // A space that writes no worktree has no build output to clean: its
-    // agent reads the warning as a heads-up at its next turn.
     for space in [&chat, &reviewer.id] {
         let space_unread = unread(space).await;
         assert!(!space_unread.wakes, "{space}");
@@ -198,7 +195,6 @@ async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
     let (coordinators, childs) = (unread(&coordinator).await, unread(&child).await);
     assert_eq!(childs.alerts.len(), 1, "{:?}", childs.alerts);
     assert!(!childs.wakes);
-    // The coordinator reads only its own warning, at its next turn.
     assert_eq!(coordinators.alerts.len(), 1, "{:?}", coordinators.alerts);
     assert!(!coordinators.wakes);
 }

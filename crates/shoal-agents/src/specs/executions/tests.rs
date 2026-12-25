@@ -10,8 +10,6 @@ fn the_corpus_replays_against_the_decisions() {
     replay().corpus(&corpus).unwrap();
 }
 
-/// A reattaching wrapper that ignored the stop recorded before the daemon
-/// restarted.
 fn reattach_running(code: &mut Code, _: &Picks) -> Result<()> {
     code.recorded = Some(ExecutionState::Running);
     code.connection = Some(Connection::reattached(None, true, false));
@@ -36,8 +34,6 @@ fn a_decision_that_disagrees_with_the_spec_fails_the_replay() {
     );
 }
 
-/// Asserts that the connection that reported the exit `before` leads to takes
-/// `step`, and that none does once the store refused the end.
 #[track_caller]
 fn assert_only_the_connection_takes(before: &[Action<Code>], step: Action<Code>) {
     let picks = Picks::default();
@@ -55,7 +51,6 @@ fn assert_only_the_connection_takes(before: &[Action<Code>], step: Action<Code>)
 
 #[test]
 fn an_unrecorded_end_stops_no_survivors() {
-    // The orders fresh seeds 949837036 and 1023204505 took.
     let paused: &[Action<Code>] = &[init, pauses, command_exits, report_exit];
     let exited: &[Action<Code>] = &[init, command_exits, report_exit];
     for before in [paused, exited] {

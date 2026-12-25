@@ -29,7 +29,6 @@ fn claim_for(tx: &Write<'_>, repository: &RepositoryId, needs: &[Need<String>]) 
     claim(tx, &request)
 }
 
-/// A command execution in a space of its own, as one registers.
 fn register(tx: &Write<'_>, claim: &Claim) -> Result<Claim> {
     let execution = ExecutionId::from(COMMAND);
     records::insert(

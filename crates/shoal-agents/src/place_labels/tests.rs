@@ -113,7 +113,6 @@ async fn relabels_that_arrive_out_of_order_leave_the_latest_name() {
     let fixture = Fixture::with_config("[terminal.herdr]\nenabled = true").await;
     let id = fixture.workspace("first").await.id;
     let tab = HerdrTab::opened_for(&fixture, &id, "first").await;
-    // Both renames committed before either relabeled the tab.
     fixture.update_space(&id, |space| space.name = "third".into());
     let relabel = async |previous: &str| {
         (fixture.agents)

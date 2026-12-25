@@ -1,8 +1,3 @@
-//! The request a proxied agent's proxy is retrying, and when its upstream
-//! said it refuses requests until, as its wrapper reports them. The retry
-//! lives only in memory: the proxy lives and dies with the wrapper, so a
-//! restart that forgets it loses nothing that still runs. The reset is kept
-//! with the turn retries it holds back.
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -12,8 +7,8 @@ use crate::daemon::Daemon;
 pub use shoal_protocol::executions::ProxyRetry;
 
 impl Agents {
-    /// Keep the retry the proxy of `execution` in space `selector`
-    /// waits to make, or forget it once there is none.
+    /// Kept only in memory: the proxy lives and dies with the wrapper, so a
+    /// restart that forgets its retry loses nothing that still runs.
     pub async fn report_proxy_retry(
         &self,
         daemon: &dyn Daemon,
@@ -30,10 +25,8 @@ impl Agents {
         Ok(())
     }
 
-    /// Keep when the upstream of `execution`'s proxy refuses requests
-    /// until, such as a usage limit's reset, which a retry of
-    /// its agent's turn waits past; `None`, once it answers again, forgets
-    /// it, so a later failure backs off as its own.
+    /// `None`, once the upstream answers again, forgets the reset, so a later
+    /// failure backs off as its own.
     pub async fn report_upstream_reset(
         &self,
         daemon: &dyn Daemon,
@@ -46,11 +39,8 @@ impl Agents {
             .await
     }
 
-    /// Forget the retry `execution`'s proxy waits to make and the limit it
-    /// found its upstream under, once its wrapper is gone, and, when `ended`
-    /// reports the execution's end, its upstream's reset. A wrapper that
-    /// only lost its connection may come back with its proxy, and the reset
-    /// still holds for it.
+    /// A wrapper that only lost its connection may come back with its proxy,
+    /// and the reset still holds for it.
     pub async fn forget_proxy_reports(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -70,8 +60,6 @@ impl Agents {
         }
     }
 
-    /// The retry the proxy of one of `executions`, the space's running
-    /// ones, waits to make.
     pub fn proxy_retry(&self, executions: &[crate::model::Execution]) -> Option<ProxyRetry> {
         let retries = self.proxy_retries.lock().unwrap();
         executions
