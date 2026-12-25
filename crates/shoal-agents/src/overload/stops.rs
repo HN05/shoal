@@ -1,5 +1,3 @@
-//! What load protection stops next. `docs/design/protection.md` gives the order
-//! and why.
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::{pressure::PressureReading, runs::CommandStop};
 use shoal_schedule::{
@@ -14,29 +12,21 @@ use crate::daemon::Daemon;
 use crate::log;
 use crate::queue::OneShotStop;
 
-/// What one walk of the stop order came to.
 enum Walked {
     Stopped,
-    /// An agent picked idle started a turn, so the order is read again.
     Raced,
     Nothing,
 }
 
-/// Memory below which stopping a space's work frees too little to be
-/// worth its loss.
 const NEGLIGIBLE_MEMORY: u64 = 64 << 20;
 
 impl Agents {
-    /// Stop work under `pressure`, returning whether anything stopped, as
-    /// [`Self::stop_for_overrun`] does without an overrun to weigh.
     pub async fn stop_for_overload(&self, daemon: &dyn Daemon, pressure: Pressure) -> bool {
         (self.stop_for_overrun(daemon, pressure, Pressed::default())).await
     }
 
-    /// Stop or pause work under `pressure`, where memory runs as `pressed`
-    /// says past admission's plan, returning whether anything stopped or
-    /// paused. An agent picked idle that started a turn moves in the stop
-    /// order, so the order is read again, a few times at most.
+    /// An agent picked idle that started a turn moves in the stop order, so the
+    /// order is read again, a few times at most.
     pub async fn stop_for_overrun(
         &self,
         daemon: &dyn Daemon,
@@ -57,8 +47,7 @@ impl Agents {
         false
     }
 
-    /// Stop the first entry of the stop order whose stop frees memory. Of
-    /// the commands and seed builds of one band that follow one another in
+    /// Of the commands and seed builds of one band that follow one another in
     /// the order, the overrun decision picks which to pause or stop.
     async fn stop_first_in_order(
         &self,
@@ -71,10 +60,8 @@ impl Agents {
         let freeing: Vec<&Stop> = (order.stops().iter())
             .filter(|stop| self.frees(daemon, stop))
             .collect();
-        // An asleep agent's running lease goes before any agent or CI job.
         let mut leases_tried = false;
         let mut next = 0;
-        // An entry whose stop fails gives way to the next.
         while let Some(stop) = freeing.get(next).copied() {
             next += 1;
             let lease_first = matches!(stop.work, Work::Job | Work::Agent { .. })
@@ -85,7 +72,6 @@ impl Agents {
             }
             let stopped = match &stop.work {
                 Work::Job => self.stop_job_for(daemon, stop, pressure).await,
-                // Without memory past the plan, the order decides alone.
                 Work::Run(id) if pressed.over == 0 => self.stop_run_for(id, pressure),
                 Work::Run(_) => {
                     let runs = runs_in_turn(&freeing[next - 1..]);
@@ -93,7 +79,6 @@ impl Agents {
                     self.answer_with_runs(runs, pressure, pressed)
                 }
                 Work::Demo(execution) => self.restart_demo_for(daemon, execution, pressure).await,
-                // The agent stop starts a new recovery epoch itself.
                 Work::Agent { .. } => {
                     let agent = (&order, stop);
                     match self
@@ -111,8 +96,6 @@ impl Agents {
                 return Walked::Stopped;
             }
         }
-        // With nothing else to stop, an asleep agent's lease may still free
-        // some.
         if !leases_tried && self.stop_asleep_lease_for(daemon, pressure).await {
             self.overload_recovery.reset();
             return Walked::Stopped;
@@ -120,8 +103,6 @@ impl Agents {
         Walked::Nothing
     }
 
-    /// Stop one running lease of an asleep agent for `pressure`, returning
-    /// whether one stopped.
     async fn stop_asleep_lease_for(&self, daemon: &dyn Daemon, pressure: Pressure) -> bool {
         let stopped = daemon.leases().stop_a_sleepers_running_lease().await;
         if stopped {
@@ -130,8 +111,6 @@ impl Agents {
         stopped
     }
 
-    /// Whether stopping `stop` for its own sake frees memory worth freeing,
-    /// by what the queue and the spaces' usage samples say.
     pub fn frees(&self, daemon: &dyn Daemon, stop: &Stop) -> bool {
         frees(
             stop,
@@ -142,8 +121,6 @@ impl Agents {
         )
     }
 
-    /// End the CI job `stop` names for `pressure`, to rerun once readings
-    /// recover, returning whether it did.
     async fn stop_job_for(&self, daemon: &dyn Daemon, stop: &Stop, pressure: Pressure) -> bool {
         let reason = pressure.reason();
         let Some(space) = &stop.space else {
@@ -158,10 +135,6 @@ impl Agents {
         })
     }
 
-    /// Pause or stop one of the commands and seed builds that waited under
-    /// `runs` for `pressure`, as the overrun decision chooses where memory
-    /// runs as `pressed` says past admission's plan, returning whether one
-    /// paused or stopped.
     fn answer_with_runs(
         &self,
         mut runs: Vec<QueueEntryId>,
@@ -203,8 +176,6 @@ impl Agents {
         false
     }
 
-    /// Pause the command that waited under `id` for `pressure`, pushing
-    /// its memory to swap until it fits again, returning whether it did.
     fn pause_run_for(&self, id: &QueueEntryId, pressure: Pressure) -> bool {
         let paused = self.agent_queue.pause_measured(id, pressure.reason());
         if paused {
@@ -213,8 +184,6 @@ impl Agents {
         paused
     }
 
-    /// Stop the command or seed build that waited under `id` for
-    /// `pressure`, to run again once it fits, returning whether it did.
     fn stop_run_for(&self, id: &QueueEntryId, pressure: Pressure) -> bool {
         let cause = CommandStop::Protection {
             reading: pressure.reading(),
@@ -226,8 +195,6 @@ impl Agents {
         stopped
     }
 
-    /// Restart the command of the demo `execution` for `pressure`,
-    /// returning whether one ran.
     async fn restart_demo_for(
         &self,
         daemon: &dyn Daemon,
@@ -251,16 +218,12 @@ impl Agents {
     }
 }
 
-/// Whether protection may pause a run under `pressure`, where memory runs
-/// as `pressed` says: only for memory in use, and never while full stall
-/// passes its stop level too, since the disk a pause writes to thrashes
-/// already.
+/// Never while full stall passes its stop level too, since the disk a pause
+/// writes to thrashes already.
 fn pauses(pressure: Pressure, pressed: Pressed) -> bool {
     matches!(pressure.reading(), PressureReading::InUse { .. }) && !pressed.stalled
 }
 
-/// The commands and seed builds that follow one another from the start of
-/// `stops`, of one band, as the stop order puts them.
 pub(crate) fn runs_in_turn(stops: &[&Stop]) -> Vec<QueueEntryId> {
     let band = stops.first().map(|stop| stop.band);
     (stops.iter())
@@ -272,25 +235,14 @@ pub(crate) fn runs_in_turn(stops: &[&Stop]) -> Vec<QueueEntryId> {
         .collect()
 }
 
-/// What protection reads of running work to tell whether stopping it
-/// frees memory worth freeing.
 pub trait Holdings {
-    /// The bytes the command or seed build that waited under `id` holds,
-    /// none once it runs no more.
     fn run_using(&self, id: &QueueEntryId) -> Option<u64>;
 
-    /// The bytes the processes of `space` hold, none without a sample of
-    /// them.
     fn space_using(&self, space: &SpaceId) -> Option<u64>;
 
-    /// Whether protection restarted the demo `execution` since the machine
-    /// last recovered.
     fn demo_restarted(&self, execution: &ExecutionId) -> bool;
 }
 
-/// Whether stopping `stop` for its own sake frees memory worth freeing, as
-/// `holdings` tell: never a light agent's stop, nor that of a command or a
-/// space whose processes use negligible memory.
 pub fn frees(stop: &Stop, holdings: &impl Holdings) -> bool {
     let worth = |using: Option<u64>| using.is_none_or(|using| using >= NEGLIGIBLE_MEMORY);
     let space_worth =
@@ -303,7 +255,6 @@ pub fn frees(stop: &Stop, holdings: &impl Holdings) -> bool {
     }
 }
 
-/// What the daemon samples of running work.
 struct Sampled<'a> {
     agents: &'a Agents,
     daemon: &'a dyn Daemon,

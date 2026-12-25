@@ -1,6 +1,3 @@
-//! Keeps whether memory is short, as the overload monitor judges each sample,
-//! for admission, whose single reading cannot tell a shortage from other
-//! memory stall.
 use std::{
     sync::Mutex,
     time::{Duration, Instant},
@@ -21,7 +18,6 @@ use crate::{Agents, capacity};
 #[derive(Debug, Default)]
 pub struct Judged(Mutex<Option<Sampled>>);
 
-/// What one sample says of memory.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Sampled {
     pub judged: Assessment,
@@ -35,8 +31,8 @@ impl Judged {
         *self.0.lock().expect("samples do not panic") = sampled;
     }
 
-    /// The latest sample's at `now`, none once the next is overdue by `gap`:
-    /// then every stall counts, as though memory were short.
+    /// `None` once the next sample is overdue by `gap`: then every stall counts,
+    /// as though memory were short.
     fn standing(&self, now: Instant, gap: Duration) -> Option<Sampled> {
         (*self.0.lock().expect("samples do not panic"))
             .filter(|sampled| now.saturating_duration_since(sampled.judged.at) <= gap)
@@ -44,40 +40,30 @@ impl Judged {
 }
 
 impl Agents {
-    /// Whether memory is short as the latest sample judged it, none once the
-    /// next is overdue under `settings`.
     pub fn memory_judged(&self, settings: &Overload) -> Option<Assessment> {
         self.memory_judged
             .standing(Instant::now(), sample_gap(settings))
             .map(|sampled| sampled.judged)
     }
 
-    /// The bytes that work could still take when the latest sample was read,
-    /// none once the next is overdue under `settings`.
     pub fn memory_headroom(&self, settings: &Overload) -> Option<Headroom> {
         self.memory_judged
             .standing(Instant::now(), sample_gap(settings))
             .map(|sampled| sampled.headroom)
     }
 
-    /// What sharing memory through swap did to the running work by the latest
-    /// sample, none once the next is overdue under `settings`.
     fn overlap_seen(&self, settings: &Overload) -> Option<Seen> {
         self.memory_judged
             .standing(Instant::now(), sample_gap(settings))
             .and_then(|sampled| sampled.overlap)
     }
 
-    /// Whether admission may plan work into swap: not while the running work
-    /// reads back what was evicted, nor while the latest overlaps this machine
-    /// measured hurt.
     pub(crate) fn may_plan_overlap(&self, settings: &Overload) -> bool {
         let hurt = (self.measured()).map_or_else(Vec::new, |it| it.hurt(UnixTime::now()));
         overlap::may_plan(self.overlap_seen(settings), &hurt)
     }
 }
 
-/// Judge `reading`, taken at `at`, after the samples `judge` saw before.
 pub(crate) fn judge(
     judge: &mut Judge,
     at: Instant,
@@ -91,9 +77,8 @@ pub(crate) fn judge(
     judge.observe(at, host, work, settings.recovery.memory_used_percent)
 }
 
-/// What `reading`, taken at `at`, leaves below the level past which memory in
-/// use stops work. macOS judges its own memory, so there the machine leaves
-/// what is below the warning level, and nothing once macOS reports pressure.
+/// macOS judges its own memory, so there the machine leaves what is below the
+/// warning level, and nothing once macOS reports pressure.
 pub(crate) fn headroom(
     at: Instant,
     reading: Option<&MemoryReading>,
@@ -122,8 +107,6 @@ pub(crate) fn headroom(
     Headroom { at, host, work }
 }
 
-/// The running work `runs` beside what `reading` says of memory, which
-/// `judged` judged.
 pub(crate) fn overlap_sample(
     judged: &Assessment,
     reading: Option<&MemoryReading>,
@@ -138,7 +121,6 @@ pub(crate) fn overlap_sample(
     }
 }
 
-/// None where a side's counts are missing.
 fn flows(reading: &MemoryReading) -> Option<Flows> {
     let work = match reading.work {
         Some(WorkMemory::Read { flow, .. }) => Some(counted(flow?)),
@@ -151,8 +133,6 @@ fn flows(reading: &MemoryReading) -> Option<Flows> {
     })
 }
 
-/// Whether memory is short on either side, none while a missing reading
-/// leaves it open.
 pub(crate) fn is_short(judged: &Assessment) -> Option<bool> {
     let sides = [Some(judged.host), judged.work];
     let any = |is: fn(&Shortage) -> bool| sides.iter().flatten().any(is);
@@ -162,7 +142,6 @@ pub(crate) fn is_short(judged: &Assessment) -> Option<bool> {
     }
 }
 
-/// `reading` without the stall that `judged` finds harmless.
 pub fn heeding(
     reading: MemoryReading,
     judged: Option<&Assessment>,

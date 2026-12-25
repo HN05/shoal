@@ -1,7 +1,3 @@
-//! Stop work after sustained memory pressure, one entry of the stop order
-//! at a time, then let the machine recover before evaluating another. Work
-//! and leases stay owned. CPU readings only warn: `docs/design/protection.md`
-//! says which resources stop work.
 pub(crate) mod overruns;
 mod pressure_log;
 mod sampler;
@@ -27,35 +23,29 @@ use crate::warnings::{self, Level, Signal};
 use shoal_protocol::agent_ends::{EndCause, Load};
 use shoal_protocol::pressure::PressureReading;
 
-/// What a sample found the machine short of, with the reading that passed
-/// its stop level. Only a hard resource, whose exhaustion fails work, is
-/// one.
+/// Only a hard resource, whose exhaustion fails work, is one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pressure {
     Memory(PressureReading),
 }
 
 impl Pressure {
-    /// What protection's stops for it name.
     pub fn load(self) -> Load {
         match self {
             Self::Memory(_) => Load::Memory,
         }
     }
 
-    /// The reading that passed its stop level.
     pub fn reading(self) -> PressureReading {
         match self {
             Self::Memory(reading) => reading,
         }
     }
 
-    /// Why protection stops work for it.
     pub fn reason(self) -> &'static str {
         self.load().describe()
     }
 
-    /// The cause protection's stops of agents for it record.
     pub fn cause(self) -> EndCause {
         EndCause::Pressure {
             load: self.load(),
@@ -79,13 +69,12 @@ impl Sustained {
     }
 }
 
-/// What one sample means for the published recovery.
 #[derive(Debug, PartialEq)]
 enum Recovery {
-    /// Readings that turned unsafe revoke a restore admitted on the earlier
+    /// Readings turned unsafe, which revokes a restore admitted on the earlier
     /// ones before its agent starts.
     Revoke,
-    /// The epoch the readings were sustained healthy in, if they were.
+    /// The epoch the readings were sustained healthy in.
     Publish(Option<u64>),
 }
 
@@ -93,11 +82,9 @@ enum Recovery {
 struct Monitor {
     memory_stall: Sustained,
     cpu_warning: Sustained,
-    /// How long each signal has stayed out of its warning range.
     memory_calm: Sustained,
     cpu_calm: Sustained,
     healthy: Sustained,
-    /// Whether the last sample was safe for recovery, across window resets.
     safe: bool,
     recovery_epoch: u64,
     cpu_used: Option<f64>,
@@ -106,8 +93,6 @@ struct Monitor {
 }
 
 impl Monitor {
-    /// Take this sample's CPU reading, which [`Self::warnings`] reads, and
-    /// end the windows that a late sample breaks.
     fn observe(
         &mut self,
         now: Instant,
@@ -143,9 +128,7 @@ impl Monitor {
         self.cpu_used = used;
     }
 
-    /// The pressure to stop work for, with the reading that passed its
-    /// stop level: memory in use stops at once, stall only once it has
-    /// held.
+    /// Memory in use stops at once, stall only once it has held.
     fn reason(
         &mut self,
         now: Instant,
@@ -160,12 +143,9 @@ impl Monitor {
         critical.or(stall.filter(|_| stalled)).map(Pressure::Memory)
     }
 
-    /// The signals past their warning thresholds and those back below them
-    /// for long enough to have cleared, after [`Self::observe`] has taken
-    /// this sample's CPU reading. A signal whose warnings are off has
-    /// cleared once they have been off as long; a failed reading says
-    /// neither. `limited` says that `memory` counts Shoal's work against its
-    /// memory limit.
+    /// Call after [`Self::observe`] has taken this sample's CPU reading.
+    /// `limited` says that `memory` counts Shoal's work against its memory
+    /// limit.
     fn warnings(
         &mut self,
         now: Instant,
@@ -214,9 +194,8 @@ impl Monitor {
         cleared.then_some(Level::Cleared)
     }
 
-    /// Advance the healthy window in the current recovery `epoch`, on
-    /// memory and disk alone. A new epoch restarts the window; a failed
-    /// memory reading is unsafe.
+    /// Reads memory and disk alone. A new epoch restarts the window, and a
+    /// failed memory reading is unsafe.
     fn recovery(
         &mut self,
         now: Instant,
@@ -243,8 +222,6 @@ impl Monitor {
     }
 }
 
-/// Protect the machine: a thread of its own samples and decides, and this
-/// task stops work and warns agents as it hands over.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     let (thread, handoff) = sampler::spawn(agents.clone(), daemon.clone())
         .expect("start the overload monitor's thread");
@@ -267,11 +244,9 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// Stop work for each stop the sampling thread hands over, telling it
-/// whether anything stopped. A stop waits for the runtime and the operation
-/// gate, so it acts on the pressure the latest sample found, and stops
-/// nothing once a sample found none, or once a reload changed protection
-/// since that sample.
+/// A stop waits for the runtime and the operation gate, so it acts on the
+/// pressure the latest sample found, and stops nothing once a sample found
+/// none, or once a reload changed protection since that sample.
 async fn stop_work(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -300,8 +275,6 @@ async fn stop_work(
     }
 }
 
-/// Tell of each signal the sampling thread finds high, and end what it
-/// finds cleared.
 async fn warn_agents(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -337,8 +310,6 @@ async fn follow_level(agents: &Agents, daemon: &dyn Daemon, signal: Signal, leve
     warnings::warn(agents, daemon, signal, &warning).await;
 }
 
-/// Keep each origin of memory outside Shoal whose horizon a sample ended,
-/// which admission's margin reads.
 async fn keep_origins(agents: &Agents, mut origins: mpsc::Receiver<Vec<Origin>>) {
     while let Some(ended) = origins.recv().await {
         let now = UnixTime::now();
@@ -354,8 +325,7 @@ async fn keep_origins(agents: &Agents, mut origins: mpsc::Receiver<Vec<Origin>>)
     }
 }
 
-/// Keep each overrun a sample ended, which a later change can learn the
-/// margin from.
+/// A later change can learn the margin from these.
 async fn keep_overruns(agents: &Agents, mut ended: mpsc::Receiver<overruns::OverrunRecord>) {
     while let Some(overrun) = ended.recv().await {
         let now = UnixTime::now();
@@ -380,15 +350,11 @@ async fn keep_overruns(agents: &Agents, mut ended: mpsc::Receiver<overruns::Over
     }
 }
 
-/// Whether `new` measures load against other levels than `old`: its overload
-/// settings or the memory limit on Shoal's work changed.
 pub fn protection_changed(old: &crate::config::Config, new: &crate::config::Config) -> bool {
     old.machine.overload != new.machine.overload
         || old.machine.work_memory_limit() != new.machine.work_memory_limit()
 }
 
-/// Give job admission this sample's CPU ticks while `admission` reads
-/// them, over the CPU warning's window; a failed reading leaves it none.
 pub fn publish_busy_cpu(
     agents: &Agents,
     now: Instant,
@@ -404,8 +370,7 @@ pub fn publish_busy_cpu(
     );
 }
 
-/// The longest one sample may follow another before the readings no longer
-/// count as continuous.
+/// Samples further apart do not count as continuous.
 pub fn sample_gap(settings: &crate::config::overload::Overload) -> Duration {
     Duration::from_secs(settings.poll_seconds * 3)
 }

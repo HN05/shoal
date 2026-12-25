@@ -9,26 +9,22 @@ const CALM: MemoryPressure = MemoryPressure {
     safe: true,
 };
 
-/// Past the warning level of memory in use.
 const WARNING: MemoryPressure = MemoryPressure {
     warning: true,
     safe: false,
     ..CALM
 };
 
-/// Past the stop level of memory in use.
 const CRITICAL: MemoryPressure = MemoryPressure {
     critical: Some(shoal_protocol::test_support::pressure::IN_USE),
     ..WARNING
 };
 
-/// Every task stalls on memory past the stop level.
 const STALLED: MemoryPressure = MemoryPressure {
     stalled: Some(shoal_protocol::test_support::pressure::FULL_STALL),
     ..WARNING
 };
 
-/// The monitor's reason for a stop, after it took `cpu`.
 fn reason(
     monitor: &mut Monitor,
     at: Instant,
@@ -65,7 +61,6 @@ fn memory_in_use_stops_at_once_and_stall_once_it_holds() {
         reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
         Some(Pressure::Memory(FULL_STALL))
     );
-    // A failed reading restarts the stall's window.
     assert_eq!(
         reason(&mut monitor, at + poll, &settings, None, ticks()),
         None
@@ -103,7 +98,6 @@ fn stall_holds_across_late_samples() {
         reason(&mut monitor, at, &settings, Some(STALLED), ticks()),
         Some(Pressure::Memory(FULL_STALL))
     );
-    // A reading below the stop level ends the window, however late.
     assert_eq!(
         reason(&mut monitor, at + late, &settings, Some(WARNING), ticks()),
         None
@@ -134,7 +128,6 @@ fn cpu_readings_alone_never_stop_work() {
         })
     };
     let mut monitor = Monitor::default();
-    // A full CPU for an hour stops nothing.
     let hour = u32::try_from(3600 / settings.poll_seconds).unwrap();
     for n in 0..=hour {
         let at = start + poll * n;
@@ -144,7 +137,6 @@ fn cpu_readings_alone_never_stop_work() {
         );
     }
     assert_eq!(monitor.cpu_used, Some(100.0));
-    // Memory still stops work on a busy CPU.
     let at = start + poll * (hour + 1);
     assert_eq!(
         reason(&mut monitor, at, &settings, Some(CRITICAL), busy(hour + 1)),
@@ -152,7 +144,6 @@ fn cpu_readings_alone_never_stop_work() {
     );
 }
 
-/// The signals `monitor` finds high at `now`, and those it finds cleared.
 fn levels(
     monitor: &mut Monitor,
     now: Instant,
@@ -190,8 +181,6 @@ fn warnings_follow_enabled_protections_and_sustained_cpu() {
     assert_eq!(high(start, &settings, None, Some(WARNING)), []);
     settings.warning.enabled = true;
 
-    // CPU warns only while its warnings are enabled, after the warning
-    // threshold has held for its sustained time.
     settings.cpu.enabled = true;
     assert_eq!(high(start, &settings, Some(85.0), Some(CALM)), []);
     let sustained = Duration::from_secs(settings.warning.cpu_sustained_seconds);
@@ -216,7 +205,6 @@ fn a_signal_clears_only_after_readings_stayed_out_of_its_range() {
             .contains(&Signal::Memory)
     };
     assert!(!cleared(Duration::ZERO, Some(CALM)));
-    // Neither a high nor a missing reading is calm.
     assert!(!cleared(calm_for / 2, Some(WARNING)));
     assert!(!cleared(calm_for, Some(CALM)));
     assert!(!cleared(calm_for * 3 / 2, None));
@@ -250,7 +238,6 @@ fn recovery_publishes_a_sustained_window_and_revokes_on_unsafe_readings() {
         monitor.recovery(start + sustained, &settings, 0, Some(CALM), true),
         Recovery::Publish(Some(0))
     );
-    // A failed memory reading is unsafe, and turning unsafe revokes.
     assert_eq!(
         monitor.recovery(start + sustained * 2, &settings, 0, None, true),
         Recovery::Revoke
@@ -328,9 +315,6 @@ async fn job_admission_reads_the_cpu_only_while_it_applies() {
     );
 }
 
-/// Hand `stop_work` one stop while the latest sample found memory
-/// pressure under `measured`, or none, returning whether it stopped
-/// anything.
 async fn stop_handed_over(fixture: &Fixture, measured: Option<crate::config::Config>) -> bool {
     let pressing = measured.map(|config| sampler::Pressing {
         pressure: Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE),
@@ -355,7 +339,6 @@ async fn stop_handed_over(fixture: &Fixture, measured: Option<crate::config::Con
 async fn a_stop_no_later_sample_holds_stops_nothing() {
     use std::sync::atomic::Ordering;
     let fixture = Fixture::new().await;
-    // An asleep agent's running lease is what memory pressure stops here.
     let leases = &fixture.recorded.asleep_leases;
     leases.store(1, Ordering::SeqCst);
     let config = |memory: bool| {
@@ -365,7 +348,6 @@ async fn a_stop_no_later_sample_holds_stops_nothing() {
     };
     fixture.agents.config.publish(config(true));
     assert!(!stop_handed_over(&fixture, None).await);
-    // A reload that disabled protection before any later sample.
     fixture.agents.config.publish(config(false));
     assert!(!stop_handed_over(&fixture, Some(config(true))).await);
     assert_eq!(leases.load(Ordering::SeqCst), 1);

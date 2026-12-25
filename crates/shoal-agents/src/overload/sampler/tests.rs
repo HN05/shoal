@@ -10,7 +10,6 @@ const CALM: MemoryPressure = MemoryPressure {
     safe: true,
 };
 
-/// Past the stop level of memory in use.
 const CRITICAL: MemoryPressure = MemoryPressure {
     critical: Some(shoal_protocol::test_support::pressure::IN_USE),
     warning: true,
@@ -21,8 +20,6 @@ const CRITICAL: MemoryPressure = MemoryPressure {
 const PROTECTIONS_OFF: &str =
     "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false\n";
 
-/// A sampler with its handoff open, sampling at `at` and then as each
-/// sample asks.
 struct Samples {
     sampler: Sampler,
     _handoff: Handoff,
@@ -51,10 +48,7 @@ impl Samples {
         }
     }
 
-    /// Sample until `done` holds, returning when the sample that made it
-    /// hold was taken.
     fn until(&mut self, done: impl Fn() -> bool) -> Instant {
-        // A hang guard, well past any recovery window.
         let end = self.at + Duration::from_secs(3600);
         while self.at < end {
             let at = self.at;
@@ -104,8 +98,6 @@ async fn unsafe_readings_revoke_the_recovery_epoch() {
     let recovery = fixture.agents.overload_recovery();
     let mut samples = Samples::new(&fixture);
     samples.until(|| recovery.published().is_some());
-    // Admitting a restore advances the epoch it then holds while it checks
-    // its workspace.
     recovery.reset();
     let admitted = recovery.epoch();
     fixture.agents.config.publish_disk_reading(None);
@@ -113,8 +105,6 @@ async fn unsafe_readings_revoke_the_recovery_epoch() {
     assert_eq!(*recovery.watch().borrow(), None);
 }
 
-/// Publish a calm config, then `change` it once most of the recovery
-/// window has passed: the window starts over.
 async fn a_reload_restarts_the_recovery_window(change: fn(&mut crate::config::Config)) {
     let fixture = Fixture::new().await;
     let calm = || {
@@ -193,8 +183,6 @@ async fn a_stop_is_handed_over_one_at_a_time_without_waiting_on_it() {
     );
     sampler.decide(start + poll, critical());
     assert!(handoff.stops.try_recv().is_err());
-    // A stop that stopped something waits out the cooldown before the next
-    // sample, after which another stop may follow.
     handoff.outcomes.send(true).unwrap();
     assert_eq!(sampler.sample(start + poll * 2), Some(cooldown));
     sampler.decide(start + poll * 2 + cooldown, critical());
@@ -207,7 +195,6 @@ async fn a_stop_is_handed_over_one_at_a_time_without_waiting_on_it() {
     assert!(handoff.warnings.try_recv().is_ok());
 }
 
-/// Time that passes as fast as the thread samples.
 struct Virtual(Instant);
 
 impl Clock for Virtual {
@@ -286,8 +273,6 @@ async fn calm_readings_and_disabled_protection_withdraw_the_pressure() {
     assert!(handoff.pressing.borrow().is_none());
 }
 
-/// Whether protection is handed a stop while every task stalls past the stop
-/// level for longer than it waits, with `available` percent of RAM.
 #[cfg(target_os = "linux")]
 async fn stops_for_stall(available: u64) -> bool {
     let fixture = Fixture::new().await;

@@ -1,5 +1,3 @@
-//! Log the memory readings protection decides on while memory is past a
-//! warning or stop level, so the daemon log traces how pressure built up.
 use std::{fmt::Write, time::Duration};
 use tokio::time::Instant;
 
@@ -8,11 +6,8 @@ use shoal_schedule::pressure::{Cause, Evidence, Missing, Pressure, Whose};
 use crate::log;
 use crate::process::load::{MemoryPressure, MemoryReading, Stall, WorkMemory};
 
-/// How long a reading at a level already logged waits before it is logged
-/// again; a higher level is logged at once.
 const REPEAT: Duration = Duration::from_secs(30);
 
-/// How far memory is past its levels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Level {
     Warning,
@@ -38,16 +33,13 @@ impl Level {
     }
 }
 
-/// The last reading logged, and its level, while memory stays pressed.
 #[derive(Default)]
 pub(super) struct PressureLog {
     last: Option<(Instant, Level)>,
 }
 
 impl PressureLog {
-    /// Log `reading`, taken at `now` with the pages swapped in per second
-    /// since the previous one, `swap_in`, where it is due.
-    /// `judged` says whether memory is short.
+    /// `swap_in` is in pages per second since the previous reading.
     pub(super) fn observe(
         &mut self,
         now: Instant,
@@ -65,8 +57,6 @@ impl PressureLog {
         }
     }
 
-    /// The level of a reading at `now` under `pressure` that is due to be
-    /// logged; a calm one ends the stretch, so the next pressure logs at once.
     fn due(&mut self, now: Instant, pressure: MemoryPressure) -> Option<Level> {
         let Some(level) = Level::of(pressure) else {
             self.last = None;
@@ -83,9 +73,7 @@ impl PressureLog {
     }
 }
 
-/// The figures of `reading` that its pressure stands on, with the swap
-/// beside them and the rate of pages swapped in, `swap_in`, where they were
-/// read: macOS reads neither.
+/// macOS reads neither swap nor `swap_in`.
 fn describe(reading: &MemoryReading, swap_in: Option<f64>) -> String {
     let mut text = format!("{:.1}% in use", reading.memory.used_percent());
     if let Some(swap) = reading.swap {

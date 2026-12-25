@@ -1,5 +1,3 @@
-//! The OOM kills of each space's agent since it last finished a turn, which
-//! make its restores wait for memory to recover and back off as they repeat.
 use crate::kind_references::{self, OfSpace};
 use shoal_store::kinds::Reference;
 use shoal_store::{Key, State, Write};
@@ -18,7 +16,6 @@ use crate::state::AgentState;
 use crate::time::UnixTime;
 use shoal_protocol::agent_ends::EndCause;
 
-/// The OOM kills of a space's agent since it last finished a turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OomKills {
     pub kills: u32,
@@ -26,10 +23,9 @@ pub struct OomKills {
 }
 
 impl OomKills {
-    /// The one kill a stop's recovery record names that the store has yet to
-    /// count, as when the OOM killer ended the agent while its wrapper could
-    /// not reach the daemon, read `at`. Being the first, it waits out no
-    /// backoff.
+    /// A stop's recovery record can name a kill the store has yet to count, as
+    /// when the OOM killer ended the agent while its wrapper could not reach
+    /// the daemon. Being the first, it waits out no backoff.
     pub fn uncounted(at: UnixTime) -> Self {
         Self {
             kills: 1,
@@ -37,13 +33,10 @@ impl OomKills {
         }
     }
 
-    /// When its restore may start: at once after the first kill, then after
-    /// a delay that doubles with each kill before a finished turn.
     pub fn restores_after(self) -> UnixTime {
         self.killed_at + backoff(self.kills)
     }
 
-    /// What holds its restore at `now`: its backoff, while that lasts.
     pub fn backoff_hold(self, now: UnixTime) -> Option<HeldBy> {
         let until = self.restores_after();
         (now < until).then_some(HeldBy::OomBackoff {
@@ -52,8 +45,6 @@ impl OomKills {
         })
     }
 
-    /// `asleep` as these kills make it at `now`: named by its kills, and
-    /// waking after its backoff while that lasts.
     pub fn asleep(self, asleep: Asleep, now: UnixTime) -> Asleep {
         let restores_after = self.restores_after();
         let oom = OomBackoff {
@@ -67,8 +58,6 @@ impl OomKills {
     }
 }
 
-/// How long the restore after the `kills`th kill waits: none after the
-/// first, then the delays of [`restore_delays`].
 fn backoff(kills: u32) -> Duration {
     match kills {
         0 | 1 => Duration::ZERO,
@@ -76,7 +65,6 @@ fn backoff(kills: u32) -> Duration {
     }
 }
 
-/// The waits before restoring an agent that the OOM killer kept killing.
 fn restore_delays() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(5 * 60))
@@ -84,8 +72,6 @@ fn restore_delays() -> ExponentialBuilder {
 }
 
 shoal_store::stored_record! {
-    /// The OOM kills counted of a space's agent, with the last, which go
-    /// with the space.
     pub(crate) KillKind(StoredKills) kind agent_oom_kills {
         const REFERENCES: &'static [Reference<StoredKills>] = &[kind_references::space()];
 
@@ -107,13 +93,11 @@ shoal_store::stored_record! {
     }];
 }
 
-/// The record of a space's OOM kills: how many, and the last.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredKills {
     space_id: SpaceId,
     kills: u32,
     killed_at: UnixTime,
-    /// The execution the last ended.
     execution: ExecutionId,
 }
 
@@ -132,8 +116,6 @@ impl StoredKills {
     }
 }
 
-/// Count the OOM kill that ended `execution`, the agent of the space `id`, at
-/// `at`, unless it was the last kill counted. Returns whether it counted it.
 pub fn record(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, at: UnixTime) -> bool {
     let state = tx.state();
     let Some(kills) = counted(last(&state, id), execution) else {
@@ -149,9 +131,6 @@ pub fn record(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, at: UnixTim
     true
 }
 
-/// The kills counted once the kill that ended `execution` counts, after
-/// those `last` counted; none when it ended the same execution, which a
-/// kill counts once.
 fn counted(last: Option<&StoredKills>, execution: &ExecutionId) -> Option<u32> {
     match last {
         Some(last) if last.execution == *execution => None,
@@ -160,20 +139,14 @@ fn counted(last: Option<&StoredKills>, execution: &ExecutionId) -> Option<u32> {
     }
 }
 
-/// The kills counted of the agent of the space `id`.
 fn last<'s>(state: &'s State, id: &SpaceId) -> Option<&'s StoredKills> {
     state.get::<KillKind>(&Key::new(id.as_str()))
 }
 
-/// The OOM kills of the agent of the space `id` since it last finished a
-/// turn, if any.
 pub fn get(state: &State, id: &SpaceId) -> Option<OomKills> {
     last(state, id).map(StoredKills::oom_kills)
 }
 
-/// Forget the kills of the agent of the space `id` once it finished a turn,
-/// going from `previous`, working, to `state`, idle, without the turn
-/// failing.
 pub fn follow_state(
     tx: &Write<'_>,
     id: &SpaceId,
@@ -187,9 +160,7 @@ pub fn follow_state(
 }
 
 impl crate::Agents {
-    /// Count the OOM kill that ended `execution`, the agent of the space
-    /// `id`, now, and withdraw the healthy readings taken before it; a
-    /// failure to count is logged, as it must not fail the agent's stop.
+    /// A failure to count is only logged, as it must not fail the agent's stop.
     pub async fn count_oom_kill(&self, id: &SpaceId, execution: &ExecutionId) {
         self.overload_recovery.reset();
         let (space, execution) = (id.to_owned(), execution.to_owned());
@@ -201,15 +172,10 @@ impl crate::Agents {
         }
     }
 
-    /// The OOM kills of the agent of the space `id` the store counted since
-    /// it last finished a turn, if any.
     pub fn counted_oom_kills(&self, id: &SpaceId) -> Option<OomKills> {
         get(&self.store.state(), id)
     }
 
-    /// The OOM kills the restore of `execution` in the space `id` counts:
-    /// those since the agent last finished a turn, the one its recovery
-    /// record names among them.
     pub async fn oom_kills(
         &self,
         id: &SpaceId,
@@ -219,9 +185,7 @@ impl crate::Agents {
         Ok(self.counted_oom_kills(id))
     }
 
-    /// Count the OOM kill the recovery record of `execution` in the space
-    /// `id` names, as a reported kill counts, unless it was counted. A
-    /// restore consumes that record, and a later kill before a finished turn
+    /// A restore consumes that record, and a later kill before a finished turn
     /// must still back off.
     pub async fn count_recorded_oom_kill(
         &self,
@@ -239,8 +203,6 @@ impl crate::Agents {
     }
 }
 
-/// Count the OOM kill that what `execution` saved in `space` names, unless
-/// it was counted, returning whether it counted one.
 pub(crate) fn count_saved_kill(
     tx: &Write<'_>,
     space: &SpaceId,

@@ -32,7 +32,6 @@ fn a_level_repeats_only_after_a_while_and_a_higher_one_at_once() {
         log.due(start + second * 2 + REPEAT, WARNING),
         Some(Level::Warning)
     );
-    // Calm readings end the stretch, so the next pressure logs at once.
     assert_eq!(log.due(start + REPEAT * 2, CALM), None);
     assert_eq!(
         log.due(start + REPEAT * 2 + second, WARNING),

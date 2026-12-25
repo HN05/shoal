@@ -1,7 +1,5 @@
 use super::*;
 
-/// The restore after the first kill waits for nothing more, and each
-/// further kill before a finished turn doubles the wait, up to two hours.
 #[test]
 fn restores_back_off_as_kills_repeat() {
     let killed_at = UnixTime::from_seconds(1_000_000);
@@ -19,7 +17,6 @@ fn a_finished_turn_forgets_the_kills() {
     let id = SpaceId::from("space");
     let at = UnixTime::from_seconds(1_000_000);
     assert!(record(db, &id, &"first".into(), at));
-    // A kill counts once, whether reported or named by its record.
     assert!(!record(db, &id, &"first".into(), at));
     assert!(record(db, &id, &"second".into(), at));
     let counted = Some(OomKills {
@@ -27,7 +24,6 @@ fn a_finished_turn_forgets_the_kills() {
         killed_at: at,
     });
     assert_eq!(get(&db.state(), &id), counted);
-    // A failed turn and a report that ends none keep them.
     follow_state(db, &id, Some(AgentState::Working), AgentState::Idle, true);
     follow_state(db, &id, Some(AgentState::Idle), AgentState::Idle, false);
     assert_eq!(get(&db.state(), &id), counted);
@@ -35,8 +31,6 @@ fn a_finished_turn_forgets_the_kills() {
     assert_eq!(get(&db.state(), &id), None);
 }
 
-/// An agent the OOM killer ended counts its kills, and waits out its
-/// backoff only while that lies ahead.
 #[test]
 fn an_asleep_agent_carries_its_kills_and_backoff() {
     let killed_at = UnixTime::from_seconds(1_000_000);
@@ -64,7 +58,6 @@ fn an_asleep_agent_carries_its_kills_and_backoff() {
     );
 }
 
-/// Two kills, the last of which ended `execution`.
 fn two_kills_ending(execution: &str) -> StoredKills {
     StoredKills {
         space_id: "space".into(),
@@ -74,7 +67,6 @@ fn two_kills_ending(execution: &str) -> StoredKills {
     }
 }
 
-/// A kill counts once per execution it ended, after the kills counted.
 #[test]
 fn a_kill_counts_once_for_the_execution_it_ended() {
     let agent: ExecutionId = "agent".into();
@@ -83,8 +75,6 @@ fn a_kill_counts_once_for_the_execution_it_ended() {
     assert_eq!(counted(Some(&two_kills_ending("earlier")), &agent), Some(3));
 }
 
-/// A restore after repeated kills is held by its backoff only while that
-/// lies ahead.
 #[test]
 fn a_backoff_holds_the_restore_until_it_ends() {
     let twice = OomKills {

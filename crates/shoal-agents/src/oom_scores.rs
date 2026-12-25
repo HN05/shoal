@@ -1,10 +1,7 @@
-//! The kernel's OOM scores, set from the stop order on Linux every
-//! [`INTERVAL`]. Only scores that changed are written. A CI job's processes are
-//! those of its runner's scope, a seed build's those of its step's process
-//! group; every other entry's are those carrying its execution's marker, and
-//! a command's also those below its child, short of each wrapper and
-//! terminal server, which keep Shoal's floor.
-//! `docs/design/protection.md` says why.
+//! A CI job's processes are those of its runner's scope, a seed build's those
+//! of its step's process group. Every other entry's are those carrying its
+//! execution's marker, and a command's also those below its child, short of
+//! each wrapper and terminal server, which keep Shoal's floor.
 use shoal_ids::execution_ids::ExecutionId;
 use std::{
     collections::{HashMap, HashSet},
@@ -24,11 +21,10 @@ use crate::process::identity;
 use crate::process::oom;
 use crate::queue::state::RunProcesses;
 
-/// How often the scores follow the stop order.
 const INTERVAL: Duration = Duration::from_secs(10);
 
-/// Lower the daemon's own score to the floor the places and workers it
-/// starts keep: that of the service manager `inherited`, the daemon's
+/// The places and workers the daemon starts inherit its score, so they keep the
+/// floor: the score of the service manager that `inherited`, the daemon's
 /// environment, names.
 pub fn lower_own_score(inherited: &shoal_core::env::Environment) {
     match oom::lower_to_manager(inherited) {
@@ -39,7 +35,6 @@ pub fn lower_own_score(inherited: &shoal_core::env::Environment) {
 }
 
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
-    // Logged once until scoring works again.
     let mut failing = false;
     loop {
         match agents
@@ -57,28 +52,21 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// An entry of the stop order with the processes that take its score.
 struct Scored {
     execution: Option<Execution>,
     reach: Reach,
 }
 
-/// Which processes take an entry's score beside those carrying its
-/// execution's marker.
 enum Reach {
-    /// No others: a demo's or an agent's.
     Marked,
-    /// Its runner's scope: a CI job's.
     JobScope,
-    /// Those below its child: a command's, so a `shoal run` inside it, which
-    /// runs as an execution of its own, takes its place too.
+    /// A `shoal run` inside the command runs as an execution of its own, but
+    /// takes its place too.
     ChildTree,
-    /// A process group: a seed build's step's.
     Group(u32),
 }
 
 impl Agents {
-    /// Give each entry of the stop order's processes the score of its place.
     async fn score_for_oom(&self, daemon: &dyn Daemon) -> Result<()> {
         let turns = self.protection_turns().await;
         let order = self.stop_order(daemon, &turns).await;
@@ -106,9 +94,8 @@ impl Agents {
         tokio::task::spawn_blocking(scoring).await?
     }
 
-    /// Every recorded execution's wrapper, by PID and birth, which keeps
-    /// Shoal's floor wherever it runs, as one an agent's command started
-    /// does with the agent's marker.
+    /// A wrapper keeps Shoal's floor wherever it runs, as one that an agent's
+    /// command started, which carries the agent's marker.
     async fn wrappers(&self) -> Result<Wrappers> {
         let executions = shoal_store::all_executions(&self.store.state())?;
         Ok((executions.into_iter())
@@ -117,9 +104,6 @@ impl Agents {
             .collect())
     }
 
-    /// The processes of each entry of `order`, in its order: a job's
-    /// runner's, a command's, a demo's or an agent's execution, or a seed
-    /// build's step's process group.
     async fn scored_entries(&self, daemon: &dyn Daemon, order: &StopOrder) -> Result<Vec<Scored>> {
         let jobs = daemon.jobs().job_executions().await?;
         let entries: Vec<(Option<ExecutionId>, Reach)> = (order.stops().iter())
@@ -152,8 +136,6 @@ impl Agents {
     }
 }
 
-/// A process to score, as it was found: by its identity, or by the job
-/// scope it was listed in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Found {
     Marked(identity::Identity),
@@ -168,9 +150,8 @@ impl Found {
         }
     }
 
-    /// Give the process `score` unless it has it, while it is still the
-    /// process found: the same birth, or still in its scope, so a PID
-    /// reused since takes no score.
+    /// Scores only a process with the same birth, or still in its scope, so a
+    /// PID reused since takes no score.
     fn score(&self, score: i16) -> Result<()> {
         match self {
             Self::Marked(process) if identity::alive(process)? => {
@@ -185,15 +166,13 @@ impl Found {
     }
 }
 
-/// Execution wrappers by PID and birth.
 type Wrappers = HashSet<(u32, String)>;
 
-/// The score each process of `entries` takes: those of an entry later in
-/// the order, scored lower, win a process two share, and one that
-/// `keeps_floor`, such as an execution's wrapper that inherited the score of
-/// the command that started it, or a terminal server, whose end frees
-/// nothing, returns to Shoal's `floor`. A job's scope that cannot be read
-/// takes no score, and the first such failure comes with the rest.
+/// An entry later in the order, scored lower, wins a process two share. An
+/// execution's wrapper may have inherited the score of the command that started
+/// it, and a terminal server's end frees nothing, so each returns to Shoal's
+/// `floor`. A job's scope that cannot be read takes no score, and the first
+/// such failure comes with the rest.
 fn wanted_scores(
     entries: &[Scored],
     marked: &[(ExecutionId, identity::Identity)],
@@ -242,8 +221,6 @@ fn wanted_scores(
     (wanted.into_values().collect(), failed)
 }
 
-/// The processes below `execution`'s child, none where its child has ended
-/// or its PID names another process now.
 fn child_tree(execution: &Execution) -> Vec<identity::Identity> {
     let Some(child) = &execution.child else {
         return Vec::new();
@@ -254,11 +231,10 @@ fn child_tree(execution: &Execution) -> Vec<identity::Identity> {
     }
 }
 
-/// The processes of the scope the job's `runner` runs in, which it has the
-/// kernel kill together: its own in the work slice, or its wrapper's where
-/// it could start in none; none where it runs in no scope apart from the
-/// daemon, or where its PID no longer names the runner, whose scope a
-/// process that reused it would name instead.
+/// The runner's own scope in the work slice, or its wrapper's where it could
+/// start in none. None where it runs in no scope apart from the daemon, or
+/// where its PID no longer names the runner, whose scope a process that reused
+/// it would name instead.
 fn job_scope(runner: &identity::Identity) -> Result<Vec<Found>> {
     if !identity::alive(runner)? {
         return Ok(Vec::new());
@@ -275,7 +251,6 @@ fn job_scope(runner: &identity::Identity) -> Result<Vec<Found>> {
         .collect())
 }
 
-/// Write each `wanted` score; a process that ended meanwhile is passed by.
 fn write_scores(wanted: Vec<(Found, i16)>) {
     for (found, score) in wanted {
         let _ = found.score(score);

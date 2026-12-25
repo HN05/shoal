@@ -5,8 +5,8 @@ use crate::process::load::{Memory, Stall};
 
 const POLL: Duration = Duration::from_secs(2);
 
-/// The readings of #6151's report: a program outside Shoal stalls at a cap of
-/// its own, with 42% of RAM in use.
+/// A program outside Shoal stalls at a cap of its own, with 42% of RAM in use
+/// (#6151).
 fn reported() -> MemoryReading {
     let stall = |some_avg10, full_avg10| Stall {
         some_avg10,

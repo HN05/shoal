@@ -13,8 +13,7 @@ use shoal_schedule::stopping::Work;
 use shoal_schedule::stopping::{RunningJob, Stop};
 use std::{sync::Arc, time::Duration};
 
-/// A demo fixture for load waits for healthy readings before load picks
-/// it again, so it cannot keep the agents that load comes from running.
+/// Otherwise it could keep the agents that load comes from running.
 #[tokio::test]
 async fn a_restarted_demo_waits_for_recovery_before_load_picks_it_again() {
     let fixture = Arc::new(Fixture::new().await);
@@ -30,7 +29,6 @@ async fn a_restarted_demo_waits_for_recovery_before_load_picks_it_again() {
         .overload_recovery()
         .demo_restarted(&execution);
     assert!(!fixture.agents.frees(&*fixture.daemon, &demo));
-    // Readings of an earlier epoch admit nothing.
     let recovery = &fixture.agents.overload_recovery();
     recovery.publish(Some(recovery.epoch() + 1));
     assert!(!fixture.agents.frees(&*fixture.daemon, &demo));
@@ -38,8 +36,6 @@ async fn a_restarted_demo_waits_for_recovery_before_load_picks_it_again() {
     assert!(fixture.agents.frees(&*fixture.daemon, &demo));
 }
 
-/// Memory pressure stops an asleep agent's running lease where no work is
-/// left to stop, one at a time.
 #[tokio::test]
 async fn memory_pressure_stops_asleep_agents_running_leases_one_at_a_time() {
     use std::sync::atomic::Ordering;
@@ -69,15 +65,12 @@ async fn memory_pressure_stops_asleep_agents_running_leases_one_at_a_time() {
     );
 }
 
-/// A running chat in the fixture's repository, with a heavy chat mode
-/// `pair`, and the execution of its agent, which runs in `mode`.
 async fn chat_agent(fixture: &Fixture, mode: &str) -> StartedExecution {
     let repo = fixture.repository().await;
     fixture.configure_repository(&repo.id, "[modes.pair]\nworktree = false\n");
     fixture.chat_agent("talk", mode, &repo).await.1
 }
 
-/// Load stops a heavy chat's agent, as it stops a workspace's.
 #[tokio::test]
 async fn load_stops_a_heavy_chats_agent() {
     let fixture = Fixture::new().await;
@@ -92,8 +85,8 @@ async fn load_stops_a_heavy_chats_agent() {
     assert!(*execution.stop.borrow());
 }
 
-/// Load never stops a light chat's agent, while a lack of disk space stops
-/// it with the others, since any agent may be writing.
+/// A lack of disk space stops a light agent too, since any agent may be
+/// writing.
 #[tokio::test]
 async fn load_leaves_a_light_chats_agent_running_while_disk_space_stops_it() {
     let fixture = Fixture::new().await;
@@ -127,7 +120,6 @@ async fn load_leaves_a_light_chats_agent_running_while_disk_space_stops_it() {
     assert!(*execution.stop.borrow());
 }
 
-/// Track an agent of `mode` in `workspace`, reporting `state`.
 async fn agent_in(
     fixture: &Fixture,
     workspace: &Workspace,
@@ -170,8 +162,6 @@ async fn agent_in(
     execution
 }
 
-/// A coordinator in a workspace, never interacted with, and a child
-/// workspace below it.
 async fn coordinator_and_child(fixture: &Fixture) -> (Workspace, Workspace) {
     let parent = fixture.workspace("coordinator").await;
     let child = fixture.workspace("child").await;
@@ -179,8 +169,6 @@ async fn coordinator_and_child(fixture: &Fixture) -> (Workspace, Workspace) {
     (parent, child)
 }
 
-/// Load stops a child's working agent before its coordinator's, which
-/// would go first on its own, being idle.
 #[tokio::test]
 async fn load_stops_a_coordinator_only_after_the_agents_below_it() {
     let fixture = Fixture::new().await;
@@ -217,8 +205,6 @@ async fn load_stops_a_coordinator_only_after_the_agents_below_it() {
     assert!(*coordinator.stop.borrow());
 }
 
-/// Load never stops a light agent for its own sake, but stopping the heavy
-/// coordinator above it stops it first.
 #[tokio::test]
 async fn load_stops_a_light_agent_below_the_heavy_one_it_stops() {
     let fixture = Fixture::new().await;
@@ -239,8 +225,6 @@ async fn load_stops_a_light_agent_below_the_heavy_one_it_stops() {
     assert_eq!(order, [light.plan.id.clone(), coordinator.plan.id.clone()]);
 }
 
-/// An agent recorded below a coordinator whose wrapper has yet to
-/// reconnect, as after a daemon restart, keeps the coordinator running.
 #[tokio::test]
 async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
     let fixture = Fixture::new().await;
@@ -252,7 +236,6 @@ async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
         .begin_agent_execution(daemon, child.id.as_str()))
     .await
     .unwrap();
-    // Recorded as the daemon that tracked it left it.
     let id = unreached.plan.id.clone();
     (fixture.agents.store)
         .write(move |db| {
@@ -276,8 +259,6 @@ async fn load_leaves_a_coordinator_running_above_an_agent_it_cannot_reach() {
     assert!(!*coordinator.stop.borrow());
 }
 
-/// Load stops a command holding memory before the heavy chat's agent that
-/// runs beside it, and passes over one that holds next to nothing.
 #[tokio::test]
 async fn load_stops_a_command_holding_memory_before_an_agent() {
     use crate::queue::{
@@ -332,8 +313,6 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
     assert!(*execution.stop.borrow());
 }
 
-/// A running CI job goes last: load stops a heavy agent first, and the job
-/// only once no agent holding memory is left.
 #[tokio::test]
 async fn load_stops_a_ci_job_only_after_the_agents() {
     let fixture = Fixture::new().await;
@@ -359,9 +338,8 @@ async fn load_stops_a_ci_job_only_after_the_agents() {
     assert_eq!(fixture.recorded.job_stops.lock().unwrap().len(), 1);
 }
 
-/// The load walk stops the agent it reached, whichever agent a fresh
-/// order would put first, so an agent that left the order meanwhile never
-/// lets another agent go ahead of the work between them.
+/// An agent that left the order meanwhile must not let another agent go ahead
+/// of the work between them.
 #[tokio::test]
 async fn load_stops_the_agent_the_walk_reached() {
     let fixture = Fixture::new().await;
@@ -377,7 +355,6 @@ async fn load_stops_the_agent_the_walk_reached() {
     let in_order: Vec<&Stop> = (order.stops().iter())
         .filter(|stop| stop.agent().is_some())
         .collect();
-    // The agent a fresh choice would pass over for the one ahead of it.
     let [ahead, reached] = in_order[..] else {
         panic!("two agents run: {in_order:?}");
     };
@@ -402,7 +379,6 @@ async fn load_stops_the_agent_the_walk_reached() {
     assert!(!*started(ahead).stop.borrow());
 }
 
-/// Holdings of one run, one sampled space and one restarted demo.
 struct Held;
 
 impl super::Holdings for Held {
@@ -423,8 +399,6 @@ impl super::Holdings for Held {
     }
 }
 
-/// Protection frees memory by stopping a job, a command holding memory, or
-/// a heavy agent or a demo of a space not known to hold next to nothing.
 #[test]
 fn a_stop_frees_memory_only_where_its_work_holds_some() {
     let stop = |space: &str, work: Work| Stop {
@@ -449,8 +423,6 @@ fn a_stop_frees_memory_only_where_its_work_holds_some() {
     assert!(!frees(stop("space", Work::Demo("restarted".into()))));
 }
 
-/// Past the plan, protection spares a command predicted to end within the
-/// machine's margin and stops the other, though the spared one is newer.
 #[tokio::test]
 async fn an_overrun_spares_a_command_predicted_to_end_within_the_margin() {
     use crate::overload::Pressed;

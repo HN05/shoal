@@ -1,6 +1,6 @@
-//! The overload monitor's sampling thread. It reads the machine and decides
-//! on an OS thread of its own, so a stalled async runtime delays neither, and
-//! hands warnings and stops to the async side without waiting on them.
+//! Samples on an OS thread of its own, so a stalled async runtime delays
+//! neither its readings nor its decisions, and hands warnings and stops to the
+//! async side without waiting on them.
 use std::{
     sync::{Arc, mpsc as std_mpsc},
     thread::JoinHandle,
@@ -35,27 +35,19 @@ use crate::{
     warnings::{Level, Signal},
 };
 
-/// Where one sample puts the signals that warn.
 pub(super) type Warned = Vec<(Signal, Level)>;
 
-/// The async side's ends of the handoff from the sampling thread.
 pub(super) struct Handoff {
     pub(super) warnings: mpsc::Receiver<Warned>,
-    /// The pressure to stop work for, one stop at a time.
     pub(super) stops: mpsc::Receiver<Pressure>,
-    /// The pressure the latest sample found, which a stop handed over
-    /// earlier must still find before it stops anything.
+    /// A stop handed over earlier must still find pressure here before it stops
+    /// anything.
     pub(super) pressing: watch::Receiver<Option<Pressing>>,
-    /// Whether each stop stopped anything.
     pub(super) outcomes: std_mpsc::Sender<bool>,
-    /// The origins of memory outside Shoal whose horizon a sample ended.
     pub(super) origins: mpsc::Receiver<Vec<Origin>>,
-    /// The overruns a sample ended.
     pub(super) overruns: mpsc::Receiver<OverrunRecord>,
 }
 
-/// Pressure a sample found, with the overrun it found and the config it
-/// measured it under.
 #[derive(Clone)]
 pub(super) struct Pressing {
     pub(super) pressure: Pressure,
@@ -63,8 +55,6 @@ pub(super) struct Pressing {
     pub(super) config: Arc<Config>,
 }
 
-/// How far a sample found memory past admission's plan, the margin the
-/// overrun had left, and whether full stall passed its stop level too.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Pressed {
     pub over: u64,
@@ -72,7 +62,6 @@ pub struct Pressed {
     pub stalled: bool,
 }
 
-/// Start the sampling thread on the machine's clock.
 pub(super) fn spawn(
     agents: Arc<Agents>,
     daemon: Arc<dyn Daemon>,
@@ -84,7 +73,6 @@ pub(super) fn spawn(
     Ok((thread, handoff))
 }
 
-/// The time the sampling thread reads and waits on.
 pub(super) trait Clock {
     fn now(&self) -> Instant;
     fn sleep(&mut self, duration: Duration);
@@ -105,16 +93,12 @@ impl Clock for MachineClock {
 pub(super) struct Sampler {
     agents: Arc<Agents>,
     daemon: Arc<dyn Daemon>,
-    /// The config the monitor's windows were observed under.
     config: Arc<Config>,
     monitor: Monitor,
     pressure_log: PressureLog,
-    /// The previous sample's count of pages swapped in, with when it was
-    /// taken, which this sample's rate counts from.
     swap_ins: Option<(Instant, u64)>,
     judge: Judge,
     overlap: Observer,
-    /// Memory outside Shoal's work over the recent samples.
     outside: Series,
     overruns: Overruns,
     overrun_records: mpsc::Sender<OverrunRecord>,
@@ -123,7 +107,6 @@ pub(super) struct Sampler {
     pressing: watch::Sender<Option<Pressing>>,
     outcomes: std_mpsc::Receiver<bool>,
     origins: mpsc::Sender<Vec<Origin>>,
-    /// A stop handed over awaits its outcome, so no other is handed over.
     stopping: bool,
 }
 
@@ -172,9 +155,8 @@ impl Sampler {
         (sampler, handoff)
     }
 
-    /// Sample each poll interval on `clock` until the async side has gone.
-    /// Recovery is published with every protection off too: an agent
-    /// stopped before they were disabled still waits for it.
+    /// Recovery is published with every protection off too: an agent stopped
+    /// before they were disabled still waits for it.
     pub(super) fn run(mut self, mut clock: impl Clock) {
         let mut wait = Duration::from_secs(self.config.machine.overload.poll_seconds);
         loop {
@@ -186,8 +168,6 @@ impl Sampler {
         }
     }
 
-    /// Take one sample at `now` and act on it, returning how long to wait
-    /// for the next; `None` once the async side has gone.
     pub(super) fn sample(&mut self, now: Instant) -> Option<Duration> {
         if self.stops.is_closed() {
             return None;
@@ -220,8 +200,6 @@ impl Sampler {
         ))
     }
 
-    /// Whether a stop handed over has since stopped work, which restarts
-    /// every window.
     fn stopped(&mut self) -> bool {
         let Ok(stopped) = self.outcomes.try_recv() else {
             return false;
@@ -233,8 +211,6 @@ impl Sampler {
         stopped
     }
 
-    /// Act on `readings` taken at `now`: publish what admission and
-    /// recovery read, and hand over this sample's warnings and a stop.
     pub(super) fn decide(&mut self, now: Instant, readings: Readings) {
         let config = self.config.clone();
         let settings = &config.machine.overload;
@@ -284,10 +260,9 @@ impl Sampler {
         self.hand_over(warnings, pressure.map(|pressure| (pressure, overrun)));
     }
 
-    /// Follow the overrun `sample`, taken at `now`, finds, and hold back
-    /// `pressure`'s stop for memory in use while it rides out. Under macOS's
-    /// `native` pressure the machine has no margin: it reads past its
-    /// warning wherever it stops work.
+    /// Holds back `pressure`'s stop for memory in use while the overrun rides
+    /// out. Under macOS's `native` pressure the machine has no margin: it reads
+    /// past its warning wherever it stops work.
     fn ride_out(
         &mut self,
         (now, at): (Instant, UnixTime),
@@ -326,8 +301,6 @@ impl Sampler {
         }
     }
 
-    /// The pages swapped in per second since the previous sample, from
-    /// `reading`'s count taken at `now`, which the next sample counts from.
     fn swap_in_rate(&mut self, now: Instant, reading: Option<&MemoryReading>) -> Option<f64> {
         let current = reading.and_then(|reading| reading.swap_ins);
         let previous = std::mem::replace(&mut self.swap_ins, current.map(|count| (now, count)));
@@ -335,8 +308,6 @@ impl Sampler {
         load::swap_in_rate(previous, current, now.saturating_duration_since(at))
     }
 
-    /// Follow memory outside Shoal's work as `reading`, taken at `at`, reads
-    /// it, and hand over the origins whose horizon it ended.
     fn follow_outside(&mut self, at: UnixTime, reading: Option<&MemoryReading>) {
         let outside = reading.and_then(MemoryReading::outside_work);
         let gap = super::sample_gap(&self.config.machine.overload);
@@ -346,7 +317,6 @@ impl Sampler {
         }
     }
 
-    /// Advance the healthy window on this sample's readings and publish it.
     fn publish_recovery(
         &mut self,
         now: Instant,
@@ -365,8 +335,6 @@ impl Sampler {
         }
     }
 
-    /// Hand the async side this sample's `warnings` and `pressure`, and a
-    /// stop for it unless one awaits its outcome.
     fn hand_over(&mut self, warnings: Warned, pressure: Option<(Pressure, Pressed)>) {
         if !warnings.is_empty() {
             let _ = self.warnings.try_send(warnings);
@@ -386,16 +354,12 @@ impl Sampler {
     }
 }
 
-/// The swap on disk free now, for an overrun's margin; none where that
-/// cannot be read.
 fn overrun_swap_free(host: &HostReadings) -> u64 {
     host.overrun_swap_free()
         .inspect_err(|error| log!("swap for an overrun's margin: {error:#}"))
         .unwrap_or(0)
 }
 
-/// Whether the running work frees `over` bytes within the margin `left` at
-/// `now`, as the overrun decision weighs it.
 fn rides_out(agents: &Agents, now: Instant, left: Margin, over: u64) -> bool {
     let weighed = (agents.agent_queue).weighed(now.into_std(), 0);
     let overrun = Overrun {
@@ -408,7 +372,6 @@ fn rides_out(agents: &Agents, now: Instant, left: Margin, over: u64) -> bool {
     overrun::decide(&overrun) == Response::RideOut
 }
 
-/// Log the overrun `ended`, which its record keeps too.
 fn log_overrun(ended: &OverrunRecord) {
     log!(
         "memory overrun of up to {} MiB past the plan ended after {}s: {}, swap filled {} MiB, full stall up to {}; {}",
@@ -426,7 +389,6 @@ fn log_overrun(ended: &OverrunRecord) {
     );
 }
 
-/// What `ended` says of sharing memory through swap.
 fn overlapped(ended: &OverrunRecord) -> String {
     let verdict = match ended.overlap {
         Some(OverlapSeen::Helped) => "sharing memory helped",
@@ -439,26 +401,20 @@ fn overlapped(ended: &OverrunRecord) -> String {
     }
 }
 
-/// Whether job admission reads CPU ticks under `config`.
 fn admission(config: &Config) -> bool {
     config.machine.max_jobs == MachineLimit::Dynamic
 }
 
-/// One sample's machine readings. A disabled protection reads as calm.
+/// A disabled protection reads as calm.
 pub(super) struct Readings {
-    /// When they were taken.
     pub(super) at: UnixTime,
-    /// `None` with memory protection off or a failed reading.
     pub(super) memory: Option<MemoryReading>,
-    /// `memory` counts Shoal's work against its memory limit.
     pub(super) limited: bool,
     pub(super) cpu: anyhow::Result<load::CpuTicks>,
     pub(super) disk_safe: bool,
 }
 
 impl Readings {
-    /// Take one sample, reading CPU ticks for CPU warnings or dynamic job
-    /// admission.
     fn take(config: &Config, agents: &Agents, daemon: &dyn Daemon) -> Self {
         let settings = &config.machine.overload;
         let work = daemon.memory().work_limit();
@@ -481,10 +437,9 @@ impl Readings {
     }
 }
 
-/// This sample's memory reading against the configured levels, the
-/// machine's with that of Shoal's work against its `work` limit, the work's
-/// with the swap on disk that paused commands hold, `set_aside`, unused;
-/// `None` with memory protection off or a failed reading, which is logged.
+/// `set_aside`, the swap on disk that paused commands hold, counts as unused in
+/// the work's reading. `None` with memory protection off or a failed reading,
+/// which is logged.
 fn memory_reading(
     host: &HostReadings,
     settings: &crate::config::overload::Overload,

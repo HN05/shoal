@@ -9,7 +9,6 @@ fn process(pid: u32) -> identity::Identity {
     }
 }
 
-/// An entry whose execution `id` runs `child` under the wrapper `wrapper`.
 fn entry(id: &str, wrapper: u32, child: Option<identity::Identity>, reach: Reach) -> Scored {
     let execution = serde_json::json!({
         "id": id, "space_id": "space", "state": "running",
@@ -37,10 +36,8 @@ fn each_entrys_processes_take_its_place_and_wrappers_and_terminal_servers_the_fl
         ("agent".into(), process(20)),
         ("agent".into(), process(21)),
         ("agent".into(), process(22)),
-        // A wrapper the agent's command started, carrying its marker.
         ("agent".into(), process(23)),
     ];
-    // The wrappers, and 22, a terminal server.
     let floored = [10, 20, 22, 23];
     let keeps_floor = |process: &identity::Identity| floored.contains(&process.pid);
     let (wanted, failed) = wanted_scores(&entries, &marked, keeps_floor, 100);
@@ -49,7 +46,6 @@ fn each_entrys_processes_take_its_place_and_wrappers_and_terminal_servers_the_fl
         .map(|(found, score)| (found.pid(), score))
         .collect();
     wanted.sort();
-    // The nested wrapper returns to the floor from the agent's score.
     assert_eq!(
         wanted,
         [
@@ -87,8 +83,6 @@ fn a_seed_build_s_step_takes_the_place_of_its_build() {
 
 #[test]
 fn a_command_inside_a_command_takes_the_place_of_the_enclosing_one() {
-    // The enclosing command's child, a shell, runs the inner command, which
-    // carries its own execution's marker.
     let mut shell = std::process::Command::new("sh")
         .args(["-c", "sleep 30; :"])
         .spawn()

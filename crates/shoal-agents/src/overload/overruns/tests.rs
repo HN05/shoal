@@ -29,8 +29,6 @@ fn seen(overlap: Overlap) -> Option<Seen> {
     })
 }
 
-/// Memory `gib` GiB past the plan and past its stop level, with `swap` GiB
-/// of swap in use.
 fn past(gib: u64, swap: u64) -> Sample {
     Sample {
         past_stop: true,
@@ -44,7 +42,6 @@ fn past(gib: u64, swap: u64) -> Sample {
     }
 }
 
-/// Follows samples every `step` seconds from one start.
 struct Following {
     overruns: Overruns,
     extends: bool,
@@ -62,14 +59,10 @@ impl Following {
         }
     }
 
-    /// Follow `sample` `after` seconds past the previous one, with `margin`
-    /// for a new overrun, the running work freeing enough as `rides` says.
     fn follow(&mut self, after: u64, sample: Sample, margin: Margin, rides: bool) -> Followed {
         self.follow_reading(after, Some(sample), margin, rides)
     }
 
-    /// Follow a reading `after` seconds past the previous one, none where
-    /// it failed.
     fn follow_reading(
         &mut self,
         after: u64,
@@ -318,7 +311,6 @@ fn a_sample_is_throttled_only_where_the_throttled_work_alone_passed_its_stop_lev
 
 #[test]
 fn a_throttled_ride_keeps_swap_free_where_its_margin_takes_all_of_it() {
-    // The margin takes all 8 GiB of swap on disk free as the overrun began.
     let throttled = |swap| Sample {
         throttled: true,
         ..past(2, swap)
@@ -343,9 +335,6 @@ fn a_throttled_ride_keeps_swap_free_where_its_margin_takes_all_of_it() {
     assert_eq!(ended.ended.expect("the overrun ended").ride, RideEnd::Swap);
 }
 
-/// Follow an overrun every ten seconds for as long as `answers` gives one,
-/// under a margin of 8 GiB and 120 seconds, returning after how many seconds
-/// it stopped riding out, and its end.
 fn ridden(
     extends: bool,
     rides: bool,
@@ -460,7 +449,6 @@ fn a_run_alone_rides_out_without_counting_as_an_overlap() {
     assert_eq!(ended.ended.unwrap().overlap, None);
 }
 
-/// How the answer turns unclear while two builds gain from sharing memory.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Turns {
     AnotherStarts,
@@ -468,11 +456,7 @@ enum Turns {
     CountsMissing,
 }
 
-/// Replay two builds second by second through the observer and the overrun:
-/// memory to spare first, then short while what is evicted stays out. Their
-/// predicted end passes once the overlap has helped for some seconds, and
-/// `turns` comes ten seconds later. Returns how many seconds of the overrun
-/// it rode out, and its end.
+/// Returns how many seconds of the overrun it rode out, and its end.
 fn turned(turns: Turns, extends_while_it_helps: bool) -> (u64, RideEnd) {
     let ample = if turns == Turns::BaselineAges {
         30

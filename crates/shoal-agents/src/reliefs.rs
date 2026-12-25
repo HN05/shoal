@@ -1,6 +1,3 @@
-//! Keeps what this machine's pauses and stops freed, for whoever plans on
-//! memory that another one is to free. `docs/design/protection.md` gives the
-//! rule under What an action frees.
 use std::time::{Duration, Instant};
 
 use shoal_protocol::time::UnixTime;
@@ -8,7 +5,6 @@ use shoal_schedule::relief::{Action, Relief, Wanted};
 
 use crate::{Agents, memory_pressure::is_short};
 
-/// An action under way, with what its measurement needs from its start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Acting {
     at: Instant,
@@ -16,20 +12,15 @@ pub(crate) struct Acting {
     short: bool,
 }
 
-/// What came of an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Outcome {
-    /// The bytes the work held in RAM.
     pub held: u64,
     pub freed: u64,
     pub took: Duration,
-    /// Whether the action ran its course.
     pub finished: bool,
 }
 
 impl Agents {
-    /// Begin to measure `action`. None while nothing tells whether memory is
-    /// short, which decides what the measurement says.
     pub(crate) fn acting(&self, action: Action) -> Option<Acting> {
         let config = self.config.current();
         let judged = self.memory_judged(&config.machine.overload)?;
@@ -40,7 +31,6 @@ impl Agents {
         })
     }
 
-    /// Keep what came of `acting`.
     pub(crate) async fn acted(&self, acting: Acting, outcome: Outcome) {
         let Outcome {
             held,
@@ -61,10 +51,8 @@ impl Agents {
             .await;
     }
 
-    /// The bytes that `action` on work holding `held` bytes in RAM is sure to
-    /// free within `within`. None where this machine measured too little: then
-    /// nobody may plan on any, but an emergency stop goes ahead by what the
-    /// work holds.
+    /// `None` where this machine measured too little: then nobody may plan on any,
+    /// but an emergency stop goes ahead by what the work holds.
     pub fn frees_within(&self, action: Action, held: u64, within: Duration) -> Option<u64> {
         let short = self.acting(action)?.short;
         let wanted = Wanted {
@@ -78,7 +66,6 @@ impl Agents {
 }
 
 impl Acting {
-    /// How long ago it began.
     pub(crate) fn elapsed(&self) -> Duration {
         self.at.elapsed()
     }
