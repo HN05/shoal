@@ -6,15 +6,12 @@ use shoal_store::Store;
 use shoal_store::agent_queue::EntryState;
 use shoal_store::test_support::seeds;
 
-/// A queue entry of repository `repo` a test records, with the time its
-/// start was last seen.
 struct Row {
     entry: crate::queue::store::seeds::QueueEntry,
     record: serde_json::Value,
 }
 
 impl Row {
-    /// A launch the daemon starts.
     fn launch(id: &str, state: EntryState, space: Option<&str>, seen: Option<i64>) -> Self {
         let entry = crate::queue::store::seeds::QueueEntry {
             repository: Some("repo".into()),
@@ -27,8 +24,6 @@ impl Row {
         Self { entry, record }
     }
 
-    /// A starting restore of `execution` in `workspace`, which the daemon
-    /// starts with an environment, or else a waiting wrapper carries out.
     fn restore(id: &str, execution: &str, started_here: bool) -> Self {
         let entry = crate::queue::store::seeds::QueueEntry {
             repository: Some("repo".into()),
@@ -49,7 +44,6 @@ impl Row {
     }
 }
 
-/// What every entry keeps, named `id`, of codex, last seen at `seen`.
 fn stored_entry(id: &str, seen: Option<i64>) -> serde_json::Value {
     let mut entry = serde_json::json!({"name": id, "agent": "codex", "created_at": 0});
     if let Some(seen) = seen {
@@ -86,16 +80,12 @@ fn remaining(state: &shoal_store::State) -> Vec<String> {
     ids
 }
 
-/// The kinds of the alerts `state` records for the user, each with the
-/// space it names.
 fn alert_kinds(state: &shoal_store::State) -> Vec<(AlertKind, Option<SpaceId>)> {
     (crate::stand_in::user_alerts(state).into_iter())
         .map(|(kind, space, _)| (kind, space))
         .collect()
 }
 
-/// What follows a write that recorded a new alert for the user, and
-/// `later`.
 fn user_alerted(later: FollowUps) -> FollowUps {
     let alerted = shoal_daemon_base::notifications::Alerted {
         user: true,
@@ -122,7 +112,6 @@ async fn expiry_commits_deletions_with_the_failures_it_alerts() -> Result<()> {
             row(tx, Row::restore("wrapper", "wrapper", false))?;
             let held = HashSet::from(["held".into()]);
             let follow_ups = expire_starts(tx, &alerting, &held, UnixTime::from_seconds(100))?;
-            // An ended launch frees its place in the queue.
             assert_eq!(follow_ups, user_alerted(FollowUps::wake_queue()));
             let workspace = Some(SpaceId::from("workspace"));
             assert_eq!(
@@ -141,7 +130,6 @@ async fn expiry_commits_deletions_with_the_failures_it_alerts() -> Result<()> {
                 "{messages:?}"
             );
             assert!(messages[1].2.contains(ENDED), "{messages:?}");
-            // A launch in a recorded space stays there as failed.
             let state = tx.state();
             let kept: Vec<String> = (crate::queue::failures::stored::all(&state))
                 .map(|failed| failed.id.to_string())

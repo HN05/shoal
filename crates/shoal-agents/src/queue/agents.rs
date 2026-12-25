@@ -1,5 +1,3 @@
-//! Queuing the agent of an existing workspace, or of a new space with its
-//! record, in one request.
 use anyhow::{Context as _, Result};
 use shoal_daemon_base::blockers::WorkerBlockers;
 
@@ -23,10 +21,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Agents {
-    /// Queue the worker of the ready `workspace` that `launch` asks for,
-    /// resolved under the workspace's settings and on its issue unless the
-    /// launch gives it a task, once `blockers` are done and it can run
-    /// there, linking `pr` as it starts.
     pub async fn queue_agent(
         &self,
         daemon: &dyn Daemon,
@@ -55,18 +49,13 @@ impl Agents {
             .context("the daemon queued the agent without an entry")
     }
 
-    /// The launch of the agent of the space `id` that has yet to start, as
-    /// its removal record keeps it, which
-    /// [`kept_launches::kept`](super::kept_launches::kept) decides.
     pub async fn unstarted_launch(&self, id: &SpaceId) -> Result<Option<KeptLaunch>> {
         super::kept_launches::read(&self.store.state(), id)
     }
 
-    /// Queue `launch` in the `space` a start recorded, linking `pr` as it
-    /// starts, once `blockers` are done. Where it `awaits_preparation`, as in a
-    /// new workspace, it waits until the preparation gets past the post-setup
-    /// hook. One its caller runs `here` is left to the caller once admitted,
-    /// and kept for it while it waits.
+    /// Where it `awaits_preparation`, as in a new workspace, it waits until the
+    /// preparation gets past the post-setup hook. One its caller runs `here` is
+    /// kept for the caller while it waits.
     pub async fn queue_start_agent(
         &self,
         daemon: &dyn Daemon,
@@ -88,8 +77,6 @@ impl Agents {
     }
 }
 
-/// The first issue `workspace` is assigned, titled as its link recorded it,
-/// else by its URL, without labels: the workspace ranks by its issues' own.
 fn assigned_issue(workspace: &Workspace) -> Option<LaunchIssue> {
     let issue = workspace.links.issue()?;
     let url = issue.url.clone();

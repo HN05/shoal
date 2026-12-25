@@ -1,6 +1,3 @@
-//! What `shoal queue` does to a waiting entry: start it now or cancel it. Each
-//! operation holds the queue gate, so dispatch cannot start the entry
-//! meanwhile.
 use crate::follow_ups::FollowUps;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -24,8 +21,6 @@ use crate::state::QueueState;
 use shoal_daemon_base::callers::Caller;
 
 impl Agents {
-    /// The entry with the ID `selector` among those `caller` may act on, if
-    /// one has it.
     async fn find_entry(
         &self,
         daemon: &dyn Daemon,
@@ -47,8 +42,6 @@ impl Agents {
         entry.ok_or_else(|| Refusal::new(Reason::NotFound, absent()).into())
     }
 
-    /// The waiting entry `selector` names; `starting` says what to do with
-    /// one that already starts.
     pub async fn waiting_entry(
         &self,
         daemon: &dyn Daemon,
@@ -60,8 +53,8 @@ impl Agents {
         waiting(entry, starting)
     }
 
-    /// The execution whose restore `entry` a link carries out: a place a
-    /// terminal restored, else the stopped agent's waiting wrapper.
+    /// A place a terminal restored comes before the stopped agent's waiting
+    /// wrapper.
     async fn restore_link(&self, entry: &QueueEntry) -> Result<Option<ExecutionId>> {
         let placed = (entry.execution.as_ref())
             .filter(|execution| self.agent_queue.place_links().contains(*execution));
@@ -71,8 +64,6 @@ impl Agents {
         }
     }
 
-    /// The execution of the stopped agent whose wrapper waits for `entry`,
-    /// a restore the daemon does not start itself.
     pub async fn waiting_wrapper(&self, entry: &QueueEntry) -> Result<Option<ExecutionId>> {
         if entry.kind != QueueKind::Restore || self.restores_stopped_agent(&entry.id).await? {
             return Ok(None);
@@ -84,8 +75,6 @@ impl Agents {
             .map(Some)
     }
 
-    /// Start the waiting restore of `execution` now, regardless of the limits,
-    /// as its waiting wrapper asks when the user wakes the agent in its place.
     /// Does nothing once it starts or leaves the queue. Returns `false` while
     /// the agent still stops, before its wrapper waits over its link.
     pub async fn wake_waiting_restore(
@@ -109,12 +98,10 @@ impl Agents {
         Ok(true)
     }
 
-    /// Start the waiting entry `selector` names now, regardless of the
-    /// limits, or for `here` mark the launch it names starting for the
-    /// caller, which starts it in its own process. An entry already starting
-    /// is returned as it is, unless `here`. A launch that waits only for its
-    /// workspace's setup starts once that ends, unless `here`. One that
-    /// anything else blocks is refused.
+    /// `here` marks the launch it names starting for the caller, which starts
+    /// it in its own process. An entry already starting is returned as it is,
+    /// unless `here`. A launch that waits only for its workspace's setup starts
+    /// once that ends, unless `here`. One that anything else blocks is refused.
     pub async fn queue_start(
         &self,
         daemon: &dyn Daemon,
@@ -143,10 +130,8 @@ impl Agents {
         self.start_waiting(daemon, entry, here).await
     }
 
-    /// Start the waiting `entry` now, regardless of the limits, as
-    /// [`Manager::queue_start`] does, leaving a launch to the caller when
-    /// `here`. Work that waits for its seed build starts that build instead
-    /// and waits on. Requires the queue gate.
+    /// Leaves a launch to the caller when `here`. Work that waits for its seed
+    /// build starts that build instead and waits on. Requires the queue gate.
     pub async fn start_waiting(
         &self,
         daemon: &dyn Daemon,
@@ -178,8 +163,6 @@ impl Agents {
         Ok(entry)
     }
 
-    /// Refuses `entry` while something blocks it: work it waits for, its
-    /// setup or the hub's pool.
     async fn ensure_unblocked(&self, daemon: &dyn Daemon, entry: &QueueEntry) -> Result<()> {
         match self.blocker_readiness(daemon).await?.remove(&entry.id) {
             None | Some(Readiness::Ready) => Ok(()),
@@ -191,8 +174,6 @@ impl Agents {
         }
     }
 
-    /// Admit the restore `entry` of `execution`, whose wrapper restores its
-    /// agent once every process of it is proven stopped.
     async fn grant_now(
         &self,
         daemon: &dyn Daemon,
@@ -204,7 +185,6 @@ impl Agents {
             "{} is still stopping; start it once its processes have stopped",
             entry.name
         );
-        // The wrapper reads its grant once it sees the entry starting.
         self.agent_queue.grant_restore(execution, Grant::Queue);
         let (_, follow_ups) = (self.mark_requested_starting(daemon, entry).await)
             .inspect_err(|_| self.agent_queue.revoke_restore(execution))?;
@@ -212,9 +192,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Cancel the waiting entry `selector` names, or drop a failed launch.
-    /// A cancelled restore leaves its agent stopped for `shoal resume`; a
-    /// waiting wrapper is stopped as `shoal stop` stops it.
+    /// A cancelled restore leaves its agent stopped for `shoal resume`.
     pub async fn queue_remove(
         &self,
         daemon: &dyn Daemon,
@@ -266,9 +244,8 @@ impl Agents {
         Ok(entry)
     }
 
-    /// Cancel the launches waiting or starting in `workspace_id`, returning
-    /// them. The agent of a starting one then finds its start cancelled when
-    /// it registers, which the queue gate orders after the cancel.
+    /// The agent of a starting one then finds its start cancelled when it
+    /// registers, which the queue gate orders after the cancel.
     pub async fn cancel_launches_in(
         &self,
         daemon: &dyn Daemon,
@@ -283,8 +260,6 @@ impl Agents {
         Ok(cancelled)
     }
 
-    /// [`Self::cancel_launches_in`] while the preparation of
-    /// `workspace_id` waits, recording that it now waits for its stopped agent.
     /// The check and the cancellation share one transaction, so they exclude
     /// the preparation's release, which needs the launch it waits for. `None`
     /// once the preparation no longer waits.
@@ -313,10 +288,8 @@ impl Agents {
         Ok(cancelled)
     }
 
-    /// Stop the wrapper of `execution` waiting for the restore `entry`, as
-    /// `shoal stop` stops it, leaving its recovery record. A disconnected
-    /// wrapper would queue the restore again once it reattaches, so it is
-    /// refused.
+    /// A disconnected wrapper would queue the restore again once it reattaches,
+    /// so it is refused.
     pub async fn stop_waiting_wrapper(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -331,7 +304,6 @@ impl Agents {
             self.forget_agent_stop(execution).await;
             return Ok(());
         }
-        // Names select nothing; a restore's workspace is known.
         let workspace = match entry.space() {
             Some(id) => self.shown_space(id).to_string(),
             None => entry.id.to_string(),
@@ -342,7 +314,6 @@ impl Agents {
         )
     }
 
-    /// Delete the entry `id` if it still waits, returning whether it did.
     pub async fn delete_waiting_entry(&self, id: QueueEntryId) -> Result<bool> {
         let records = self.records.clone();
         (self.store)
@@ -351,8 +322,7 @@ impl Agents {
     }
 }
 
-/// Delete the entry `id` if it still waits, returning whether it did. The
-/// preparation of the workspace a launch waited to open then waits for its
+/// The preparation of the workspace a launch waited to open then waits for its
 /// stopped agent.
 pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) -> Result<bool> {
     let state = db.state();
@@ -372,8 +342,6 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
     Ok(true)
 }
 
-/// Delete the launches waiting or starting in `workspace_id`, returning them
-/// in queue order.
 fn delete_launches(tx: &Write<'_>, workspace_id: &SpaceId) -> Result<(Vec<QueueEntry>, FollowUps)> {
     let state = tx.state();
     let launches: Vec<_> = (record::of_space(&state, workspace_id).into_iter())
@@ -408,8 +376,6 @@ fn cancellation(entry: &QueueEntry) -> FollowUps {
     entry.space().map(FollowUps::settle).unwrap_or_default()
 }
 
-/// `entry`, refused unless it waits; `starting` says what to do with one
-/// that already starts.
 fn waiting(entry: QueueEntry, starting: &str) -> Result<QueueEntry> {
     ensure!(
         entry.state != QueueState::Failed,

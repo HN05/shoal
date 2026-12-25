@@ -5,8 +5,6 @@ use super::*;
 use crate::queue::store::seeds::{QueueEntry, queue_entry};
 use crate::state::{AgentState, ExecutionState, QueueKind};
 
-/// Record the space `id` with its agent asleep: a restore Shoal queued on
-/// its own for its stopped execution.
 fn asleep(db: &shoal_store::Write<'_>, id: &SpaceId) {
     let execution = format!("{id}-stopped");
     seeds::bare_space(db, id).unwrap();
@@ -63,9 +61,6 @@ fn a_first_kill_the_store_did_not_count_waits_for_no_backoff() {
     );
 }
 
-/// Record the space `id` asleep as [`asleep`] does, with the agent its
-/// stopped execution saved for `cause` in `turn`, and no stop recorded, as
-/// once the execution ended.
 fn saved_asleep(db: &shoal_store::Write<'_>, id: &SpaceId, cause: EndCause, turn: AgentState) {
     use crate::execution::recovery::{Record, RecordExt as _, Stage};
     asleep(db, id);

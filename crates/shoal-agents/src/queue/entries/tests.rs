@@ -4,8 +4,6 @@ use crate::{stand_in::Fixture, state::QueueKind};
 #[tokio::test]
 async fn a_waiting_seed_build_is_listed_under_its_task_space() {
     let fixture = Fixture::with_config("[machine.overload.disk]\nenabled = false").await;
-    // Any recorded space stands for the task space, whose name the entry
-    // takes.
     let space = fixture.workspace("seed build").await;
     let measured = Measured {
         kind: MeasuredKind::SeedBuild {
@@ -94,7 +92,6 @@ async fn the_job_entries_are_those_of_ci_jobs_alone() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// A waiting entry of `kind` in the space `space` that waits as `wait` says.
 fn waiting(id: &str, kind: &str, space: &str, wait: &str) -> crate::model::QueueEntry {
     serde_json::from_value(serde_json::json!({
         "id": id, "kind": kind, "repository_id": "repo", "name": id,

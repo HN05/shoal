@@ -49,8 +49,6 @@ fn an_entrys_own_blockers_decide_the_listed_state_whatever_the_pass_saw() {
     );
 }
 
-/// A restore that waits as for an update but whose wait the pass names,
-/// such as its backoff after OOM kills, is held by it.
 #[test]
 fn a_named_hold_outranks_an_update_wait() {
     let backoff = HeldBy::OomBackoff {
@@ -63,8 +61,6 @@ fn a_named_hold_outranks_an_update_wait() {
     assert_eq!(waits[&id("restore")], held(backoff));
 }
 
-/// A message may wake a restore past its space's blockers, which the pass
-/// then holds for room like any other.
 #[test]
 fn a_hold_the_pass_named_stands_while_the_space_stays_blocked() {
     let seen = held(HeldBy::MaxHeavyAgents);
@@ -81,8 +77,6 @@ fn a_hold_the_pass_named_stands_while_the_space_stays_blocked() {
     );
 }
 
-/// A restore whose space's last blocker cleared reads an empty list of
-/// them, which blocks nothing.
 #[test]
 fn only_remaining_blockers_block_an_entry() {
     let blocker = ["fix-login".to_owned()];
@@ -104,8 +98,6 @@ fn an_entry_whose_blockers_cleared_since_the_pass_is_next() {
 
 #[test]
 fn the_listing_keeps_what_the_pass_saw_over_the_stopped_agent() {
-    // The pass saw an update come for the asleep agent, which now waits
-    // for a slot rather than for the update.
     let seen = held(HeldBy::MaxHeavyAgents);
     assert_eq!(listed_wait(Blockers::None, Some(seen.clone()), true), seen);
     assert_eq!(
@@ -127,7 +119,6 @@ fn a_resumed_agent_waits_for_no_update_the_pass_saw_it_wait_for() {
     );
 }
 
-/// An entry that arrived after the last pass still shows a state.
 #[test]
 fn an_entry_no_pass_saw_is_next_unless_it_waits_for_an_update() {
     assert_eq!(listed_wait(Blockers::None, None, false), EntryWait::Next);
@@ -196,8 +187,6 @@ fn a_disk_hold_explains_no_wait_for_memory() {
     assert!(!explains(&disk, &HeldBy::Pressure));
 }
 
-/// A missing reading explains what waits for memory and the hold that names
-/// that reading, never one that names another.
 #[test]
 fn a_missing_reading_explains_the_hold_that_names_it() {
     let reading = MissingReading::WorkMemory;
@@ -210,8 +199,6 @@ fn a_missing_reading_explains_the_hold_that_names_it() {
     assert!(!explains(&missing, &HeldBy::MaxHeavyAgents));
 }
 
-/// Critical memory holds each entry as pressure, which its machine hold
-/// explains.
 #[test]
 fn memory_pressure_is_explained_by_its_machine_hold() {
     let memory = memory_hold(99);

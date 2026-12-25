@@ -1,4 +1,3 @@
-//! Attaching a launch to the chat its start records.
 use anyhow::{Result, ensure};
 
 use super::{blockers, store};
@@ -8,9 +7,8 @@ use crate::state::QueueKind;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 impl Agents {
-    /// Record `chat` as the one the launch `id` starts its agent in, whether
-    /// it starts or waits, unless a launch already holds the chat's agent,
-    /// and let admission take a launch kept for this.
+    /// Refuses while a launch already holds the chat's agent. Admission may
+    /// then take a launch kept for this.
     pub async fn attach_chat(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -24,7 +22,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Record `chat` on the launch `id`'s row as [`Self::attach_chat`] does.
     async fn attach_chat_row(&self, id: &QueueEntryId, chat: &SpaceId) -> Result<FollowUps> {
         let _gate = self.claim_admission().await?;
         let records = self.records.clone();

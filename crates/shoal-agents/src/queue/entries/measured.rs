@@ -1,7 +1,3 @@
-//! The `shoal run` commands and seed builds the queue lists: those that
-//! wait, as its entries, and those that run, with what they reserve. Each
-//! is named after its space: a command's the space it runs in, a seed
-//! build's its task space.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use shoal_store::State;
@@ -66,9 +62,6 @@ pub(super) fn running(state: &State, oneshots: Vec<RunningOneShot>) -> Vec<Runni
     running.collect()
 }
 
-/// A command's or seed build's kind, its space and that space's name, and
-/// a command's key; none for a command that serves no space, or whose
-/// space is gone.
 fn named(
     state: &State,
     kind: &MeasuredKind,

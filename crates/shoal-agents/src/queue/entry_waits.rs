@@ -1,5 +1,3 @@
-//! What each waiting entry waits for, as the queue lists it: what the last
-//! admission pass saw, brought up to date with the entry's blockers.
 use std::collections::HashMap;
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -7,9 +5,6 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use super::waits::WaitReason;
 use crate::model::{EntryWait, HeldBy, HoldCause};
 
-/// What each entry a pass saw wait waited for, from the `reasons` the pass
-/// names, what held back the entries it `held` and what `held_machine`, if
-/// anything, held the machine.
 pub fn seen_waits(
     reasons: &HashMap<QueueEntryId, WaitReason>,
     held: &HashMap<QueueEntryId, HeldBy>,
@@ -23,8 +18,6 @@ pub fn seen_waits(
         .collect()
 }
 
-/// What an entry that `reason` held back at a pass waited for, `held` being
-/// what the pass named for it, and `held_machine` the hold of the machine.
 fn seen_wait(
     reason: WaitReason,
     held: Option<&HeldBy>,
@@ -44,10 +37,6 @@ fn seen_wait(
     }
 }
 
-/// Whether the machine's hold `cause` is what `held` an entry back: memory
-/// holds what waits for memory or for memory pressure, disk what waits for disk, a missing memory reading what waits
-/// for memory or for that reading, and each what waits for healthy readings
-/// after a stop.
 fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
     let memory = matches!(
         held,
@@ -70,7 +59,6 @@ fn explains(cause: &HoldCause, held: &HeldBy) -> bool {
     }
 }
 
-/// How many of `waits` the machine's memory holds.
 pub fn held_for_memory<'a>(waits: impl Iterator<Item = &'a EntryWait>) -> usize {
     waits
         .filter(|wait| {
@@ -85,20 +73,14 @@ pub fn held_for_memory<'a>(waits: impl Iterator<Item = &'a EntryWait>) -> usize 
         .count()
 }
 
-/// What blocks a waiting entry as the queue lists it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Blockers {
     None,
-    /// What blocks the space of a restore its space's blockers stopped,
-    /// which a message may wake past while they remain.
     OfSpace,
-    /// The entry's own blockers, which keep it from every pass.
     OfEntry,
 }
 
 impl Blockers {
-    /// What blocks an entry with its `own` blockers, a restore its space's
-    /// blockers stopped once those are `space`.
     pub fn of(own: &[String], space: Option<&[String]>) -> Self {
         if !own.is_empty() {
             Self::OfEntry
@@ -110,14 +92,9 @@ impl Blockers {
     }
 }
 
-/// What a waiting entry waits for as the queue lists it: its own
-/// `blockers` while any remain, else what the last pass `seen` it wait for.
-/// A hold the pass named stands while its space stays blocked, since the
-/// pass admits a woken restore whatever blocks its space; otherwise a
-/// blocked space keeps it blocked. A start is next once what the pass saw
-/// no longer holds: its blockers cleared, or its agent no longer
-/// `waits_for_update`, being no longer asleep. An entry no pass saw yet
-/// waits for an update where its agent sleeps, and is otherwise next.
+/// A hold the pass named stands while its space stays blocked, since the pass
+/// admits a woken restore whatever blocks its space. An entry no pass saw yet
+/// waits for an update where its agent sleeps.
 pub fn listed_wait(
     blockers: Blockers,
     seen: Option<EntryWait>,
@@ -131,8 +108,6 @@ pub fn listed_wait(
     }
 }
 
-/// What an entry without blockers waits for, from what the last pass
-/// `seen` and whether its agent `waits_for_update`.
 fn unblocked_wait(seen: Option<EntryWait>, waits_for_update: bool) -> EntryWait {
     match seen {
         Some(EntryWait::Blocked) => EntryWait::Next,

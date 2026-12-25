@@ -1,4 +1,3 @@
-//! Atomic expiry of starting queue entries and its reportable failures.
 use shoal_store::Write;
 use std::collections::HashSet;
 
@@ -12,12 +11,9 @@ use crate::follow_ups::FollowUps;
 use crate::state::QueueKind;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
-/// Why a launch that expired failed.
 pub const ENDED: &str = "its launch ended before its agent started";
 
-/// End unheld, daemon-started entries older than `cutoff`: a launch stays
-/// on its recorded space as failed, and anything else goes. `alerting`
-/// records the failure of each launch and restore.
+/// A launch stays on its recorded space as failed, and anything else goes.
 pub fn expire_starts(
     tx: &Write<'_>,
     alerting: &Alerting,
@@ -73,8 +69,7 @@ pub fn expire_starts(
     Ok(failures.and(follow_ups))
 }
 
-/// End the expired launch `id`, which its recorded space keeps as failed,
-/// returning what follows its failure's alert beside what follows its end.
+/// Returns what follows its failure's alert beside what follows its end.
 fn expire_launch(
     tx: &Write<'_>,
     alerting: &Alerting,

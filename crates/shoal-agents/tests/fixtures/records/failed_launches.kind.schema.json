@@ -93,16 +93,11 @@
       "type": "string"
     },
     "SetAside": {
-      "oneOf": [
-        {
-          "const": "left",
-          "type": "string"
-        },
-        {
-          "const": "restored",
-          "type": "string"
-        }
-      ]
+      "enum": [
+        "left",
+        "restored"
+      ],
+      "type": "string"
     },
     "SpaceAgentSettings": {
       "properties": {

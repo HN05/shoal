@@ -1,14 +1,11 @@
 use super::StoredFailedLaunch;
 
-/// Failed launches as their records keep them: each plan, each failure,
-/// and each optional part present and absent.
 pub(crate) fn samples() -> Vec<StoredFailedLaunch> {
     let mut samples = written();
     samples.extend(ranked());
     samples
 }
 
-/// Ranked launches with each of the agent settings a start may give.
 fn ranked() -> Vec<StoredFailedLaunch> {
     let settings = shoal_protocol::test_support::agent_tiers::settings();
     (settings.into_iter().enumerate())

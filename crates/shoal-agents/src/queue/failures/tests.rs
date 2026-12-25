@@ -3,7 +3,6 @@ use shoal_store::test_support::{migrated_with, seeds};
 
 use super::*;
 
-/// Record a launch `a` waiting in a chat, returning the chat.
 fn waiting_in_chat(db: &Write<'_>) -> SpaceId {
     let chat = shoal_protocol::test_support::chat("talk", None, "talk", "/root".as_ref());
     seeds::chat(db, &chat).unwrap();
@@ -15,7 +14,6 @@ fn waiting_in_chat(db: &Write<'_>) -> SpaceId {
     chat.id
 }
 
-/// The launch the removal record of `space` would keep.
 fn kept_by_record(db: &Write<'_>, space: &SpaceId) -> Option<KeptLaunch> {
     crate::queue::kept_launches::read(&db.state(), space).unwrap()
 }
@@ -24,8 +22,6 @@ fn state(db: &Write<'_>, id: &str) -> Option<QueueState> {
     crate::queue::store::seeds::entry(&db.state(), id, |entry| entry.state()).ok()
 }
 
-/// A move recorded after the pass read the queue keeps the launch it
-/// found unadmittable waiting.
 #[test]
 fn a_launch_whose_space_a_move_took_since_the_pass_keeps_waiting() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
@@ -52,9 +48,6 @@ fn a_waiting_launch_that_never_starts_leaves_the_queue_as_failed() {
     assert_eq!(state(&db, "a"), None);
 }
 
-/// A launch set aside as its space leaves this machine leaves the queue
-/// and stays what each later package of the space carries, unlike a launch
-/// that failed.
 #[test]
 fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
@@ -76,8 +69,6 @@ fn a_launch_set_aside_as_its_space_leaves_stays_carried() {
     assert_eq!(kept_by_record(&db, &chat), Some(carried));
 }
 
-/// A launch that failed goes with its space as failed, so the space shows
-/// it wherever it opens.
 #[test]
 fn a_launch_that_failed_is_kept_with_its_error() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
@@ -91,7 +82,6 @@ fn a_launch_that_failed_is_kept_with_its_error() {
     assert_eq!(kept, Some(Some("never".to_owned())));
 }
 
-/// A launch the record kept failed stays failed here, with its error.
 #[test]
 fn a_kept_failed_launch_stays_failed() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
@@ -109,8 +99,6 @@ fn a_kept_failed_launch_stays_failed() {
     assert_eq!(kept_by_record(&db, &chat), Some(kept));
 }
 
-/// A launch another machine carried with its space waits for its resume
-/// here, and the space's next package carries it on.
 #[test]
 fn a_carried_launch_waiting_for_its_resume_stays_carried() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();

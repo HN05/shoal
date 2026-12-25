@@ -27,8 +27,6 @@ fn last_session(execution: &str) -> LastSession {
     }
 }
 
-/// A workspace with a last session, a stopped agent that asked the queue
-/// for its restore and a stopped agent whose restore waits in the queue.
 async fn finishing() -> (Fixture, SpaceId) {
     let fixture = Fixture::new().await;
     let id = fixture.workspace("finished").await.id;
