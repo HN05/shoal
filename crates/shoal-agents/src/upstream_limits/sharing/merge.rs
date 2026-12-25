@@ -1,32 +1,25 @@
-//! What a hub's machines' reports of one key say together. A machine's
-//! report joins the others' in any order, any number of times, to the same
-//! result, so each machine finds the same limit standing however the news
-//! reached it.
+//! A machine's report joins the others' in any order, any number of times, to
+//! the same result, so each machine finds the same limit standing however the
+//! news reached it.
 use std::collections::HashMap;
 
 use shoal_protocol::hub::upstream_limits::{ReportedLift, ReportedLimit, SharedKey};
 use shoal_protocol::time::UnixTime;
 
-/// A value a machine reported, with the name of that machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard<T> {
     pub machine: String,
     pub value: T,
 }
 
-/// What the reports of one key say together.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Merged {
-    /// The newest limit reported.
     pub limit: Option<Heard<ReportedLimit>>,
-    /// The newest lift found.
     pub lift: Option<Heard<ReportedLift>>,
-    /// When the key was last probed.
     pub probed: Option<UnixTime>,
 }
 
 impl Merged {
-    /// What `machine` reported of a key.
     pub fn of(
         machine: &str,
         limit: Option<ReportedLimit>,
@@ -40,9 +33,8 @@ impl Merged {
         }
     }
 
-    /// What `self` and `other` say together: the newer limit, the newer
-    /// lift and the later probe. Ties go by the rest of each value, so the
-    /// order of the reports never matters.
+    /// Ties go by the rest of each value, so the order of the reports never
+    /// matters.
     pub fn join(self, other: Self) -> Self {
         Self {
             limit: newest(self.limit, other.limit, |heard| {
@@ -57,8 +49,7 @@ impl Merged {
         }
     }
 
-    /// The limit that stands at `now`: the newest, while its end has not
-    /// passed and no lift came at or after it.
+    /// A lift at or after the limit's report ends it.
     pub fn standing(&self, now: UnixTime) -> Option<&Heard<ReportedLimit>> {
         let limit = self.limit.as_ref()?;
         let lifted = (self.lift.as_ref()).is_some_and(|lift| lift.value.at >= limit.value.reported);
@@ -73,8 +64,6 @@ fn heard<T>(machine: &str, value: T) -> Heard<T> {
     }
 }
 
-/// The newer of `a` and `b` by `order`, then by the machine that reported
-/// it.
 fn newest<T, O: Ord>(
     a: Option<Heard<T>>,
     b: Option<Heard<T>>,
@@ -89,7 +78,6 @@ fn newest<T, O: Ord>(
     }
 }
 
-/// What `reports`, each a machine's report of a key, say together, by key.
 pub fn merge(reports: impl IntoIterator<Item = (SharedKey, Merged)>) -> HashMap<SharedKey, Merged> {
     let mut merged: HashMap<SharedKey, Merged> = HashMap::new();
     for (key, report) in reports {

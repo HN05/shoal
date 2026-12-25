@@ -1,9 +1,5 @@
-//! The limits proxied agents' proxies found their upstreams under, as their
-//! wrappers report them, keyed by where the refused requests went and the
-//! model they named, and those the hub's other machines report. They live
-//! only in memory: the proxy lives and dies with the wrapper, which reports
-//! them again. The daemon log names each limit reported and lifted, which
-//! nothing else keeps.
+//! The limits live only in memory: the proxy lives and dies with the wrapper,
+//! which reports them again.
 use std::{collections::HashMap, fmt::Display, time::Duration};
 
 use shoal_store::State;
@@ -36,29 +32,20 @@ pub mod standing;
 
 use standing::{Key, Limits, Met, Route};
 
-/// How long a limit whose upstream named no end stands after it was last
-/// reported: a new agent does not run into it at once, and one finds out
-/// soon after it lifted.
+/// So a new agent does not run into it at once, and one finds out soon after it
+/// lifted.
 pub const UNNAMED_LIMIT_FOR: Duration = Duration::from_secs(15 * 60);
 
-/// A queued agent, as what it would send its requests as reads it.
 pub struct QueuedSender {
     pub entry: QueueEntryId,
-    /// The stopped execution a restore restores.
     pub execution: Option<ExecutionId>,
     pub tool: Agent,
-    /// The model it starts with, when it names one.
     pub model: Option<String>,
     pub route: shoal_core::proxy::Route,
-    /// The key its tool's proxy sends its own upstream, which a probe of
-    /// its limit sends too.
     pub key: Option<shoal_core::value::Value>,
 }
 
 impl Agents {
-    /// Keep the limit the proxy of `execution` in space `selector` found
-    /// its upstream under, or forget every one it reported once there is
-    /// none, and let the queue decide again.
     pub async fn report_upstream_limit(
         &self,
         daemon: &dyn Daemon,
@@ -75,10 +62,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Lift the limits of `key` that any proxy reported, now that the
-    /// upstream answered a request of that key from `execution`'s proxy:
-    /// the queued agents of that key wait no longer for a limit another
-    /// agent met, which may have stopped since.
+    /// The agent that met the limit may have stopped since.
     pub async fn report_upstream_answered(
         &self,
         daemon: &dyn Daemon,
@@ -102,11 +86,9 @@ impl Agents {
         Ok(())
     }
 
-    /// Lift the limits of `key` for `why`, forgetting the requests kept to
-    /// probe it, retry the turns that wait for it, and let the queue decide
-    /// again when one stood. A retry's wait outlasts the limits in memory,
-    /// so it lifts whether or not one stood. A lift this machine `found`
-    /// goes to the hub's other machines too.
+    /// A retry's wait outlasts the limits in memory, so it lifts whether or not
+    /// one stood. A lift this machine `found` goes to the hub's other machines
+    /// too.
     pub(crate) async fn lift_upstream_limit(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -127,7 +109,6 @@ impl Agents {
         self.follow_up(daemon, FollowUps::wake_queue()).await;
     }
 
-    /// Remove the requests proxies kept of `key`, whose limit lifted.
     async fn forget_refused_requests(&self, key: &Key) {
         let Some(key) = key.limit_key() else {
             return;
@@ -140,8 +121,6 @@ impl Agents {
         }
     }
 
-    /// Keep `limit`, standing, for `execution`, holding the turn retries
-    /// it holds, and log it when it changed.
     async fn keep_upstream_limit(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -171,8 +150,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Forget the last limits of the executions whose records are gone,
-    /// which no restore waits on, so they stay as many as the records.
     async fn forget_gone_upstream_limits(&self) -> Result<()> {
         let kept = self.upstream_limits.lock().unwrap().last_executions();
         let gone = gone_executions(&self.store.state(), kept);
@@ -184,8 +161,6 @@ impl Agents {
         Ok(())
     }
 
-    /// Change the upstream limits with `change` at `now`, and report what
-    /// this machine shares of them to the hub's other machines.
     pub(crate) fn change_upstream_limits<T>(
         &self,
         now: UnixTime,
@@ -200,13 +175,11 @@ impl Agents {
         changed
     }
 
-    /// The tool `execution` runs, while its record lasts.
     async fn execution_tool(&self, execution: &ExecutionId) -> Result<Option<Agent>> {
         let execution = execution.clone();
         Ok(execution_agent(&self.store.state(), &execution))
     }
 
-    /// Forget the limits `execution`'s proxy reported, if any, for `why`.
     pub(crate) fn forget_upstream_limit(&self, execution: &ExecutionId, why: impl Display) {
         let forgotten =
             self.change_upstream_limits(UnixTime::now(), |limits| limits.forget(execution));
@@ -215,8 +188,6 @@ impl Agents {
         }
     }
 
-    /// What holds back each of `queued` that a limit standing at `now`
-    /// holds, by its entry.
     pub fn upstream_holds(
         &self,
         queued: Vec<QueuedSender>,
@@ -237,9 +208,7 @@ impl Agents {
             .collect()
     }
 
-    /// Whether a usage limit standing at `now` holds the requests an agent
-    /// of `agent` under `settings` sends, asking for `model` over its
-    /// configured one. A short rate limit does not.
+    /// A short rate limit does not count.
     pub fn usage_limited(
         &self,
         settings: &shoal_core::config::Effective,
@@ -261,8 +230,6 @@ impl Agents {
         holds::usage_limited(&sends, &limits.standing(now))
     }
 
-    /// The limit the proxy of `execution` last met, while it stands at
-    /// `now`.
     pub fn standing_limit(&self, execution: &ExecutionId, now: UnixTime) -> Option<Met> {
         let limits = self.upstream_limits.lock().unwrap();
         let key = limits.last(execution)?;
@@ -272,7 +239,6 @@ impl Agents {
             .map(|standing| standing.met)
     }
 
-    /// Whether any upstream limit stands at `now`.
     pub fn upstream_limit_stands(&self, now: UnixTime) -> bool {
         !self
             .upstream_limits
@@ -283,7 +249,6 @@ impl Agents {
     }
 }
 
-/// What `queued` would send its requests as, by what `limits` learned.
 fn sends(limits: &standing::Limits, queued: &QueuedSender) -> holds::Sends {
     holds::Sends {
         last: (queued.execution.as_ref()).and_then(|id| limits.last(id).cloned()),
@@ -294,15 +259,13 @@ fn sends(limits: &standing::Limits, queued: &QueuedSender) -> holds::Sends {
     }
 }
 
-/// Those of `executions` whose records are gone.
 fn gone_executions(state: &State, executions: Vec<ExecutionId>) -> Vec<ExecutionId> {
     (executions.into_iter())
         .filter(|execution| crate::executions::records::get(state, execution).is_none())
         .collect()
 }
 
-/// A limit of `key`, by the execution whose proxy reported it, as the
-/// daemon log names it: by its model and upstream, never its account.
+/// Names the model and upstream, never the account.
 struct Reported<'a>(&'a ExecutionId, &'a Key, Met);
 
 impl Display for Reported<'_> {

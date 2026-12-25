@@ -23,8 +23,6 @@ fn glm() -> Key {
     }
 }
 
-/// Limits under which glm-5.3 at the gateway stands for a day, last
-/// refused `ago`.
 fn limited(ago: Duration) -> Limits {
     let mut limits = Limits::default();
     let met = Met {
@@ -41,8 +39,6 @@ fn limited(ago: Duration) -> Limits {
     limits
 }
 
-/// A queued agent of glm-5.3 through the gateway's keyed proxy: a restore
-/// of `execution` when given, else a launch.
 fn queued(execution: Option<&str>) -> QueuedSender {
     QueuedSender {
         entry: execution.unwrap_or("launch").to_owned().into(),

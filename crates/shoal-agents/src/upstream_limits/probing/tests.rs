@@ -19,8 +19,6 @@ fn chosen() -> Chosen {
     }
 }
 
-/// A fixture whose execution `held` met the limit of [`chosen`]'s key,
-/// standing an hour from `now`, and whose proxy kept a request of it.
 async fn limited(now: UnixTime) -> Fixture {
     let fixture = Fixture::new().await;
     let Chosen { key, execution, .. } = chosen();

@@ -16,7 +16,6 @@ fn on(model: &str) -> Key {
     }
 }
 
-/// A limit `met` of this machine's own proxies, standing.
 fn here(met: Met) -> Standing {
     Standing { met, by: None }
 }
@@ -129,7 +128,6 @@ fn a_keys_last_attempt_is_its_later_refusal_or_probe() {
     limits.probed(&on("opus"), UnixTime::from_seconds(1_600));
     let attempts = limits.attempts(&on("opus")).copied().unwrap();
     assert_eq!(attempts.last(), UnixTime::from_seconds(1_600));
-    // A refusal reported late counts from when it came, not before.
     let retry_at = Some(UnixTime::from_seconds(4_000));
     limits.refused(&on("opus"), UnixTime::from_seconds(2_000), retry_at);
     let attempts = limits.attempts(&on("opus")).copied().unwrap();
@@ -137,8 +135,6 @@ fn a_keys_last_attempt_is_its_later_refusal_or_probe() {
         (attempts.last(), attempts.retry_at),
         (UnixTime::from_seconds(2_000), retry_at)
     );
-    // A later refusal without a Retry-After, or with a sooner one, leaves
-    // the time the earlier one named.
     limits.refused(&on("opus"), UnixTime::from_seconds(2_100), None);
     let sooner = Some(UnixTime::from_seconds(3_000));
     limits.refused(&on("opus"), UnixTime::from_seconds(2_200), sooner);

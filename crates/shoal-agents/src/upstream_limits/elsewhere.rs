@@ -1,6 +1,3 @@
-//! Taking the hub's news of the other machines' upstream limits: the limits
-//! that newly stand there hold this machine's queue, and their lifts lift
-//! this machine's limits.
 use std::{fmt::Display, sync::Arc};
 
 use shoal_daemon_base::shared_limits::Elsewhere;
@@ -13,8 +10,6 @@ use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::time::UnixTime;
 
-/// Take the hub's news of the other machines' upstream limits as it comes,
-/// until the daemon stops.
 pub async fn follow(agents: Arc<Agents>, daemon: Arc<dyn crate::daemon::Daemon>) {
     let mut elsewhere = agents.shared_limits.elsewhere();
     loop {
@@ -27,9 +22,6 @@ pub async fn follow(agents: Arc<Agents>, daemon: Arc<dyn crate::daemon::Daemon>)
 }
 
 impl Agents {
-    /// Take what the hub told of `machines`' upstream limits: log the
-    /// limits that newly stand, lift this machine's limits that a new lift
-    /// came after, and let the queue decide again.
     pub(crate) async fn take_elsewhere(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -50,8 +42,7 @@ impl Agents {
     }
 }
 
-/// A limit another machine of the hub met, as the daemon log names it: by
-/// its model, upstream and machine, never its account.
+/// Names the model, upstream and machine, never the account.
 struct Reported<'a>(&'a Key, &'a Heard<ReportedLimit>);
 
 impl Display for Reported<'_> {
@@ -68,8 +59,6 @@ impl Display for Reported<'_> {
     }
 }
 
-/// A lift another machine of the hub found, as the daemon log gives it as
-/// the reason a limit lifted.
 struct Lifted<'a>(&'a Heard<ReportedLift>);
 
 impl Display for Lifted<'_> {

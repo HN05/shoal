@@ -1,8 +1,6 @@
-//! Learning the account a keyed proxy sends from the fingerprint of its key,
-//! for the queued agents whose tool's proxy no report named an account for.
-//! A key may be a command, such as a password manager's, so the daemon
-//! resolves it outside admission and tries a key that failed no more while
-//! config names it.
+//! A key may be a command, such as a password manager's, so the daemon resolves
+//! it outside admission and tries a key that failed no more while config names
+//! it.
 use shoal_core::value::Value;
 use shoal_protocol::agent::Agent;
 use shoal_protocol::executions::UpstreamAccount;
@@ -13,7 +11,6 @@ use crate::Agents;
 use crate::follow_ups::FollowUps;
 use crate::log;
 
-/// A keyed proxy whose account no report named yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unknown {
     pub tool: Agent,
@@ -21,9 +18,6 @@ pub struct Unknown {
     pub key: Value,
 }
 
-/// The tools of `senders` whose keyed proxies send an account `limits` has
-/// not learned, once each, but those whose key did not resolve as config
-/// names it now.
 pub fn unknown(limits: &Limits, senders: &[QueuedSender]) -> Vec<Unknown> {
     let mut unknown: Vec<Unknown> = Vec::new();
     for sender in senders {
@@ -48,8 +42,6 @@ pub fn unknown(limits: &Limits, senders: &[QueuedSender]) -> Vec<Unknown> {
 }
 
 impl Agents {
-    /// Learn the account each of `unknown` sends from its key, and let the
-    /// queue decide again once one is learned.
     pub(crate) async fn learn_proxy_accounts(
         &self,
         daemon: &dyn crate::daemon::Daemon,

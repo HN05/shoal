@@ -1,7 +1,3 @@
-//! What this machine shares of its upstream limits with a hub's other
-//! machines, and what it heard of theirs.
-//! [Upstream limits](../../../../docs/design/hub.md#upstream-limits) says
-//! how they combine.
 use std::collections::HashMap;
 
 use shoal_daemon_base::shared_limits::Elsewhere;
@@ -16,32 +12,20 @@ pub mod merge;
 
 use merge::{Heard, Merged};
 
-/// This machine's side of the limits it shares.
 #[derive(Debug, Default)]
 pub struct Shared {
-    /// When this machine heard of the limit of each key that its proxies
-    /// met, while one stands.
     reported: HashMap<Key, UnixTime>,
-    /// The lifts this machine found, while a limit another machine
-    /// reported before them may stand.
     lifts: HashMap<Key, ReportedLift>,
-    /// What the other machines' reports say together, by key.
     elsewhere: HashMap<Key, Merged>,
 }
 
-/// What news of the other machines' reports brings.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Taken {
-    /// The limits another machine met that stand now and stood not before.
     pub limits: Vec<(Key, Heard<ReportedLimit>)>,
-    /// The lifts another machine found since, which lift this machine's
-    /// limits of their keys.
     pub lifts: Vec<(Key, Heard<ReportedLift>)>,
 }
 
 impl Key {
-    /// The key other machines know it by; none for one of an agent's own
-    /// login, which stays on its machine.
     pub fn shared(&self) -> Option<SharedKey> {
         match &self.route {
             Route::Account(account) => Some(SharedKey {
@@ -60,7 +44,6 @@ impl Key {
     }
 }
 
-/// What the reports of `machines` say together, by key.
 pub fn elsewhere(machines: &Elsewhere) -> HashMap<Key, Merged> {
     let reports = (machines.values()).flat_map(|machine| {
         (machine.report.keys.iter()).map(|report| {
@@ -79,30 +62,24 @@ pub fn elsewhere(machines: &Elsewhere) -> HashMap<Key, Merged> {
 }
 
 impl Shared {
-    /// Note that this machine heard of a new limit of `key` at `now`.
     pub fn met(&mut self, key: &Key, now: UnixTime) {
         self.reported.insert(key.clone(), now);
     }
 
-    /// When this machine heard of the limit of `key` it reports.
     pub fn reported(&self, key: &Key) -> Option<UnixTime> {
         self.reported.get(key).copied()
     }
 
-    /// Keep `lift`, which this machine found of `key`, for the others.
     pub fn found(&mut self, key: &Key, lift: ReportedLift) {
         if key.shared().is_some() {
             self.lifts.insert(key.clone(), lift);
         }
     }
 
-    /// Forget when this machine heard of the limit of `key`, which lifted.
     pub fn lifted(&mut self, key: &Key) {
         self.reported.remove(key);
     }
 
-    /// The limits other machines met that stand at `now`, but those a
-    /// lift this machine found came at or after.
     pub fn standing(&self, now: UnixTime) -> impl Iterator<Item = (&Key, &Heard<ReportedLimit>)> {
         (self.elsewhere.iter()).filter_map(move |(key, merged)| {
             let limit = merged.standing(now)?;
@@ -111,14 +88,11 @@ impl Shared {
         })
     }
 
-    /// When another machine last probed `key`.
     pub fn probed(&self, key: &Key) -> Option<UnixTime> {
         self.elsewhere.get(key)?.probed
     }
 
-    /// Take `elsewhere`, what the other machines' reports say now, at
-    /// `now`, returning what it brings: the limits that newly stand, and
-    /// the new lifts that came at or after this machine's limit of their
+    /// A new lift counts when it came at or after this machine's limit of its
     /// key.
     pub fn take(&mut self, elsewhere: HashMap<Key, Merged>, now: UnixTime) -> Taken {
         let mut taken = Taken::default();
@@ -142,9 +116,6 @@ impl Shared {
         taken
     }
 
-    /// This machine's report: for each shared key, the limit of `local`,
-    /// what stands of its own proxies' limits, the lift it found and its
-    /// last probe in `attempts`.
     pub fn report(
         &self,
         local: &HashMap<Key, Met>,
@@ -174,10 +145,6 @@ impl Shared {
         LimitsReport { keys }
     }
 
-    /// Forget what no longer matters at `now`, with `local` the limits of
-    /// this machine's own proxies that stand: when it heard of a limit that
-    /// no longer stands, and a lift once no other machine's limit of its
-    /// key ends after `now`.
     pub fn forget_lapsed(&mut self, local: &HashMap<Key, Met>, now: UnixTime) {
         self.reported.retain(|key, _| local.contains_key(key));
         let elsewhere = &self.elsewhere;

@@ -32,8 +32,8 @@ fn lift() -> impl Strategy<Value = ReportedLift> {
     (time(), by).prop_map(|(at, by)| ReportedLift { at, by })
 }
 
-/// A machine's report of a key, from one of a few machines, so that
-/// reports of the same machine and the same time meet.
+/// From one of a few machines, so that reports of the same machine and the same
+/// time meet.
 fn report() -> impl Strategy<Value = Merged> {
     let machine = prop_oneof![Just("a"), Just("b"), Just("c")];
     let probed = proptest::option::of(time());

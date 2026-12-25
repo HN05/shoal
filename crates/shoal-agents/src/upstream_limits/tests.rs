@@ -8,7 +8,6 @@ use shoal_protocol::executions::{
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
-/// The key of a request for glm-5.3 through a gateway with its own key.
 fn gateway_key() -> LimitKey {
     LimitKey {
         account: Some(UpstreamAccount {

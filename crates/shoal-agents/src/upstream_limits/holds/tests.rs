@@ -25,7 +25,6 @@ fn own(tool: &str, model: &str) -> Key {
     }
 }
 
-/// Limits of `keys`, each standing until a later second.
 fn standing(keys: &[Key]) -> HashMap<Key, Standing> {
     (keys.iter().enumerate())
         .map(|(index, key)| {
@@ -39,8 +38,6 @@ fn standing(keys: &[Key]) -> HashMap<Key, Standing> {
         .collect()
 }
 
-/// A launch of claude with `model`, through a keyed proxy whose account
-/// its reports named `account`.
 fn through_gateway(model: Option<&str>, account_name: Option<&str>) -> Sends {
     Sends {
         last: None,
@@ -53,7 +50,6 @@ fn through_gateway(model: Option<&str>, account_name: Option<&str>) -> Sends {
     }
 }
 
-/// The model and upstream of what holds `sends`, if anything does.
 fn held(
     sends: &Sends,
     standing: &HashMap<Key, Standing>,
@@ -124,7 +120,6 @@ fn a_restore_whose_last_limit_named_a_model_is_held_by_that_key_alone() {
     );
     let lifted = standing(&[keyed("a1", "opus")]);
     assert_eq!(held(&restore, &lifted), None);
-    // A last limit of no model leaves the restore to its launch model.
     let unnamed = Sends {
         last: Some(Key {
             model: None,
@@ -147,7 +142,6 @@ fn an_agents_own_login_is_held_by_its_tools_limits_of_its_model() {
         Some((Some("opus".into()), None))
     );
     assert_eq!(held(&claude("gpt-5.5"), &limits), None);
-    // A launch that bypasses the proxy meets none of the limits.
     let direct = Sends {
         route: ProxyRoute::Direct,
         ..claude("opus")

@@ -1,7 +1,3 @@
-//! Probing the standing upstream limits that hold queued agents. Each pass
-//! chooses, for each key, the request kept by the held restore the queue
-//! would start first, and sends it once the key's probe is due.
-//! [`super::probes`] decides when that is.
 use std::{fmt::Display, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, ensure};
@@ -19,14 +15,12 @@ use crate::daemon::Daemon;
 use crate::log;
 use crate::time::UnixTime;
 
-/// How often the daemon looks for a probe that is due.
 const PASS_EVERY: Duration = Duration::from_secs(60);
 
 pub mod choice;
 
 use choice::Chosen;
 
-/// Probe the standing limits as their probes come due.
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     loop {
         let pass = {
@@ -52,18 +46,12 @@ pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
     }
 }
 
-/// What a probe pass found to do once it leaves the gate.
 struct Pass {
-    /// The probes due.
     due: Vec<Chosen>,
-    /// The keyed proxies of queued agents whose accounts to learn.
     unknown: Vec<Unknown>,
 }
 
 impl Agents {
-    /// The probes due at `now`, once the requests kept for limits that
-    /// lifted or executions that are gone are forgotten, and the keyed
-    /// proxies of the queued agents whose accounts are unknown.
     async fn probe_pass(&self, daemon: &dyn Daemon, now: UnixTime) -> Result<Pass> {
         self.forget_lapsed_upstream_limits(now).await;
         self.forget_gone_refused_requests().await?;
@@ -73,8 +61,7 @@ impl Agents {
         Ok(Pass { due, unknown })
     }
 
-    /// The wait before a due probe goes: a random spread while another
-    /// machine of the hub may probe the same key, and none otherwise.
+    /// Only another machine of the hub may probe the same key.
     fn probe_delay(&self) -> Duration {
         let alone = self.shared_limits.elsewhere().borrow().is_empty();
         match alone {
@@ -83,14 +70,11 @@ impl Agents {
         }
     }
 
-    /// Whether the probe `chosen` is still due at `now`.
     fn still_due(&self, chosen: &Chosen, now: UnixTime) -> bool {
         let limits = self.upstream_limits.lock().unwrap();
         !choice::due(&limits, vec![chosen.clone()], now).is_empty()
     }
 
-    /// Forget the requests kept for the limits that no longer stand at
-    /// `now`, which their named end lifted.
     async fn forget_lapsed_upstream_limits(&self, now: UnixTime) {
         let lapsed = self.change_upstream_limits(now, |limits| limits.forget_lapsed(now));
         for key in lapsed {
@@ -98,7 +82,6 @@ impl Agents {
         }
     }
 
-    /// Remove the requests kept by executions whose records are gone.
     async fn forget_gone_refused_requests(&self) -> Result<()> {
         let dir = self.paths.refused_requests();
         let listed = dir.clone();
@@ -116,10 +99,6 @@ impl Agents {
         .await?
     }
 
-    /// For each key whose limit holds a queued restore, the first such
-    /// restore in queue order whose agent's proxy kept a request of the
-    /// key, which the limits note as the key's probe request; and the
-    /// queued agents' keyed proxies whose accounts are unknown.
     async fn choose_probes(
         &self,
         daemon: &dyn Daemon,
@@ -148,8 +127,6 @@ impl Agents {
         Ok((chosen, unknown))
     }
 
-    /// Send the request `chosen` names to its key's upstream, and act on
-    /// what the upstream did with it.
     async fn probe(&self, daemon: &dyn crate::daemon::Daemon, chosen: Chosen) {
         let now = UnixTime::now();
         // A probe that cannot go counts too, so it waits for the next one.
@@ -160,8 +137,6 @@ impl Agents {
         }
     }
 
-    /// What the upstream did with the request `chosen` names, sent with
-    /// its proxy's key.
     async fn send_probe(&self, chosen: &Chosen) -> Result<Probed> {
         let Route::Account(account) = &chosen.key.route else {
             anyhow::bail!("only a proxy with its own key is probed");
@@ -178,7 +153,6 @@ impl Agents {
         Ok(shoal_proxy::probe(&upstream, &request).await)
     }
 
-    /// The request `chosen` names, as its proxy kept it.
     async fn kept_request(&self, chosen: &Chosen) -> Result<StoredRequest> {
         let (dir, execution) = (self.paths.refused_requests(), chosen.execution.clone());
         let key = chosen
@@ -190,9 +164,6 @@ impl Agents {
             .context("its request is no longer kept")
     }
 
-    /// Act on `probed`, the outcome at `now` of the probe `chosen`: an
-    /// answer lifts the limit, a limit's refusal keeps it standing until
-    /// the end it names, and any other failure changes nothing.
     async fn probed(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -221,10 +192,6 @@ impl Agents {
         }
     }
 
-    /// Keep the limit standing that refused the probe `chosen` at `now`
-    /// for `failure`, until `wait` when the upstream named when, holding
-    /// the turn retries it holds, and note the wait its `Retry-After` asked
-    /// for.
     async fn keep_probed_limit(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -246,9 +213,6 @@ impl Agents {
             .await;
     }
 
-    /// The limit a probe of `chosen` met at `now`: refused for `failure`,
-    /// for `wait` when the upstream named when, over the API the limit met
-    /// before.
     fn refusal(
         &self,
         chosen: &Chosen,
@@ -269,8 +233,7 @@ impl Agents {
     }
 }
 
-/// A probe, as the daemon log names it: by its key's model and upstream,
-/// never its account, and the execution whose request it sends.
+/// Names the model and upstream, never the account.
 struct Probe<'a>(&'a Chosen);
 
 impl Display for Probe<'_> {

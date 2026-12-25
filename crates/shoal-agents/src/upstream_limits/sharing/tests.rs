@@ -37,7 +37,6 @@ fn lift(seconds: i64) -> ReportedLift {
     }
 }
 
-/// What the hub tells of `fedora`, which reports `reports` of glm-5.3.
 fn fedora(
     limit: Option<ReportedLimit>,
     lift: Option<ReportedLift>,
@@ -57,8 +56,6 @@ fn fedora(
     elsewhere(&Elsewhere::from([(machine.machine.clone(), machine)]))
 }
 
-/// Limits whose own proxy met glm-5.3's limit, ending at `until`, at
-/// `reported`.
 fn met_here(reported: i64, until: i64) -> Limits {
     let mut limits = Limits::default();
     let met = Met {
