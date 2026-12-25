@@ -10,8 +10,7 @@ use shoal_protocol::{
 
 use crate::{process::identity, stand_in::Fixture};
 
-/// The identity of a process that has exited. `cat` lives until its stdin
-/// closes, after its identity is read.
+/// `cat` lives until its stdin closes, after its identity is read.
 fn exited_process() -> Result<Identity> {
     let mut child = std::process::Command::new("cat")
         .stdin(std::process::Stdio::piped())
@@ -39,8 +38,6 @@ fn watch(place: &str, watcher: Identity) -> PlaceWatch {
     }
 }
 
-/// The watches `fixture`'s agents start watchers for, each started as
-/// this running process.
 async fn restarted(fixture: &Fixture) -> Result<Vec<(SpaceId, PlaceWatch)>> {
     let started = Mutex::new(Vec::new());
     (fixture.agents)
@@ -192,7 +189,6 @@ async fn a_replaced_watcher_keeps_what_its_record_holds_now() -> Result<()> {
     let workspace = fixture.workspace("work").await.id;
     let gone = exited_process()?;
     let read = watch("place", gone.clone());
-    // The record changed after the sweep read it.
     let changed = PlaceWatch {
         kept_at: None,
         ..read.clone()

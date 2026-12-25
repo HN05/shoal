@@ -10,8 +10,6 @@ use shoal_terminal::sessions::Origin;
 use shoal_terminal::sessions::PlaceOwnership;
 use std::sync::Arc;
 
-/// Owned places as their records keep them, which take every part of their
-/// shape.
 pub(super) fn owned() -> Vec<StoredOwned> {
     let places = serde_json::json!([
         {"origin_host": "herdr", "server": "", "origin_place": "place-0", "space": "work", "origin": {
@@ -110,8 +108,6 @@ async fn closing_an_earlier_instance_keeps_the_record_that_replaced_it() -> Resu
             session("1:1"),
         )
         .await?;
-    // A close read the first record, then a later session's record replaced
-    // it before the close forgot what it read.
     let (_, closed) = fixture
         .agents
         .place_owner(&Origin::created(HostName::Zmx, "shared".into()))
@@ -183,7 +179,6 @@ async fn a_place_closes_with_the_workspace_its_record_names() -> Result<()> {
             .await?
             != PlaceOwnership::Space
     );
-    // A place the daemon does not know is no one's it knows of.
     assert_eq!(
         fixture
             .agents
@@ -195,7 +190,6 @@ async fn a_place_closes_with_the_workspace_its_record_names() -> Result<()> {
             .await?,
         PlaceOwnership::Unknown
     );
-    // A chat that takes the place over takes it from the workspace.
     let chat = SpaceId::generate();
     fixture
         .agents

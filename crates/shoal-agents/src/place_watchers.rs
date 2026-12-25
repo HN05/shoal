@@ -1,6 +1,5 @@
-//! The watchers that close places with their workspaces, as each records
-//! itself, and another watcher for each one whose process is gone, so a
-//! killed watcher costs its place no close.
+//! Another watcher starts for each one whose process is gone, so a killed
+//! watcher costs its place no close.
 use crate::kind_references::{self, OfSpace};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -18,13 +17,10 @@ use shoal_store::{Key, State, Write};
 
 use crate::{Agents, daemon::Daemon, log, paths::Paths, process::identity};
 
-/// How often the daemon looks for watchers that are gone: a killed process
-/// changes nothing the store reports.
+/// A killed process changes nothing the store reports.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 
 impl Agents {
-    /// Record `watch`, whose watcher closes a place with the workspace
-    /// `selector` names, in place of an earlier watcher of that place.
     pub async fn watch_place(
         &self,
         daemon: &dyn Daemon,
@@ -40,9 +36,7 @@ impl Agents {
             .await
     }
 
-    /// Forget the watch of `place` on `server` of `host` for `workspace`
-    /// while `watcher` is the one recorded: a later watcher of the place
-    /// keeps its own.
+    /// A later watcher of the place keeps its own record.
     pub async fn unwatch_place(
         &self,
         workspace: SpaceId,
@@ -64,11 +58,10 @@ impl Agents {
             .await
     }
 
-    /// Start another watcher with `start` for each recorded watch whose
-    /// watcher's process is gone, and name the process `start` returns in
-    /// its record at once: until the new watcher records itself, the gone
-    /// one's record would start another each sweep. A start that fails
-    /// leaves its record for the next sweep.
+    /// Names the process `start` returns in the watch's record at once: until
+    /// the new watcher records itself, the gone one's record would start
+    /// another each sweep. A start that fails leaves its record for the next
+    /// sweep.
     pub async fn restart_missing_watchers(
         &self,
         start: impl Fn(&SpaceId, &PlaceWatch) -> Result<Identity>,
@@ -93,8 +86,7 @@ impl Agents {
     }
 }
 
-/// Restart the watchers that are gone, every [`SWEEP_INTERVAL`]. A test
-/// daemon, whose workers are fakes, starts none.
+/// A test daemon, whose workers are fakes, starts none.
 pub async fn run(agents: Arc<Agents>) {
     if agents.operations.fakes() {
         return;
@@ -110,16 +102,12 @@ pub async fn run(agents: Arc<Agents>) {
     }
 }
 
-/// Whether `watcher`'s process has ended. One that cannot be read is taken
-/// as running, since a second watcher of the place would only double its
-/// polls.
+/// One that cannot be read is taken as running, since a second watcher of the
+/// place would only double its polls.
 fn gone(watcher: &Identity) -> bool {
     identity::alive(watcher).is_ok_and(|alive| !alive)
 }
 
-/// Start a watcher for `watch` of `workspace`, detached from the daemon,
-/// with the host variables the gone one ran with in place of the daemon's
-/// own, and return its process.
 fn start(paths: &Paths, workspace: &SpaceId, watch: &PlaceWatch) -> Result<Identity> {
     use crate::workers::{Worker, detached_command, internal_command};
     use std::process::Stdio;
@@ -156,8 +144,6 @@ fn start(paths: &Paths, workspace: &SpaceId, watch: &PlaceWatch) -> Result<Ident
     started.context("identify the started watcher")
 }
 
-/// Record `watch` for `workspace`, replacing the record of the place's
-/// earlier watcher with its variables.
 fn record(tx: &Write<'_>, workspace: &SpaceId, watch: &PlaceWatch) {
     tx.put(&WatchWriter::new(), StoredWatch::of(workspace, watch));
 }
@@ -169,10 +155,8 @@ fn forget(tx: &Write<'_>, workspace: &SpaceId, place: &Place, watcher: &Identity
     }
 }
 
-/// Name `started` the watcher of `watch` while its record still names the
-/// gone one: a watcher that recorded itself since keeps its record. The
-/// rest of the record stays as it is now, which may have changed since
-/// `watch` was read.
+/// A watcher that recorded itself since keeps its record, whose other fields
+/// may have changed since `watch` was read.
 fn replace_watcher(tx: &Write<'_>, workspace: &SpaceId, watch: &PlaceWatch, started: &Identity) {
     let state = tx.state();
     let Some(recorded) = recorded_watch(&state, workspace, &Place::of(watch)) else {
@@ -184,13 +168,10 @@ fn replace_watcher(tx: &Write<'_>, workspace: &SpaceId, watch: &PlaceWatch, star
     tx.put(&WatchWriter::new(), recorded.watched_by(started));
 }
 
-/// Whether the recorded watcher is `watcher`, by the process ID and birth
-/// its record keeps.
 fn same(recorded: &Identity, watcher: &Identity) -> bool {
     recorded.pid == watcher.pid && recorded.birth == watcher.birth
 }
 
-/// The record of the watcher of `place` of `workspace`.
 fn recorded_watch<'s>(
     state: &'s State,
     workspace: &SpaceId,
@@ -200,8 +181,6 @@ fn recorded_watch<'s>(
 }
 
 shoal_store::stored_record! {
-    /// The watcher of a place that closes with a workspace: what it runs
-    /// with, and its process. It goes with the workspace's space.
     pub(crate) WatchKind(StoredWatch) kind place_watchers {
         const REFERENCES: &'static [Reference<StoredWatch>] = &[kind_references::space()];
 
@@ -285,8 +264,6 @@ shoal_store::stored_record! {
     ];
 }
 
-/// A watcher's record: the workspace, the place, the rest of its
-/// [`PlaceWatch`] and its process.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredWatch {
     space_id: SpaceId,
@@ -324,7 +301,6 @@ impl StoredWatch {
         }
     }
 
-    /// It, with `started` as its watcher.
     fn watched_by(&self, started: &Identity) -> Self {
         Self {
             watcher_pid: started.pid,
@@ -349,7 +325,6 @@ impl StoredWatch {
         }
     }
 
-    /// The watch it keeps.
     fn watch(&self) -> PlaceWatch {
         PlaceWatch {
             host: self.host,
@@ -363,7 +338,6 @@ impl StoredWatch {
     }
 }
 
-/// A watched place: servers number places alike.
 struct Place {
     host: HostName,
     server: String,
@@ -379,14 +353,12 @@ impl Place {
         }
     }
 
-    /// The key of its watcher's record in `workspace`.
     fn key(&self, workspace: &SpaceId) -> Key {
         let host = self.host.to_string();
         Key::of(&[workspace.as_str(), &host, &self.server, &self.place])
     }
 }
 
-/// Each recorded watch, with the workspace it closes a place with.
 fn watches(state: &State) -> Vec<(SpaceId, PlaceWatch)> {
     (state.all::<WatchKind>())
         .map(|watch| (watch.space_id.clone(), watch.watch()))
