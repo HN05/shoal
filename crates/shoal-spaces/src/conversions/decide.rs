@@ -1,4 +1,4 @@
-use super::pending::{Pending, Restart, ToAgent, ToChat, ToWorkspace};
+use super::pending::{Pending, Restart, ToAgent, ToChat, ToDirectory, ToWorkspace};
 use super::steps::{HandoffState, Step, ToWorkspaceState};
 use crate::spaces::sessions::Leaving;
 
@@ -80,6 +80,7 @@ pub fn decide(step: &Step, pending: &Pending, event: &Event<'_>) -> Decision {
         (Step::ToWorkspace(state), Pending::Workspace(to)) => to_workspace(*state, to, event),
         (Step::ToChat(state), Pending::Chat(to)) => to_chat(*state, to, event),
         (Step::ToAgent(state), Pending::Agent(to)) => to_agent(*state, to, event),
+        (Step::ToDirectory(state), Pending::Directory(to)) => to_directory(*state, to, event),
         // A record that is not its kind's is refused when read.
         _ => Decision::stay(),
     }
@@ -214,31 +215,59 @@ fn to_chat(state: HandoffState, to: &ToChat, event: &Event<'_>) -> Decision {
 }
 
 fn to_agent(state: HandoffState, to: &ToAgent, event: &Event<'_>) -> Decision {
-    let moved = Step::ToAgent;
+    let restarted = |restart: &Restart| {
+        Pending::Agent(ToAgent {
+            restart: Some(Box::new(restart.clone())),
+            ..to.clone()
+        })
+    };
+    let held = || {
+        Pending::Agent(ToAgent {
+            held: true,
+            ..to.clone()
+        })
+    };
+    handed_off(state, event, to.held, (restarted, held), Step::ToAgent)
+}
+
+fn to_directory(state: HandoffState, to: &ToDirectory, event: &Event<'_>) -> Decision {
+    let restarted = |restart: &Restart| {
+        Pending::Directory(ToDirectory {
+            restart: Some(Box::new(restart.clone())),
+            ..to.clone()
+        })
+    };
+    let held = || {
+        Pending::Directory(ToDirectory {
+            held: true,
+            ..to.clone()
+        })
+    };
+    handed_off(state, event, to.held, (restarted, held), Step::ToDirectory)
+}
+
+/// A switch of the agent or of its directory restarts the agent from the
+/// session the hand-off saved, unless a stop held it.
+fn handed_off(
+    state: HandoffState,
+    event: &Event<'_>,
+    held: bool,
+    (restarted, kept): (impl FnOnce(&Restart) -> Pending, impl FnOnce() -> Pending),
+    moved: fn(HandoffState) -> Step,
+) -> Decision {
     match (state, event) {
         (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(Some(restart)))
-            if !to.held =>
+            if !held =>
         {
             Decision {
-                record: Some(Pending::Agent(ToAgent {
-                    restart: Some(Box::new((*restart).clone())),
-                    ..to.clone()
-                })),
+                record: Some(restarted(restart)),
                 ..Decision::to(moved(HandoffState::Restarting), Some(Effect::Restart))
             }
         }
         (HandoffState::Waiting | HandoffState::HandingOff, Event::HandedOver(_)) => {
             Decision::finish()
         }
-        _ => {
-            let held = || {
-                Pending::Agent(ToAgent {
-                    held: true,
-                    ..to.clone()
-                })
-            };
-            after_turn(state, event, held, moved)
-        }
+        _ => after_turn(state, event, kept, moved),
     }
 }
 
@@ -282,7 +311,8 @@ pub fn follows(pending: &Pending, present: bool) -> Follows {
         }) => Follows::TellHookFailure,
         Pending::Workspace(ToWorkspace { held: true, .. })
         | Pending::Chat(ToChat { held: true, .. })
-        | Pending::Agent(ToAgent { held: true, .. }) => Follows::KeepStopped,
+        | Pending::Agent(ToAgent { held: true, .. })
+        | Pending::Directory(ToDirectory { held: true, .. }) => Follows::KeepStopped,
         _ => Follows::Restart,
     }
 }

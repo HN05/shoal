@@ -23,6 +23,7 @@ fn records() -> Vec<SpaceOperation> {
             ranked_preparations().map(|preparing| SpaceOperation::Preparation(Box::new(preparing))),
         )
         .chain([SpaceOperation::Conversion(resuming())])
+        .chain(directory_changes().map(SpaceOperation::Conversion))
         .collect()
 }
 
@@ -35,6 +36,18 @@ fn resuming() -> crate::conversions::pending::Pending {
     switch.taking.note = None;
     switch.taking.resumes = Some("s1".into());
     crate::conversions::pending::Pending::Agent(switch)
+}
+
+/// Moves of a space into a worktree and back to its checkout, which came
+/// without a migration.
+fn directory_changes() -> impl Iterator<Item = crate::conversions::pending::Pending> {
+    let changes = [
+        serde_json::json!({"execution": "e11", "worktree": "w12", "held": true}),
+        serde_json::json!({"execution": "e12", "restart": {"execution": "e12"}}),
+    ];
+    changes
+        .into_iter()
+        .map(|change| serde_json::from_value(change).unwrap())
 }
 
 /// Preparations of ranked launches with each of the agent settings a start

@@ -403,6 +403,17 @@ When a usage limit triggers a [profile switch](../reference/agents.md#switch-whe
 a different harness uses this handoff. The same harness can resume the
 existing session.
 
+A directory change moves a space into a worktree it has access to, or into
+its repository's checkout. It records the move only while the agent that
+asked for it runs, and moves the space once that agent's turn ends. The
+agent restarts there from a fork of its session in the same mode. A space
+that lost its access meanwhile stays where it was, and Shoal tells the user
+to resume its stopped agent. The [conversion model](../../crates/shoal-spaces/specs/conversions.qnt)
+checks that an agent never runs outside the directory its space works in.
+
+A space moves only into a worktree that no other space works in, because
+a worktree's removal moves only one worker out. #6543 lifts this limit.
+
 ## Worktree access
 
 Each space has at most one grant per worktree. Read or write determines what

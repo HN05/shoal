@@ -34,7 +34,7 @@ fn cancel_waiting_on(tx: &Write<'_>, id: &SpaceId, operation: &str) -> Result<Op
     };
     let waits = match &conversion.pending {
         Pending::Workspace(to) => to.preparation.as_deref() == Some(operation),
-        Pending::Chat(_) | Pending::Agent(_) => false,
+        Pending::Chat(_) | Pending::Agent(_) | Pending::Directory(_) => false,
     };
     if !waits {
         return Ok(None);

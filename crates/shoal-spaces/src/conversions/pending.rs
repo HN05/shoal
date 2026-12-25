@@ -4,6 +4,7 @@ use serde::de::{Deserializer, Error as _};
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::operation_kinds;
 use shoal_store::operations::OperationId;
 use shoal_store::space_records::SpaceKind;
@@ -14,7 +15,7 @@ use shoal_store::{Key, State, Write};
 use super::decide::{Decision, Effect, Event, Next};
 use super::handoff::Taking;
 use super::record::ChatRow;
-use super::steps::{Step, ToAgentSteps, ToChatSteps, ToWorkspaceSteps};
+use super::steps::{Step, ToAgentSteps, ToChatSteps, ToDirectorySteps, ToWorkspaceSteps};
 use crate::follow_ups::FollowUps;
 use crate::space_operations::{SpaceOperation, SpaceOperationRecord, SpaceOperations};
 use crate::{
@@ -32,6 +33,7 @@ pub enum Pending {
     Workspace(ToWorkspace),
     Chat(ToChat),
     Agent(ToAgent),
+    Directory(ToDirectory),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -74,6 +76,20 @@ pub struct ToAgent {
     pub restart: Option<Box<Restart>>,
 }
 
+/// The space's move into another worktree it has access to, or without one
+/// into its repository's checkout, which its agent follows from a fork of its
+/// session.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct ToDirectory {
+    pub execution: ExecutionId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<WorktreeId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<Box<Restart>>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Restart {
     pub execution: ExecutionId,
@@ -85,7 +101,9 @@ impl Pending {
     pub fn restarts_agent(&self) -> bool {
         match self {
             Self::Workspace(to) => to.hook_failure.is_none() && !to.held,
-            Self::Chat(ToChat { held, .. }) | Self::Agent(ToAgent { held, .. }) => !held,
+            Self::Chat(ToChat { held, .. })
+            | Self::Agent(ToAgent { held, .. })
+            | Self::Directory(ToDirectory { held, .. }) => !held,
         }
     }
 
@@ -94,6 +112,7 @@ impl Pending {
             Self::Workspace(_) => SpaceOperationKind::ToWorkspace,
             Self::Chat(_) => SpaceOperationKind::ToChat,
             Self::Agent(_) => SpaceOperationKind::ToAgent,
+            Self::Directory(_) => SpaceOperationKind::ToDirectory,
         }
     }
 }
@@ -102,15 +121,17 @@ impl<'de> Deserialize<'de> for Pending {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         // Decoded as the fields it has tell its kind apart, so that a
         // failure names what the record lacks rather than that no kind
-        // matched: only a workspace's names its mode, and only an agent's
-        // whom it takes.
+        // matched: only a workspace's names its mode, only an agent's whom
+        // it takes, only a chat's the chat, and a directory change none.
         let record = serde_json::Value::deserialize(deserializer)?;
         let decoded = if record.get("mode").is_some() {
             serde_json::from_value(record).map(Self::Workspace)
         } else if record.get("taking").is_some() {
             serde_json::from_value(record).map(Self::Agent)
-        } else {
+        } else if record.get("chat").is_some() {
             serde_json::from_value(record).map(Self::Chat)
+        } else {
+            serde_json::from_value(record).map(Self::Directory)
         };
         decoded.map_err(D::Error::custom)
     }
@@ -130,6 +151,7 @@ impl Conversion {
             SpaceOperationKind::ToWorkspace => Step::ToWorkspace(operation.state()?),
             SpaceOperationKind::ToChat => Step::ToChat(operation.state()?),
             SpaceOperationKind::ToAgent => Step::ToAgent(operation.state()?),
+            SpaceOperationKind::ToDirectory => Step::ToDirectory(operation.state()?),
             SpaceOperationKind::Move
             | SpaceOperationKind::Preparation
             | SpaceOperationKind::Merge
@@ -265,6 +287,9 @@ fn transition(tx: &Write<'_>, id: OperationId, from: Step, to: Step) -> Result<(
         (Step::ToAgent(from), Step::ToAgent(to)) => {
             ToAgentSteps::transition(tx, &id, &[from], to)? == Transition::Moved
         }
+        (Step::ToDirectory(from), Step::ToDirectory(to)) => {
+            ToDirectorySteps::transition(tx, &id, &[from], to)? == Transition::Moved
+        }
         (from, to) => bail!("a conversion never moves from {from:?} to {to:?}"),
     };
     ensure!(
@@ -388,9 +413,7 @@ pub fn record_agent_switch(
     execution: ExecutionId,
     taking: Taking,
 ) -> Result<FollowUps> {
-    let running = crate::executions::execution_state(&tx.state(), &execution)
-        == Some((id.to_owned(), crate::state::ExecutionState::Running));
-    ensure!(running, "the agent was stopped meanwhile; convert it again");
+    ensure_runs(tx, id, &execution, "convert it again")?;
     let pending = Pending::Agent(ToAgent {
         execution,
         taking: Box::new(taking),
@@ -415,6 +438,31 @@ pub fn record_stopped_switch(
         restart: None,
     });
     record(tx, id, &pending).map(drop)
+}
+
+/// Records only while the agent's execution runs, so its turn's end moves it.
+pub fn record_directory_change(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    execution: ExecutionId,
+    worktree: Option<WorktreeId>,
+) -> Result<FollowUps> {
+    ensure_runs(tx, id, &execution, "run shoal cd again")?;
+    let pending = Pending::Directory(ToDirectory {
+        execution,
+        worktree,
+        held: false,
+        restart: None,
+    });
+    record(tx, id, &pending)?;
+    Ok(waits_for_turn())
+}
+
+fn ensure_runs(tx: &Write<'_>, id: &SpaceId, execution: &ExecutionId, retry: &str) -> Result<()> {
+    let running = crate::executions::execution_state(&tx.state(), execution)
+        == Some((id.to_owned(), crate::state::ExecutionState::Running));
+    ensure!(running, "the agent was stopped meanwhile; {retry}");
+    Ok(())
 }
 
 #[cfg(test)]

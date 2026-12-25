@@ -14,6 +14,7 @@ pub mod relocation;
 pub mod steps;
 pub mod to_agent;
 pub mod to_chat;
+pub mod to_directory;
 pub mod to_profile;
 pub mod to_workspace;
 

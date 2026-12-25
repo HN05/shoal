@@ -149,3 +149,31 @@ fn a_chat_s_completion_given_back_replaces_the_workspace_s_without_a_withdrawal(
     assert!(recorded.is_some_and(|completion| completion.cleanup));
     Ok(())
 }
+
+#[tokio::test]
+async fn a_move_into_a_worktree_another_space_started_working_in_is_refused() {
+    let manager = Fixture::new().await;
+    let checkout = shoal_core::test_support::repository(manager.root.path(), "repo");
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let create =
+        |name: &'static str| manager.create_workspace(&repo.id, name.into(), None, None, None);
+    let (fix, docs) = (create("fix").await.unwrap(), create("docs").await.unwrap());
+    let worktree = fix.repository.worktree.id.clone();
+    let read = crate::model::Access::Read;
+    (manager.spaces)
+        .set_worktree_access(&*manager, &docs.id, &worktree, read, None)
+        .await
+        .unwrap();
+
+    let state = manager.store.state();
+    let refused = super::ensure_moves_in(&state, &docs.id, &worktree).unwrap_err();
+
+    assert!(
+        refused.to_string().contains("fix started working in"),
+        "{refused}"
+    );
+    assert!(super::ensure_moves_in(&state, &fix.id, &worktree).is_ok());
+}

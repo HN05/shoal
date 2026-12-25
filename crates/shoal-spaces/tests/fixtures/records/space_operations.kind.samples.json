@@ -6635,7 +6635,6 @@
     "subject": "space-99"
   },
   {
-    "claim": 7,
     "created_at": 1,
     "id": 101,
     "kind": "to_agent",
@@ -6651,5 +6650,31 @@
     },
     "state": "waiting",
     "subject": "space-100"
+  },
+  {
+    "created_at": 1,
+    "id": 102,
+    "kind": "to_directory",
+    "record": {
+      "execution": "e11",
+      "held": true,
+      "worktree": "w12"
+    },
+    "state": "waiting",
+    "subject": "space-101"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 103,
+    "kind": "to_directory",
+    "record": {
+      "execution": "e12",
+      "restart": {
+        "execution": "e12"
+      }
+    },
+    "state": "waiting",
+    "subject": "space-102"
   }
 ]

@@ -116,9 +116,9 @@ impl StopRequest {
         Self::requested(cause, Save::Shutdown)
     }
 
-    /// The agent of a chat that became a workspace, whose session its
-    /// conversion keeps to continue in the worktree, within the hand-overs
-    /// the conversion holds.
+    /// The agent of a space that moves into another directory, such as a
+    /// chat that became a workspace, whose session its conversion keeps to
+    /// continue there, within the hand-overs the conversion holds.
     pub fn conversion() -> Self {
         Self::requested(EndCause::Conversion, Save::Nothing)
             .within(HandoverHold::Held)

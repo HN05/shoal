@@ -15,7 +15,7 @@ use super::{
     Conversion, Pending,
     decide::{Effect, Event, Follows},
     handoff::Taking,
-    pending::{ConvertedChat, Restart, ToAgent, ToChat, ToWorkspace},
+    pending::{ConvertedChat, Restart, ToAgent, ToChat, ToDirectory, ToWorkspace},
     record::ChatRow,
     steps::{Step, ToWorkspaceState},
 };
@@ -160,6 +160,7 @@ impl Spaces {
             Pending::Agent(ToAgent {
                 execution, taking, ..
             }) => (self.switch_after_turn(daemon, id, &execution, *taking)).await,
+            Pending::Directory(to) => self.move_directory(daemon, id, to).await,
         }
     }
 
@@ -205,6 +206,9 @@ impl Spaces {
                 }),
             ) => self.tell_failed_hook(daemon, id, &failure).await,
             (Follows::Restart, Pending::Agent(to)) => {
+                (self.queue_restart(daemon, id, recorded(to.restart.as_deref())?)).await
+            }
+            (Follows::Restart, Pending::Directory(to)) => {
                 (self.queue_restart(daemon, id, recorded(to.restart.as_deref())?)).await
             }
             (Follows::KeepStopped | Follows::TellHookFailure, _) => Ok(()),
@@ -262,7 +266,8 @@ impl Spaces {
                 let ran = |agent: &RunningAgent| agent.ran_as(&chat.execution);
                 Ok(hand_over(daemon.executions().turn_ended(id, &ran).await?))
             }
-            (_, Pending::Agent(ToAgent { execution, .. })) => {
+            (_, Pending::Agent(ToAgent { execution, .. }))
+            | (_, Pending::Directory(ToDirectory { execution, .. })) => {
                 let ran = |agent: &RunningAgent| agent.ran_as(execution);
                 Ok(hand_over(daemon.executions().turn_ended(id, &ran).await?))
             }
@@ -508,7 +513,7 @@ impl Spaces {
         self.follow_up(daemon, follow_ups).await
     }
 
-    async fn save_forked(
+    pub(super) async fn save_forked(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
@@ -535,7 +540,7 @@ impl Spaces {
         })
     }
 
-    async fn leaving_agent(
+    pub(super) async fn leaving_agent(
         &self,
         id: &SpaceId,
         execution: &ExecutionId,
@@ -681,6 +686,10 @@ impl Spaces {
             Pending::Agent(ToAgent { taking, .. }) => format!(
                 "The work of {name} did not go over to {}: {error:#}; continue it with shoal resume {number}, or convert it again",
                 taking.agent,
+                number = Selector::from(number)
+            ),
+            Pending::Directory(_) => format!(
+                "The agent of {name} stopped to change its directory and did not continue: {error:#}; continue it with shoal resume {number}",
                 number = Selector::from(number)
             ),
         };

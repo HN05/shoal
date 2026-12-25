@@ -5943,5 +5943,16 @@
       "narrowing": {},
       "resumes": "s1"
     }
+  },
+  {
+    "execution": "e11",
+    "held": true,
+    "worktree": "w12"
+  },
+  {
+    "execution": "e12",
+    "restart": {
+      "execution": "e12"
+    }
   }
 ]

@@ -1,5 +1,5 @@
 use super::*;
-use crate::conversions::pending::tests::{to_agent, to_chat, to_workspace};
+use crate::conversions::pending::tests::{to_agent, to_chat, to_directory, to_workspace};
 use shoal_ids::execution_ids::ExecutionId;
 
 use HandoffState::{HandingOff, Waiting};
@@ -118,7 +118,7 @@ fn a_due_step_hands_over_or_goes_on_giving_the_chat_back() {
 }
 
 #[test]
-fn a_cancel_while_waiting_forgets_a_conversion_into_a_chat_or_an_agent_tool() {
+fn a_cancel_while_waiting_forgets_a_conversion_into_a_chat_an_agent_tool_or_a_directory() {
     let chat = decide(
         &Step::ToChat(Waiting),
         &Pending::Chat(to_chat()),
@@ -128,6 +128,9 @@ fn a_cancel_while_waiting_forgets_a_conversion_into_a_chat_or_an_agent_tool() {
     let agent = Pending::Agent(to_agent());
     let switch = decide(&Step::ToAgent(Waiting), &agent, &Event::Cancel);
     assert_eq!(switch.next, Next::Finish);
+    let directory = Pending::Directory(to_directory());
+    let change = decide(&Step::ToDirectory(Waiting), &directory, &Event::Cancel);
+    assert_eq!(change.next, Next::Finish);
 }
 
 #[test]
@@ -365,6 +368,47 @@ fn a_switch_records_the_new_tool_s_restart_unless_a_stop_held_it() {
 }
 
 #[test]
+fn a_directory_change_records_the_agent_s_restart_unless_a_stop_held_it() {
+    let restart = restart();
+    let handed_over = Event::HandedOver(Some(&restart));
+    for state in [Waiting, HandingOff] {
+        let decision = decide(
+            &Step::ToDirectory(state),
+            &Pending::Directory(to_directory()),
+            &handed_over,
+        );
+        assert_eq!(
+            decision.next,
+            Next::Move(Step::ToDirectory(HandoffState::Restarting))
+        );
+        match decision.record {
+            Some(Pending::Directory(to)) => {
+                assert_eq!(to.restart, Some(Box::new(restart.clone())));
+            }
+            other => panic!("expected a changed directory record: {other:?}"),
+        }
+    }
+    let held = Pending::Directory(ToDirectory {
+        held: true,
+        ..to_directory()
+    });
+    let decision = decide(&Step::ToDirectory(HandingOff), &held, &handed_over);
+    assert_eq!(decision.next, Next::Finish);
+    assert_eq!(follows(&held, false), Follows::KeepStopped);
+}
+
+#[test]
+fn a_due_directory_change_hands_off_once_its_agent_s_turn_ended() {
+    let decision = decide(
+        &Step::ToDirectory(Waiting),
+        &Pending::Directory(to_directory()),
+        &Event::Proceed,
+    );
+    assert_eq!(decision.next, Next::Move(Step::ToDirectory(HandingOff)));
+    assert_eq!(decision.effect, Some(Effect::HandOver));
+}
+
+#[test]
 fn a_due_restart_repeats_itself_and_never_hands_over_again() {
     let conversions = [
         (Step::ToWorkspace(Restarting), workspace(None)),
@@ -375,6 +419,10 @@ fn a_due_restart_repeats_itself_and_never_hands_over_again() {
         (
             Step::ToAgent(HandoffState::Restarting),
             Pending::Agent(to_agent()),
+        ),
+        (
+            Step::ToDirectory(HandoffState::Restarting),
+            Pending::Directory(to_directory()),
         ),
     ];
     for (step, pending) in conversions {

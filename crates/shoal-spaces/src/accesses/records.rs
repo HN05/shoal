@@ -110,7 +110,7 @@ pub fn end(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) {
     tx.remove(&AccessWriter::new(), &key(space, worktree));
 }
 
-fn access(state: &State, space: &SpaceId, worktree: &WorktreeId) -> Option<Access> {
+pub fn access(state: &State, space: &SpaceId, worktree: &WorktreeId) -> Option<Access> {
     let record = state.get::<AccessKind>(&key(space, worktree))?;
     Some(record.access)
 }

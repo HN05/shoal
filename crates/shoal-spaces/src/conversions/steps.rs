@@ -54,11 +54,20 @@ shoal_store::operation_lifecycle! {
     }
 }
 
+shoal_store::operation_lifecycle! {
+    pub ToDirectorySteps(HandoffState) of SpaceOperations
+    where kind = SpaceOperationKind::ToDirectory {
+        Waiting => HandingOff, Restarting;
+        HandingOff => Restarting;
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     ToWorkspace(ToWorkspaceState),
     ToChat(HandoffState),
     ToAgent(HandoffState),
+    ToDirectory(HandoffState),
 }
 
 impl Step {
@@ -67,6 +76,7 @@ impl Step {
             Pending::Workspace(_) => Self::ToWorkspace(ToWorkspaceState::Creating),
             Pending::Chat(_) => Self::ToChat(HandoffState::Waiting),
             Pending::Agent(_) => Self::ToAgent(HandoffState::Waiting),
+            Pending::Directory(_) => Self::ToDirectory(HandoffState::Waiting),
         }
     }
 
@@ -76,6 +86,7 @@ impl Step {
             Self::ToWorkspace(ToWorkspaceState::Restarting)
                 | Self::ToChat(HandoffState::Restarting)
                 | Self::ToAgent(HandoffState::Restarting)
+                | Self::ToDirectory(HandoffState::Restarting)
         )
     }
 }
@@ -84,7 +95,7 @@ impl std::fmt::Display for Step {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::ToWorkspace(state) => state.fmt(f),
-            Self::ToChat(state) | Self::ToAgent(state) => state.fmt(f),
+            Self::ToChat(state) | Self::ToAgent(state) | Self::ToDirectory(state) => state.fmt(f),
         }
     }
 }

@@ -934,6 +934,9 @@
         },
         {
           "$ref": "#/$defs/ToAgent"
+        },
+        {
+          "$ref": "#/$defs/ToDirectory"
         }
       ]
     },
@@ -2054,6 +2057,40 @@
       },
       "required": [
         "chat"
+      ],
+      "type": "object"
+    },
+    "ToDirectory": {
+      "properties": {
+        "execution": {
+          "$ref": "#/$defs/ExecutionId"
+        },
+        "held": {
+          "type": "boolean"
+        },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Restart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "execution"
       ],
       "type": "object"
     },

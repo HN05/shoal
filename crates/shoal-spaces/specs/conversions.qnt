@@ -19,10 +19,12 @@ module conversionSteps {
     | ToWorkspace(WorkspaceStep)
     | ToChat(HandoffStep)
     | ToAgent(HandoffStep)
+    | ToDirectory(HandoffStep)
 
   // Models `Step::restarts`.
   pure def restarting(s: Step): bool =
     s == ToWorkspace(RestartingThere) or s == ToChat(Restarting) or s == ToAgent(Restarting)
+      or s == ToDirectory(Restarting)
 
   type Pending = { preparation: int, hookFailed: bool, held: bool }
 
@@ -99,6 +101,17 @@ module conversionSteps {
       | _ => stays(p)
     }
 
+  // Models `handed_off`.
+  pure def handedOff(h: HandoffStep, p: Pending, e: Event, moved: HandoffStep => Step): Decision =
+    match e {
+      | HandedOver(restarts) =>
+        if (h == Restarting) stays(p)
+        else if (restarts and not(p.held))
+          { next: MoveTo(moved(Restarting)), pending: p, effect: Restart }
+        else finishes(p)
+      | _ => afterTurn(h, p, e, moved)
+    }
+
   pure def decide(s: Step, p: Pending, e: Event): Decision = match s {
     | NoConversion => stays(p)
     | ToWorkspace(w) => toWorkspace(w, p, e)
@@ -111,14 +124,8 @@ module conversionSteps {
         } else stays(p)
       | _ => afterTurn(h, p, e, x => ToChat(x))
     }
-    | ToAgent(h) => match e {
-      | HandedOver(restarts) =>
-        if (h == Restarting) stays(p)
-        else if (restarts and not(p.held))
-          { next: MoveTo(ToAgent(Restarting)), pending: p, effect: Restart }
-        else finishes(p)
-      | _ => afterTurn(h, p, e, x => ToAgent(x))
-    }
+    | ToAgent(h) => handedOff(h, p, e, x => ToAgent(x))
+    | ToDirectory(h) => handedOff(h, p, e, x => ToDirectory(x))
   }
 
   // Models `pending::apply`.
@@ -172,6 +179,7 @@ module conversions {
     | HandOverTask(After)
     | HandOffTask
     | SwitchTask
+    | DirectoryTask
     | Forgetting
 
   pure def handsOver(t: Task): bool = match t { | HandOverTask(_) => true | _ => false }
@@ -198,6 +206,9 @@ module conversions {
     // Models `LastSession::converted`, `save_taking`.
     forked: bool,
     userStopped: bool,
+    // Whether the space works in a directory other than the one its agent
+    // started in.
+    startedElsewhere: bool,
   }
 
   var s: State
@@ -210,6 +221,7 @@ module conversions {
       step: NoConversion, pending: NO_PENDING, claim: Free, task: NoTask,
       creating: false, preparing: 0, followed: false, ending: NO_ENDING, operations: 0,
       agent: Working, place: Checkout, why: NotStopped, forked: false, userStopped: false,
+      startedElsewhere: false,
     },
   }
 
@@ -371,6 +383,7 @@ module conversions {
       else NoEffect
     | ToChat(_) => if (turnEnded) HandOver else NoEffect
     | ToAgent(_) => if (turnEnded) HandOver else NoEffect
+    | ToDirectory(_) => if (turnEnded) HandOver else NoEffect
   }
 
   def relocationTask(begun: State): Task = match begun.step {
@@ -383,6 +396,7 @@ module conversions {
       )
     | ToChat(_) => HandOffTask
     | ToAgent(_) => SwitchTask
+    | ToDirectory(_) => DirectoryTask
     | NoConversion => NoTask
   }
 
@@ -590,6 +604,66 @@ module conversions {
     s' = { ...s, step: NoConversion, pending: NO_PENDING, task: NoTask, claim: Free },
   }
 
+  // Models `change_directory`, `record_directory_change`.
+  action changesDirectory = all {
+    s.step == NoConversion,
+    s.task == NoTask,
+    not(s.moving),
+    s.presence == P::Ready,
+    agentRuns,
+    s' = { ...s, step: ToDirectory(Waiting), pending: NO_PENDING },
+  }
+
+  // Models `move_directory`'s `save_forked` and stop.
+  action directoryMoveSaves = all {
+    s.claim == ConversionStep,
+    s.step == ToDirectory(HandingOff),
+    s.task == DirectoryTask,
+    not(s.forked) or agentRuns,
+    s' = { ...s,
+      forked: true,
+      agent: if (agentRuns) Stopped else s.agent,
+      why: if (agentRuns) ConversionStop else s.why,
+    },
+  }
+
+  // Models `record::moved_directory`.
+  action directoryMoves = all {
+    s.claim == ConversionStep,
+    s.step == ToDirectory(HandingOff),
+    s.task == DirectoryTask,
+    s.forked,
+    not(agentRuns),
+    s' = { ...recordsRestart(true), startedElsewhere: true },
+  }
+
+  // Models `record::moved_directory` once the space lost its access to the
+  // worktree, and `report_failed_relocation`.
+  action directoryMoveFails = all {
+    s.claim == ConversionStep,
+    s.step == ToDirectory(HandingOff),
+    s.task == DirectoryTask,
+    s.forked,
+    not(agentRuns),
+    s' = { ...s,
+      step: NoConversion, pending: NO_PENDING, task: NoTask, claim: Free,
+      why: if (s.agent == Stopped and s.why == ConversionStop) Told else s.why,
+    },
+  }
+
+  // Models `restart_handed_over`.
+  action directoryMoveEnds = all {
+    s.claim == ConversionStep,
+    s.step == ToDirectory(Restarting),
+    s.task == DirectoryTask,
+    val restarts = not(s.pending.held) and s.agent == Stopped
+    s' = { ...s,
+      task: Forgetting,
+      agent: if (restarts) Queued else s.agent,
+      why: if (restarts) NotStopped else s.why,
+    },
+  }
+
   // Models `stop_converting_agent`, `settle_for_stop`, `stop_and_keep`.
   action userStops = all {
     s.task == NoTask,
@@ -626,7 +700,7 @@ module conversions {
     s.step == NoConversion or restarting(s.step),
     not(s.moving),
     s.kind == Chat or s.presence == P::Ready,
-    s' = { ...s, agent: Working, forked: false },
+    s' = { ...s, agent: Working, forked: false, startedElsewhere: false },
   }
 
   action turnEnds = all {
@@ -732,6 +806,11 @@ module conversions {
       switchSavesTool,
       switchRecordsRestart,
       switchEnds,
+      changesDirectory,
+      directoryMoveSaves,
+      directoryMoves,
+      directoryMoveFails,
+      directoryMoveEnds,
       restartForgets,
       userStops,
       userResumes,
@@ -763,6 +842,9 @@ module conversions {
     agentRuns and (s.step == NoConversion or restarting(s.step))
       implies ((s.place == Worktree) == (s.kind == Workspace))
 
+  val theAgentRunsInTheDirectoryItsSpaceWorksIn =
+    agentRuns and (s.step == NoConversion or restarting(s.step)) implies not(s.startedElsewhere)
+
   val aConversionStrandsNoAgent =
     s.step == NoConversion and s.task == NoTask and s.agent == Stopped
       implies s.why != ConversionStop
@@ -774,6 +856,7 @@ module conversions {
     aConversionMatchesTheKind,
     aWorkspaceWithoutWorktreeWaitsForRepair,
     theAgentRunsWhereTheSpaceIs,
+    theAgentRunsInTheDirectoryItsSpaceWorksIn,
     aConversionStrandsNoAgent,
     aUserStopStands,
   }
@@ -982,4 +1065,41 @@ module conversions {
       .then(switchEnds)
       .then(restartForgets)
       .expect(s.step == NoConversion and s.agent == Working)
+
+  run anAgentContinuesInItsNewDirectoryOnceItsTurnEndsTest =
+    init
+      .then(changesDirectory)
+      .expect(due == NoEffect)
+      .then(turnEnds)
+      .then(relocationBegins)
+      .then(directoryMoveSaves)
+      .then(directoryMoves)
+      .expect(s.step == ToDirectory(Restarting) and s.agent == Stopped and s.startedElsewhere)
+      .then(directoryMoveEnds)
+      .then(restartForgets)
+      .then(agentAdmitted)
+      .expect(s.step == NoConversion and s.agent == Working and not(s.startedElsewhere))
+
+  run aStopHoldsTheAgentThatChangesDirectoryTest =
+    init
+      .then(changesDirectory)
+      .then(userStops)
+      .then(relocationBegins)
+      .then(directoryMoveSaves)
+      .then(directoryMoves)
+      .expect(s.step == NoConversion and s.agent == Stopped and s.why == UserStop
+        and s.startedElsewhere)
+      .then(userResumes)
+      .then(agentAdmitted)
+      .expect(s.agent == Working and not(s.startedElsewhere))
+
+  run aLostAccessTellsTheUserOfTheStoppedAgentTest =
+    init
+      .then(changesDirectory)
+      .then(turnEnds)
+      .then(relocationBegins)
+      .then(directoryMoveSaves)
+      .then(directoryMoveFails)
+      .expect(s.step == NoConversion and s.agent == Stopped and s.why == Told
+        and not(s.startedElsewhere))
 }

@@ -83,6 +83,7 @@ states!(SpaceOperationKind {
     ToWorkspace => "to_workspace",
     ToChat => "to_chat",
     ToAgent => "to_agent",
+    ToDirectory => "to_directory",
     Move => "move",
     Preparation => "preparation",
     Unmerge => "unmerge",
@@ -96,7 +97,7 @@ states!(RepositoryOperationKind {
 impl SpaceOperationKind {
     pub fn converts(self) -> bool {
         match self {
-            Self::ToWorkspace | Self::ToChat | Self::ToAgent => true,
+            Self::ToWorkspace | Self::ToChat | Self::ToAgent | Self::ToDirectory => true,
             Self::Move | Self::Preparation | Self::Merge | Self::Unmerge => false,
         }
     }

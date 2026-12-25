@@ -142,6 +142,15 @@ pub(crate) fn to_agent() -> ToAgent {
     }
 }
 
+pub(crate) fn to_directory() -> ToDirectory {
+    ToDirectory {
+        execution: ExecutionId::generate(),
+        worktree: Some(WorktreeId::from("w12".to_owned())),
+        held: false,
+        restart: None,
+    }
+}
+
 async fn stored_in(
     store: &shoal_store::Store,
     id: &str,
@@ -179,6 +188,14 @@ async fn each_conversion_round_trips_through_its_operation_in_its_first_step() {
         ("w", Pending::Workspace(to_workspace())),
         ("c", Pending::Chat(to_chat())),
         ("a", Pending::Agent(to_agent())),
+        ("d", Pending::Directory(to_directory())),
+        (
+            "r",
+            Pending::Directory(ToDirectory {
+                worktree: None,
+                ..to_directory()
+            }),
+        ),
     ] {
         let expected = json(&pending);
         let first = Step::first(&pending);
@@ -364,6 +381,30 @@ async fn a_switch_of_a_running_agent_wakes_the_relocation() {
         })
         .await
         .unwrap();
+    assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
+}
+
+#[tokio::test]
+async fn a_directory_change_waits_for_a_running_agent_s_turn_and_refuses_a_stopped_one() {
+    let manager = Fixture::new().await;
+    let id = SpaceId::from("d");
+    let recorded = (manager.store)
+        .write(move |tx| {
+            use shoal_store::test_support::seeds;
+            seeds::bare_space(tx, &id)?;
+            let stopped = crate::state::ExecutionState::Finished;
+            seeds::bare_execution(tx, "stopped", &id, stopped)?;
+            let refused = record_directory_change(tx, &id, "stopped".into(), None);
+            let running = crate::state::ExecutionState::Running;
+            seeds::bare_execution(tx, "running", &id, running)?;
+            let recorded = record_directory_change(tx, &id, "running".into(), None)?;
+            Ok((refused.map_err(|error| error.to_string()), recorded))
+        })
+        .await
+        .unwrap();
+    let (refused, follow_ups) = recorded;
+    let refusal = refused.unwrap_err();
+    assert!(refusal.contains("shoal cd again"), "{refusal}");
     assert_eq!(follow_ups, FollowUps::wake(Wake::Agents));
 }
 

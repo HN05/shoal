@@ -172,7 +172,7 @@ pub(super) fn taking(
     })
 }
 
-pub(super) fn default_mode(space: &Space) -> ModeName {
+pub(crate) fn default_mode(space: &Space) -> ModeName {
     match space.worktree() {
         Some(_) => ModeName::DEFAULT,
         None => crate::model::chat_mode(),

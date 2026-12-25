@@ -107,6 +107,9 @@ impl Spaces {
                 "the work of space {name} goes over to {}; start another agent there once it has",
                 taking.agent
             ),
+            Some(super::Pending::Directory(_)) => bail!(
+                "space {name} moves into another directory once its agent's turn ends; start another agent there then"
+            ),
             None => Ok(()),
         }
     }
