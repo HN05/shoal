@@ -9,7 +9,8 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
 use super::answers::{self, Adopted, Receiver, restarted};
-use super::{Waiter, answer_all, record::Recorded};
+use super::record::Recorded;
+use super::waiters::{Waiter, answer_all};
 use crate::Agents;
 use crate::agent::Agent;
 use crate::control::Requested;
@@ -220,7 +221,7 @@ impl Agents {
     /// holds, and a space whose restart the daemon carries out keeps its
     /// requests for that.
     async fn answer_orphaned_waiters(&self) -> Result<()> {
-        for (id, generations) in self.restarts.waiting() {
+        for (id, generations) in self.restarts.waiters.waiting() {
             let _deciding = self.claim_restart_decision(&id).await?;
             let acting = self
                 .claims
@@ -234,7 +235,7 @@ impl Agents {
                     agent: None,
                     reason: "the restart went with its space".into(),
                 };
-                answer_all(self.restarts.take_waiters(&id, *generation), &Ok(skipped));
+                answer_all(self.restarts.waiters.take(&id, *generation), &Ok(skipped));
             }
         }
         Ok(())
@@ -258,7 +259,7 @@ impl Agents {
             match self.claim_restart_decision(id).await {
                 Ok(_deciding) => {
                     if answers {
-                        waiting = self.restarts.take_waiters(id, generation);
+                        waiting = self.restarts.waiters.take(id, generation);
                     }
                     if ended {
                         self.forget_ended_restart(daemon, id, generation).await;
