@@ -1,6 +1,3 @@
-//! The spaces of other machines and of the hub's pool that a queued launch
-//! here waits for, as the hub's directory lists them or another machine
-//! claims them.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -12,8 +9,6 @@ use tokio::sync::OnceCell;
 use super::Progress;
 use crate::daemon::Daemon;
 
-/// The spaces of other machines that blockers name, by the selector each
-/// blocker gives, with the ID the hub's directory lists for it.
 #[derive(Debug, Clone, Default)]
 pub struct SpacesElsewhere(HashMap<String, SpaceId>);
 
@@ -22,24 +17,20 @@ impl SpacesElsewhere {
         self.0.insert(selector, id);
     }
 
-    /// The space of another machine that `selector` names.
     pub(super) fn get(&self, selector: &str) -> Option<&SpaceId> {
         self.0.get(selector)
     }
 }
 
-/// The hub's directory, read at most once, and only once a blocker names a
-/// space this machine does not hold.
+/// Read at most once, and only once a blocker names a space this machine does
+/// not hold.
 pub(super) struct Directory<'a> {
     daemon: &'a dyn Daemon,
     read: OnceCell<Option<SpacesAway>>,
 }
 
-/// Where the hub's directory places a space away from this machine.
 pub(super) enum Found<'a> {
-    /// On another machine, or in the hub's pool.
     Listed(&'a Listed),
-    /// On another machine that claimed it and has yet to report it.
     Claimed(&'a Claimed),
     Nowhere,
     Transferring,
@@ -92,7 +83,6 @@ impl<'a> Directory<'a> {
         Ok(found)
     }
 
-    /// Where the directory places the space `selector` names.
     pub(super) async fn find(&self, selector: &SpaceSelector) -> Result<Found<'_>> {
         let read = (self.read)
             .get_or_try_init(|| self.daemon.elsewhere().spaces_elsewhere())
@@ -122,11 +112,8 @@ impl<'a> Directory<'a> {
     }
 }
 
-/// How a blocker on the space `id` of another machine stands, as the
-/// directory lists it, `found`: done once its machine records it done, and
-/// waiting while it works or waits in the hub's pool, whose start has done
-/// nothing yet. One that another machine claimed and has yet to report
-/// waits too.
+/// One in the hub's pool, whose start has done nothing yet, and one that
+/// another machine claimed both wait.
 pub(super) fn progress(id: &SpaceId, found: Result<Found<'_>>) -> Progress {
     let listed = match found {
         Err(_) | Ok(Found::Transferring | Found::Claimed(_)) => {

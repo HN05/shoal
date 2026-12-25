@@ -1,7 +1,6 @@
 use super::StoredBlocker;
 use crate::state::BlockerKind;
 
-/// Blockers as their records keep them: one of each kind, on two entries.
 pub(crate) fn samples() -> Vec<StoredBlocker> {
     let blocker = |entry: &str, number, kind, target: &str| StoredBlocker {
         entry_id: entry.to_owned().into(),

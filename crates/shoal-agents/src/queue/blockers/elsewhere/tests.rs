@@ -4,8 +4,6 @@ use shoal_protocol::test_support::states;
 
 use super::*;
 
-/// The space `name` as the hub's directory lists it on another machine, or
-/// in its pool where `pooled`, done where `done`.
 pub(crate) fn listed(name: &str, pooled: bool, done: bool) -> Listed {
     let mut listed: Listed = serde_json::from_value(serde_json::json!({
         "machine": "desk", "id": SpaceId::generate(), "number": 7, "name": name,

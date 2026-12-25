@@ -1,5 +1,3 @@
-//! Routes from what a queued launch waits for to the space the launch
-//! opens, whose waiting preparation reads the launch's blockers.
 use std::collections::BTreeSet;
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -13,10 +11,7 @@ use shoal_store::{Key, State};
 use super::records::{self, BlockerRecordKind};
 use crate::state::BlockerKind;
 
-/// The changes of queued launches and of what they wait for among the
-/// queue's and the core's records: entries, blockers, and spaces with their
-/// worktrees. A space's completion reaches them through
-/// [`WaitingOnCompletion`].
+/// A space's completion reaches them through [`WaitingOnCompletion`].
 pub fn interests() -> [Interest; 4] {
     [
         Interest::all::<Entry>(),
@@ -26,8 +21,6 @@ pub fn interests() -> [Interest; 4] {
     ]
 }
 
-/// An entry's change reaches its own space and the spaces of the launches
-/// that wait for it.
 struct Entry;
 
 impl Route for Entry {
@@ -44,7 +37,6 @@ impl Route for Entry {
     }
 }
 
-/// A blocker's change reaches the space of the entry it holds.
 struct Blocker;
 
 impl Route for Blocker {
@@ -59,7 +51,6 @@ impl Route for Blocker {
     }
 }
 
-/// The spaces of the launches that wait for a space.
 pub struct WaitingOnSpace;
 
 impl SpaceDependents for WaitingOnSpace {
@@ -70,8 +61,6 @@ impl SpaceDependents for WaitingOnSpace {
     }
 }
 
-/// A worktree's change reaches the spaces of the launches that wait for a
-/// space working in it.
 struct Worktree;
 
 impl Route for Worktree {
@@ -86,9 +75,8 @@ impl Route for Worktree {
     }
 }
 
-/// The spaces of the launches that a space's completion may let go: those
-/// that wait for the space, and those that wait for an issue, which a
-/// completed workspace that links it settles.
+/// A completed workspace that links an issue settles the launches that wait for
+/// the issue.
 pub struct WaitingOnCompletion;
 
 impl SpaceDependents for WaitingOnCompletion {
@@ -102,7 +90,6 @@ impl SpaceDependents for WaitingOnCompletion {
     }
 }
 
-/// The spaces of the entries that wait for `target` as a `kind`.
 fn waiting(state: &State, kind: BlockerKind, target: &str) -> Vec<SpaceId> {
     (records::waiting_for(state, kind, target).into_iter())
         .filter_map(|blocker| entry_space(state, &blocker.entry_id))

@@ -1,5 +1,3 @@
-//! What blocks a queued launch, and when each blocker clears.
-//! `docs/design/queue.md` gives the rules.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::progress::Blocker;
@@ -33,18 +31,15 @@ pub(super) use admission::space_blocked;
 use elsewhere::Directory;
 pub use elsewhere::SpacesElsewhere;
 
-/// What Shoal tells an agent it stops because its space is blocked, which
-/// waits for the agent's restore and so starts its turn there. The restore
-/// may come while the space is still blocked, for an alert, which other
+/// The message waits for the agent's restore and so starts its turn there. The
+/// restore may come while the space is still blocked, for an alert, which other
 /// alerts then say.
 pub const STOPPED_BLOCKED: &str =
     "Shoal stopped you once a turn ended while your work was blocked, and has restored you.";
 
-/// One blocker as admission sees it.
 #[derive(Debug, Clone)]
 enum Progress {
     Complete,
-    /// The workspace of this name is done at its current HEAD.
     Done(String),
     Waiting(String),
     Removed(String),
@@ -61,8 +56,6 @@ impl Progress {
     }
 }
 
-/// A recorded blocker of a waiting launch or a space in `repository`, or in
-/// none, whose issue blockers any repository's workspaces may clear.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Recorded {
     repository: Option<RepositoryId>,
@@ -70,9 +63,6 @@ struct Recorded {
     target: String,
 }
 
-/// Record `blockers` as what blocks `entry`, a launch in `repository`, or
-/// in none, finding the spaces of other machines they name in
-/// `elsewhere`.
 pub fn record(
     db: &Write<'_>,
     records: &dyn Records,
@@ -124,9 +114,6 @@ fn carried_target(blocker: &crate::model::LaunchBlocker) -> Target {
     }
 }
 
-/// The space selectors of `blockers` that name no workspace or queued
-/// launch here that a launch in `repository`, or in none, could wait for,
-/// each with why.
 fn unheld_spaces(
     state: &State,
     records: &dyn Records,
@@ -145,16 +132,11 @@ fn unheld_spaces(
         .collect()
 }
 
-/// The blocker on the space of another machine that `selector` names, as
-/// `elsewhere` found it.
 fn space_elsewhere(elsewhere: &SpacesElsewhere, selector: &str) -> Option<(BlockerKind, String)> {
     let id = elsewhere.get(selector)?;
     Some((BlockerKind::Space, id.to_string()))
 }
 
-/// The space or queued launch of `repository`, other than `entry`, that
-/// `selector` names, as [`selected`] finds it, refusing a space a move
-/// takes.
 fn space(
     state: &State,
     records: &dyn Records,
@@ -170,10 +152,8 @@ fn space(
     Ok((kind, target))
 }
 
-/// The space or queued launch of `repository`, other than `entry`, that
-/// `selector` names, of any repository for a launch in none, as a space's
-/// own blockers are. A launch that already opened its workspace stands for
-/// that workspace.
+/// `None` as the repository finds those of any. A launch that already opened
+/// its workspace stands for that workspace.
 fn selected(
     state: &State,
     records: &dyn Records,
@@ -208,33 +188,26 @@ fn selected(
     }
 }
 
-/// Whether the space `id` belongs to `repository`, or exists for none.
 fn space_of(state: &State, id: &SpaceId, repository: Option<&RepositoryId>) -> bool {
     shoal_store::spaces::facts(state, id)
         .is_some_and(|space| repository.is_none_or(|own| space.repository.as_ref() == Some(own)))
 }
 
-/// Hold back `entry` until a preparation of `workspace`, the one it opens,
-/// whose setup failed, gets past its post-setup hook.
 pub fn wait_for_setup(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) {
     records::add(db, entry, BlockerKind::Setup, workspace.as_str());
 }
 
-/// Let the launches that wait for the setup of `workspace` go.
 pub(super) fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> FollowUps {
     records::forget(db, BlockerKind::Setup, workspace.as_str());
     FollowUps::wake_queue()
 }
 
-/// Let `workspace`, which launch `entry` opened, stand for the launch.
 pub fn replace_launch(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId) {
     let from = (BlockerKind::Launch, entry.as_str());
     records::replace(db, from, (BlockerKind::Space, workspace.as_str()));
 }
 
 impl Agents {
-    /// Refuse `blockers` when they name work that a queued launch in
-    /// `repository`, or in none, could not wait for.
     pub async fn check_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -246,11 +219,8 @@ impl Agents {
             .map(drop)
     }
 
-    /// The spaces `blockers` name that this machine does not hold, as the
-    /// hub's directory lists them on other machines or in its pool. A
-    /// launch here waits for any space of the hub, since the directory
-    /// says how each stands. Refused where it lists one nowhere either, as
-    /// that blocker names no work a launch in `repository` could wait for.
+    /// A launch here waits for any space of the hub, since the directory says
+    /// how each stands. Refuses one the directory lists nowhere either.
     pub async fn spaces_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -267,8 +237,6 @@ impl Agents {
         Ok(elsewhere)
     }
 
-    /// The `blockers` the pooled start of `pooled`, which this machine
-    /// claimed, still waits for, as admission judged them for its bid.
     pub async fn claimed_blockers(
         &self,
         daemon: &dyn Daemon,
@@ -288,9 +256,6 @@ impl Agents {
         Ok(left)
     }
 
-    /// Each space `blockers` name that this machine does not hold, with the
-    /// ID the hub's directory lists it by, none where it lists it nowhere,
-    /// and why a launch here could not wait for it there.
     async fn unheld_listings(
         &self,
         daemon: &dyn Daemon,
@@ -310,7 +275,6 @@ impl Agents {
         Ok(listings)
     }
 
-    /// The readiness of each waiting launch with blockers, by entry ID.
     pub async fn blocker_readiness(
         &self,
         daemon: &dyn Daemon,
@@ -328,9 +292,8 @@ impl Agents {
         Ok(readiness)
     }
 
-    /// The readiness of the launch waiting to open `workspace` by its
-    /// blockers besides the workspace's setup, which the setup's own
-    /// preparation waits for; `None` when no launch waits there.
+    /// Leaves out the workspace's setup, which the setup's own preparation
+    /// waits for. `None` when no launch waits there.
     pub async fn opening_readiness(
         &self,
         daemon: &dyn Daemon,
@@ -355,9 +318,6 @@ impl Agents {
         Ok(Some(readiness_of(progress)))
     }
 
-    /// Let the launches waiting for the setup of `workspace` go, once a
-    /// preparation there got past its post-setup hook, those whose start
-    /// asked for it at once.
     pub async fn release_setup_waits(
         &self,
         daemon: &dyn Daemon,
@@ -372,7 +332,6 @@ impl Agents {
         Ok(())
     }
 
-    /// The progress of each entry's blockers, looking each one up once.
     async fn entry_progress(
         &self,
         daemon: &dyn Daemon,
@@ -463,8 +422,7 @@ impl Agents {
         }
     }
 
-    /// An open issue is done once any workspace that links it is done; until
-    /// then it waits under those workspaces' names, or its URL without one.
+    /// An open issue is done once any workspace that links it is done.
     async fn issue_progress(
         &self,
         daemon: &dyn Daemon,
@@ -485,9 +443,8 @@ impl Agents {
         }))
     }
 
-    /// How the space `id` stands as a blocker, where this machine holds
-    /// it: a workspace done at its current HEAD, and a chat once it
-    /// records completion. None for a space this machine does not hold.
+    /// A workspace is done at its current HEAD, and a chat once it records
+    /// completion. `None` for a space this machine does not hold.
     async fn held_space_progress(
         &self,
         daemon: &dyn Daemon,
@@ -507,8 +464,6 @@ impl Agents {
             }))
     }
 
-    /// Whether the space `id`, which a launch of another machine waits for,
-    /// is done here, as [`Self::held_space_progress`] judges it.
     pub async fn done_here(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
         let progress = self.held_space_progress(daemon, id).await?;
         Ok(matches!(
@@ -517,9 +472,8 @@ impl Agents {
         ))
     }
 
-    /// A space this machine does not hold stands as the hub's `directory`
-    /// lists it, but is done only once its machine says it is done at its
-    /// current HEAD, which the directory does not show.
+    /// Done only once its machine says it is done at its current HEAD, which
+    /// the directory does not show.
     async fn space_progress_elsewhere(
         &self,
         daemon: &dyn Daemon,
@@ -541,11 +495,8 @@ impl Agents {
         }
     }
 
-    /// What cleared the space or issue blocker `target` of a space in
-    /// `repository`, as admission decides for a launch: a space done at its
-    /// current HEAD, or an issue done in a workspace that links
-    /// it; none while it blocks, or for the other kinds, which only the
-    /// forge clears.
+    /// `None` while it blocks, or for the other kinds, which only the forge
+    /// clears.
     pub async fn cleared_locally(
         &self,
         daemon: &dyn Daemon,
@@ -572,7 +523,6 @@ impl Agents {
         })
     }
 
-    /// A workspace is done while its completion holds at its current HEAD.
     async fn workspace_progress(
         &self,
         daemon: &dyn Daemon,
@@ -587,13 +537,10 @@ impl Agents {
         }
     }
 
-    /// The issues, PRs and CI runs queued launches wait for.
     pub async fn queued_forge_blockers(&self) -> Result<HashSet<Target>> {
         Ok(forge_blockers(&self.store.state()))
     }
 
-    /// The issues, PRs and CI runs the pooled starts the hub offers this
-    /// machine wait for, with the starts it bid for and has not recorded.
     pub async fn pooled_forge_blockers(&self, daemon: &dyn Daemon) -> Result<PooledWaits> {
         let offers = daemon.pool().pooled_offers().await?;
         let offered = (offers.iter())
@@ -612,15 +559,12 @@ impl Agents {
         Ok(PooledWaits { offered, claiming })
     }
 
-    /// Keep what `lookups` found cleared of the pooled starts' blockers
-    /// `waits`, which admission reads before this machine bids for them,
-    /// and their claim once it won them.
+    /// Admission reads it before this machine bids for them, and their claim
+    /// once it won them.
     pub fn keep_pooled_forge_cleared(&self, waits: &PooledWaits, lookups: &Lookups) {
         self.agent_queue.keep_forge_cleared(waits, lookups);
     }
 
-    /// The readiness of each of `offers` that waits for something, by its
-    /// entry ID, as this machine judges its own launches' blockers.
     pub(super) async fn pooled_readiness(
         &self,
         daemon: &dyn Daemon,
@@ -643,9 +587,8 @@ impl Agents {
         Ok(readiness)
     }
 
-    /// The progress of `blocker` of the pooled start `entry` in
-    /// `repository`: complete where a lookup here found its forge item
-    /// cleared for that start, else as a launch here would judge it.
+    /// Complete where a lookup here found its forge item cleared for that
+    /// start.
     async fn pooled_progress(
         &self,
         daemon: &dyn Daemon,
@@ -665,10 +608,6 @@ impl Agents {
         }
     }
 
-    /// `blocker` of a pooled start in `repository` as a launch here records
-    /// it, with a space by its ID, here or as the directory lists it. A
-    /// space found nowhere keeps its selector, which then names no space
-    /// left.
     async fn pooled_blocker(
         &self,
         directory: &Directory<'_>,
@@ -705,7 +644,6 @@ impl Agents {
         Ok(id.map_or_else(|| named.clone(), SpaceId::to_string))
     }
 
-    /// Forget the queued launches' blockers that `lookups` says cleared.
     pub async fn forget_cleared_launch_blockers(&self, lookups: &Lookups) -> Result<()> {
         let cleared: Vec<Target> = (lookups.iter())
             .filter(|(_, lookup)| matches!(lookup, Lookup::Cleared(_)))
@@ -720,8 +658,6 @@ impl Agents {
     }
 }
 
-/// The forge item `blocker` waits for, by its kind and URL; none for a
-/// space.
 fn forge_target(blocker: &Blocker) -> Option<Target> {
     Some(match blocker {
         Blocker::Issue(issue) => (BlockerKind::Issue, issue.to_string()),
@@ -731,7 +667,6 @@ fn forge_target(blocker: &Blocker) -> Option<Target> {
     })
 }
 
-/// Each blocker of the waiting launches with its entry, in queue order.
 fn waiting_blockers(state: &State) -> Vec<(QueueEntryId, Recorded)> {
     let mut recorded = Vec::new();
     for entry in waiting_entries(state) {
@@ -747,14 +682,11 @@ fn waiting_blockers(state: &State) -> Vec<(QueueEntryId, Recorded)> {
     recorded
 }
 
-/// The entries that wait in the queue, in queue order.
 fn waiting_entries(state: &State) -> impl Iterator<Item = &StoredQueueEntry> {
     (shoal_store::agent_queue::all(state).into_iter())
         .filter(|entry| entry.state == EntryState::Queued)
 }
 
-/// A blocker of a waiting entry, with the space the entry starts in or
-/// opens once it has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WaitingBlocker {
     pub entry: QueueEntryId,
@@ -763,7 +695,6 @@ pub struct WaitingBlocker {
     pub target: String,
 }
 
-/// Each blocker of the waiting entries, in queue order.
 pub fn waiting_on(state: &State) -> Vec<WaitingBlocker> {
     let mut blockers = Vec::new();
     for entry in waiting_entries(state) {
@@ -781,8 +712,6 @@ pub fn waiting_on(state: &State) -> Vec<WaitingBlocker> {
     blockers
 }
 
-/// The blockers besides its setup of the launch waiting to open
-/// `workspace`, if one does.
 fn opening_blockers(state: &State, workspace: &SpaceId) -> Option<Vec<Recorded>> {
     let launch = (shoal_store::agent_queue::of_space(state, workspace).into_iter())
         .find(|entry| entry.kind() == QueueKind::Launch && entry.state == EntryState::Queued)?;
@@ -798,13 +727,11 @@ fn opening_blockers(state: &State, workspace: &SpaceId) -> Option<Vec<Recorded>>
     Some(recorded)
 }
 
-/// The name of queue entry `id`, while it is queued or starting.
 fn launch_name(state: &State, id: &str) -> Option<String> {
     let record = super::store::record::get(state, &QueueEntryId::from(id.to_owned()))?;
     Some(record.entry().name.to_string())
 }
 
-/// The issues, PRs and CI runs queued launches wait for.
 fn forge_blockers(state: &State) -> HashSet<Target> {
     let forge = [BlockerKind::Issue, BlockerKind::Pr, BlockerKind::CiRun];
     (records::all(state))
@@ -839,7 +766,6 @@ fn launch_readiness(groups: &[Vec<String>], blockers: Vec<CheckedBlocker>) -> Re
     readiness_of(required.map(|blocker| blocker.progress).collect())
 }
 
-/// Ready once nothing blocks it.
 fn readiness_of(progress: Vec<Progress>) -> Readiness {
     let waiting: Vec<String> = (progress.into_iter())
         .filter_map(|blocker| match blocker {

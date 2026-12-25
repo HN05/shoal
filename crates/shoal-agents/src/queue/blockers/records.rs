@@ -1,6 +1,3 @@
-//! How the store keeps what blocks each queued entry: a record of each
-//! blocker, numbered in the order it was recorded, which goes with its
-//! entry.
 use std::collections::BTreeSet;
 
 use schemars::JsonSchema;
@@ -14,7 +11,6 @@ use crate::state::BlockerKind;
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// What blocks a queued entry.
     pub(crate) BlockerRecordKind(StoredBlocker) kind agent_queue_blockers {
         const REFERENCES: &'static [Reference<StoredBlocker>] = &[ENTRY];
         const UNIQUE: &'static [Index<StoredBlocker>] = &[BY_ENTRY_TARGET];
@@ -33,14 +29,12 @@ shoal_store::stored_record! {
     samples = tests::samples();
 }
 
-/// A blocker goes with its entry.
 const ENTRY: Reference<StoredBlocker> = Reference::kind::<AgentQueueKind>(
     "entry",
     |blocker| Some(Key::new(blocker.entry_id.as_str())),
     OnRemove::Cascade,
 );
 
-/// An entry waits for each target once.
 const BY_ENTRY_TARGET: Index<StoredBlocker> = Index {
     name: "by_entry_target",
     key: |blocker| {
@@ -52,19 +46,16 @@ const BY_ENTRY_TARGET: Index<StoredBlocker> = Index {
     },
 };
 
-/// The blockers of each entry.
 const BY_ENTRY: Index<StoredBlocker> = Index {
     name: "by_entry",
     key: |blocker| Some(Key::new(blocker.entry_id.as_str())),
 };
 
-/// The blockers that wait for each target.
 const BY_TARGET: Index<StoredBlocker> = Index {
     name: "by_target",
     key: |blocker| Some(target_key(blocker.kind, &blocker.target)),
 };
 
-/// What blocks the entry `entry_id`, numbered from the kind's own sequence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredBlocker {
     pub entry_id: QueueEntryId,
@@ -85,7 +76,6 @@ fn target_key(kind: BlockerKind, target: &str) -> Key {
     Key::of(&[kind.as_str(), target])
 }
 
-/// Record that `kind` and `target` block `entry`, unless they do already.
 pub(crate) fn add(tx: &Write<'_>, entry: &QueueEntryId, kind: BlockerKind, target: &str) {
     let state = tx.state();
     let key = entry_target_key(entry, kind, target);
@@ -106,7 +96,6 @@ pub(crate) fn add(tx: &Write<'_>, entry: &QueueEntryId, kind: BlockerKind, targe
     tx.put(&writer, blocker);
 }
 
-/// The blockers of `entry`, in the order they were recorded.
 pub(crate) fn of_entry<'s>(state: &'s State, entry: &QueueEntryId) -> Vec<&'s StoredBlocker> {
     let mut blockers: Vec<_> =
         (state.find::<BlockerRecordKind>(&BY_ENTRY, &Key::new(entry.as_str()))).collect();
@@ -114,7 +103,6 @@ pub(crate) fn of_entry<'s>(state: &'s State, entry: &QueueEntryId) -> Vec<&'s St
     blockers
 }
 
-/// Whether anything blocks `entry`.
 pub(crate) fn blocked(state: &State, entry: &QueueEntryId) -> bool {
     let entry = Key::new(entry.as_str());
     state
@@ -123,14 +111,12 @@ pub(crate) fn blocked(state: &State, entry: &QueueEntryId) -> bool {
         .is_some()
 }
 
-/// Whether anything besides its space's setup blocks `entry`.
 pub(crate) fn held(state: &State, entry: &QueueEntryId) -> bool {
     let entry = Key::new(entry.as_str());
     (state.find::<BlockerRecordKind>(&BY_ENTRY, &entry))
         .any(|blocker| blocker.kind != BlockerKind::Setup)
 }
 
-/// Have the entry `to` wait for what `from` waits for, in its place.
 pub(crate) fn move_entry(tx: &Write<'_>, from: &QueueEntryId, to: &QueueEntryId) {
     let state = tx.state();
     let writer = BlockerWriter::new();
@@ -144,7 +130,6 @@ pub(crate) fn move_entry(tx: &Write<'_>, from: &QueueEntryId, to: &QueueEntryId)
     }
 }
 
-/// The blockers that wait for `kind` and `target`.
 pub(crate) fn waiting_for<'s>(
     state: &'s State,
     kind: BlockerKind,
@@ -153,24 +138,20 @@ pub(crate) fn waiting_for<'s>(
     (state.find::<BlockerRecordKind>(&BY_TARGET, &target_key(kind, target))).collect()
 }
 
-/// Whether an entry waits for the setup of `workspace`.
 pub(crate) fn setup_awaited(state: &State, workspace: &SpaceId) -> bool {
     !waiting_for(state, BlockerKind::Setup, workspace.as_str()).is_empty()
 }
 
-/// The workspaces whose setup an entry waits for.
 pub(crate) fn awaited_setups(state: &State) -> BTreeSet<SpaceId> {
     (all(state).filter(|blocker| blocker.kind == BlockerKind::Setup))
         .map(|blocker| SpaceId::from(blocker.target.clone()))
         .collect()
 }
 
-/// Every blocker.
 pub(crate) fn all(state: &State) -> impl Iterator<Item = &StoredBlocker> {
     state.all::<BlockerRecordKind>()
 }
 
-/// Forget the blockers that wait for `kind` and `target`.
 pub(crate) fn forget(tx: &Write<'_>, kind: BlockerKind, target: &str) {
     let state = tx.state();
     for blocker in waiting_for(&state, kind, target) {
@@ -185,8 +166,6 @@ pub(super) fn remove(tx: &Write<'_>, blocker: &StoredBlocker) {
     );
 }
 
-/// Have `to` wait where `from` waited, for each entry that does not wait
-/// for `to` already, and forget `from`.
 pub(crate) fn replace(
     tx: &Write<'_>,
     (from_kind, from): (BlockerKind, &str),

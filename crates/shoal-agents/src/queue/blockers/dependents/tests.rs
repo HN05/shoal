@@ -13,7 +13,6 @@ use crate::model::{QueueEntry, QueueRequest, Workspace};
 use crate::queue::tests::{launch_in, limit_globally};
 use crate::stand_in::Fixture;
 
-/// A workspace under a UUID, which a blocker's selector takes.
 async fn workspace(fixture: &Fixture, name: &str) -> Workspace {
     let repository = fixture.repository().await;
     let id = SpaceId::generate();
@@ -22,7 +21,6 @@ async fn workspace(fixture: &Fixture, name: &str) -> Workspace {
         .await
 }
 
-/// Queue the launch of an agent in `workspace` that waits for `space`.
 async fn waiting_for(fixture: &Fixture, workspace: &Workspace, space: &Workspace) -> QueueEntry {
     let request = QueueRequest {
         blockers: vec![Blocker::Space(space.id.to_string())],
@@ -45,7 +43,6 @@ struct Waiting {
     first_entry: QueueEntry,
 }
 
-/// Two launches, each waiting for a space of its own.
 async fn two_waiting(fixture: &Fixture) -> Waiting {
     limit_globally(fixture, 10);
     let first_blocker = workspace(fixture, "first-blocker").await;
