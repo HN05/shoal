@@ -1,7 +1,6 @@
 use super::*;
 use crate::capacity::AgentRoom;
 
-/// A queued entry of `kind`.
 fn entry(id: &str, kind: QueueKind) -> QueuedRow {
     QueuedRow {
         id: QueueEntryId::from(id.to_owned()),
@@ -76,7 +75,6 @@ fn a_restore_waits_for_room_unless_its_update_has_not_come() {
     assert!(!waits_for_room(Wake::Update { due: false }));
 }
 
-/// Limits whose readings let an agent start, with `count` heavy slots.
 fn open(count: Option<u32>) -> Limits {
     Limits {
         global: count,
@@ -84,8 +82,6 @@ fn open(count: Option<u32>) -> Limits {
     }
 }
 
-/// Placement sends new work to a machine whose memory reads healthy, though
-/// admission starts an agent here too.
 #[test]
 fn a_machine_past_a_memory_warning_reports_no_room() {
     assert_eq!(
@@ -111,13 +107,11 @@ fn a_machine_reports_the_start_a_pass_makes_whatever_memory_is_left() {
 
 #[test]
 fn a_machine_without_memory_readings_reports_each_start_its_count_leaves() {
-    // A pass without memory readings starts every launch the count allows.
     let unpaced = Limits {
         paced: false,
         ..open(Some(4))
     };
     assert_eq!(free(MemoryState::Healthy, &[None], &unpaced), (3, true));
-    // Low disk on an idle machine lets one start through.
     let low_disk = Limits {
         room: AgentRoom::OneOnly,
         ..unpaced

@@ -1,5 +1,3 @@
-//! The seed builds that `shoal queue start` starts in place of work that
-//! waits for them.
 use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 
@@ -12,10 +10,6 @@ use crate::daemon::Daemon;
 use crate::model::{EntryWait, QueueEntry};
 
 impl Agents {
-    /// Start the seed builds that `entry` waits for, or those they wait for
-    /// themselves, unless they run already, returning `entry` as it waits on
-    /// for the seeds; none while `entry` waits for no seed build. Requires the
-    /// queue gate.
     pub(super) async fn start_seed_first(
         &self,
         daemon: &dyn Daemon,
@@ -42,9 +36,7 @@ impl Agents {
     }
 }
 
-/// The seed builds of `repository` among the waiting `oneshots` that warm
-/// the `awaited` caches and that `ranked` says wait for no other warming, and
-/// in place of each that does, those it waits for.
+/// In place of each that waits for another warming, those it waits for.
 fn waiting_seed_builds(
     oneshots: &[WaitingOneShot],
     ranked: &[Ranked],
@@ -78,7 +70,6 @@ fn waiting_seed_builds(
     starting
 }
 
-/// The cache the waiting `oneshot` warms, if any.
 fn warmed(oneshot: &WaitingOneShot) -> Option<&str> {
     match &oneshot.work {
         OneShotWork::Measured(Measured {

@@ -1,5 +1,3 @@
-//! What this machine's queue has room for now, which it reports to the hub for
-//! placement.
 use std::collections::HashSet;
 
 use crate::state::QueueKind;
@@ -18,13 +16,10 @@ use crate::capacity::MemoryState;
 use crate::capacity::Room;
 use crate::daemon::Daemon;
 
-/// The most heavy starts the report counts, however many a pass without
-/// memory readings would start.
 const COUNTED: u32 = 64;
 
 impl Agents {
-    /// What this machine's queue has room for now, without its
-    /// repositories, which the hub's reports read on their own.
+    /// Leaves out the repositories, which the hub's reports read on their own.
     pub async fn queue_room(&self, daemon: &dyn Daemon) -> Result<Capacity> {
         let config = self.config.current();
         let light = self.light(daemon).await?;
@@ -51,8 +46,6 @@ impl Agents {
         })
     }
 
-    /// The heavy agents waiting in the queue for room, which `light` tells
-    /// from the light ones.
     async fn heavy_waiting(&self, daemon: &dyn Daemon, light: &Light) -> Result<u32> {
         let records = self.records.clone();
         let queued = queued_rows(&self.store.state(), &*records);
@@ -60,8 +53,6 @@ impl Agents {
         Ok(heavy.try_into().unwrap_or(u32::MAX))
     }
 
-    /// The entries among `queued` that wait for room to start a heavy
-    /// agent, which `light` tells from the light ones.
     pub(super) async fn waiting_heavy<'a>(
         &self,
         daemon: &dyn Daemon,
@@ -77,8 +68,6 @@ impl Agents {
         Ok(waiting)
     }
 
-    /// Whether the entry `row` waits for room, which a restore does unless
-    /// it waits for an update that has not come.
     async fn entry_waits_for_room(&self, daemon: &dyn Daemon, row: &QueuedRow) -> Result<bool> {
         let (QueueKind::Restore, Some(execution), Some(workspace)) =
             (row.kind, &row.execution, &row.workspace)
@@ -90,10 +79,8 @@ impl Agents {
     }
 }
 
-/// The entries among `queued` that start a heavy agent, which `light`
-/// tells from the light ones, leaving out those of a space that moves,
-/// which wait for the move rather than for room, and those blocked by other
-/// work or a claim, which hold back nothing until then.
+/// Entries of a space that moves wait for the move rather than for room, and
+/// those blocked by other work or a claim hold back nothing until then.
 fn heavy_entries<'a>(
     queued: &'a [QueuedRow],
     light: &'a Light,
@@ -109,15 +96,12 @@ fn heavy_entries<'a>(
         })
 }
 
-/// Whether a restore that `wake` admits waits for room: one that waits for
-/// an update that has not come holds back nothing until then.
 fn waits_for_room(wake: Wake) -> bool {
     wake != Wake::Update { due: false }
 }
 
-/// The heavy launches and whether a light one `limits` would admit beside
-/// the `occupied` slots, none while `memory` reads anything but healthy:
-/// admission may still start an agent then, but placement sends new work to a machine whose memory does.
+/// None while `memory` reads anything but healthy: admission may still start an
+/// agent then, but placement sends new work to a machine whose memory does.
 pub(super) fn free(
     memory: MemoryState,
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
@@ -129,9 +113,7 @@ pub(super) fn free(
     (heavy_free(occupied, limits), light_free(occupied, limits))
 }
 
-/// The heavy launches `limits` would admit beside the `occupied` slots, up
-/// to [`COUNTED`]: at most one where a pass waits for the next reading after
-/// a start.
+/// At most one where a pass waits for the next reading after a start.
 fn heavy_free(
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
@@ -145,8 +127,6 @@ fn heavy_free(
     admitted.len().try_into().unwrap_or(u32::MAX)
 }
 
-/// Whether `limits` would admit a light launch beside the `occupied`
-/// slots.
 fn light_free(
     occupied: &[Option<shoal_ids::repository_ids::RepositoryId>],
     limits: &Limits,
@@ -154,7 +134,6 @@ fn light_free(
     !(limits::admit(occupied, &[probe(0, true)], limits, false).admitted).is_empty()
 }
 
-/// A launch admission weighs, `light` or heavy, in no repository.
 fn probe(index: u32, light: bool) -> Waiting {
     Waiting {
         id: QueueEntryId::from(format!("probe-{index}")),
@@ -165,9 +144,8 @@ fn probe(index: u32, light: bool) -> Waiting {
     }
 }
 
-/// The bytes of memory a new build may use under `room`, read from
-/// `sample`: none where memory is critical or unread or disk holds new work
-/// back, and all the reading leaves while no build runs.
+/// `None` where memory is critical or unread or disk holds new work back, and
+/// all the reading leaves while no build runs.
 pub(super) fn memory_free(sample: &HostSample, room: &Room) -> Option<u64> {
     match *room {
         Room::Free { memory, .. } => Some(memory),

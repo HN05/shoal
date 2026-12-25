@@ -1,5 +1,3 @@
-//! The slots in use, counted from what the daemon already tracks, so a limit
-//! applies however an agent started.
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::State;
@@ -19,65 +17,42 @@ use crate::state::QueueState;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::time::UnixTime;
 
-/// One used slot.
 pub struct Slot {
-    /// The repository of its space; none for a chat without one, whose
-    /// slot counts toward the machine's limit alone.
     pub repository: Option<RepositoryId>,
     pub activity: Activity,
-    /// The space of the pooled start the hub granted this machine, whose
-    /// claim holds the slot until its launch starts.
+    /// The pooled start's claim holds the slot until its launch starts.
     pub granted: Option<SpaceId>,
 }
 
-/// What the store records toward used slots, read in one pass.
 struct PersistedSlots {
-    /// Each space that is not done, by ID, with its repository ID; none
-    /// for a chat without one.
     open: HashMap<SpaceId, Option<RepositoryId>>,
-    /// Executions whose state is unknown, other than CI jobs' runners:
-    /// agents that may still run.
     unknown: Vec<UnknownExecution>,
-    /// Queue entries that are starting.
     starting: Vec<StartingEntry>,
-    /// The executions of the stopped agents each space saved.
     stopped: Vec<(SpaceId, ExecutionId)>,
-    /// The claims of pooled starts, which hold a slot from their bid until
-    /// their launch starts.
+    /// Each holds a slot from its bid until its launch starts.
     pool_claims: Vec<PoolClaim>,
-    /// The launches that wait to start at once.
     waiting_at_once: Vec<AtOnce>,
 }
 
-/// A launch that waits in the queue to start at once once its preparation
-/// lets it.
 struct AtOnce {
     space: SpaceId,
     repository: Option<RepositoryId>,
     mode: Option<ModeName>,
 }
 
-/// An execution in the unknown state.
 struct UnknownExecution {
     id: ExecutionId,
     space: SpaceId,
 }
 
-/// A starting queue entry.
 struct StartingEntry {
-    /// Its space's repository; none for a chat without one.
     repository: Option<RepositoryId>,
-    /// The space it starts in, once known.
     space: Option<SpaceId>,
-    /// When its holder was last seen.
     seen_at: Option<UnixTime>,
-    /// The execution a restore resumes; a launch has none.
     execution: Option<ExecutionId>,
-    /// The mode a launch's agent starts in.
     mode: Option<ModeName>,
 }
 
-/// Read the spaces, executions and queue entries that slots are counted from.
 fn persisted_slots(state: &State, records: &dyn Records) -> PersistedSlots {
     let mut open = HashMap::new();
     for space in shoal_store::spaces::all_facts(state) {
@@ -93,7 +68,6 @@ fn persisted_slots(state: &State, records: &dyn Records) -> PersistedSlots {
             space: execution.space_id.clone(),
         })
         .collect();
-    // A CI job's runner holds no agent's slot.
     unknown.retain(|execution| !jobs.contains(&execution.space));
     let starting = (super::store::record::entries(state).into_iter())
         .filter(|entry| entry.state() == QueueState::Starting && entry.kind() != QueueKind::Job)
@@ -133,7 +107,6 @@ fn waiting_at_once(state: &State, records: &dyn Records) -> Vec<AtOnce> {
         .collect()
 }
 
-/// The spaces of the `launches` that start a heavy agent, as `light` says.
 fn heavy_at_once(launches: Vec<AtOnce>, light: &Light) -> HashSet<SpaceId> {
     (launches.into_iter())
         .filter(|launch| !light.mode(launch.repository.as_ref(), launch.mode.as_ref()))
@@ -142,11 +115,11 @@ fn heavy_at_once(launches: Vec<AtOnce>, light: &Light) -> HashSet<SpaceId> {
 }
 
 impl Agents {
-    /// The used slots. Each agent in a space that is not done uses one while it
-    /// runs, awaits reattachment or waits for resume, except the `dormant` ones
-    /// whose restore waits for an update. Each starting launch uses one until
-    /// its agent registers. An admitted restore starts in its agent's slot, and
-    /// a last session's, which holds none, counts as a launch. Light agents and
+    /// Each agent in a space that is not done uses one while it runs, awaits
+    /// reattachment or waits for resume, except the `dormant` ones whose
+    /// restore waits for an update. Each starting launch uses one until its
+    /// agent registers. An admitted restore starts in its agent's slot, and a
+    /// last session's, which holds none, counts as a launch. Light agents and
     /// one-shot runs hold none.
     pub async fn occupied_slots(
         &self,
@@ -229,12 +202,8 @@ impl Agents {
     }
 }
 
-/// The slots the `claims` of pooled starts hold, where the spaces of
-/// `waiting_at_once` have a launch that waits to start at once. A start
-/// counts once: through its claim until its agent or starting entry, whose
-/// spaces `busy` holds, takes the slot over. A claim whose space is `open`
-/// here counts toward that space's repository. A won start's slot names its
-/// space as granted.
+/// A start counts once: through its claim until its agent or starting entry,
+/// whose spaces `busy` holds, takes the slot over.
 fn claimed_slots(
     claims: Vec<PoolClaim>,
     waiting_at_once: &HashSet<SpaceId>,

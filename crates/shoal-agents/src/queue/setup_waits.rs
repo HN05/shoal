@@ -1,4 +1,3 @@
-//! The launches waiting for the setup of a workspace.
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::space_names::SpaceSelector;
@@ -23,27 +22,23 @@ use crate::state::QueueState;
 use crate::state::WorkspaceState;
 use shoal_store;
 
-/// The waiting launches in `workspace`, which wait for its failed setup,
-/// as `shoal resume` finds them among the queue's entries.
 fn awaiting_setup<'s>(state: &'s State, workspace: &SpaceId) -> Vec<Entry<'s>> {
     (record::of_space(state, workspace).into_iter())
         .filter(|entry| entry.kind() == QueueKind::Launch && entry.state() == QueueState::Queued)
         .collect()
 }
 
-/// A starting launch in a workspace whose setup failed.
 struct FailedStart {
     id: QueueEntryId,
     workspace: SpaceId,
 }
 
 impl Agents {
-    /// Start at once each launch waiting to open `workspace` that its start
-    /// asked to, now that nothing blocks it, unless its caller holds it;
-    /// one that cannot start stays for the queue to admit. While the queue
-    /// holds admission, as on a paused machine, all stay, and their at-once
-    /// admission lapses: the slot each held goes, and the queue admits them
-    /// as any other once it admits again.
+    /// One whose caller holds it stays with the caller, and one that cannot
+    /// start stays for the queue to admit. While the queue holds admission, as
+    /// on a paused machine, all stay, and their at-once admission lapses: the
+    /// slot each held goes, and the queue admits them as any other once it
+    /// admits again.
     pub async fn start_released_at_once(
         &self,
         daemon: &dyn Daemon,
@@ -66,7 +61,6 @@ impl Agents {
         }
         let workspace = workspace.to_owned();
         let released = released_at_once(&self.store.state(), &workspace);
-        // A restore that runs the agent itself holds its entry meanwhile.
         let held = self.agent_queue.held();
         for id in released.into_iter().filter(|id| !held.contains(id)) {
             if let Err(error) = self.start_waiting_now(daemon, &id).await {
@@ -76,8 +70,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Start the waiting entry `id` now, regardless of the limits. Requires
-    /// the queue gate.
+    /// Requires the queue gate.
     async fn start_waiting_now(&self, daemon: &dyn Daemon, id: &QueueEntryId) -> Result<()> {
         let entry = self
             .waiting_entry(daemon, id.as_str(), Caller::root(), "")
@@ -85,9 +78,8 @@ impl Agents {
         self.start_waiting(daemon, entry, false).await.map(drop)
     }
 
-    /// Return to the queue each starting launch of a workspace whose setup
-    /// failed once no operation works there, so no preparation leaves its
-    /// agent waiting in its place, such as when the preparation's worker
+    /// Only once no operation works in its workspace, so no preparation leaves
+    /// its agent waiting in its place, such as when the preparation's worker
     /// ended without doing so. Requires the queue gate.
     pub async fn return_failed_starts(&self) -> Result<()> {
         let preparing = self.operations.working_in();
@@ -101,9 +93,7 @@ impl Agents {
         Ok(())
     }
 
-    /// Release each launch that waits for a setup its workspace skips once no
-    /// preparation there is left to release it. Shoal 0.28.13 prepared
-    /// reviewers so that nothing did.
+    /// Shoal 0.28.13 prepared reviewers so that nothing released their launches.
     pub async fn release_skipped_setup_waits(&self, daemon: &dyn Daemon) {
         let records = self.records.clone();
         let release = (self.store).write(move |tx| release_stranded(tx, &*records));
@@ -121,8 +111,6 @@ impl Agents {
         }
     }
 
-    /// The setup of `workspace` as a launch waiting for it names it, with what
-    /// that setup itself waits for.
     pub(super) async fn setup_label(
         &self,
         daemon: &dyn Daemon,
@@ -142,8 +130,6 @@ impl Agents {
         })
     }
 
-    /// The workspace whose setup is all that the waiting launch `entry`
-    /// waits for.
     pub(super) fn awaited_setup(&self, entry: &QueueEntry) -> Option<SpaceId> {
         let state = self.store.state();
         let workspace = entry.space()?;
@@ -153,8 +139,7 @@ impl Agents {
         only_setup.then(|| workspace.clone())
     }
 
-    /// Why the setup that a launch in `workspace` waits for does not run, with
-    /// what starts it; none while one runs, or once it let its launches go.
+    /// `None` while one runs, or once it let its launches go.
     pub(super) async fn setup_hold(
         &self,
         daemon: &dyn Daemon,
@@ -168,14 +153,12 @@ impl Agents {
             return Ok(None);
         }
         let runs = (self.records.setups()).preparation_runs(&state, &workspace.id)?;
-        // A failed post-setup hook leaves its workspace ready.
         let hold = (workspace.preparation_hold(runs))
             .or_else(|| (!runs).then_some(PreparationHold::Failed));
         Ok(hold.map(|hold| hold.refusal(&workspace.name, workspace.number)))
     }
 
-    /// [`Self::setup_hold`] of the setup the waiting `entry` waits for, as far
-    /// as its workspace, which a removal may take meanwhile, still tells.
+    /// A removal may take its workspace meanwhile.
     pub(super) async fn listed_setup_hold(
         &self,
         daemon: &dyn Daemon,
@@ -194,9 +177,8 @@ impl Agents {
         }
     }
 
-    /// Have the waiting launch `entry` start once the setup of `workspace`
-    /// ends, regardless of the limits, and that setup wait for no seed build.
-    /// Refuses one whose setup needs the user first. Requires the queue gate.
+    /// Its setup then waits for no seed build. Refuses one whose setup needs
+    /// the user first. Requires the queue gate.
     pub(super) async fn start_after_setup(
         &self,
         daemon: &dyn Daemon,
@@ -220,23 +202,19 @@ impl Agents {
         Ok(entry)
     }
 
-    /// Whether a caller asked for a launch waiting for the setup of
-    /// `workspace` to start once that lets it, whatever the queue holds.
     pub fn asked_at_once(&self, workspace: &SpaceId) -> bool {
         (awaiting_setup(&self.store.state(), workspace).iter())
             .any(|entry| asked_at_once(entry.queued.entry()))
     }
 
-    /// The launch waiting for the setup of `workspace`, if one does.
     pub async fn launch_awaiting_setup(&self, workspace: &SpaceId) -> Result<Option<QueueEntry>> {
         let state = self.store.state();
         let waiting = awaiting_setup(&state, workspace).into_iter().next();
         waiting.map(entry).transpose()
     }
 
-    /// Give the permissions beside it to each launch `waiting` names and each
-    /// failed launch `failed` names, in one transaction. Refuses them all when one no longer waits to
-    /// open its workspace or to be restored.
+    /// Refuses them all when one no longer waits to open its workspace or to be
+    /// restored.
     pub async fn give_launches(
         &self,
         waiting: Vec<(QueueEntryId, PermissionsConfig)>,
@@ -264,9 +242,6 @@ fn release_stranded(tx: &Write<'_>, records: &dyn Records) -> Result<Vec<(SpaceI
     Ok(released)
 }
 
-/// Give the permissions beside it to each launch `waiting` names and each
-/// failed launch `failed` names, refusing them all when one no longer waits
-/// to open its workspace or to be restored.
 pub(crate) fn give_launches(
     tx: &Write<'_>,
     waiting: Vec<(QueueEntryId, PermissionsConfig)>,
@@ -298,7 +273,6 @@ pub(crate) fn give_launches(
     Ok(())
 }
 
-/// The keys and values of the permissions `given` each launch.
 fn given_keys(
     given: Vec<(QueueEntryId, PermissionsConfig)>,
 ) -> Vec<(QueueEntryId, std::collections::BTreeMap<String, String>)> {
@@ -307,8 +281,6 @@ fn given_keys(
         .collect()
 }
 
-/// The launches waiting to open `workspace` that their start asked to
-/// start at once and that nothing blocks any longer.
 fn released_at_once(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
     let released = (awaiting_setup(state, workspace).into_iter()).filter(|entry| {
         entry.queued.entry().starts_at_once && !super::blockers::records::blocked(state, entry.id())
@@ -316,14 +288,10 @@ fn released_at_once(state: &State, workspace: &SpaceId) -> Vec<QueueEntryId> {
     super::store::ids(released)
 }
 
-/// Whether a caller asked for the launch `entry` to start at once, and that
-/// has not lapsed.
 fn asked_at_once(entry: &record::StoredEntry) -> bool {
     entry.starts_at_once && entry.asked_at_once
 }
 
-/// The claim of the pooled start of `workspace` that the hub granted this
-/// machine.
 pub(super) fn won_start(
     state: &State,
     records: &dyn Records,
@@ -333,8 +301,6 @@ pub(super) fn won_start(
     (claims.into_iter()).find(|claim| claim.space == *workspace && claim.won())
 }
 
-/// Let the at-once admission of each launch waiting to open `workspace`
-/// lapse.
 fn lapse_at_once(db: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     for id in released_at_once(&db.state(), workspace) {
         super::store::record::update(db, &id, |record| record.starts_at_once = false)?;
@@ -342,8 +308,6 @@ fn lapse_at_once(db: &Write<'_>, workspace: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// Return each starting launch of a workspace outside `preparing` whose
-/// setup failed to the queue, returning each new entry with its workspace.
 fn return_failed_starts(
     tx: &Write<'_>,
     preparing: &HashSet<SpaceId>,
@@ -357,7 +321,6 @@ fn return_failed_starts(
     Ok(returned)
 }
 
-/// The starting launches in workspaces whose setup failed.
 fn failed_starts(state: &State) -> Result<Vec<FailedStart>> {
     let failed: HashSet<SpaceId> = (shoal_store::spaces::all_facts(state).into_iter())
         .filter(|space| space.state == Some(WorkspaceState::Failed) && !space.setup_finished)
@@ -376,9 +339,7 @@ fn failed_starts(state: &State) -> Result<Vec<FailedStart>> {
         .collect())
 }
 
-/// Replace `start` with a new entry, which no hold on the old one keeps
-/// from admission, waiting for a retried setup to open its workspace,
-/// returning the new entry with the workspace.
+/// No hold on the old entry keeps the new one from admission.
 fn return_start(tx: &Write<'_>, start: FailedStart) -> Result<(QueueEntryId, SpaceId)> {
     let id = QueueEntryId::generate();
     copy_launch_waiting(tx, &start.id, &id, &start.workspace)?;

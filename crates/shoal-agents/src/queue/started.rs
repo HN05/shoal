@@ -1,5 +1,3 @@
-//! The workspace each launch that left the queue started its agent in, kept
-//! for a while for a client waiting to attach to it.
 use std::time::Duration;
 
 use schemars::JsonSchema;
@@ -9,13 +7,10 @@ use shoal_store::{Key, State, Write};
 
 use crate::time::UnixTime;
 
-/// How long the workspace a launch started its agent in stays recorded
-/// after the launch left the queue.
 const KEPT: Duration = Duration::from_secs(15 * 60);
 
 shoal_store::stored_record! {
-    /// Where and when a launch started its agent. It outlives the queue
-    /// entry and the workspace, until it expires.
+    /// Outlives the queue entry and the workspace, until it expires.
     pub(crate) StartedKind(StoredStart) kind started_launches {
         fn key(start: &StoredStart) -> Key {
             Key::new(start.entry_id.as_str())
@@ -30,7 +25,6 @@ shoal_store::stored_record! {
     }];
 }
 
-/// A started launch's record.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredStart {
     entry_id: QueueEntryId,
@@ -39,15 +33,11 @@ pub(crate) struct StoredStart {
 }
 
 impl StoredStart {
-    /// Whether it is still kept at `now`.
     fn kept(&self, now: UnixTime) -> bool {
         self.started_at > now - KEPT
     }
 }
 
-/// Record that the launch `entry` started its agent in `workspace` at
-/// `now`, in the transaction that takes it out of the queue, forgetting
-/// launches that started long ago.
 pub(super) fn record(tx: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId, now: UnixTime) {
     let writer = StartedWriter::new();
     let state = tx.state();
@@ -63,8 +53,6 @@ pub(super) fn record(tx: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId, 
     tx.put(&writer, start);
 }
 
-/// The workspace the launch `entry` started its agent in, while it is kept
-/// at `now`.
 pub(super) fn workspace(state: &State, entry: &QueueEntryId, now: UnixTime) -> Option<SpaceId> {
     let start = state.get::<StartedKind>(&Key::new(entry.as_str()))?;
     start.kept(now).then(|| start.workspace.clone())

@@ -44,8 +44,6 @@ fn only_won_claims_name_the_space_that_admission_makes_room_for() {
     );
 }
 
-/// A pooled start's launch that waits to start a light agent at once keeps
-/// no heavy slot for its claim.
 #[test]
 fn only_a_heavy_launch_waiting_at_once_keeps_its_claim_s_slot() {
     let at_once = |space: &str, mode: &str| AtOnce {
