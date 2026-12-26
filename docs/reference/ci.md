@@ -243,6 +243,9 @@ Until the queue admits a job, any other runner may take it. `shoal queue
 start` admits a job regardless of the limits. `shoal queue cancel` passes it
 over and leaves it to other runners.
 
+An admitted job that cannot start, or is not ready to run within ten minutes,
+gives its memory back. Shoal passes it over and sends a `runner_failed` alert.
+
 ### Jobs in a hub
 
 [Hub placement](network.md#placement) lists pooled jobs after machine

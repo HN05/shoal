@@ -6,10 +6,11 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     ffi::OsString,
     os::unix::{fs::PermissionsExt as _, process::CommandExt as _},
     sync::{Arc, LazyLock, Mutex},
+    time::Duration,
 };
 
 use serde_json::{Value, json};
@@ -42,6 +43,9 @@ static LAUNCHED: LazyLock<Mutex<HashMap<SpaceId, Launched>>> = LazyLock::new(Def
 static LAUNCHED_WRAPPERS: LazyLock<Mutex<HashMap<SpaceId, JobWrapper>>> =
     LazyLock::new(Default::default);
 
+/// The spaces whose job launch waits until the test takes them out.
+static HELD_LAUNCHES: LazyLock<Mutex<HashSet<SpaceId>>> = LazyLock::new(Default::default);
+
 /// Record the job launch of `command` under `wrapper` in `space`.
 pub(super) async fn launch_with(
     manager: &Manager,
@@ -53,6 +57,9 @@ pub(super) async fn launch_with(
         .lock()
         .unwrap()
         .insert(space.clone(), wrapper);
+    while HELD_LAUNCHES.lock().unwrap().contains(space) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
     launch(manager, space, command).await
 }
 
