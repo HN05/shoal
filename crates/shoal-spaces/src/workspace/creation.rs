@@ -1,6 +1,7 @@
 use super::super::workspace::{NewWorktreeOptions, branches, checkpoints, stack};
 use super::base_space::NamedBase;
 use insertion::Inserted;
+pub use insertion::RecordClaim;
 pub(super) use insertion::{Placement, RecordedWorkspace, WorktreePlan};
 use shoal_daemon_base::seed_starts::SeedStart;
 

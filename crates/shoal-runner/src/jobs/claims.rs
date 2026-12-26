@@ -267,7 +267,8 @@ impl Runner {
 
     /// Records them before the workspace is checked out, takes a permit or runs
     /// anything, so the claim's end removes the workspace with what it holds,
-    /// also after a restart.
+    /// also after a restart. The entry keeps the job's slot until
+    /// [`Self::take_over_entry`], so a claim that cannot go on puts the job back.
     pub async fn record_claimed_workspace<'a>(
         &self,
         daemon: &'a dyn Daemon,
@@ -276,22 +277,18 @@ impl Runner {
         job: &'a QueuedJob,
     ) -> Result<Box<dyn RecordedJobWorkspace<'a> + 'a>> {
         let space = entry.space().context("the job's entry names no space")?;
+        let claim = self.new_claim(daemon, entry, space, forge, job).await?;
         let at = (&job.run.commit, job.run.reference.as_deref());
-        let recorded = daemon.workspaces().record_job_workspace(
-            space,
-            entry.job_repository()?,
-            entry.name.as_str(),
-            at,
-        );
-        let recorded = recorded.await?;
-        let id = recorded.id().clone();
-        if let Err(error) = self.record_claim(daemon, entry, &id, forge, job).await {
-            // The removal takes the repository's Git gate it holds.
-            drop(recorded);
-            discard_claimed_space(daemon, &id).await;
-            return Err(error);
-        }
-        Ok(recorded)
+        daemon
+            .workspaces()
+            .record_job_workspace(
+                space,
+                entry.job_repository()?,
+                entry.name.as_str(),
+                at,
+                Box::new(move |tx| records::add(tx, &claim)),
+            )
+            .await
     }
 
     async fn start_claimed(&self, daemon: &dyn Daemon, claim: Claimed<'_>) -> Result<Claim> {
@@ -355,20 +352,6 @@ impl Runner {
         self.record_job_execution(&claim.entry.id, execution)
             .await?;
         Ok(Claim::Started)
-    }
-
-    /// The entry keeps the job's slot until [`Self::take_over_entry`], so a
-    /// claim that cannot go on puts the job back.
-    async fn record_claim(
-        &self,
-        daemon: &dyn Daemon,
-        entry: &QueueEntry,
-        space: &SpaceId,
-        forge: &ForgeRepo,
-        job: &QueuedJob,
-    ) -> Result<()> {
-        let claim = self.new_claim(daemon, entry, space, forge, job).await?;
-        self.store.write(move |tx| records::add(tx, &claim)).await
     }
 
     async fn new_claim(

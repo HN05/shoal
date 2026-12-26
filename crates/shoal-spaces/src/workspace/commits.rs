@@ -14,7 +14,7 @@ use shoal_store::workspace_records::{StoredBase, StoredHead};
 use super::super::workspace::{
     NewWorkspace,
     checkpoints::RestoredFiles,
-    creation::{Configured, PendingWorktree, RecordedWorkspace, WorktreePlan},
+    creation::{Configured, PendingWorktree, RecordClaim, RecordedWorkspace, WorktreePlan},
 };
 use crate::{
     git,
@@ -267,9 +267,8 @@ impl Spaces {
     }
 
     /// The job's workspace is made for nothing, so no PR reuses it, and is
-    /// disposable, without setup. A workspace an earlier claim recorded in
-    /// `space` before a crash cut it off, which is still pending, is taken
-    /// again, so the claim can be repeated.
+    /// disposable, without setup. `claim` commits with it, so no workspace is
+    /// left without the claim whose end removes it.
     pub async fn record_job_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -277,20 +276,13 @@ impl Spaces {
         repository_id: &RepositoryId,
         directory: &str,
         (commit, reference): (&CommitId, Option<&str>),
+        claim: RecordClaim,
     ) -> Result<RecordedJobWorkspace> {
         let (repo, git) = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(repository_id))
             .await?;
         fetch_job_commit(&repo, commit, reference).await?;
-        if let Some(workspace) = self.pending_job_workspace(space, &repo.id).await {
-            let workspace = self.claim_pending_worktree(&workspace).await?;
-            return Ok(RecordedJobWorkspace {
-                repo,
-                workspace,
-                git,
-            });
-        }
         let path = self
             .new_workspace_path(daemon, &repo, directory, None)
             .await?;
@@ -298,22 +290,14 @@ impl Spaces {
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
         let pending = PendingWorktree::commit(commit.to_owned(), None, None);
-        let workspace = self.insert_in_task(daemon, workspace, pending).await?;
+        let workspace = self
+            .insert_in_task(daemon, workspace, pending, claim)
+            .await?;
         Ok(RecordedJobWorkspace {
             repo,
             workspace,
             git,
         })
-    }
-
-    async fn pending_job_workspace(
-        &self,
-        space: &SpaceId,
-        repository: &RepositoryId,
-    ) -> Option<Workspace> {
-        let workspace = self.workspace_by_id(space).await.ok()?;
-        let pending = workspace.checkout.is_pending() && workspace.repository_id() == repository;
-        pending.then_some(workspace)
     }
 
     /// The seed clone still happens.

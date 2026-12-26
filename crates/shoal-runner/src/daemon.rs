@@ -297,15 +297,19 @@ pub trait Workspaces: Send + Sync {
     /// goes, and its queue entry stays.
     fn return_job_workspace<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
-    /// The workspace holds the repository's Git gate until it is checked out.
+    /// `claim` commits with the workspace, which holds the repository's Git
+    /// gate until it is checked out.
     fn record_job_workspace<'a>(
         &'a self,
         space: &'a SpaceId,
         repository: &'a RepositoryId,
         directory: &'a str,
         at: (&'a CommitId, Option<&'a str>),
+        claim: RecordClaim,
     ) -> BoxFuture<'a, Result<Box<dyn RecordedJobWorkspace<'a> + 'a>>>;
 }
+
+pub type RecordClaim = Box<dyn FnOnce(&Write<'_>) -> Result<()> + Send>;
 
 /// Holds its repository's Git gate until it is checked out or it drops.
 pub trait RecordedJobWorkspace<'a>: Send {

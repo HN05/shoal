@@ -127,9 +127,9 @@ release the permit and undo worktree preparation but retain the number.
 
 Keep a claim during launch so cleanup preserves the job directory and
 admission counts starting work. Persist whether the forge assigned the
-job to this runner. A crash before claim recording can leave a workspace
-pending checkout. Reuse it on claim. An interrupted claim that ends can
-instead leave the next poll to allocate a fresh space.
+job to this runner. Record the claim and its workspace in one transaction,
+so ending an interrupted claim always removes its space. The next poll then
+allocates a fresh one.
 
 ### A job runs in a disposable space
 

@@ -47,9 +47,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         record: Workspace,
         pending: PendingWorktree,
+        claim: RecordClaim,
     ) -> Result<RecordedWorkspace> {
         let inserted = Inserted {
-            placement: Placement::TakingTask,
+            placement: Placement::TakingTask(claim),
             chosen: true,
             worktree: WorktreePlan::Create(pending),
         };
@@ -70,7 +71,7 @@ impl Spaces {
     ) -> Result<RecordedWorkspace> {
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(..) | Placement::TakingTask | Placement::Holding(_) => record,
+            Placement::Below(..) | Placement::TakingTask(_) | Placement::Holding(_) => record,
         };
         ensure!(
             worktree.plan().is_some() == record.checkout.is_pending(),
@@ -136,7 +137,7 @@ fn record_workspace(
 ) -> Result<(Workspace, FollowUps)> {
     let replaced = match &placement {
         Placement::Replacing(_) => Some(&record.id),
-        Placement::Below(..) | Placement::TakingTask | Placement::Holding(_) => None,
+        Placement::Below(..) | Placement::TakingTask(_) | Placement::Holding(_) => None,
     };
     availability::ensure_branch_available(
         &tx.state(),
@@ -172,11 +173,11 @@ fn record_workspace(
             tree::place_opened(tx, Some(record.repository_id()), &record.id, parent, held)?;
         }
         Placement::Holding(_) => ensure_holder_stays(&tx.state(), &record.id, held)?,
-        Placement::Replacing(_) | Placement::TakingTask => {}
+        Placement::Replacing(_) | Placement::TakingTask(_) => {}
     }
     let access = match placement {
         Placement::Below(_, access) | Placement::Holding(access) => access,
-        Placement::Replacing(_) | Placement::TakingTask => Access::Write,
+        Placement::Replacing(_) | Placement::TakingTask(_) => Access::Write,
     };
     let mut record = record;
     let worktree_plan = (base_worktree.as_ref(), worktree.plan());
@@ -187,7 +188,7 @@ fn record_workspace(
     if !matches!(placement, Placement::Holding(_)) {
         spaces::records::work_in(tx, &record.id, Some(&worktree));
     }
-    let (number, follow_ups) = match &placement {
+    let (number, follow_ups) = match placement {
         Placement::Holding(_) => {
             let number = shoal_store::spaces::space(&tx.state(), &record.id)
                 .context("the space that holds the worktree went")?
@@ -199,10 +200,11 @@ fn record_workspace(
             converting.replace_chat(tx)?;
             (record.number, FollowUps::default())
         }
-        Placement::TakingTask => (
-            crate::tasks::take_for_workspace(tx, &record.id)?,
-            FollowUps::default(),
-        ),
+        Placement::TakingTask(claim) => {
+            let number = crate::tasks::take_for_workspace(tx, &record.id)?;
+            claim(tx)?;
+            (number, FollowUps::default())
+        }
         Placement::Below(..) => spaces::records::record_opened(
             tx,
             records,
@@ -243,6 +245,9 @@ fn ensure_holder_stays(
     anyhow::bail!("{name} is being removed")
 }
 
+/// Records the claim that owns a job's workspace.
+pub type RecordClaim = Box<dyn FnOnce(&shoal_store::Write<'_>) -> Result<()> + Send>;
+
 pub(super) struct Inserted {
     pub(super) placement: Placement,
     pub(super) chosen: bool,
@@ -252,7 +257,7 @@ pub(super) struct Inserted {
 pub(in crate::workspace) enum Placement {
     Below(tree::Parent, Access),
     Replacing(Box<dyn ReplacedChat>),
-    TakingTask,
+    TakingTask(RecordClaim),
     Holding(Access),
 }
 
