@@ -76,6 +76,7 @@ impl FixtureRun {
             shortfall: self.shortfall,
             request: self.request.clone(),
             lesson: None,
+            arguments: None,
         }
     }
 }

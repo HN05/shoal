@@ -36,6 +36,7 @@ fn command(state: State) -> Work {
         ran: Duration::ZERO,
         estimate: JobCost::counted_at(8 * GIB).estimate,
         followed: None,
+        outlook: None,
         may_use: None,
         after_stop: false,
         claim: None,
@@ -258,6 +259,7 @@ fn calibrating_machine(job: Arrival) -> Machine {
             shortfall: None,
             request: None,
             lesson: None,
+            arguments: None,
         };
         history.record(&key, &usage);
     }
@@ -289,6 +291,7 @@ fn a_protection_stop_raises_the_estimate_to_what_the_run_held_not_its_peak() {
                 workflow: "ci.yml".into(),
                 name: "rust".into(),
             },
+            arguments: None,
         }),
         curve: Some(RunCurve::of_memory(
             Duration::from_secs(60),

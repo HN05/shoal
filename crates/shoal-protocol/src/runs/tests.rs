@@ -1,6 +1,21 @@
 use super::*;
 
 #[test]
+fn only_a_configured_command_says_apart_whether_it_has_arguments() {
+    let named = CommandKey::Named("test".into());
+    let argv = CommandKey::Argv(vec!["cargo".into(), "test".into()]);
+    let configured = |forwarded_arguments| Configured {
+        definition: vec!["cargo".into(), "test".into()],
+        forwarded_arguments,
+    };
+
+    assert_eq!(named.arguments(Some(&configured(true))), Some(true));
+    assert_eq!(named.arguments(Some(&configured(false))), Some(false));
+    assert_eq!(named.arguments(None), None);
+    assert_eq!(argv.arguments(None), None);
+}
+
+#[test]
 fn a_command_key_records_its_name_or_its_arguments() {
     let named = CommandKey::Named("test".into());
     let argv = CommandKey::Argv(vec!["cargo".into(), "test".into()]);

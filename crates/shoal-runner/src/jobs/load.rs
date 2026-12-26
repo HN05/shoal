@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use shoal_curves::{Curve, Prediction, Recording};
-use shoal_daemon_base::run_usage::{RunKey, forecast};
+use shoal_daemon_base::run_usage::{Asked, RunKey, forecast};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -120,7 +120,7 @@ impl Runner {
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
         let forecast = forecasts.entry(id.clone()).or_insert_with(|| {
             let (state, key) = (self.store.state(), RunKey::ci_job(&job.job));
-            forecast(&state, &job.repository_id, &key)
+            forecast(&state, &job.repository_id, Asked::by_key(&key))
         });
         forecast.follow(curve.clone());
         forecast.prediction()

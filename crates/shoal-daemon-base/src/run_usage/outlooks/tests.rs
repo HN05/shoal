@@ -120,7 +120,7 @@ impl Calibration {
             if peaks.len() >= 5 && whole {
                 peaks.sort_by(f64::total_cmp);
                 let peak = peaks[(peaks.len() * 9).div_ceil(10) - 1];
-                calibration.add(history.forecast(&test_command()), run, peak);
+                calibration.add(history.forecast(Asked::by_key(&test_command())), run, peak);
             }
             if whole {
                 peaks.push(run.peak_memory as f64 / GIB);
@@ -256,13 +256,14 @@ fn lasting(at: i64, seconds: u64, gib: f64) -> RunUsage {
         shortfall: None,
         request: None,
         lesson: None,
+        arguments: None,
     }
 }
 
 /// The outlook on the end of a run after `history` that has run for
 /// `seconds` at `gib`.
 fn end_after(history: &RunHistory, seconds: u64, gib: f64) -> End {
-    let mut forecast = history.forecast(&test_command());
+    let mut forecast = history.forecast(Asked::by_key(&test_command()));
     if seconds > 0 {
         let curve = lasting(0, seconds, gib).curve;
         for (at, step) in curve.steps().iter().enumerate() {
@@ -351,6 +352,81 @@ fn a_command_s_family_is_similar_and_the_rest_of_the_repository_is_not() {
     );
 }
 
+/// `run` of a configured command with or without `arguments`.
+fn with(arguments: bool, run: RunUsage) -> RunUsage {
+    RunUsage {
+        arguments: Some(arguments),
+        ..run
+    }
+}
+
+fn asked(key: &RunKey, arguments: bool) -> Asked<'_> {
+    Asked {
+        key,
+        arguments: Some(arguments),
+    }
+}
+
+#[test]
+fn a_filtered_test_and_the_full_suite_are_foreseen_apart() {
+    let test = test_command();
+    let mut history = RunHistory::default();
+    for at in 0..8 {
+        record(&mut history, &test, with(false, lasting(10 * at, 900, 6.0)));
+        record(
+            &mut history,
+            &test,
+            with(true, lasting(10 * at + 5, 6, 1.0)),
+        );
+    }
+
+    let filtered = expected(&history.forecast(asked(&test, true)));
+    let full = expected(&history.forecast(asked(&test, false)));
+
+    assert!(filtered.end(1).likely.unwrap() < Duration::from_secs(60));
+    assert!(full.end(1).likely.unwrap() > Duration::from_secs(600));
+    assert_eq!(filtered.evidence().relation, Some(Relation::Same));
+}
+
+#[test]
+fn runs_that_never_said_whether_they_had_arguments_are_similar_to_both() {
+    let test = test_command();
+    let mut history = RunHistory::default();
+    for at in 0..4 {
+        record(&mut history, &test, lasting(at, 60, 3.0));
+    }
+
+    for arguments in [true, false] {
+        let next = expected(&history.forecast(asked(&test, arguments)));
+        assert_eq!(next.evidence().relation, Some(Relation::Similar));
+        assert_eq!(next.demand(1).memory.likely.at(0), 3 << 30);
+    }
+}
+
+#[test]
+fn similar_runs_fill_the_room_a_run_s_own_leave() {
+    let test = test_command();
+    let runs = |arguments: bool, count: i64| {
+        (0..count).map(move |at| with(arguments, lasting(at, 10, 1.0)))
+    };
+    let read_with = |own: i64| {
+        let kept: Vec<RunUsage> = runs(true, own).chain(runs(false, 30)).collect();
+        let keys = [OfKey::of(
+            asked(&test, true),
+            &test,
+            kept.iter().map(RunUsage::kept),
+        )];
+        let (same, similar): (Vec<_>, Vec<_>) =
+            read(&keys).partition(|(relation, _)| *relation == Relation::Same);
+        (same.len(), similar.len())
+    };
+
+    assert_eq!(
+        [0, 4, 15, 30].map(read_with),
+        [(0, 20), (4, 16), (15, 10), (20, 10)]
+    );
+}
+
 #[test]
 fn a_command_s_first_run_is_foreseen_from_its_family() {
     let mut history = RunHistory::default();
@@ -362,8 +438,8 @@ fn a_command_s_first_run_is_foreseen_from_its_family() {
         );
     }
 
-    let similar = expected(&history.forecast(&argv("cargo nextest run -E two")));
-    let unrelated = history.forecast(&argv("cargo doc"));
+    let similar = expected(&history.forecast(Asked::by_key(&argv("cargo nextest run -E two"))));
+    let unrelated = history.forecast(Asked::by_key(&argv("cargo doc")));
 
     assert_eq!(similar.evidence().relation, Some(Relation::Similar));
     assert_eq!(similar.demand(1).memory.likely.at(0), 3 << 30);
@@ -385,7 +461,7 @@ fn a_command_too_short_to_measure_takes_no_room_from_the_repository() {
     let unmeasured = |at| lasting(at, 0, 0.0);
     record(&mut history, &argv("check-links"), unmeasured(10));
 
-    let next = expected(&history.forecast(&argv("check-links")));
+    let next = expected(&history.forecast(Asked::by_key(&argv("check-links"))));
 
     let high = next.demand(1).memory.high.at(0) as f64 / GIB;
     assert!(next.demand(1).memory.likely.at(0) < 100 << 20);
@@ -399,7 +475,7 @@ fn a_short_command_that_grows_counts_at_what_it_holds() {
         record(&mut history, &test_command(), lasting(at, 0, 0.0));
     }
 
-    let mut forecast = history.forecast(&test_command());
+    let mut forecast = history.forecast(Asked::by_key(&test_command()));
     let grown = lasting(10, 180, 5.0);
     for (at, step) in grown.curve.steps().iter().enumerate() {
         forecast.record(reading(grown.curve.step(), at, step.as_ref().unwrap()));
@@ -426,10 +502,8 @@ fn a_request_teaches_once_however_often_it_reran() {
     };
     let runs = [ran("one"), ran("one"), ran("two")].map(teacher);
     assert!(runs.iter().all(|run| run.lesson.is_some()));
-    let of_key = OfKey {
-        relation: Relation::Same,
-        runs: runs.iter().map(RunUsage::kept).collect(),
-    };
+    let key = test_command();
+    let of_key = OfKey::of(Asked::by_key(&key), &key, runs.iter().map(RunUsage::kept));
 
     assert_eq!(lessons(&[of_key]).len(), 2);
 }
@@ -448,7 +522,7 @@ fn a_runaway_request_among_ten_sets_no_later_one_s_room() {
     }
 
     for run in &runs[last + 1..last + 5] {
-        let next = expected(&history.forecast(&test_command())).demand(1);
+        let next = expected(&history.forecast(Asked::by_key(&test_command()))).demand(1);
         let high = next.memory.high.highest() as f64 / GIB;
         assert!(high < 8.0, "{high}");
         record(&mut history, &test_command(), run.usage());

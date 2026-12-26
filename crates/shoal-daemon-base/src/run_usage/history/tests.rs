@@ -8,7 +8,7 @@ use shoal_protocol::{runs::CommandKey, test_support};
 use shoal_store::test_support::seeds;
 
 use super::*;
-use crate::run_usage::{RunStop, expected_memory, forecast, record_run};
+use crate::run_usage::{Asked, RunStop, expected_memory, forecast, record_run};
 use crate::time::UnixTime;
 
 const GIB: u64 = 1 << 30;
@@ -93,6 +93,7 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
         shortfall: gib.is_multiple_of(2).then_some(gib * GIB / 8),
         request: None,
         lesson: None,
+        arguments: None,
     }
 }
 
@@ -177,8 +178,8 @@ proptest! {
         };
         for key in keys() {
             let state = db.state();
-            let stored = forecast(&state, &repository(), &key);
-            prop_assert_eq!(says(history.forecast(&key)), says(stored), "{:?}", key);
+            let stored = forecast(&state, &repository(), Asked::by_key(&key));
+            prop_assert_eq!(says(history.forecast(Asked::by_key(&key))), says(stored), "{:?}", key);
         }
     }
 }

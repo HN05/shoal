@@ -200,6 +200,12 @@
         "after_stop": {
           "type": "boolean"
         },
+        "arguments": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "curve": {
           "$ref": "#/$defs/Curve"
         },
@@ -297,7 +303,8 @@
         "failed",
         "shortfall",
         "request",
-        "lesson"
+        "lesson",
+        "arguments"
       ],
       "type": "object"
     },

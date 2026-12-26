@@ -1,0 +1,2 @@
+-- Each run of a configured command keeps whether arguments followed it, which
+-- the migration's record edit leaves unknown for the runs kept before it.

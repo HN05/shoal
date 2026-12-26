@@ -8,7 +8,9 @@ use shoal_protocol::{rank::Tier, time::UnixTime};
 
 use super::bookings::{Behind, Bookings, HeldBehind};
 use super::usage::{Shares, UsageTally};
-use super::{Grouped, Overruns, ProtectionStops, Ratios, Report, Room, Stats, Waits, label};
+use super::{
+    CommandForecasts, Grouped, Overruns, ProtectionStops, Ratios, Report, Room, Stats, Waits, label,
+};
 use crate::model::HeldBy;
 use crate::queue::replay::Arrival;
 use crate::queue::waits::{WaitKind, WaitReason};
@@ -56,6 +58,7 @@ pub(in crate::queue::replay) struct Tallies {
     /// duration.
     slowdowns: Vec<(WaitKind, f64)>,
     last_end: Option<UnixTime>,
+    pub(in crate::queue::replay) command_forecasts: CommandForecasts,
 }
 
 /// What the machine counts of its work once the replay ends.
@@ -96,6 +99,7 @@ impl Tallies {
             completions: Vec::new(),
             slowdowns: Vec::new(),
             last_end: None,
+            command_forecasts: CommandForecasts::default(),
         }
     }
 
@@ -290,6 +294,7 @@ impl Tallies {
             completion_mean: mean_by_kind(&self.completions),
             completion: Grouped::of(self.completions, Stats::of),
             slowdown: Grouped::of(self.slowdowns, Ratios::of),
+            command_forecasts: self.command_forecasts,
         }
     }
 }

@@ -45,7 +45,7 @@ pub use jobs::{Jobs, RecordedJobCost, expected_jobs};
 pub use lower_bounds::{
     expected_job_jobs, expected_job_memory, job_admitted_at, lower_bound_after_stop,
 };
-pub use outlooks::{forecast, with_lesson};
+pub use outlooks::{Asked, forecast, with_lesson};
 
 /// How far back the runs a key's median duration reads ended, which the
 /// hub compares machines' speeds by.
@@ -124,8 +124,9 @@ pub(crate) struct StoredRuns {
 /// that; whether it ran again after a stop and whether it failed, false
 /// for a run recorded before Shoal kept them; and how far it used more
 /// than its prediction said, none for a run nothing predicted or recorded
-/// before Shoal kept that; and what it taught of forecasts, none where it
-/// told too little.
+/// before Shoal kept that; what it taught of forecasts, none where it told
+/// too little; and whether arguments followed its configured command, none
+/// for other runs and where nothing said.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
     ended_at: UnixTime,
@@ -142,6 +143,7 @@ struct StoredRun {
     shortfall: Option<u64>,
     request: Option<ExecutionId>,
     lesson: Option<Lesson>,
+    arguments: Option<bool>,
 }
 
 /// The seconds of a run that took `seconds` with `pauses`, its pauses left
@@ -300,6 +302,10 @@ pub struct RunUsage {
     pub request: Option<ExecutionId>,
     /// What it taught of forecasts, as [`with_lesson`] reads it.
     pub lesson: Option<Lesson>,
+    /// Whether arguments followed the configured command it ran, never
+    /// which; none for other runs and where nothing said, as for a run
+    /// kept before Shoal kept that.
+    pub arguments: Option<bool>,
 }
 
 /// What Shoal stopped a run for.
@@ -363,6 +369,7 @@ impl RunUsage {
             shortfall: self.shortfall,
             request: self.request.clone(),
             lesson: self.lesson,
+            arguments: self.arguments,
         }
     }
 
@@ -389,6 +396,7 @@ impl RunUsage {
             shortfall: stored.shortfall,
             request: stored.request.clone(),
             lesson: stored.lesson,
+            arguments: stored.arguments,
         }
     }
 }
@@ -523,11 +531,13 @@ pub fn median(sorted: &[u64]) -> u64 {
 }
 
 /// The places in `runs`, one key's latest first, of the runs that neither
-/// an estimate, nor a median from `median_since`, nor placement's demand
-/// from `demand_since` reads: runs an estimate reads before the latest
-/// [`OBSERVED_RUNS`], and the others once the key has one it reads.
+/// an estimate, nor an outlook, nor a median from `median_since`, nor
+/// placement's demand from `demand_since` reads: runs an estimate reads
+/// before the latest [`OBSERVED_RUNS`], and the others once the key has one
+/// it reads.
 fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<usize> {
     let floors = holding_floors(runs);
+    let own = outlooks::read_as_own(runs);
     let estimated: Vec<usize> = (runs.iter().enumerate())
         .filter(|(_, run)| run.observation(Measure::Memory).is_some())
         .take(OBSERVED_RUNS)
@@ -537,7 +547,7 @@ fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) ->
     let read_by_median = |run: &StoredRun| run.timed().is_some() && run.ended_at >= median_since;
     (runs.iter().enumerate())
         .filter(|(_, run)| run.ended_at < demand_since)
-        .filter(|(at, _)| !estimated.contains(at) && !floors.contains(at))
+        .filter(|(at, _)| !estimated.contains(at) && !floors.contains(at) && !own.contains(at))
         .filter(|(_, run)| !read_by_median(run))
         .filter(|(_, run)| run.observation(Measure::Memory).is_some() || has_observed)
         .map(|(at, _)| at)

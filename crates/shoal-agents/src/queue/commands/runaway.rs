@@ -5,7 +5,8 @@ use std::{collections::HashMap, time::Duration};
 
 use shoal_curves::{Cpu, Forecast, Programs, Reading, Recording};
 use shoal_daemon_base::run_usage::{
-    RunKey, RunUsage, forecast, predicted, predictions_miss_by, record_run, recorded::Fixture,
+    Asked, RunKey, RunUsage, forecast, predicted, predictions_miss_by, record_run,
+    recorded::Fixture,
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
 use shoal_protocol::{
@@ -100,6 +101,7 @@ fn ordinary_builds(until: UnixTime) -> Vec<(CommandKey, Run)> {
                 shortfall: None,
                 request: None,
                 lesson: None,
+                arguments: None,
             };
             let request = format!("build {at}").into();
             (build(), Run { request, usage })
@@ -201,7 +203,7 @@ fn replay(runs: &[(CommandKey, Run)]) -> Vec<Counted> {
         let (estimate, jobs) = admitted_estimate(&state, &repository, (command, &admit_as));
         let per_job = estimate.map(|estimate| PerJob::of(&estimate, jobs, CORES));
         let missed_by = predictions_miss_by(&state, &repository, &key);
-        let forecast = forecast(&state, &repository, &key);
+        let forecast = forecast(&state, &repository, Asked::by_key(&key));
         let (most, shortfall) = match (&estimate, &per_job) {
             (Some(estimate), Some(per_job)) => follow(forecast, (estimate, per_job), &run.usage),
             _ => (None, None),

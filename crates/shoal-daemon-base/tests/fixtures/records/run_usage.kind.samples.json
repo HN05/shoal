@@ -9,6 +9,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -29,6 +30,7 @@
       },
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -58,6 +60,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -81,6 +84,7 @@
       },
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -104,6 +108,7 @@
       },
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -127,6 +132,7 @@
       },
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -150,6 +156,7 @@
       },
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -173,6 +180,7 @@
       },
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -213,6 +221,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -242,6 +251,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [
             "rustc"
@@ -287,6 +297,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 5,
@@ -331,6 +342,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -360,6 +372,7 @@
     "runs": [
       {
         "after_stop": true,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -389,6 +402,7 @@
     "runs": [
       {
         "after_stop": false,
+        "arguments": null,
         "curve": {
           "programs": [],
           "step_seconds": 0,
@@ -459,6 +473,36 @@
         "pauses": [],
         "peak_memory": 1200,
         "request": null,
+        "shortfall": null,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "key": {
+      "named": "slice"
+    },
+    "kind": "command",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "after_stop": true,
+        "arguments": true,
+        "curve": {
+          "programs": [],
+          "step_seconds": 0,
+          "steps": []
+        },
+        "duration": 30,
+        "ended_at": 2,
+        "estimate": 1000,
+        "failed": false,
+        "lesson": null,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 1200,
+        "request": "first",
         "shortfall": null,
         "stop": null,
         "whole": true

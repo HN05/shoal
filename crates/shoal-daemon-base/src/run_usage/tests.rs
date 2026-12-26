@@ -54,6 +54,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         shortfall: None,
         request: None,
         lesson: None,
+        arguments: None,
     }
 }
 
@@ -488,6 +489,10 @@ pub(super) fn runs() -> Vec<StoredRuns> {
             "repository_id": "repo", "kind": "command", "key": {"named": "taught"},
             "runs": [{"ended_at": 2, "peak_memory": 1200, "duration": 30, "whole": true, "oom_killed": false, "estimate": 1000, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null, "lesson": {"resembled": [0.75, null, 0.25], "losses": [[0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]]}}],
         },
+        {
+            "repository_id": "repo", "kind": "command", "key": {"named": "slice"},
+            "runs": [{"ended_at": 2, "peak_memory": 1200, "duration": 30, "whole": true, "oom_killed": false, "estimate": 1000, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": true, "failed": false, "shortfall": null, "request": "first", "arguments": true}],
+        },
     ]);
     serde_json::from_value(runs).unwrap()
 }
@@ -511,6 +516,7 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
         shortfall: None,
         request: None,
         lesson: None,
+        arguments: None,
     }
 }
 
@@ -546,6 +552,25 @@ fn a_run_keeps_its_curve() {
         kept.iter().map(|run| &run.usage).collect::<Vec<_>>(),
         [&run]
     );
+}
+
+#[test]
+fn many_filtered_runs_leave_the_full_suite_s_for_its_forecast() {
+    let with = |ended_at: i64, arguments: bool| StoredRun {
+        arguments: Some(arguments),
+        ..kept(ended_at, true, true)
+    };
+    let filtered = (0..60).map(|at| with(100 - at, true));
+    let full = (0..30).map(|at| with(30 - at, false));
+    let runs: Vec<StoredRun> = filtered.chain(full).collect();
+    let since = UnixTime::from_seconds(1000);
+
+    let unread = unread(&runs, since, since);
+
+    // The latest 40 set the estimate, and the latest 20 full ones their
+    // forecast.
+    let expected: Vec<usize> = (40..60).chain(80..90).collect();
+    assert_eq!(unread, expected);
 }
 
 #[test]

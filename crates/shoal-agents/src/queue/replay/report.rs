@@ -84,6 +84,57 @@ pub struct Report {
     /// How many times its recorded duration each run with a curve took to
     /// run, its waits and pauses left out, of the runs that ended.
     pub slowdown: Grouped<Ratios>,
+    /// How often the runs of configured commands passed their forecasts.
+    pub command_forecasts: CommandForecasts,
+}
+
+/// How often the runs of configured commands passed the high memory
+/// forecast before them, by whether arguments followed the command. Runs
+/// with different arguments share one history, so many more misses among
+/// them would say that it no longer serves them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct CommandForecasts {
+    pub with_arguments: Passed,
+    pub without_arguments: Passed,
+    /// Runs recorded before Shoal kept whether they had arguments.
+    pub unknown: Passed,
+}
+
+/// The runs that passed their forecast at any time, of those that had one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Passed {
+    pub runs: usize,
+    pub passed: usize,
+}
+
+impl CommandForecasts {
+    /// Count a run with or without `arguments` that `passed` its forecast
+    /// or stayed within it.
+    pub(super) fn count(&mut self, arguments: Option<bool>, passed: bool) {
+        let group = match arguments {
+            Some(true) => &mut self.with_arguments,
+            Some(false) => &mut self.without_arguments,
+            None => &mut self.unknown,
+        };
+        group.runs += 1;
+        group.passed += usize::from(passed);
+    }
+
+    fn render(&self) -> String {
+        let groups = [
+            ("with arguments", self.with_arguments),
+            ("without", self.without_arguments),
+            ("unknown", self.unknown),
+        ];
+        let mut text = String::new();
+        for (name, group) in groups.into_iter().filter(|(_, group)| group.runs > 0) {
+            let _ = writeln!(text, "  {name:<17} {} of {} runs", group.passed, group.runs);
+        }
+        match text.is_empty() {
+            true => text,
+            false => format!("Configured commands past their forecast memory\n{text}"),
+        }
+    }
 }
 
 /// The CI jobs, commands and seed builds that held more than admission
@@ -426,6 +477,7 @@ impl Report {
             "count     min    mean     p50     p90     max",
             Ratios::render,
         );
+        text += &self.command_forecasts.render();
         text
     }
 }

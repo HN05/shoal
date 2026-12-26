@@ -218,6 +218,7 @@ fn ended_run(claim: &Claim, now: UnixTime, counted: Counted) -> Option<RunUsage>
         shortfall: counted.shortfall,
         request: None,
         lesson: None,
+        arguments: None,
     })
 }
 

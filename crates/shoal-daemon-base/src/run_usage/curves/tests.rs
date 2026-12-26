@@ -8,7 +8,7 @@ use shoal_protocol::runs::CommandKey;
 
 use super::*;
 use crate::run_usage::recorded::{Fixture, FixtureRun};
-use crate::run_usage::{expected_memory, forecast, record_run};
+use crate::run_usage::{Asked, expected_memory, forecast, record_run};
 
 /// What one run's replay predicted at each step it predicted: the cost
 /// per unit, what that counts the run at, and the most the run used per
@@ -102,7 +102,7 @@ fn replay(fixture: &Fixture) -> Vec<Replayed> {
     {
         let state = db.state();
         let estimate = expected_memory(&state, &repository, &key, None);
-        let forecast = forecast(&state, &repository, &key);
+        let forecast = forecast(&state, &repository, Asked::by_key(&key));
         let mut usage = run.usage();
         if let Some(estimate) = estimate {
             let run = replay_run(forecast, estimate, run);

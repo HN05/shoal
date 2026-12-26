@@ -171,6 +171,7 @@ fn job(name: &str, seconds: i64, peak: u64) -> Arrival {
                 workflow: "ci.yml".into(),
                 name: name.into(),
             },
+            arguments: None,
         }),
         estimate: Some(4 * GIB),
         peak: peak * GIB,
@@ -205,6 +206,7 @@ fn warming(cache: &str) -> Arrival {
             key: RunKey::SeedBuild {
                 cache: cache.to_owned(),
             },
+            arguments: None,
         }),
         estimate: Some(12 * GIB),
         peak: 12 * GIB,
@@ -384,6 +386,7 @@ fn builds_past_their_peak(earlier: usize) -> Recording {
         run: Some(RunOf {
             repository: "repo".into(),
             key: key.clone(),
+            arguments: None,
         }),
         curve: RunCurve::of(&past_its_peak()),
         ..build(space, seconds, 8, minutes(20))
@@ -664,6 +667,7 @@ fn three_noisy_builds() -> Recording {
         run: Some(RunOf {
             repository: "repo".into(),
             key: key.clone(),
+            arguments: None,
         }),
         ..build(space, 0, 4, minutes(60))
     };
@@ -959,6 +963,7 @@ fn three_builds_under(load: Load) -> Recording {
         run: Some(RunOf {
             repository: "repo".into(),
             key: key.clone(),
+            arguments: None,
         }),
         curve: RunCurve::of(&curve),
         ..build(space, 0, 7, minutes(5))
@@ -973,6 +978,66 @@ fn three_builds_under(load: Load) -> Recording {
         ..on_cores(16, vec![build("a"), build("b"), build("c")])
     };
     with_swap(16, 16, recording)
+}
+
+/// How many runs of `test` a replay counts past their forecast, of those it
+/// counts, with arguments and without, after three earlier runs of 7 GiB of
+/// each. Every one of `runs` starts at once and holds its GiB, with or
+/// without arguments, and leaves readings where `read`.
+fn past_forecast(runs: &[(u64, bool)], read: bool) -> [(usize, usize); 2] {
+    let key = RunKey::Command(CommandKey::Named("test".into()));
+    let mut history = RunHistory::default();
+    for run in 0..6 {
+        let usage = RunUsage {
+            duration: minutes(5),
+            curve: read_at_a_core(60, |_| 7),
+            arguments: Some(run % 2 == 0),
+            ..whole(run, 7 * GIB)
+        };
+        history.record(&key, &usage);
+    }
+    let arrivals = runs
+        .iter()
+        .enumerate()
+        .map(|(at, (gib, arguments))| Arrival {
+            run: Some(RunOf {
+                repository: "repo".into(),
+                key: key.clone(),
+                arguments: Some(*arguments),
+            }),
+            curve: read
+                .then(|| RunCurve::of(&read_at_a_core(60, |_| *gib)))
+                .flatten(),
+            ..build(&format!("run {at}"), 0, *gib, minutes(5))
+        });
+    let recording = Recording {
+        memory: memory(64),
+        history: HashMap::from([("repo".into(), history)]),
+        ..on_cores(16, arrivals.collect())
+    };
+
+    let report = replay(&recording, HORIZON, Estimates::Recorded);
+
+    let forecasts = report.command_forecasts;
+    assert_eq!(forecasts.unknown, Passed::default());
+    [forecasts.with_arguments, forecasts.without_arguments].map(|group| (group.passed, group.runs))
+}
+
+#[test]
+fn a_replay_counts_the_commands_past_their_forecasts_by_whether_they_had_arguments() {
+    let runs = [(7, true), (12, true), (7, false)];
+
+    assert_eq!(past_forecast(&runs, true), [(1, 2), (0, 1)]);
+}
+
+#[test]
+fn a_command_s_forecast_is_the_one_it_started_with() {
+    assert_eq!(past_forecast(&[(12, true); 3], true), [(3, 3), (0, 0)]);
+}
+
+#[test]
+fn a_command_nothing_read_says_nothing_of_its_forecast() {
+    assert_eq!(past_forecast(&[(12, true)], false), [(0, 0), (0, 0)]);
 }
 
 #[test]
@@ -1490,6 +1555,7 @@ fn keyed() -> impl Strategy<Value = (HashMap<RepositoryId, RunHistory>, Vec<Arri
                     run: Some(RunOf {
                         repository: repository.clone(),
                         key: run_key(index, *job),
+                        arguments: None,
                     }),
                     estimate: Some(gib * GIB),
                     peak: peak * GIB,
@@ -1520,6 +1586,7 @@ fn whole(seconds: i64, peak: u64) -> RunUsage {
         shortfall: None,
         request: None,
         lesson: None,
+        arguments: None,
     }
 }
 

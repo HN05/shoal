@@ -159,8 +159,15 @@ async fn a_command_runs_once_admitted_and_its_run_estimates_the_next() {
     let repository = workspace.repository_id().clone();
     let expected = expected_memory(&fixture.agents.store.state(), &repository, &key, None);
     assert_eq!(expected.map(|estimate| estimate.memory), Some(3 * GIB));
-}
 
+    let kept = runs_since(
+        &fixture.agents.store.state(),
+        shoal_protocol::time::UnixTime::EPOCH,
+    )
+    .unwrap();
+    let arguments: Vec<_> = kept.iter().map(|run| run.usage.arguments).collect();
+    assert_eq!(arguments, [Some(false), Some(false)]);
+}
 #[tokio::test]
 async fn a_command_runs_under_a_jobserver_once_its_estimate_is_known() {
     let fixture = fixture().await;

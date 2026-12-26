@@ -82,6 +82,7 @@ fn run(repository: &str, key: RunKey, start: i64, seconds: u64) -> RecordedRun {
             shortfall: None,
             request: None,
             lesson: None,
+            arguments: None,
         },
     }
 }

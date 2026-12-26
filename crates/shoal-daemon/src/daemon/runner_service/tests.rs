@@ -620,6 +620,7 @@ async fn record_waiting_job_runs(manager: &Manager, repository: &RepositoryId) {
                 shortfall: None,
                 request: None,
                 lesson: None,
+                arguments: None,
             };
             let (repository, key) = (repository.clone(), key.clone());
             (manager.store)

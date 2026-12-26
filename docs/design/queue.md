@@ -371,6 +371,14 @@ still counts by the [estimate](#expected-memory) and the
 - **Less CPU.** A run that gets less CPU than an earlier one did may do the
   same work slower, so less CPU counts against a match less than more does.
   Pauses are taken out of the time, and an unread step says nothing.
+- **Which runs.** The latest 20 of the same work, then similar runs up to 20
+  in all and at least 10, then one of each of 10 other keys of the
+  repository. The same work is a `shoal run -- …` command with the same
+  arguments, or a configured command that had arguments both times or
+  neither time. Similar runs are those of the command's family, or of the
+  configured command otherwise. A record says whether a configured command had
+  arguments, never which. One kept before that counts as similar. The store
+  keeps the latest 20 of each kind, however many of the other came since.
 - **Size and timing.** Each step ahead has a likely amount and a high one
   that nine in ten runs stay within, those that have ended by then included.
   The high one takes each earlier run's most over the time in which that step
@@ -432,11 +440,36 @@ The forecasts have limits:
   the late end to make up for it.
 - One request that ran away among fewer than ten still sets the high amount
   of a run yet to start, since it is more than one in ten.
-- A configured command's runs share one history whatever arguments follow its
-  name.
+- A configured command's runs with arguments share one history, whatever the
+  arguments. A filter of `test` that takes 6 seconds and one that takes 900
+  are told apart only once they run.
 - Commands report no programs while they run, so only CI jobs match by them
   live.
 - A first run of an unusual kind is recognized only once it differs.
+
+#### Why a record leaves arguments out
+
+Storing keyed digests of a configured command's arguments would tell its
+filters apart. 1,856 whole runs of four `shoal run -- cargo …` families, whose
+arguments are recorded, showed too little gain for a secret to keep. Each run
+was forecast from those before it, and compared with one history for the whole
+family. The ranges are 95% intervals that take the runs as independent:
+
+| Change in error | Same arguments first | Then those sharing most words |
+|---|---|---|
+| Memory before the start | +1% (−1 to +2) | +18% (+13 to +22) |
+| Memory while running | −1% (−2 to +1) | +4% (0 to +8) |
+| Likely end before the start | +2% (−1 to +5) | +7% (+1 to +13) |
+| Likely end while running | −2% (−4 to 0) | −22% (−29 to −15) |
+| Late ends that held, 97% with one history | 97% | 88% |
+
+The same arguments helped once they had run five times: the likely end missed
+by 11 to 12% less. After one run, it missed by 25% more before the start.
+Filling similar runs up to 20 matters too: with 10, memory before the start
+missed by 5% more than one history. Configured commands may differ from
+these runs. The replay prints how many of their runs passed the high memory
+forecast for them, with and without arguments. Clearly more misses among those
+with arguments would reopen the question.
 
 ### Replay
 

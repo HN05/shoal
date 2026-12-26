@@ -273,10 +273,11 @@ fn recording_from(
     let mut left_out = LeftOut::default();
     for (number, started) in waits.into_iter().enumerate() {
         let wait = &started.wait;
-        let (peak, runs_for, curve) = match wait.kind {
+        let (peak, runs_for, curve, arguments) = match wait.kind {
             WaitKind::Launch | WaitKind::Restore | WaitKind::Review => (
                 wait.memory.unwrap_or(0),
                 agent_runs_for(&ends, wait.space.as_ref(), started.at),
+                None,
                 None,
             ),
             WaitKind::Job | WaitKind::Command | WaitKind::SeedBuild => {
@@ -289,6 +290,7 @@ fn recording_from(
                         run.usage.peak_memory,
                         Some(run.usage.duration),
                         RunCurve::of(&run.usage.curve),
+                        run.usage.arguments,
                     ),
                     None => {
                         left_out.lost += 1;
@@ -302,7 +304,11 @@ fn recording_from(
         });
         let run = (wait.repository.clone())
             .zip(wait.run.clone())
-            .map(|(repository, key)| RunOf { repository, key });
+            .map(|(repository, key)| RunOf {
+                repository,
+                key,
+                arguments,
+            });
         arrivals.push(Arrival {
             id: format!("{} {number}", wait.entry).into(),
             kind: wait.kind,

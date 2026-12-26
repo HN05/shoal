@@ -38,6 +38,7 @@ fn recorded_tests(gib: u64, gap: i64) -> Recording {
             run: Some(RunOf {
                 repository: "repo".into(),
                 key: of_test(),
+                arguments: None,
             }),
             curve: RunCurve::of(&run.curve),
             peak: run.peak_memory,

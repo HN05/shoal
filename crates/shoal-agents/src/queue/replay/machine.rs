@@ -35,12 +35,14 @@ use crate::queue::timeline::{self, Timeline};
 use crate::queue::waits::{WaitKind, WaitReason};
 use shoal_protocol::runs::Estimate;
 
+use command_outlook::CommandOutlook;
 use feedback::Learned;
 use followed::Followed;
 use pool::Claim;
 pub(super) use pool::{Bidding, PooledEvent};
 use reacting::{Leaving, TokensDue};
 
+mod command_outlook;
 mod cpu;
 mod feedback;
 mod followed;
@@ -111,6 +113,9 @@ struct Work {
     /// What the replay read of it from its start until it stops or ends;
     /// none for an agent and for a run without a curve.
     followed: Option<Followed>,
+    /// What was expected of it as it last started from its beginning, for a
+    /// configured command.
+    outlook: Option<CommandOutlook>,
     /// The bytes an idle machine let it use as its margin gave way, none
     /// where its whole estimate fit.
     may_use: Option<u64>,
@@ -777,6 +782,7 @@ impl Machine {
         self.work.push(Work {
             estimate: self.estimator.estimate(&arrival),
             followed: None,
+            outlook: None,
             may_use: None,
             arrival,
             state: State::queued(since),
@@ -823,6 +829,11 @@ impl Machine {
                 }
                 let ran = (self.now, self.now.duration_since(since));
                 let ended = work.ended_whole();
+                if let (Some(outlook), Ended::Whole { curve, .. }) = (work.outlook.take(), &ended)
+                    && let Some(passed) = outlook.passed(curve)
+                {
+                    (self.tallies.command_forecasts).count(outlook.arguments, passed);
+                }
                 (self.estimator).ended(&work.arrival, work.admitted_at(), ran, ended);
                 ended_runs.push(work.arrival.id.clone());
             }
@@ -1308,6 +1319,8 @@ impl Machine {
             None => {
                 work.ran = Duration::ZERO;
                 work.foreseen = foreseen;
+                work.outlook = (forecast.as_ref())
+                    .and_then(|forecast| CommandOutlook::of(&work.arrival, forecast));
                 work.followed = work
                     .arrival
                     .curve

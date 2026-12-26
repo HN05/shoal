@@ -6,7 +6,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use serde::Serialize;
-use shoal_daemon_base::run_usage::{RunHistory, RunKey};
+use shoal_daemon_base::run_usage::{Asked, RunHistory, RunKey};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     priority::Priority,
@@ -31,8 +31,8 @@ mod seeds;
 pub use curve::RunCurve;
 pub use reaction::{Follows, Policy, Reaction};
 pub use report::{
-    Fidelity, Grouped, KeyStops, Lost, Overruns, Pair, ProtectionStops, Ratios, Report, Room,
-    Scorecard, Series, Shares, Stats, Usage, Waits,
+    CommandForecasts, Fidelity, Grouped, KeyStops, Lost, Overruns, Pair, Passed, ProtectionStops,
+    Ratios, Report, Room, Scorecard, Series, Shares, Stats, Usage, Waits,
 };
 
 /// How far the simulated clock moves between admission passes: within the
@@ -247,6 +247,20 @@ impl Arrival {
 pub struct RunOf {
     pub repository: RepositoryId,
     pub key: RunKey,
+    /// Whether arguments followed its configured command, as
+    /// [`RunUsage::arguments`](shoal_daemon_base::run_usage::RunUsage) keeps
+    /// it.
+    pub arguments: Option<bool>,
+}
+
+impl RunOf {
+    /// What a forecast of the run is asked for.
+    fn asked(&self) -> Asked<'_> {
+        Asked {
+            key: &self.key,
+            arguments: self.arguments,
+        }
+    }
 }
 
 /// Replay `recording` with the queue ordered as the daemon orders it and

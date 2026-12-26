@@ -25,7 +25,8 @@ safe. Use `shoal queue` to see why a command waits and `shoal log` for its
 peak memory, duration and estimate.
 
 Configured runs share an estimate by name even when trailing arguments
-differ. Give expensive variants separate names. Arbitrary runs use their
+differ. Give expensive variants separate names. Shoal keeps whether a
+configured run had arguments, not what they were. Arbitrary runs use their
 exact arguments. New commands can borrow estimates from similar commands
 or the repository. The wait message identifies the prediction and margin.
 A run inside an admitted command shares that admission.

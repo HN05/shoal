@@ -7,7 +7,7 @@ use super::{
     calibration::{Measure, Ran},
     curves::{Shortfall, central_curves, missed_by},
     estimates::{self, Observed, Runs, Scope},
-    outlooks::{self, OfKey},
+    outlooks::{self, Asked, OfKey},
 };
 
 /// The runs of one repository held in memory, the earliest first, which a
@@ -55,26 +55,23 @@ impl RunHistory {
         self.followed.push((key.clone(), followed));
     }
 
-    /// A forecast of a new run of `key`, as the store's runs give it.
-    pub fn forecast(&self, key: &RunKey) -> Forecast {
+    /// A forecast of the new run `asked`, as the store's runs give it.
+    pub fn forecast(&self, asked: Asked<'_>) -> Forecast {
         let of_key = || {
             (self.followed.iter().rev())
-                .filter(|(kept, _)| kept == key)
+                .filter(|(kept, _)| kept == asked.key)
                 .map(|(_, followed)| followed)
         };
         let curves = central_curves(of_key().map(|run| (run.matches, &run.usage.curve)));
         let missed_by = missed_by(of_key().map(|run| &run.shortfall));
-        Forecast::new(&curves, missed_by, self.outlook_follower(key))
+        Forecast::new(&curves, missed_by, self.outlook_follower(asked))
     }
 
-    /// Follows a new run of `key`, as the store's runs give it.
-    pub fn outlook_follower(&self, key: &RunKey) -> Follower {
-        let of_key = |other: RunKey| OfKey {
-            relation: outlooks::relation(key, &other),
-            runs: (self.followed.iter().rev())
-                .filter(|(kept, _)| *kept == other)
-                .map(|(_, run)| run.usage.kept())
-                .collect(),
+    /// Follows the new run `asked`, as the store's runs give it.
+    fn outlook_follower(&self, asked: Asked<'_>) -> Follower {
+        let of_key = |other: RunKey| {
+            let runs = (self.followed.iter().rev()).filter(|(kept, _)| *kept == other);
+            OfKey::of(asked, &other, runs.map(|(_, run)| run.usage.kept()))
         };
         let keys: Vec<OfKey<'_>> = self.keys().into_iter().map(of_key).collect();
         outlooks::follower(&keys)
@@ -84,7 +81,8 @@ impl RunHistory {
     /// the store's runs.
     pub fn lesson(&self, key: &RunKey, run: &RunUsage) -> Option<Lesson> {
         let paused = run.pauses.iter().sum();
-        self.outlook_follower(key).lesson(&run.curve, paused)
+        self.outlook_follower(run.asked(key))
+            .lesson(&run.curve, paused)
     }
 
     /// The curves of the latest runs of `key` that ran whole, as many as a

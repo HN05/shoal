@@ -32,6 +32,16 @@ impl std::fmt::Display for CommandKey {
 }
 
 impl CommandKey {
+    /// Whether arguments follow the configured command this names, as
+    /// `configured` says; none for any other command, which has them in its
+    /// key, and where nothing says.
+    pub fn arguments(&self, configured: Option<&Configured>) -> Option<bool> {
+        match self {
+            Self::Named(_) => Some(configured?.forwarded_arguments),
+            Self::Argv(_) => None,
+        }
+    }
+
     /// The program and the words before its first option, which the runs
     /// of its other arguments share: `cargo nextest run` of
     /// `cargo nextest run -E …`. A configured command has none.

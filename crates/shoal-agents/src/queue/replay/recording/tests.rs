@@ -69,6 +69,7 @@ fn run(start: i64, seconds: u64, gib: u64) -> RecordedRun {
             shortfall: None,
             request: None,
             lesson: None,
+            arguments: None,
         },
     }
 }

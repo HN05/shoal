@@ -43,6 +43,7 @@ fn after(memory: &[Option<u64>]) -> RunHistory {
             shortfall: None,
             request: None,
             lesson: None,
+            arguments: None,
         },
     );
     history
@@ -74,6 +75,7 @@ fn a_build_whose_key_has_no_run_counts_at_all_the_growth_of_the_others() {
     let run_of = |key| RunOf {
         repository: "repo".into(),
         key,
+        arguments: None,
     };
     let mut learned = Learned::default();
     learned.coverage.held_in_calm(1);

@@ -8,7 +8,7 @@ use shoal_store::{Key, State};
 
 use super::{
     BY_REPOSITORY, RunKey, RunUsage, RunsKind, StoredRun, active,
-    calibration::CENTRAL_RUNS,
+    calibration::{CENTRAL_RUNS, Measure},
     curves::{earlier_curves, predictions_miss_by},
 };
 use crate::time::UnixTime;
@@ -17,9 +17,30 @@ use crate::time::UnixTime;
 /// many lessons.
 const OWN_RUNS: usize = CENTRAL_RUNS;
 
-/// How many of the latest runs of other keys of its family it reads, and
-/// of the latest runs of the repository's other keys, one of each.
+/// How many of the latest similar runs it reads at least, and of the latest
+/// runs of the repository's other keys, one of each. Similar runs also take
+/// the room its own leave.
 const OTHER_RUNS: usize = CENTRAL_RUNS / 2;
+
+/// The run a forecast is for.
+#[derive(Debug, Clone, Copy)]
+pub struct Asked<'a> {
+    pub key: &'a RunKey,
+    /// Whether arguments follow its configured command, as
+    /// [`RunUsage::arguments`] keeps it.
+    pub arguments: Option<bool>,
+}
+
+impl<'a> Asked<'a> {
+    /// A run of `key`, which says all there is to know of it: any but a
+    /// configured command, which also says whether it has arguments.
+    pub fn by_key(key: &'a RunKey) -> Self {
+        Self {
+            key,
+            arguments: None,
+        }
+    }
+}
 
 /// A run as an outlook reads it.
 #[derive(Debug, Clone, Copy)]
@@ -33,16 +54,37 @@ pub(super) struct Kept<'a> {
     pub(super) whole: bool,
     pub(super) lesson: Option<&'a Lesson>,
     pub(super) request: Option<&'a ExecutionId>,
+    pub(super) arguments: Option<bool>,
 }
 
-/// One key's runs, the latest first.
+/// One key's runs, the latest first, each with how it relates to the run
+/// asked for.
 pub(super) struct OfKey<'a> {
-    pub(super) relation: Relation,
-    pub(super) runs: Vec<Kept<'a>>,
+    runs: Vec<(Relation, Kept<'a>)>,
 }
 
-/// How the runs of `other` relate to a run of `key`.
-pub(super) fn relation(key: &RunKey, other: &RunKey) -> Relation {
+impl<'a> OfKey<'a> {
+    /// The `runs` of `key`, the latest first, for the run `asked`. Its own
+    /// key's runs are the same work only where both ran with arguments or
+    /// both without: a filtered test tells little of the full suite.
+    pub(super) fn of(
+        asked: Asked<'_>,
+        key: &RunKey,
+        runs: impl IntoIterator<Item = Kept<'a>>,
+    ) -> Self {
+        let of_key = relation(asked.key, key);
+        let relation = |run: &Kept<'_>| match of_key {
+            Relation::Same if run.arguments != asked.arguments => Relation::Similar,
+            of_key => of_key,
+        };
+        let runs = runs.into_iter().map(|run| (relation(&run), run)).collect();
+        Self { runs }
+    }
+}
+
+/// How the runs of `other` relate to a run of `key`, whatever their
+/// arguments.
+fn relation(key: &RunKey, other: &RunKey) -> Relation {
     if key == other {
         return Relation::Same;
     }
@@ -52,29 +94,37 @@ pub(super) fn relation(key: &RunKey, other: &RunKey) -> Relation {
     }
 }
 
-/// Follows a new run from what the repository's `keys` ran before it.
-pub(super) fn follower(keys: &[OfKey<'_>]) -> Follower {
-    let earlier: Vec<Earlier<'_>> = [
-        latest(keys, Relation::Same, OWN_RUNS, OWN_RUNS),
-        latest(keys, Relation::Similar, OTHER_RUNS, OTHER_RUNS),
+/// The earlier runs among the repository's `keys` that a new run's outlook
+/// reads.
+fn read<'a>(keys: &[OfKey<'a>]) -> impl Iterator<Item = (Relation, Kept<'a>)> {
+    let own = latest(keys, Relation::Same, OWN_RUNS, OWN_RUNS);
+    let similar = OTHER_RUNS.max(OWN_RUNS - own.len());
+    [
+        own,
+        latest(keys, Relation::Similar, similar, similar),
         latest(keys, Relation::Repository, 1, OTHER_RUNS),
     ]
     .into_iter()
     .flatten()
-    .map(|(relation, run)| Earlier {
-        curve: run.curve,
-        peak: run.peak,
-        active: run.active,
-        paused: run.paused,
-        whole: run.whole,
-        relation,
-    })
-    .collect();
+}
+
+/// Follows a new run from what the repository's `keys` ran before it.
+pub(super) fn follower(keys: &[OfKey<'_>]) -> Follower {
+    let earlier: Vec<Earlier<'_>> = read(keys)
+        .map(|(relation, run)| Earlier {
+            curve: run.curve,
+            peak: run.peak,
+            active: run.active,
+            paused: run.paused,
+            whole: run.whole,
+            relation,
+        })
+        .collect();
     Follower::new(&earlier, &Learned::from_lessons(lessons(keys)))
 }
 
-/// The latest `most` runs of the keys of `relation`, at most `of_key` of
-/// each. A request's reruns after a stop repeat its work, so only its latest
+/// The latest `most` runs of `relation`, at most `of_key` of
+/// each key. A request's reruns after a stop repeat its work, so only its latest
 /// run counts: one request that ran away would otherwise outweigh the rest.
 fn latest<'a>(
     keys: &[OfKey<'a>],
@@ -82,9 +132,11 @@ fn latest<'a>(
     of_key: usize,
     most: usize,
 ) -> Vec<(Relation, Kept<'a>)> {
-    let related = keys.iter().filter(|key| key.relation == relation);
-    let mut runs: Vec<Kept<'a>> = related
-        .flat_map(|key| once_a_request(&key.runs).take(of_key).copied())
+    let mut runs: Vec<Kept<'a>> = (keys.iter())
+        .flat_map(|key| {
+            let related = key.runs.iter().filter(|(of_run, _)| *of_run == relation);
+            once_a_request(related.map(|(_, run)| *run), |run| run.request).take(of_key)
+        })
         .collect();
     runs.sort_by_key(|run| std::cmp::Reverse(run.ended_at));
     runs.truncate(most);
@@ -93,17 +145,36 @@ fn latest<'a>(
 
 /// The runs of `runs`, the latest first, but for those a later run of
 /// their request repeated.
-fn once_a_request<'r, 'a>(runs: &'r [Kept<'a>]) -> impl Iterator<Item = &'r Kept<'a>> {
+fn once_a_request<'a, R>(
+    runs: impl Iterator<Item = R>,
+    request: impl Fn(&R) -> Option<&'a ExecutionId>,
+) -> impl Iterator<Item = R> {
     let mut requests = HashSet::new();
-    runs.iter()
-        .filter(move |run| run.request.is_none_or(|request| requests.insert(request)))
+    runs.filter(move |run| request(run).is_none_or(|request| requests.insert(request)))
 }
 
-/// The latest lessons, the closest keys' first. A request's reruns after a
+/// The places in `runs`, one key's latest first, of those an outlook may
+/// read as the same work: the latest with arguments, without and of unknown
+/// ones, so that many of one kind never push out the others. As for
+/// estimates, a run cut short that tells no estimate anything goes.
+pub(super) fn read_as_own(runs: &[StoredRun]) -> HashSet<usize> {
+    let alike = |arguments: Option<bool>| {
+        let alike = (runs.iter().enumerate())
+            .filter(move |(_, run)| run.arguments == arguments)
+            .filter(|(_, run)| run.observation(Measure::Memory).is_some());
+        once_a_request(alike, |(_, run)| run.request.as_ref()).take(OWN_RUNS)
+    };
+    ([Some(true), Some(false), None].into_iter())
+        .flat_map(alike)
+        .map(|(at, _)| at)
+        .collect()
+}
+
+/// The latest lessons, the closest runs' first. A request's reruns after a
 /// stop repeat its work, so it teaches once.
 fn lessons<'a>(keys: &[OfKey<'a>]) -> Vec<&'a Lesson> {
     let mut taught: Vec<(Relation, &Kept<'a>)> = (keys.iter())
-        .flat_map(|key| key.runs.iter().map(|run| (key.relation, run)))
+        .flat_map(|key| key.runs.iter().map(|(relation, run)| (*relation, run)))
         .collect();
     taught.sort_by_key(|(relation, run)| (*relation, std::cmp::Reverse(run.ended_at)));
     let mut requests = HashSet::new();
@@ -115,28 +186,26 @@ fn lessons<'a>(keys: &[OfKey<'a>]) -> Vec<&'a Lesson> {
         .collect()
 }
 
-/// A forecast of a new run of `key` in `repository`, from the runs the
+/// A forecast of the new run `asked` in `repository`, from the runs the
 /// store keeps.
-pub fn forecast(state: &State, repository: &RepositoryId, key: &RunKey) -> Forecast {
+pub fn forecast(state: &State, repository: &RepositoryId, asked: Asked<'_>) -> Forecast {
     Forecast::new(
-        &earlier_curves(state, repository, key),
-        predictions_miss_by(state, repository, key),
-        outlook_follower(state, repository, key),
+        &earlier_curves(state, repository, asked.key),
+        predictions_miss_by(state, repository, asked.key),
+        outlook_follower(state, repository, asked),
     )
 }
 
-/// Follows a new run of `key` in `repository`, from the runs the store
+/// Follows the new run `asked` in `repository`, from the runs the store
 /// keeps.
-fn outlook_follower(state: &State, repository: &RepositoryId, key: &RunKey) -> Follower {
+fn outlook_follower(state: &State, repository: &RepositoryId, asked: Asked<'_>) -> Follower {
     let of_repository = state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository.as_str()));
     let keys: Vec<OfKey<'_>> = of_repository
         .filter_map(|runs| {
             // A record of another kind's key tells nothing.
             let other = RunKey::of(runs.kind, &runs.key).ok()?;
-            Some(OfKey {
-                relation: relation(key, &other),
-                runs: runs.runs.iter().map(StoredRun::kept).collect(),
-            })
+            let kept = runs.runs.iter().map(StoredRun::kept);
+            Some(OfKey::of(asked, &other, kept))
         })
         .collect();
     follower(&keys)
@@ -150,7 +219,7 @@ fn lesson(
     key: &RunKey,
     run: &RunUsage,
 ) -> Option<Lesson> {
-    outlook_follower(state, repository, key).lesson(&run.curve, run.paused())
+    outlook_follower(state, repository, run.asked(key)).lesson(&run.curve, run.paused())
 }
 
 /// `run` of `key` in `repository`, which just ended, with its [`lesson`].
@@ -179,11 +248,20 @@ impl StoredRun {
             whole: self.whole && !self.oom_killed,
             lesson: self.lesson.as_ref(),
             request: self.request.as_ref(),
+            arguments: self.arguments,
         }
     }
 }
 
 impl RunUsage {
+    /// What a forecast of this run of `key` is asked for.
+    pub(super) fn asked<'a>(&self, key: &'a RunKey) -> Asked<'a> {
+        Asked {
+            key,
+            arguments: self.arguments,
+        }
+    }
+
     pub(super) fn kept(&self) -> Kept<'_> {
         let paused = self.paused().min(self.duration);
         Kept {
@@ -195,6 +273,7 @@ impl RunUsage {
             whole: self.whole && !self.oom_killed,
             lesson: self.lesson.as_ref(),
             request: self.request.as_ref(),
+            arguments: self.arguments,
         }
     }
 

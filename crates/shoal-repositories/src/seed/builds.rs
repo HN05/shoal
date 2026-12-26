@@ -818,6 +818,7 @@ async fn measured_build(
         after_stop: false,
         failed: !cut_short && built.is_err(),
         lesson: None,
+        arguments: None,
     };
     admission.ran(run).await;
     built

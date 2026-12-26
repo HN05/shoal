@@ -66,6 +66,7 @@ fn pooled(kind: WaitKind, seconds: i64, runs_for: Option<Duration>) -> PooledArr
                     workflow: "ci.yml".into(),
                     name: "test".into(),
                 },
+                arguments: None,
             }),
             estimate: Some(4 * GIB),
             peak: 4 * GIB,

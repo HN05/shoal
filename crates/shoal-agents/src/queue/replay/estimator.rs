@@ -110,7 +110,7 @@ impl Estimator {
     /// starts, none for work of no key and in a repository without runs.
     pub(super) fn forecast(&self, arrival: &Arrival) -> Option<Forecast> {
         let run = arrival.run.as_ref()?;
-        Some(self.history.get(&run.repository)?.forecast(&run.key))
+        Some(self.history.get(&run.repository)?.forecast(run.asked()))
     }
 
     /// The runs of `repository`, none before any ran.
@@ -161,6 +161,7 @@ impl Estimator {
             },
             request: Some(request(arrival)),
             lesson: None,
+            arguments: run.arguments,
         };
         self.ran.insert(arrival.id.clone());
         let history = self.history.entry(run.repository.clone()).or_default();

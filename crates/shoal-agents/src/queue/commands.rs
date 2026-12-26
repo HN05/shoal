@@ -21,8 +21,8 @@ use shoal_daemon_base::{
     callers::Caller,
     events::record_command_ran,
     run_usage::{
-        Interruptions, Jobs, RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs,
-        interruptions, record_run, with_lesson,
+        Asked, Interruptions, Jobs, RunKey, RunStop, RunUsage, expected_command_memory,
+        expected_jobs, interruptions, record_run, with_lesson,
     },
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
@@ -587,7 +587,11 @@ impl Agents {
         let key = RunKey::Command(request.command.clone());
         let per_job = self.per_job_of(estimate, jobs);
         let cpu_quota = takes_cpu_quota(&tools, jobs);
-        let forecast = self.forecast(&state, (&repository, &key));
+        let asked = Asked {
+            key: &key,
+            arguments: request.command.arguments(request.configured.as_ref()),
+        };
+        let forecast = self.forecast(&state, &repository, asked);
         let interruptions = interruptions(&state, &repository, &key);
         Ok(Admitting {
             space: space.id,
@@ -788,6 +792,7 @@ impl Agents {
             shortfall: kept.shortfall,
             request: request_of(&request.admit_as, kept.execution),
             lesson: None,
+            arguments: request.command.arguments(request.configured.as_ref()),
         };
         let command = request.command;
         let key = RunKey::Command(command.clone());
