@@ -25,6 +25,7 @@ JOB = (
     ".forgejo/scripts/ci-toolchain.sh",
     ".forgejo/scripts/fetch-base.sh",
     ".forgejo/scripts/lock-target-dir.sh",
+    ".forgejo/scripts/musl-tests.sh",
     ".forgejo/scripts/rustc-checksums.sh",
     "scripts/crates_checks.py",
     "scripts/affected_packages.py",

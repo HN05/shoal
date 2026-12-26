@@ -32,6 +32,7 @@ WORKSPACE_INPUTS = (
     ".forgejo/scripts/rustc-checksums.sh",
     "scripts/affected_packages.py",
     "scripts/check_package_sources.py",
+    "scripts/ci_rust.py",
     "scripts/integration_tests.toml",
 )
 # The root package's directory is the workspace's, so it owns only these.

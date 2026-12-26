@@ -158,69 +158,25 @@ jobs:
       PR_BASE: ${{ github.event.pull_request.base.sha }}
       # Builds as the seed did (docs/ci.md#jobs-that-start-from-the-seed).
       CARGO_INCREMENTAL: "1"
-      SHOAL_TEST_REX_ARCHIVE: download
+    # scripts/ci_rust.py's steps, in order, which `shoal run rust` runs too.
     steps:
       - name: Toolchain
-        run: .forgejo/scripts/check-toolchain.sh
+        run: python3 scripts/ci_rust.py toolchain --base "$PR_BASE"
 
       - name: cargo fmt --check
-        run: cargo fmt --all -- --check
+        run: python3 scripts/ci_rust.py fmt --base "$PR_BASE"
 
-      - name: Packages the change affects
-        id: affected
-        shell: bash
-        run: |
-          set -euo pipefail
-          packages=all
-          if [ -n "$PR_BASE" ]; then
-            packages=$(python3 scripts/affected_packages.py "$PR_BASE" | paste -sd ' ' -)
-          fi
-          echo "affected packages: ${packages:-none}"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-
-      # The whole workspace builds: with `-p`, Cargo would unify features over
-      # the selected packages alone and rebuild dependencies the seed has.
       - name: cargo clippy
-        if: steps.affected.outputs.packages != ''
-        run: |
-          CARGO_BUILD_WARNINGS=deny cargo clippy --locked --all-targets
+        run: python3 scripts/ci_rust.py clippy --base "$PR_BASE"
 
       - name: cargo nextest run
-        if: steps.affected.outputs.packages != ''
-        env:
-          PACKAGES: ${{ steps.affected.outputs.packages }}
-        run: |
-          set -eu
-          filter=all
-          if [ "$PACKAGES" != all ]; then
-            filter=$(python3 scripts/affected_packages.py --nextest-filter "$PR_BASE")
-          fi
-          echo "tests: $filter"
-          if [ "$filter" = all ]; then
-            cargo nextest run --locked --profile ci
-          else
-            cargo nextest run --locked --profile ci --no-tests=pass -E "$filter"
-          fi
+        run: python3 scripts/ci_rust.py nextest --base "$PR_BASE"
 
       - name: Packages build only from their own files
-        if: steps.affected.outputs.packages != ''
-        run: python3 scripts/check_package_sources.py
+        run: python3 scripts/ci_rust.py package-sources --base "$PR_BASE"
 
       - name: cargo test --doc
-        if: steps.affected.outputs.packages != ''
-        shell: bash
-        env:
-          PACKAGES: ${{ steps.affected.outputs.packages }}
-        run: |
-          set -euo pipefail
-          if [ "$PACKAGES" != all ]; then
-            doctested=$(python3 scripts/affected_packages.py --doctests "$PR_BASE")
-            if [ -z "$doctested" ]; then
-              echo "no affected package holds a doc test"
-              exit 0
-            fi
-          fi
-          cargo test --doc --locked
+        run: python3 scripts/ci_rust.py doctests --base "$PR_BASE"
 
   scripts:
     name: scripts
@@ -311,12 +267,6 @@ jobs:
     defaults:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
-    env:
-      RUSTFLAGS: '-D warnings'
-      # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
-      CARGO_INCREMENTAL: "0"
-      CARGO_PROFILE_DEV_DEBUG: "0"
-      CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - name: Base
         id: base
@@ -327,35 +277,17 @@ jobs:
           TOKEN: ${{ github.token }}
         run: .forgejo/scripts/fetch-base.sh
 
-      # One step, because the target directory slot lasts as long as the
-      # step's shell.
+      # `shoal run musl-tests` runs the same script.
       - name: Musl tests of the ownership module and the allocators, as the change needs (holding a target directory slot)
         shell: bash
         env:
           BASE: ${{ steps.base.outputs.base }}
-          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+          PUSH: ${{ github.event_name != 'pull_request' }}
         run: |
-          set -euo pipefail
-          . .forgejo/scripts/ci-toolchain.sh
-          mode=
-          if [ "$PULL_REQUEST" = true ]; then
-            mode=--pull-request
+          if [ "$PUSH" = true ]; then
+            set -- --push
           fi
-          steps=$(python3 scripts/crates_checks.py --musl-tests $mode ${BASE:+"$BASE"})
-          if [ -z "$steps" ]; then
-            echo "the change reaches no musl test: skipping the tests"
-            exit 0
-          fi
-          printf 'steps:\n%s\n' "$steps"
-          CARGO_TARGET_DIR=${CI_TARGET_DIR:?.shoal.toml sets it in [env]}
-          . .forgejo/scripts/lock-target-dir.sh
-          while read -r step package <&3; do
-            case "$step" in
-              ownership) cargo-zigbuild test --locked --target "$CI_MUSL_TARGET" -p shoal-daemon-base --lib ownership ;;
-              allocator) cargo-zigbuild test --locked --target "$CI_MUSL_TARGET" -p "$package" --bin "$package" -- --test-threads=1 ;;
-              *) echo "unknown step: $step" >&2; exit 1 ;;
-            esac
-          done 3<<< "$steps"
+          .forgejo/scripts/musl-tests.sh --base "$BASE" "$@"
 
   # A batch of the merge queue can hold several PRs, so a failure on main
   # opens an issue rather than fall to one PR's agent.

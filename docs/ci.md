@@ -31,7 +31,7 @@ through the forge's merge button, runs every job, so
 A batch of the queue can hold several PRs, so a macos failure on main opens
 or comments on the `main-broken` issue titled `macos fails on main`.
 
-Run `shoal run test-affected` to reproduce PR selection. Keep inputs in
+Run `shoal run rust` to reproduce PR selection. Keep inputs in
 the package that uses them or its dependencies so
 [affected_packages.py](../scripts/affected_packages.py) finds consumers.
 The root depends on every crate. Update
