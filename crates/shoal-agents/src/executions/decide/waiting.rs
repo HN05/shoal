@@ -241,7 +241,7 @@ fn recover(
             stepped(admitted, at(Rechecking(grant))).then(Step::DoneCancels { protection })
         }
         (Rechecking(grant), Event::DoneChecked(Ok(false))) => {
-            stepped(waiting, at(Resuming)).then(Step::ResumeAdmitted { grant })
+            stepped(waiting, at(Resuming)).then(Step::ResumeAdmitted { grant, protection })
         }
         (Resuming, Event::Resumed(Ok(resumed))) => resume(execution, waiting, records, resumed),
         (Proving | Surviving, Event::Proven(Err(failure)))

@@ -3,6 +3,7 @@ use crate::{
 };
 use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
+use shoal_selectors::Selector;
 
 use super::*;
 
@@ -367,5 +368,25 @@ async fn an_agent_without_a_launch_waits_out_one_queued_in_its_workspace() {
         .queue_remove(daemon, entry.id.as_str(), Caller::root()))
     .await
     .unwrap();
+    reserve().await.unwrap();
+}
+
+#[tokio::test]
+async fn an_agent_without_a_launch_waits_out_disk_protection() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("stopped").await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let reserve = async || {
+        (fixture.agents.reserve_worker(&*fixture.daemon, &selector))
+            .await
+            .map(drop)
+    };
+    fixture.agents.agent_queue.stop_for_disk_space();
+    let message = format!("{:#}", reserve().await.unwrap_err());
+    let resume = format!("`shoal resume {}`", Selector::from(workspace.number));
+    for expected in ["disk protection", "stays stopped", &resume, "shoal status"] {
+        assert!(message.contains(expected), "{message}");
+    }
+    fixture.agents.agent_queue.end_disk_emergency();
     reserve().await.unwrap();
 }

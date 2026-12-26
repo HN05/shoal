@@ -13,13 +13,12 @@ use shoal_core::ai::SkillDirectory;
 
 use crate::Agents;
 use crate::config::permissions::{PermissionChange, PermissionsConfig};
-use crate::control::Pause;
 use crate::control::Protection;
+use crate::control::{AdmittedRestore, Pause};
 use crate::daemon::Daemon;
 use crate::execution::recovery;
 use crate::executions::decide::{Event, Failure, Resumed, Settled};
 use crate::log;
-use crate::queue::Grant;
 
 /// The stopped agent of `execution_id` in the space `workspace_id`, whose
 /// wrapper waits for its restore.
@@ -225,15 +224,15 @@ impl Resumes<'_> {
         Event::Resumed(resumed.await.map_err(failure))
     }
 
-    /// Resume the agent the agent queue admitted for `grant`.
-    pub async fn admitted(self, grant: Grant) -> Event {
-        Event::Resumed(self.resume(Some(grant)).await.map_err(failure))
+    /// Resume the agent whose restore the agent queue `admitted`.
+    pub async fn admitted(self, admitted: AdmittedRestore) -> Event {
+        Event::Resumed(self.resume(Some(admitted)).await.map_err(failure))
     }
 
     /// Resume the stopped agent with the workspace's ports, under the
     /// narrowing its saved record gives it, unless a stop cancelled its
-    /// restore. `grant` is what admitted an automatic restore.
-    async fn resume(self, grant: Option<Grant>) -> Result<Option<Resumed>> {
+    /// restore. `admitted` names an automatic restore.
+    async fn resume(self, admitted: Option<AdmittedRestore>) -> Result<Option<Resumed>> {
         let Restore {
             agents,
             daemon,
@@ -242,7 +241,7 @@ impl Resumes<'_> {
         } = self.restore;
         let ports = (agents.records.leases()).workspace_ports(&agents.store.state(), workspace_id);
         let (narrowing, saved) = self.saved_narrowing().await?;
-        let resumed = (agents.resume_agent_execution(daemon, execution_id, grant)).await;
+        let resumed = (agents.resume_agent_execution(daemon, execution_id, admitted)).await;
         if saved.is_some() && !matches!(resumed, Ok(true)) {
             release_restore(agents, execution_id).await;
         }

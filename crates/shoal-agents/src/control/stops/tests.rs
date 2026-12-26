@@ -1,9 +1,11 @@
+use crate::control::AdmittedRestore;
 use crate::control::Protection;
 use crate::control::ProtectionExt;
 use crate::control::stops::*;
 use crate::executions::ExecutionKind;
 use crate::executions::StartedExecution;
 use crate::executions::StopRequest;
+use crate::queue::Grant;
 use crate::stand_in::Fixture;
 use crate::state::AgentState;
 use shoal_daemon_base::callers::Caller;
@@ -277,7 +279,70 @@ async fn a_resume_after_a_stop_request_leaves_the_agent_stopped() {
             .await
             .unwrap()
     );
+    // The stop the wait holds yields to the request too.
+    assert!(
+        !fixture
+            .agents
+            .resume_agent_execution(&*fixture.daemon, id, Some(admitted(load())))
+            .await
+            .unwrap()
+    );
     assert!(*execution.stop.borrow());
+}
+
+/// The admission of a restore whose wrapper waited out `protection`.
+fn admitted(protection: Protection) -> AdmittedRestore {
+    AdmittedRestore {
+        grant: Grant::Queue,
+        protection,
+    }
+}
+
+#[tokio::test]
+async fn an_admitted_restore_resumes_after_the_stop_its_wait_holds_without_a_record() {
+    let fixture = Arc::new(Fixture::new().await);
+    let execution = idle_agent(&fixture).await;
+    let id = &execution.plan.id;
+    assert!(
+        fixture
+            .agents
+            .stop_for_overload(
+                &*fixture.daemon,
+                crate::overload::Pressure::Memory(shoal_protocol::test_support::pressure::IN_USE)
+            )
+            .await
+    );
+    // An idle stop that loses to the disk signal forgets the record.
+    fixture.agents.forget_agent_stop(id).await;
+    assert_eq!(recorded(&fixture, id).await, None);
+    assert!(
+        fixture
+            .agents
+            .resume_agent_execution(&*fixture.daemon, id, Some(admitted(critical_disk())))
+            .await
+            .unwrap()
+    );
+    assert!(!*execution.stop.borrow());
+}
+
+#[tokio::test]
+async fn a_disk_stop_the_store_cannot_record_leaves_the_agent_to_the_signal() {
+    let fixture = Arc::new(Fixture::new().await);
+    let execution = idle_agent(&fixture).await;
+    let id = &execution.plan.id;
+    fixture.agents.agent_queue.signal_disk_stop(critical_disk());
+    refuse_records(&fixture, &["agent_stops"]).await;
+    let stopped = (fixture.agents)
+        .stop_agents_for_disk_space(&*fixture.daemon, &critical_disk())
+        .await;
+    assert_eq!(
+        stopped.iter().map(|agent| &agent.id).collect::<Vec<_>>(),
+        [id]
+    );
+    // No stop request cancels the restore the signal's pause waits for.
+    assert!(!*execution.stop.borrow());
+    assert_eq!(fixture.agents.stop_request(id).await, None);
+    assert!(fixture.agents.restore_awaited(id, &critical_disk()).await);
 }
 
 #[tokio::test]

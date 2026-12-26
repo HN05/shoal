@@ -274,6 +274,24 @@ impl Agents {
     /// as [`awaited`] says. One of an execution no agent connected for
     /// authorizes nothing.
     pub async fn agent_overload(&self, id: &ExecutionId) -> Option<Protection> {
+        self.awaited_stop(id, |state| get(state, id)).await
+    }
+
+    /// Whether the tracked agent of `id` still awaits the restore after
+    /// `protection`, which its wrapper's wait holds: only a stop request or
+    /// a restart in progress supersedes it, recorded or not.
+    pub async fn restore_awaited(&self, id: &ExecutionId, protection: &Protection) -> bool {
+        let protection = Some(protection.clone());
+        self.awaited_stop(id, |_| protection).await.is_some()
+    }
+
+    /// The protection stop `stopped` reads, as [`awaited`] says for the
+    /// tracked agent of `id`.
+    async fn awaited_stop(
+        &self,
+        id: &ExecutionId,
+        stopped: impl FnOnce(&State) -> Option<Protection>,
+    ) -> Option<Protection> {
         // A stop the store could not record cancels it, as a recorded one
         // does.
         let superseded = (self.executions)
@@ -284,8 +302,8 @@ impl Agents {
         }
         let state = self.store.state();
         let recorded = crate::restarts::record::under_way(&state, id).map(|under_way| {
-            let stopped = stop_requests::get(&state, id).is_some();
-            awaited(get(&state, id), stopped, under_way.is_some())
+            let requested = stop_requests::get(&state, id).is_some();
+            awaited(stopped(&state), requested, under_way.is_some())
         });
         recorded.unwrap_or_else(|error| {
             log!("stop of execution {id} unreadable: {error:#}");
