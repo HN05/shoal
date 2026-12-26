@@ -342,6 +342,7 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work,
         pressure: calm,
         native: None,
@@ -355,6 +356,7 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
         in_use: Some(3_000),
         stall: None,
         throttled: false,
+        flow: None,
     };
     assert_eq!(reading(3_000, Some(work)).outside_work(), Some(4_000));
     // A work reading past the machine's, as a process tree's sum can be,
@@ -370,6 +372,7 @@ fn memory_outside_the_work_is_the_machines_less_the_works() {
         in_use: None,
         stall: None,
         throttled: false,
+        flow: None,
     };
     assert_eq!(reading(3_000, Some(footprint)).outside_work(), None);
     let unread = Some(WorkMemory::Unread);

@@ -5,8 +5,10 @@ use shoal_protocol::pressure::{Measured, Percent, PressureReading};
 #[cfg(target_os = "macos")]
 use crate::process::sysctl;
 
+mod flow;
 mod work;
 
+pub use flow::Flow;
 pub use work::{SampledWork, WorkLimit};
 
 /// Memory in bytes: all of it, and what new work can use without pushing
@@ -87,6 +89,8 @@ pub struct MemoryReading {
     /// The pages swapped in since boot; none off Linux, or where the kernel
     /// does not count them.
     pub swap_ins: Option<u64>,
+    /// None off Linux, or where the kernel does not count it.
+    pub flow: Option<Flow>,
     pub work: Option<WorkMemory>,
     pub pressure: MemoryPressure,
     /// The level past normal that macOS reports, which there decides the
@@ -96,6 +100,44 @@ pub struct MemoryReading {
 }
 
 impl MemoryReading {
+    /// The pressure of the machine and of the work apart, the work's none
+    /// where it was not read.
+    pub fn by_side(&self, levels: &MemoryLevels) -> (MemoryPressure, Option<MemoryPressure>) {
+        let work = match self.work {
+            Some(WorkMemory::Read { memory, stall, .. }) => {
+                Some(pressure(memory, stall, levels, Measured::Work))
+            }
+            Some(WorkMemory::Unread) | None => None,
+        };
+        // macOS's own level decides the machine's there, whatever `levels` say.
+        match cfg!(target_os = "macos") {
+            true => (self.pressure, work),
+            false => (
+                pressure(self.memory, self.stall, levels, Measured::Machine),
+                work,
+            ),
+        }
+    }
+
+    /// This reading without the stall of the machine or of the work where
+    /// `machine` or `work` says that memory is to spare there, its pressure
+    /// read against `levels` anew.
+    #[must_use]
+    pub fn heeding(self, levels: &MemoryLevels, machine: bool, work: bool) -> Self {
+        let mut heeded = self;
+        heeded.stall = self.stall.filter(|_| machine);
+        if let Some(WorkMemory::Read { stall, .. }) = &mut heeded.work {
+            *stall = stall.filter(|_| work);
+        }
+        if heeded == self {
+            return self;
+        }
+        let (host, of_work) = heeded.by_side(levels);
+        heeded.pressure = of_work.map_or(host, |of_work| host.or(of_work));
+        heeded.pressure.safe &= self.work != Some(WorkMemory::Unread);
+        heeded
+    }
+
     /// The bytes of RAM in use outside Shoal's work: the machine's less
     /// the work's. None without a reading of the work's.
     pub fn outside_work(&self) -> Option<u64> {
@@ -124,6 +166,7 @@ pub enum WorkMemory {
         /// the machine swaps without zram, so what the work holds past the
         /// limit goes to swap rather than RAM.
         throttled: bool,
+        flow: Option<Flow>,
     },
     /// The work could not be read, as without a current usage sample.
     Unread,
@@ -152,6 +195,7 @@ pub(crate) fn memory(
                 in_use: read.in_use,
                 stall: read.stall,
                 throttled: read.throttled && !swaps_to_zram(),
+                flow: read.flow,
             }),
             pressure: (machine.pressure).or(pressure(
                 read.memory,
@@ -177,11 +221,14 @@ fn machine(levels: &MemoryLevels) -> Result<MemoryReading> {
     let text = std::fs::read_to_string("/proc/meminfo").context("read memory availability")?;
     let memory = linux_memory(&text)?;
     let stall = read_stall("/proc/pressure/memory".as_ref())?;
+    // Neither fails the memory reading: without them, stall alone decides.
+    let vmstat = std::fs::read_to_string("/proc/vmstat").ok();
     Ok(MemoryReading {
         memory,
         swap: linux_swap(&text)?,
         stall,
-        swap_ins: read_swap_ins(),
+        swap_ins: vmstat.as_deref().and_then(vmstat_swap_ins),
+        flow: vmstat.as_deref().and_then(flow::of_machine),
         work: None,
         pressure: pressure(memory, stall, levels, Measured::Machine),
         native: None,
@@ -342,15 +389,7 @@ fn linux_swap(meminfo: &str) -> Result<Option<Memory>> {
     }))
 }
 
-/// The pages swapped in since boot, from `/proc/vmstat`. Nothing decides on
-/// them yet, so a failed reading gives none rather than failing the memory
-/// reading.
-#[cfg(target_os = "linux")]
-fn read_swap_ins() -> Option<u64> {
-    let text = std::fs::read_to_string("/proc/vmstat").ok()?;
-    vmstat_swap_ins(&text)
-}
-
+/// The pages swapped in since boot, from `/proc/vmstat`.
 #[cfg(any(target_os = "linux", test))]
 fn vmstat_swap_ins(text: &str) -> Option<u64> {
     text.lines()
@@ -492,6 +531,7 @@ fn machine(_levels: &MemoryLevels) -> Result<MemoryReading> {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work: None,
         pressure: MemoryPressure {
             critical: (native == Some(NativePressure::Critical))

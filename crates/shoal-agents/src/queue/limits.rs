@@ -1555,6 +1555,7 @@ impl Agents {
             &self.host,
             daemon.memory().work_limit(),
             self.agent_queue.paused_swap(),
+            self.memory_judged(overload).as_ref(),
         );
         let cap = memory.cap(overload);
         let activities: Vec<_> = (activities.into_iter())

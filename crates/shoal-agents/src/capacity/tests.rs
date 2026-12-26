@@ -445,6 +445,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work,
         pressure,
         native: None,
@@ -476,6 +477,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
         in_use: Some(gib(6)),
         stall: None,
         throttled: false,
+        flow: None,
     };
     assert_eq!(
         reading_room(&reading(Some(roomy)), &settings, outside),
@@ -493,6 +495,7 @@ fn work_under_a_limit_has_the_room_its_limit_leaves() {
                 in_use: Some(gib(6)),
                 stall: None,
                 throttled: false,
+                flow: None,
             })),
             &settings,
             outside,
@@ -521,6 +524,7 @@ fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() 
             swap: None,
             stall: None,
             swap_ins: None,
+            flow: None,
             work,
             pressure,
             native: None,
@@ -536,6 +540,7 @@ fn the_machine_caps_a_build_at_the_least_its_memory_and_the_work_s_limit_hold() 
         in_use: Some(9 * GIB),
         stall: None,
         throttled: false,
+        flow: None,
     };
     assert_eq!(cap(Some(limited)), 10 * GIB * warning / 100);
     assert_eq!(MemoryRead::Off.cap(&settings), MachineCap::default());
@@ -558,6 +563,7 @@ fn unread_work_admits_nothing() {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work: Some(load::WorkMemory::Unread),
         pressure,
         native: None,
@@ -573,7 +579,7 @@ fn starts_are_paced_only_where_a_memory_reading_lags_behind_them() {
     let host = HostReadings::fixed();
     let mut settings = Overload::default();
     let paced = |settings: &Overload| {
-        let memory = read_memory(settings, &host, None, 0);
+        let memory = read_memory(settings, &host, None, 0, None);
         super::sample(&[], settings, (&memory, Reserve::default()), &host).paced
     };
     assert!(!paced(&settings));
@@ -717,6 +723,7 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work: Some(load::WorkMemory::Read {
             memory: load::Memory {
                 total: 50 * GIB,
@@ -725,6 +732,7 @@ fn the_reserve_s_shortfall_is_what_its_outside_margin_passes_in_ram() {
             in_use: Some(30 * GIB),
             stall: None,
             throttled: false,
+            flow: None,
         }),
         pressure: load::MemoryPressure {
             critical: None,
@@ -816,6 +824,7 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work,
         pressure,
         native: None,
@@ -828,6 +837,7 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
         in_use: Some(gib(30)),
         stall: None,
         throttled: false,
+        flow: None,
     };
     let warning = gib(100) * u64::from(settings.warning.memory_used_percent) / 100;
     let beside = outside_room(&reading(Some(work)), &settings, gib(5));
@@ -966,11 +976,13 @@ fn lent_bytes_raise_the_room_only_where_the_machine_s_ram_binds() {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work: work.map(|available| load::WorkMemory::Read {
             memory: memory(available),
             in_use: None,
             stall: None,
             throttled: false,
+            flow: None,
         }),
         pressure: load::MemoryPressure {
             critical: None,

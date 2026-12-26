@@ -6,6 +6,7 @@ pub mod dependencies;
 pub mod feedback;
 pub mod overrun;
 pub mod placement;
+pub mod pressure;
 pub mod ranking;
 pub mod run_order;
 pub mod scheduler;

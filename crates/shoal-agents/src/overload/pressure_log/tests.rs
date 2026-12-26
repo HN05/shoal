@@ -57,6 +57,7 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
             full_avg10: 30.25,
         }),
         swap_ins: None,
+        flow: None,
         work: Some(WorkMemory::Read {
             memory: Memory {
                 total: 500,
@@ -65,6 +66,7 @@ fn the_log_line_carries_the_figures_pressure_stands_on() {
             in_use: Some(400),
             stall: None,
             throttled: false,
+            flow: None,
         }),
         pressure: STALLED,
         native: None,
@@ -91,10 +93,35 @@ fn the_log_line_leaves_out_swap_figures_it_did_not_read() {
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work: None,
         pressure: STALLED,
         native: None,
     };
     let text = describe(&reading, None);
     assert!(!text.contains("swap"), "{text}");
+}
+
+#[test]
+fn the_log_says_why_a_stall_counts_or_is_harmless() {
+    let harmful = Pressure::Harmful {
+        whose: Whose::Host,
+        evidence: Evidence::ReadBack {
+            returned: 600 << 20,
+        },
+    };
+    let cases = [
+        (harmful, "harmful, the machine is short: 600 MiB came back"),
+        (
+            Pressure::Harmless(Cause::OwnCap),
+            "harmless: a control group is at a cap of its own",
+        ),
+        (
+            Pressure::Unknown(Missing::Work),
+            "counted as short: Shoal's work was not read",
+        ),
+    ];
+    for (judged, text) in cases {
+        assert!(verdict(judged).starts_with(text), "{}", verdict(judged));
+    }
 }

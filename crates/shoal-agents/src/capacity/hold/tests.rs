@@ -39,6 +39,7 @@ fn reading(used_percent: u64, stall: Option<load::Stall>) -> MemoryRead {
         swap: None,
         stall,
         swap_ins: None,
+        flow: None,
         work: None,
         pressure: load::MemoryPressure {
             critical: None,
@@ -141,6 +142,7 @@ fn the_work_under_its_limit_counts_where_it_uses_more() {
         in_use: Some(9 * GIB),
         stall: None,
         throttled: false,
+        flow: None,
     });
     let held = machine_hold(
         &sample(MemoryState::Critical, Some(u64::MAX)),

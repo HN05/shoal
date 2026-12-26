@@ -5,7 +5,7 @@
 //! count for every space.
 use anyhow::{Context, Result};
 
-use super::{Memory, Stall};
+use super::{Flow, Memory, Stall};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkLimit {
@@ -43,6 +43,7 @@ pub(super) struct Read {
     /// what the work holds past it to swap: the work slice caps it there
     /// and none of it runs outside the slice.
     pub(super) throttled: bool,
+    pub(super) flow: Option<Flow>,
 }
 
 /// What the work uses: its working set, which its limit counts, and the
@@ -66,6 +67,7 @@ impl WorkLimit {
             in_use: used.in_use,
             stall,
             throttled: self.throttled(slice),
+            flow: slice.and_then(|slice| slice.flow),
         })
     }
 
@@ -129,6 +131,7 @@ struct Slice {
     uncached: u64,
     stall: Option<Stall>,
     throttled_above: u64,
+    flow: Option<Flow>,
 }
 
 #[cfg(target_os = "linux")]
@@ -150,6 +153,7 @@ fn slice() -> Result<Option<Slice>> {
         uncached,
         stall: super::read_stall(&group.join("memory.pressure"))?,
         throttled_above: high.unwrap_or(u64::MAX),
+        flow: super::flow::of_work(&group),
     }))
 }
 

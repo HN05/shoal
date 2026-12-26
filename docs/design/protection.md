@@ -17,10 +17,99 @@ A missing sample gives no authority to stop work or assume recovery.
 Reset that signal's timer. Keep warning, stop and recovery levels distinct
 so one quiet sample cannot immediately restart everything.
 
+## Stall and shortage
+
+Memory stall says that tasks wait, not why. They also wait while page cache
+turns over, the kernel compacts memory, or a program outside Shoal meets a
+cap of its own. Stopping or holding Shoal's work frees nothing those tasks
+need. [`shoal_schedule::pressure`](../../crates/shoal-schedule/src/pressure.rs)
+decides whether a stall counts, for protection, recovery and admission alike.
+
+A stall counts on a side, the host or the work under its limit, while that
+side is short of memory. The kernel must have evicted memory because that side
+ran out, and one of these must hold:
+
+- **Memory in use is past the recovery level**, `recovery.memory_used_percent`.
+  The user's own setting says what is healthy.
+- **What it evicts comes back.** Between two samples, at least half as much
+  evicted memory was read back as was evicted, so tasks still use it. Page
+  cache reads as available even while programs use it, so memory can thrash
+  far below any level. This test does not depend on how much is in use or on
+  the machine's size.
+
+The work is also short wherever the host is. The host's reading never needs
+the work to stall too. While another program thrashed the whole machine, idle
+work read 0% stall, yet its memory could have relieved the host.
+
+Judge both over ten seconds, the time the kernel's stall average covers. One
+sample between two shortages then does not restart the stop timer, and a
+one-minute average that outlasts its shortage holds nothing.
+
+Unknown never counts as harmless. Without the kernel's counts, an earlier
+sample or the work's reading, every stall counts and the levels alone decide.
+Memory in use past its stop level stops work whatever the counts say.
+Admission also ignores a judgement once the next sample is overdue. macOS
+judges its own memory, compression included, so its native level stands.
+
+`allocstall` and `kswapd`'s scans rise only when the machine itself runs out.
+Since Linux 7.1, those of direct reclaim in `/proc/vmstat` also count groups
+at their own caps, so they cannot tell the two apart. The bytes read back
+count every group too, and what thrashes at its own cap reads nearly all of it
+back. For the machine, suppose that everything `kswapd` did not evict came
+back, and count only what came back beyond it against what `kswapd` evicted.
+Where direct reclaim does nearly all of the machine's evicting, only memory in
+use past the recovery level shows the shortage. In the recordings it was at
+91% or more then.
+
+### Measurements
+
+`scripts/measure_pressure.py` records these cases in virtual machines with a
+kernel and swap of their own. On Linux 7.3 with 944 MiB of RAM, swap at
+150 MiB/s and work capped at 600 MiB:
+
+| Case | Full stall, host / work | Available | Machine evicts | Counts |
+| --- | --- | --- | --- | --- |
+| Backup through the page cache, in or outside the work | 0% / 0% | 561–649 MiB | only outside | no |
+| Program at its own cap of 120 MiB | 3% / 0% | 581 MiB | no | no |
+| The same beside a program that fills the page cache | 4–8% / 0% | 534–543 MiB | yes | no |
+| Work past its limit | 20–31% / 19–33% | 182 MiB | no | yes |
+| The same with swap at 20 MiB/s | 32–74% / 37–76% | 192 MiB | no | yes |
+| Work past RAM, without a limit | 26–53% / 29–56% | 0–32 MiB | yes | yes |
+| Another program past RAM, work idle | 26–57% / 0% | 0–55 MiB | yes | yes |
+| Work using a mapped file larger than its limit | 0% / 0% | 651–751 MiB | no | yes |
+
+Thrashing read back 0.6 to 1.0 of what it evicted from 2 to 4 seconds after
+it began to evict, and close to 1.0 once steady. Slow swap took longer, as
+its queue still held evicted pages, but memory in use was past its level
+throughout. A backup read back almost nothing until it read the same file
+again. The mapped file thrashed without stalling: enough faults were served
+that some task always ran, so neither the old rule nor this one stops work
+for it.
+
+In every recorded thrashing case, stall counts from the first sample that
+passes the stop level, as it did before this rule. Protection therefore acts
+no later. With `load = "balanced"`, stall passed its level 2 to 4 seconds
+after the load began and stopped work 10 seconds later, before and after the
+change. The recordings are the tests' fixtures.
+
+This decides whether pressure is real, not whether a stop relieves it. The
+[stop order](../reference/load.md#what-a-stop-must-free) leaves out work that
+holds next to nothing, but not CI jobs. #6446 plans stops by what they free.
+
+The guests compacted memory but did not stall on it. #6390 measured it on
+laptop, with 31% of memory in use and 22 GiB available. Tests cover it with
+made-up counts.
+
+A program at its own cap can still count as a shortage while the host itself
+evicts, as a backup makes it do. That takes memory in use past the recovery
+level, or most of what is evicted coming back, as when the backup reads the
+same data twice. Both err towards protection.
+
 ## Overruns
 
-On Linux, high usage can precede a stall. Sustained full stall means the
-machine is already losing progress. On macOS use native pressure.
+On Linux, high usage can precede a stall. Sustained full stall beside a
+[shortage](#stall-and-shortage) means the machine is already losing progress.
+On macOS use native pressure.
 For an estimate overrun, disk-backed swap can buy time for builds to end.
 Zram consumes RAM itself, so it provides no such allowance.
 
@@ -83,7 +172,8 @@ runtime settings on reload and reconcile drift. Development builds leave
 the installed daemon's slice alone.
 
 Check both host and work pressure. A healthy host can hide a saturated
-slice and a healthy slice can hide pressure elsewhere. A configured limit
+slice and a healthy slice can hide pressure elsewhere. Judge each side's
+[shortage](#stall-and-shortage) by its own readings. A configured limit
 on macOS informs Shoal's decisions without a kernel cap.
 
 ## Work usage

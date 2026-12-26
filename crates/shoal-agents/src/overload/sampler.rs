@@ -20,12 +20,13 @@ use super::{
 use shoal_core::host_readings::HostReadings;
 use shoal_protocol::pressure::PressureReading;
 use shoal_schedule::overrun::{self, Margin, Overrun, Response};
+use shoal_schedule::pressure::Judge;
 
 use crate::{
     Agents,
     config::{Config, MachineLimit},
     daemon::Daemon,
-    log,
+    log, memory_pressure,
     outside_memory::{Origin, Series},
     process::load::{self, MemoryReading},
     time::UnixTime,
@@ -109,6 +110,7 @@ pub(super) struct Sampler {
     /// The previous sample's count of pages swapped in, with when it was
     /// taken, which this sample's rate counts from.
     swap_ins: Option<(Instant, u64)>,
+    judge: Judge,
     /// Memory outside Shoal's work over the recent samples.
     outside: Series,
     overruns: Overruns,
@@ -144,6 +146,7 @@ impl Sampler {
             monitor: Monitor::default(),
             pressure_log: PressureLog::default(),
             swap_ins: None,
+            judge: Judge::default(),
             outside: Series::default(),
             overruns: Overruns::default(),
             overrun_records,
@@ -200,6 +203,8 @@ impl Sampler {
         (self.overruns).reload(|swap_free| overruns::margin(&config.machine, swap_free));
         if changed {
             self.monitor = Monitor::default();
+            self.judge = Judge::default();
+            self.agents.memory_judged.publish(None);
             self.pressing.send_replace(None);
         } else {
             let readings = Readings::take(&self.config, &self.agents, &*self.daemon);
@@ -229,18 +234,27 @@ impl Sampler {
         let config = self.config.clone();
         let settings = &config.machine.overload;
         let swap_in = self.swap_in_rate(now, readings.memory.as_ref());
+        let judged = memory_pressure::judge(
+            &mut self.judge,
+            now.into_std(),
+            readings.memory.as_ref(),
+            settings,
+        );
+        self.agents.memory_judged.publish(Some(judged));
         if let Some(reading) = &readings.memory {
-            self.pressure_log.observe(now, reading, swap_in);
+            self.pressure_log
+                .observe(now, reading, swap_in, judged.pressure);
         }
+        let memory = (readings.memory)
+            .map(|reading| memory_pressure::heeding(reading, Some(&judged), settings).pressure);
         self.follow_outside(readings.at, readings.memory.as_ref());
-        let sample = (readings.memory.as_ref()).map(|reading| {
+        let sample = (readings.memory.as_ref().zip(memory)).map(|(reading, pressure)| {
             let warning = settings.warning.memory_used_percent;
-            Sample::of(reading, warning, settings.memory.used_percent)
+            Sample::of(reading, pressure, warning, settings.memory.used_percent)
         });
         let native = readings
             .memory
             .is_some_and(|reading| reading.native.is_some());
-        let memory = readings.memory.map(|reading| reading.pressure);
         let admission = admission(&config);
         publish_busy_cpu(&self.agents, now, settings, admission, &readings.cpu);
         self.monitor.observe(now, settings, readings.cpu);

@@ -166,7 +166,7 @@ fn a_ride_out_that_ended_does_not_start_again_within_the_overrun() {
 }
 
 #[test]
-fn a_sample_reads_how_far_memory_runs_past_the_plan() {
+fn a_sample_reads_how_far_memory_runs_past_the_plan_and_its_harmless_stall() {
     let reading = MemoryReading {
         memory: crate::process::load::Memory {
             total: 100 * GIB,
@@ -176,8 +176,13 @@ fn a_sample_reads_how_far_memory_runs_past_the_plan() {
             total: 8 * GIB,
             available: 6 * GIB,
         }),
-        stall: None,
+        stall: Some(crate::process::load::Stall {
+            some_avg10: 9.0,
+            some_avg60: 9.0,
+            full_avg10: 8.0,
+        }),
         swap_ins: None,
+        flow: None,
         work: None,
         pressure: crate::process::load::MemoryPressure {
             critical: None,
@@ -188,9 +193,10 @@ fn a_sample_reads_how_far_memory_runs_past_the_plan() {
         native: None,
     };
 
-    let sample = Sample::of(&reading, 85, 95);
+    let sample = Sample::of(&reading, reading.pressure, 85, 95);
 
     assert_eq!(sample.over, 5 * GIB);
+    assert_eq!((sample.stalled, sample.stall), (false, Some(8.0)));
     assert_eq!(sample.swap_used, Some(2 * GIB));
 }
 
@@ -250,6 +256,7 @@ fn a_sample_is_throttled_only_where_the_throttled_work_alone_passed_its_stop_lev
         swap: None,
         stall: None,
         swap_ins: None,
+        flow: None,
         work: Some(WorkMemory::Read {
             memory: Memory {
                 total: 50 * GIB,
@@ -258,6 +265,7 @@ fn a_sample_is_throttled_only_where_the_throttled_work_alone_passed_its_stop_lev
             in_use: Some(48 * GIB),
             stall: None,
             throttled,
+            flow: None,
         }),
         pressure: MemoryPressure {
             critical,
@@ -268,7 +276,10 @@ fn a_sample_is_throttled_only_where_the_throttled_work_alone_passed_its_stop_lev
         native: None,
     };
 
-    let sample = |critical, throttled| Sample::of(&reading(critical, throttled), 85, 95).throttled;
+    let sample = |critical, throttled| {
+        let reading = reading(critical, throttled);
+        Sample::of(&reading, reading.pressure, 85, 95).throttled
+    };
     // The stop level keeps 5% of the work's 50 GiB limit free.
     let keeps_free = 50 * GIB * 5 / 100;
     assert_eq!(

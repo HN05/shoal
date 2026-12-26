@@ -49,6 +49,7 @@ pub mod lease_holders;
 pub mod long_run_alerts;
 pub mod lost_reports;
 pub mod machine_sleep;
+pub mod memory_pressure;
 pub mod messages;
 mod migrations;
 mod moving;
@@ -132,6 +133,7 @@ pub struct Agents {
     shutdown_stopped: tokio::sync::Mutex<bool>,
     /// The busy CPU the overload monitor reads for job admission.
     busy_cpu: busy_cpu::BusyCpu,
+    memory_judged: memory_pressure::Judged,
     /// What the agent queue keeps in memory.
     agent_queue: queue::AgentQueue,
     agent_time: queue::demand::LatestAgentTime,
@@ -220,6 +222,7 @@ impl Agents {
             session_hosts,
             shutdown_stopped: Default::default(),
             busy_cpu: Default::default(),
+            memory_judged: Default::default(),
             agent_queue: Default::default(),
             agent_time: Default::default(),
             presences: Default::default(),
