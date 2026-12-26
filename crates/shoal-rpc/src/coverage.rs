@@ -223,10 +223,10 @@ coverage! {
         PreviewMerge => Planned,
     }
     Removal(RemovalMethod) {
-        StopTargets => Planned,
-        StopSpace => Planned,
-        CheckStop => Planned,
-        StopProcesses => Planned,
+        StopTargets => Exposed(&["shoal/spaces/stop_targets"]),
+        StopSpace => Exposed(&["shoal/spaces/stop"]),
+        CheckStop => Exposed(&["shoal/spaces/check_stop"]),
+        StopProcesses => Exposed(&["shoal/spaces/stop_processes"]),
         CheckRemoval => Exposed(&["shoal/spaces/plan_removal"]),
         RemoveSpace => Exposed(&["shoal/spaces/remove"]),
         StartRemoval => Exposed(&["shoal/spaces/remove"]),

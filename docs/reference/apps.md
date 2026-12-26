@@ -270,6 +270,21 @@ conflicts with the branch `target`, else with its base, and the sensitive
 paths both sides change. Each acts on the workspace `workspace` names,
 else on the caller's own.
 
+### Stopping
+
+`shoal/spaces/stop` stops a space's agents and commands, keeping their
+sessions for `shoal resume`, cancels its queued launches and stops its
+untracked processes, other than the `shoal rpc` session and what started
+it. While an execution may still run it refuses with `unproven_stop`;
+check that the execution ended, then pass `acknowledge_unproven`.
+`shoal/spaces/check_stop` refuses what stopping would, so a script that
+stops several spaces checks each first, and `shoal/spaces/stop_targets`
+lists the spaces `shoal stop --all` takes. `shoal/spaces/stop_processes`
+stops only the untracked processes `selection` takes, `processes` or
+`leftovers`. Each acts on the space `space` names, else on the caller's own.
+A space's agent stops only the spaces below its own, which `check_stop`
+does not check.
+
 ### Removal
 
 `shoal/spaces/plan_removal` checks what removing a space takes: its

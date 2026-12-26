@@ -14752,6 +14752,13 @@
         "pattern": "^-?[0-9]+$",
         "type": "string"
       },
+      "Selection": {
+        "enum": [
+          "processes",
+          "leftovers"
+        ],
+        "type": "string"
+      },
       "Selector": {
         "type": "string"
       },
@@ -16973,6 +16980,23 @@
         ],
         "type": "string"
       },
+      "Stopped": {
+        "properties": {
+          "processes": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceName"
+          }
+        },
+        "required": [
+          "space",
+          "processes"
+        ],
+        "type": "object"
+      },
       "StoppedProcess": {
         "properties": {
           "command": {
@@ -16987,6 +17011,32 @@
         "required": [
           "pid",
           "command"
+        ],
+        "type": "object"
+      },
+      "StoppedSpace": {
+        "properties": {
+          "cancelled": {
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            },
+            "type": "array"
+          },
+          "cancelled_run": {
+            "type": "string"
+          },
+          "other_processes": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "saved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "other_processes",
+          "saved"
         ],
         "type": "object"
       },
@@ -19906,6 +19956,177 @@
         }
       },
       "x-shoal-target": "plan"
+    },
+    {
+      "description": "The spaces that stopping every space takes, as `shoal stop --all` does.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/stop_targets",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Space"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::stopping::targets",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Refuse now what stopping the space `space`, else the caller's own,\nwould refuse, so that stopping several checks each before any stops.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/check_stop",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "type": "null"
+        }
+      },
+      "x-shoal-client": "shoal_client::stopping::check",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Stop the agents and commands of the space `space`, else the caller's\nown, keeping their sessions, cancel its queued launches and stop its\nuntracked processes other than this session and what started it. A\nspace's agent stops only spaces below its own. It refuses with\n`unproven_stop` while an execution may still run, until the caller\nchecks it ended and passes `acknowledge_unproven`. It stops no space\nbelow this one.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/stop",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "acknowledge_unproven",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/StoppedSpace"
+        }
+      },
+      "x-shoal-client": "shoal_client::stopping::stop_space",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied",
+          "unproven_stop"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Stop the untracked processes of the space `space`, else the caller's\nown, that `selection` takes: all of them, or only those left behind\nafter their parent exited. This session and what started it go on.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/stop_processes",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "selection",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Selection"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Stopped"
+        }
+      },
+      "x-shoal-client": "shoal_client::stopping::stop_processes",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "List the agents running on this machine in the spaces the caller reads,\nwith the turn state each reported last.",

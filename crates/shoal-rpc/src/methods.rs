@@ -32,6 +32,7 @@ pub mod skills;
 pub mod sleep;
 pub mod space_edits;
 pub mod spaces;
+pub mod stopping;
 pub mod subscriptions;
 pub mod threads;
 pub mod triggers;
@@ -63,6 +64,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<diffs::Conflicts>();
     visit.method::<removals::PlanRemoval>();
     visit.method::<removals::Remove>();
+    visit.method::<stopping::Targets>();
+    visit.method::<stopping::CheckStop>();
+    visit.method::<stopping::Stop>();
+    visit.method::<stopping::StopProcesses>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();
