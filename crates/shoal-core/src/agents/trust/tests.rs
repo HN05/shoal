@@ -132,10 +132,9 @@ fn concurrent_trust_updates_keep_every_workspace() {
 }
 
 #[test]
-fn codex_trust_preserves_settings_comments_and_config_symlinks() {
+fn codex_trust_preserves_settings_and_comments() {
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("config.toml");
-    let link = dir.path().join("linked.toml");
     let workspace = dir.path().join("ws.with 'quotes' and \"quotes\"");
     fs::create_dir(&workspace).unwrap();
     let key = fs::canonicalize(&workspace).unwrap();
@@ -145,9 +144,7 @@ fn codex_trust_preserves_settings_comments_and_config_symlinks() {
         toml_edit::Key::new(key)
     );
     fs::write(&config, &original).unwrap();
-    std::os::unix::fs::symlink(&config, &link).unwrap();
-    assert!(trust_codex_workspace(&link, &workspace).unwrap());
-    assert!(link.is_symlink());
+    assert!(trust_codex_workspace(&config, &workspace).unwrap());
     let text = fs::read_to_string(&config).unwrap();
     assert!(text.starts_with("# Keep my settings\nmodel = 'custom'\n"));
     let root: toml::Value = toml::from_str(&text).unwrap();
@@ -170,6 +167,46 @@ fn codex_trust_preserves_settings_comments_and_config_symlinks() {
         fs::write(&config, &bad).unwrap();
         assert!(trust_codex_workspace(&config, &workspace).is_err());
         assert_eq!(fs::read_to_string(&config).unwrap(), bad);
+    }
+}
+
+/// Each tool's trust follows a symlinked config to the file it names, which
+/// a change replaces, leaving the link, and a removal under the lock an
+/// addition takes.
+#[test]
+fn trust_changes_follow_a_config_symlink() {
+    for (trust, empty, file) in [
+        (&CLAUDE_CODE, "{}", ".claude.json"),
+        (&CODEX, "", "config.toml"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("dotfiles").join(file);
+        fs::create_dir(config.parent().unwrap()).unwrap();
+        fs::write(&config, empty).unwrap();
+        let link = dir.path().join(file);
+        std::os::unix::fs::symlink(&config, &link).unwrap();
+        let workspace = dir.path().join("ws");
+        fs::create_dir(&workspace).unwrap();
+        let key = fs::canonicalize(&workspace).unwrap();
+
+        assert!((trust.add)(&link, &workspace).unwrap(), "{}", trust.tool);
+        assert!(link.is_symlink(), "{}", trust.tool);
+        let trusted = fs::read_to_string(&config).unwrap();
+        assert!(trusted.contains(key.to_str().unwrap()), "{}", trust.tool);
+        assert!(
+            (trust.remove)(&link, std::slice::from_ref(&key)).unwrap(),
+            "{}",
+            trust.tool
+        );
+        assert!(link.is_symlink(), "{}", trust.tool);
+        let untrusted = fs::read_to_string(&config).unwrap();
+        assert!(!untrusted.contains(key.to_str().unwrap()), "{}", trust.tool);
+        let mut locks: Vec<_> = (fs::read_dir(dir.path().join("dotfiles")).unwrap())
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        locks.retain(|name| name.to_string_lossy().ends_with(".shoal-lock"));
+        assert_eq!(locks.len(), 1, "{}: {locks:?}", trust.tool);
+        assert!(!dir.path().join(format!("{file}.shoal-lock")).exists());
     }
 }
 
