@@ -1515,6 +1515,32 @@
       "BranchName": {
         "type": "string"
       },
+      "BranchOutcome": {
+        "anyOf": [
+          {
+            "enum": [
+              "deleted",
+              "not_attempted",
+              "retained_checked_out",
+              "retained_failed",
+              "retained"
+            ],
+            "type": "string"
+          },
+          {
+            "not": {
+              "enum": [
+                "deleted",
+                "not_attempted",
+                "retained_checked_out",
+                "retained_failed",
+                "retained"
+              ]
+            },
+            "type": "string"
+          }
+        ]
+      },
       "BranchSpace": {
         "properties": {
           "id": {
@@ -3230,6 +3256,68 @@
         },
         "required": [
           "entries"
+        ],
+        "type": "object"
+      },
+      "ConfirmedWork": {
+        "additionalProperties": false,
+        "description": "Consent to delete only what a check showed: its uncommitted and\nuntracked files as a whole, the commits of a detached HEAD while HEAD is\nstill `detached_head`, and only the spaces `children` below it.",
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceId"
+            },
+            "type": "array"
+          },
+          "detached_head": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ]
+          },
+          "files": {
+            "type": "boolean"
+          },
+          "files_restorable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "files",
+          "files_restorable",
+          "children"
+        ],
+        "type": "object"
+      },
+      "ConfirmedWorkInput": {
+        "additionalProperties": false,
+        "description": "Consent to delete only what a check showed: its uncommitted and\nuntracked files as a whole, the commits of a detached HEAD while HEAD is\nstill `detached_head`, and only the spaces `children` below it.",
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceId"
+            },
+            "type": "array"
+          },
+          "detached_head": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ]
+          },
+          "files": {
+            "type": "boolean"
+          },
+          "files_restorable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "files",
+          "files_restorable",
+          "children"
         ],
         "type": "object"
       },
@@ -10883,6 +10971,73 @@
         ],
         "type": "object"
       },
+      "PlannedRemoval": {
+        "description": "What a removal takes, with the plan to pass to `shoal/spaces/remove`.",
+        "oneOf": [
+          {
+            "properties": {
+              "check": {
+                "$ref": "#/components/schemas/SpaceRemovalCheck"
+              },
+              "kind": {
+                "const": "space",
+                "type": "string"
+              },
+              "plan": {
+                "$ref": "#/components/schemas/RemovalPlan"
+              }
+            },
+            "required": [
+              "kind",
+              "check",
+              "plan"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A start that waits in the hub's pool, which loses nothing.",
+            "properties": {
+              "kind": {
+                "const": "pooled",
+                "type": "string"
+              },
+              "plan": {
+                "$ref": "#/components/schemas/RemovalPlan"
+              },
+              "pooled": {
+                "$ref": "#/components/schemas/PoolAnswer"
+              }
+            },
+            "required": [
+              "kind",
+              "pooled",
+              "plan"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "PoolAnswer": {
+        "properties": {
+          "granted_to": {
+            "type": "string"
+          },
+          "previous_name": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceName"
+              }
+            ]
+          },
+          "space": {
+            "$ref": "#/components/schemas/Listed"
+          }
+        },
+        "required": [
+          "space"
+        ],
+        "type": "object"
+      },
       "PoolStatus": {
         "properties": {
           "available": {
@@ -12721,6 +12876,208 @@
           "diagnostics"
         ],
         "type": "object"
+      },
+      "RemovalCheck": {
+        "properties": {
+          "branch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            ]
+          },
+          "changed_files": {
+            "default": [],
+            "description": "Git porcelain status lines, with quoted paths and individual untracked files.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "changed_files_omitted": {
+            "default": 0,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "disowned": {
+            "default": false,
+            "type": "boolean"
+          },
+          "head": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ],
+            "default": null
+          },
+          "integrated": {
+            "default": false,
+            "type": "boolean"
+          },
+          "matches_default_branch": {
+            "type": "boolean"
+          },
+          "processes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "running_commands": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "starting_commits": {
+            "default": false,
+            "description": "Every commit no remote or default branch keeps is one a copy\nstarted with, which its starting checkpoint keeps: cleanup may remove\nthe worktree, while removal keeps the branch.",
+            "type": "boolean"
+          },
+          "starting_files": {
+            "default": false,
+            "description": "Uncommitted or untracked files that are those a copy started with,\nwhich its starting checkpoint keeps, so removal deletes them as it\ndeletes nothing of the workspace's own.",
+            "type": "boolean"
+          },
+          "unpushed_commits": {
+            "description": "Commits reachable from neither a remote-tracking branch nor the local\ndefault branch, so removing the worktree could lose them; zero when the\ndefault branch already has HEAD's changes.",
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "unsaved_files_archived": {
+            "default": false,
+            "type": "boolean"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/Space2"
+          }
+        },
+        "required": [
+          "workspace",
+          "running_commands",
+          "processes",
+          "dirty",
+          "starting_files",
+          "changed_files",
+          "changed_files_omitted",
+          "unsaved_files_archived",
+          "disowned",
+          "unpushed_commits",
+          "matches_default_branch",
+          "integrated",
+          "starting_commits"
+        ],
+        "type": "object"
+      },
+      "RemovalPlan": {
+        "additionalProperties": false,
+        "description": "The removal a check allows: of the space `space`, deleting only the\nunsaved work and taking only the spaces below that `confirmed` names.",
+        "properties": {
+          "confirmed": {
+            "$ref": "#/components/schemas/ConfirmedWork"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "space",
+          "confirmed"
+        ],
+        "type": "object"
+      },
+      "RemovalPlanInput": {
+        "additionalProperties": false,
+        "description": "The removal a check allows: of the space `space`, deleting only the\nunsaved work and taking only the spaces below that `confirmed` names.",
+        "properties": {
+          "confirmed": {
+            "$ref": "#/components/schemas/ConfirmedWorkInput"
+          },
+          "space": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "space",
+          "confirmed"
+        ],
+        "type": "object"
+      },
+      "RemovalResult": {
+        "description": "How a [`RemovalResult`] writes: the existing response shape, without\nstoring a second source of truth for deletion. Deserialization likewise\nuses only the outcome.",
+        "properties": {
+          "branch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            ]
+          },
+          "branch_deleted": {
+            "type": "boolean"
+          },
+          "branch_outcome": {
+            "$ref": "#/components/schemas/BranchOutcome"
+          },
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceName"
+            },
+            "type": "array"
+          },
+          "hook_error": {
+            "type": "string"
+          },
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed",
+          "branch_deleted",
+          "branch_outcome",
+          "children"
+        ],
+        "type": "object"
+      },
+      "Removed": {
+        "description": "How far a removal got before it returned.",
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "finished",
+                "type": "string"
+              },
+              "removal": {
+                "$ref": "#/components/schemas/RemovalResult"
+              }
+            },
+            "required": [
+              "kind",
+              "removal"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "It goes on in the background.",
+            "properties": {
+              "kind": {
+                "const": "started",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Renamed": {
         "properties": {
@@ -16022,6 +16379,36 @@
         ],
         "type": "object"
       },
+      "SpaceRemovalCheck": {
+        "properties": {
+          "children": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceRef"
+            },
+            "type": "array"
+          },
+          "disposable_children": {
+            "items": {
+              "$ref": "#/components/schemas/SpaceId"
+            },
+            "type": "array"
+          },
+          "space": {
+            "$ref": "#/components/schemas/Space"
+          },
+          "worktree": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RemovalCheck"
+              }
+            ]
+          }
+        },
+        "required": [
+          "space"
+        ],
+        "type": "object"
+      },
       "SpaceSelector": {
         "type": "string"
       },
@@ -18976,6 +19363,44 @@
       }
     },
     {
+      "description": "Remove the worktree `worktree`, as `w12`, for every space that has it;\nan agent working there carries on in the repository's checkout.\n`shoal restore` with the worktree's number brings it back.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/worktrees/remove",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "worktree",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/WorktreeGoes"
+        }
+      },
+      "x-shoal-client": "shoal_client::removal::remove_worktree",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "worktree"
+    },
+    {
       "description": "Keep the worktree of the workspace `workspace`, else the caller's own,\nwith its unsaved files, as a new checkpoint named `name`.",
       "errors": [
         {
@@ -19384,6 +19809,103 @@
           "$ref": "#/components/schemas/Failure"
         }
       }
+    },
+    {
+      "description": "What removing a space takes, for `shoal/spaces/remove`: its unsaved work\nand the spaces below it, or only its start while it waits in the hub's\npool; the space `space`, else the caller's own. With `include_changes`,\nthe check lists the changed files.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/plan_removal",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "include_changes",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/PlannedRemoval"
+        }
+      },
+      "x-shoal-client": "shoal_client::removal::check",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Remove a space as `plan` from `shoal/spaces/plan_removal` allows,\nstopping its agent; a space's agent removes only spaces below its own. It refuses once the space has a kind of unsaved work\nthe plan did not show: uncommitted files when the check showed none, or\nother commits on a detached HEAD. Files written after a check that showed\nsome go with them. With `wait`, return once it is gone, else once nothing but a\nchange made meanwhile or a failing step can keep it, which reaches the\ncaller's agent or the user's notifications later.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/remove",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/RemovalPlanInput"
+          }
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Removed"
+        }
+      },
+      "x-shoal-client": "shoal_client::removal::remove",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied",
+          "unsaved_work"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "plan"
     },
     {
       "description": "List the agents running on this machine in the spaces the caller reads,\nwith the turn state each reported last.",

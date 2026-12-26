@@ -241,6 +241,7 @@ and hold, and removes the worktree when no space holds it or works there
 anymore. Each acts on the space `space` names, else on the caller's own.
 `shoal/worktrees/list` lists this machine's worktrees with the spaces that
 have access to each, as `shoal worktree ls` does.
+`shoal/worktrees/remove` removes a worktree for every space that has it.
 
 ### Checkpoints
 
@@ -268,6 +269,22 @@ there. `shoal/diffs/conflicts` lists the files where its committed HEAD
 conflicts with the branch `target`, else with its base, and the sensitive
 paths both sides change. Each acts on the workspace `workspace` names,
 else on the caller's own.
+
+### Removal
+
+`shoal/spaces/plan_removal` checks what removing a space takes: its
+unsaved work and the spaces below it, or only its start while it waits in
+the hub's pool. It returns that check with a `plan`, and
+`shoal/spaces/remove` acts only on that plan, refusing with `unsaved_work`
+once the space has a kind of unsaved work the check did not show:
+uncommitted files when it showed none, or other commits on a detached
+HEAD. The check covers files as a whole, as `shoal rm` asks about them, so
+files written after a check that showed some go with them. Show the check
+before passing the plan on, since removing deletes the unsaved work and
+the spaces below that it lists. With `wait`, `remove` returns once the
+space is gone, else once the removal goes on in the background. A space's
+agent removes only the spaces below its own, which `plan_removal` does not
+check.
 
 ### Values
 

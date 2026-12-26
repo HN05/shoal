@@ -1,12 +1,13 @@
 //! A space's access to worktrees: reading or writing one, holding it and
-//! releasing it, and the worktrees with the spaces that reach them.
+//! releasing it, the worktrees with the spaces that reach them, and removing
+//! one for every space.
 use schemars::JsonSchema;
 use serde::Deserialize;
-use shoal_client::{connection::Daemon, spaces};
+use shoal_client::{connection::Daemon, removal, spaces};
 use shoal_protocol::{
     model::{Access, GivenAccess, ListedWorktree, WorktreeHold, WorktreeSelector},
     protocol::ErrorCode,
-    removal::WorktreeRelease,
+    removal::{WorktreeGoes, WorktreeRelease},
     space_names::SpaceSelector,
 };
 
@@ -143,6 +144,34 @@ impl Method for List {
         context: &Context<D>,
     ) -> anyhow::Result<Vec<ListedWorktree>> {
         spaces::list_worktrees().send(&context.daemon).await
+    }
+}
+
+/// Remove the worktree `worktree`, as `w12`, for every space that has it;
+/// an agent working there carries on in the repository's checkout.
+/// `shoal restore` with the worktree's number brings it back.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Remove {
+    pub worktree: String,
+}
+
+impl Declaration for Remove {
+    const NAME: &'static str = "shoal/worktrees/remove";
+    const CLIENT: Option<&'static str> = Some("shoal_client::removal::remove_worktree");
+    const EFFECT: Effect = Effect::Write;
+    const TARGET: Option<&'static str> = Some("worktree");
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = WorktreeGoes;
+}
+
+impl Method for Remove {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<WorktreeGoes> {
+        let removing = removal::remove_worktree(selected(&self.worktree)?);
+        removing.send(&context.daemon).await
     }
 }
 

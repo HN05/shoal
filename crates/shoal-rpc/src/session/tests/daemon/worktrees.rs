@@ -32,6 +32,23 @@ async fn the_user_lets_a_space_read_a_worktree_then_releases_it() {
     );
 }
 
+#[tokio::test]
+async fn a_worktree_goes_for_every_space_that_has_it() {
+    let fixture = Fixture::start().await;
+    let worktree = &fixture.workspace.repository.worktree;
+    let mut user = fixture.client(fixture.user()).await;
+
+    let selector = json!({"worktree": format!("w{}", worktree.number)});
+    let goes = user.result("shoal/worktrees/remove", selector).await;
+    let missing = json!({"worktree": "w999"});
+    let refused = user.call("shoal/worktrees/remove", missing).await;
+
+    conforms(&goes, "shoal/worktrees/remove");
+    assert_eq!(goes, "now", "{goes}");
+    assert!(!worktree.path.exists());
+    assert_eq!(error_code(&refused).1, Some("not_found"), "{refused}");
+}
+
 /// The names of the spaces with access to the worktree of `workspace`.
 fn accessors_of<'a>(listed: &'a Value, workspace: &Workspace) -> Vec<&'a Value> {
     let path = json!(workspace.repository.worktree.path.display().to_string());

@@ -24,6 +24,7 @@ pub mod machines;
 pub mod network;
 pub mod progress;
 pub mod prs;
+pub mod removals;
 pub mod repositories;
 pub mod reviews;
 mod selectors;
@@ -50,6 +51,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<worktrees::Write>();
     visit.method::<worktrees::Release>();
     visit.method::<worktrees::List>();
+    visit.method::<worktrees::Remove>();
     visit.method::<checkpoints::Take>();
     visit.method::<checkpoints::List>();
     visit.method::<checkpoints::Restore>();
@@ -59,6 +61,8 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<machines::KeepAwakeLevel>();
     visit.method::<diffs::Base>();
     visit.method::<diffs::Conflicts>();
+    visit.method::<removals::PlanRemoval>();
+    visit.method::<removals::Remove>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
     visit.method::<threads::List>();

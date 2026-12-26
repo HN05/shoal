@@ -22,6 +22,7 @@ fn params(method: &str) -> Value {
             json!({"worktree": "w1", "space": "s1"})
         }
         "shoal/worktrees/list" => json!({}),
+        "shoal/worktrees/remove" => json!({"worktree": "w1"}),
         "shoal/checkpoints/take" | "shoal/checkpoints/list" => json!({"workspace": "s1"}),
         "shoal/checkpoints/restore" => json!({"checkpoint": "1", "workspace": "s1"}),
         "shoal/machines/pause" | "shoal/machines/unpause" | "shoal/machines/keep_awake_level" => {
@@ -29,6 +30,11 @@ fn params(method: &str) -> Value {
         }
         "shoal/machines/caffeinate" => json!({"level": "work"}),
         "shoal/diffs/base" | "shoal/diffs/conflicts" => json!({"workspace": "s1"}),
+        "shoal/spaces/plan_removal" => json!({"space": "s1"}),
+        "shoal/spaces/remove" => json!({"plan": {
+            "space": "4f0d5c38-0000-4000-8000-000000000001",
+            "confirmed": {"files": false, "files_restorable": false, "children": []},
+        }}),
         "shoal/threads/list" | "shoal/edits/list" | "shoal/approvals/list" => {
             json!({"space": "s1"})
         }

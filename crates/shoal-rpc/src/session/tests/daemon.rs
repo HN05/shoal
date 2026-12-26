@@ -22,6 +22,7 @@ mod machines;
 mod network;
 mod prs;
 mod reactions;
+mod removals;
 mod repositories;
 mod reviews;
 mod skills;

@@ -129,13 +129,25 @@ impl Default for UnsavedWork {
     }
 }
 
-impl UnsavedWork {
+/// Consent to delete only what a check showed: its uncommitted and
+/// untracked files as a whole, the commits of a detached HEAD while HEAD is
+/// still `detached_head`, and only the spaces `children` below it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmedWork {
+    pub files: bool,
+    pub detached_head: Option<CommitId>,
+    pub files_restorable: bool,
+    pub children: Vec<SpaceId>,
+}
+
+impl ConfirmedWork {
     pub fn taking(children: Vec<SpaceId>) -> Self {
-        Self::Confirmed {
+        Self {
             files: false,
             detached_head: None,
             files_restorable: false,
-            children: Some(children),
+            children,
         }
     }
 
@@ -150,12 +162,39 @@ impl UnsavedWork {
         let Some(worktree) = &check.worktree else {
             return Self::taking(children);
         };
-        Self::Confirmed {
+        Self {
             files: worktree.dirty,
             detached_head: (worktree.head.clone()).filter(|_| worktree.detached_commits() > 0),
             files_restorable: worktree.dirty && worktree.unsaved_files_archived,
-            children: Some(children),
+            children,
         }
+    }
+}
+
+impl From<ConfirmedWork> for UnsavedWork {
+    fn from(work: ConfirmedWork) -> Self {
+        Self::Confirmed {
+            files: work.files,
+            detached_head: work.detached_head,
+            files_restorable: work.files_restorable,
+            children: Some(work.children),
+        }
+    }
+}
+
+impl UnsavedWork {
+    pub fn taking(children: Vec<SpaceId>) -> Self {
+        ConfirmedWork::taking(children).into()
+    }
+
+    pub fn confirming(check: &SpaceRemovalCheck) -> Self {
+        ConfirmedWork::confirming(check).into()
+    }
+
+    /// Consent to delete the unsaved work `check` shows, with only the
+    /// spaces `children` below it.
+    pub fn confirming_taking(check: &SpaceRemovalCheck, children: Vec<SpaceId>) -> Self {
+        ConfirmedWork::confirming_taking(check, children).into()
     }
 
     pub fn children(&self) -> Option<&[SpaceId]> {
