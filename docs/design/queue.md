@@ -378,11 +378,12 @@ first.
   fits as well. Past the limit, frozen builds move to swap
   where it takes the excess in time. Otherwise the last build stops. Swap
   counts only the share a pause frees. macOS takes a paused process's
-  memory only once other work needs it, and does not report pressure as it
-  does. On a 16 GiB Mac, `scripts/measure_pause.py` saw 1 GiB of growth take
-  none of it and 2 GiB of growth in 4 seconds take two thirds of its resident
-  memory. Resident memory leaves out what the compressor keeps in RAM, so
-  less than that was freed.
+  memory only once other work needs it, and may do so before it reports
+  pressure. On a 16 GiB Mac, `scripts/measure_pause.py` saw 1 GiB of growth
+  take none of it. Growth of up to 2 GiB took all of its resident memory and
+  brought a pressure warning. The compressor, which stays in RAM, grew by
+  4.8 GiB meanwhile and swap by 0.5 GiB. Both hold other programs' memory
+  too, so how much RAM the pause freed is unknown.
 - **Long freezes.** A frozen build behind the first stops after the time the
   daemon lets a pause last. It may time out, or hold a lock other work needs.
 - **After a stop** a build waits for room for the most it held, or until it
