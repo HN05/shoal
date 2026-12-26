@@ -213,7 +213,9 @@ pub fn fate_of(state: &State, worktree: &WorktreeId, taken: &[SpaceId]) -> Optio
     let worker = shoal_store::spaces::worktree_row(state, worktree)
         .and_then(|row| shoal_store::spaces::worker(state, row))
         .map(|worker| worker.id.clone());
-    crate::accesses::fate(worker.as_ref(), &accessors(state, worktree), &Taken(taken))
+    let copy = crate::replicas::records::copy_of(state, worktree);
+    let kept = (copy, worker.as_ref());
+    crate::accesses::fate(kept, &accessors(state, worktree), &Taken(taken))
 }
 
 pub fn taken_with(

@@ -5,6 +5,7 @@ use shoal_store::State;
 
 use super::records;
 use crate::model::{Access, WorktreeHold};
+use crate::replicas::WorktreeCopy;
 
 /// A space's standing in a worktree, which decides what a change of its
 /// access does.
@@ -13,8 +14,10 @@ pub(crate) struct Standing {
     pub(crate) access: Option<Access>,
     pub(crate) holds: bool,
     pub(crate) works_there: bool,
-    /// Another space works there or holds it, so it stays without this one.
+    /// Another space keeps it, so it stays without this one: one that works
+    /// there or holds it, or for a replica any space with access.
     pub(crate) kept_by_others: bool,
+    pub(crate) copy: WorktreeCopy,
 }
 
 /// What a release of a space's access does to the worktree.
@@ -46,14 +49,16 @@ pub(crate) fn standing(state: &State, space: &SpaceId, worktree: &WorktreeId) ->
     let workers: Vec<&SpaceId> = (shoal_store::spaces::working_in(state, worktree))
         .map(|row| &row.id)
         .collect();
+    let copy = crate::replicas::records::copy_of(state, worktree);
     let other_worker = workers.iter().any(|worker| *worker != space);
-    let other_holder =
-        (accesses.iter()).any(|access| access.space_id != *space && access.hold.is_some());
+    let other_keeper = (records::accessors(state, worktree).iter())
+        .any(|access| access.space != *space && copy.kept_by(access));
     Standing {
         access: own.map(|own| own.access),
         holds: own.is_some_and(|own| own.hold.is_some()),
         works_there: workers.contains(&space),
-        kept_by_others: other_worker || other_holder,
+        kept_by_others: other_worker || other_keeper,
+        copy,
     }
 }
 
@@ -77,7 +82,7 @@ pub(crate) fn changed_access(
         );
         return Ok(());
     }
-    if hold.is_some() || !standing.holds {
+    if hold.is_some() || !standing.holds || standing.copy == WorktreeCopy::Replica {
         return Ok(());
     }
     if !standing.kept_by_others {
@@ -96,7 +101,8 @@ pub(crate) fn released(standing: &Standing, names: &Names<'_>) -> Result<Release
     if standing.works_there {
         return Ok(Release::MoveOut);
     }
-    Ok(match standing.holds && !standing.kept_by_others {
+    let keeps = standing.holds || standing.copy == WorktreeCopy::Replica;
+    Ok(match keeps && !standing.kept_by_others {
         true => Release::RemoveForAll,
         false => Release::End,
     })

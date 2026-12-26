@@ -76,6 +76,7 @@ pub mod ready_marks;
 pub mod recovery;
 pub mod removed_operations;
 pub mod removing;
+pub mod replicas;
 pub mod restore;
 pub mod space_operations;
 pub mod space_processes;

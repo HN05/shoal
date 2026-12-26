@@ -1,0 +1,15 @@
+[
+  {
+    "branch": "topic",
+    "files": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": "desktop",
+    "worktree_id": "work"
+  },
+  {
+    "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": "desktop",
+    "worktree_id": "detached"
+  }
+]

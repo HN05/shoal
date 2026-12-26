@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "branch": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BranchName"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "files": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "head": {
+      "$ref": "#/$defs/CommitId"
+    },
+    "home": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "worktree_id",
+    "home",
+    "head",
+    "files"
+  ],
+  "title": "StoredReplica",
+  "type": "object"
+}

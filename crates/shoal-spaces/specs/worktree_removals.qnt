@@ -43,6 +43,9 @@ module worktreeRemovals {
     hold: int -> bool,
     kept: int -> Kept,
     treeKept: TreeKept,
+    // Models `replicas::WorktreeCopy`: a replica of a worktree whose home is
+    // another machine, which no space works in.
+    replica: bool,
   }
 
   var w: State
@@ -57,27 +60,33 @@ module worktreeRemovals {
 
   def takenBy(root: int): Set[int] = SPACES.filter(s => rootOf(w.life.get(s)) == root)
 
+  // Models `replicas::WorktreeCopy::kept_by`.
+  pure def keeps(st: State, s: int): bool =
+    st.hold.get(s) or (st.replica and st.access.get(s) != NoAccess)
+
   // Models `accesses::fate`.
   pure def fate(st: State, taken: Set[int]): Fate = {
     val accessors = SPACES.filter(s => st.access.get(s) != NoAccess)
     val touched = taken.exists(s => accessors.contains(s) or s == st.worker)
-    val holdersLeft = SPACES.exists(s => st.hold.get(s) and not(taken.contains(s))
+    val holdersLeft = SPACES.exists(s => keeps(st, s) and not(taken.contains(s))
       and not(gone(st.life.get(s))))
     val workerLeft = st.worker != 0 and not(taken.contains(st.worker))
     if (not(touched) or st.tree == Gone) Untouched
     else if (workerLeft or holdersLeft) Stays
     else if (taken.contains(st.worker)) Goes(st.worker)
-    else Goes(nearestRoot(taken.filter(s => st.hold.get(s))))
+    else Goes(nearestRoot(taken.filter(s => keeps(st, s))))
   }
 
   pure def nearestRoot(spaces: Set[int]): int =
     if (spaces.contains(1)) 1 else if (spaces.contains(3)) 3 else 2
 
   action init = {
-    nondet worker = SPACES.oneOf()
+    nondet replica = Set(true, false).oneOf()
+    nondet worker = (if (replica) Set(0) else SPACES).oneOf()
     nondet holds = SPACES.powerset().oneOf()
     nondet reads = SPACES.powerset().oneOf()
     all {
+      not(replica) or holds.union(reads).size() > 0,
       w' = {
         life: SPACES.mapBy(_ => Alive),
         tree: Present,
@@ -89,6 +98,7 @@ module worktreeRemovals {
         hold: SPACES.mapBy(s => s == worker or holds.contains(s)),
         kept: SPACES.mapBy(_ => NOTHING_KEPT),
         treeKept: NO_TREE_KEPT,
+        replica: replica,
       },
     }
   }
@@ -98,7 +108,7 @@ module worktreeRemovals {
   // Models `accesses::changes::kept_by_others`.
   def keptByOthers(s: int): bool =
     (w.worker != 0 and w.worker != s and keeper(w.worker))
-      or SPACES.exists(o => o != s and w.hold.get(o) and keeper(o))
+      or SPACES.exists(o => o != s and keeps(w, o) and keeper(o))
 
   // Models `accesses::records::grant`.
   action grants(s: int, a: Access, h: bool): bool = all {
@@ -116,7 +126,7 @@ module worktreeRemovals {
     w.access.get(s) != NoAccess,
     a != NoAccess,
     w.worker != s or (h and (a == Write or w.access.get(s) != Write)),
-    w.worker == s or h or not(w.hold.get(s)) or keptByOthers(s),
+    w.worker == s or h or not(w.hold.get(s)) or w.replica or keptByOthers(s),
     w' = { ...w, access: w.access.set(s, a), hold: w.hold.set(s, h) },
   }
 
@@ -192,12 +202,15 @@ module worktreeRemovals {
       w.life.get(s) == Removing(root),
       now != Goes(s) or w.tree == Reserved(root),
       val takes = now == Goes(s)
-      val held = takes and w.worker != s
+      // A replica's removal keeps no record that would bring it back
+      // without its home.
+      val dropsReplica = takes and w.replica
+      val held = takes and w.worker != s and not(w.replica)
       val record = {
-        tree: takes and not(held),
+        tree: takes and not(held) and not(dropsReplica),
         worker: w.worker == s,
-        access: if (held) NoAccess else w.access.get(s),
-        hold: not(held) and w.hold.get(s),
+        access: if (held or dropsReplica) NoAccess else w.access.get(s),
+        hold: not(held) and not(dropsReplica) and w.hold.get(s),
         names: held,
       }
       w' = { ...w,
@@ -241,6 +254,7 @@ module worktreeRemovals {
   // Models `worktree_removals::records::keep`.
   action keepsForAll = all {
     w.tree == RemovingForAll,
+    not(w.replica),
     not(w.treeKept.tree),
     w' = { ...w,
       treeKept: { tree: true, worker: w.worker, access: w.access, hold: w.hold },
@@ -250,7 +264,7 @@ module worktreeRemovals {
   // Models `spaces::records::remove_worktree`.
   action removedForAll = all {
     w.tree == RemovingForAll,
-    w.treeKept.tree,
+    w.treeKept.tree or w.replica,
     w' = { ...w,
       tree: Gone,
       worker: 0,
@@ -339,13 +353,16 @@ module worktreeRemovals {
   }
 
   val neverLeftBehind = w.tree != Gone implies
-    ((w.worker != 0 and keeper(w.worker)) or SPACES.exists(s => w.hold.get(s) and keeper(s)))
+    ((w.worker != 0 and keeper(w.worker)) or SPACES.exists(s => keeps(w, s) and keeper(s)))
 
   val noAccessToAGoneWorktree = w.tree == Gone implies SPACES.forall(s => w.access.get(s) == NoAccess)
 
   val goneIsKeptOnce = w.tree == Gone implies
     SPACES.filter(s => w.kept.get(s).tree and gone(w.life.get(s))).size()
-      + (if (w.treeKept.tree) 1 else 0) == 1
+      + (if (w.treeKept.tree) 1 else 0) == (if (w.replica) 0 else 1)
+
+  val aReplicaStaysWhileASpaceHasAccess = w.replica and w.tree != Gone implies
+    SPACES.exists(s => w.access.get(s) != NoAccess and keeper(s))
 
   val holdersKeepIt = SPACES.forall(s => w.hold.get(s) and w.life.get(s) == Alive implies w.tree != Gone)
 
@@ -362,6 +379,7 @@ module worktreeRemovals {
     holdersKeepIt,
     workerWritesAndHolds,
     treeKeptOnlyWhileGone,
+    aReplicaStaysWhileASpaceHasAccess,
   }
 
   action start(worker: int, holders: Set[int]): bool = all {
@@ -373,8 +391,51 @@ module worktreeRemovals {
       hold: SPACES.mapBy(s => s == worker or holders.contains(s)),
       kept: SPACES.mapBy(_ => NOTHING_KEPT),
       treeKept: NO_TREE_KEPT,
+      replica: false,
     },
   }
+
+  action startReplica(readers: Set[int]): bool = all {
+    w' = {
+      life: SPACES.mapBy(_ => Alive),
+      tree: Present,
+      worker: 0,
+      access: SPACES.mapBy(s => if (readers.contains(s)) Read else NoAccess),
+      hold: SPACES.mapBy(_ => false),
+      kept: SPACES.mapBy(_ => NOTHING_KEPT),
+      treeKept: NO_TREE_KEPT,
+      replica: true,
+    },
+  }
+
+  run aReplicaStaysWithAReaderTheRemovalLeavesTest =
+    startReplica(Set(2, 3))
+      .then(begins(3))
+      .then(stepBegins(3))
+      .then(stepEnds(3))
+      .expect(w.tree == Present and w.access.get(2) == Read)
+
+  run aReplicaGoesWithItsLastReaderAndKeepsNoRecordTest =
+    startReplica(Set(3))
+      .then(begins(3))
+      .then(stepBegins(3))
+      .expect(w.tree == Reserved(3))
+      .then(stepEnds(3))
+      .expect(w.tree == Gone and not(w.kept.get(3).tree) and not(w.kept.get(3).names)
+        and not(w.treeKept.tree))
+      .then(restores(3))
+      .expect(w.tree == Gone and w.access.get(3) == NoAccess)
+
+  run theLastReaderOfAReplicaReleasesOnlyThroughARemovalForEverySpaceTest =
+    startReplica(Set(3))
+      .then(releases(3))
+      .fail()
+
+  run aReplicaRemovedForEverySpaceKeepsNoRecordTest =
+    startReplica(Set(3))
+      .then(removesForAll)
+      .then(removedForAll)
+      .expect(w.tree == Gone and not(w.treeKept.tree))
 
   run aHeldWorktreeStaysWhenItsWorkerGoesTest =
     start(3, Set(1))

@@ -1,0 +1,25 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "worktree_id",
+    "machine"
+  ],
+  "title": "StoredElsewhere",
+  "type": "object"
+}
