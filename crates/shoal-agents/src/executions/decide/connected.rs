@@ -3,7 +3,7 @@
 use shoal_protocol::executions::Restorer;
 
 use super::connection::{Connection, Execution, Phase, Stop};
-use super::events::{Event, PauseReport, StartedChild};
+use super::events::{EarlierPause, Event, PauseReport, StartedChild};
 use super::outcome::{Decision, End, Exit, Hold, Step};
 use super::records::{Records, SavedStop};
 use super::stops::{self, AskedStop, Chosen, ends_for_stop};
@@ -21,10 +21,14 @@ pub(super) fn decide(
     match event {
         Event::StopAsked => stop(execution, connection, records),
         Event::Started(child) => started(connection, child),
-        Event::Paused(report) => paused(execution, connection, records, report, false),
-        Event::ReattachedWaiting => {
-            paused(execution, connection, records, PauseReport::default(), true)
-        }
+        Event::Paused(report) => paused(execution, connection, records, report, None),
+        Event::ReattachedWaiting(earlier) => paused(
+            execution,
+            connection,
+            records,
+            PauseReport::default(),
+            Some(earlier),
+        ),
         Event::Finished {
             code,
             error,
@@ -153,8 +157,9 @@ fn started(connection: Connection, child: StartedChild) -> Decision {
     })
 }
 
-/// Record the wrapper's pause and save its agent, unless the previous
-/// daemon saved it before the wrapper reattached `saved_before`. A wrapper
+/// Record the wrapper's pause and save its agent, unless the wrapper
+/// reattached after the previous daemon saved it, which leaves to record
+/// only a pause that daemon had not heard, its `earlier` pause. A wrapper
 /// whose own session ended pauses unasked, which stops the agent as a
 /// requested pause does.
 fn paused(
@@ -162,7 +167,7 @@ fn paused(
     connection: Connection,
     records: &Records,
     report: PauseReport,
-    saved_before: bool,
+    earlier: Option<EarlierPause>,
 ) -> Decision {
     let Connection { phase, mut ending } = connection;
     let (halt, recovering) = match phase {
@@ -176,23 +181,28 @@ fn paused(
     let cause = ending.stop_cause.clone();
     let phase = Phase::Paused;
     let mut pausing = Decision::stay(Connection { phase, ending });
-    if execution.agent {
-        let PauseReport {
-            memory,
-            ended,
-            environment,
-        } = report;
-        pausing = pausing.then(Step::RecordPause {
-            memory,
-            ended,
-            cause,
-        });
-        if !saved_before {
+    if !execution.agent {
+        return after_pause(execution, pausing, records, recovering);
+    }
+    let PauseReport {
+        memory,
+        ended,
+        environment,
+    } = report;
+    let record = Step::RecordPause {
+        memory,
+        ended,
+        cause,
+    };
+    match earlier {
+        None => {
             let oom_kills = memory.map_or(0, |memory| memory.oom_kills);
             let halt = Halt::reported(halt.as_ref(), ended, oom_kills);
             pausing.connection.phase = Phase::Saving;
-            return pausing.then(Step::SaveAgent { halt, environment });
+            return (pausing.then(record)).then(Step::SaveAgent { halt, environment });
         }
+        Some(EarlierPause::Unheard) => pausing = pausing.then(record),
+        Some(EarlierPause::Recorded) => {}
     }
     after_pause(execution, pausing, records, recovering)
 }

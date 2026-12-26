@@ -532,10 +532,29 @@ fn an_unsaved_agent_ends_the_connection() {
     assert_eq!(decision.end, Some(End::Failed("disk full".into())));
 }
 
+/// The previous daemon recorded the pause as it saved the agent, so the
+/// space's log keeps one stop, with the cause that daemon sent.
 #[test]
-fn a_wrapper_that_reattached_waiting_continues_its_wait_without_saving_again() {
+fn a_wrapper_that_reattached_waiting_continues_its_wait_without_recording_or_saving_again() {
     let connection = Connection::reattached(None, true, true);
-    let decision = on(connection, &protected(), Event::ReattachedWaiting);
+    let reattached = Event::ReattachedWaiting(EarlierPause::Recorded);
+    let decision = on(connection, &protected(), reattached);
+    assert!(
+        matches!(
+            decision.steps[..],
+            [Step::Hold(Hold::TryTake), Step::Prove { .. }]
+        ),
+        "{decision:?}"
+    );
+}
+
+/// The previous daemon went before it heard the pause its stop saved, so
+/// the reattached wrapper's connection records it, without saving again.
+#[test]
+fn a_wrapper_that_reattached_waiting_records_the_pause_the_previous_daemon_did_not_hear() {
+    let connection = Connection::reattached(None, true, true);
+    let reattached = Event::ReattachedWaiting(EarlierPause::Unheard);
+    let decision = on(connection, &protected(), reattached);
     assert!(
         matches!(
             decision.steps[..],
@@ -553,7 +572,8 @@ fn a_wrapper_that_reattached_waiting_continues_its_wait_without_saving_again() {
 fn a_pause_whose_restore_nothing_awaits_is_cancelled_for_its_stop() {
     let connection = Connection::reattached(Some(StopRequest::manual()), true, true);
     let records = stopped_for(StopRequest::manual());
-    let decision = on(connection, &records, Event::ReattachedWaiting);
+    let reattached = Event::ReattachedWaiting(EarlierPause::Recorded);
+    let decision = on(connection, &records, reattached);
     assert_eq!(decision.connection.phase, Phase::Paused);
     assert!(
         matches!(

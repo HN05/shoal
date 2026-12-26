@@ -105,8 +105,9 @@ pub struct Connected {
     /// Where the connection stands, as its decisions leave it.
     connection: Connection,
     /// The wrapper reattached waiting for its agent's restore, whose wait
-    /// this connection continues.
-    continues_wait: bool,
+    /// this connection continues, after what the previous daemon kept of
+    /// its pause.
+    continues_wait: Option<crate::executions::decide::EarlierPause>,
     stop: watch::Receiver<bool>,
     /// What the execution changes in the merge records once it ends.
     records: Option<RecordChange>,
@@ -192,6 +193,7 @@ pub async fn reattach(
         space,
         stop,
         stopping,
+        waiting,
     } = match reattached {
         Ok(reattached) => reattached,
         Err(error) => {
@@ -207,8 +209,7 @@ pub async fn reattach(
         publish: false,
     }
     .tier();
-    let waiting = request.awaiting_restore.is_some();
-    let connection = Connection::reattached(stopping, request.agent.is_some(), waiting);
+    let connection = Connection::reattached(stopping, request.agent.is_some(), waiting.is_some());
     let execution = Connected {
         id: request.execution,
         kind: ExecutionKind::Command,

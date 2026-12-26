@@ -97,7 +97,7 @@ pub(super) fn decide(
         | Event::AgentSaved(_) => connected::decide(execution, connection, records, event),
         Event::Started(_)
         | Event::Paused(_)
-        | Event::ReattachedWaiting
+        | Event::ReattachedWaiting(_)
         | Event::ChildExited
         | Event::Register { .. }
         | Event::CommandStopped { .. } => stay(connection).ending(End::Failed(

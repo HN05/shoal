@@ -74,8 +74,8 @@ pub(super) async fn relay(relay: Relay<'_>, execution: &mut Connected) -> Result
         task: None,
         wake: None,
     };
-    if std::mem::take(&mut execution.continues_wait) {
-        sources.pending.push_back(Event::ReattachedWaiting);
+    if let Some(pause) = execution.continues_wait.take() {
+        sources.pending.push_back(Event::ReattachedWaiting(pause));
     }
     let mut steps = Steps {
         agents,
@@ -329,7 +329,7 @@ fn name(event: &Event) -> &'static str {
         Event::Granted { .. } => "granted",
         Event::StopAsked => "stop_asked",
         Event::RecoveryDisabled => "recovery_disabled",
-        Event::ReattachedWaiting => "reattached_waiting",
+        Event::ReattachedWaiting(_) => "reattached_waiting",
         Event::Acknowledged(_) => "acknowledged",
         Event::ChildReleased(_) => "child_released",
         Event::Reregistered(_) => "reregistered",
