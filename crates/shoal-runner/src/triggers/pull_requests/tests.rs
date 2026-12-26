@@ -1,7 +1,11 @@
-use std::sync::{Arc, Mutex, atomic::Ordering};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 use std::time::Duration;
 
 use serde_json::json;
+use shoal_core::triggers::Source;
 use shoal_daemon_base::callers::Caller;
 use shoal_forge::test_support::{Received, Server};
 use shoal_forge_types::items::reference::ItemRef;
@@ -402,4 +406,84 @@ async fn a_manual_run_fires_for_each_matched_pr_whatever_its_key() {
         (RunOutcome::Duplicate, RunOrigin::Manual)
     );
     assert_eq!(ran.item.as_ref(), Some(&forge.pr()));
+}
+
+#[tokio::test]
+async fn a_pass_drops_its_reads_once_a_manual_run_fires_after_them() {
+    let forge = Forge::new(CONSUMED).await;
+    let (fixture, runner) = (&forge.fixture, &forge.fixture.runner);
+    let daemon = fixture.daemon();
+    let triggers = runner.configured_triggers(&*daemon).await;
+
+    let read = runner.read_pull_requests(&*daemon, &triggers).await;
+    let context = fixture.context();
+    (runner.run_trigger(&daemon, context, "review", None, Caller::root()))
+        .await
+        .unwrap();
+    let firing = runner.claim_firing().await.unwrap();
+    let now = UnixTime::now();
+    (runner.fire_pull_requests(&daemon, &firing, &triggers, read, now)).await;
+
+    assert_eq!(
+        outcomes(&runs(fixture, "review").await),
+        [RunOutcome::Started]
+    );
+    assert_eq!(forge.launched_prs(), [Some(forge.pr())]);
+}
+
+/// A manual run whose first reads a pass at `passed_at` follows before its
+/// claim.
+async fn manual_run_after_a_pass(forge: &Forge, passed_at: UnixTime) -> Vec<Fired> {
+    let (fixture, runner) = (&forge.fixture, &forge.fixture.runner);
+    let daemon = fixture.daemon();
+    let trigger = runner.configured_triggers(&*daemon).await.remove(0);
+    let Source::PullRequest(source) = &trigger.trigger.source else {
+        panic!("{:?}", trigger.trigger.source);
+    };
+    let passed = &AtomicBool::new(false);
+    let (shared, configured) = (&*daemon, &trigger);
+    let read = move || async move {
+        let reads = runner.read_pulls(shared, configured, source).await;
+        if !passed.swap(true, Ordering::SeqCst) {
+            pass(fixture, passed_at).await;
+        }
+        reads
+    };
+    let (_firing, reads) = runner.claim_fresh(&trigger, read).await.unwrap();
+    let now = UnixTime::now();
+    let fired = runner.fire_pulls_now(&daemon, &trigger, source, reads.unwrap(), now);
+    fired.await.unwrap()
+}
+
+#[tokio::test]
+async fn a_manual_run_reads_again_once_a_pass_fires_after_its_reads() {
+    let forge = Forge::new(CONSUMED).await;
+
+    let fired = manual_run_after_a_pass(&forge, UnixTime::now()).await;
+
+    assert!(fired.is_empty());
+    assert_eq!(
+        outcomes(&runs(&forge.fixture, "review").await),
+        [RunOutcome::Started]
+    );
+    assert_eq!(forge.launched_prs(), [Some(forge.pr())]);
+}
+
+#[tokio::test]
+async fn a_manual_run_reads_again_once_a_pass_removes_a_taken_label_after_its_reads() {
+    let forge = Forge::new(CONSUMED).await;
+    let start = UnixTime::now();
+    forge.change(|pull| pull.refuse_edit = true);
+    pass(&forge.fixture, start).await;
+    assert!(forge.labelled());
+
+    let fired = manual_run_after_a_pass(&forge, start + MINUTE).await;
+
+    assert!(fired.is_empty());
+    assert!(!forge.labelled());
+    assert_eq!(
+        outcomes(&runs(&forge.fixture, "review").await),
+        [RunOutcome::Started]
+    );
+    assert_eq!(forge.launched_prs(), [Some(forge.pr())]);
 }

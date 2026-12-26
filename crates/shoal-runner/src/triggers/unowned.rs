@@ -1,4 +1,7 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use anyhow::{Context as _, Result};
 use shoal_core::triggers::{
@@ -6,63 +9,154 @@ use shoal_core::triggers::{
     input::Input,
     unowned_issue::{self, Matched, UnownedIssue},
 };
+use shoal_daemon_base::claims::Claim;
 use shoal_forge::items::item::ItemRequests as _;
 use shoal_forge_types::{
     ForgeRepo,
-    items::{item::ItemState, link::ItemKind, reference::ItemRef},
+    items::{
+        item::{Item, ItemState},
+        link::ItemKind,
+        reference::ItemRef,
+    },
 };
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::triggers::{Fired, PendingIssue, RunOrigin, RunOutcome};
 
-use super::{Configured, firing::Firing};
+use super::{Configured, firing::Firing, stamped::Stamped};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
 pub(crate) mod clock;
 mod survey;
 
 use clock::Tracked;
-use survey::{Candidate, Survey};
+use survey::{Candidate, Listings, Survey};
 
 struct Watching<'a> {
     trigger: &'a Configured,
     source: &'a UnownedIssue,
-    repository: RepositoryId,
+    reads: IssueReads,
+}
+
+/// What a poll reads from the forge before it takes the firing claim, so no
+/// other firing waits for the forge.
+pub(super) struct IssueReads {
     forge: ForgeRepo,
+    /// The open issues the trigger's label lists, if it names one.
+    listed: Option<Vec<Item>>,
+    /// The issues of the candidates a label lists none of, by the candidates
+    /// the reads found due; None for one that closed.
+    issues: HashMap<ItemRef, Result<Option<Item>>>,
+}
+
+/// Which candidates the reads read, of those no listing shows.
+#[derive(Clone, Copy)]
+enum Reading {
+    DueBy(UnixTime),
+    Every,
 }
 
 impl Runner {
+    /// Without the firing claim.
+    pub(super) async fn read_unowned_issues(
+        &self,
+        daemon: &dyn Daemon,
+        triggers: &[Configured],
+        now: UnixTime,
+    ) -> HashMap<(String, String), Stamped<Result<IssueReads>>> {
+        // Read once for every trigger, and only when one is active.
+        let (mut survey, mut listings) = (None, Listings::default());
+        let mut read = HashMap::new();
+        for trigger in triggers {
+            let Source::UnownedIssue(source) = &trigger.trigger.source else {
+                continue;
+            };
+            if self.paused_now(trigger) {
+                continue;
+            }
+            let reads = async {
+                let survey = match &mut survey {
+                    Some(survey) => survey,
+                    None => survey.insert(Survey::read(daemon).await?),
+                };
+                let reading = Reading::DueBy(now);
+                (self.read_issues(daemon, (trigger, source), survey, &mut listings, reading)).await
+            };
+            let reads = self.stamped(trigger, reads).await;
+            read.insert((trigger.scope(), trigger.name.clone()), reads);
+        }
+        read
+    }
+
+    /// For the triggers `read` holds that did not fire since.
     pub(super) async fn fire_unowned_issues(
         &self,
         daemon: &Arc<dyn Daemon>,
+        firing: &Claim,
         triggers: &[Configured],
+        mut read: HashMap<(String, String), Stamped<Result<IssueReads>>>,
         now: UnixTime,
     ) {
-        // Read once for every trigger, and only when one is active.
         let mut survey = None;
         for trigger in triggers {
             let Source::UnownedIssue(source) = &trigger.trigger.source else {
                 continue;
             };
-            let fired = self.fire_due_issues(daemon, trigger, source, &mut survey, now);
+            let Some(reads) = read.remove(&(trigger.scope(), trigger.name.clone())) else {
+                continue;
+            };
+            let Some(reads) = self.fresh(firing, trigger, reads) else {
+                continue;
+            };
+            let fired = async {
+                let watching = Watching {
+                    trigger,
+                    source,
+                    reads: reads?,
+                };
+                self.fire_due_issues(daemon, watching, &mut survey, now)
+                    .await
+            };
             if let Err(error) = fired.await {
                 log!("{} did not fire: {error:#}", trigger.label());
             }
         }
     }
 
+    /// Without the firing claim.
+    pub(super) async fn read_unowned_now(
+        &self,
+        daemon: &dyn Daemon,
+        trigger: &Configured,
+        source: &UnownedIssue,
+    ) -> Stamped<Result<IssueReads>> {
+        let reads = async {
+            let survey = Survey::read(daemon).await?;
+            let mut listings = Listings::default();
+            let reading = Reading::Every;
+            (self.read_issues(daemon, (trigger, source), &survey, &mut listings, reading)).await
+        };
+        self.stamped(trigger, reads).await
+    }
+
+    /// Under the firing claim.
     pub(super) async fn fire_unowned_now(
         &self,
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
         source: &UnownedIssue,
+        reads: IssueReads,
         now: UnixTime,
     ) -> Result<Vec<Fired>> {
         let mut survey = Survey::read(&**daemon).await?;
-        let watching = self.watching(&**daemon, trigger, source).await?;
+        let mut watching = Watching {
+            trigger,
+            source,
+            reads,
+        };
         let mut fired = Vec::new();
-        for issue in self.track(&watching, &mut survey, now).await? {
+        for issue in self.track(&watching, &survey, now).await? {
             let origin = RunOrigin::Manual;
-            let firing = self.fire_unless_owned(daemon, &watching, &mut survey, issue, origin, now);
+            let firing =
+                self.fire_unless_owned(daemon, &mut watching, &mut survey, issue, origin, now);
             fired.extend(firing.await?);
         }
         Ok(fired)
@@ -84,26 +178,75 @@ impl Runner {
             .collect())
     }
 
+    /// The clocks as the store has them now, so a candidate not yet tracked
+    /// counts as unowned from `now` on.
+    async fn read_issues(
+        &self,
+        daemon: &dyn Daemon,
+        (trigger, source): (&Configured, &UnownedIssue),
+        survey: &Survey,
+        listings: &mut Listings,
+        reading: Reading,
+    ) -> Result<IssueReads> {
+        let (repository, forge) = self.polled_repository(daemon, trigger).await?;
+        let listed = match &source.label {
+            Some(label) => Some(listings.labelled(self, &repository, &forge, label).await?),
+            None => None,
+        };
+        let (scope, name) = (trigger.scope(), trigger.name.clone());
+        let tracked = clock::tracked(&self.store.state(), &scope, &name);
+        let mut issues = HashMap::new();
+        for candidate in survey.unowned(listed.as_deref(), &forge, source) {
+            let read = match reading {
+                Reading::Every => true,
+                Reading::DueBy(now) => {
+                    let found = tracked.iter().find(|tracked| tracked.url == candidate.url);
+                    let tracked = found.cloned().unwrap_or_else(|| Tracked {
+                        url: candidate.url.clone(),
+                        unowned_since: now,
+                        held_until: None,
+                    });
+                    due_at(source, &tracked) <= now
+                }
+            };
+            if candidate.item.is_none() && read {
+                let issue = self.read_issue(&forge, &candidate.url).await;
+                issues.insert(candidate.url, issue);
+            }
+        }
+        Ok(IssueReads {
+            forge,
+            listed,
+            issues,
+        })
+    }
+
+    /// None once the issue closed.
+    async fn read_issue(&self, forge: &ForgeRepo, url: &ItemRef) -> Result<Option<Item>> {
+        let account = self.forges.user_account();
+        let read = forge.read(&account, ItemKind::Issue, url.number().get());
+        let item = read.await.with_context(|| format!("read {url}"))?.item;
+        Ok((item.state == ItemState::Open).then_some(item))
+    }
+
     async fn fire_due_issues(
         &self,
         daemon: &Arc<dyn Daemon>,
-        trigger: &Configured,
-        source: &UnownedIssue,
+        mut watching: Watching<'_>,
         survey: &mut Option<Survey>,
         now: UnixTime,
     ) -> Result<()> {
-        if self.trigger_state(trigger, now).await?.paused {
+        if self.trigger_state(watching.trigger, now).await?.paused {
             return Ok(());
         }
         let survey = match survey {
             Some(survey) => survey,
             None => survey.insert(Survey::read(&**daemon).await?),
         };
-        let watching = self.watching(&**daemon, trigger, source).await?;
         for issue in self.track(&watching, survey, now).await? {
-            if due_at(source, &issue.1) <= now {
+            if due_at(watching.source, &issue.1) <= now {
                 let origin = RunOrigin::Source;
-                (self.fire_unless_owned(daemon, &watching, survey, issue, origin, now)).await?;
+                (self.fire_unless_owned(daemon, &mut watching, survey, issue, origin, now)).await?;
             }
         }
         Ok(())
@@ -114,7 +257,7 @@ impl Runner {
     async fn fire_unless_owned(
         &self,
         daemon: &Arc<dyn Daemon>,
-        watching: &Watching<'_>,
+        watching: &mut Watching<'_>,
         survey: &mut Survey,
         (candidate, tracked): (Candidate, Tracked),
         origin: RunOrigin,
@@ -136,11 +279,11 @@ impl Runner {
     async fn track(
         &self,
         watching: &Watching<'_>,
-        survey: &mut Survey,
+        survey: &Survey,
         now: UnixTime,
     ) -> Result<Vec<(Candidate, Tracked)>> {
-        let candidates =
-            (survey.unowned(self, &watching.repository, &watching.forge, watching.source)).await?;
+        let reads = &watching.reads;
+        let candidates = survey.unowned(reads.listed.as_deref(), &reads.forge, watching.source);
         let matched: HashSet<ItemRef> = (candidates.iter()).map(|c| c.url.clone()).collect();
         let (scope, name) = (watching.trigger.scope(), watching.trigger.name.clone());
         let tracked = self
@@ -158,11 +301,11 @@ impl Runner {
     /// Holds the issue's next firing for the key window after a run, and for
     /// the delay after the filter dropped it or the issue could not be read,
     /// which fails only this issue's firing. None when the issue closed
-    /// meanwhile.
+    /// meanwhile, or the reads left it for the next poll.
     async fn fire_issue(
         &self,
         daemon: &Arc<dyn Daemon>,
-        watching: &Watching<'_>,
+        watching: &mut Watching<'_>,
         candidate: Candidate,
         tracked: &Tracked,
         origin: RunOrigin,
@@ -178,7 +321,7 @@ impl Runner {
             delivery: None,
         };
         let (trigger, delay) = (watching.trigger, watching.source.delay);
-        let (fired, held) = match self.matched(watching, candidate, tracked).await {
+        let (fired, held) = match watching.matched(candidate, tracked) {
             Ok(None) => return Ok(None),
             Ok(Some(matched)) => {
                 let input = unowned_issue::input(&trigger.name, &matched);
@@ -204,29 +347,21 @@ impl Runner {
             .await?;
         Ok(Some(fired))
     }
+}
 
-    /// None once the issue closed.
-    async fn matched(
-        &self,
-        watching: &Watching<'_>,
-        candidate: Candidate,
-        tracked: &Tracked,
-    ) -> Result<Option<Matched>> {
+impl Watching<'_> {
+    /// None once the issue closed, or when the reads left it out, as for an
+    /// issue that became a blocker since.
+    fn matched(&mut self, candidate: Candidate, tracked: &Tracked) -> Result<Option<Matched>> {
         let item = match candidate.item {
             Some(item) => item,
-            None => {
-                let account = self.forges.user_account();
-                let number = candidate.url.number().get();
-                let read = watching.forge.read(&account, ItemKind::Issue, number);
-                let item = read
-                    .await
-                    .with_context(|| format!("read {}", candidate.url))?
-                    .item;
-                if item.state != ItemState::Open {
-                    return Ok(None);
-                }
-                item
-            }
+            None => match self.reads.issues.remove(&candidate.url) {
+                Some(read) => match read? {
+                    Some(item) => item,
+                    None => return Ok(None),
+                },
+                None => return Ok(None),
+            },
         };
         Ok(Some(Matched {
             number: item.number,
@@ -236,21 +371,6 @@ impl Runner {
             blocked_spaces: candidate.blocked_spaces,
             unowned_since: tracked.unowned_since,
         }))
-    }
-
-    async fn watching<'a>(
-        &self,
-        daemon: &dyn Daemon,
-        trigger: &'a Configured,
-        source: &'a UnownedIssue,
-    ) -> Result<Watching<'a>> {
-        let (repository, forge) = self.polled_repository(daemon, trigger).await?;
-        Ok(Watching {
-            trigger,
-            source,
-            repository,
-            forge,
-        })
     }
 }
 

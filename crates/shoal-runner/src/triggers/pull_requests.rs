@@ -1,14 +1,18 @@
-use std::{collections::HashSet, sync::Arc};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use anyhow::Result;
 use shoal_core::triggers::{
     Source,
     pull_request::{self, Pull, PullRequest},
 };
+use shoal_daemon_base::claims::Claim;
 use shoal_forge_types::{ForgeRepo, items::reference::ItemRef};
 use shoal_protocol::triggers::{Fired, RunOrigin};
 
-use super::{Configured, firing::Firing, state};
+use super::{Configured, firing::Firing, stamped::Stamped, state};
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 use forge::Listing;
 
@@ -20,39 +24,102 @@ struct Polled<'a> {
     forge: ForgeRepo,
 }
 
+/// What a poll reads from the forge before it takes the firing claim, so no
+/// other firing waits for the forge.
+pub(super) struct PullReads {
+    forge: ForgeRepo,
+    listing: Listing,
+}
+
 struct Matched {
     item: ItemRef,
     pull: Pull,
 }
 
 impl Runner {
+    /// Without the firing claim.
+    pub(super) async fn read_pull_requests(
+        &self,
+        daemon: &dyn Daemon,
+        triggers: &[Configured],
+    ) -> HashMap<(String, String), Stamped<Result<PullReads>>> {
+        let mut read = HashMap::new();
+        for trigger in triggers {
+            let Source::PullRequest(source) = &trigger.trigger.source else {
+                continue;
+            };
+            if self.paused_now(trigger) {
+                continue;
+            }
+            let reads = self.read_pulls(daemon, trigger, source).await;
+            read.insert((trigger.scope(), trigger.name.clone()), reads);
+        }
+        read
+    }
+
+    /// For the triggers `read` holds that did not fire since.
     pub(super) async fn fire_pull_requests(
         &self,
         daemon: &Arc<dyn Daemon>,
+        firing: &Claim,
         triggers: &[Configured],
+        mut read: HashMap<(String, String), Stamped<Result<PullReads>>>,
         now: UnixTime,
     ) {
         for trigger in triggers {
             let Source::PullRequest(source) = &trigger.trigger.source else {
                 continue;
             };
-            let fired = self.fire_active_pulls(daemon, trigger, source, now);
+            let Some(reads) = read.remove(&(trigger.scope(), trigger.name.clone())) else {
+                continue;
+            };
+            let Some(reads) = self.fresh(firing, trigger, reads) else {
+                continue;
+            };
+            let fired = async {
+                self.fire_active_pulls(daemon, trigger, source, reads?, now)
+                    .await
+            };
             if let Err(error) = fired.await {
                 log!("{} did not fire: {error:#}", trigger.label());
             }
         }
     }
 
+    /// Without the firing claim.
+    pub(super) async fn read_pulls(
+        &self,
+        daemon: &dyn Daemon,
+        trigger: &Configured,
+        source: &PullRequest,
+    ) -> Stamped<Result<PullReads>> {
+        let reads = async {
+            let polled = self.polled(daemon, trigger, source).await?;
+            let listing = self.listed_pulls(&polled).await?;
+            Ok(PullReads {
+                forge: polled.forge,
+                listing,
+            })
+        };
+        self.stamped(trigger, reads).await
+    }
+
+    /// Under the firing claim.
     pub(super) async fn fire_pulls_now(
         &self,
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
         source: &PullRequest,
+        reads: PullReads,
         now: UnixTime,
     ) -> Result<Vec<Fired>> {
-        let polled = self.polled(&**daemon, trigger, source).await?;
+        let polled = Polled {
+            trigger,
+            source,
+            forge: reads.forge,
+        };
         let mut fired = Vec::new();
-        for matched in self.listed_pulls(&polled).await?.matched {
+        for matched in reads.listing.matched {
             let firing = self.fire_pull(daemon, &polled, matched, RunOrigin::Manual, now);
             fired.extend(firing.await?);
         }
@@ -64,13 +131,21 @@ impl Runner {
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
         source: &PullRequest,
+        reads: PullReads,
         now: UnixTime,
     ) -> Result<()> {
         if self.trigger_state(trigger, now).await?.paused {
             return Ok(());
         }
-        let polled = self.polled(&**daemon, trigger, source).await?;
-        let Listing { labelled, matched } = self.listed_pulls(&polled).await?;
+        let PullReads {
+            forge,
+            listing: Listing { labelled, matched },
+        } = reads;
+        let polled = Polled {
+            trigger,
+            source,
+            forge,
+        };
         let taken = self.taken_requests(&polled, labelled).await?;
         for matched in matched {
             match taken.contains(&matched.item) {

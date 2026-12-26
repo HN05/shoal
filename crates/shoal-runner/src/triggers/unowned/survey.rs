@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, hash_map::Entry};
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use shoal_core::triggers::unowned_issue::UnownedIssue;
@@ -14,7 +14,6 @@ use crate::{Runner, daemon::Daemon};
 pub(super) struct Survey {
     owned: HashSet<ItemRef>,
     blocking: HashMap<ItemRef, Vec<SpaceId>>,
-    labelled: HashMap<(RepositoryId, String), Vec<Item>>,
 }
 
 #[derive(Debug, Clone)]
@@ -29,7 +28,6 @@ impl Survey {
         Ok(Self {
             owned: owned(daemon).await?,
             blocking: daemon.blockers().blocking_issues().await?,
-            labelled: HashMap::new(),
         })
     }
 
@@ -44,42 +42,46 @@ impl Survey {
         Ok(())
     }
 
-    pub(super) async fn unowned(
-        &mut self,
-        runner: &Runner,
-        repository: &RepositoryId,
+    /// `listed` holds the open issues the source's label lists, if it names
+    /// one.
+    pub(super) fn unowned(
+        &self,
+        listed: Option<&[Item]>,
         forge: &ForgeRepo,
         source: &UnownedIssue,
-    ) -> Result<Vec<Candidate>> {
-        if let Some(label) = &source.label {
-            self.list_labelled(runner, repository, forge, label).await?;
-        }
-        let listed = (source.label.as_ref())
-            .map(|label| self.labelled[&(repository.clone(), label.clone())].as_slice());
+    ) -> Vec<Candidate> {
         let mut unowned: Vec<Candidate> =
             (candidates(listed, source.blocking, &self.blocking, forge).into_iter())
                 .filter(|candidate| !self.owns(&candidate.url))
                 .collect();
         // Oldest first, so the pass fires in the same order each time.
         unowned.sort_by_key(|candidate| candidate.url.number().get());
-        Ok(unowned)
+        unowned
     }
+}
 
-    /// Lists nothing when this pass already did.
-    async fn list_labelled(
+/// The forge's issues a pass reads before it takes the firing claim, each
+/// listing once.
+#[derive(Default)]
+pub(super) struct Listings(HashMap<(RepositoryId, String), Vec<Item>>);
+
+impl Listings {
+    pub(super) async fn labelled(
         &mut self,
         runner: &Runner,
         repository: &RepositoryId,
         forge: &ForgeRepo,
         label: &str,
-    ) -> Result<()> {
+    ) -> Result<Vec<Item>> {
         let key = (repository.clone(), label.to_owned());
-        if let Entry::Vacant(listing) = self.labelled.entry(key) {
-            let account = runner.forges.user_account();
-            let search = Search::labelled(label);
-            listing.insert(forge.list(&account, ItemKind::Issue, &search).await?);
+        if let Some(listed) = self.0.get(&key) {
+            return Ok(listed.clone());
         }
-        Ok(())
+        let account = runner.forges.user_account();
+        let search = Search::labelled(label);
+        let listed = forge.list(&account, ItemKind::Issue, &search).await?;
+        self.0.insert(key, listed.clone());
+        Ok(listed)
     }
 }
 

@@ -59,17 +59,21 @@ impl Runner {
     ) -> Result<Vec<Fired>> {
         let action = TriggerAction::Run;
         let trigger = (self.acted_on_trigger(&**daemon, context, name, action, caller)).await?;
-        let _firing = self.claim_firing().await?;
         let now = UnixTime::now();
         match (&trigger.trigger.source, &request) {
             (Source::UnownedIssue(source), None) => {
-                return self.fire_unowned_now(daemon, &trigger, source, now).await;
+                let read = || self.read_unowned_now(&**daemon, &trigger, source);
+                let (_firing, reads) = self.claim_fresh(&trigger, read).await?;
+                return (self.fire_unowned_now(daemon, &trigger, source, reads?, now)).await;
             }
             (Source::PullRequest(source), None) => {
-                return self.fire_pulls_now(daemon, &trigger, source, now).await;
+                let read = || self.read_pulls(&**daemon, &trigger, source);
+                let (_firing, reads) = self.claim_fresh(&trigger, read).await?;
+                return (self.fire_pulls_now(daemon, &trigger, source, reads?, now)).await;
             }
             _ => {}
         }
+        let _firing = self.claim_firing().await?;
         let state = self.trigger_state(&trigger, now).await?;
         let input = (trigger.trigger.source).manual_input(
             &trigger.name,

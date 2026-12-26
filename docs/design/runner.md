@@ -15,7 +15,13 @@ authorize launches as the user. Commands change runtime state only.
 A source supplies JSON. Filters, templates and keys consume that document
 independently of the source. Serialize manual firings and polling under one
 [claim](daemon.md#claims) so two passes cannot take the same timer tick.
-Launch through the same operation as `shoal start` to preserve admission,
+Read the forge's issues and PRs before taking the claim, so a webhook's
+firing never waits for a slow forge. Decide on those reads under the claim,
+where a pass that read nothing of a trigger or an issue leaves it to the
+next. Drop a trigger's reads if it fired, or its taken requests changed,
+after they began: another firing may have acted on what they saw. A pass
+leaves that trigger to the next one; `trigger run` reads again. Launch
+through the same operation as `shoal start` to preserve admission,
 permissions and cleanup.
 
 Store an accepted webhook request before answering `202`, and answer `500`
@@ -79,9 +85,10 @@ agent account without launching again. Reconcile pending launches first.
 
 Keep the claim across read failures and temporary mismatches. If a PR
 disappears from the open list, check whether it merged or lost the label
-before forgetting it. A confirmed removal counts even if the following
-read fails. After an ambiguous timeout a newly added label may count as
-the old request. See the [consumption model](../../crates/shoal-runner/specs/consumptions.qnt).
+before forgetting it. That check runs under the claim, since a label
+added again after it would otherwise count twice. A confirmed removal
+counts even if the following read fails. After an ambiguous timeout a
+newly added label may count as the old request. See the [consumption model](../../crates/shoal-runner/specs/consumptions.qnt).
 
 ## Running CI jobs
 
