@@ -54,6 +54,15 @@ fn only_a_restart_onto_the_update_answers_as_updating() {
 }
 
 #[test]
+fn an_older_request_is_not_told_to_restart_the_current_daemon() {
+    let Body::Error { message, .. } = Refusal::Older.body(protocol::VERSION - 1) else {
+        panic!("not an error");
+    };
+    assert!(message.contains("comes from an older Shoal"), "{message}");
+    assert!(!message.contains("restart the daemon"), "{message}");
+}
+
+#[test]
 fn a_stranded_daemon_names_what_brings_it_to_the_update() {
     let service = Stranded::Service.message(NEWER);
     assert!(service.contains("run `shoal daemon install`"), "{service}");

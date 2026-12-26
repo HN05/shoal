@@ -169,7 +169,9 @@ impl Refusal {
         match self {
             Self::Older => Body::error(
                 ErrorCode::ProtocolMismatch,
-                format!("{speaks}; restart the daemon with the installed version"),
+                format!(
+                    "{speaks}; the request comes from an older Shoal than the daemon, so run it again with the installed version"
+                ),
             ),
             Self::Restarting => Body::error(
                 ErrorCode::Updating,
