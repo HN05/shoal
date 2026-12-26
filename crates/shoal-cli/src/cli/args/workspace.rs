@@ -25,6 +25,7 @@ pub enum WorkspaceCommand {
     /// Open a workspace in an editor.
     ///
     /// Runs the configured `edit` command, otherwise `$VISUAL` or `$EDITOR` with the workspace path.
+    /// Without a workspace outside a worktree, pick a worktree by the spaces with access to it.
     Edit(EditArgs),
     /// Run or retry workspace setup and the post-setup hook.
     ///

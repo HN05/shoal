@@ -138,6 +138,12 @@ Use `shoal start --in 3 -a codex` to launch an agent in workspace 3.
 `$VISUAL` or `$EDITOR` with the workspace path and any arguments after
 `--`. Only a configured editor waits for memory.
 
+Outside a worktree and without a workspace, `shoal edit` picks a worktree on
+a terminal from the list `shoal cd` offers, by the spaces with access to it.
+It opens that worktree as the picked space, whose `edit` command gets the
+worktree's directory name, branch and path for `{workspace}`, `{branch}` and
+`{path}`. A command with `{diff_base}` works only in a space's own worktree.
+
 ## Review commands
 
 Use `shoal run review` for committed changes and `shoal run review-worktree`

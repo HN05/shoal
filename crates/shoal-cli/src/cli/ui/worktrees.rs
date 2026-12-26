@@ -1,4 +1,4 @@
-use shoal_ids::space_ids::SpaceNumber;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, ensure};
@@ -151,12 +151,19 @@ pub async fn worktree_for(
         return Ok(found);
     }
     let refusal = "no worktree contains this directory; name the worktree, as w12";
-    pick_accessed_worktree(ctx, refusal).await
+    Ok(pick_accessed_worktree(ctx, refusal).await?.worktree)
+}
+
+/// A worktree a picker row offers, through a space with access to it.
+#[derive(Debug, Clone)]
+pub struct PickedWorktree {
+    pub space: SpaceId,
+    pub worktree: WorktreeRef,
 }
 
 /// A worktree a terminal's picker picks among those the caller's spaces
 /// reach, which it lists by space. Refuses with `refusal` without a terminal.
-pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<WorktreeRef> {
+pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<PickedWorktree> {
     ensure!(ctx.interactive(), "{refusal}");
     let listed = crate::client::spaces::list_worktrees()
         .send(&ctx.paths)
@@ -168,10 +175,13 @@ pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<Work
     );
     let entries = picker_entries(&rows, Palette::stderr(ctx.json));
     let picked = super::picker::pick(ctx, "Worktree> ", entries)?;
-    let (_, worktree) = (picked.parse().ok())
+    let (accessor, worktree) = (picked.parse().ok())
         .and_then(|row: usize| rows.get(row))
         .context("the picked worktree is not among those offered")?;
-    Ok((*worktree).clone())
+    Ok(PickedWorktree {
+        space: accessor.id.clone(),
+        worktree: (*worktree).clone(),
+    })
 }
 
 /// Each space with access to a worktree among `listed`, with each worktree

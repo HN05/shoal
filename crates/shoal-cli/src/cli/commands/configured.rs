@@ -6,6 +6,7 @@ use anyhow::Result;
 
 use shoal_protocol::{
     config::answers::{CommandDefinition, NamedCommand},
+    model::WorktreeRef,
     runs::{CommandKey, Configured},
     space_names::SpaceSelector,
 };
@@ -148,6 +149,33 @@ pub(crate) async fn run(
         (run, attached),
     )
     .await
+}
+
+/// [`run`] in `worktree`, which `space` has access to, with the
+/// placeholders of that worktree.
+pub(crate) async fn run_in_worktree(
+    ctx: &Context,
+    name: &str,
+    (space, worktree): (SpaceSelector, &WorktreeRef),
+    (now, attached): (bool, bool),
+    args: Vec<OsString>,
+) -> Result<i32> {
+    let target = ConfigTarget::Space(space.clone());
+    let Some(argv) = command_of(ctx, target.clone(), name).await? else {
+        return Err(not_configured(ctx, name, target).await);
+    };
+    let configured = Configured {
+        definition: argv.clone(),
+        forwarded_arguments: !args.is_empty(),
+    };
+    let command = crate::named_commands::expand_in_worktree(name, &argv, worktree, args)?;
+    let run = CommandRun {
+        key: CommandKey::Named(name.to_owned()),
+        configured: Some(configured),
+        directory: None,
+        now,
+    };
+    shoal_workers::handed_runs::run_command(ctx.caller(), space, command, (run, attached)).await
 }
 
 async fn expand(

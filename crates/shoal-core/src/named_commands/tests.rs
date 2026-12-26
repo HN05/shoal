@@ -96,3 +96,22 @@ fn a_placeholder_left_out_drops_only_its_whole_arguments() {
     let without = super::without_argument(&commands, "resume", "{prompt}");
     assert_eq!(without["resume"], ["run", "--say={prompt}"]);
 }
+
+#[test]
+fn a_worktree_fills_the_placeholders_its_space_would_and_refuses_the_diff_base() {
+    let worktree: crate::model::WorktreeRef = serde_json::from_value(serde_json::json!(
+        {"id": "w", "number": 7, "path": "/work/fix-login", "branch": "fix"}
+    ))
+    .unwrap();
+    let argv = ["code", "--name={workspace}", "{branch}", "{path}", "{args}"].map(String::from);
+
+    let expanded = super::expand_in_worktree("edit", &argv, &worktree, vec!["-n".into()]);
+
+    assert_eq!(
+        expanded.unwrap(),
+        ["code", "--name=fix-login", "fix", "/work/fix-login", "-n"]
+    );
+    let diff = ["tool", "{diff_base}..HEAD"].map(String::from);
+    let refused = super::expand_in_worktree("review", &diff, &worktree, Vec::new());
+    assert!(refused.is_err(), "{refused:?}");
+}

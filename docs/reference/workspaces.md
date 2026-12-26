@@ -438,7 +438,7 @@ worktree `diff`, `conflicts`, `edit`, `setup`, `refresh`, `branch base`,
 `pr open`, `merge` and `unmerge`. On a terminal, Shoal names the inferred
 workspace and asks before running a command or changing the worktree.
 Outside managed worktrees, pick a workspace on a terminal or name one
-explicitly. [Listing commands](run.md#run-a-command) still works outside.
+explicitly. `edit` picks a worktree instead, from the list `shoal cd` offers. [Listing commands](run.md#run-a-command) still works outside.
 Explicit PR and thread operations keep their own targets.
 
 A scoped caller reads every space its

@@ -7,7 +7,10 @@ use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
-use crate::{model::Workspace, placeholders::render_os as render};
+use crate::{
+    model::{Workspace, WorktreeRef},
+    placeholders::render_os as render,
+};
 
 pub type Commands = BTreeMap<String, Vec<String>>;
 
@@ -166,6 +169,28 @@ pub(crate) fn substitute_outside_workspace(
         );
     }
     Ok(substitute(argv, fields, args))
+}
+
+/// `argv` of the command `name` for a worktree a space has access to,
+/// whose directory name, branch and path fill `{workspace}`, `{branch}` and
+/// `{path}`.
+pub fn expand_in_worktree(
+    name: &str,
+    argv: &[String],
+    worktree: &WorktreeRef,
+    args: Vec<OsString>,
+) -> Result<Vec<OsString>> {
+    ensure!(
+        !uses_diff_base(argv),
+        "the {name} command uses {{diff_base}}, which only a space's own worktree has"
+    );
+    let branch = (worktree.branch.as_ref()).map_or("", BranchName::as_str);
+    let fields = [
+        ("{workspace}", worktree.path.file_name().unwrap_or_default()),
+        ("{branch}", OsStr::new(branch)),
+        ("{path}", worktree.path.as_os_str()),
+    ];
+    Ok(substitute(argv, &fields, args))
 }
 
 pub fn without_argument(commands: &Commands, name: &str, placeholder: &str) -> Commands {

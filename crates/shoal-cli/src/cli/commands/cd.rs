@@ -23,7 +23,7 @@ pub(in crate::cli::commands) async fn cd(
     let Some(workspace) = workspace else {
         let refusal = "name a worktree, as w12, a checkout, as r, or a space";
         let picked = ui::pick_accessed_worktree(ctx, refusal).await?;
-        let to = DirectoryTarget::Worktree(WorktreeSelector::Id(picked.id));
+        let to = DirectoryTarget::Worktree(WorktreeSelector::Id(picked.worktree.id));
         return change_directory(ctx, to, &ItemSpace::default()).await;
     };
     let workspace = ui::explicit_workspace(ctx, workspace).await?;

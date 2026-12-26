@@ -17,6 +17,10 @@ use shoal_protocol::{config::answers::NamedCommand, space_names::SpaceSelector};
 
 const EDIT: &str = "edit";
 
+/// An editor works in the caller's terminal or window, so its run is
+/// attached and waits its turn.
+const IN_THE_CALLERS_TERMINAL: (bool, bool) = (false, true);
+
 /// The editor's own output is what it prints.
 impl LeafCommand for EditArgs {
     const PATH: &'static [&'static str] = &["edit"];
@@ -29,29 +33,55 @@ pub(in crate::cli::commands) async fn edit(
     workspace: Option<SpaceSelector>,
     args: Vec<OsString>,
 ) -> Result<i32> {
-    let workspace =
-        ui::select_worktree(ctx, workspace, &editing(), Some("Open the editor")).await?;
-    let target = ConfigTarget::Space(workspace.clone());
-    let named = crate::client::config::named_command(&ctx.paths, target, EDIT.to_owned());
-    if let NamedCommand::Command { .. } = named.await? {
-        // An editor works in the caller's terminal or window.
-        let (now, attached) = (false, true);
-        return configured::run(ctx, EDIT, Some(workspace.clone()), (now, attached), args).await;
+    let Some(target) = ui::worktree_target(ctx, workspace).await? else {
+        let refusal = "name a workspace, or run shoal edit inside a worktree";
+        let picked = ui::pick_accessed_worktree(ctx, refusal).await?;
+        return edit_worktree(ctx, picked, args).await;
+    };
+    target.confirm(ctx, "Open the editor")?;
+    ui::record_workspace(ctx, &target.workspace).await;
+    let workspace = target.workspace;
+    if configures_edit(ctx, &workspace).await? {
+        return configured::run(ctx, EDIT, Some(workspace), IN_THE_CALLERS_TERMINAL, args).await;
     }
+    let path = crate::client::workspaces::inspect(workspace.clone())
+        .send(&ctx.paths)
+        .await?
+        .workspace
+        .repository
+        .worktree
+        .path;
+    let command = editor_command(ctx, path.into(), args)?;
+    shoal_workers::execution::run_command(ctx.caller(), workspace, command, None).await
+}
+
+/// Open the worktree a picker picked, as the space with access to it.
+async fn edit_worktree(
+    ctx: &Context,
+    picked: ui::PickedWorktree,
+    args: Vec<OsString>,
+) -> Result<i32> {
+    let space = SpaceSelector::Id(picked.space);
+    if configures_edit(ctx, &space).await? {
+        let opened = (space, &picked.worktree);
+        return configured::run_in_worktree(ctx, EDIT, opened, IN_THE_CALLERS_TERMINAL, args).await;
+    }
+    let command = editor_command(ctx, picked.worktree.path.into(), args)?;
+    shoal_workers::execution::run_command(ctx.caller(), space, command, None).await
+}
+
+async fn configures_edit(ctx: &Context, space: &SpaceSelector) -> Result<bool> {
+    let target = ConfigTarget::Space(space.clone());
+    let named = crate::client::config::named_command(&ctx.paths, target, EDIT.to_owned());
+    Ok(matches!(named.await?, NamedCommand::Command { .. }))
+}
+
+fn editor_command(ctx: &Context, path: OsString, args: Vec<OsString>) -> Result<Vec<OsString>> {
     let mut command =
         editor(["VISUAL", "EDITOR"].map(|name| ctx.env.var_os(name).map(ToOwned::to_owned)))?;
-    command.push(
-        crate::client::workspaces::inspect(workspace.clone())
-            .send(&ctx.paths)
-            .await?
-            .workspace
-            .repository
-            .worktree
-            .path
-            .into(),
-    );
+    command.push(path);
     command.extend(args);
-    shoal_workers::execution::run_command(ctx.caller(), workspace, command, None).await
+    Ok(command)
 }
 
 /// Split on whitespace, as in `code --wait`, unless it is not UTF-8.
