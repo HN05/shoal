@@ -4,7 +4,7 @@ use super::*;
 use crate::config::permissions::PermissionChange;
 use crate::daemon::claims::ClaimKind;
 use crate::daemon::test_support::overload::restart;
-use crate::model::{AgentRestart, ExecutionPlan, Workspace};
+use crate::model::{AgentRestart, ExecutionPlan, Space, Workspace};
 use shoal_agents::control::ProtectionExt as _;
 use shoal_agents::restarts::steps::RestartState;
 use shoal_core::test_support::stalls::guard;
@@ -260,21 +260,11 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
         .await
         .unwrap();
     let id = new.plan.id.clone();
+    let (space, agent) = (Space::from(workspace), TrackedAgent::named("claude"));
     (reopened.agents)
-        .track_agent(
-            &*reopened,
-            &id,
-            &TrackedAgent::named("claude"),
-            &workspace.id,
-            &workspace.name,
-            true,
-            std::time::Duration::ZERO,
-        )
-        .await;
-    reopened
-        .agents
-        .continue_restart(&*reopened, &entry, &id)
-        .await;
+        .track_registered_agent(&*reopened, &space, (&id, &agent, true), Some(&entry))
+        .await
+        .unwrap();
     assert_eq!(standing(&reopened, &id).await, Some(RestartState::Resumed));
     let agents = reopened.agents.running_agents().await.unwrap();
     let agent = agents.iter().find(|agent| agent.execution == id).unwrap();

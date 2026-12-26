@@ -310,6 +310,34 @@ impl Agents {
     ) {
         self.record_execution_agent(daemon, id, tracked, Change::Tracking(workspace_id.clone()))
             .await;
+        (self.remember_agent(
+            daemon,
+            id,
+            tracked,
+            workspace_id,
+            workspace,
+            recover,
+            running,
+        ))
+        .await;
+    }
+
+    /// Keep the recorded `tracked` in memory as the agent of the connected
+    /// execution `id`, as [`Self::track_agent`] does.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the agent and the space it runs in, beside the daemon"
+    )]
+    async fn remember_agent(
+        &self,
+        daemon: &dyn Daemon,
+        id: &ExecutionId,
+        tracked: &TrackedAgent,
+        workspace_id: &SpaceId,
+        workspace: &SpaceName,
+        recover: bool,
+        running: Duration,
+    ) {
         let connections = self.executions.connections().await;
         let Some(stop) = connections.stop_channel(id) else {
             return;

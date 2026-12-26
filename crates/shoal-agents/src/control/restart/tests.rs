@@ -10,7 +10,9 @@ use crate::state::AgentState;
 use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::test_support::refusals::{self, Refusal};
 use shoal_terminal::sessions::HostName;
 use shoal_terminal::sessions::Origin;
 use std::sync::Arc;
@@ -997,11 +999,11 @@ async fn a_second_start_of_a_new_wrapper_leaves_the_first() {
 /// A restart's new wrapper registers its agent only once no request
 /// decides on the space's restarts, so a decision never sees the new agent
 /// before its restart follows it.
-#[tokio::test]
-async fn a_new_wrapper_registers_between_restart_decisions() {
-    let fixture = Arc::new(Fixture::new().await);
+/// A new wrapper's registration of the agent of `workspace`, whose restart
+/// in that new wrapper started from the queue: the new execution and the
+/// queue entry that started it.
+async fn renewing(fixture: &Arc<Fixture>, workspace: &Workspace) -> (ExecutionId, QueueEntryId) {
     let daemon = &*fixture.daemon;
-    let workspace = workspace(&fixture).await;
     let space = fixture.space(&workspace.id);
     let begin = || {
         (fixture.agents).begin_execution(
@@ -1013,7 +1015,7 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
         )
     };
     let first = begin().await.unwrap();
-    let _restarting = hand_over(&fixture, &workspace, &first).await;
+    let _restarting = hand_over(fixture, workspace, &first).await;
     (fixture
         .agents
         .restart_in_new_wrapper(daemon, &space, &first.plan.id, true))
@@ -1023,28 +1025,91 @@ async fn a_new_wrapper_registers_between_restart_decisions() {
         .await
         .unwrap();
     let entry = renewals[0].entry.clone().unwrap();
-    let second = begin().await.unwrap();
-    let id = second.plan.id.clone();
+    (begin().await.unwrap().plan.id, entry)
+}
+
+#[tokio::test]
+async fn a_new_wrapper_registers_between_restart_decisions() {
+    let fixture = Arc::new(Fixture::new().await);
+    let daemon = &*fixture.daemon;
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let (id, entry) = renewing(&fixture, &workspace).await;
     let deciding = (fixture.agents.claim_restart_decision(&workspace.id))
         .await
         .unwrap();
 
     let agent = shoal_protocol::executions::TrackedAgent::named("claude");
     let tracking =
-        (fixture.agents).track_renewed_agent(daemon, &space, (&id, &agent, true), &entry);
+        (fixture.agents).track_registered_agent(daemon, &space, (&id, &agent, true), Some(&entry));
     tokio::pin!(tracking);
     tokio::select! {
-        () = &mut tracking => panic!("registered while a decision claimed the space"),
+        _ = &mut tracking => panic!("registered while a decision claimed the space"),
         () = guard("a refused claim", fixture.agents.claims.refused.notified()) => {}
     }
     assert!(!fixture.agents.restarting(&id).await);
     deciding.release().await.unwrap();
-    tracking.await;
+    tracking.await.unwrap();
     let under_way = fixture.agents.restart_under_way(&id).await.unwrap();
     assert_eq!(
         under_way.state,
         crate::restarts::steps::RestartState::Resumed
     );
+}
+
+/// The kinds of the state records that tracking a new wrapper's agent
+/// writes as it continues the restart.
+async fn kinds_a_renewed_agent_writes() -> &'static [&'static str] {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture).await;
+    let space = fixture.space(&workspace.id);
+    let (id, entry) = renewing(&fixture, &workspace).await;
+    let store = &fixture.agents.store;
+    let before = store.read(|db| shoal_store::log::last_sequence(db)).await;
+    let before = before.unwrap();
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    let tracked = (&id, &agent, true);
+    (fixture.agents)
+        .track_registered_agent(&*fixture.daemon, &space, tracked, Some(&entry))
+        .await
+        .unwrap();
+    let kinds = store.read(move |db| refusals::kinds_changed_after(db, before));
+    let kinds = kinds.await.unwrap().into_iter();
+    kinds.map(|kind| &*kind.leak()).collect::<Vec<_>>().leak()
+}
+
+#[tokio::test]
+async fn a_refused_write_continues_no_restart_without_its_agent() {
+    let kinds = kinds_a_renewed_agent_writes().await;
+    assert!(kinds.contains(&"agent_queue"), "{kinds:?}");
+    for kind in kinds {
+        let fixture = Arc::new(Fixture::new().await);
+        let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+        let workspace = workspace(&fixture).await;
+        let space = fixture.space(&workspace.id);
+        let (id, entry) = renewing(&fixture, &workspace).await;
+        let refusal = Refusal::of(std::slice::from_ref(kind), "disk full");
+        refusal.impose_in(&agents.store).await.unwrap();
+        let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+        let tracked = (&id, &agent, true);
+        let tracking = agents.track_registered_agent(daemon, &space, tracked, Some(&entry));
+        let tracked = tracking.await;
+        refusals::lift_in(&agents.store).await.unwrap();
+
+        let runs = agents.executions.with_agent(&id, |_| ()).await.is_some();
+        let starting = agents.queue_entry_starting(&entry).await.unwrap();
+        let continued = agents.restarting(&id).await;
+        match tracked {
+            Ok(_) => assert!(runs && continued && !starting, "{kind}"),
+            Err(error) => {
+                assert!(
+                    format!("{error:#}").contains("disk full"),
+                    "{kind}: {error:#}"
+                );
+                assert!(!runs && !continued && starting, "{kind}");
+            }
+        }
+    }
 }
 
 #[tokio::test]

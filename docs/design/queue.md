@@ -274,6 +274,12 @@ handoff and daemon restart. Match registration and failure to the specific
 start. A detached worker can outlive cancellation and report after a new
 attempt already owns the space.
 
+The agent takes over its entry in the transaction that records the agent
+and continues a restart that the entry starts. A running agent then never
+keeps a starting entry, which would take a second slot. When the store
+refuses that transaction, the daemon forgets the execution and refuses the
+wrapper. The entry stays starting until the worker reports the failure.
+
 A host can accept a command that its place never runs. The daemon's worker
 therefore holds the entry until the place reports that it runs the launch or
 restore. Without a report, the worker fails the entry with what the place

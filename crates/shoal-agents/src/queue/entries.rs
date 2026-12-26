@@ -539,43 +539,29 @@ impl Agents {
     }
 
     /// The agent a queued launch started takes over the slot its entry kept,
-    /// and what made the launch. Only that launch's agent names the entry, so
-    /// another agent registering in the same workspace leaves it starting. The
-    /// workspace is recorded as the one the launch started in as the entry
-    /// goes, so a client that no longer finds the entry finds the workspace.
+    /// as [`take_entry`] records it, and what made the launch.
+    #[cfg(any(test, feature = "test-support"))]
     pub async fn consume_queue_entry(
         &self,
         id: &QueueEntryId,
         workspace_id: &SpaceId,
     ) -> Option<LaunchSource> {
         let (entry, workspace) = (id.to_owned(), workspace_id.to_owned());
-        let consumed = self
-            .store
-            .write(move |tx| {
-                let state = tx.state();
-                let Some(consumed) = record::entry(&state, &entry).filter(|consumed| {
-                    consumed.core.state == EntryState::Starting
-                        && consumed.space() == Some(&workspace)
-                }) else {
-                    return Ok(None);
-                };
-                let launch = consumed.queued.launch();
-                let source = launch.and_then(|launch| launch.source.clone());
-                if let Some(given) = launch.map(|launch| launch.plan.agent_settings().clone()) {
-                    give_agent_settings(tx, &workspace, given);
-                }
-                let agent = consumed.queued.entry().agent.clone();
-                super::store::remove_entries(tx, std::slice::from_ref(&entry))?;
-                super::started::record(tx, &entry, &workspace, crate::time::UnixTime::now());
-                Ok(Some((source, agent)))
-            })
+        let taken = (self.store)
+            .write(move |tx| take_entry(tx, &entry, &workspace))
             .await;
-        let (source, agent) = consumed.unwrap_or_else(|error| {
+        let taken = taken.unwrap_or_else(|error| {
             crate::log!("agent queue: {error:#}");
             None
         })?;
-        self.failed_profiles.launched(&agent, None);
-        Some(source?.source())
+        self.took_queue_entry(taken)
+    }
+
+    /// The agent that took the entry of `taken` launched its profile; what
+    /// made the launch.
+    pub(crate) fn took_queue_entry(&self, taken: TakenEntry) -> Option<LaunchSource> {
+        self.failed_profiles.launched(&taken.agent, None);
+        taken.source
     }
 
     /// The issues queued launches without a space start on.
@@ -663,6 +649,44 @@ fn number_waiting(entries: &mut [QueueEntry]) {
 mod measured;
 #[cfg(test)]
 mod tests;
+
+/// A queue entry an agent took over.
+pub(crate) struct TakenEntry {
+    /// What made the launch.
+    source: Option<LaunchSource>,
+    agent: shoal_protocol::agent::Agent,
+}
+
+/// The agent a queued launch started in `workspace` takes over the slot the
+/// starting entry `id` kept, with the agent settings the launch gives the
+/// space. Only that launch's agent names the entry, so another agent
+/// registering in the same workspace leaves it starting. The workspace is
+/// recorded as the one the launch started in as the entry goes, so a client
+/// that no longer finds the entry finds the workspace.
+pub(crate) fn take_entry(
+    tx: &Write<'_>,
+    id: &QueueEntryId,
+    workspace: &SpaceId,
+) -> Result<Option<TakenEntry>> {
+    let state = tx.state();
+    let Some(taken) = record::entry(&state, id).filter(|taken| {
+        taken.core.state == EntryState::Starting && taken.space() == Some(workspace)
+    }) else {
+        return Ok(None);
+    };
+    let launch = taken.queued.launch();
+    let source = launch.and_then(|launch| launch.source.clone());
+    if let Some(given) = launch.map(|launch| launch.plan.agent_settings().clone()) {
+        give_agent_settings(tx, workspace, given);
+    }
+    let agent = taken.queued.entry().agent.clone();
+    super::store::remove_entries(tx, std::slice::from_ref(id))?;
+    super::started::record(tx, id, workspace, crate::time::UnixTime::now());
+    Ok(Some(TakenEntry {
+        source: source.map(|source| source.source()),
+        agent,
+    }))
+}
 
 /// Give the space `id` the agent settings its start gave, once its agent
 /// starts.

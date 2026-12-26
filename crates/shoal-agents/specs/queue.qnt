@@ -263,8 +263,10 @@ module queue {
     placeRunsAt(w)
   }
 
-  // `reserve_queue_entry` and `consume_queue_entry`: the wrapper registers
-  // the agent, which takes over the starting entry and its slot.
+  // `reserve_queue_entry` and `track_registered_agent`: the wrapper
+  // registers the agent, which takes over the starting entry and its slot
+  // in the transaction that records it. A refused transaction refuses the
+  // wrapper, whose worker then fails (`workerFailsAt`).
   action registerAt(w: Worker): bool = all {
     gateFree,
     w.stage == Placed,
