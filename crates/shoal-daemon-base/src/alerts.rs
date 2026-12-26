@@ -25,7 +25,7 @@ mod retraction;
 
 pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
 pub use record::{Kept, delete, every, forget_space, get, of_recipient, unread_of};
-pub use retraction::{retract_unread, retract_unread_about};
+pub use retraction::{kept_unread, retract_unread, retract_unread_about};
 
 /// Route each change to an alert to what `D` finds depending on the space
 /// the alert goes to.

@@ -196,17 +196,27 @@ fn here(state: &State, id: &SpaceId) -> bool {
     shoal_store::spaces::exists(state, id)
 }
 
+/// Whether the other side of `side` may have read part of `thread`: it
+/// posted there, or this machine no longer keeps unread the alert of a post
+/// `side` sent, as it read the alert or the read alert was pruned since.
+pub(super) fn may_have_read(state: &State, thread: &Thread, side: Side) -> bool {
+    let read = |post: &Post| match post.side {
+        Some(posted) if posted == side => {
+            (post.alert).is_some_and(|alert| !shoal_daemon_base::alerts::kept_unread(state, alert))
+        }
+        Some(_) => true,
+        None => false,
+    };
+    (thread.posts.iter()).any(|post| post.speaks() && read(post))
+}
+
 /// Returns whether there were any.
-pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> Result<bool> {
+pub(super) fn retract(tx: &Write<'_>, thread: &Thread, party: &Party) -> bool {
     let recipient = match party {
         Party::User => None,
         Party::Space(id) => Some(id),
     };
-    Ok(shoal_daemon_base::alerts::retract_unread_about(
-        tx,
-        &subject(thread),
-        recipient,
-    ))
+    shoal_daemon_base::alerts::retract_unread_about(tx, &subject(thread), recipient)
 }
 
 pub(super) fn deliver_post(

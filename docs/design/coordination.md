@@ -451,8 +451,10 @@ The opener resolves its thread. The holder resolves a thread Shoal opened. The
 user may resolve any thread. `--undo` reopens a resolved thread.
 
 Withdrawing takes back the holder's unread alerts of the thread, so nobody is
-asked to decide what no longer matters. The other side hears of any other
-resolution once it has heard of the thread.
+asked to decide what no longer matters. A holder that read or answered any
+post of the thread hears of the withdrawal, since it may already work on the
+request. The other side
+hears of any other resolution once it has heard of the thread.
 
 A holder's resolve of a reviewer's blocker that disputes it only proposes the
 outcome, until the reviewer or the user agrees, as

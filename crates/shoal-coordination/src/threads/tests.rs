@@ -1,3 +1,4 @@
+use shoal_protocol::alerts::MarkedAlert;
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::threads::ThreadOpening;
@@ -673,6 +674,72 @@ async fn the_opener_resolves_its_thread_and_takes_back_an_unread_notice() {
             .unwrap(),
         1
     );
+}
+
+/// How the holder took part in a thread before its opener withdrew it.
+#[derive(Debug, Clone, Copy)]
+enum TookPart {
+    Read,
+    /// Read the alert, which a busy machine pruned since.
+    ReadPruned,
+    /// Answered without reading the alert.
+    Answered,
+}
+
+/// Mark read the alerts `holder` keeps, and prune them when `pruned`.
+async fn read_alerts(fixture: &Fixture, holder: &Workspace, pruned: bool) {
+    let holder = holder.id.clone();
+    (fixture.store())
+        .write(move |tx| {
+            let state = tx.state();
+            let kept = shoal_daemon_base::alerts::of_recipient(&state, Some(&holder));
+            let marks: Vec<MarkedAlert> = (kept.into_iter())
+                .map(|kept| MarkedAlert {
+                    id: kept.id,
+                    seq: kept.seq,
+                })
+                .collect();
+            drop(state);
+            for mark in &marks {
+                shoal_daemon_base::alerts::mark_read(tx, Some(&holder), *mark);
+            }
+            if pruned {
+                shoal_daemon_base::alerts::delete(tx, marks.iter().map(|mark| mark.id));
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_holder_that_took_part_hears_of_the_withdrawal_once() {
+    for took_part in [TookPart::Read, TookPart::ReadPruned, TookPart::Answered] {
+        let tree = tree().await;
+        let fixture = &tree.fixture;
+        let child = caller(&tree.child);
+        let thread = open(fixture, &child, None).await;
+        send(fixture, &child, &thread, "Postgres or SQLite?").await;
+        match took_part {
+            TookPart::Read => read_alerts(fixture, &tree.parent, false).await,
+            TookPart::ReadPruned => read_alerts(fixture, &tree.parent, true).await,
+            TookPart::Answered => {
+                send(fixture, &caller(&tree.parent), &thread, "SQLite").await;
+            }
+        }
+        send(fixture, &child, &thread, "Or neither?").await;
+        let withdraw = Resolving {
+            outcome: Some(OutcomeKind::Withdrawn),
+            ..Resolving::default()
+        };
+        (fixture.coordination)
+            .resolve_thread(&**fixture, &child, full(&thread), withdraw)
+            .await
+            .unwrap();
+        let told = alerts(fixture, &tree.parent).await;
+        assert_eq!(told.len(), 1, "{took_part:?}: {told:?}");
+        assert!(!told[0].contains("Or neither?"), "{took_part:?}: {told:?}");
+    }
 }
 
 #[tokio::test]

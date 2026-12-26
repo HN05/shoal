@@ -192,8 +192,12 @@ fn tell_resolution(
             .map(|resolution| resolution.outcome.kind()),
         Some(OutcomeKind::Withdrawn)
     );
-    if withdrawn && delivery::retract(tx, thread, &party)? {
-        return Ok(follow_ups);
+    // A holder that read part of the thread may already work on it.
+    if withdrawn {
+        let read = delivery::may_have_read(&tx.state(), thread, side);
+        if delivery::retract(tx, thread, &party) && !read {
+            return Ok(follow_ups);
+        }
     }
     let texts = Texts::resolved(thread, by, &party);
     delivery::deliver(tx, outside, thread, None, &party, texts, &mut follow_ups)?;
