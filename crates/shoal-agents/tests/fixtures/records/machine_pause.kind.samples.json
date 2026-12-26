@@ -1,5 +1,9 @@
 [
   {
     "paused_at": 1795721037
+  },
+  {
+    "paused_at": 1795721037,
+    "stopping": true
   }
 ]

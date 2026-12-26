@@ -9,6 +9,9 @@
   "properties": {
     "paused_at": {
       "$ref": "#/$defs/UnixTime"
+    },
+    "stopping": {
+      "type": "boolean"
     }
   },
   "required": [

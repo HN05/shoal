@@ -400,6 +400,12 @@ pub async fn run(
     spawn_supervised(
         &mut background,
         &manager,
+        "interrupted pause",
+        Manager::finish_interrupted_pause,
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
         "interrupted restarts",
         |manager| async move {
             (manager.agents)

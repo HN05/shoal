@@ -1632,7 +1632,11 @@ differences.
 ## Pauses
 
 Persist the pause across restarts. Refuse unpause until transfers finish
-so a local restore cannot race a remote start. The hub must still route
+so a local restore cannot race a remote start. Record the stop unfinished
+in the pause's write and finished once its hand-over ends, so the next
+daemon runs a stop a restart cut off again. It waits for the surviving
+wrappers to reattach first, since a stop ends an unattached agent's
+processes without saving it. The hub must still route
 requests and follow the forge while its own work is paused.
 
 ## Placement

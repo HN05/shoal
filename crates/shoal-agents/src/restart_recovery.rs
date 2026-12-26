@@ -26,11 +26,14 @@ use shoal_daemon_base::alerts::AlertKind;
 use shoal_store;
 
 /// How often to look again at wrappers that were alive during a pass.
-const WRAPPER_POLL_INTERVAL: Duration = Duration::from_secs(1);
+pub(crate) const WRAPPER_POLL_INTERVAL: Duration = Duration::from_secs(1);
 /// How long to wait before repeating a pass that failed.
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 /// How often to look again at executions whose processes survive.
 const UNRESOLVED_RECHECK_INTERVAL: Duration = Duration::from_secs(30);
+/// How long a stop an earlier daemon left unfinished waits for the wrappers
+/// that outlived it to reattach.
+pub(crate) const REATTACH_WINDOW: Duration = Duration::from_secs(60);
 
 pub mod earlier_boot;
 pub mod never_started;
@@ -168,6 +171,31 @@ async fn still_unknown(agents: &Agents, waiting: Vec<Waiting>) -> Vec<Waiting> {
 }
 
 impl Agents {
+    /// Wait, until [`REATTACH_WINDOW`] after `since` at most, until no
+    /// unknown execution's wrapper still runs: each has reattached or ended,
+    /// so a stop that follows reaches the agents over their wrappers, which
+    /// save them, rather than ending their processes.
+    pub async fn await_reattachment(&self, since: tokio::time::Instant) {
+        let deadline = since + REATTACH_WINDOW;
+        while self.wrappers_to_reattach() && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(WRAPPER_POLL_INTERVAL).await;
+        }
+    }
+
+    /// Whether an unknown execution's wrapper still runs; none that can be
+    /// read does not.
+    fn wrappers_to_reattach(&self) -> bool {
+        let executions = shoal_store::all_executions(&self.store.state());
+        let executions = executions.unwrap_or_else(|error| {
+            log!("executions unreadable while wrappers reattach: {error:#}");
+            Vec::new()
+        });
+        (executions.iter())
+            .filter(|execution| execution.state == ExecutionState::Unknown)
+            .filter_map(|execution| execution.wrapper.as_ref())
+            .any(|wrapper| process::alive(wrapper).unwrap_or(true))
+    }
+
     /// Forget unknown executions of an earlier boot, of stopped agents
     /// whose processes are gone, keeping their recovery records, and of
     /// commands that never started, and notify about the stopped agents that
