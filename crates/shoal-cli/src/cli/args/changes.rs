@@ -270,7 +270,8 @@ pub enum ReviewCommand {
     /// Ask a reviewer for a review of a workspace's committed HEAD or a PR.
     ///
     /// It wakes the target's reviewer at the new head, or starts one in a
-    /// workspace at that commit. Its findings arrive as a message.
+    /// workspace at that commit, and returns once the review is recorded.
+    /// Its findings arrive as a message.
     Request(ReviewRequestArgs),
     /// Submit your pending review: its comments reach the workspace's agent
     /// together, and the review gates count it at the workspace's HEAD.

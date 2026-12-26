@@ -16,8 +16,11 @@ shoal review ls
 shoal view review
 ```
 
-The request prints the review it recorded. Use its number to
-[wait for it](#follow-reviews). Check each [finding](#findings),
+The request returns once it records the review, and prints it. Its
+reviewer may still wait for its workspace or a place in the
+[queue](queue.md); `shoal review ls` and `shoal view review` list the review
+as pending meanwhile. Use its number to [wait for it](#follow-reviews).
+Check each [finding](#findings),
 [switch to its thread and resolve it](#resolve-findings), then request
 another review after changing commits.
 
@@ -38,7 +41,8 @@ then the first profile in the review mode's [agent tiers](agents.md#agent-tiers)
 Without a ranking, the only tier is `agents.default`.
 Shoal normally wakes the same reviewer at
 the new head. Changing agents or [influencing the reviewer](#review-gates)
-starts a fresh reviewer. `--model` and `--effort` override
+starts a fresh reviewer, and so does a request while the reviewer's
+workspace is still being created. `--model` and `--effort` override
 [settings](agents.md#model-and-effort) for a new reviewer.
 
 `shoal start --mode review` always starts a new reviewer. It uses the
@@ -53,7 +57,9 @@ gets a top-level reviewer, whose findings you hold; an agent's request puts
 that reviewer below its own space. The reviewer's workspace goes with the
 workspace above it, which a move or a removal takes along.
 
-The reviewer shows in [`shoal queue`](queue.md), `shoal list` and
+A new reviewer's workspace is created after the request returns, as a
+new workspace's [preparation](queue.md#launch-a-new-workspace) creates it, and
+its agent starts once the workspace is ready. The reviewer shows in [`shoal queue`](queue.md), `shoal list` and
 `shoal status` as any agent does, and you may attach to it and talk the review
 through. It only reads: its mode denies pushes, merges and new issues and
 PRs. Once it submits a review, it sleeps until a post in one of its findings or

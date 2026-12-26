@@ -82,7 +82,7 @@ impl Spaces {
             Placed::New(placement) => *placement,
             Placed::Worker(worker) => {
                 return self
-                    .launch_worker(&**daemon, *worker, shape, source, caller)
+                    .launch_worker(daemon, *worker, shape, source, caller)
                     .await;
             }
         };

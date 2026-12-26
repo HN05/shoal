@@ -89,7 +89,8 @@ module requests {
     | Moved(id) => id
   }
 
-  // Models `ReviewerSpaces::move_reviewer`.
+  // Models `ReviewerSpaces::move_reviewer`, which moves a worktree not yet
+  // created by rewriting its creation plan.
   action move(r: int): bool = all {
     flight.keys().contains(r),
     flight.get(r).isRecorded(),
@@ -104,7 +105,8 @@ module requests {
     delivered' = delivered,
   }
 
-  // Models `drop_request`.
+  // Models `drop_request` after a failed move, such as one that a creation
+  // under way refuses.
   action moveFails(r: int): bool = all {
     flight.keys().contains(r),
     flight.get(r).isRecorded(),

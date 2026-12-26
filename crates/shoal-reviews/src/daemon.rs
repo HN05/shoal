@@ -75,7 +75,11 @@ pub trait ReviewerSpaces: Send + Sync {
         &'a self,
         space: &'a SpaceId,
         commit: &'a CommitId,
-    ) -> BoxFuture<'a, Result<()>>;
+    ) -> BoxFuture<'a, Result<ReviewerMove>>;
+
+    /// Whether the worktree of the reviewer's workspace `space` is being
+    /// created now.
+    fn creating<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Returns the head's commit and the base's.
     fn fetch_pull<'a>(
@@ -83,6 +87,14 @@ pub trait ReviewerSpaces: Send + Sync {
         repository: &'a RepositoryId,
         pull: &'a PullRequest,
     ) -> BoxFuture<'a, Result<(CommitId, CommitId)>>;
+}
+
+/// How a move of a reviewer's workspace to a new commit went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewerMove {
+    Moved,
+    /// Its worktree is being created, which holds the move off until it ends.
+    Creating,
 }
 
 pub struct NewReviewer {

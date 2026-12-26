@@ -289,6 +289,100 @@ async fn a_request_starts_a_reviewer_below_the_workspace_at_its_head() {
     );
 }
 
+/// The reviewer's workspace `id` with its worktree, which its preparation
+/// creates; the test's fake workers take no step of it.
+async fn prepared(manager: &Arc<Manager>, id: &SpaceId) -> Workspace {
+    let selector = SpaceSelector::id(id);
+    (manager.spaces)
+        .create_pending_worktree(&*manager.daemon(), &selector, None)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_request_returns_its_review_while_its_reviewer_waits_for_its_worktree() {
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    commit(&fixture.workspace, "one");
+    let review = request(manager, &fixture.workspace).await.unwrap();
+    let reviewer = review.reviewer().unwrap().id.clone();
+    let space = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    assert!(space.checkout.is_pending(), "{space:?}");
+    assert!(!space.path.exists(), "{}", space.path.display());
+    let entries = manager.agents.queue_entries(&**manager).await.unwrap();
+    let queued = entries.iter().any(|entry| entry.space() == Some(&reviewer));
+    assert!(queued, "{entries:?}");
+
+    let workspace = SpaceSelector::id(&fixture.workspace.id);
+    let method = serde_json::json!({"list_reviews": {"workspace": workspace}});
+    let (_, json) = serve_pieces(manager, method).await;
+    let listed: Vec<Review> = serde_json::from_str(&json).unwrap();
+    let listed: Vec<_> = listed
+        .iter()
+        .map(|review| (review.id, review.state))
+        .collect();
+    assert_eq!(listed, [(review.id, crate::reviews::ReviewState::Pending)]);
+    let method = serde_json::json!({"show_review": {"workspace": workspace}});
+    let (_, json) = serve_pieces(manager, method).await;
+    let shown: Review = serde_json::from_str(&json).unwrap();
+    assert_eq!(shown.id, review.id);
+
+    // The preparation creates the worktree at the reviewed commit.
+    let space = prepared(manager, &reviewer).await;
+    let head = shoal_core::test_support::git(&space.path, &["rev-parse", "HEAD"]);
+    assert_eq!(
+        Some(head.trim()),
+        review.head.as_ref().map(|head| head.as_str())
+    );
+}
+
+#[tokio::test]
+async fn a_wake_before_the_reviewers_worktree_exists_creates_it_at_the_new_head() {
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    commit(&fixture.workspace, "one");
+    let first = request(manager, &fixture.workspace).await.unwrap();
+    (manager
+        .reviews
+        .cancel(manager.as_ref(), None, Some(first.id), None))
+    .await
+    .unwrap();
+    let head = commit(&fixture.workspace, "two");
+    let woken = request(manager, &fixture.workspace).await.unwrap();
+    assert_eq!(woken.reviewer(), first.reviewer());
+    let reviewer = woken.reviewer().unwrap().id.clone();
+    let space = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    assert_eq!(space.at().map(|at| at.commit.as_str()), Some(head.as_str()));
+    let space = prepared(manager, &reviewer).await;
+    let created = shoal_core::test_support::git(&space.path, &["rev-parse", "HEAD"]);
+    assert_eq!(created.trim(), head);
+}
+
+#[tokio::test]
+async fn a_request_while_its_reviewer_creates_its_worktree_starts_a_new_reviewer() {
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    commit(&fixture.workspace, "one");
+    let first = request(manager, &fixture.workspace).await.unwrap();
+    (manager
+        .reviews
+        .cancel(manager.as_ref(), None, Some(first.id), None))
+    .await
+    .unwrap();
+    let reviewer = first.reviewer().unwrap().id.clone();
+    let space = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    // As a creation that waits for a seed build holds it.
+    let wanted = Wanted::exclusive(ClaimKind::Creation, [&space.repository.worktree.id]);
+    let creation = manager.claims.try_take(wanted).await.unwrap().unwrap();
+
+    commit(&fixture.workspace, "two");
+    let second = request(manager, &fixture.workspace).await.unwrap();
+    assert_eq!(second.state, crate::reviews::ReviewState::Pending);
+    assert_ne!(second.reviewer().unwrap().id, reviewer);
+    creation.release().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_reviewers_findings_reach_the_workspace_and_a_later_request_wakes_it() {
     let fixture = fixture().await;
@@ -296,7 +390,7 @@ async fn a_reviewers_findings_reach_the_workspace_and_a_later_request_wakes_it()
     commit(&fixture.workspace, "one");
     let first = request(manager, &fixture.workspace).await.unwrap();
     let reviewer = first.reviewer().unwrap().id.clone();
-    let space = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    let space = prepared(manager, &reviewer).await;
     write_review(manager, &space).await;
     let finished = manager
         .reviews
@@ -408,7 +502,7 @@ async fn a_reviewer_reopens_a_finding_by_its_own_number() {
     commit(workspace, "one");
     let first = request(manager, workspace).await.unwrap();
     let reviewer = first.reviewer().unwrap().id.clone();
-    let reviewer = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    let reviewer = prepared(manager, &reviewer).await;
     write_review(manager, &reviewer).await;
     let finished = manager.reviews.review(manager.as_ref(), first.id).await;
     let finding = finished.unwrap().threads.remove(0);
@@ -457,7 +551,7 @@ async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
     commit(workspace, "one");
     let first = request(manager, workspace).await.unwrap();
     let reviewer = first.reviewer().unwrap().id.clone();
-    let reviewer = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
+    let reviewer = prepared(manager, &reviewer).await;
     write_review(manager, &reviewer).await;
     let finished = manager.reviews.review(manager.as_ref(), first.id).await;
     let finding = ThreadNumber::Full(finished.unwrap().threads[0].number);

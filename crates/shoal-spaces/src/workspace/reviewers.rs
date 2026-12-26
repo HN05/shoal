@@ -7,6 +7,7 @@ use shoal_refs::CommitId;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::launches::workspace::pulls::fetch_pull_branch;
+use crate::workspace::creation::pending::PendingMove;
 use crate::{
     forge::PullRequest,
     git,
@@ -16,8 +17,18 @@ use crate::{
     workspace::NewWorkspace,
 };
 
+/// How a move of a reviewer's workspace to a new commit went.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewerMove {
+    Moved,
+    /// Its worktree is being created, which holds the move off until it ends.
+    Creating,
+}
+
 impl Spaces {
-    /// The daemon creates it for the request that passed its own checks.
+    /// The daemon records it for the request that passed its own checks. Its
+    /// worktree waits for the preparation its reviewer's launch begins, so the
+    /// request never waits for the creation, such as for a seed build.
     pub async fn create_reviewer_workspace(
         &self,
         daemon: &dyn Daemon,
@@ -41,19 +52,36 @@ impl Spaces {
             options,
             parent,
             access: Access::Read,
+            pending: true,
             ..Default::default()
         };
         (self.create_commit_workspace_as(daemon, repository.into(), Caller::root(), start, new))
             .await
     }
 
+    /// One whose worktree is still pending starts at `commit` once created.
+    /// A creation under way holds the move off until it ends.
     pub async fn move_reviewer_workspace(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
         commit: &CommitId,
-    ) -> Result<()> {
-        self.move_job_workspace(daemon, id, commit, None).await
+    ) -> Result<ReviewerMove> {
+        let workspace = self.workspace_by_id(id).await?;
+        if workspace.checkout.is_pending() {
+            match self.move_pending_commit(&workspace, commit).await? {
+                PendingMove::Moved => return Ok(ReviewerMove::Moved),
+                PendingMove::Creating => return Ok(ReviewerMove::Creating),
+                PendingMove::Created => {}
+            }
+        }
+        self.move_job_workspace(daemon, id, commit, None).await?;
+        Ok(ReviewerMove::Moved)
+    }
+
+    /// Whether the worktree of the reviewer's workspace `id` is being created.
+    pub async fn reviewer_creating(&self, id: &SpaceId) -> Result<bool> {
+        self.creating(&self.workspace_by_id(id).await?).await
     }
 
     pub async fn fetch_pull(

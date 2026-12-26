@@ -26,8 +26,8 @@ use shoal_protocol::{
 use shoal_refs::CommitId;
 use shoal_reviews::daemon::{
     FindingThread, Forge, ForgeCommentThread, ForgeThreads, Messages, NewReviewer, Pulls, Records,
-    Repositories, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads,
-    Worktrees,
+    Repositories, ReviewerMove, ReviewerSpaces, Scope, Settings, SpaceRecords, Spaces,
+    ThreadRecords, Threads, Worktrees,
 };
 
 use super::{
@@ -159,8 +159,20 @@ impl ReviewerSpaces for Manager {
         &'a self,
         space: &'a SpaceId,
         commit: &'a CommitId,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.spaces.move_reviewer_workspace(self, space, commit))
+    ) -> BoxFuture<'a, Result<ReviewerMove>> {
+        Box::pin(async move {
+            let moved = self.spaces.move_reviewer_workspace(self, space, commit);
+            Ok(match moved.await? {
+                shoal_spaces::workspace::reviewers::ReviewerMove::Moved => ReviewerMove::Moved,
+                shoal_spaces::workspace::reviewers::ReviewerMove::Creating => {
+                    ReviewerMove::Creating
+                }
+            })
+        })
+    }
+
+    fn creating<'a>(&'a self, space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.spaces.reviewer_creating(space))
     }
 
     fn fetch_pull<'a>(

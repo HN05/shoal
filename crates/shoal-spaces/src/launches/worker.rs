@@ -7,11 +7,16 @@ use shoal_protocol::protocol::{Launched, Started};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{blockers::AgentWork, shape::Shape, space::agent_request};
+use crate::starts::{Preparing, Recorded};
+use crate::state::WorkspaceState;
 use crate::{
     model::Workspace,
     protocol::operations::LaunchRequest,
     scope::{Caller, ScopeRefusal},
 };
+use shoal_daemon_base::blockers::WorkerBlockers;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 impl Shape {
     async fn worker_issues<'a>(
@@ -45,7 +50,7 @@ impl Spaces {
     /// queues, so the agent starts with those worktrees.
     pub(super) async fn launch_worker(
         &self,
-        daemon: &dyn Daemon,
+        daemon: &Arc<dyn Daemon>,
         launch: Launch,
         shape: Shape,
         source: LaunchSource,
@@ -56,21 +61,68 @@ impl Spaces {
         let request = agent_request(&launch, &shape.mode, source);
         if !caller.controls_every_space() {
             let allowed = self
-                .ensure_worker_allowed(daemon, caller, &mut selector, &request)
+                .ensure_worker_allowed(&**daemon, caller, &mut selector, &request)
                 .await;
             ScopeRefusal::of(allowed)?;
         }
-        let work = shape.worker_issues(daemon, &workspace).await?;
-        let blockers = self.launch_blockers(daemon, &launch, work, caller).await?;
+        let work = shape.worker_issues(&**daemon, &workspace).await?;
+        let blockers = (self.launch_blockers(&**daemon, &launch, work, caller)).await?;
         if !launch.reads.is_empty() {
-            let reads = self.check_reads(daemon, caller, &launch.reads).await?;
-            workspace.accesses = self.read(daemon, &workspace.id, &reads).await?;
+            let reads = self.check_reads(&**daemon, caller, &launch.reads).await?;
+            workspace.accesses = self.read(&**daemon, &workspace.id, &reads).await?;
+        }
+        if unprepared(&workspace) {
+            let agent = (request, blockers, launch.setup_env);
+            return self
+                .prepare_for_worker(daemon, workspace, agent, caller)
+                .await;
         }
         let entry = daemon
             .queue()
             .queue_agent(&selector, request, blockers, None)
             .await?;
         Ok(queued(workspace, entry))
+    }
+
+    /// The agent waits in the queue for the preparation that creates the
+    /// worktree, as a new workspace's does. The workspace was recorded before
+    /// this launch, so its post-setup hook does not run.
+    async fn prepare_for_worker(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        workspace: Workspace,
+        (request, blockers, env): (
+            LaunchRequest,
+            WorkerBlockers,
+            Option<BTreeMap<String, String>>,
+        ),
+        caller: &Caller,
+    ) -> Result<Launched> {
+        let preparing = Preparing {
+            issue: None,
+            claim: Default::default(),
+            pr: None,
+            agent: Some(Box::new(request)),
+            waiting: None,
+            queue_entry: None,
+            blockers,
+            unfollowed: false,
+            env,
+        };
+        let repository = workspace.repository_id().clone();
+        let settings = async || {
+            (daemon.settings())
+                .repository_settings_with_templates(&repository)
+                .await
+        };
+        let preparing = (preparing.resolved(self.config.inherited(), settings)).await?;
+        let recorded = Recorded {
+            space: workspace.into(),
+            reused: true,
+            awaits_preparation: true,
+        };
+        let started = self.begin_recorded(daemon, recorded, None, preparing, caller);
+        Ok(started.await?.launched())
     }
 
     pub(super) async fn check_worker(
@@ -157,6 +209,12 @@ fn queued(workspace: Workspace, entry: crate::model::QueueEntry) -> Launched {
         machine: None,
         placement: None,
     }
+}
+
+/// A workspace recorded without its worktree, which no preparation has
+/// failed to create; a reviewer's workspace begins so.
+fn unprepared(workspace: &Workspace) -> bool {
+    workspace.checkout.is_pending() && workspace.state == WorkspaceState::Preparing
 }
 
 fn worker_selector(launch: &Launch) -> Result<SpaceSelector> {

@@ -12,7 +12,7 @@ use crate::{
     state::WorkspaceState,
 };
 use anyhow::{Context, Result, bail, ensure};
-use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_daemon_base::claims::{self, ClaimKind, Wanted};
 use shoal_daemon_base::gates;
 use shoal_ids::{
     checkpoint_numbers::CheckpointNumber, repository_ids::RepositoryId, space_ids::SpaceId,
@@ -74,6 +74,15 @@ impl PendingBase {
             Self::Space(_) => None,
         }
     }
+}
+
+/// How a move of a pending worktree's plan went.
+pub(in crate::workspace) enum PendingMove {
+    Moved,
+    /// The worktree exists, so the checkout itself moves.
+    Created,
+    /// A creation under way holds the claim and read the plan already.
+    Creating,
 }
 
 enum Creation {
@@ -487,6 +496,49 @@ impl Spaces {
             workspace.name
         );
         Ok(())
+    }
+
+    /// Has the pending worktree of the commit workspace `workspace` start at
+    /// `commit` instead, unless a creation under way read its plan already.
+    /// It reads the creation claim in the transaction that writes the plan,
+    /// so a creation that takes the claim later reads the new commit, and
+    /// none is refused for a claim the move held.
+    pub(in crate::workspace) async fn move_pending_commit(
+        &self,
+        workspace: &Workspace,
+        commit: &CommitId,
+    ) -> Result<PendingMove> {
+        let name = workspace.name.clone();
+        let (id, worktree) = (
+            workspace.id.clone(),
+            workspace.repository.worktree.id.clone(),
+        );
+        let commit = commit.clone();
+        (self.store)
+            .write(move |tx| {
+                if claims::records::held(&tx.state(), ClaimKind::Creation, worktree.as_str()) {
+                    return Ok(PendingMove::Creating);
+                }
+                let Some(plan) = rows::read_worktree(&tx.state(), &worktree)? else {
+                    return Ok(PendingMove::Created);
+                };
+                let PendingSource::Commit { .. } = plan.source else {
+                    bail!("{name} does not start at a commit");
+                };
+                let source = PendingSource::Commit {
+                    head: commit.clone(),
+                };
+                rows::put(tx, &worktree, &PendingWorktree { source, ..plan });
+                super::super::commits::set_starting_commit(tx, &id, commit);
+                Ok(PendingMove::Moved)
+            })
+            .await
+    }
+
+    /// Whether a creation of the worktree of `workspace` is under way.
+    pub(in crate::workspace) async fn creating(&self, workspace: &Workspace) -> Result<bool> {
+        let worktree = workspace.repository.worktree.id.as_str();
+        self.claims.is_claimed(ClaimKind::Creation, worktree).await
     }
 
     /// Refuses one that another operation, such as a removal, holds.

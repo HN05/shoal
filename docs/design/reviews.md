@@ -18,6 +18,17 @@ uncommitted edits and keeps every finding tied to the version reviewed.
 The daemon moves the checkout between rounds. A read-only reviewer
 cannot remedy a [disk warning](protection.md#warnings), so skip that wake.
 
+Return from a request once the review is recorded. Creating a checkout can
+wait for the Git gate or a seed build for as long as the machine is busy,
+and a caller that gives up then cannot tell whether a review exists. So the
+request records the reviewer's workspace without its worktree, reads the
+reviewed commits from the repository's checkout, and leaves creation to the
+preparation its reviewer's launch begins, as for any new workspace. A wake
+before the worktree exists rewrites its creation plan in a transaction that
+finds the creation claim free, so a later creation reads the new commit. A
+creation under way already read the old one and may wait as long as a seed
+build, so a request then starts a new reviewer instead of waiting for it.
+
 For an explicit start, put the review request before any extra prompt
 and append mode instructions. Record a prompt from another space as
 [influence](#influence) before launch.

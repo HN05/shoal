@@ -38,6 +38,7 @@ mod alerts;
 pub(crate) mod forge;
 mod messages;
 mod notices;
+mod repositories;
 pub(crate) mod reviewed;
 mod reviewer_spaces;
 mod scope;
@@ -237,7 +238,7 @@ impl Supplied {
         Self {
             spaces: Box::new(recorded.clone()),
             worktrees: Box::new(recorded.clone()),
-            repositories: Box::new(Absent),
+            repositories: Box::new(recorded.clone()),
             settings: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
             messages: Box::new(recorded.clone()),

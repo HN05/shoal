@@ -42,9 +42,10 @@ pub(super) async fn request(
 
 fn requested(review: &Review) -> String {
     let head = review.head.as_ref().map_or("", |head| head.short());
+    let selector = review.selector();
     format!(
-        "{} of {} at {head}: {} by {}. Its findings arrive as a message.",
-        review.selector(),
+        "{selector} of {} at {head}: {} by {}. Its findings arrive as a message; \
+         shoal watch {selector} waits for them.",
         review.workspace,
         review.status(),
         review.author.label()

@@ -120,7 +120,7 @@ impl Spaces {
         let manual = source == LaunchSource::Manual;
         let mut launched = match shape.starts_worker(&launch) {
             true => {
-                self.launch_worker(&**daemon, launch, shape, source, caller)
+                self.launch_worker(daemon, launch, shape, source, caller)
                     .await
             }
             false => {

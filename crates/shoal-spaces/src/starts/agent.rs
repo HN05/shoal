@@ -35,7 +35,7 @@ pub struct Preparing<L = QueuedLaunch> {
 }
 
 impl Preparing<LaunchRequest> {
-    pub(super) async fn resolved(
+    pub(crate) async fn resolved(
         self,
         inherited: &shoal_core::env::Environment,
         settings: impl AsyncFnOnce() -> Result<Effective>,

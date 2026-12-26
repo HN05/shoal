@@ -470,13 +470,7 @@ impl Spaces {
         let id = id.to_owned();
         self.store
             .write(move |db| {
-                crate::spaces::records::update_workspace(db, &id, |row| {
-                    if let StoredHead::Commit { commit: start, .. } = &mut row.head {
-                        *start = commit.clone();
-                    }
-                    let reference = row.base().and_then(|base| base.reference.clone());
-                    row.set_base(StoredBase { commit, reference });
-                });
+                set_starting_commit(db, &id, commit);
                 Ok(())
             })
             .await
@@ -746,6 +740,22 @@ fn job_workspace(
     workspace.setup_skipped = true;
     workspace.disposable = true;
     workspace
+}
+
+/// Records that the commit workspace `id` starts at `commit`, which its diff
+/// compares with.
+pub(in crate::workspace) fn set_starting_commit(
+    db: &shoal_store::Write<'_>,
+    id: &SpaceId,
+    commit: CommitId,
+) {
+    crate::spaces::records::update_workspace(db, id, |row| {
+        if let StoredHead::Commit { commit: start, .. } = &mut row.head {
+            *start = commit.clone();
+        }
+        let reference = row.base().and_then(|base| base.reference.clone());
+        row.set_base(StoredBase { commit, reference });
+    });
 }
 
 #[cfg(test)]

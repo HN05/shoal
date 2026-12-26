@@ -10,10 +10,9 @@ fn a_request_prints_the_review_its_commit_and_its_reviewer() {
     }))
     .unwrap();
     let printed = requested(&review);
-    assert!(
-        printed.starts_with(
-            "review1 of Fix login at 4999822c41aa: reviewing by s2 Review of Fix login."
-        ),
-        "{printed}"
+    assert_eq!(
+        printed,
+        "review1 of Fix login at 4999822c41aa: reviewing by s2 Review of Fix login. Its \
+         findings arrive as a message; shoal watch review1 waits for them."
     );
 }

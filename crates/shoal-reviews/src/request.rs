@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::{Caller, Requester as _};
@@ -19,7 +20,7 @@ use crate::{
     Reviews,
     agent::{Agent, ModelChoice},
     config::{Effective, repo::ReviewUnit},
-    daemon::{Daemon, NewReviewer},
+    daemon::{Daemon, NewReviewer, ReviewerMove},
     forge::{PullRequest, items::reference::ItemRef},
     git::series::SeriesCommit,
     model::Workspace,
@@ -33,7 +34,7 @@ mod design;
 mod plan;
 mod task;
 
-use plan::Plan;
+use plan::{Plan, Presence};
 
 pub struct Requested {
     pub review: Review,
@@ -50,6 +51,9 @@ pub struct ReviewerStart {
 
 struct Subject {
     repository: RepositoryId,
+    /// The repository's checkout, which reads the reviewed commits before
+    /// a new reviewer's worktree exists.
+    checkout: PathBuf,
     reviewed: Option<Workspace>,
     pull: Option<PullRequest>,
     head: CommitId,
@@ -116,8 +120,8 @@ impl Reviews {
         };
         let rows = self.reviewer_rows(&subject).await?;
         let found = select::reviewer_of(&rows, &agent, subject.top_level_pull());
-        let live = is_live(daemon, caller, found).await?;
-        match plan::plan(found, live, request.fresh, &subject.head)? {
+        let presence = presence(daemon, caller, found).await?;
+        match plan::plan(found, presence, request.fresh, &subject.head)? {
             Plan::Reviewing { review } => {
                 let row = found.context("a pending review without its reviewer")?;
                 let start = self
@@ -158,7 +162,8 @@ impl Reviews {
     /// The review is recorded, then the workspace moves to the commit, then
     /// the reviewer is told, so [`Self::resume`] finishes what a crash cut
     /// short. None when anyone but the user influenced the reviewer since
-    /// the request found it, for a new reviewer to take the review.
+    /// the request found it, or a creation of its worktree began since, for a
+    /// new reviewer to take the review.
     async fn wake(
         &self,
         daemon: &dyn Daemon,
@@ -169,7 +174,7 @@ impl Reviews {
     ) -> Result<Option<Requested>> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
         let earlier = self.earlier(daemon, subject, space).await?;
-        let parts = commits_to_review(subject, (reviewed, space), terms, &earlier).await?;
+        let parts = commits_to_review(subject, reviewed, terms, &earlier).await?;
         let starts = space.agent.is_none();
         let asked = (reviewed, space, parts.as_deref());
         let woken = Asked::Woken { untold: !starts };
@@ -180,9 +185,16 @@ impl Reviews {
         let moved = daemon
             .reviewer_spaces()
             .move_reviewer(&space.id, &subject.head);
-        if let Err(error) = moved.await {
-            self.drop_request(id).await?;
-            return Err(error);
+        match moved.await {
+            Ok(ReviewerMove::Moved) => {}
+            Ok(ReviewerMove::Creating) => {
+                self.drop_request(id).await?;
+                return Ok(None);
+            }
+            Err(error) => {
+                self.drop_request(id).await?;
+                return Err(error);
+            }
         }
         let task = self.task(id, subject, space, &earlier, terms).await?;
         let start = match starts {
@@ -225,10 +237,15 @@ impl Reviews {
             }));
         }
         let untold = store::untold(&self.store.state(), id);
-        if untold {
-            (daemon.reviewer_spaces())
-                .move_reviewer(&space.id, &subject.head)
-                .await?;
+        if !untold {
+            return Ok(None);
+        }
+        // A creation under way leaves the review untold, for the next
+        // request to tell once the worktree can move.
+        let moved = daemon
+            .reviewer_spaces()
+            .move_reviewer(&space.id, &subject.head);
+        if moved.await? == ReviewerMove::Moved {
             self.tell(daemon, id, &space.id, task).await?;
         }
         Ok(None)
@@ -276,7 +293,7 @@ impl Reviews {
         let space = daemon.reviewer_spaces().create_reviewer(&new).await?;
         let reviewed = subject.reviewed.as_ref().unwrap_or(&space);
         let earlier = self.earlier(daemon, subject, &space).await?;
-        let parts = commits_to_review(subject, (reviewed, &space), terms, &earlier).await?;
+        let parts = commits_to_review(subject, reviewed, terms, &earlier).await?;
         let asked = (reviewed, &space, parts.as_deref());
         let id = (self.record_request(subject, target, asked, (agent, Asked::New)))
             .await?
@@ -393,12 +410,12 @@ struct Terms {
 
 async fn commits_to_review(
     subject: &Subject,
-    (reviewed, reviewer): (&Workspace, &Workspace),
+    reviewed: &Workspace,
     terms: Terms,
     earlier: &[Review],
 ) -> Result<Option<Vec<SeriesCommit>>> {
     let commits = (&subject.base, &subject.head);
-    let series = series::by_commit(&reviewer.path, commits, terms.unit).await?;
+    let series = series::by_commit(&subject.checkout, commits, terms.unit).await?;
     let series = series.filter(|series| series::splits(series));
     Ok(series.map(|series| commits::to_review(series, (earlier, &reviewed.id))))
 }
@@ -417,23 +434,32 @@ async fn subject_settings(daemon: &dyn Daemon, subject: &Subject) -> Result<Effe
     }
 }
 
-async fn is_live(
+async fn presence(
     daemon: &dyn Daemon,
     caller: &Caller,
     found: Option<&select::ReviewerRow>,
-) -> Result<bool> {
+) -> Result<Presence> {
     let Some(row) = found else {
-        return Ok(false);
+        return Ok(Presence::Absent);
     };
     if daemon.spaces().space(&row.reviewer).await.is_err() {
-        return Ok(false);
+        return Ok(Presence::Absent);
     }
     // A PR's reviewer may lie outside a scoped caller's scope, which
     // never wakes or moves it.
-    daemon
-        .scope()
+    let scope = daemon.scope();
+    if !scope
         .reaches(caller, &row.reviewer, Question::Control)
-        .await
+        .await?
+    {
+        return Ok(Presence::Absent);
+    }
+    Ok(
+        match daemon.reviewer_spaces().creating(&row.reviewer).await? {
+            true => Presence::Creating,
+            false => Presence::Present,
+        },
+    )
 }
 
 /// A reviewer of a PR without a workspace goes below a scoped caller's
@@ -491,8 +517,10 @@ async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -
     }
     let fetched = daemon.reviewer_spaces().fetch_pull(&repository, &pull);
     let (head, base) = fetched.await?;
+    let checkout = checkout(daemon, &repository).await?;
     Ok(Subject {
         repository,
+        checkout,
         reviewed,
         pull: Some(pull),
         head,
@@ -503,13 +531,24 @@ async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -
 async fn workspace_subject(daemon: &dyn Daemon, workspace: Workspace) -> Result<Subject> {
     let head = daemon.worktrees().head(&workspace).await?;
     let base = daemon.worktrees().diff_base(&workspace.id).await?;
+    let checkout = checkout(daemon, workspace.repository_id()).await?;
     Ok(Subject {
+        checkout,
         repository: workspace.repository_id().clone(),
         reviewed: Some(workspace),
         pull: None,
         head,
         base,
     })
+}
+
+async fn checkout(daemon: &dyn Daemon, repository: &RepositoryId) -> Result<PathBuf> {
+    let selector = repository.into();
+    Ok(daemon
+        .repositories()
+        .select_repository(selector)
+        .await?
+        .path)
 }
 
 #[cfg(test)]

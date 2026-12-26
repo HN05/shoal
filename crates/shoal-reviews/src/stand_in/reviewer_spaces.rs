@@ -5,7 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_refs::CommitId;
 
 use super::Recorded;
-use crate::daemon::{NewReviewer, ReviewerSpaces};
+use crate::daemon::{NewReviewer, ReviewerMove, ReviewerSpaces};
 use crate::forge::PullRequest;
 use crate::model::Workspace;
 
@@ -24,8 +24,12 @@ impl ReviewerSpaces for Recorded {
         &'a self,
         _space: &'a SpaceId,
         _commit: &'a CommitId,
-    ) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+    ) -> BoxFuture<'a, Result<ReviewerMove>> {
+        Box::pin(async { Ok(ReviewerMove::Moved) })
+    }
+
+    fn creating<'a>(&'a self, _space: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(false) })
     }
 
     fn fetch_pull<'a>(

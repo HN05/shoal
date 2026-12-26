@@ -13,6 +13,7 @@ fn subject(owned: bool) -> Subject {
     .unwrap();
     Subject {
         repository: "repo".into(),
+        checkout: "/repo".into(),
         reviewed: owned.then(|| workspace("work", "repo", "fix-login", Path::new("/work"))),
         pull: Some(pull),
         head: "a1b2c3d".into(),

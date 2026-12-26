@@ -8,6 +8,7 @@ use shoal_protocol::test_support::workspace;
 fn subject(pull: Option<crate::forge::PullRequest>) -> Subject {
     Subject {
         repository: "repo".into(),
+        checkout: "/repo".into(),
         reviewed: Some(workspace("work", "repo", "fix-login", Path::new("/work"))),
         pull,
         head: "a1b2c3d".into(),

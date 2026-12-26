@@ -1,10 +1,12 @@
 use shoal_core::test_support::{commit, git};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::CommitId;
 
+use super::ReviewerMove;
 use crate::model::Access;
 use crate::stand_in::Fixture;
+use shoal_daemon_base::claims::{ClaimKind, Wanted};
 
 fn head(path: &std::path::Path) -> CommitId {
     CommitId::from(git(path, &["rev-parse", "HEAD"]).trim())
@@ -21,6 +23,8 @@ async fn a_reviewer_reads_its_worktree_with_a_hold_and_still_moves_to_a_new_head
         .create_reviewer_workspace(&*manager, &repository.id, SpaceId::root(), &reviewed, name)
         .await
         .unwrap();
+    assert!(reviewer.checkout.is_pending(), "{reviewer:?}");
+    assert!(!reviewer.path.exists(), "{}", reviewer.path.display());
 
     let worktree = &reviewer.repository.worktree.id;
     let accesses = crate::accesses::records::accessors(&manager.store.state(), worktree);
@@ -29,12 +33,60 @@ async fn a_reviewer_reads_its_worktree_with_a_hold_and_still_moves_to_a_new_head
             [access] if access.space == reviewer.id && access.hold && access.access == Access::Read),
         "{accesses:?}"
     );
-    std::fs::write(repository.path.join("later"), "later\n").unwrap();
-    commit(&repository.path, "later");
-    let later = head(&repository.path);
+    // A creation under way holds a move off and keeps its plan.
+    let wanted = Wanted::exclusive(ClaimKind::Creation, [worktree]);
+    let creation = manager
+        .spaces
+        .claims
+        .try_take(wanted)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        manager
+            .spaces
+            .reviewer_creating(&reviewer.id)
+            .await
+            .unwrap()
+    );
+    let held = new_commit(&repository.path, "held");
+    let moved = (manager.spaces)
+        .move_reviewer_workspace(&*manager, &reviewer.id, &held)
+        .await
+        .unwrap();
+    assert_eq!(moved, ReviewerMove::Creating);
+    creation.release().await.unwrap();
+    assert!(
+        !manager
+            .spaces
+            .reviewer_creating(&reviewer.id)
+            .await
+            .unwrap()
+    );
+    // A move before the worktree exists has it created at the new head.
+    let later = new_commit(&repository.path, "later");
     (manager.spaces)
         .move_reviewer_workspace(&*manager, &reviewer.id, &later)
         .await
         .unwrap();
-    assert_eq!(head(&reviewer.path), later);
+    let selector = SpaceSelector::id(&reviewer.id);
+    let created = (manager.spaces)
+        .create_pending_worktree(&*manager, &selector, None)
+        .await
+        .unwrap();
+    assert_eq!(head(&created.path), later);
+    assert_eq!(created.at().map(|at| &at.commit), Some(&later));
+
+    let last = new_commit(&repository.path, "last");
+    (manager.spaces)
+        .move_reviewer_workspace(&*manager, &reviewer.id, &last)
+        .await
+        .unwrap();
+    assert_eq!(head(&created.path), last);
+}
+
+fn new_commit(path: &std::path::Path, name: &str) -> CommitId {
+    std::fs::write(path.join(name), format!("{name}\n")).unwrap();
+    commit(path, name);
+    head(path)
 }
