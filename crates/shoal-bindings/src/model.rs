@@ -650,6 +650,17 @@ impl Builder<'_> {
     /// A union of `members`, or an enum when each is a string constant or
     /// a string enum.
     fn union(&mut self, name: &str, members: &[Value], place: &str) -> Result<Body, Error> {
+        if let Some(known) = open_enum(members) {
+            let definition = Definition {
+                description: None,
+                body: Body::Enum(known),
+            };
+            let known = self.synthesize(&format!("{name}Known"), definition);
+            return Ok(Body::Union(Union {
+                members: vec![Type::Named(known), Type::String],
+                tag: None,
+            }));
+        }
         let strings: Option<Vec<Vec<String>>> = (members.iter())
             .map(|member| {
                 let object = checked(member, place).ok()??;
@@ -775,6 +786,27 @@ fn string_enum(object: &Map<String, Value>) -> Option<Vec<String>> {
         .iter()
         .map(|value| value.as_str().map(str::to_owned))
         .collect()
+}
+
+/// The known names of an open enum, whose members are those names and any
+/// other string: the only schema a generator reads `not` in.
+fn open_enum(members: &[Value]) -> Option<Vec<String>> {
+    let [Value::Object(known), Value::Object(other)] = members else {
+        return None;
+    };
+    let string = |object: &Map<String, Value>| object.get("type") == Some(&Value::from("string"));
+    let only = |object: &Map<String, Value>, keys: &[&str]| {
+        object.keys().all(|key| keys.contains(&key.as_str()))
+    };
+    let names = string_enum(known)?;
+    let others = other.get("not")?.as_object()?;
+    (string(known)
+        && only(known, &["type", "enum", "description"])
+        && string(other)
+        && only(other, &["type", "not"])
+        && only(others, &["enum"])
+        && string_enum(others).as_ref() == Some(&names))
+    .then_some(names)
 }
 
 /// An object with fields or alternatives, rather than a map.

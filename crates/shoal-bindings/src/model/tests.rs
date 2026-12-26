@@ -294,6 +294,50 @@ fn a_union_with_members_that_are_no_objects_keeps_them_untagged() {
 }
 
 #[test]
+fn an_open_enum_is_its_known_names_or_any_other_string() {
+    let schemas = json!({
+        "Outcome": {"anyOf": [
+            {"type": "string", "enum": ["deleted", "retained"]},
+            {"type": "string", "not": {"enum": ["deleted", "retained"]}},
+        ]},
+    });
+
+    let model = model(post_params(), schemas).unwrap();
+
+    assert_eq!(
+        *body(&model, "Outcome"),
+        Body::Union(Union {
+            members: vec![Type::Named("OutcomeKnown".into()), Type::String],
+            tag: None,
+        })
+    );
+    assert_eq!(
+        *body(&model, "OutcomeKnown"),
+        Body::Enum(vec!["deleted".into(), "retained".into()])
+    );
+}
+
+#[test]
+fn a_string_that_leaves_out_other_names_than_the_known_ones_is_refused() {
+    let schemas = json!({
+        "Outcome": {"anyOf": [
+            {"type": "string", "enum": ["deleted", "retained"]},
+            {"type": "string", "not": {"enum": ["deleted"]}},
+        ]},
+    });
+
+    let error = model(post_params(), schemas).unwrap_err();
+
+    assert_eq!(
+        error,
+        Error::new(
+            "schema Outcome",
+            "its schema uses `not`, which this generator does not read"
+        )
+    );
+}
+
+#[test]
 fn tags_reuse_the_enum_of_their_name_when_it_holds_the_same_values() {
     let schemas = with(
         case(&["Shape"]),
