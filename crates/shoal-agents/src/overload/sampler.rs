@@ -26,7 +26,8 @@ use crate::{
     Agents,
     config::{Config, MachineLimit},
     daemon::Daemon,
-    log, memory_pressure,
+    log,
+    memory_pressure::{self, Sampled},
     outside_memory::{Origin, Series},
     process::load::{self, MemoryReading},
     time::UnixTime,
@@ -240,7 +241,9 @@ impl Sampler {
             readings.memory.as_ref(),
             settings,
         );
-        self.agents.memory_judged.publish(Some(judged));
+        let headroom =
+            memory_pressure::headroom(now.into_std(), readings.memory.as_ref(), settings);
+        (self.agents.memory_judged).publish(Some(Sampled { judged, headroom }));
         if let Some(reading) = &readings.memory {
             self.pressure_log
                 .observe(now, reading, swap_in, judged.pressure);

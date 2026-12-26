@@ -6,7 +6,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use shoal_schedule::pressure::{Assessment, Flow, Host, Judge, Shortage, Side, Work};
+use shoal_schedule::{
+    headroom::{Headroom, Room},
+    pressure::{Assessment, Flow, Host, Judge, Shortage, Side, Work},
+};
 
 use crate::Agents;
 use crate::config::overload::Overload;
@@ -14,18 +17,25 @@ use crate::overload::sample_gap;
 use crate::process::load::{self, MemoryPressure, MemoryReading, WorkMemory};
 
 #[derive(Debug, Default)]
-pub struct Judged(Mutex<Option<Assessment>>);
+pub struct Judged(Mutex<Option<Sampled>>);
+
+/// What one sample says of memory.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Sampled {
+    pub judged: Assessment,
+    pub headroom: Headroom,
+}
 
 impl Judged {
-    pub(crate) fn publish(&self, assessment: Option<Assessment>) {
-        *self.0.lock().expect("assessments do not panic") = assessment;
+    pub(crate) fn publish(&self, sampled: Option<Sampled>) {
+        *self.0.lock().expect("samples do not panic") = sampled;
     }
 
     /// The latest sample's at `now`, none once the next is overdue by `gap`:
     /// then every stall counts, as though memory were short.
-    fn standing(&self, now: Instant, gap: Duration) -> Option<Assessment> {
-        (*self.0.lock().expect("assessments do not panic"))
-            .filter(|judged| now.saturating_duration_since(judged.at) <= gap)
+    fn standing(&self, now: Instant, gap: Duration) -> Option<Sampled> {
+        (*self.0.lock().expect("samples do not panic"))
+            .filter(|sampled| now.saturating_duration_since(sampled.judged.at) <= gap)
     }
 }
 
@@ -35,6 +45,15 @@ impl Agents {
     pub fn memory_judged(&self, settings: &Overload) -> Option<Assessment> {
         self.memory_judged
             .standing(Instant::now(), sample_gap(settings))
+            .map(|sampled| sampled.judged)
+    }
+
+    /// The bytes that work could still take when the latest sample was read,
+    /// none once the next is overdue under `settings`.
+    pub fn memory_headroom(&self, settings: &Overload) -> Option<Headroom> {
+        self.memory_judged
+            .standing(Instant::now(), sample_gap(settings))
+            .map(|sampled| sampled.headroom)
     }
 }
 
@@ -50,6 +69,37 @@ pub(crate) fn judge(
         None => (Host::Unread, Work::Unlimited),
     };
     judge.observe(at, host, work, settings.recovery.memory_used_percent)
+}
+
+/// What `reading`, taken at `at`, leaves below the level past which memory in
+/// use stops work. macOS judges its own memory, so there the machine leaves
+/// what is below the warning level, and nothing once macOS reports pressure.
+pub(crate) fn headroom(
+    at: Instant,
+    reading: Option<&MemoryReading>,
+    settings: &Overload,
+) -> Headroom {
+    let stop = settings.memory.used_percent;
+    let below =
+        |percent, memory: load::Memory| Room::below(percent, memory.total, memory.available);
+    let Some(reading) = reading else {
+        return Headroom {
+            at,
+            host: Room::Unread,
+            work: Room::Unread,
+        };
+    };
+    let host = match (cfg!(target_os = "macos"), reading.native) {
+        (true, Some(_)) => Room::Bytes(0),
+        (true, None) => below(settings.warning.memory_used_percent, reading.memory),
+        (false, _) => below(stop, reading.memory),
+    };
+    let work = match reading.work {
+        Some(WorkMemory::Read { memory, .. }) => below(stop, memory),
+        Some(WorkMemory::Unread) => Room::Unread,
+        None => Room::Unlimited,
+    };
+    Headroom { at, host, work }
 }
 
 /// `reading` without the stall that `judged` finds harmless.

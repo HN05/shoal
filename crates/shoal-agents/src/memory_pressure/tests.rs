@@ -80,9 +80,34 @@ fn an_overdue_assessment_excuses_nothing() {
     let settings = Overload::default();
     let judged = Judged::default();
     let at = Instant::now();
-    judged.publish(Some(judge(&mut Judge::default(), at, None, &settings)));
+    judged.publish(Some(Sampled {
+        judged: judge(&mut Judge::default(), at, None, &settings),
+        headroom: headroom(at, None, &settings),
+    }));
     assert!(judged.standing(at + POLL, POLL).is_some());
     assert!(judged.standing(at + POLL * 2, POLL).is_none());
     let reading = reported();
     assert_eq!(heeding(reading, None, &settings), reading);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn headroom_ends_at_the_stop_level_and_tells_no_limit_from_an_unread_one() {
+    let settings = Overload::default();
+    let stop = settings.memory.used_percent;
+    let of = |reading: Option<&MemoryReading>| {
+        let left = headroom(Instant::now(), reading, &settings);
+        (left.host, left.work)
+    };
+    let mut reading = reported();
+    let host = Room::below(stop, 14 << 30, 8 << 30);
+    assert_eq!(
+        of(Some(&reading)),
+        (host, Room::below(stop, 10 << 30, 8 << 30))
+    );
+    reading.work = None;
+    assert_eq!(of(Some(&reading)), (host, Room::Unlimited));
+    reading.work = Some(WorkMemory::Unread);
+    assert_eq!(of(Some(&reading)), (host, Room::Unread));
+    assert_eq!(of(None), (Room::Unread, Room::Unread));
 }

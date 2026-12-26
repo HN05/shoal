@@ -105,6 +105,15 @@ evicts, as a backup makes it do. That takes memory in use past the recovery
 level, or most of what is evicted coming back, as when the backup reads the
 same data twice. Both err towards protection.
 
+### Headroom
+
+[Headroom](../../crates/shoal-schedule/src/headroom.rs) is what work may still
+take before memory in use passes its stop level, for the machine and for
+Shoal's work apart. macOS judges its own memory, so there the machine's ends
+at the warning level, and nothing is left while macOS reports pressure. A side
+that could not be read leaves the headroom unknown. It carries the time of
+its reading, and work started since is not in it.
+
 ## Overruns
 
 On Linux, high usage can precede a stall. Sustained full stall beside a
