@@ -21,12 +21,13 @@ use following::{Following, Keeping};
 
 mod following;
 mod offered;
+pub(crate) mod outlines;
 mod peers;
 pub(crate) mod records;
 mod storing;
 
 pub(crate) use offered::Offered;
-pub use offered::{OtherRecords, OthersChange};
+pub use offered::{OtherRecords, OtherSpace, OthersChange, SpaceCopy};
 pub(crate) use storing::forget;
 
 /// Whose records this machine replicates, and as whom.
@@ -100,7 +101,7 @@ impl Hub {
     /// this keeps no copy in the store.
     async fn replicate_rows(&self) -> Result<Infallible> {
         let own = self.own_member().await?;
-        let mut following = Following::default();
+        let mut following = Following::of_rows(&self.store.state());
         loop {
             let (mut follower, mut peer) = peers::within();
             let ended = tokio::select! {

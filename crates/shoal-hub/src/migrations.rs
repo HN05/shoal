@@ -21,13 +21,19 @@ use crate::members::record::HubMemberKind;
 use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::operations::{DirectoryOperations, MachineOperations, MemberOperations};
-use crate::others::records::{OtherRecordKind, OtherSourceKind};
+use crate::others::{
+    outlines::OtherOutlineKind,
+    records::{OtherRecordKind, OtherSourceKind},
+};
 use crate::outbox::OutboxKind;
 use crate::packages::dark::{BusyKind, LagKind, TriedKind};
 use crate::pool::{GoneJobKind, JobBoundKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
 use crate::presence::SpanKind;
 use crate::queue::HeldKind;
-use crate::replica::rows::{ReplicaLogKind, ReplicaRowKind, ReplicaSourceKind};
+use crate::replica::{
+    outlines::ReplicaOutlineKind,
+    rows::{ReplicaLogKind, ReplicaRowKind, ReplicaSourceKind},
+};
 use crate::rollouts::record::HubRolloutKind;
 use crate::sharing::{agreed::AgreedKind, copies::HubCopyKind};
 use crate::value_fetches::FetchKind;
@@ -93,8 +99,10 @@ pub static SCHEMA: Schema = Schema {
         ReplicaRowKind::INFO,
         ReplicaSourceKind::INFO,
         ReplicaLogKind::INFO,
+        ReplicaOutlineKind::INFO,
         OtherSourceKind::INFO,
         OtherRecordKind::INFO,
+        OtherOutlineKind::INFO,
     ],
 };
 

@@ -1,0 +1,133 @@
+[
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "workspace",
+      "labels": [
+        "urgent"
+      ],
+      "name": "Fix login",
+      "number": 4,
+      "parent": "chat",
+      "repository": {
+        "name": "app",
+        "origin": "git.example/team/app"
+      },
+      "worktree": {
+        "branch": "fix-login"
+      }
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "chat",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "bare",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "repository": {
+        "name": "tool"
+      },
+      "worktree": {}
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "failed",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "failed"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "preparing",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "preparing"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "restoring",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "restoring"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "updating",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "updating"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "reconciling",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "reconciling"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "stopping",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "stopping"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "removing",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "removing"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "moving",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "moving"
+    }
+  },
+  {
+    "machine": "laptop",
+    "space": {
+      "id": "preparationblocked",
+      "name": "Fix login",
+      "number": 4,
+      "parent": "00000000-0000-0000-0000-000000000000",
+      "unready": "preparation-blocked"
+    }
+  }
+]

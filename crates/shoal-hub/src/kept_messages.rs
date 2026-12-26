@@ -38,5 +38,14 @@ pub fn kept_by<T: Serialize>(release: Option<&str>, message: &T) -> Kept {
     }
 }
 
+/// `kept` as an earlier release wrote it.
+#[cfg(test)]
+pub fn aged(kept: &Kept) -> Kept {
+    Kept {
+        release: Some("0.1.0".to_owned()),
+        ..kept.clone()
+    }
+}
+
 #[cfg(test)]
 mod tests;

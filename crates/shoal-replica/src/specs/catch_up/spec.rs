@@ -10,10 +10,12 @@ pub struct Spec {
     pub sequence: i64,
     pub rows: BTreeMap<String, Row>,
     pub expired: BTreeMap<String, i64>,
+    pub readable: BTreeMap<String, bool>,
     pub members: BTreeSet<String>,
     pub departed: BTreeSet<String>,
     pub reach: BTreeMap<String, Reach>,
     pub sent: BTreeMap<String, i64>,
+    pub unread: BTreeSet<String>,
     pub now: i64,
     pub open: bool,
     pub losses: i64,
@@ -23,6 +25,7 @@ pub struct Spec {
     pub listed: Listing,
     pub sources: BTreeMap<String, Source>,
     pub replica: BTreeMap<String, i64>,
+    pub outlines: BTreeMap<String, i64>,
     pub returned: BTreeMap<String, Cursor>,
     pub stored: BTreeMap<String, Stored>,
     pub restarts: i64,
@@ -93,6 +96,7 @@ pub struct Sent {
 pub enum News {
     Delivered(Delivery),
     Listed(Sent),
+    Unreadable(String),
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -123,6 +127,7 @@ pub struct Stored {
     pub held: bool,
     pub cursor: Cursor,
     pub value: i64,
+    pub outline: i64,
     pub last_current: i64,
 }
 
@@ -131,6 +136,7 @@ impl Stored {
         held: false,
         cursor: Cursor::NONE,
         value: 0,
+        outline: 0,
         last_current: 0,
     };
 }

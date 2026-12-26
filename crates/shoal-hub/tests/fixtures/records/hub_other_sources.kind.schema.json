@@ -27,7 +27,14 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
     "cursor": {
-      "$ref": "#/$defs/Kept"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Kept"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "last_current": {
       "$ref": "#/$defs/UnixTime"
@@ -38,7 +45,6 @@
   },
   "required": [
     "machine",
-    "cursor",
     "last_current"
   ],
   "title": "StoredSource",

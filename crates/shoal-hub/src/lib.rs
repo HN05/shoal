@@ -22,7 +22,7 @@ pub use compression::samples as link_samples;
 pub use forwarding::{Elsewhere, Unanswered};
 pub use machines::Named;
 pub use migrations::SCHEMA;
-pub use others::{OtherRecords, OthersChange};
+pub use others::{OtherRecords, OtherSpace, OthersChange, SpaceCopy};
 pub use owners::ClaimFailure;
 pub use placement::Registration;
 pub use pool::{
@@ -31,6 +31,7 @@ pub use pool::{
     claims_interest as pool_claims_interest, pool_claims,
 };
 pub use routing::files_stay_here;
+pub use space_outlines::{OutlinedRepository, OutlinedWorktree, SpaceOutline, Unready};
 pub use streams::{Answering, Incoming, Outgoing};
 pub use telling::Event;
 
@@ -97,6 +98,7 @@ pub mod sealing;
 pub mod serving;
 pub mod session;
 mod sharing;
+mod space_outlines;
 #[cfg(test)]
 mod specs;
 #[cfg(test)]

@@ -91,8 +91,8 @@ impl Hub {
                     let Some(catch_up) = catch_up? else {
                         return Ok(());
                     };
-                    if let Some(delivery) = follow.answer(&self.store.state(), &catch_up)? {
-                        follower.send(RecordNews::Delivery(delivery)).await?;
+                    if let Some(answer) = follow.answer(&self.store.state(), &catch_up)? {
+                        follower.send(answer).await?;
                     }
                 }
                 Ok(()) = changed.changed() => {

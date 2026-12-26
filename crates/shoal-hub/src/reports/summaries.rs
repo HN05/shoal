@@ -206,7 +206,7 @@ fn resumable(space: &Space, saved: bool, queued: &[QueueEntry]) -> Option<Resuma
     }
 }
 
-fn repository_name(repository: &Repository) -> String {
+pub(crate) fn repository_name(repository: &Repository) -> String {
     repository.name.clone().unwrap_or_else(|| {
         let directory = repository.workspaces_dir.file_name();
         directory.map_or_else(

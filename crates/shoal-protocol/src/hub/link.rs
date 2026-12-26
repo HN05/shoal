@@ -420,8 +420,9 @@ pub enum Call {
     /// framed as [`Call::FollowAlerts`]'s messages are. The hub writes
     /// [`RecordNews`](crate::subscriptions::catch_up::RecordNews): a listing
     /// of the machines first and whenever they or their reach change, a
-    /// delivery answering each catch-up of a listed machine, and later
-    /// batches of that machine's changes. Answered with
+    /// delivery answering each catch-up of a listed machine, or that the
+    /// hub cannot read the machine's records, and later batches of that
+    /// machine's changes. Answered with
     /// [`Reply::Streaming`].
     FollowRecords,
     /// What the caller did to the alerts to the user that the machine

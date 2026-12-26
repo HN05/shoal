@@ -20,6 +20,7 @@ pub(crate) mod applying;
 pub(crate) mod deliveries;
 mod expiry;
 mod following;
+pub(crate) mod outlines;
 pub(crate) mod pushers;
 mod pushing;
 pub(crate) mod rows;
@@ -53,9 +54,8 @@ impl Hub {
         let taken = (self.store)
             .write(move |tx| take_delivery(tx, delivery, now))
             .await?;
-        if let Taken::Applied { rows, .. } = &taken
-            && !rows.is_empty()
-        {
+        // Even without a changed row, it may have made the machine readable.
+        if matches!(taken, Taken::Applied { .. }) {
             self.replica_changed();
         }
         Ok(taken)
@@ -107,7 +107,7 @@ impl Destination for OwnRows<'_> {
 }
 
 /// Take `delivery` into the rows of its machine, numbering the rows it
-/// changes with the hub's next sequence number.
+/// changes with the hub's next sequence number, and redraw their outlines.
 fn take_delivery(tx: &Write<'_>, delivery: Delivery, now: UnixTime) -> Result<Taken> {
     let machine = (delivery.cursor().machine.clone())
         .ok_or_else(|| anyhow!("a delivery of records names no machine"))?;
@@ -142,12 +142,13 @@ fn take_delivery(tx: &Write<'_>, delivery: Delivery, now: UnixTime) -> Result<Ta
     rows::put_source(
         tx,
         StoredSource {
-            machine,
+            machine: machine.clone(),
             pushed: Some(kept_messages::keep(pushed)?),
             expired_through,
             current_at: Some(now),
         },
     );
+    outlines::redraw(tx, &machine, changed);
     Ok(taken)
 }
 
@@ -197,7 +198,7 @@ fn expire_removals(tx: &Write<'_>, now: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// Forget the rows of `machine`, which left the network.
+/// Forget the rows and outlines of `machine`, which left the network.
 pub(crate) fn forget(tx: &Write<'_>, machine: &MemberId) {
     let state = tx.state();
     for row in rows::of(&state, machine) {

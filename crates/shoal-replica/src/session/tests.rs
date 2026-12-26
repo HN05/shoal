@@ -299,8 +299,54 @@ fn a_session_holds_only_the_machines_it_caught_up_with() {
     let held: Vec<Held> = session.held(at(10)).collect();
 
     let m1 = Held {
-        cursor: cursor("m1", &log, 3),
+        machine: machine("m1"),
+        cursor: Some(cursor("m1", &log, 3)),
         last_current: at(5),
     };
     assert_eq!(held, [m1]);
+}
+
+/// A session that starts after an update, of whose store only the outlines
+/// and the times are left.
+fn updated() -> Session {
+    Session::restored([Held {
+        machine: machine("m1"),
+        cursor: None,
+        last_current: at(5),
+    }])
+}
+
+#[test]
+fn a_machine_the_peer_cannot_read_stays_as_stale_as_it_was_until_its_snapshot_arrives() {
+    let (log, mut replica, mut session) = (LogId::generate(), Replica::default(), updated());
+    let asked = session.opened();
+    let _ = session.listed(listing(&[("m1", Reach::Online)]), &mut replica);
+    let complete = session.complete();
+
+    session.unreadable(machine("m1").as_ref());
+
+    assert_eq!(asked, [CatchUp::Snapshot(machine("m1"))]);
+    assert_eq!((complete, session.complete()), (false, true));
+    let stale = Freshness::Stale {
+        last_current: at(5),
+    };
+    let freshness = session.freshness(machine("m1").as_ref());
+    assert_eq!(freshness, Some(stale));
+    assert_eq!(session.held(at(10)).next().unwrap().cursor, None);
+
+    let taken = session.delivered(snapshot("m1", &log, 4), &mut replica);
+
+    assert_eq!(taken.changes.len(), 1);
+    let freshness = session.freshness(machine("m1").as_ref());
+    assert_eq!(freshness, Some(Freshness::Current));
+}
+
+#[test]
+fn an_answer_that_a_machine_is_unreadable_lets_the_session_ask_again() {
+    let mut session = updated();
+    let _ = session.opened();
+    session.unreadable(machine("m1").as_ref());
+    session.lost(at(10));
+
+    assert_eq!(session.opened(), [CatchUp::Snapshot(machine("m1"))]);
 }

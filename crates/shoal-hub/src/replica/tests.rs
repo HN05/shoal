@@ -34,6 +34,42 @@ pub(crate) fn snapshot(log: &LogId, sequence: i64, members: Vec<Member>) -> Deli
     }
 }
 
+/// Make the hub's rows of `machines`, and its log, those of an earlier
+/// release, as an update leaves them.
+pub(crate) fn age_rows(tx: &Write<'_>, machines: &[MemberId]) {
+    let state = tx.state();
+    for machine in machines {
+        for row in rows::of(&state, machine) {
+            let change = crate::kept_messages::aged(&row.change);
+            rows::put_row(
+                tx,
+                rows::StoredRow {
+                    change,
+                    ..row.clone()
+                },
+            );
+        }
+        if let Some(source) = rows::source(&state, machine) {
+            let pushed = source.pushed.as_ref().map(crate::kept_messages::aged);
+            rows::put_source(
+                tx,
+                StoredSource {
+                    pushed,
+                    ..source.clone()
+                },
+            );
+        }
+    }
+    if let Some((_, through)) = rows::log(&state) {
+        let stored = rows::StoredLog {
+            log: LogId::generate(),
+            release: "0.1.0".to_owned(),
+            through,
+        };
+        tx.put(&rows::LogWriter::new(), stored);
+    }
+}
+
 /// Each row of `machine` by ID, with its number and whether it holds a
 /// removal.
 fn rows_of(state: &State, machine: &MemberId) -> Vec<(String, i64, bool)> {
@@ -42,7 +78,7 @@ fn rows_of(state: &State, machine: &MemberId) -> Vec<(String, i64, bool)> {
         .collect()
 }
 
-pub(super) const NOW: UnixTime = UnixTime::from_seconds(100);
+pub(crate) const NOW: UnixTime = UnixTime::from_seconds(100);
 
 #[test]
 fn an_outdated_delivery_records_that_the_rows_still_hold_the_machine_s_view() {

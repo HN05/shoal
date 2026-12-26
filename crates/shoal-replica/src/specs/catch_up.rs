@@ -34,7 +34,7 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::new, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 18] {
+pub fn actions() -> [(&'static str, Action<Code>); 20] {
     [
         ("init", init),
         ("change", change),
@@ -48,10 +48,12 @@ pub fn actions() -> [(&'static str, Action<Code>); 18] {
         ("openLink", open_link),
         ("restartHub", restart_hub),
         ("restartMember", restart_member),
+        ("updateNetwork", update_network),
         ("mark", mark),
         ("answer", answer_oldest),
         ("receive", receive),
         ("receiveListing", receive_listing),
+        ("receiveUnreadable", receive_unreadable),
         ("forward", forward),
         ("list", list),
     ]
@@ -69,6 +71,8 @@ pub struct Code {
     listed: spec::Listing,
     session: Session,
     replica: Replica,
+    /// The outline of each record, which an update leaves.
+    outlines: BTreeMap<String, i64>,
     /// How far the hub held each machine when the session last took a
     /// listing that names it online after it was not.
     returned: BTreeMap<String, spec::Cursor>,
@@ -76,19 +80,20 @@ pub struct Code {
     restarts: i64,
 }
 
-/// What the member's store keeps: the records, and how far it holds each
-/// machine.
+/// What the member's store keeps: the records with their outlines, and how
+/// far it holds each machine.
 #[derive(Clone, Default)]
 struct Stored {
     records: Replica,
+    outlines: BTreeMap<String, i64>,
     held: Vec<Held>,
 }
 
-/// What the hub writes on the stream: a delivery, or a listing in the
-/// spec's terms.
+/// What the hub writes on the stream, with a listing in the spec's terms.
 enum News {
     Delivered(Delivery),
     Listed(spec::Sent),
+    Unreadable(MemberId),
 }
 
 /// The hub as the spec models it, with the log each of its log numbers
@@ -98,10 +103,12 @@ struct Hub {
     sequence: i64,
     rows: BTreeMap<String, spec::Row>,
     expired: BTreeMap<String, i64>,
+    readable: BTreeMap<String, bool>,
     members: BTreeSet<String>,
     departed: BTreeSet<String>,
     reach: BTreeMap<String, spec::Reach>,
     sent: BTreeMap<String, i64>,
+    unread: BTreeSet<String>,
     now: i64,
 }
 
@@ -117,8 +124,12 @@ impl Code {
             listed: no_listing(),
             session: Session::default(),
             replica: Replica::default(),
+            outlines: by_machine(|_| 0),
             returned: by_machine(|_| spec::Cursor::NONE),
-            stored: Stored::default(),
+            stored: Stored {
+                outlines: by_machine(|_| 0),
+                ..Stored::default()
+            },
             restarts: 0,
         }
     }
@@ -126,10 +137,22 @@ impl Code {
     /// Store what the step left.
     fn store(&mut self) {
         let now = UnixTime::from_seconds(self.hub.now);
+        self.outlines = by_machine(|m| self.outline(m));
         self.stored = Stored {
             records: self.replica.clone(),
+            outlines: self.outlines.clone(),
             held: self.session.held(now).collect(),
         };
+    }
+
+    /// The outline of `m`'s record, or the last one while the member holds
+    /// no records of a machine the hub lists.
+    fn outline(&self, m: &str) -> i64 {
+        match self.session.source(Some(&MemberId::from(m))) {
+            None => 0,
+            Some(source) if source.state.is_none() => self.outlines[m],
+            Some(_) => self.replica.get(&key(m)).map_or(0, value_of),
+        }
     }
 
     fn close(&mut self) {
@@ -139,6 +162,7 @@ impl Code {
         self.pending = false;
         self.listed = no_listing();
         self.hub.sent.values_mut().for_each(|sent| *sent = -1);
+        self.hub.unread.clear();
     }
 }
 
@@ -149,10 +173,12 @@ impl Hub {
             sequence: 0,
             rows: by_machine(|_| spec::Row::NONE),
             expired: by_machine(|_| 0),
+            readable: by_machine(|_| true),
             members: BTreeSet::new(),
             departed: BTreeSet::new(),
             reach: by_machine(|_| spec::Reach::Online),
             sent: by_machine(|_| -1),
+            unread: BTreeSet::new(),
             now: 0,
         }
     }
@@ -305,6 +331,8 @@ fn leave(code: &mut Code, picks: &Picks) -> Result<()> {
     hub.members.remove(&m);
     hub.departed.insert(m.clone());
     hub.rows.insert(m.clone(), spec::Row::NONE);
+    hub.unread.remove(&m);
+    hub.readable.insert(m.clone(), true);
     hub.sent.insert(m, -1);
     Ok(())
 }
@@ -316,11 +344,13 @@ fn go_away(code: &mut Code, picks: &Picks) -> Result<()> {
 }
 
 /// The machine pushes again, and the hub lists it online once it took the
-/// first delivery, which holds `v`.
+/// first delivery, which holds `v`. The hub keeps a record it could not read
+/// anew.
 fn come_back(code: &mut Code, picks: &Picks) -> Result<()> {
     let (m, value): (String, i64) = (machine(picks)?, picks.get("v")?);
     let hub = &mut code.hub;
-    if of(&hub.rows, &m)?.value != value {
+    let read_again = !of(&hub.readable, &m)?;
+    if of(&hub.rows, &m)?.value != value || (read_again && value != 0) {
         hub.sequence += 1;
         let row = spec::Row {
             kept: true,
@@ -330,6 +360,8 @@ fn come_back(code: &mut Code, picks: &Picks) -> Result<()> {
         hub.rows.insert(m.clone(), row);
         code.pending |= code.open;
     }
+    code.pending |= read_again && code.open;
+    hub.readable.insert(m.clone(), true);
     hub.reach.insert(m, spec::Reach::Online);
     Ok(())
 }
@@ -353,6 +385,29 @@ fn restart_member(code: &mut Code, _: &Picks) -> Result<()> {
     code.restarts += 1;
     code.session = Session::restored(code.stored.held.clone());
     code.replica = code.stored.records.clone();
+    code.outlines = code.stored.outlines.clone();
+    Ok(())
+}
+
+/// The hub and the member move to another release, which reads neither the
+/// hub's rows nor the member's records.
+fn update_network(code: &mut Code, _: &Picks) -> Result<()> {
+    code.close();
+    let hub = &mut code.hub;
+    hub.logs.push(LogId::generate());
+    for m in &hub.members {
+        hub.readable.insert(m.clone(), false);
+        if hub.reach[m] == spec::Reach::Online {
+            hub.reach.insert(m.clone(), spec::Reach::Away(hub.now));
+        }
+    }
+    code.stored.records = Replica::default();
+    for held in &mut code.stored.held {
+        held.cursor = None;
+    }
+    code.session = Session::restored(code.stored.held.clone());
+    code.replica = Replica::default();
+    code.outlines = code.stored.outlines.clone();
     Ok(())
 }
 
@@ -383,6 +438,9 @@ fn restart_hub(code: &mut Code, _: &Picks) -> Result<()> {
         };
     }
     hub.expired.values_mut().for_each(|expired| *expired = 0);
+    hub.readable
+        .values_mut()
+        .for_each(|readable| *readable = true);
     Ok(())
 }
 
@@ -399,6 +457,11 @@ fn answer_with(code: &mut Code, decide: fn(&CatchUp, &Served) -> Answer) -> Resu
     if !hub.members.contains(m) {
         return Ok(());
     }
+    if !of(&hub.readable, m)? {
+        hub.unread.insert(m.to_owned());
+        code.news.push_back(News::Unreadable(machine.clone()));
+        return Ok(());
+    }
     let delivery = hub.answered(m, &request, decide)?;
     code.news.push_back(News::Delivered(delivery));
     hub.sent.insert(m.to_owned(), hub.sequence);
@@ -406,7 +469,8 @@ fn answer_with(code: &mut Code, decide: fn(&CatchUp, &Served) -> Answer) -> Resu
 }
 
 /// The hub's forward of the rows that changed since it last sent each
-/// machine whose catch-up it answered, as it answers a catch-up from there.
+/// machine whose catch-up it answered, as it answers a catch-up from there,
+/// and a snapshot of each machine it reads again.
 fn forward(code: &mut Code, _: &Picks) -> Result<()> {
     forward_with(code, answer)
 }
@@ -416,10 +480,13 @@ fn forward_with(code: &mut Code, decide: fn(&CatchUp, &Served) -> Answer) -> Res
     let hub = &mut code.hub;
     for m in MACHINES {
         let sent = of(&hub.sent, m)?;
-        if !hub.members.contains(m) || sent < 0 {
-            continue;
-        }
-        let request = CatchUp::After(hub.cursor(m, sent));
+        let read_again = hub.unread.contains(m) && of(&hub.readable, m)?;
+        let request = match read_again {
+            true => CatchUp::Snapshot(Some(MemberId::from(m))),
+            false if hub.members.contains(m) && sent >= 0 => CatchUp::After(hub.cursor(m, sent)),
+            false => continue,
+        };
+        hub.unread.retain(|unread| !read_again || unread != m);
         let delivery = hub.answered(m, &request, decide)?;
         if let Delivery::Batch { changes, .. } = &delivery
             && changes.is_empty()
@@ -488,6 +555,14 @@ fn receive(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
+fn receive_unreadable(code: &mut Code, _: &Picks) -> Result<()> {
+    let Some(News::Unreadable(machine)) = code.news.pop_front() else {
+        bail!("no unreadable machine comes first");
+    };
+    code.session.unreadable(Some(&machine));
+    Ok(())
+}
+
 fn receive_listing(code: &mut Code, _: &Picks) -> Result<()> {
     let Some(News::Listed(sent)) = code.news.pop_front() else {
         bail!("no listing comes first");
@@ -526,10 +601,12 @@ fn observe(code: &Code) -> Spec {
         sequence: hub.sequence,
         rows: hub.rows.clone(),
         expired: hub.expired.clone(),
+        readable: hub.readable.clone(),
         members: hub.members.clone(),
         departed: hub.departed.clone(),
         reach: hub.reach.clone(),
         sent: hub.sent.clone(),
+        unread: hub.unread.clone(),
         now: hub.now,
         open: code.open,
         losses: code.losses,
@@ -540,12 +617,14 @@ fn observe(code: &Code) -> Spec {
             .map(|news| match news {
                 News::Delivered(delivery) => spec::News::Delivered(observe_delivery(hub, delivery)),
                 News::Listed(sent) => spec::News::Listed(sent.clone()),
+                News::Unreadable(machine) => spec::News::Unreadable(machine_name(Some(machine))),
             })
             .collect(),
         pending: code.pending,
         listed: code.listed.clone(),
         sources: by_machine(|m| observe_source(code, m)),
         replica: by_machine(|m| code.replica.get(&key(m)).map_or(0, value_of)),
+        outlines: code.outlines.clone(),
         returned: code.returned.clone(),
         stored: by_machine(|m| observe_stored(code, m)),
         restarts: code.restarts,
@@ -554,11 +633,14 @@ fn observe(code: &Code) -> Spec {
 
 fn observe_stored(code: &Code, m: &str) -> spec::Stored {
     let machine = Some(MemberId::from(m));
-    let held = (code.stored.held.iter()).find(|held| held.cursor.machine == machine);
+    let held = (code.stored.held.iter()).find(|held| held.machine == machine);
     held.map_or(spec::Stored::NONE, |held| spec::Stored {
         held: true,
-        cursor: observe_cursor(&code.hub, &held.cursor),
+        cursor: (held.cursor.as_ref()).map_or(spec::Cursor::NONE, |cursor| {
+            observe_cursor(&code.hub, cursor)
+        }),
         value: code.stored.records.get(&key(m)).map_or(0, value_of),
+        outline: code.stored.outlines[m],
         last_current: held.last_current.seconds(),
     })
 }

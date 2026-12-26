@@ -73,4 +73,8 @@ pub enum RecordNews {
     /// Every source machine the peer serves, in place of the last listing.
     Listing(BTreeMap<MemberId, Reach>),
     Delivery(Delivery),
+    /// The answer to a catch-up of a machine whose records the peer keeps
+    /// from another release, which this one cannot read. The peer sends a
+    /// snapshot once the machine sent it the records anew.
+    Unreadable(MemberId),
 }

@@ -1,10 +1,14 @@
-use std::{collections::BTreeSet, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    time::Duration,
+};
 
 use anyhow::{Result, ensure};
 use shoal_core::fsutil::off_runtime;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::subscriptions::{
     changes::{Change, Changes, Member},
+    cursors::Cursor,
     records::RecordKey,
     replica::{Every, Replica},
 };
@@ -13,38 +17,41 @@ use shoal_store::{State, Write};
 
 use super::{
     following::Following,
+    outlines::{self, Redrawn},
     records::{self, StoredRecord, StoredSource},
 };
-use crate::{Hub, kept_messages, log, membership, time::UnixTime};
+use crate::{Hub, kept_messages, log, membership, space_outlines::SpaceOutline, time::UnixTime};
 
 /// How far the stored time of a machine's records may trail while they are
 /// current, so an idle network writes once in this time.
 const TRAILS: Duration = Duration::from_secs(5 * 60);
 
-/// What a step changes in the store: the records it changed with how far
-/// they then hold each machine, which one transaction writes.
+/// What a step changes in the store: the records it changed with their
+/// outlines and how far they then hold each machine, which one transaction
+/// writes.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Writes {
     put: Vec<StoredRecord>,
     removed: Vec<(MemberId, RecordKey)>,
+    outlines: Redrawn,
     sources: Vec<StoredSource>,
     /// The machines the hub no longer lists, whose records go with them.
     dropped: Vec<MemberId>,
 }
 
 impl Writes {
-    /// What brings the store at `state` to what `session` holds at `now`,
-    /// once a step made `changes` of the records.
+    /// What brings the store at `state` to what `session` and `replica` hold
+    /// at `now`, once a step made `changes` of the records.
     pub(super) fn of(
         state: &State,
-        session: &Session,
+        (session, replica): (&Session, &Replica),
         changes: &[Changes],
         now: UnixTime,
     ) -> Result<Self> {
         let mut writes = Self::default();
         let mut held = BTreeSet::new();
         for source in session.held(now) {
-            let Some(machine) = source.cursor.machine.clone() else {
+            let Some(machine) = source.machine.clone() else {
                 continue;
             };
             let current = session.freshness(Some(&machine)) == Some(Freshness::Current);
@@ -63,6 +70,7 @@ impl Writes {
             else {
                 continue;
             };
+            writes.outlines.redraw(state, machine, replica);
             for change in &batch.changes {
                 match change {
                     Change::Put(member) => {
@@ -93,6 +101,7 @@ impl Writes {
         for record in self.put {
             records::put_record(tx, record);
         }
+        self.outlines.write(tx);
     }
 }
 
@@ -107,7 +116,7 @@ fn due(
 ) -> Result<Option<StoredSource>> {
     let source = StoredSource {
         machine: machine.clone(),
-        cursor: kept_messages::keep(&held.cursor)?,
+        cursor: held.cursor.as_ref().map(kept_messages::keep).transpose()?,
         last_current: held.last_current,
     };
     let says = stored.is_some_and(|stored| {
@@ -129,55 +138,103 @@ pub(crate) fn forget(tx: &Write<'_>) {
     }
 }
 
-/// What the store at `state` holds of each machine, and the machines whose
-/// records or cursor another release wrote, which start over.
-fn restore(state: &State) -> (Vec<Held>, Replica, Vec<MemberId>) {
-    let (mut held, mut replica, mut unread) = (Vec::new(), Replica::default(), Vec::new());
-    for source in records::sources(state) {
-        let machine = &source.machine;
-        match read(state, source) {
-            Ok((source, members)) => {
-                let sequence = source.cursor.sequence;
-                let _ = replica.replace(Some(machine), sequence, members, &Every);
-                held.push(source);
-            }
-            Err(error) => {
-                log!("hub: starting over with the records of {machine}: {error:#}");
-                unread.push(machine.clone());
-            }
-        }
-    }
-    (held, replica, unread)
+/// What the store holds of each machine.
+#[derive(Debug, Default)]
+struct Restored {
+    held: Vec<Held>,
+    replica: Replica,
+    /// The outlines of each machine whose records it does not hold.
+    outlines: BTreeMap<MemberId, Vec<SpaceOutline>>,
+    /// The machines whose records or cursor another release wrote.
+    unread: Vec<MemberId>,
 }
 
-fn read(state: &State, source: &StoredSource) -> Result<(Held, Vec<Member>)> {
+impl Restored {
+    fn of(state: &State) -> Self {
+        let mut restored = Self::default();
+        for source in records::sources(state) {
+            restored.source(state, source);
+        }
+        restored
+    }
+
+    fn source(&mut self, state: &State, source: &StoredSource) {
+        let machine = &source.machine;
+        let cursor = match read(state, source) {
+            Ok(Some((cursor, members))) => {
+                let _ = (self.replica).replace(Some(machine), cursor.sequence, members, &Every);
+                Some(cursor)
+            }
+            Ok(None) => None,
+            Err(error) => {
+                log!("hub: going by the outlines of {machine}'s spaces: {error:#}");
+                self.unread.push(machine.clone());
+                None
+            }
+        };
+        if cursor.is_none() {
+            let outlines = outlines::of(state, machine).map(|stored| stored.space.clone());
+            (self.outlines).insert(machine.clone(), outlines.collect());
+        }
+        self.held.push(Held {
+            machine: Some(machine.clone()),
+            cursor,
+            last_current: source.last_current,
+        });
+    }
+}
+
+/// The stored records of `source`, or none where the store keeps only its
+/// outlines.
+fn read(state: &State, source: &StoredSource) -> Result<Option<(Cursor, Vec<Member>)>> {
+    let Some(cursor) = &source.cursor else {
+        return Ok(None);
+    };
     let members = records::of(state, &source.machine)
         .map(|record| kept_messages::take(&record.member))
         .collect::<Result<_>>()?;
-    let held = Held {
-        cursor: kept_messages::take(&source.cursor)?,
-        last_current: source.last_current,
-    };
-    Ok((held, members))
+    Ok(Some((kept_messages::take(cursor)?, members)))
+}
+
+/// Forget the records of `machine`, which this release cannot read, but not
+/// its outlines and since when they are stale.
+fn forget_records(tx: &Write<'_>, machine: &MemberId) {
+    records::remove_records(tx, machine);
+    if let Some(source) = records::source(&tx.state(), machine) {
+        records::put_source(
+            tx,
+            StoredSource {
+                cursor: None,
+                ..source.clone()
+            },
+        );
+    }
 }
 
 impl Hub {
-    /// Where following the hub goes on from: the stored records, once every
-    /// write that a cancelled step left on the store's queue landed.
+    /// Where following the hub goes on from: the stored records, or the
+    /// outlines of those another release wrote, once every write that a
+    /// cancelled step left on the store's queue landed.
     pub(super) async fn stored_following(&self) -> Result<Following> {
         self.store.write(|_| Ok(())).await?;
         let state = self.store.state();
-        let (held, replica, unread) = off_runtime::run(move || Ok(restore(&state))).await?;
+        let restored = off_runtime::run(move || Ok(Restored::of(&state))).await?;
+        let Restored {
+            held,
+            replica,
+            outlines,
+            unread,
+        } = restored;
         if !unread.is_empty() {
             let forgotten = self.store.write(move |tx| {
                 for machine in &unread {
-                    records::remove_source(tx, machine);
+                    forget_records(tx, machine);
                 }
                 Ok(())
             });
             forgotten.await?;
         }
-        Ok(Following::new(Session::restored(held), replica))
+        Ok(Following::new(Session::restored(held), replica, outlines))
     }
 
     /// Store a step's `writes` while this machine is `member` of its

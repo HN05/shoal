@@ -6,7 +6,7 @@ use shoal_protocol::{
 use shoal_replica::session::{Freshness, Session};
 
 use super::*;
-use crate::replica::tests::{laptop, repository, snapshot};
+use crate::replica::tests::{age_rows, laptop, repository, snapshot};
 use crate::{stand_in, streams, test_support::record_machine, time::UnixTime};
 
 /// A member that follows the hub's replica as a member's daemon will: its
@@ -18,6 +18,8 @@ struct Follower {
     replica: Replica,
     listing: BTreeMap<MemberId, Reach>,
     listings: usize,
+    /// The machines the hub said it cannot read.
+    unreadable: Vec<MemberId>,
 }
 
 impl Follower {
@@ -33,6 +35,7 @@ impl Follower {
             replica: Replica::default(),
             listing: BTreeMap::new(),
             listings: 0,
+            unreadable: Vec::new(),
         };
         let asked = follower.session.opened();
         follower.ask(asked).await;
@@ -57,6 +60,11 @@ impl Follower {
                 self.session.listed(listing, &mut self.replica)
             }
             RecordNews::Delivery(delivery) => self.session.delivered(delivery, &mut self.replica),
+            RecordNews::Unreadable(machine) => {
+                self.session.unreadable(Some(&machine));
+                self.unreadable.push(machine);
+                Default::default()
+            }
         };
         self.ask(outcome.catch_up).await;
     }
@@ -310,6 +318,42 @@ async fn a_tick_after_a_machine_left_keeps_no_rows_of_it() {
     hub.mark_pushers_current().await.unwrap();
     pushing.end().await;
     assert_eq!(rows::source(&hub.store.state(), &laptop()), None);
+}
+
+#[tokio::test]
+async fn a_follower_catches_up_once_an_unreadable_machine_without_records_pushes_again() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = stand_in::hub(&root, Default::default()).await;
+    let recorded = hub.store.write(|tx| {
+        record_machine(tx, "laptop", &key(2))?;
+        record_machine(tx, "phone", &key(3))
+    });
+    recorded.await.unwrap();
+    let empty = || snapshot(&LogId::generate(), 1, Vec::new());
+    hub.take_delivery(empty()).await.unwrap();
+    let aged = hub.store.write(|tx| {
+        age_rows(tx, &[laptop()]);
+        Ok(())
+    });
+    aged.await.unwrap();
+    let mut phone = Follower::following(&hub, "phone").await;
+    let unreadable = async {
+        while phone.unreadable.is_empty() {
+            phone.take_next().await;
+        }
+    };
+    guard("the answer that the laptop is unreadable", unreadable).await;
+    assert_eq!(phone.unreadable, [laptop()]);
+    assert_eq!(phone.session.freshness(Some(&laptop())), None);
+
+    hub.take_delivery(empty()).await.unwrap();
+
+    let caught_up = async {
+        while phone.session.freshness(Some(&laptop())).is_none() {
+            phone.take_next().await;
+        }
+    };
+    guard("the laptop's snapshot", caught_up).await;
 }
 
 #[tokio::test]

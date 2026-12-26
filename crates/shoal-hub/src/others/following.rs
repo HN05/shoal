@@ -1,12 +1,15 @@
-use std::{convert::Infallible, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, convert::Infallible, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     hub::link::Call,
-    subscriptions::{catch_up::RecordNews, changes::Changes, replica::Replica},
+    subscriptions::{
+        catch_up::RecordNews, changes::Changes, records::RecordKind, replica::Replica,
+    },
 };
-use shoal_replica::session::{Outcome, Session};
+use shoal_replica::session::{Held, Outcome, Session};
+use shoal_store::State;
 use tokio::time::Instant;
 
 use super::{
@@ -14,16 +17,22 @@ use super::{
     peers::{LinkPeer, Peer},
     storing::Writes,
 };
-use crate::{Hub, log, session::Calls, time::UnixTime};
+use crate::{
+    Hub, log,
+    replica::outlines::{self, Outlined},
+    session::Calls,
+    space_outlines::SpaceOutline,
+    time::UnixTime,
+};
 
 /// How often a member looks whether the stored times trail too far.
 const MARK_EVERY: Duration = Duration::from_secs(60);
 
-/// Where the records are kept beside memory.
+/// Where the records and their outlines are kept beside memory.
 pub(super) enum Keeping {
     /// In this machine's store, while it is this member of its network.
     Stored(MemberId),
-    /// In the rows of the hub, which this machine is.
+    /// Beside the rows of the hub, which this machine is.
     Rows,
 }
 
@@ -33,6 +42,8 @@ pub(super) enum Keeping {
 pub(super) struct Following {
     session: Session,
     replica: Replica,
+    /// The spaces of each listed machine whose records it does not hold.
+    outlines: Arc<BTreeMap<MemberId, Vec<SpaceOutline>>>,
     /// Whether the hub listed its machines since this machine started.
     listed: bool,
     /// Whether readers were offered these records.
@@ -40,17 +51,42 @@ pub(super) struct Following {
 }
 
 impl Following {
-    pub(super) fn new(session: Session, replica: Replica) -> Self {
+    pub(super) fn new(
+        session: Session,
+        replica: Replica,
+        outlines: BTreeMap<MemberId, Vec<SpaceOutline>>,
+    ) -> Self {
         Self {
             session,
             replica,
+            outlines: Arc::new(outlines),
             listed: false,
             offered: false,
         }
     }
 
+    /// Where following the hub's own rows starts from: the outlines of those
+    /// another release wrote.
+    pub(super) fn of_rows(state: &State) -> Self {
+        let (mut held, mut outlines) = (Vec::new(), BTreeMap::new());
+        for outlined in outlines::unreadable(state) {
+            let Outlined {
+                machine,
+                last_current,
+                spaces,
+            } = outlined;
+            held.push(Held {
+                machine: Some(machine.clone()),
+                cursor: None,
+                last_current,
+            });
+            outlines.insert(machine, spaces);
+        }
+        Self::new(Session::restored(held), Replica::default(), outlines)
+    }
+
     fn take(&mut self, news: RecordNews) -> Outcome {
-        match news {
+        let outcome = match news {
             RecordNews::Listing(listing) => {
                 self.listed = true;
                 let listing = (listing.into_iter())
@@ -59,16 +95,36 @@ impl Following {
                 self.session.listed(listing, &mut self.replica)
             }
             RecordNews::Delivery(delivery) => self.session.delivered(delivery, &mut self.replica),
+            RecordNews::Unreadable(machine) => {
+                self.session.unreadable(Some(&machine));
+                Outcome::default()
+            }
+        };
+        self.drop_outlines();
+        outcome
+    }
+
+    /// Drop the outlines of each machine whose records arrived, or that the
+    /// hub no longer lists.
+    fn drop_outlines(&mut self) {
+        let session = &self.session;
+        let stands_in = |machine: &MemberId| {
+            session.lists(Some(machine))
+                && session.cursor(Some(machine), RecordKind::Space).is_none()
+        };
+        if !self.outlines.keys().all(stands_in) {
+            Arc::make_mut(&mut self.outlines).retain(|machine, _| stands_in(machine));
         }
     }
 
     fn records(&self) -> OtherRecords {
-        OtherRecords::new(self.replica.clone(), &self.session)
+        OtherRecords::new(self.replica.clone(), self.outlines.clone(), &self.session)
     }
 
-    /// Whether the records of every machine the hub listed arrived.
+    /// Whether the hub listed its machines, and the records of each arrived
+    /// but those it cannot read.
     fn complete(&self) -> bool {
-        self.listed && (self.session.machines()).all(|(_, freshness)| freshness.is_some())
+        self.listed && self.session.complete()
     }
 }
 
@@ -154,7 +210,8 @@ impl Hub {
         let Keeping::Stored(member) = keeping else {
             return Ok(());
         };
-        let writes = Writes::of(&self.store.state(), &following.session, changes, now)?;
+        let held = (&following.session, &following.replica);
+        let writes = Writes::of(&self.store.state(), held, changes, now)?;
         self.store_others(member, writes).await
     }
 

@@ -1,4 +1,8 @@
-use std::{collections::VecDeque, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+    time::Duration,
+};
 
 use anyhow::Context as _;
 use futures_util::FutureExt as _;
@@ -16,10 +20,11 @@ use shoal_replica::session::Freshness;
 use shoal_store::State;
 use tokio::{task::JoinHandle, time::Instant};
 
-use super::{peers::Peer, *};
+use super::{following::Following, peers::Peer, *};
 use crate::{
-    replica::tests::{laptop, repository, snapshot},
+    replica::tests::{age_rows, laptop, repository, snapshot},
     session::{self, Side},
+    space_outlines::tests::workspace,
     stand_in::{self, StandIn},
     streams::Answering,
     test_support::{record_machine, save_membership, serve_welcomed},
@@ -303,23 +308,34 @@ async fn a_daemon_that_starts_or_stops_being_the_hub_changes_whose_records_it_of
     let daemon = hub(&root).await;
     join(&daemon, "phone").await;
     daemon.config.publish(Config::default());
-    let rows = sent(&LogId::generate(), 1, &["app"]);
+    let rows = spaces_of(laptop(), &LogId::generate(), 1, &["fix"]);
     daemon.take_delivery(rows).await.unwrap();
+    let listing = [(desk(), Reach::Online)].into();
+    let desks = spaces_of(desk(), &LogId::generate(), 1, &["docs"]);
+    let mut other_hub =
+        Scripted::sending([RecordNews::Listing(listing), RecordNews::Delivery(desks)]);
+    let mut following = daemon.stored_following().await.unwrap();
+    let as_phone = Keeping::Stored(phone());
+    follow_to_its_end(&daemon, &mut other_hub, &mut following, &as_phone).await;
     let keeping = keeping(&daemon);
-    let as_member = guard("the member's records", daemon.other_records()).await;
-    assert!(names(&as_member).is_empty());
+    let of_member = told_as(&[("docs", "desk", false)]);
+    until(&daemon, "the member's records", |records| {
+        told(records) == of_member
+    })
+    .await;
 
     daemon.config.publish(hub_config());
     until(&daemon, "the hub's rows", |records| {
-        names(records) == ["app"]
+        told(records) == told_as(&[("fix", "laptop", false)])
     })
     .await;
 
     daemon.config.publish(Config::default());
-    until(&daemon, "the member's records again", |records| {
-        names(records).is_empty()
+    let again = until(&daemon, "the member's records again", |records| {
+        told(records) != told_as(&[("fix", "laptop", false)])
     })
     .await;
+    assert_eq!(told(&again), of_member);
     keeping.abort();
 }
 
@@ -410,14 +426,15 @@ fn stored_time(hub: &Hub) -> Option<UnixTime> {
 async fn a_hub_that_fails_before_its_first_listing_offers_no_records_yet() {
     let root = tempfile::tempdir().unwrap();
     let hub = hub(&root).await;
+    let keeping = Keeping::Rows;
     let mut following = Following::default();
 
     let mut failing = Scripted::default();
-    follow_to_its_end(&hub, &mut failing, &mut following, &Keeping::Rows).await;
+    follow_to_its_end(&hub, &mut failing, &mut following, &keeping).await;
     assert!(hub.other_records().now_or_never().is_none());
 
     let mut serving = Scripted::sending(laptop_s_news(&["app"]));
-    follow_to_its_end(&hub, &mut serving, &mut following, &Keeping::Rows).await;
+    follow_to_its_end(&hub, &mut serving, &mut following, &keeping).await;
     let whole = hub.other_records().now_or_never().unwrap();
     assert_eq!(names(&whole), ["app"]);
 }
@@ -484,23 +501,192 @@ async fn the_stored_time_of_current_records_moves_on_while_the_hub_sends_nothing
 }
 
 #[tokio::test]
-async fn records_another_release_wrote_start_over() {
+async fn a_member_that_becomes_the_hub_offers_its_rows_whatever_network_it_joined() {
     let root = tempfile::tempdir().unwrap();
-    let member = member(&root).await;
-    let written = member.store.write(|tx| {
-        records::put_source(tx, records::tests::sources().remove(0));
-        records::put_record(tx, records::tests::records().remove(0));
+    let hub = hub(&root).await;
+    join(&hub, "phone").await;
+    let view = LogId::generate();
+    let mut pushing = hub.pushing(laptop());
+    pushing.take(sent(&view, 1, &["app"])).await.unwrap();
+
+    let keeping = keeping(&hub);
+
+    let whole = guard("the hub's own records", hub.other_records()).await;
+    assert_eq!(names(&whole), ["app"]);
+
+    join(&hub, "tablet").await;
+    pushing.take(sent(&view, 2, &["tool"])).await.unwrap();
+    until(&hub, "the laptop's change", |records| {
+        names(records) == ["tool"]
+    })
+    .await;
+    pushing.end().await;
+    keeping.abort();
+}
+
+fn desk() -> MemberId {
+    MemberId::from("desk".to_owned())
+}
+
+/// A snapshot of `machine`'s workspaces.
+fn spaces_of(machine: MemberId, log: &LogId, sequence: i64, ids: &[&str]) -> Delivery {
+    let cursor = Cursor {
+        machine: Some(machine),
+        ..cursor(log, sequence)
+    };
+    let members = ids.iter().map(|id| workspace(id, id)).collect();
+    Delivery::Snapshot { cursor, members }
+}
+
+/// Each space the records tell of, with its machine and whether only its
+/// outline is left.
+fn told(records: &OtherRecords) -> Vec<(String, String, bool)> {
+    (records.spaces())
+        .map(|space| {
+            let outline = matches!(space.copy, SpaceCopy::Outline(_));
+            let machine = space.machine.as_str().to_owned();
+            (space.copy.id().to_string(), machine, outline)
+        })
+        .collect()
+}
+
+fn told_as(spaces: &[(&str, &str, bool)]) -> Vec<(String, String, bool)> {
+    let owned = |(id, machine, outline): &(&str, &str, bool)| {
+        ((*id).to_owned(), (*machine).to_owned(), *outline)
+    };
+    spaces.iter().map(owned).collect()
+}
+
+/// Leave the stores of the hub and a member as an update of both does.
+async fn update(hub: &Hub, member: &Hub) {
+    let aged = hub.store.write(|tx| {
+        age_rows(tx, &[laptop(), desk()]);
+        records::tests::age(tx);
         Ok(())
     });
-    written.await.unwrap();
+    aged.await.unwrap();
+    let aged = member.store.write(|tx| {
+        records::tests::age(tx);
+        Ok(())
+    });
+    aged.await.unwrap();
+}
 
-    let keeping = keeping(&member);
+#[tokio::test]
+async fn a_space_taken_over_from_an_offline_machine_stays_with_its_new_one_through_an_update() {
+    let (hub_root, root) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (hub, member) = (hub(&hub_root).await, member(&root).await);
+    let desk_key = shoal_protocol::hub::PublicKey::try_from([5; 32].as_slice()).unwrap();
+    let admitted = (hub.store).write(move |tx| record_machine(tx, "desk", &desk_key.to_string()));
+    admitted.await.unwrap();
+    let view = LogId::generate();
+    let laptops = spaces_of(laptop(), &view, 1, &["fix", "docs", "old"]);
+    hub.take_delivery(laptops).await.unwrap();
+    let mut pushing = hub.pushing(desk());
+    let desks = spaces_of(desk(), &view, 1, &["fix"]);
+    pushing.take(desks).await.unwrap();
+    let keeps = keeping(&member);
+    let open = link(&member, &hub).await;
+    let taken_over = told_as(&[
+        ("docs", "laptop", false),
+        ("fix", "desk", false),
+        ("old", "laptop", false),
+    ]);
+    until(&member, "both machines' records", |records| {
+        told(records) == taken_over
+    })
+    .await;
+    drop(open);
+    pushing.end().await;
+    keeps.abort();
+    let _ = keeps.await;
 
-    let whole = guard("the stored records", member.other_records()).await;
-    assert!(whole.machines().next().is_none());
-    assert!(records::sources(&member.store.state()).next().is_none());
-    assert!(stored(&member.store.state()).is_empty());
-    keeping.abort();
+    update(&hub, &member).await;
+    let keeps = [keeping(&member), keeping(&hub)];
+
+    let left = told_as(&[
+        ("docs", "laptop", true),
+        ("fix", "desk", true),
+        ("old", "laptop", true),
+    ]);
+    let outlined = until(&member, "the outlines", |records| told(records) == left).await;
+    assert_eq!(outlined.records().members().count(), 0);
+
+    let _link = link(&member, &hub).await;
+    let mut pushing = hub.pushing(desk());
+    let desks = spaces_of(desk(), &LogId::generate(), 1, &["fix"]);
+    pushing.take(desks).await.unwrap();
+    let back = told_as(&[
+        ("docs", "laptop", true),
+        ("fix", "desk", false),
+        ("old", "laptop", true),
+    ]);
+    until(&member, "the desk's record", |records| {
+        told(records) == back
+    })
+    .await;
+
+    let laptops = spaces_of(laptop(), &LogId::generate(), 1, &["docs"]);
+    hub.take_delivery(laptops).await.unwrap();
+    let whole = told_as(&[("docs", "laptop", false), ("fix", "desk", false)]);
+    until(&member, "the laptop's record", |records| {
+        told(records) == whole
+    })
+    .await;
+    pushing.end().await;
+    keeps.iter().for_each(JoinHandle::abort);
+}
+
+#[tokio::test]
+async fn a_machine_the_hub_no_longer_lists_takes_its_outlines_along() {
+    let root = tempfile::tempdir().unwrap();
+    let member = member(&root).await;
+    let keeping = Keeping::Stored(phone());
+    let mut following = member.stored_following().await.unwrap();
+    let listing = [(laptop(), Reach::Online)].into();
+    let laptops = spaces_of(laptop(), &LogId::generate(), 1, &["fix"]);
+    let mut serving =
+        Scripted::sending([RecordNews::Listing(listing), RecordNews::Delivery(laptops)]);
+    follow_to_its_end(&member, &mut serving, &mut following, &keeping).await;
+    let aged = member.store.write(|tx| {
+        records::tests::age(tx);
+        Ok(())
+    });
+    aged.await.unwrap();
+    let mut following = member.stored_following().await.unwrap();
+    member.offer_stored(&mut following);
+    let left = member.other_records().await;
+    assert_eq!(told(&left), told_as(&[("fix", "laptop", true)]));
+
+    let mut without = Scripted::sending([RecordNews::Listing(BTreeMap::new())]);
+    follow_to_its_end(&member, &mut without, &mut following, &keeping).await;
+
+    assert_eq!(told(&*member.other_records().await), []);
+}
+
+#[tokio::test]
+async fn the_hub_s_daemon_tells_the_outlines_of_rows_another_release_wrote() {
+    let root = tempfile::tempdir().unwrap();
+    let hub = hub(&root).await;
+    let sent = spaces_of(laptop(), &LogId::generate(), 1, &["fix"]);
+    hub.take_delivery(sent).await.unwrap();
+    let keeps = keeping(&hub);
+    let whole = guard("the hub's own records", hub.other_records()).await;
+    assert_eq!(told(&whole), told_as(&[("fix", "laptop", false)]));
+    keeps.abort();
+    let _ = keeps.await;
+    let aged = hub.store.write(|tx| {
+        age_rows(tx, &[laptop()]);
+        Ok(())
+    });
+    aged.await.unwrap();
+
+    let keeps = keeping(&hub);
+
+    let outlined = told_as(&[("fix", "laptop", true)]);
+    let after = until(&hub, "the outlines", |records| told(records) == outlined).await;
+    assert!(matches!(freshness(&after), Some(Freshness::Stale { .. })));
+    keeps.abort();
 }
 
 /// A cursor of the laptop's records in the hub's numbering.

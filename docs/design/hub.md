@@ -353,7 +353,13 @@ hub writes `RecordNews`.
   `catch_up::answer`, numbered in its log through its last number, also
   while that machine is offline. A snapshot holds the rows that hold a
   record. A batch holds the changes of the rows numbered after the cursor,
-  even none. The hub skips rows that another release wrote.
+  even none.
+- An update leaves the hub rows it cannot read. For such a machine it
+  answers `RecordNews::Unreadable`, neither an empty snapshot nor a
+  delivery, so the member doesn't take the machine for empty or caught up
+  with. The machine's next push starts with a snapshot, which replaces its
+  rows. The hub then forwards a snapshot to each member it gave that
+  answer.
 - Once the rows change, the hub waits 500 milliseconds, then sends each
   machine it answered whose rows changed since it last sent them, as
   `catch_up::answer` decides for a cursor at that number. A record that
@@ -365,7 +371,8 @@ hub writes `RecordNews`.
   current only once it holds the records the machine brought back.
 - [catch_up.qnt](../../crates/shoal-replica/specs/catch_up.qnt) models the
   wait, so an answer, a departure or an expiry may come between a change
-  and its forward. It also models the listing's order with the
+  and its forward. An update moves its hub and member to a release that
+  reads neither the rows nor the member's records. It also models the listing's order with the
   deliveries, and its invariants include that a member counts a machine
   current only with the rows the hub held when it listed the machine
   online again.
@@ -389,7 +396,9 @@ names may no longer run the space.
 - **The hub's daemon** follows the hub's rows in memory, as a member follows
   them over a link, and stores nothing. A second stored copy would double the
   writes of each change and could disagree with the rows. After a restart it
-  offers the records once every machine's rows were read.
+  offers the records once every machine's rows were read. A machine that
+  becomes the hub keeps what it stored as a member of another network, and
+  offers that again once it stops being the hub.
 - **Staleness.** The interface says of each machine whether its records are
   current, or since when they are not. A member that loses its link counts
   every machine's records as last current when it last heard from the hub, by
@@ -404,9 +413,39 @@ names may no longer run the space.
   longer lists it. Leaving the network, a revocation or joining another hub
   drops every machine's in the transaction that changes the membership, and a
   step that lands afterward is refused.
-- **Another release's records** start over: the daemon drops them as it
-  starts and asks for a snapshot. So after an update, a machine that is
-  offline has no records in any replica until it connects again.
+- **One machine per space.** A machine that went offline before another
+  [took its space over](#taking-over-a-space) keeps a record of the space in
+  every replica until it connects. `OtherRecords::spaces` names each space
+  once, from the machine whose records are the most current: the new machine
+  was reached after the old one. Both are current only from when the old
+  machine connects until it retires its copy, or for a
+  [duplicate](#one-machine-per-space). The replica then picks one of them
+  by machine ID, since only the hub knows whose the space is.
+
+#### Outlines
+
+After an update, a daemon can't read the records an earlier release wrote,
+and a machine that is offline can't send them again. So a member keeps an
+outline beside each space's stored record, and the hub one beside each
+space's row: its number, name, labels, parent, worktree branch, repository
+name and origin, and why no space can start below it. That is what a list
+needs. It has no agent, thread or alert.
+
+- **When it is read.** A member that starts with records of another release
+  drops them, and keeps their outlines and when they were last current. The
+  hub's daemon starts from the outlines of the rows it can't read. A daemon
+  offers a machine's outlines only while it holds no records of the machine.
+  The machine's first snapshot replaces them in one transaction.
+  `OtherRecords::spaces` marks an outline as one, and any machine's record of
+  a space wins over an outline of it.
+- **When it is written.** The transaction that stores a space's record or row
+  writes its outline if it changed, and removes it with the record. A
+  machine's outlines go with its records, or with its rows on the hub. Lists
+  leave out hidden spaces, so they have none.
+- **Its shape** is its own. It holds names, numbers and IDs, but no protocol
+  record, so a release that changes those needs no migration here.
+- **What it doesn't cover.** A machine that joins after the update has
+  nothing of a machine that has been offline since before it.
 
 ## The directory of spaces
 

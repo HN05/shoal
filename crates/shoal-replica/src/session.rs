@@ -38,7 +38,10 @@ pub enum Freshness {
 /// beside them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
-    pub cursor: Cursor,
+    pub machine: Option<MemberId>,
+    /// None once the store lost the records but not since when they are
+    /// stale, as after an update to a release that cannot read them.
+    pub cursor: Option<Cursor>,
     pub last_current: UnixTime,
 }
 
@@ -62,6 +65,9 @@ pub(crate) struct Source {
     pub(crate) caught_up: bool,
     /// Whether a catch-up waits for its answer.
     pub(crate) awaiting: bool,
+    /// Whether the peer answered the last catch-up that it cannot read the
+    /// machine's records.
+    unreadable: bool,
     /// None until the first delivery applies.
     freshness: Option<Freshness>,
 }
@@ -71,7 +77,7 @@ impl Session {
     /// as `held` says, before any link opens.
     pub fn restored(held: impl IntoIterator<Item = Held>) -> Self {
         let sources = (held.into_iter())
-            .map(|held| (held.cursor.machine.clone(), Source::restored(held)))
+            .map(|held| (held.machine.clone(), Source::restored(held)))
             .collect();
         Self {
             open: false,
@@ -79,10 +85,10 @@ impl Session {
         }
     }
 
-    /// How far the replica holds each machine it caught up with, as its
-    /// store keeps it at `now`.
+    /// How far the replica holds each machine it ever caught up with, as
+    /// its store keeps it at `now`.
     pub fn held(&self, now: UnixTime) -> impl Iterator<Item = Held> {
-        (self.sources.values()).filter_map(move |source| source.held(now))
+        (self.sources.iter()).filter_map(move |(machine, source)| source.held(machine, now))
     }
 
     /// Ask the peer for every listed machine's changes after its cursor, or
@@ -135,6 +141,27 @@ impl Session {
                 catch_up: source.ask(asked).into_iter().collect(),
             },
         }
+    }
+
+    /// Take the peer's answer that it cannot read `machine`'s records. The
+    /// machine stays as it is, neither empty nor caught up with, until the
+    /// peer sends its snapshot.
+    pub fn unreadable(&mut self, machine: Option<&MemberId>) {
+        let source = self.sources.get_mut(&machine.cloned());
+        if let Some(source) = source.filter(|_| self.open) {
+            source.awaiting = false;
+            source.unreadable = true;
+        }
+    }
+
+    /// Whether the replica holds every listed machine's records, but those
+    /// the peer cannot read.
+    pub fn complete(&self) -> bool {
+        (self.sources.values()).all(|source| source.state.is_some() || source.unreadable)
+    }
+
+    pub fn lists(&self, machine: Option<&MemberId>) -> bool {
+        self.sources.contains_key(&machine.cloned())
     }
 
     pub fn cursor(&self, machine: Option<&MemberId>, kind: RecordKind) -> Option<&Cursor> {
@@ -202,6 +229,7 @@ impl Source {
             state: None,
             caught_up: false,
             awaiting: false,
+            unreadable: false,
             freshness: None,
         }
     }
@@ -211,7 +239,7 @@ impl Source {
     fn restored(held: Held) -> Self {
         let last_current = held.last_current;
         Self {
-            state: Some(held.cursor),
+            state: held.cursor,
             freshness: Some(Freshness::Stale { last_current }),
             ..Self::new(Reach::Away {
                 since: last_current,
@@ -219,13 +247,14 @@ impl Source {
         }
     }
 
-    fn held(&self, now: UnixTime) -> Option<Held> {
+    fn held(&self, machine: &Option<MemberId>, now: UnixTime) -> Option<Held> {
         let last_current = match self.freshness? {
             Freshness::Current => now,
             Freshness::Stale { last_current } => last_current,
         };
         Some(Held {
-            cursor: self.state.clone()?,
+            machine: machine.clone(),
+            cursor: self.state.clone(),
             last_current,
         })
     }
@@ -268,6 +297,7 @@ impl Source {
         self.state = Some(cursor);
         self.caught_up = true;
         self.awaiting = false;
+        self.unreadable = false;
         self.settle();
         applied
     }

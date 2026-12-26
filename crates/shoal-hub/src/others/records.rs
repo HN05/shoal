@@ -62,8 +62,10 @@ pub(crate) struct StoredRecord {
 pub(crate) struct StoredSource {
     pub(crate) machine: MemberId,
     /// The [`Cursor`](shoal_protocol::subscriptions::cursors::Cursor) in
-    /// the hub's numbering through which the records hold the machine's.
-    pub(crate) cursor: Kept,
+    /// the hub's numbering through which the records hold the machine's;
+    /// none while the store keeps only outlines of its spaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cursor: Option<Kept>,
     /// When the records were last current, which trails while they are.
     pub(crate) last_current: UnixTime,
 }
@@ -103,11 +105,21 @@ pub(crate) fn remove_record(tx: &Write<'_>, machine: &MemberId, key: &RecordKey)
     tx.remove(&RecordWriter::new(), &key);
 }
 
+pub(crate) fn remove_records(tx: &Write<'_>, machine: &MemberId) {
+    for record in of(&tx.state(), machine) {
+        tx.remove(
+            &RecordWriter::new(),
+            &record_key(machine, &record.kind, &record.id),
+        );
+    }
+}
+
 pub(crate) fn put_source(tx: &Write<'_>, source: StoredSource) {
     tx.put(&SourceWriter::new(), source);
 }
 
-/// Remove how far the store holds `machine`, and its records with it.
+/// Remove how far the store holds `machine`, with its records and
+/// outlines.
 pub(crate) fn remove_source(tx: &Write<'_>, machine: &MemberId) {
     tx.remove(&SourceWriter::new(), &Key::new(machine.as_str()));
 }

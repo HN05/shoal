@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use anyhow::{Context as _, Result};
 use shoal_ids::member_ids::MemberId;
@@ -6,7 +6,7 @@ use shoal_protocol::{
     change_log::Sequence,
     hub::{Member, PublicKey},
     subscriptions::{
-        catch_up::{CatchUp, Delivery, Reach},
+        catch_up::{CatchUp, Delivery, Reach, RecordNews},
         changes::Change,
         cursors::{Cursor, LogId},
     },
@@ -24,6 +24,8 @@ use crate::{kept_messages, log, members};
 pub(crate) struct Follow {
     listed: Option<BTreeMap<MemberId, Reach>>,
     sent: BTreeMap<MemberId, Sequence>,
+    /// The listed machines it told the follower it cannot read.
+    unread: BTreeSet<MemberId>,
     /// The number through which the hub looked for rows to forward, from
     /// its first answer on.
     scanned: Option<Sequence>,
@@ -40,13 +42,18 @@ impl Follow {
             return None;
         }
         self.sent.retain(|machine, _| listing.contains_key(machine));
+        self.unread.retain(|machine| listing.contains_key(machine));
         self.listed = Some(listing.clone());
         Some(listing)
     }
 
-    /// The delivery that answers `catch_up`, unless it asks of a machine
-    /// the follower's listing leaves out.
-    pub(crate) fn answer(&mut self, state: &State, catch_up: &CatchUp) -> Result<Option<Delivery>> {
+    /// What answers `catch_up`, unless it asks of a machine the follower's
+    /// listing leaves out.
+    pub(crate) fn answer(
+        &mut self,
+        state: &State,
+        catch_up: &CatchUp,
+    ) -> Result<Option<RecordNews>> {
         let machine = catch_up.machine().filter(|machine| {
             (self.listed.as_ref()).is_some_and(|listed| listed.contains_key(*machine))
         });
@@ -54,6 +61,11 @@ impl Follow {
             return Ok(None);
         };
         let log = hub_log(state)?;
+        self.scanned.get_or_insert(log.1);
+        if !readable(state, machine) {
+            self.unread.insert(machine.clone());
+            return Ok(Some(RecordNews::Unreadable(machine.clone())));
+        }
         let after = |after: Sequence| -> Vec<&StoredRow> {
             (rows::of(state, machine))
                 .filter(|row| row.sequence > after)
@@ -61,14 +73,14 @@ impl Follow {
         };
         let delivery = answered(machine, answer(state, &log, machine, catch_up, after));
         self.sent.insert(machine.clone(), log.1);
-        self.scanned.get_or_insert(log.1);
-        Ok(Some(delivery))
+        Ok(Some(RecordNews::Delivery(delivery)))
     }
 
     /// The deliveries of each answered machine whose rows changed since
     /// the hub last sent it: the changes after that, or a snapshot once the
-    /// hub forgot one of their removals. It reads only the rows numbered
-    /// since the last forward.
+    /// hub forgot one of their removals. A machine the follower heard is
+    /// unreadable gets a snapshot once its rows are readable. It reads only
+    /// the rows numbered since the last forward, and those snapshots.
     pub(crate) fn forward(&mut self, state: &State) -> Result<Vec<Delivery>> {
         let log = hub_log(state)?;
         let Some(scanned) = self.scanned.replace(log.1) else {
@@ -80,7 +92,7 @@ impl Follow {
                 changed.entry(&row.machine).or_default().push(row);
             }
         }
-        let mut deliveries = Vec::new();
+        let mut deliveries = self.read_again(state, &log);
         for (machine, sent) in &mut self.sent {
             let held = Cursor {
                 machine: Some(machine.clone()),
@@ -105,6 +117,26 @@ impl Follow {
         }
         Ok(deliveries)
     }
+
+    /// The snapshot of each machine whose rows became readable since the
+    /// follower heard that they are not.
+    fn read_again(&mut self, state: &State, log: &(LogId, Sequence)) -> Vec<Delivery> {
+        let again = (self.unread).extract_if(.., |machine| readable(state, machine));
+        (again.collect::<Vec<_>>().into_iter())
+            .map(|machine| {
+                let catch_up = CatchUp::Snapshot(Some(machine.clone()));
+                let answer = answer(state, log, &machine, &catch_up, |_| Vec::new());
+                let delivery = answered(&machine, answer);
+                self.sent.insert(machine, log.1);
+                delivery
+            })
+            .collect()
+    }
+}
+
+/// Whether this release wrote what the hub keeps of `machine`.
+fn readable(state: &State, machine: &MemberId) -> bool {
+    rows::source(state, machine).is_none_or(|source| source.readable())
 }
 
 /// The machines the hub serves `follower`, but `follower` itself, and

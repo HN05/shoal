@@ -3,8 +3,9 @@ use shoal_store::Write;
 
 use super::*;
 use crate::replica::{
+    applying::Taken,
     expire_removals, expiry, take_delivery,
-    tests::{NOW, laptop, repository, snapshot},
+    tests::{NOW, age_rows, laptop, repository, snapshot},
 };
 use crate::test_support::{with_machines, write};
 use crate::time::UnixTime;
@@ -37,6 +38,13 @@ fn hub_cursor(state: &State, sequence: i64) -> Cursor {
         machine: Some(laptop()),
         log: rows::log(state).unwrap().0,
         sequence: Sequence::new(sequence),
+    }
+}
+
+fn delivered(answer: Option<RecordNews>) -> Delivery {
+    match answer {
+        Some(RecordNews::Delivery(delivery)) => delivery,
+        answer => panic!("the hub answered {answer:?}"),
     }
 }
 
@@ -77,13 +85,13 @@ fn a_catch_up_gets_a_snapshot_without_a_cursor_and_the_changes_after_one() {
         .answer(&state, &CatchUp::Snapshot(Some(laptop())))
         .unwrap();
     assert_eq!(
-        described(&whole.unwrap()),
+        described(&delivered(whole)),
         (true, 2, vec![("app".to_owned(), false)])
     );
     let after = CatchUp::After(hub_cursor(&state, 1));
     let changes = follow.answer(&state, &after).unwrap();
     assert_eq!(
-        described(&changes.unwrap()),
+        described(&delivered(changes)),
         (false, 2, vec![("tool".to_owned(), true)])
     );
 }
@@ -102,11 +110,11 @@ fn a_cursor_of_another_log_or_behind_forgotten_removals_gets_a_snapshot() {
     };
     for held in [other_log, hub_cursor(&state, 1)] {
         let answer = follow.answer(&state, &CatchUp::After(held)).unwrap();
-        assert!(described(&answer.unwrap()).0);
+        assert!(described(&delivered(answer)).0);
     }
     let current = CatchUp::After(hub_cursor(&state, 2));
     let answer = follow.answer(&state, &current).unwrap();
-    assert_eq!(described(&answer.unwrap()), (false, 2, Vec::new()));
+    assert_eq!(described(&delivered(answer)), (false, 2, Vec::new()));
 }
 
 #[test]
@@ -260,4 +268,69 @@ fn a_listing_leaves_out_the_follower_and_says_since_when_the_rows_last_held_the_
         (member("watch"), away(0)),
     ]);
     assert_eq!(listed, expected);
+}
+
+/// The laptop's rows after an update, with a new log, and a follower that
+/// asked for them.
+fn asked_after_an_update(tx: &Write<'_>) -> (Follow, Option<RecordNews>) {
+    age_rows(tx, &[laptop()]);
+    rows::log_or_new(tx).unwrap();
+    let mut follow = following_laptop();
+    let asked = CatchUp::Snapshot(Some(laptop()));
+    let answer = follow.answer(&tx.state(), &asked).unwrap();
+    (follow, answer)
+}
+
+#[test]
+fn a_machine_whose_rows_another_release_wrote_is_unreadable_until_it_pushes_again() {
+    for members in [vec![repository("app", "app")], Vec::new()] {
+        let mut db = with_machines(&["laptop"]);
+        let tx = write(&mut db).unwrap();
+        with_rows(&tx);
+
+        let (mut follow, answer) = asked_after_an_update(&tx);
+
+        let unreadable = matches!(&answer, Some(RecordNews::Unreadable(m)) if *m == laptop());
+        assert!(unreadable, "{answer:?}");
+        assert!(follow.forward(&tx.state()).unwrap().is_empty());
+
+        let held = members.iter().map(|_| ("app".to_owned(), false)).collect();
+        take_delivery(&tx, snapshot(&LogId::generate(), 1, members), NOW).unwrap();
+        let forwarded = follow.forward(&tx.state()).unwrap();
+
+        let through = rows::log(&tx.state()).unwrap().1.get();
+        let described: Vec<_> = forwarded.iter().map(described).collect();
+        assert_eq!(described, [(true, through, held)]);
+        assert!(follow.forward(&tx.state()).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn an_unreadable_machine_without_records_that_pushes_again_is_forwarded() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = write(&mut db).unwrap();
+    take_delivery(&tx, snapshot(&LogId::generate(), 1, Vec::new()), NOW).unwrap();
+    let (mut follow, answer) = asked_after_an_update(&tx);
+    assert!(
+        matches!(answer, Some(RecordNews::Unreadable(_))),
+        "{answer:?}"
+    );
+
+    let taken = take_delivery(&tx, snapshot(&LogId::generate(), 1, Vec::new()), NOW).unwrap();
+
+    let changed = matches!(&taken, Taken::Applied { rows, .. } if rows.is_empty());
+    assert!(changed, "{taken:?}");
+    let forwarded = follow.forward(&tx.state()).unwrap();
+    assert!(
+        matches!(forwarded.as_slice(), [Delivery::Snapshot { .. }]),
+        "{forwarded:?}"
+    );
+}
+
+#[test]
+fn a_member_that_never_pushed_is_empty_rather_than_unreadable() {
+    let mut db = with_machines(&["laptop"]);
+    let tx = write(&mut db).unwrap();
+    let (_, answer) = asked_after_an_update(&tx);
+    assert_eq!(described(&delivered(answer)), (true, 0, Vec::new()));
 }

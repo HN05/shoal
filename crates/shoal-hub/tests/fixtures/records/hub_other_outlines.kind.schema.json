@@ -1,0 +1,149 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "OriginKey": {
+      "type": "string"
+    },
+    "OutlinedRepository": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OriginKey"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "OutlinedWorktree": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "SpaceName": {
+      "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "SpaceOutline": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "name": {
+          "$ref": "#/$defs/SpaceName"
+        },
+        "number": {
+          "$ref": "#/$defs/SpaceNumber"
+        },
+        "parent": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutlinedRepository"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unready": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Unready"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worktree": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OutlinedWorktree"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "name",
+        "parent"
+      ],
+      "type": "object"
+    },
+    "Unready": {
+      "enum": [
+        "preparing",
+        "preparation-blocked",
+        "stopping",
+        "removing",
+        "moving",
+        "reconciling",
+        "restoring",
+        "updating",
+        "failed"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceOutline"
+    }
+  },
+  "required": [
+    "machine",
+    "space"
+  ],
+  "title": "StoredOutline",
+  "type": "object"
+}

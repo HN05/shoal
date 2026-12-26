@@ -21,5 +21,9 @@
     },
     "last_current": 5,
     "machine": "desk"
+  },
+  {
+    "last_current": 5,
+    "machine": "tablet"
   }
 ]

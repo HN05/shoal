@@ -35,7 +35,7 @@ mod launches;
 mod refresh;
 pub(crate) mod seed_delays;
 mod sent;
-mod summaries;
+pub(crate) mod summaries;
 
 use capacity::Measured;
 use inputs::{Inputs, Spaces};

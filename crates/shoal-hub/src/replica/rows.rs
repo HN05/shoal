@@ -166,6 +166,12 @@ impl StoredSource {
     pub(crate) fn pushed(&self) -> Option<Cursor> {
         kept_messages::take(self.pushed.as_ref()?).ok()
     }
+
+    /// Whether this release wrote the machine's rows. A machine that never
+    /// pushed has nothing to read.
+    pub(crate) fn readable(&self) -> bool {
+        self.pushed.is_none() || self.pushed().is_some()
+    }
 }
 
 /// The rows of `machine`.
