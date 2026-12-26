@@ -8,6 +8,7 @@ pub mod overrun;
 pub mod placement;
 pub mod pressure;
 pub mod ranking;
+pub mod relief;
 pub mod run_order;
 pub mod scheduler;
 pub mod snapshot;
