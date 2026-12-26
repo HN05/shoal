@@ -46,20 +46,26 @@ async fn reconcile_and_pass(
         }
         *reconciled = Some(Instant::now());
     }
-    if let Err(error) = pass(runner, daemon).await {
-        log!("runner: {error:#}");
-    }
+    pass(runner, daemon).await;
 }
 
-async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) -> Result<()> {
-    runner.sample_job_usage(&**daemon).await?;
+/// A step that fails leaves the rest of the pass to run, so one stuck part
+/// keeps no job from ending, starting or being polled.
+pub async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) {
+    logged(runner.sample_job_usage(&**daemon).await);
     runner.check_job_images(&**daemon).await;
-    runner.finish_ended_jobs(&**daemon).await?;
-    runner.rerun_stopped_jobs().await?;
-    runner.follow_taken_jobs(&**daemon).await?;
-    runner.release_idle_runners().await?;
-    claim_admitted_jobs(runner, daemon).await?;
-    runner.poll_waiting_jobs(&**daemon).await
+    logged(runner.finish_ended_jobs(&**daemon).await);
+    logged(runner.rerun_stopped_jobs().await);
+    logged(runner.follow_taken_jobs(&**daemon).await);
+    logged(runner.release_idle_runners().await);
+    logged(claim_admitted_jobs(runner, daemon).await);
+    logged(runner.poll_waiting_jobs(&**daemon).await);
+}
+
+fn logged(step: Result<()>) {
+    if let Err(error) = step {
+        log!("runner: {error:#}");
+    }
 }
 
 /// A daemon update waits for each claim's task.
