@@ -341,6 +341,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "carried_out": {
+          "type": "boolean"
+        },
         "execution": {
           "$ref": "#/$defs/ExecutionId"
         },

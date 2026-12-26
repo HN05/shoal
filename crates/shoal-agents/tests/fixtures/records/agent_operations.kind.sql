@@ -11,7 +11,7 @@ INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (6,
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (7,'space-6','restart','waiting','{"execution":"run-6","restart":{"change":{}}}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (8,'space-7','restart','waiting','{"execution":"run-7","restart":{}}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (9,'space-8','restart','waiting','{"asked_by":"asker","execution":"run-asked","restart":{}}',1796480545);
-INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (10,'space-9','restart','begun','{"attempt":2,"execution":"run-waits","restart":{},"waits":"PID 7 survives"}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (10,'space-9','restart','begun','{"attempt":2,"carried_out":true,"execution":"run-waits","restart":{},"waits":"PID 7 survives"}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (11,'space-10','restart','renewing','{"execution":"run-handed","renewal":{"agent":"claude"},"restart":{}}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (12,'space-11','restart','renewing','{"execution":"run-renewed","renewal":{"agent":"codex","earlier":["run-first"],"entry":"entry-1"},"restart":{}}',1796480545);
 INSERT INTO spaces(id,disposable,record) VALUES ('space-0',0,'{"name":"space-0","created_at":0}');

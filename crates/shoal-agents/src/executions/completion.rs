@@ -10,6 +10,7 @@ use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::follow_ups::{Call, FollowUps};
 use crate::log;
+use crate::restarts::failures::Failures;
 use crate::state::ExecutionState;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::approvals::Released;
@@ -47,9 +48,10 @@ impl Agents {
         issue: Option<String>,
     ) -> Result<Completed> {
         let end = self.execution_end(id, kind, exit_code, issue);
+        let failures = self.restarts.failures.clone();
         let records = self.records.clone();
         self.store
-            .write(move |tx| record_completion(tx, &*records, &end))
+            .write(move |tx| record_completion(tx, (&*records, &failures), &end))
             .await
     }
 
@@ -82,12 +84,13 @@ impl Agents {
     ) -> Result<()> {
         let connections = self.executions.connections().await;
         let (record_id, records) = (id.to_owned(), self.records.clone());
+        let failures = self.restarts.failures.clone();
         let follow_ups = (self.store)
             .write(move |tx| {
                 if kind == ExecutionKind::Setup {
                     record_setup_not_started(tx, &*records, &record_id)?;
                 }
-                record_execution_end(tx, &record_id, true)
+                record_execution_end(tx, &record_id, true, &failures)
             })
             .await?;
         self.follow_up(daemon, follow_ups).await;
@@ -105,9 +108,10 @@ impl Agents {
         let ended = id.to_owned();
         let hosts: Vec<_> = self.session_hosts.iter().map(|host| host.name()).collect();
         let records = self.records.clone();
+        let failures = self.restarts.failures.clone();
         let follow_ups = self
             .store
-            .write(move |tx| delete_execution(tx, &*records, &ended, &hosts))
+            .write(move |tx| delete_execution(tx, (&*records, &failures), &ended, &hosts))
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
@@ -116,14 +120,14 @@ impl Agents {
 
 fn delete_execution(
     tx: &Write<'_>,
-    records: &dyn Records,
+    (records, failures): (&dyn Records, &Failures),
     id: &ExecutionId,
     hosts: &[shoal_terminal::sessions::HostName],
 ) -> Result<FollowUps> {
     let demo = crate::sessions::pending::record_demo(tx, records, id, hosts)?;
     let agent_space = record_agent_end(tx, records, id)?;
-    let ended = record_execution_end(tx, id, true)?;
-    let lost = crate::restarts::record::wrapper_lost(tx, id)?;
+    let ended = record_execution_end(tx, id, true, failures)?;
+    let lost = crate::restarts::record::wrapper_lost(tx, id, failures)?;
     let mut effects = ended.and(lost);
     if let Some(space) = &agent_space {
         effects = effects.and(FollowUps::settle(space));
@@ -154,7 +158,7 @@ pub struct ExecutionEnd {
 /// record its stop saved first.
 pub fn record_completion(
     tx: &Write<'_>,
-    records: &dyn Records,
+    (records, failures): (&dyn Records, &Failures),
     end: &ExecutionEnd,
 ) -> Result<Completed> {
     let ExecutionEnd {
@@ -176,7 +180,7 @@ pub fn record_completion(
     } else {
         (None, None, None)
     };
-    let follow_ups = record_execution_end(tx, id, complete)?;
+    let follow_ups = record_execution_end(tx, id, complete, failures)?;
     let mut before_disconnect = FollowUps::default();
     if let Some(released) = released {
         before_disconnect = FollowUps::call(Call::PassOn(released));
@@ -291,13 +295,18 @@ pub fn agent_execution_space(state: &State, id: &ExecutionId) -> Result<Option<S
 /// held, and a restart under way that no new wrapper continues. An unverified
 /// end keeps the restart for the wrapper that reattaches. It wakes the
 /// reconciliation of stopped agents, and an agent's end what watches agents.
-fn record_execution_end(tx: &Write<'_>, id: &ExecutionId, complete: bool) -> Result<FollowUps> {
+fn record_execution_end(
+    tx: &Write<'_>,
+    id: &ExecutionId,
+    complete: bool,
+    failures: &Failures,
+) -> Result<FollowUps> {
     let agent = agent_execution_space(&tx.state(), id)?.is_some();
     let mut follow_ups = FollowUps::default();
     if complete {
         super::lifecycle::forget(tx, id, None)?;
         follow_ups = crate::saved_agents::rows::release_with_execution(tx, id)?
-            .and(crate::restarts::record::execution_ended(tx, id)?);
+            .and(crate::restarts::record::execution_ended(tx, id, failures)?);
     } else {
         super::lifecycle::mark_unknown(tx, id)?;
     }

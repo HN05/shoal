@@ -26,6 +26,7 @@ pub mod agent;
 pub mod answers;
 pub mod decide;
 pub mod deferred;
+pub mod failures;
 pub mod line;
 pub mod record;
 pub mod steps;
@@ -37,13 +38,25 @@ pub use line::run as run_line;
 /// that wait for them. A space's restart decisions take its
 /// [`ClaimKind::RestartDecision`] claim, and carrying out its recorded
 /// restart its [`ClaimKind::RestartAction`] one.
-#[derive(Default)]
 pub struct Restarts {
     /// The requests that wait for each restart kept for a space.
     waiters: waiters::Waiters,
     /// The requests that wait for each restart under way.
     pub answers: answers::Answers,
+    /// What records the alert of one that fails.
+    pub failures: failures::Failures,
     line: line::Line,
+}
+
+impl Restarts {
+    pub fn new(failures: failures::Failures) -> Self {
+        Self {
+            waiters: failures.waiters.clone(),
+            answers: failures.answers.clone(),
+            failures,
+            line: line::Line::default(),
+        }
+    }
 }
 
 /// The restart of `agent` that a request began or joined, which answers
@@ -327,15 +340,18 @@ impl Agents {
         })
     }
 
-    /// Forget the restart of `generation` recorded for the space `id`,
-    /// which ended, unless a newer request replaced it.
+    /// Forget the restart of `generation` recorded for the space `id`, which
+    /// ended, for `failure` if it failed, unless a newer request replaced it.
     async fn forget_ended_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
         generation: OperationId,
+        failure: Option<String>,
     ) {
-        let forgotten = (self.store).write(move |tx| record::take_generation(tx, generation));
+        let failures = self.restarts.failures.clone();
+        let forgotten = (self.store)
+            .write(move |tx| record::end_kept(tx, generation, failure.as_deref(), &failures));
         match forgotten.await {
             Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
             Err(error) => log!("ended restart of {id} not forgotten: {error:#}"),
@@ -343,17 +359,27 @@ impl Agents {
     }
 }
 
-/// Whether the restart that `outcome` answered ended, rather than going on
-/// until the stopped agent's processes exit and the agent runs again, or
-/// waiting to begin again.
-fn ended(outcome: &Result<RestartOutcome>) -> bool {
-    !matches!(outcome, Ok(RestartOutcome::Waits { .. })) && !undelivered(outcome)
+/// Where a recorded restart stands once the daemon acted on it.
+enum Ending {
+    /// Its stop never reached the agent, so it waits to begin again, and so
+    /// do its requests.
+    BeginsAgain,
+    /// It goes on until the stopped agent's processes exit and the agent
+    /// runs again, which its requests hear now.
+    GoesOn,
+    /// It is over, for this reason if it failed.
+    Over(Option<String>),
 }
 
-/// Whether `outcome` says the restart's stop never reached the agent, so
-/// it waits to begin again.
-fn undelivered(outcome: &Result<RestartOutcome>) -> bool {
-    matches!(outcome, Err(error) if error.downcast_ref::<answers::Undelivered>().is_some())
+impl Ending {
+    fn of(outcome: &Result<RestartOutcome>) -> Self {
+        match outcome {
+            Ok(RestartOutcome::Waits { .. }) => Self::GoesOn,
+            Ok(_) => Self::Over(None),
+            Err(error) if error.is::<answers::Undelivered>() => Self::BeginsAgain,
+            Err(error) => Self::Over(Some(format!("{error:#}"))),
+        }
+    }
 }
 
 /// What the daemon did with the recorded restart that `answer` waits for.

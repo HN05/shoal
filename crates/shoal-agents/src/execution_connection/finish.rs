@@ -258,7 +258,8 @@ fn record(
     }
     // Read before the completion forgets the execution with its session.
     let session = crate::saved_agents::sessions::continued(&tx.state(), id).session;
-    let mut completed = completion::record_completion(tx, records, end)?;
+    let recorders = (records, alerting.restart_failures());
+    let mut completed = completion::record_completion(tx, recorders, end)?;
     if let (Some(agent), Some(session)) = (&exiting.agent, &session) {
         crate::usage::record_end(tx, records.usage(), (space, session), (&agent.name, id))?;
     }

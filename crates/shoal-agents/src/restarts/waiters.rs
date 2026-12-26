@@ -62,6 +62,13 @@ impl Waiters {
         answer
     }
 
+    /// Whether a request still waits for the restart of `generation` kept
+    /// for the space `id`, whose client has not gone.
+    pub(super) fn any_waits(&self, id: &SpaceId, generation: OperationId) -> bool {
+        (self.lock().get(id).into_iter().flatten())
+            .any(|(waits_for, waiter)| *waits_for == generation && !waiter.is_closed())
+    }
+
     /// The spaces whose restart requests wait, with the generations they
     /// wait for.
     pub(super) fn waiting(&self) -> HashMap<SpaceId, HashSet<OperationId>> {
@@ -71,17 +78,14 @@ impl Waiters {
     }
 }
 
-/// Answer each request of `waiting` with `outcome`, returning whether one
-/// was still there to take it.
-pub(super) fn answer_all(waiting: Vec<Waiter>, outcome: &Result<RestartOutcome>) -> bool {
+/// Answer each request of `waiting` with `outcome`.
+pub(super) fn answer_all(waiting: Vec<Waiter>, outcome: &Result<RestartOutcome>) {
     let answer = || match outcome {
         Ok(outcome) => Ok(outcome.clone()),
         Err(error) => Err(format!("{error:#}")),
     };
-    waiting
-        .into_iter()
-        .map(|waiter| waiter.send(answer()).is_ok())
-        .filter(|&taken| taken)
-        .count()
-        > 0
+    for waiter in waiting {
+        // The request may have gone with its client.
+        let _ = waiter.send(answer());
+    }
 }

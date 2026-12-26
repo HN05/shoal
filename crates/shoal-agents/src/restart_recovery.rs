@@ -21,6 +21,7 @@ use crate::model::Execution;
 use crate::model::Space;
 use crate::process::execution::Processes;
 use crate::process::identity as process;
+use crate::restarts::failures::Failures;
 use crate::state::ExecutionState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_store;
@@ -342,9 +343,10 @@ impl Agents {
         self.keep_stopped_turn(daemon, &interrupted.execution.id, None)
             .await;
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
+        let failures = self.restarts.failures.clone();
         let forgotten = self
             .write_saved(daemon, move |tx| {
-                forget_unknown_execution(tx, &*records, &id)
+                forget_unknown_execution(tx, (&*records, &failures), &id)
             })
             .await?;
         if forgotten {
@@ -410,7 +412,7 @@ fn assess(interrupted: &Interrupted, processes: &Processes) -> Outcome {
 
 fn forget_unknown_execution(
     tx: &Write<'_>,
-    records: &dyn Records,
+    (records, failures): (&dyn Records, &Failures),
     id: &ExecutionId,
 ) -> Result<(bool, FollowUps)> {
     let execution = shoal_store::find_execution(&tx.state(), id)?;
@@ -419,7 +421,7 @@ fn forget_unknown_execution(
         return Ok((false, FollowUps::default()));
     }
     let released = crate::saved_agents::rows::release_with_execution(tx, id)?
-        .and(crate::restarts::record::wrapper_lost(tx, id)?);
+        .and(crate::restarts::record::wrapper_lost(tx, id, failures)?);
     let Some((space, agent)) = execution.and_then(|execution| {
         let agent = execution.agent?;
         Some((execution.space_id, agent))

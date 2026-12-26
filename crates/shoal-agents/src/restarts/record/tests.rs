@@ -55,7 +55,7 @@ fn samples() -> Vec<AgentOperation> {
         .map(|(at, restart)| json!({"execution": format!("run-{at}"), "restart": restart}))
         .chain([
             json!({"execution": "run-asked", "asked_by": "asker", "restart": {}}),
-            json!({"execution": "run-waits", "restart": {}, "waits": "PID 7 survives", "attempt": 2}),
+            json!({"execution": "run-waits", "restart": {}, "waits": "PID 7 survives", "attempt": 2, "carried_out": true}),
             json!({"execution": "run-handed", "restart": {}, "renewal": {"agent": "claude"}}),
             json!({"execution": "run-renewed", "restart": {}, "renewal": {
                 "agent": "codex", "earlier": ["run-first"], "entry": "entry-1",

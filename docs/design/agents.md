@@ -101,6 +101,13 @@ refuse that record. Its pause's write records the stop alerted, and
 protection takes that record as its own. A stop the store could not
 record alerts through its stop request, which no record marks.
 
+Several writes can end a failed restart, such as a wrapper's report, a stop
+or the space's completion. Each alerts through the same recorder. It tells
+the space that asked, here or through the hub, or else the user. The
+restart's record says whether the daemon carries it out on its own, so the
+alert still goes out when another daemon ends it. The recorder sends none
+while a request waits in memory to hear the answer.
+
 ## What orders agents' work
 
 The agents' service orders what spans I/O with

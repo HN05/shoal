@@ -15,6 +15,7 @@ use crate::log;
 use crate::model::Space;
 use crate::queue::Start;
 use crate::restarts::decide::Event;
+use crate::restarts::failures::Failures;
 use crate::restarts::record::{self, Renewal};
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
@@ -170,14 +171,15 @@ impl Agents {
     /// before the agent registered, as a stop that cancels it or an expired
     /// start does. The restarts and the queue are read in one transaction.
     pub async fn fail_lost_renewals(&self, daemon: &dyn crate::daemon::Daemon) -> Result<()> {
+        let failures = self.restarts.failures.clone();
         let follow_ups = (self.store)
-            .write(|tx| {
+            .write(move |tx| {
                 let queued = queued_ids(&tx.state());
                 let lost = |renewal: &Renewal| {
                     (renewal.entry.as_ref()).is_some_and(|entry| !queued.contains(entry))
                 };
                 let reason = "its start from the agent queue ended before the agent ran";
-                end_renewals(tx, lost, reason)
+                end_renewals(tx, lost, reason, &failures)
             })
             .await?;
         self.follow_up(daemon, follow_ups).await;
@@ -192,8 +194,9 @@ impl Agents {
         ends: impl Fn(&Renewal) -> bool + Send + 'static,
         reason: String,
     ) {
+        let failures = self.restarts.failures.clone();
         let ended = (self.store)
-            .write(move |tx| end_renewals(tx, ends, &reason))
+            .write(move |tx| end_renewals(tx, ends, &reason, &failures))
             .await;
         match ended {
             Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
@@ -208,8 +211,10 @@ pub(crate) fn fail_started_by(
     tx: &Write<'_>,
     entry: &QueueEntryId,
     reason: &str,
+    failures: &Failures,
 ) -> Result<crate::follow_ups::FollowUps> {
-    end_renewals(tx, |renewal| renewal.entry.as_ref() == Some(entry), reason)
+    let started = |renewal: &Renewal| renewal.entry.as_ref() == Some(entry);
+    end_renewals(tx, started, reason, failures)
 }
 
 /// Cancel the restarts that would start an agent of the space `id` in a
@@ -218,8 +223,10 @@ pub(crate) fn fail_started_by(
 pub(crate) fn cancel_renewals(
     tx: &Write<'_>,
     id: &SpaceId,
+    failures: &Failures,
 ) -> Result<crate::follow_ups::FollowUps> {
-    end_renewals(tx, |renewal| renewal.space_id == *id, record::CANCELLED)
+    let theirs = |renewal: &Renewal| renewal.space_id == *id;
+    end_renewals(tx, theirs, record::CANCELLED, failures)
 }
 
 /// End the restarts in a new wrapper that `ends` picks, for `reason`.
@@ -227,12 +234,13 @@ fn end_renewals(
     tx: &Write<'_>,
     ends: impl Fn(&Renewal) -> bool,
     reason: &str,
+    failures: &Failures,
 ) -> Result<crate::follow_ups::FollowUps> {
     let mut renewals = record::renewals(&tx.state())?
         .into_iter()
         .filter(|renewal| ends(renewal));
     renewals.try_fold(Default::default(), |follow_ups, renewal| {
-        let failed = record::step(tx, &renewal.execution, &Event::Failed(reason))?;
+        let failed = record::fail_execution(tx, &renewal.execution, reason, failures)?;
         Ok(crate::follow_ups::FollowUps::and(follow_ups, failed))
     })
 }

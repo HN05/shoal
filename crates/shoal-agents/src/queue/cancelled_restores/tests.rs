@@ -69,8 +69,9 @@ async fn finished_work_leaves_its_stopped_agents_to_a_resume_in_one_write() {
     let (fixture, id) = finishing().await;
 
     let finished = id.clone();
+    let failures = fixture.agents.restarts.failures.clone();
     let follow_ups = (fixture.agents.store)
-        .write(move |tx| finish_work(tx, &finished))
+        .write(move |tx| finish_work(tx, &finished, &failures))
         .await
         .unwrap();
 
@@ -93,9 +94,10 @@ async fn a_failed_write_keeps_the_restores_and_sessions() {
     let (fixture, id) = finishing().await;
 
     let finished = id.clone();
+    let failures = fixture.agents.restarts.failures.clone();
     let failed: anyhow::Result<()> = (fixture.agents.store)
         .write(move |tx| {
-            drop(finish_work(tx, &finished)?);
+            drop(finish_work(tx, &finished, &failures)?);
             bail!("a later write failed")
         })
         .await;

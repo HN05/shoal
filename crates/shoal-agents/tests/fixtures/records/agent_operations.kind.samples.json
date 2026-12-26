@@ -200,6 +200,7 @@
     "kind": "restart",
     "record": {
       "attempt": 2,
+      "carried_out": true,
       "execution": "run-waits",
       "restart": {},
       "waits": "PID 7 survives"

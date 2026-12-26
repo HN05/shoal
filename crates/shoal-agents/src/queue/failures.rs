@@ -491,7 +491,8 @@ fn failure(
     let Some(failed) = failed else {
         return Ok(wake);
     };
-    let renewal = crate::control::restart::renewal::fail_started_by(tx, id, error)?;
+    let failures = alerting.restart_failures();
+    let renewal = crate::control::restart::renewal::fail_started_by(tx, id, error, failures)?;
     let settlement = (failed.space.as_ref())
         .map(FollowUps::settle)
         .unwrap_or_default();

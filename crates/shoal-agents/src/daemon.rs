@@ -547,15 +547,6 @@ pub trait Alerts: Send + Sync {
         message: String,
     ) -> BoxFuture<'a, ()>;
 
-    /// Tell the agent of the space `id`, or whoever receives its events
-    /// without one, of `message`; whether an agent heard it.
-    fn tell_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool>;
-
     /// Tell the agent of the space `id`, restored as `why` says while the
     /// space is still blocked, what blocks it.
     fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId, why: StillBlocked) -> BoxFuture<'a, ()>;
@@ -1282,6 +1273,18 @@ pub trait AlertRecords: Send + Sync {
         agents: &shoal_store::tree::TrackedAgents,
         alert: shoal_daemon_base::alerts::NewAlert,
     ) -> Result<shoal_daemon_base::notifications::Alerted>;
+
+    /// Record `message` in `tx` for the agent of the space `id`, here or on
+    /// another machine, which leaves it to the user should it refuse it
+    /// later. None where the space takes none, recording nothing; a store
+    /// failure fails `tx`.
+    fn tell_space(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> Result<Option<shoal_daemon_base::notifications::Alerted>>;
 }
 
 /// The removals under way, which the daemon reserves a space for before its

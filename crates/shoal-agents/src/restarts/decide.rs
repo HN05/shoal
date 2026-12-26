@@ -5,21 +5,22 @@ use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 
-use super::answers::Answer;
-use super::record::RestartRecord;
+use super::answers::{Answer, Waiter};
+use super::failures::Reason;
+use super::record::{Recorded, RestartRecord};
 use super::steps::RestartState;
 use crate::agent::Agent;
 use crate::follow_ups::FollowUps;
-use crate::model::AgentRestart;
 use shoal_terminal::sessions::Origin;
 
 /// What happens to a restart: a step's result, or a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event<'a> {
-    /// The daemon begins it, and stops the agent for it next.
-    Begin,
-    /// A newer request for the same agent, which a begun restart takes.
-    Join(&'a AgentRestart),
+    /// The daemon begins it for this waiter, and stops the agent for it next.
+    Begin(Waiter),
+    /// A newer restart of the same agent, which a begun one takes, for this
+    /// waiter.
+    Join(&'a Recorded, Waiter),
     /// The stop this attempt of it began did not reach the agent: the
     /// agent's wrapper reconnected still running it. A later attempt stays.
     Undelivered(u32),
@@ -48,7 +49,7 @@ pub enum Event<'a> {
     Followed(&'a ExecutionId),
     /// The restart under way ends without the agent running again, for
     /// this reason.
-    Failed(&'a str),
+    Failed(Reason<'a>),
     /// It ended, a newer request replaced it, or it was cancelled.
     Ended,
 }
@@ -118,11 +119,11 @@ impl Decision {
 pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) -> Decision {
     use RestartState::{Begun, Renewing, Resumed, Settled, Waiting};
     match (state, event) {
-        (Waiting, Event::Begin) => {
-            Decision::next(Next::Move(Begun)).with_record(record.begun_again())
+        (Waiting, Event::Begin(waiter)) => {
+            Decision::next(Next::Move(Begun)).with_record(record.begun_again(*waiter))
         }
-        (Begun, Event::Join(request)) => {
-            let joined = Decision::stay().with_record(record.joined(request));
+        (Begun, Event::Join(request, waiter)) => {
+            let joined = Decision::stay().with_record(record.joined(request, *waiter));
             match record.waits() {
                 Some(issue) => joined.answering(Answer::Waits(issue.to_owned())),
                 None => joined,
@@ -166,13 +167,13 @@ pub fn decide(state: RestartState, record: &RestartRecord, event: &Event<'_>) ->
         (_, Event::Ended) => Decision::finish(state).answering(Answer::Failed(
             "a newer request or a cancel replaced the restart".into(),
         )),
-        (Begun | Settled | Renewing | Resumed, Event::Failed(reason)) => {
+        (Begun | Settled | Renewing | Resumed, Event::Failed(Reason(reason))) => {
             Decision::finish(state).answering(Answer::Failed((*reason).to_owned()))
         }
-        (Begun | Settled | Renewing | Resumed, Event::Begin)
+        (Begun | Settled | Renewing | Resumed, Event::Begin(_))
         | (Waiting | Settled | Renewing | Resumed, Event::Settle)
         | (Waiting, Event::Failed(_))
-        | (Waiting | Settled | Renewing | Resumed, Event::Join(_))
+        | (Waiting | Settled | Renewing | Resumed, Event::Join(..))
         | (_, Event::Undelivered(_))
         | (Waiting | Renewing | Resumed, Event::Waits(_) | Event::Resume)
         | (Waiting | Begun | Renewing | Resumed, Event::HandOver(..))

@@ -33,9 +33,10 @@ pub enum Answer {
 pub enum Waiter {
     /// A request for it.
     Request,
-    /// The daemon's own action on a restart it kept, which lets the restart
-    /// begin again once its stop never reached the agent.
-    Action,
+    /// The daemon's own action on the restart of this generation, which it
+    /// kept, and which it lets begin again once its stop never reached the
+    /// agent.
+    Action(OperationId),
 }
 
 /// What the daemon's action on a restart whose stop never reached the agent
@@ -94,6 +95,26 @@ impl Answers {
         receiver
     }
 
+    /// The generations of the kept restarts that the daemon carries out as
+    /// the restart of `generation`, which one that joined it differs from.
+    pub(super) fn acted_on(&self, generation: OperationId) -> Vec<OperationId> {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        (waiting.get(&generation).into_iter().flatten())
+            .filter_map(|(waiter, _)| match waiter {
+                Waiter::Action(kept) => Some(*kept),
+                Waiter::Request => None,
+            })
+            .collect()
+    }
+
+    /// Whether a request still waits for the restart of `generation`, whose
+    /// client has not gone.
+    pub(super) fn any_request(&self, generation: OperationId) -> bool {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        (waiting.get(&generation).into_iter().flatten())
+            .any(|(waiter, sender)| *waiter == Waiter::Request && !sender.is_closed())
+    }
+
     /// Take the requests that wait for the restart of `generation`, which a
     /// newer restart supersedes. The daemon's action on it hears that it no
     /// longer begins, so it lets go of the restart.
@@ -125,8 +146,9 @@ impl Answers {
     pub fn answer(&self, generation: OperationId, answer: &Answer) {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         let all = waiting.remove(&generation).unwrap_or_default();
-        let (answered, kept): (Vec<_>, Vec<_>) = (all.into_iter())
-            .partition(|(waiter, _)| *answer != Answer::Undelivered || *waiter == Waiter::Action);
+        let (answered, kept): (Vec<_>, Vec<_>) = (all.into_iter()).partition(|(waiter, _)| {
+            *answer != Answer::Undelivered || matches!(waiter, Waiter::Action(_))
+        });
         if !kept.is_empty() {
             waiting.insert(generation, kept);
         }

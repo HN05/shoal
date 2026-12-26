@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use shoal_agents::queue::blockers;
+use shoal_agents::restarts::failures::Failures;
 use shoal_core::execution::recovery::{Carried, SavedEntry};
 use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_forge_types::items::link::ItemKind;
@@ -42,6 +43,7 @@ use crate::daemon::{
 pub(crate) struct SpaceRecords {
     pub(crate) coordination: CoordinationRecords,
     recovery: Recovery,
+    restart_failures: Failures,
 }
 
 enum Recovery {
@@ -50,10 +52,15 @@ enum Recovery {
 }
 
 impl SpaceRecords {
-    pub(crate) fn new(coordination: CoordinationRecords, config: Arc<ConfigState>) -> Self {
+    pub(crate) fn new(
+        coordination: CoordinationRecords,
+        config: Arc<ConfigState>,
+        restart_failures: Failures,
+    ) -> Self {
         Self {
             coordination,
             recovery: Recovery::Live(config),
+            restart_failures,
         }
     }
 
@@ -78,6 +85,7 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
         Arc::new(Self {
             coordination: self.coordination.clone(),
             recovery: Recovery::Snapshot { readings, now },
+            restart_failures: self.restart_failures.clone(),
         })
     }
 
@@ -369,7 +377,8 @@ impl SavedRecords for SpaceRecords {
     }
 
     fn finish_agents(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps> {
-        let finished = shoal_agents::queue::cancelled_restores::finish_work(tx, id)?;
+        let finished =
+            shoal_agents::queue::cancelled_restores::finish_work(tx, id, &self.restart_failures)?;
         Ok(ForeignFollowUps::new(finished))
     }
 }
