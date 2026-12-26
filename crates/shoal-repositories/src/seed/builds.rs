@@ -83,7 +83,7 @@ impl Plan {
         }
     }
 
-    /// None unless `settings` warm the cache of `layout` for new worktrees.
+    /// None unless `settings` warm the cache of `layout`.
     pub(super) async fn new(
         repo: &Repository,
         layout: &Layout,
@@ -129,7 +129,7 @@ impl Plan {
     }
 }
 
-/// The caches new worktrees start from that warming fills, by name.
+/// The caches that warming fills, by name.
 pub(super) fn warmed_caches(
     settings: &Effective,
 ) -> impl Iterator<Item = (&str, &shoal_core::config::repo::Cache, Warming<'_>)> {
@@ -228,9 +228,9 @@ impl Repositories {
         futures_util::future::join_all(refreshes).await;
     }
 
-    /// The caches whose seeds refresh: those new worktrees start from that
-    /// warming fills. The seeds of other caches, and the one seed of
-    /// releases that warmed no named cache, go.
+    /// The caches whose seeds refresh: every one that warms. The seeds of
+    /// other caches, and the one seed of releases that warmed no named cache,
+    /// go.
     async fn refresh_repository(&self, daemon: &dyn Daemon, repo: &Repository) -> Vec<String> {
         let caches = match self.repository_settings(&repo.id).await {
             Ok(settings) => (warmed_caches(&settings))

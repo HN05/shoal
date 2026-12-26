@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
 
 use crate::{
+    config::repo::{CacheRequirement, validate_requirements},
     model::{Workspace, WorktreeRef},
     placeholders::render_os as render,
 };
@@ -17,20 +18,26 @@ pub type Commands = BTreeMap<String, Vec<String>>;
 /// The `[commands]` entries, by name.
 pub type CommandEntries = BTreeMap<String, CommandEntry>;
 
-/// A `[commands]` entry: the argument array it runs, and whether higher-ranked
-/// work or protection may pause its runs rather than stop them. An array alone
-/// pauses; a table with `cmd` and `pause = false` never does.
+/// A `[commands]` entry: the argument array it runs, whether higher-ranked
+/// work or protection may pause its runs rather than stop them, and the caches
+/// its runs need. An array alone pauses and needs none; a table with `cmd`
+/// says otherwise with `pause = false` and `caches`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "EntryForm", into = "EntryForm")]
 pub struct CommandEntry {
     pub argv: Vec<String>,
     pub pauses: bool,
+    pub caches: Vec<CacheRequirement>,
 }
 
 impl CommandEntry {
     /// An entry that runs `argv` and pauses.
     pub fn new(argv: Vec<String>) -> Self {
-        Self { argv, pauses: true }
+        Self {
+            argv,
+            pauses: true,
+            caches: Vec::new(),
+        }
     }
 }
 
@@ -38,7 +45,7 @@ impl CommandEntry {
 #[derive(Serialize, Deserialize)]
 #[serde(
     untagged,
-    expecting = "an argument array, or a table with cmd and pause"
+    expecting = "an argument array, or a table with cmd, pause and caches"
 )]
 enum EntryForm {
     Argv(Vec<String>),
@@ -49,8 +56,10 @@ enum EntryForm {
 #[serde(deny_unknown_fields)]
 struct EntryTable {
     cmd: Vec<String>,
-    #[serde(default = "pauses_by_default")]
+    #[serde(default = "pauses_by_default", skip_serializing_if = "Clone::clone")]
     pause: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    caches: Vec<CacheRequirement>,
 }
 
 fn pauses_by_default() -> bool {
@@ -61,9 +70,10 @@ impl From<EntryForm> for CommandEntry {
     fn from(form: EntryForm) -> Self {
         match form {
             EntryForm::Argv(argv) => Self::new(argv),
-            EntryForm::Table(EntryTable { cmd, pause }) => Self {
+            EntryForm::Table(EntryTable { cmd, pause, caches }) => Self {
                 argv: cmd,
                 pauses: pause,
+                caches,
             },
         }
     }
@@ -71,11 +81,12 @@ impl From<EntryForm> for CommandEntry {
 
 impl From<CommandEntry> for EntryForm {
     fn from(entry: CommandEntry) -> Self {
-        match entry.pauses {
+        match entry.pauses && entry.caches.is_empty() {
             true => Self::Argv(entry.argv),
             false => Self::Table(EntryTable {
                 cmd: entry.argv,
-                pause: false,
+                pause: entry.pauses,
+                caches: entry.caches,
             }),
         }
     }
@@ -86,6 +97,14 @@ pub fn argvs(entries: &CommandEntries) -> Commands {
     (entries.iter())
         .map(|(name, entry)| (name.clone(), entry.argv.clone()))
         .collect()
+}
+
+pub(crate) fn validate_entries(entries: &CommandEntries) -> Result<()> {
+    validate(&argvs(entries))?;
+    for (name, entry) in entries {
+        validate_requirements(&entry.caches).with_context(|| format!("invalid command {name}"))?;
+    }
+    Ok(())
 }
 
 pub(crate) fn validate(commands: &Commands) -> Result<()> {

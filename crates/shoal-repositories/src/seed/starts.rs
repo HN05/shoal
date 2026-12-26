@@ -18,7 +18,7 @@ use shoal_protocol::model::{Repository, Workspace};
 use self::choice::Fit;
 use super::{
     Cloned, Layout, Snapshot,
-    builds::{Plan, warmed_caches},
+    builds::Plan,
     date_new_worktree,
     image::{Fetch, SeedPlace},
     state::SeedSlot,
@@ -40,8 +40,9 @@ impl Repositories {
         settings: &Effective,
         start: SeedStart,
     ) {
-        let caches: Vec<String> =
-            (warmed_caches(settings).map(|(name, ..)| name.to_owned())).collect();
+        let caches: Vec<String> = (settings.worktree_caches().into_iter())
+            .map(|needed| needed.name)
+            .collect();
         let mut plans = Vec::new();
         for cache in &caches {
             let layout = Layout::of(repo, cache);

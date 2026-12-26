@@ -1,3 +1,4 @@
+use super::requirements::{CacheRequirement, NeededCache, Patience, validate_requirements};
 use crate::config::options::Options;
 
 use anyhow::{Result, ensure};
@@ -19,7 +20,7 @@ pub struct SetupConfig {
     /// The caches new worktrees start from, beside the presets' warmed
     /// caches; an empty list turns off those a lower layer names.
     #[option(default = Vec::new())]
-    pub caches: Option<Vec<String>>,
+    pub caches: Option<Vec<CacheRequirement>>,
     /// The container image caches warm in, where this machine runs the
     /// repository's `[shoal, docker]` jobs.
     pub image: Option<String>,
@@ -28,12 +29,15 @@ pub struct SetupConfig {
 impl Setup {
     /// The caches new worktrees start from: those `caches` names, then the
     /// presets' warmed caches.
-    pub fn worktree_caches(&self) -> Vec<&str> {
+    pub(super) fn worktree_caches(&self) -> Vec<NeededCache> {
         let presets = self.presets.as_deref().unwrap_or_default();
         let warmed = presets.iter().filter_map(|preset| preset.warmed_cache());
-        let mut caches: Vec<&str> = self.caches.iter().map(String::as_str).collect();
-        caches.extend(warmed.filter(|name| !self.caches.iter().any(|named| named == name)));
-        caches
+        let mut caches = self.caches.clone();
+        let unnamed = warmed.filter(|name| !self.caches.iter().any(|named| named.name == *name));
+        caches.extend(unnamed.map(CacheRequirement::from));
+        (caches.iter())
+            .map(|cache| cache.or_patience(Patience::OF_PREPARATION))
+            .collect()
     }
 }
 
@@ -46,6 +50,6 @@ impl SetupConfig {
                 "setup.image must name an image, such as rust:1.85: {image:?}"
             );
         }
-        Ok(())
+        validate_requirements(self.caches.as_deref().unwrap_or_default())
     }
 }

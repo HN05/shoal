@@ -85,12 +85,12 @@ fn a_copy_cache_warms_paths_inside_the_worktree() {
     assert_eq!(config.setup.image.as_deref(), Some("rust:1.85"));
     assert_eq!(
         config.setup.caches.as_deref(),
-        Some(&["frontend".to_owned()][..])
+        Some(&["frontend".into()][..])
     );
     let frontend = &config.caches["frontend"];
     assert!(frontend.is_copy());
     assert_eq!(
-        frontend.warm.as_deref(),
+        frontend.warm.as_ref().map(|warm| &warm.argv[..]),
         Some(&["npm".to_owned(), "ci".to_owned()][..])
     );
     assert_eq!(frontend.paths, ["node_modules", "ios/build"]);
@@ -132,7 +132,7 @@ fn a_copy_cache_warms_paths_inside_the_worktree() {
 }
 
 #[test]
-fn setup_names_every_cache_that_warms_and_only_those() {
+fn setup_names_only_caches_that_warm() {
     let paths = crate::paths::Paths::for_test(std::path::Path::new("/home"));
     let resolve = |text: &str| {
         crate::config::Config::parse(text, &paths)
@@ -143,11 +143,16 @@ fn setup_names_every_cache_that_warms_and_only_those() {
         "[setup]\ncaches = ['frontend', 'target']\n\
          [caches.frontend]\naccess = 'copy'\nwarm = ['npm', 'ci']\npaths = ['node_modules']\n\
          [caches.target]\naccess = 'copy'\nwarm = ['cargo', 'build']\npaths = ['target']\n\
+         [caches.release]\nwarm = ['make', 'release']\n\
          [caches.go]\n",
     )
     .unwrap();
     let warmed: Vec<_> = settings.warmed_caches().map(|(name, ..)| name).collect();
-    assert_eq!(warmed, ["frontend", "target"]);
+    assert_eq!(warmed, ["frontend", "release", "target"]);
+    let started_from: Vec<_> = (settings.worktree_caches().into_iter())
+        .map(|cache| cache.name)
+        .collect();
+    assert_eq!(started_from, ["frontend", "target"]);
     for (text, error) in [
         (
             "setup.caches = ['web']\n",
@@ -156,10 +161,6 @@ fn setup_names_every_cache_that_warms_and_only_those() {
         (
             "setup.caches = ['go']\n[caches.go]\n",
             "setup.caches names go, which warms nothing",
-        ),
-        (
-            "[caches.web]\nwarm = ['npm', 'ci']\n",
-            "caches.web warms, but setup.caches does not name it",
         ),
         (
             "setup.caches = ['a', 'b']\n\
@@ -327,7 +328,7 @@ fn the_local_config_names_scripts_beside_it() {
     assert_eq!(config.hooks.post_setup.as_deref(), Some("/abs/attach"));
     // Warming runs in the worktree, so its command stays relative to it.
     assert_eq!(
-        config.caches["x"].warm.as_deref(),
+        config.caches["x"].warm.as_ref().map(|warm| &warm.argv[..]),
         Some(&["scripts/warm".to_owned()][..])
     );
     assert_eq!(

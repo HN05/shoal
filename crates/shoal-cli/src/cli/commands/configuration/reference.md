@@ -1427,9 +1427,9 @@ image = "rust:1.85"                      # Warm in this image, for [shoal, docke
   to every repository that names none, and `presets = []` turns it off.
   A variable `[env]` sets wins over a preset's, and an
   [`[mcp]`](#mcp-servers) table over a preset's server.
-- `caches` names the [caches](#caches) that warm and that each new worktree
-  starts from, beside those its presets warm. Each cache with a `warm`
-  command must be listed, and each listed cache must warm.
+- `caches` names the [caches](#caches) that each new worktree starts from,
+  beside those its presets warm. Each listed cache must warm. An entry may be
+  a table with a [`patience`](#caches), which defaults to `"always"` here.
 - `image` warms the caches in that container image, with the mounts a
   `[shoal, docker]` job gets, so those jobs start from them. It applies on a
   machine whose runner runs the repository's `[shoal, docker]` jobs: Linux
@@ -1523,14 +1523,25 @@ in `[env]`. Names are lowercase, like port names.
   both; what the worktree writes stays its own.
 - `warm` is the command and arguments that fill the cache, run in a worktree
   of the default branch without shell parsing. A first word with a `/` is a
-  path relative to that worktree. Every cache that warms must be listed in
-  [`setup.caches`](#setup). Each warms and keeps its snapshot on its own, so a
-  failed or refreshing cache leaves the others' outputs usable.
+  path relative to that worktree. It may be a table instead, with the command
+  as `cmd` and the caches it needs as `caches`. The warmings of caches may not
+  need each other. Each cache warms and keeps its snapshot on
+  its own, so a failed or refreshing cache leaves the others' outputs usable.
+  New worktrees start only from the caches [`setup.caches`](#setup) names.
 - `paths` names the outputs a copy cache's warming leaves in the worktree.
   No two caches keep overlapping paths.
 - `tracks_env = true` lets a new workspace start from a snapshot warmed under
   another `[env]`. Set it only when the tool rebuilds what an `[env]` change
   affects, as Cargo does. It defaults to `false` for a copy cache.
+
+Whatever names caches, `setup.caches`, a command's `caches` or those of a
+`warm` table, takes a name or `{ name = "frontend", patience = "30s" }`.
+`patience` is how long that work waits for a warming that would bring it
+useful outputs: `"always"`, `"never"` or a length of time. It defaults to
+`"never"` for commands and to `"always"` elsewhere. Shoal checks these
+requirements but acts only on the names in `setup.caches` yet: new worktrees
+and CI jobs wait for those caches without a limit, and commands and warmings
+wait for none.
 
 See [warmed caches](../../../../../../docs/reference/setup.md#warmed-caches)
 and [shared caches](../../../../../../docs/reference/setup.md#shared-caches).
@@ -1571,6 +1582,7 @@ edit = ["zed", "{path}"]
 review = ["tuicr", "-r", "{diff_base}..HEAD"]
 review-worktree = ["tuicr", "-w"]
 deploy = { cmd = ["scripts/deploy.sh"], pause = false }
+test = { cmd = ["npm", "test"], caches = ["frontend"] }
 ```
 
 Each entry is a shortcut that `shoal run <name>` runs. It is an argument
@@ -1583,7 +1595,7 @@ workspace's agent is told to build and test through these entries; see
 An entry may be a table instead, whose `cmd` is the argument array.
 `pause = false` there says that its runs never pause: where higher-ranked
 work or memory pressure would pause one, Shoal stops it and runs it again
-once it fits.
+once it fits. `caches` names the [caches](#caches) its runs need.
 
 These placeholders expand once: `{workspace}`, `{branch}`, `{path}`, and
 `{diff_base}`, the fork point `shoal diff` compares against. A standalone

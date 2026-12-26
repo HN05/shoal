@@ -33,6 +33,7 @@ fn an_entry_that_never_pauses_writes_back_as_a_table() {
     let entry = super::CommandEntry {
         argv: vec!["deploy".into()],
         pauses: false,
+        caches: vec!["dev".into()],
     };
     let written = toml::to_string(&std::collections::BTreeMap::from([(
         "deploy",

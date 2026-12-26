@@ -4,7 +4,10 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path};
 
-use crate::config::presets::Preset;
+use super::requirements::{
+    CacheRequirement, NeededCache, Patience, ensure_acyclic, ensure_defined, validate_requirements,
+};
+use crate::config::{presets::Preset, repo::RepoConfig};
 
 states!(
     #[derive(Default)]
@@ -25,13 +28,59 @@ pub struct Cache {
     /// The command that fills the cache from the default branch, in a
     /// worktree of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub warm: Option<Vec<String>>,
+    pub warm: Option<Warm>,
     /// The worktree-relative outputs a copy cache's worktrees start with.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub paths: Vec<String>,
     /// Whether the warming tool rebuilds what an `[env]` change affects.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tracks_env: Option<bool>,
+}
+
+/// The command that warms a cache, with the caches it needs itself.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(from = "WarmForm", into = "WarmForm")]
+pub struct Warm {
+    pub argv: Vec<String>,
+    pub caches: Vec<CacheRequirement>,
+}
+
+/// How the config file writes a warm command.
+#[derive(Deserialize, Serialize)]
+#[serde(
+    untagged,
+    expecting = "an argument array, or a table with cmd and caches"
+)]
+enum WarmForm {
+    Argv(Vec<String>),
+    Table(WarmTable),
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WarmTable {
+    cmd: Vec<String>,
+    #[serde(default)]
+    caches: Vec<CacheRequirement>,
+}
+
+impl From<WarmForm> for Warm {
+    fn from(form: WarmForm) -> Self {
+        let (argv, caches) = match form {
+            WarmForm::Argv(argv) => (argv, Vec::new()),
+            WarmForm::Table(WarmTable { cmd, caches }) => (cmd, caches),
+        };
+        Self { argv, caches }
+    }
+}
+
+impl From<Warm> for WarmForm {
+    fn from(Warm { argv, caches }: Warm) -> Self {
+        match caches.is_empty() {
+            true => Self::Argv(argv),
+            false => Self::Table(WarmTable { cmd: argv, caches }),
+        }
+    }
 }
 
 /// How a cache is warmed.
@@ -47,8 +96,13 @@ impl Cache {
     pub fn warming<'a>(&'a self, name: &str) -> Option<Warming<'a>> {
         match Preset::warming(name) {
             Some(preset) => Some(Warming::Preset(preset)),
-            None => self.warm.as_deref().map(Warming::Command),
+            None => (self.warm.as_ref()).map(|warm| Warming::Command(&warm.argv)),
         }
+    }
+
+    /// The caches its `warm` command needs.
+    pub fn warm_requirements(&self) -> &[CacheRequirement] {
+        (self.warm.as_ref()).map_or(&[], |warm| &warm.caches)
     }
 
     /// Whether each worktree has a private clone of it.
@@ -57,12 +111,13 @@ impl Cache {
     }
 
     fn validate(&self) -> Result<()> {
-        if let Some(warm) = &self.warm {
+        if let Some(Warm { argv: warm, caches }) = &self.warm {
             ensure!(
                 !warm.is_empty() && warm.iter().all(|arg| !arg.contains('\0')),
                 "warm must name a command and its arguments, such as [\"npm\", \"ci\"]"
             );
             ensure!(!warm[0].trim().is_empty(), "warm must name a command");
+            validate_requirements(caches).context("invalid warm")?;
         }
         if !self.paths.is_empty() {
             ensure!(
@@ -93,13 +148,49 @@ impl Cache {
 }
 
 impl super::Settings {
-    /// The caches new worktrees start from that warming fills, by name.
+    /// The caches that warming fills, by name.
     pub fn warmed_caches(&self) -> impl Iterator<Item = (&str, &Cache, Warming<'_>)> {
-        (self.setup.worktree_caches().into_iter()).filter_map(|name| {
-            let (name, cache) = self.caches.get_key_value(name)?;
-            Some((name.as_str(), cache, cache.warming(name)?))
-        })
+        (self.caches.iter())
+            .filter_map(|(name, cache)| Some((name.as_str(), cache, cache.warming(name)?)))
     }
+
+    /// The caches each new worktree starts from, with how long its
+    /// preparation waits for each to warm.
+    pub fn worktree_caches(&self) -> Vec<NeededCache> {
+        self.setup.worktree_caches()
+    }
+
+    /// Whether new worktrees start from the cache `name`.
+    pub fn starts_worktrees(&self, name: &str) -> bool {
+        (self.worktree_caches().iter()).any(|needed| needed.name == name)
+    }
+
+    /// The caches the configured command `name` needs.
+    pub fn command_caches(&self, name: &str) -> Vec<NeededCache> {
+        let entry = self.commands.get(name);
+        needed(entry.map_or(&[], |entry| &entry.caches), Patience::OF_RUNS)
+    }
+
+    /// The caches a CI job starts from, as its worktree does.
+    pub fn job_caches(&self) -> Vec<NeededCache> {
+        let mut caches = self.worktree_caches();
+        for needed in &mut caches {
+            needed.patience = Patience::OF_RUNS;
+        }
+        caches
+    }
+
+    /// The caches the warming of `cache` needs.
+    pub fn warming_caches(&self, cache: &str) -> Vec<NeededCache> {
+        let requirements = (self.caches.get(cache)).map_or(&[][..], Cache::warm_requirements);
+        needed(requirements, Patience::OF_WARMINGS)
+    }
+}
+
+fn needed(requirements: &[CacheRequirement], default: Patience) -> Vec<NeededCache> {
+    (requirements.iter())
+        .map(|requirement| requirement.or_patience(default))
+        .collect()
 }
 
 pub(super) fn validate_caches(caches: &BTreeMap<String, Cache>) -> Result<()> {
@@ -113,32 +204,33 @@ pub(super) fn validate_caches(caches: &BTreeMap<String, Cache>) -> Result<()> {
     Ok(())
 }
 
-/// The caches of `caches` that new worktrees start from, `setup` naming
-/// those beside the presets' warmed caches, as `setup.caches` says. Each
-/// names a cache that warms, each output is cloned whole, so no two caches
-/// keep overlapping paths, and a warmed cache serves no worktree unless
-/// setup names it.
-pub(crate) fn validate_setup_caches(
+/// The caches of `caches` and what each consumer in `config` names of them.
+/// New worktrees start from caches that warm, each output is cloned whole,
+/// so no two caches keep overlapping paths, and no warmings need each other.
+pub(crate) fn validate_consumers(
     caches: &BTreeMap<String, Cache>,
-    setup: &[String],
+    config: &RepoConfig,
 ) -> Result<()> {
-    for name in setup {
-        let cache = caches.get(name);
+    let setup = config.setup.caches.as_deref().unwrap_or_default();
+    ensure_defined(caches, "setup.caches", setup)?;
+    for CacheRequirement { name, .. } in setup {
         ensure!(
-            cache.is_some(),
-            "setup.caches names {name}, which no [caches.{name}] defines"
-        );
-        ensure!(
-            cache.and_then(|cache| cache.warming(name)).is_some(),
+            (caches.get(name).and_then(|cache| cache.warming(name))).is_some(),
             "setup.caches names {name}, which warms nothing: give [caches.{name}] a warm command"
         );
     }
-    for (name, cache) in caches {
-        ensure!(
-            cache.warm.is_none() || setup.contains(name),
-            "caches.{name} warms, but setup.caches does not name it"
-        );
+    for (name, command) in &config.commands {
+        ensure_defined(caches, &format!("commands.{name}.caches"), &command.caches)?;
     }
+    for (name, cache) in caches {
+        let consumer = format!("caches.{name}.warm.caches");
+        ensure_defined(caches, &consumer, cache.warm_requirements())?;
+    }
+    ensure_acyclic(caches)?;
+    ensure_disjoint(caches)
+}
+
+fn ensure_disjoint(caches: &BTreeMap<String, Cache>) -> Result<()> {
     let mut kept: Vec<(&str, &str)> = Vec::new();
     for (name, cache) in caches {
         for path in &cache.paths {

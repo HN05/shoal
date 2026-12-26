@@ -308,13 +308,15 @@ same name in its own config whole.
 ## Warmed caches
 
 A [named cache](#caches) with a `warm` command is filled once from the default
-branch, and new worktrees start from what it holds. Configure it under
-[`[caches.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#caches), list it in
-[`setup.caches`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup), or use a [preset](#build-tool-presets) that
-warms one. Each warmed cache keeps its own worktree, build, snapshots and
-log, so caches warm, fail and refresh apart from one another. To reset
-existing worktrees to a cache's current snapshot, use
-[`shoal cleanup outputs`](removal.md#build-outputs).
+branch. Configure it under
+[`[caches.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#caches),
+or use a [preset](#build-tool-presets) that warms one. New worktrees start from
+the presets' caches and those
+[`setup.caches`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup)
+names. Each warmed cache keeps its own worktree, build, snapshots and log, so
+caches warm, fail and refresh apart from one another. To reset existing
+worktrees to a cache's current snapshot, use [`shoal cleanup
+outputs`](removal.md#build-outputs).
 
 ```toml
 [caches.frontend]
@@ -434,10 +436,10 @@ snapshot.
 
 ### New workspaces
 
-A new worktree clones each warmed copy cache's snapshot before setup when its
-own settings for that cache match the snapshot's: the warm command, the
-paths, `tracks_env` and the [image](#warm-in-an-image) it warmed in, none on
-the host. Its `[env]` must match too, unless
+A new worktree clones the snapshot of each copy cache it starts from, before
+setup, when its own settings for that cache match the snapshot's: the warm
+command, the paths, `tracks_env` and the [image](#warm-in-an-image) it warmed
+in, none on the host. Its `[env]` must match too, unless
 [`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#caches)
 is `true`. The cache itself still warms again after any `[env]` change.
 

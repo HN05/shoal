@@ -21,6 +21,7 @@ mod merge;
 mod ports;
 mod pr;
 mod priority;
+mod requirements;
 mod review;
 mod runner;
 mod setup;
@@ -46,6 +47,8 @@ pub use merge::*;
 pub use ports::*;
 pub(crate) use pr::*;
 pub(crate) use priority::*;
+pub(crate) use requirements::validate_requirements;
+pub use requirements::{CacheRequirement, NeededCache, Patience};
 pub use review::*;
 pub use runner::*;
 pub use setup::*;
@@ -155,8 +158,7 @@ fn preset_caches(
 ) -> Result<BTreeMap<String, Cache>> {
     let presets = config.setup.presets.as_deref().unwrap_or_default();
     let caches = crate::config::presets::caches(presets, caches);
-    let setup = config.setup.caches.as_deref().unwrap_or_default();
-    validate_setup_caches(&caches, setup).context("invalid setup.caches")?;
+    validate_consumers(&caches, config).context("invalid cache requirements")?;
     Ok(caches)
 }
 
@@ -185,7 +187,7 @@ impl RepoConfig {
     pub(crate) fn validate(&self) -> Result<()> {
         at(
             &["commands"],
-            crate::named_commands::validate(&crate::named_commands::argvs(&self.commands)),
+            crate::named_commands::validate_entries(&self.commands),
         )?;
         at(
             &["labels"],

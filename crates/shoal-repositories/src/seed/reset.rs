@@ -123,12 +123,14 @@ impl Repositories {
         plans
     }
 
-    /// The warmed copy caches of the workspace's settings that keep paths in
-    /// the worktree.
+    /// The warmed copy caches the workspace's worktree started from that keep
+    /// paths there.
     async fn copied_caches(&self, daemon: &dyn Daemon, ws: &Workspace) -> Result<Vec<String>> {
         let settings = self.workspace_settings(daemon, ws).await?;
         Ok((warmed_caches(&settings))
-            .filter(|(_, cache, _)| cache.is_copy() && !cache.paths.is_empty())
+            .filter(|(name, cache, _)| {
+                cache.is_copy() && !cache.paths.is_empty() && settings.starts_worktrees(name)
+            })
             .map(|(name, ..)| name.to_owned())
             .collect())
     }

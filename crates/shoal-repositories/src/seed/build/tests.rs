@@ -30,8 +30,8 @@ fn copy(path: &str) -> Outputs {
 fn each_preset_warms_its_own_cache_and_keeps_what_its_tool_uses() {
     let caches = warmed("setup.presets = ['cargo', 'bun', 'go', 'xcode']\n");
     let names: Vec<_> = caches.iter().map(|(name, ..)| name.as_str()).collect();
-    assert_eq!(names, ["preset.cargo-target", "preset.bun", "preset.go"]);
-    let (_, cargo, kept) = &caches[0];
+    assert_eq!(names, ["preset.bun", "preset.cargo-target", "preset.go"]);
+    let (_, cargo, kept) = &caches[1];
     assert_eq!(
         labels(cargo),
         [
@@ -42,7 +42,7 @@ fn each_preset_warms_its_own_cache_and_keeps_what_its_tool_uses() {
         ]
     );
     assert_eq!(*kept, copy("target"));
-    let (_, bun, kept) = &caches[1];
+    let (_, bun, kept) = &caches[0];
     assert_eq!(labels(bun), ["bun install --frozen-lockfile"]);
     assert_eq!(*kept, copy("node_modules"));
     // Go warms the directory every workspace shares, so a snapshot keeps
@@ -61,7 +61,7 @@ fn a_cache_s_own_command_runs_a_worktree_path_from_the_worktree() {
          [caches.tools]\nwarm = ['npm', 'ci']\n",
     );
     let worktree = Path::new("/seed/worktree");
-    let (name, web, kept) = &caches[0];
+    let (name, web, kept) = &caches[1];
     assert_eq!(name, "web");
     let steps = web.steps(&[], worktree);
     assert_eq!(steps[0].label, "warm");
@@ -73,7 +73,7 @@ fn a_cache_s_own_command_runs_a_worktree_path_from_the_worktree() {
         ]
     );
     assert_eq!(*kept, copy("out"));
-    let (name, tools, kept) = &caches[1];
+    let (name, tools, kept) = &caches[0];
     assert_eq!(name, "tools");
     assert_eq!(tools.steps(&[], worktree)[0].argv, ["npm", "ci"]);
     assert_eq!(*kept, Outputs::default());
