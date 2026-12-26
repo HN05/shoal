@@ -66,4 +66,5 @@ mod workspace_merge_records;
 mod workspace_merge_unmerge;
 mod workspace_refresh;
 mod workspace_stack;
+mod workspace_stack_merge;
 mod workspace_usage;

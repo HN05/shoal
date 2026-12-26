@@ -201,13 +201,17 @@ async fn holds_waiting_threads_running_work_and_unsaved_state_retain_a_merged_wo
         .unwrap();
     manager
         .spaces
-        .set_base_workspace(&SpaceSelector::id(&stacked.id), Some("topic".into()))
+        .set_base_workspace(
+            &*f.manager,
+            &SpaceSelector::id(&stacked.id),
+            Some("topic".into()),
+        )
         .await
         .unwrap();
     assert!(f.kept_after(5).await, "a base of another workspace");
     manager
         .spaces
-        .set_base_workspace(&SpaceSelector::id(&stacked.id), None)
+        .set_base_workspace(&*f.manager, &SpaceSelector::id(&stacked.id), None)
         .await
         .unwrap();
 

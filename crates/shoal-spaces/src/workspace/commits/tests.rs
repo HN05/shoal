@@ -639,6 +639,7 @@ async fn a_workspace_at_a_commit_takes_no_part_in_a_stack() {
     let as_base = manager
         .spaces
         .set_base_workspace(
+            &*manager,
             &SpaceSelector::id(&branch.id),
             Some(detached.name.to_string()),
         )
@@ -647,6 +648,7 @@ async fn a_workspace_at_a_commit_takes_no_part_in_a_stack() {
     let stacked = manager
         .spaces
         .set_base_workspace(
+            &*manager,
             &SpaceSelector::id(&detached.id),
             Some(branch.name.to_string()),
         )

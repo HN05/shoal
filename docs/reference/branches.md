@@ -244,8 +244,9 @@ shoal diff --thread s3/t4 # The edits agents made for a thread
 shows committed, staged and unstaged changes to tracked files. Untracked files
 follow Git.
 
-Shoal compares against the recorded base's fork point or a newer merge
-base. A workspace created at a commit uses the merge base with that commit.
+Shoal compares against the fork point of the workspace's
+[base branch](workspaces.md#stacked-workspaces), or a newer merge base. A
+workspace created at a commit uses the merge base with that commit.
 A missing or unrelated base fails. You can diff workspaces you can read.
 Use `--thread` for [edits on a thread](threads.md#agents-edits).
 

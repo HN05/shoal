@@ -20,7 +20,7 @@ async fn an_unfinished_branch_names_its_base_and_start_until_its_work_is_done() 
     let stacked = create("stacked").await;
     let selector = SpaceSelector::id(&stacked.id);
     (fixture.spaces)
-        .set_base_workspace(&selector, Some(base.name.to_string()))
+        .set_base_workspace(&*fixture, &selector, Some(base.name.to_string()))
         .await
         .unwrap();
     let id = stacked.id.clone();

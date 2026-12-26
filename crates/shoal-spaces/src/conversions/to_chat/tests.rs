@@ -128,7 +128,7 @@ async fn a_workspace_another_builds_on_stays_one() {
     let selector = SpaceSelector::id(&stacked.id);
     (manager
         .spaces
-        .set_base_workspace(&selector, Some(base.id.to_string())))
+        .set_base_workspace(&*manager, &selector, Some(base.id.to_string())))
     .await
     .unwrap();
 
@@ -533,7 +533,7 @@ async fn a_workspace_built_on_after_the_command_keeps_its_worktree() {
     let selector = SpaceSelector::id(&stacked.id);
     (manager
         .spaces
-        .set_base_workspace(&selector, Some(base.id.to_string())))
+        .set_base_workspace(&*manager, &selector, Some(base.id.to_string())))
     .await
     .unwrap();
 
@@ -586,11 +586,12 @@ async fn nothing_builds_on_a_workspace_that_becomes_a_chat() {
         .unwrap();
 
     let selector = SpaceSelector::id(&stacked.id);
-    let refused = (manager
-        .spaces
-        .set_base_workspace(&selector, Some(base.id.to_string())))
-    .await
-    .unwrap_err();
+    let refused =
+        (manager
+            .spaces
+            .set_base_workspace(&*manager, &selector, Some(base.id.to_string())))
+        .await
+        .unwrap_err();
     let created = manager
         .create_workspace(&repo.id, "on-base".into(), Some("base".into()), None, None)
         .await

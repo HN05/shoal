@@ -9,8 +9,8 @@ use shoal_daemon_base::notifications::{Alerted, Source};
 use shoal_daemon_base::signals::{Wake, Wakes};
 use shoal_ids::space_ids::SpaceId;
 use shoal_links::daemon::{
-    AlertRecords, ApprovalRecords, BaseRecords, ConflictRecords, ProposalKind, ReadyMarkRecords,
-    Records, SpaceRecords, TreeRecords,
+    AlertRecords, ApprovalRecords, BaseMove, BaseRecords, ConflictRecords, ProposalKind,
+    ReadyMarkRecords, Records, SpaceRecords, TreeRecords,
 };
 use shoal_protocol::model::{ChangedOnBothSides, SpaceRef};
 use shoal_store::tree::{Receiver, TrackedAgents};
@@ -27,7 +27,6 @@ use crate::daemon::{
     tree::{self, OwnAgents},
     workspace,
 };
-use crate::model::EventCause;
 
 /// The records of other subsystems that links read and write, with
 /// coordination's records, through which Shoal's alerts go up the tree.
@@ -84,15 +83,13 @@ impl ReadyMarkRecords for LinkRecords {
 }
 
 impl BaseRecords for LinkRecords {
-    fn change_base(
-        &self,
-        tx: &Write<'_>,
-        id: &SpaceId,
-        base: &SpaceId,
-        new_base: Option<&SpaceId>,
-        cause: EventCause,
-    ) -> Result<bool> {
-        workspace::stack::replace_base(tx, id, base, new_base, cause)
+    fn change_base(&self, tx: &Write<'_>, id: &SpaceId, moved: &BaseMove<'_>) -> Result<bool> {
+        let restacked = workspace::stack::Restacked {
+            new_base: moved.new_base,
+            target: moved.target,
+            merged_head: moved.merged_head,
+        };
+        workspace::stack::replace_base(tx, id, moved.from, &restacked, moved.cause)
     }
 }
 

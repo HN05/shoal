@@ -213,6 +213,11 @@ pub struct StoredBase {
     pub commit: CommitId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference: Option<String>,
+    /// The HEAD of a base whose merge moved the workspace to `reference`.
+    /// Until the workspace rebases past it, its diff starts there, since a
+    /// squash or rebase merge leaves that work outside `reference`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub merged_head: Option<CommitId>,
 }
 
 impl From<Head> for StoredHead {
@@ -271,12 +276,20 @@ impl From<StoredCheckout> for Checkout {
 
 impl From<Base> for StoredBase {
     fn from(Base { commit, reference }: Base) -> Self {
-        Self { commit, reference }
+        Self {
+            commit,
+            reference,
+            merged_head: None,
+        }
     }
 }
 
 impl From<StoredBase> for Base {
-    fn from(StoredBase { commit, reference }: StoredBase) -> Self {
+    fn from(
+        StoredBase {
+            commit, reference, ..
+        }: StoredBase,
+    ) -> Self {
         Self { commit, reference }
     }
 }

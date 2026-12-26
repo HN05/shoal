@@ -80,6 +80,12 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "base_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "base_worktree": {
       "anyOf": [
         {
@@ -98,6 +104,7 @@
     }
   },
   "required": [
+    "base_ref",
     "base_worktree",
     "stacked_worktrees"
   ],

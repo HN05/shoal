@@ -92,3 +92,23 @@ async fn a_branch_starts_at_the_fork_point_after_its_base_is_rewritten() {
     let start = super::branch_start(&repo, "main").await.unwrap();
     assert_eq!(start.as_str(), forked);
 }
+
+#[tokio::test]
+async fn work_starts_past_a_merged_base_only_while_head_holds_it() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let start = commit_empty(&repo, "start");
+    git(&repo, &["switch", "-c", "upper"]);
+    let merged = commit_empty(&repo, "base work");
+    commit_empty(&repo, "upper work");
+    let merged_head = merged.as_str().into();
+    let past = |start: &str| super::past_merged(&repo, start.into(), &merged_head);
+    assert_eq!(past(&start).await.unwrap().as_str(), merged);
+    // A start past the merged head stays.
+    let newer = git(&repo, &["rev-parse", "HEAD"]).trim().to_owned();
+    assert_eq!(past(&newer).await.unwrap().as_str(), newer);
+    // Once HEAD rebases past the merge, the start is the branch's again.
+    git(&repo, &["switch", "-C", "upper", "main"]);
+    commit_empty(&repo, "upper work again");
+    assert_eq!(past(&start).await.unwrap().as_str(), start);
+}

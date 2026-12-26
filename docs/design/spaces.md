@@ -333,10 +333,26 @@ or no branch identifies no working branch. Start a chat for that run.
 
 ## Stacks
 
-Record a base separately from the parent. When a base goes away, move
-dependents to its base. When all watched PRs merge and cover HEAD, update
-the stack before cleanup and [retarget PRs](../reference/workspaces.md#stacked-workspaces).
-Leave rebases to the agents.
+Record a base separately from the parent. A base has two parts that change
+together, in one transaction and one journal entry: the branch the
+workspace's diff and reviews compare with, and the worktree it stacks on
+while a workspace owns that branch. Keeping them apart let a merged base's
+branch stay the comparison after the stack moved on, so reviews counted the
+target's commits as the workspace's own.
+
+When a base goes away, move dependents to its base worktree and the branch it
+compared with. When all watched PRs merge and cover HEAD, update the stack
+before cleanup and [retarget PRs](../reference/workspaces.md#stacked-workspaces).
+The move compares with the branch the rebase command names, or with a
+remaining base workspace's local branch. It also records the merged base's
+HEAD: until the workspace rebases past it, its diff starts there, since a
+squash or rebase merge leaves the base's commits outside the new branch, and
+moving the comparison first would count them as the workspace's own. A
+manual base change drops that floor. It applies only
+while the workspace still builds on the merged base, so a retry or a manual
+change made since keeps the newer choice. Leave rebases to the agents: a base
+change writes records only. Shoal never infers a base from Git history, since
+that would guess between branches the user chose apart.
 
 ## Adoption
 

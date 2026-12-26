@@ -522,6 +522,7 @@ impl Spaces {
                 let base = StoredBase {
                     commit: recorded_commit.into(),
                     reference,
+                    merged_head: None,
                 };
                 write_base(db, (&id, &worktree), base)
             })

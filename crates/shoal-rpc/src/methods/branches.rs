@@ -222,8 +222,8 @@ impl Method for Rename {
     }
 }
 
-/// The worktree a workspace's branch builds on, and those that build on
-/// it.
+/// The ref a workspace's diff and reviews compare with, the worktree its
+/// branch builds on, and those that build on it.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Base {
@@ -246,12 +246,12 @@ impl Method for Base {
     ) -> anyhow::Result<Bases> {
         let workspace = current::own_space(context, self.workspace).await?;
         let inspection = workspaces::inspect(workspace).send(&context.daemon).await?;
-        Ok(bases(&inspection.workspace))
+        Ok(Bases::of(&inspection.workspace))
     }
 }
 
-/// Build a workspace's branch on the workspace `base` names, such as
-/// `s12` or its name.
+/// Build a workspace's branch on the workspace or branch `base` names, such
+/// as `s12`, a workspace's branch, `main` or `origin/release`.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetBase {
@@ -277,11 +277,12 @@ impl Method for SetBase {
         let base = base_named(context, self.base).await?;
         let workspace = current::own_space(context, self.workspace).await?;
         let set = workspaces::set_base(workspace, Some(base));
-        Ok(bases(&set.send(&context.daemon).await?))
+        Ok(Bases::of(&set.send(&context.daemon).await?))
     }
 }
 
-/// Build a workspace's branch on the default branch again.
+/// Compare a workspace with the default branch again, without a base
+/// workspace.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ClearBase {
@@ -304,7 +305,7 @@ impl Method for ClearBase {
     ) -> anyhow::Result<Bases> {
         let workspace = current::own_space(context, self.workspace).await?;
         let cleared = workspaces::set_base(workspace, None);
-        Ok(bases(&cleared.send(&context.daemon).await?))
+        Ok(Bases::of(&cleared.send(&context.daemon).await?))
     }
 }
 
@@ -319,12 +320,5 @@ async fn base_named<D: Daemon>(context: &Context<D>, base: String) -> anyhow::Re
             Ok(current::space(context, selector).await?.to_string())
         }
         None => Ok(base),
-    }
-}
-
-fn bases(workspace: &Workspace) -> Bases {
-    Bases {
-        base_worktree: workspace.base_worktree.clone(),
-        stacked_worktrees: workspace.stacked_worktrees.clone(),
     }
 }

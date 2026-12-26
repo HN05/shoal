@@ -2159,7 +2159,7 @@ async fn removing_a_worktree_for_every_space_refuses_one_another_builds_on() {
     hold(&manager, &keeper.id, &workspace).await;
     let selector = SpaceSelector::id(&keeper.id);
     (manager.spaces)
-        .set_base_workspace(&selector, Some(workspace.id.to_string()))
+        .set_base_workspace(&*manager, &selector, Some(workspace.id.to_string()))
         .await
         .unwrap();
     let unsaved = UnsavedWork::default();

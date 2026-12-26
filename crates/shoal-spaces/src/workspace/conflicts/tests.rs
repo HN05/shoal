@@ -90,6 +90,7 @@ async fn conflicts_compare_committed_head_with_the_default_or_named_branch() {
     manager
         .spaces
         .set_base_workspace(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             Some(base.name.to_string()),
         )

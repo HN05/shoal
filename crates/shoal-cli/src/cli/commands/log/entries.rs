@@ -1,6 +1,6 @@
 use crate::model::EventCause;
 use crate::{
-    cli::turns,
+    cli::{text::short_ref, turns},
     forge::{
         items::{change::ItemChange, link::LinkKind},
         updates::UpdateKind,
@@ -156,11 +156,12 @@ fn event_line(details: &EventDetails) -> (String, String) {
             "Branch changed",
             (details.branch()).map_or_else(|| "detached HEAD".into(), ToString::to_string),
         ),
-        SpaceEvent::BaseChanged { base_workspace } => fixed(
+        SpaceEvent::BaseChanged {
+            base_workspace,
+            base_ref,
+        } => fixed(
             "Base changed",
-            base_workspace
-                .as_ref()
-                .map_or_else(|| "none".into(), |base| base.name.to_string()),
+            base_changed(base_workspace.as_ref(), base_ref.as_deref()),
         ),
         SpaceEvent::ParentChanged { parent } => fixed(
             "Parent changed",
@@ -203,6 +204,14 @@ fn blocker(event: &BlockerEvent) -> String {
     text
 }
 
+fn base_changed(base_workspace: Option<&WorkspaceRef>, base_ref: Option<&str>) -> String {
+    match (base_workspace, base_ref) {
+        (Some(base), _) => base.name.to_string(),
+        (None, Some(reference)) => short_ref(reference).to_owned(),
+        (None, None) => "none".into(),
+    }
+}
+
 fn created(
     base_ref: Option<&str>,
     base_workspace: Option<&WorkspaceRef>,
@@ -210,7 +219,7 @@ fn created(
 ) -> String {
     let base = match base_workspace {
         Some(base) => base.branch.as_ref().map(ToString::to_string),
-        None => base_ref.map(short_ref),
+        None => base_ref.map(|reference| short_ref(reference).to_owned()),
     };
     let mut parts = Vec::new();
     if let Some(base) = base {
@@ -274,14 +283,6 @@ fn took_over(absorb: &AbsorbEvent) -> String {
         }
     }
     parts.join(", ")
-}
-
-fn short_ref(reference: &str) -> String {
-    ["refs/heads/", "refs/tags/", "refs/remotes/"]
-        .iter()
-        .find_map(|prefix| reference.strip_prefix(prefix))
-        .unwrap_or(reference)
-        .to_owned()
 }
 
 fn cause(cause: EventCause) -> String {

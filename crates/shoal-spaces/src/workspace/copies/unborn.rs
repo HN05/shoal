@@ -84,6 +84,7 @@ impl Spaces {
                 let base = StoredBase {
                     commit: base.commit,
                     reference: base.reference,
+                    merged_head: None,
                 };
                 super::super::creation::write_base(db, (&id, &worktree), base)
             })

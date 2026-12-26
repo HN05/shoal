@@ -753,8 +753,14 @@ pub(in crate::workspace) fn set_starting_commit(
         if let StoredHead::Commit { commit: start, .. } = &mut row.head {
             *start = commit.clone();
         }
-        let reference = row.base().and_then(|base| base.reference.clone());
-        row.set_base(StoredBase { commit, reference });
+        match row.base_mut() {
+            Some(base) => base.commit = commit,
+            None => row.set_base(StoredBase {
+                commit,
+                reference: None,
+                merged_head: None,
+            }),
+        }
     });
 }
 

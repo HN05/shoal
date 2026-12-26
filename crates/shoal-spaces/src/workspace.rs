@@ -2,6 +2,7 @@ use shoal_store::{Read, State};
 pub mod added;
 mod adoption;
 mod availability;
+mod base_choice;
 pub mod base_space;
 mod branch_change;
 pub mod branches;

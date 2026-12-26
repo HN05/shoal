@@ -191,15 +191,16 @@ pub(super) async fn handle(
             return Ok(Answer::pages(listed, Body::UntrackedWorktrees));
         }
         WorkspaceMethod::CheckBaseWorkspace { workspace, base } => {
-            manager
-                .spaces
-                .check_base_workspace(&workspace, &base)
+            (manager.spaces)
+                .check_base_workspace(&**manager, &workspace, base.as_deref())
                 .await?;
             Body::Ok
         }
-        WorkspaceMethod::SetBaseWorkspace { workspace, base } => {
-            Body::Workspace(manager.spaces.set_base_workspace(&workspace, base).await?)
-        }
+        WorkspaceMethod::SetBaseWorkspace { workspace, base } => Body::Workspace(
+            (manager.spaces)
+                .set_base_workspace(&**manager, &workspace, base)
+                .await?,
+        ),
         WorkspaceMethod::VerifyWorkspace {
             workspace,
             on_branch,
@@ -326,8 +327,7 @@ async fn linked_repository(
 impl Checked for WorkspaceMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::SetBaseWorkspace { base: None, .. } => Some(TargetCheck::StackedWorkspace),
-            Self::CheckBaseWorkspace { .. } | Self::SetBaseWorkspace { base: Some(_), .. } => {
+            Self::CheckBaseWorkspace { .. } | Self::SetBaseWorkspace { .. } => {
                 Some(TargetCheck::Workspace)
             }
             Self::ReopenWorkspace { .. }

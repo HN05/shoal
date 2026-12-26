@@ -27,7 +27,7 @@ pub enum BranchCommand {
     /// workspace keeps its name, worktree, links and agent.
     #[command(allow_missing_positional = true)]
     Create(BranchCreateArgs),
-    /// Show, set or clear the workspace a stacked workspace builds on.
+    /// Show, set or clear the branch a workspace builds on and compares with.
     #[command(args_conflicts_with_subcommands = true)]
     Base(BranchBaseArgs),
     /// List the branches on the forge of the space's repository, or another
@@ -145,16 +145,18 @@ pub struct BranchDeleteArgs {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum BaseCommand {
-    /// Record the workspace whose branch this workspace builds on.
+    /// Choose the branch this workspace builds on, which its diff and
+    /// reviews compare with; a workspace's branch stacks it on that workspace.
     Set(BaseSetArgs),
-    /// Remove the recorded base workspace.
+    /// Compare with the default branch again, without a base workspace.
     Clear(BaseClearArgs),
 }
 
 #[derive(Debug, Args)]
 pub struct BaseSetArgs {
-    /// Workspace number or ID, or a branch, in the same repository;
-    /// omit to choose one.
+    /// Workspace number or ID, or a local or remote branch, such as `main`
+    /// or `origin/release`, in the same repository; omit to choose a
+    /// workspace.
     pub base: Option<String>,
     /// Use this workspace instead of the one containing the current directory.
     #[arg(short = 'w', long)]

@@ -52,7 +52,12 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
     let set = |workspace: &crate::model::Workspace, base: Option<&str>| {
         let manager = manager.clone();
         let (workspace, base) = (SpaceSelector::id(&workspace.id), base.map(str::to_owned));
-        async move { manager.spaces.set_base_workspace(&workspace, base).await }
+        async move {
+            manager
+                .spaces
+                .set_base_workspace(&*manager, &workspace, base)
+                .await
+        }
     };
 
     manager
@@ -103,7 +108,7 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
         .iter()
         .filter_map(|item| match item {
             EventItem::Event(event) => match &event.details.event {
-                shoal_protocol::events::SpaceEvent::BaseChanged { base_workspace } => Some((
+                shoal_protocol::events::SpaceEvent::BaseChanged { base_workspace, .. } => Some((
                     event.details.space_id.clone(),
                     event.details.cause,
                     base_workspace.clone(),
@@ -153,7 +158,7 @@ async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
     let selector = SpaceSelector::id(&upper.id);
     let stacking = manager
         .spaces
-        .set_base_workspace(&selector, Some("lower".into()));
+        .set_base_workspace(&*manager, &selector, Some("lower".into()));
     tokio::pin!(stacking);
     tokio::select! {
         stacked = &mut stacking => panic!("stacked on a claimed base: {stacked:?}"),
@@ -200,12 +205,12 @@ async fn the_view_shows_a_bases_stack_as_it_changes() {
 
     (manager
         .spaces
-        .set_base_workspace(&upper, Some("lower".into())))
+        .set_base_workspace(&*manager, &upper, Some("lower".into())))
     .await
     .unwrap();
     assert_eq!(stacked().await, Some(1));
 
-    (manager.spaces.set_base_workspace(&upper, None))
+    (manager.spaces.set_base_workspace(&*manager, &upper, None))
         .await
         .unwrap();
     assert_eq!(stacked().await, Some(0));

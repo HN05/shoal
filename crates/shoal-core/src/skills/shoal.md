@@ -1399,7 +1399,7 @@ your own space.
 ```sh
 shoal repo sync
 shoal conflicts [<branch>]
-shoal branch base [set <workspace>]
+shoal branch base [set <workspace or branch> | clear]
 shoal branch create <name>
 shoal branch create --head
 shoal branch ls [--merged | --unmerged] [-r REPO]
@@ -1435,7 +1435,12 @@ number each change picks, such as a migration. Without an assigned PR, the
 watch reports a `merge_conflict` when the check newly fails, until the space
 is done.
 
-`branch base set` records that a workspace builds on another's branch.
+`branch base` shows the branch a workspace's diff and reviews compare with,
+and the workspace it stacks on. `branch base set` takes a workspace or any
+local or remote branch, and stacks on the workspace that owns that branch.
+`clear` compares with the default branch again. Neither moves HEAD. After a
+manual rebase onto another branch, such as `git rebase main`, name it:
+`shoal branch base set main`.
 
 `branch create` gives a workspace at a commit, such as a fork PR's, a new
 branch at its HEAD that no local or remote branch has, so it can push and open

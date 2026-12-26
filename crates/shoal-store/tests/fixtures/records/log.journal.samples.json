@@ -61,6 +61,20 @@
     }
   },
   {
+    "base_ref": "refs/remotes/origin/main",
+    "base_workspace": null,
+    "cause": "manual",
+    "error": null,
+    "kind": "base_changed",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
     "cause": "manual",
     "error": null,
     "kind": "parent_changed",

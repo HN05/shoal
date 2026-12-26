@@ -13,3 +13,11 @@ impl Text {
         self.0
     }
 }
+
+/// A ref as Git names it in short: `main`, `v1.2` or `origin/main`.
+pub(crate) fn short_ref(reference: &str) -> &str {
+    ["refs/heads/", "refs/tags/", "refs/remotes/"]
+        .iter()
+        .find_map(|prefix| reference.strip_prefix(prefix))
+        .unwrap_or(reference)
+}

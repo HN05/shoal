@@ -20,7 +20,7 @@ use shoal_store::Write;
 
 use crate::{
     Links,
-    daemon::{Daemon, Records},
+    daemon::{BaseMove, Daemon, Records},
     follow_ups::FollowUps,
     wait::changes::{OwnChange, queue_update, record_own_change},
 };
@@ -162,12 +162,15 @@ impl Links {
             }
             updates.push(base_merged_update(&url, restack, outcome));
         }
+        let target = self.comparison_ref(&workspace, restack).await?;
         self.ensure_base_unchanged(daemon, base, head).await?;
         let message = updates.is_empty().then(|| base_merged_message(restack, ""));
         let stacked = Stacked {
             id: workspace.id,
             base: base.id.clone(),
             new_base: restack.new_base.clone(),
+            target,
+            merged_head: head.clone(),
             cause: restack.cause,
         };
         let tell = Tell {
@@ -181,6 +184,20 @@ impl Links {
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
+    }
+
+    /// A remote branch the repository never fetched, such as `origin`'s in a
+    /// repository without that remote, leaves the local one to compare with.
+    async fn comparison_ref(&self, workspace: &Workspace, restack: &Restack<'_>) -> Result<String> {
+        let named = comparison(restack.onto, restack.target);
+        let fetched = shoal_git::ref_exists(&workspace.path, &named);
+        let fetched = (self.file_access)
+            .checked(&self.notifications, &workspace.path, fetched)
+            .await?;
+        Ok(match fetched {
+            true => named,
+            false => shoal_git::local_ref(restack.target),
+        })
     }
 
     async fn retarget_stacked(
@@ -276,6 +293,19 @@ pub struct Restack<'a> {
     pub account: &'a Account,
 }
 
+/// The ref a restack's rebase names, which the stacked workspace's diff and
+/// reviews compare with from then on.
+fn comparison(onto: Onto, target: &BranchName) -> String {
+    match onto {
+        Onto::Remote => shoal_git::remote_ref(REMOTE, target.as_str()),
+        Onto::Local | Onto::Held => shoal_git::local_ref(target),
+    }
+}
+
+/// The remote whose branch a stacked workspace rebases onto after its base's
+/// PR merged.
+const REMOTE: &str = "origin";
+
 #[derive(Clone, Copy)]
 pub enum Onto {
     Remote,
@@ -293,6 +323,8 @@ struct Stacked {
     id: SpaceId,
     base: SpaceId,
     new_base: Option<SpaceId>,
+    target: String,
+    merged_head: CommitId,
     cause: EventCause,
 }
 
@@ -334,7 +366,9 @@ fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
     let (target, head) = (restack.target, restack.head);
     let base = &restack.base.name;
     let rebase = match restack.onto {
-        Onto::Remote => format!("git fetch origin && git rebase --onto origin/{target} {head}"),
+        Onto::Remote => {
+            format!("git fetch {REMOTE} && git rebase --onto {REMOTE}/{target} {head}")
+        }
         Onto::Local => format!("git rebase --onto {target} {head}"),
         Onto::Held => {
             return format!(
@@ -365,11 +399,14 @@ fn record_restack(
             "the workspace's new base builds on it; stacking it there would make a cycle"
         );
     }
-    let new_base = stacked.new_base.as_ref();
-    if !records
-        .bases()
-        .change_base(tx, id, &stacked.base, new_base, stacked.cause)?
-    {
+    let moved = BaseMove {
+        from: &stacked.base,
+        new_base: stacked.new_base.as_ref(),
+        target: &stacked.target,
+        merged_head: &stacked.merged_head,
+        cause: stacked.cause,
+    };
+    if !records.bases().change_base(tx, id, &moved)? {
         return Ok(FollowUps::default());
     }
     let mut follow_ups = FollowUps::default();

@@ -130,7 +130,8 @@ and a detached checkout needs `--base`.
 A new branch starts from the local default branch as the [sync](repo.md#default-branch-sync) left
 it; creating it never fetches. `--base REF` starts it from any commit that
 resolves locally, first fetching a remote branch it names. Shoal records the
-resolved base for `shoal diff`.
+resolved base for `shoal diff` and workspace reviews, and
+[`shoal branch base set`](#stacked-workspaces) changes it later.
 
 `--base` also takes a space of the repository, by its number or ID, and the
 new branch then starts from that space's branch and
@@ -1064,26 +1065,53 @@ below. A `--base` that names another workspace, or its branch, locally or on
 a remote, records that workspace's worktree as the new worktree's base.
 
 ```sh
-shoal branch base                        # Show the current workspace's base worktree
-shoal branch base set feature-a          # Record it by workspace number, ID or branch
-shoal branch base clear                  # Remove it
+shoal branch base                        # Show the base branch and base worktree
+shoal branch base set feature-a          # By workspace number or ID, or by branch
+shoal branch base set origin/release     # Any local or remote branch
+shoal branch base clear                  # Compare with the default branch again
 shoal branch base set feature-a --workspace 4
 ```
 
-The base must be another workspace of the same repository and must not make a
-cycle. Setting the current base, or clearing none, fails. Scoped callers set
-their own workspace's base. A workspace's overview shows both directions, each
-worktree by its number and branch with the spaces that write it, as in
-`base  3 on fix-login, written by s12 fix-login`. `list --json` gives
+A workspace's base branch is what its [diff](branches.md#diff) and
+[workspace reviews](reviews.md) compare with. `set` takes a workspace of the
+same repository, or any branch of the repository, as `--base` names it: the
+default branch, a local branch or a remote one such as `origin/release`. When
+another workspace owns the branch, the workspace stacks on that workspace's
+worktree. Otherwise it keeps the branch and has no base worktree. A remote
+branch stays the remote one. `clear` compares with the default branch again,
+without a base worktree.
+
+Shoal refuses a missing branch, a tag or commit, a base that would make a
+cycle, and a change that leaves both the base branch and the base worktree as
+they are. A refusal changes nothing. Changing the base changes no files and
+leaves HEAD where it is; rebase yourself when the branch should move. Scoped
+callers set their own workspace's base. `shoal branch base` and its `set` and
+`clear` print the base branch, and with `--json` give it as `base_ref`, next to
+`base_worktree` and `stacked_worktrees`. A workspace's overview shows both
+directions, each worktree by its number and branch with the spaces that write
+it, as in `base  3 on fix-login, written by s12 fix-login`. `list --json` gives
 `base_worktree` (`id`, `number`, `path`, `branch` and `writers`) and
 `stacked_worktrees`.
 
-Removing a base workspace moves the worktrees stacked on its worktree to
-its own base, or to none. So does the merge of every watched PR of a base
-workspace, with its HEAD among the merged commits. Then the daemon also
-retargets the stacked workspaces' linked PRs that still target the head branch
-of one of its merged PRs, which need not be its own branch, to the branch that
-PR merged into. Their next `watch` returns a `base_merged` update with the
-rebase command, and the agent rebases and force-pushes its branch. Shoal
-retargets the PR through the forge's API with your
-[token](issues.md#logins) for that host. The update reports a failed request.
+Removing a base workspace moves the worktrees stacked on its worktree to its
+own base worktree, or to none, and to the base branch it compared with. The
+merge of every watched PR of a base workspace, with its HEAD among the merged
+commits, moves them too, with or without PRs of their own. When the PR merged
+into another workspace's branch, they stack on that workspace and compare with
+its local branch. Otherwise they compare with the branch the PR merged into,
+as their rebase command names it, such as `origin/main`, or the local branch
+when Git has no such remote branch. Until they rebase, their diff and reviews
+start after the merged base's HEAD, so a squash merge's copy of the base's
+work stays out of them. Then the daemon also retargets the
+stacked workspaces' linked PRs that still target the head branch of one of its
+merged PRs, which need not be its own branch, to the branch that PR merged
+into. Their next `watch` returns a `base_merged` update with the rebase
+command, and the agent rebases and force-pushes its branch. Shoal retargets
+the PR through the forge's API with your [token](issues.md#logins) for that
+host. The update reports a failed request.
+
+A workspace that you rebased yourself after its base merged may still compare
+with the merged branch, so its diff and reviews include commits of the branch
+it now builds on. Name that branch to repair it, such as
+`shoal branch base set main` after `git rebase main`. Shoal keeps a base
+branch you chose until you change it or a restack moves the workspace.

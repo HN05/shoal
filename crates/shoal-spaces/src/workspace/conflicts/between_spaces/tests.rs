@@ -210,6 +210,7 @@ async fn a_branch_built_on_the_other_forms_no_pair() {
     change(&younger, "tracked", "younger\n");
     (fixture.spaces)
         .set_base_workspace(
+            &*fixture,
             &SpaceSelector::id(&younger.id),
             Some(older.name.to_string()),
         )
@@ -454,8 +455,11 @@ async fn a_workspace_stacked_through_another_forms_no_pair_with_the_bottom() {
         .unwrap();
     let base = |stacked: &Workspace, on: &Workspace| {
         let (stacked, on) = (SpaceSelector::id(&stacked.id), on.name.to_string());
-        let spaces = &fixture.spaces;
-        async move { spaces.set_base_workspace(&stacked, Some(on)).await.unwrap() }
+        let (spaces, daemon) = (&fixture.spaces, &*fixture);
+        async move {
+            let set = spaces.set_base_workspace(daemon, &stacked, Some(on));
+            set.await.unwrap()
+        }
     };
     base(&middle, &older).await;
     base(&younger, &middle).await;
@@ -479,8 +483,11 @@ async fn a_done_workspace_in_the_middle_of_a_stack_keeps_it_one_stack() {
         .unwrap();
     let base = |stacked: &Workspace, on: &Workspace| {
         let (stacked, on) = (SpaceSelector::id(&stacked.id), on.name.to_string());
-        let spaces = &fixture.spaces;
-        async move { spaces.set_base_workspace(&stacked, Some(on)).await.unwrap() }
+        let (spaces, daemon) = (&fixture.spaces, &*fixture);
+        async move {
+            let set = spaces.set_base_workspace(daemon, &stacked, Some(on));
+            set.await.unwrap()
+        }
     };
     base(&middle, &older).await;
     base(&younger, &middle).await;

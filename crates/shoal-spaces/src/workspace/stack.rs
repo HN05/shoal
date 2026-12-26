@@ -3,7 +3,7 @@ use crate::model::EventCause;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_refs::BranchName;
+use shoal_refs::{BranchName, CommitId};
 use shoal_store::workspace_records::WorkspaceRow;
 use shoal_store::{State, Write};
 use std::path::Path;
@@ -11,8 +11,6 @@ use std::path::Path;
 use crate::refusal::{Reason, Refusal};
 use crate::space_operations::SpaceOperations;
 use anyhow::{Result, ensure};
-use shoal_daemon_base::claims::{ClaimKind, Wanted};
-use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::SpaceOperationKind;
 
 use crate::{
@@ -48,68 +46,69 @@ impl Spaces {
     ) -> Result<Option<SpaceId>> {
         Ok(owner(&self.store.state(), repository_id, branch))
     }
-
-    pub async fn check_base_workspace(&self, selector: &SpaceSelector, base: &str) -> Result<()> {
-        let workspace = self.workspace(selector).await?;
-        let state = self.store.state();
-        let base = proposed_base(&state, &workspace, base)?;
-        ensure_acyclic(&state, &workspace.id, &base)
-    }
-
-    pub async fn set_base_workspace(
-        &self,
-        selector: &SpaceSelector,
-        base: Option<String>,
-    ) -> Result<Workspace> {
-        let workspace = self.workspace(selector).await?;
-        let base = base
-            .as_deref()
-            .map(|base| proposed_base(&self.store.state(), &workspace, base))
-            .transpose()?;
-        // The PR sweep restacks under a claim on the items of a base and the
-        // workspaces stacked on it, so a change cannot land between its
-        // retarget and its recorded move, nor stack a workspace on a base it
-        // is removing.
-        let wanted = Wanted::exclusive(ClaimKind::SpaceItems, base.iter().chain([&workspace.id]));
-        let (id, repository_id) = (workspace.id.clone(), workspace.repository_id().clone());
-        (self.claims)
-            .write_unclaimed(wanted, move |tx| {
-                change_base(tx, &repository_id, &id, base.as_ref())
-            })
-            .await?;
-        self.workspace_by_id(&workspace.id).await
-    }
 }
 
-fn proposed_base(state: &State, workspace: &Workspace, base: &str) -> Result<SpaceId> {
-    workspace.require_branch("stacking on a base workspace")?;
-    base_workspace(state, workspace.repository_id(), base)
+/// What a workspace builds on: the ref its diff and reviews compare with,
+/// and the worktree it stacks on while a workspace owns that branch.
+/// `merged_head` is the HEAD of the base whose merge made the choice.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseChoice {
+    pub worktree: Option<WorktreeId>,
+    pub reference: String,
+    pub merged_head: Option<CommitId>,
 }
 
-fn change_base(
-    tx: &Write<'_>,
-    repository_id: &RepositoryId,
-    id: &SpaceId,
-    base: Option<&SpaceId>,
-) -> Result<()> {
-    let base = match base {
-        Some(base) => {
-            ensure_base(&tx.state(), repository_id, base, base.as_str())?;
-            ensure_acyclic(&tx.state(), id, base)?;
-            Some(base_worktree(&tx.state(), base)?)
+impl BaseChoice {
+    /// The worktree of the workspace `base` and its local branch.
+    pub(super) fn workspace(state: &State, base: &SpaceId) -> Result<Self> {
+        let worktree = base_worktree(state, base)?;
+        let branch = (shoal_store::spaces::workspace_row(state, base))
+            .and_then(WorkspaceRow::branch)
+            .ok_or_else(|| {
+                let shown = shoal_store::spaces::shown(state, base);
+                anyhow::anyhow!("base workspace {shown} has no branch to build on")
+            })?;
+        Ok(Self {
+            worktree: Some(worktree),
+            reference: git::local_ref(branch),
+            merged_head: None,
+        })
+    }
+
+    /// Whether it changes what the workspace's diff compares with or where
+    /// it stacks.
+    pub(super) fn changes(&self, row: &WorkspaceRow) -> bool {
+        let reference = row.base().map(|base| base.reference.as_deref());
+        row.base_worktree_id != self.worktree
+            || reference.is_some_and(|reference| reference != Some(self.reference.as_str()))
+    }
+
+    /// A row whose preparation has not recorded its start yet takes only the
+    /// worktree; recording the start records its ref.
+    fn apply(&self, row: &mut WorkspaceRow) -> bool {
+        let changes = self.changes(row);
+        row.base_worktree_id = self.worktree.clone();
+        if let Some(base) = row.base_mut() {
+            base.reference = Some(self.reference.clone());
+            base.merged_head = self.merged_head.clone();
         }
-        None => None,
-    };
-    let changed = rebase_if(tx, id, |current| current != base.as_ref(), base.as_ref());
-    match &base {
-        Some(_) => ensure!(changed, "the workspace already builds on that base"),
-        None => ensure!(changed, "the workspace has no base workspace"),
+        changes
     }
-    record_base_changed(tx, id, EventCause::Manual)?;
-    Ok(())
 }
 
-fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Result<()> {
+/// The caller holds the item claims of the workspace and of the one that
+/// owns its new base.
+pub(super) fn choose_base(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    choice: &BaseChoice,
+    cause: EventCause,
+) -> Result<()> {
+    move_if(tx, id, |_| true, choice);
+    record_base_changed(tx, id, cause)
+}
+
+pub(super) fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Result<()> {
     ensure!(
         !shoal_store::spaces::builds_on(state, base, id),
         "a workspace cannot build on itself or a workspace stacked on it"
@@ -117,11 +116,12 @@ fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The caller holds the item claims of both, as every base change takes them.
+/// At creation, whose recorded start already names the base's branch. The
+/// caller holds the item claims of both, as every base change takes them.
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(&tx.state(), id, base)?;
     let base = base_worktree(&tx.state(), base)?;
-    rebase_if(tx, id, |_| true, Some(&base));
+    link_if(tx, id, |_| true, Some(&base));
     record_base_changed(tx, id, cause)
 }
 
@@ -139,39 +139,67 @@ pub fn stack_unless_stacked(
     stack_on(tx, id, base, cause)
 }
 
+/// Where a restack moves a workspace off its merged base.
+pub struct Restacked<'a> {
+    /// A workspace to stack on, whose branch the workspace then compares
+    /// with.
+    pub new_base: Option<&'a SpaceId>,
+    /// The branch to compare with without a new base workspace.
+    pub target: &'a str,
+    pub merged_head: &'a CommitId,
+}
+
+/// Moves the workspace only while it still builds on `base`.
 pub fn replace_base(
     tx: &Write<'_>,
     id: &SpaceId,
     base: &SpaceId,
-    new_base: Option<&SpaceId>,
+    restacked: &Restacked<'_>,
     cause: EventCause,
 ) -> Result<bool> {
     let state = tx.state();
     let Some(base) = shoal_store::spaces::worktree_of(&state, base) else {
         return Ok(false);
     };
-    let new_base = match new_base {
-        Some(new_base) => Some(base_worktree(&state, new_base)?),
-        None => None,
+    let mut to = match restacked.new_base {
+        Some(new_base) => BaseChoice::workspace(&state, new_base)?,
+        None => BaseChoice {
+            worktree: None,
+            reference: restacked.target.to_owned(),
+            merged_head: None,
+        },
     };
-    let changed = rebase_if(tx, id, |current| current == Some(&base), new_base.as_ref());
+    to.merged_head = Some(restacked.merged_head.clone());
+    let changed = move_if(tx, id, |current| current == Some(&base), &to);
     if changed {
         record_base_changed(tx, id, cause)?;
     }
     Ok(changed)
 }
 
+/// The workspaces stacked on a going worktree take its place: its base
+/// worktree and the ref it compares with.
 pub fn pass_on_base(tx: &Write<'_>, going: &WorktreeId) -> Result<()> {
     let state = tx.state();
     let Some(going) = shoal_store::spaces::worktree_row(&state, going) else {
         return Ok(());
     };
     let base = going.base_worktree_id.clone();
+    let inherited = (going.base()).and_then(|start| {
+        Some(BaseChoice {
+            worktree: base.clone(),
+            reference: start.reference.clone()?,
+            merged_head: None,
+        })
+    });
     let stacked: Vec<SpaceId> = (shoal_store::spaces::stacked_on(&state, &going.id).into_iter())
         .filter_map(|stacked| Some(shoal_store::spaces::worker(&state, stacked)?.id.clone()))
         .collect();
     for stacked in &stacked {
-        rebase_if(tx, stacked, |_| true, base.as_ref());
+        match &inherited {
+            Some(choice) => move_if(tx, stacked, |_| true, choice),
+            None => link_if(tx, stacked, |_| true, base.as_ref()),
+        };
         record_base_changed(tx, stacked, EventCause::Removed)?;
     }
     Ok(())
@@ -182,7 +210,7 @@ fn base_worktree(state: &State, base: &SpaceId) -> Result<WorktreeId> {
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("no worktree of {base}")).into())
 }
 
-fn rebase_if(
+fn link_if(
     tx: &Write<'_>,
     id: &SpaceId,
     from: impl FnOnce(Option<&WorktreeId>) -> bool,
@@ -198,28 +226,32 @@ fn rebase_if(
     moved
 }
 
+fn move_if(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    from: impl FnOnce(Option<&WorktreeId>) -> bool,
+    to: &BaseChoice,
+) -> bool {
+    let mut moved = false;
+    crate::spaces::records::update_workspace(tx, id, |row| {
+        if from(row.base_worktree_id.as_ref()) {
+            moved = to.apply(row);
+        }
+    });
+    moved
+}
+
 fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {
     let base_workspace = store::journal::base_of(&db.state(), id);
-    let event = SpaceEvent::BaseChanged { base_workspace };
+    let base_ref = crate::spaces::records::base_ref(db, id);
+    let event = SpaceEvent::BaseChanged {
+        base_workspace,
+        base_ref,
+    };
     store::journal::append_caused(db, id, event, Some(cause), None)
 }
 
-fn base_workspace(state: &State, repository_id: &RepositoryId, selector: &str) -> Result<SpaceId> {
-    let selected = match SpaceSelector::parse(selector) {
-        Ok(selector) => crate::spaces::selected(state, &selector)?,
-        Err(_) => None,
-    };
-    if let Some(id) = selected
-        && shoal_store::spaces::is_workspace(state, &id)
-    {
-        ensure_base(state, repository_id, &id, selector)?;
-        return Ok(id);
-    }
-    Ok(owner(state, repository_id, &selector.into())
-        .ok_or_else(|| Refusal::new(Reason::NotFound, format!("unknown workspace: {selector}")))?)
-}
-
-fn ensure_base(
+pub(super) fn ensure_base(
     state: &State,
     repository_id: &RepositoryId,
     id: &SpaceId,

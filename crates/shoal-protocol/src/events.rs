@@ -189,6 +189,8 @@ pub enum SpaceEvent {
     },
     BaseChanged {
         base_workspace: Option<crate::model::WorkspaceRef>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        base_ref: Option<String>,
     },
     ParentChanged {
         parent: Option<crate::model::SpaceRef>,

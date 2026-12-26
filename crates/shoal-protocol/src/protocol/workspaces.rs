@@ -108,7 +108,7 @@ pub enum WorkspaceMethod {
     UntrackedWorktrees,
     CheckBaseWorkspace {
         workspace: SpaceSelector,
-        base: String,
+        base: Option<String>,
     },
     SetBaseWorkspace {
         workspace: SpaceSelector,

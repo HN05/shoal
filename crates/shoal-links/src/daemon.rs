@@ -370,15 +370,20 @@ pub trait ReadyMarkRecords: Send + Sync {
 
 #[interface]
 pub trait BaseRecords: Send + Sync {
-    /// Returns false once the workspace no longer builds on `base`.
-    fn change_base(
-        &self,
-        tx: &Write<'_>,
-        id: &SpaceId,
-        base: &SpaceId,
-        new_base: Option<&SpaceId>,
-        cause: EventCause,
-    ) -> Result<bool>;
+    /// Returns false once the workspace no longer builds on `moved.from`.
+    fn change_base(&self, tx: &Write<'_>, id: &SpaceId, moved: &BaseMove<'_>) -> Result<bool>;
+}
+
+/// A restack's move of a workspace off its merged base `from`.
+pub struct BaseMove<'a> {
+    pub from: &'a SpaceId,
+    /// A workspace to stack on, whose branch the workspace then compares
+    /// with.
+    pub new_base: Option<&'a SpaceId>,
+    /// The ref to compare with without a new base workspace.
+    pub target: &'a str,
+    pub merged_head: &'a CommitId,
+    pub cause: EventCause,
 }
 
 #[interface]

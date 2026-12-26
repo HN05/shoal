@@ -152,6 +152,14 @@ fn lifecycle(log: &mut Log) {
         }),
     );
     log.caused(
+        "pr",
+        json!({
+            "kind": "base_changed",
+            "base_workspace": null,
+            "base_ref": "refs/remotes/origin/main",
+        }),
+    );
+    log.caused(
         "start_failed",
         json!({"kind": "parent_changed", "parent": without(child_workspace(), &["branch"])}),
     );

@@ -44,6 +44,18 @@ pub async fn branch_start(repo: &Path, reference: &str) -> Result<CommitId> {
     }
 }
 
+/// `start`, or `merged`, a merged base's HEAD, while HEAD still holds that
+/// work and `start` is older: a squash or rebase merge left it outside the
+/// branch `start` comes from until HEAD rebases past it.
+pub async fn past_merged(repo: &Path, start: CommitId, merged: &CommitId) -> Result<CommitId> {
+    let head = crate::resolve_commit(repo, "HEAD", crate::run_isolated).await?;
+    let holds = crate::contains(repo, &head, merged).await?;
+    if holds && crate::contains(repo, merged, &start).await? {
+        return Ok(merged.clone());
+    }
+    Ok(start)
+}
+
 async fn fork_point(repo: &Path, rev: &str) -> Result<CommitId> {
     Ok(run(repo, &["merge-base", "--fork-point", rev, "HEAD"])
         .await?

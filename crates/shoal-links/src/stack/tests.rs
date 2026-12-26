@@ -1,21 +1,17 @@
 use shoal_store::test_support::migrated_with;
 
 use super::*;
-use crate::{daemon::BaseRecords, stand_in::StandInRecords};
+use crate::{
+    daemon::{BaseMove, BaseRecords},
+    stand_in::StandInRecords,
+};
 
 struct Bases {
     moved: bool,
 }
 
 impl BaseRecords for Bases {
-    fn change_base(
-        &self,
-        _: &Write<'_>,
-        _: &SpaceId,
-        _: &SpaceId,
-        _: Option<&SpaceId>,
-        _: EventCause,
-    ) -> Result<bool> {
+    fn change_base(&self, _: &Write<'_>, _: &SpaceId, _: &BaseMove<'_>) -> Result<bool> {
         Ok(!self.moved)
     }
 }
@@ -32,6 +28,8 @@ fn restack(moved: bool, tell: Tell) -> FollowUps {
         id: SpaceId::from("stacked"),
         base: SpaceId::from("base"),
         new_base: None,
+        target: "refs/remotes/origin/main".into(),
+        merged_head: "abc".into(),
         cause: EventCause::Pr,
     };
     record_restack(&records, tx, &stacked, tell).unwrap()
@@ -72,4 +70,18 @@ fn a_restack_that_queues_updates_wakes_the_watches() {
 fn a_restack_whose_base_moved_first_follows_up_with_nothing() {
     let follow_ups = restack(true, told(Some("Rebase onto main"), Vec::new()));
     assert_eq!(follow_ups, FollowUps::default());
+}
+
+#[test]
+fn a_restack_compares_with_the_branch_its_rebase_names() {
+    let release = BranchName::from("release");
+    let compared = [Onto::Remote, Onto::Local, Onto::Held].map(|onto| comparison(onto, &release));
+    assert_eq!(
+        compared,
+        [
+            "refs/remotes/origin/release",
+            "refs/heads/release",
+            "refs/heads/release"
+        ]
+    );
 }

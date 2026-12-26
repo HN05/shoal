@@ -62,6 +62,8 @@ fn space_events() -> Vec<Value> {
             "parent": null}),
         ),
         workspace(json!({"kind": "base_changed", "base_workspace": workspace_ref})),
+        workspace(json!({"kind": "base_changed", "base_workspace": null,
+            "base_ref": "refs/remotes/origin/main"})),
         workspace(json!({"kind": "parent_changed", "parent": chat_child})),
         chat(json!({"kind": "review_ready", "review": {"kind": "pr",
             "url": "https://forge.example/team/repo/pulls/12"}})),

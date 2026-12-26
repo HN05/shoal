@@ -85,6 +85,11 @@ pub(super) fn workspace_rows() -> Vec<WorkspaceRow> {
         {"id": "updated", "repository_id": "repo", "path": "/work/10", "worktree_number": 11, "state": "updating",
             "head": {"branch": "updated"},
             "checkout": {"created": {"base": {"commit": a}, "git_dir": "/git/10"}}},
+        // Restacked after its base merged, before it rebased.
+        {"id": "restacked", "repository_id": "repo", "path": "/work/11", "worktree_number": 12,
+            "state": "ready", "head": {"branch": "restacked"},
+            "checkout": {"created": {"base": {"commit": a, "reference": "refs/remotes/origin/main",
+                "merged_head": b}, "git_dir": "/git/11"}}},
     ]))
     .unwrap()
 }

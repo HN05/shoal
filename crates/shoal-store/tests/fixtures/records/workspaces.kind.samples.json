@@ -226,5 +226,25 @@
     "repository_id": "repo",
     "state": "updating",
     "worktree_number": 11
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "merged_head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "reference": "refs/remotes/origin/main"
+        },
+        "git_dir": "/git/11"
+      }
+    },
+    "head": {
+      "branch": "restacked"
+    },
+    "id": "restacked",
+    "path": "/work/11",
+    "repository_id": "repo",
+    "state": "ready",
+    "worktree_number": 12
   }
 ]

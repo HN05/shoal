@@ -62,7 +62,6 @@ pub enum TargetCheck {
     Lifecycle(LifecycleEvent),
     HeldSpace,
     MarkedSpace,
-    StackedWorkspace,
     /// A space whose agent session this machine's terminal hosts keep.
     SessionSpace,
     /// A space whose agent's directory this machine has, for a shell or an
@@ -130,7 +129,6 @@ impl TargetCheck {
             | Self::RunningSpace
             | Self::HeldSpace
             | Self::MarkedSpace
-            | Self::StackedWorkspace
             | Self::SessionSpace
             | Self::DirectorySpace => false,
             Self::ReadyWorkspace
@@ -203,7 +201,6 @@ impl TargetCheck {
             Self::Completion(event) => event.judge(space, &space.space_state),
             Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),
-            Self::StackedWorkspace => workspace(space, |w| present(w.base_worktree.is_some())),
             Self::SessionSpace => Verdict::Needs(Observation::Session),
             Self::DirectorySpace => Verdict::Needs(Observation::Directory),
         }

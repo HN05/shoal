@@ -114,6 +114,7 @@ async fn a_branch_merge_ignores_a_check_against_a_base_workspaces_branch() {
     manager
         .spaces
         .set_base_workspace(
+            &*manager,
             &SpaceSelector::id(&workspace.id),
             Some(base.name.to_string()),
         )

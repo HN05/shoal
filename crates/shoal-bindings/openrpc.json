@@ -1446,6 +1446,10 @@
       },
       "Bases": {
         "properties": {
+          "base_ref": {
+            "description": "The ref the workspace's diff and reviews compare with.",
+            "type": "string"
+          },
           "base_worktree": {
             "allOf": [
               {
@@ -7425,6 +7429,9 @@
           },
           {
             "properties": {
+              "base_ref": {
+                "type": "string"
+              },
               "base_workspace": {
                 "allOf": [
                   {
@@ -18308,7 +18315,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.33"
+    "version": "0.34"
   },
   "methods": [
     {
@@ -28194,7 +28201,7 @@
       }
     },
     {
-      "description": "The worktree a workspace's branch builds on, and those that build on\nit.",
+      "description": "The ref a workspace's diff and reviews compare with, the worktree its\nbranch builds on, and those that build on it.",
       "errors": [
         {
           "code": 1,
@@ -28236,7 +28243,7 @@
       }
     },
     {
-      "description": "Build a workspace's branch on the workspace `base` names, such as\n`s12` or its name.",
+      "description": "Build a workspace's branch on the workspace or branch `base` names, such\nas `s12`, a workspace's branch, `main` or `origin/release`.",
       "errors": [
         {
           "code": 1,
@@ -28286,7 +28293,7 @@
       "x-shoal-target": "base"
     },
     {
-      "description": "Build a workspace's branch on the default branch again.",
+      "description": "Compare a workspace with the default branch again, without a base\nworkspace.",
       "errors": [
         {
           "code": 1,

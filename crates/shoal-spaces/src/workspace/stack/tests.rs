@@ -57,7 +57,15 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
         .collect();
     assert_eq!(stacked, [&upper.id]);
 
-    for (removed, base) in [(&middle, Some(lower.id.clone())), (&lower, None)] {
+    let compared =
+        |workspace: &crate::model::Workspace| (workspace.checkout.base_ref()).map(str::to_owned);
+    assert_eq!(compared(&upper).as_deref(), Some("refs/heads/middle"));
+    // Each takes the place of the removed base: its base worktree and the
+    // branch it compared with.
+    for (removed, base, reference) in [
+        (&middle, Some(lower.id.clone()), "refs/heads/lower"),
+        (&lower, None, "refs/heads/main"),
+    ] {
         manager
             .spaces
             .remove_selected(
@@ -68,16 +76,12 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
             )
             .await
             .unwrap();
-        assert_eq!(
-            manager
-                .spaces
-                .workspace(&manager.named("upper").await)
-                .await
-                .unwrap()
-                .base_writer()
-                .map(|base| base.id.clone()),
-            base
-        );
+        let upper = (manager.spaces)
+            .workspace(&manager.named("upper").await)
+            .await
+            .unwrap();
+        assert_eq!(upper.base_writer().map(|base| base.id.clone()), base);
+        assert_eq!(compared(&upper).as_deref(), Some(reference));
     }
 
     let events = manager.space_events(None, 100).await.unwrap();
@@ -96,7 +100,7 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
                     event.details.cause,
                     match &event.details.event {
                         SpaceEvent::Created { base_workspace, .. }
-                        | SpaceEvent::BaseChanged { base_workspace } => base_workspace.clone(),
+                        | SpaceEvent::BaseChanged { base_workspace, .. } => base_workspace.clone(),
                         _ => None,
                     },
                 ))
@@ -120,7 +124,7 @@ async fn creation_infers_the_base_and_removal_moves_stacked_workspaces_down() {
 
 #[test]
 fn a_base_replaces_only_the_base_the_workspace_still_builds_on() {
-    use super::{replace_base, stack_on};
+    use super::{Restacked, replace_base, stack_on};
     use shoal_ids::space_ids::SpaceId;
     use shoal_store::test_support::{migrated_with, seeds, write};
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
@@ -130,16 +134,68 @@ fn a_base_replaces_only_the_base_the_workspace_still_builds_on() {
     }
     let [stacked, base, next] = ["stacked", "base", "next"].map(SpaceId::from);
     stack_on(&tx, &stacked, &base, EventCause::Manual).unwrap();
+    seeds::base_ref(&tx, &stacked, "refs/heads/base").unwrap();
     let cause = EventCause::Merged;
-    assert!(!replace_base(&tx, &stacked, &next, None, cause).unwrap());
-    assert!(replace_base(&tx, &stacked, &base, Some(&next), cause).unwrap());
+    let merged_head = "abc".into();
+    let onto_main = Restacked {
+        new_base: None,
+        target: "refs/remotes/origin/main",
+        merged_head: &merged_head,
+    };
+    // A restack onto a base workspace compares with its local branch,
+    // whatever ref the rebase named.
+    let onto_next = Restacked {
+        new_base: Some(&next),
+        ..onto_main
+    };
+    assert!(!replace_base(&tx, &stacked, &next, &onto_main, cause).unwrap());
+    assert!(replace_base(&tx, &stacked, &base, &onto_next, cause).unwrap());
+    // A retry of the first move finds the workspace moved and keeps it there.
+    assert!(!replace_base(&tx, &stacked, &base, &onto_main, cause).unwrap());
     let based = crate::store::journal::base_of(&tx.state(), &stacked);
     let changed = crate::events::newest_of(&tx, &stacked, &[EventKind::BaseChanged]).unwrap();
     assert_eq!(
         (
             based.map(|base| base.id),
+            crate::spaces::records::base_ref(&tx, &stacked),
             changed.and_then(|event| event.cause)
         ),
-        (Some(next), Some(cause))
+        (Some(next), Some("refs/heads/next".to_owned()), Some(cause))
+    );
+    let state = tx.state();
+    let row = shoal_store::spaces::workspace_row(&state, &stacked).unwrap();
+    assert_eq!(row.base().unwrap().merged_head, Some(merged_head));
+}
+
+#[test]
+fn a_restack_after_a_manual_base_change_keeps_the_manual_choice() {
+    use super::{BaseChoice, Restacked, choose_base, replace_base, stack_on};
+    use shoal_ids::space_ids::SpaceId;
+    use shoal_store::test_support::{migrated_with, seeds, write};
+    let mut db = migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = write(&mut db).unwrap();
+    for id in ["stacked", "base"] {
+        seeds::ready_workspace(&tx, "repo", id, id).unwrap();
+    }
+    let [stacked, base] = ["stacked", "base"].map(SpaceId::from);
+    stack_on(&tx, &stacked, &base, EventCause::Manual).unwrap();
+    let release = BaseChoice {
+        worktree: None,
+        reference: "refs/heads/release".into(),
+        merged_head: None,
+    };
+    choose_base(&tx, &stacked, &release, EventCause::Manual).unwrap();
+
+    let restacked = Restacked {
+        new_base: None,
+        target: "refs/remotes/origin/main",
+        merged_head: &"abc".into(),
+    };
+    let sweep = replace_base(&tx, &stacked, &base, &restacked, EventCause::Pr);
+
+    assert!(!sweep.unwrap());
+    assert_eq!(
+        crate::spaces::records::base_ref(&tx, &stacked).as_deref(),
+        Some("refs/heads/release")
     );
 }

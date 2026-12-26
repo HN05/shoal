@@ -46,12 +46,13 @@ pub fn create_branch(
     Prepared::new(WorkspaceMethod::CreateBranch { workspace, branch })
 }
 
-pub fn check_base(workspace: SpaceSelector, base: String) -> Prepared<()> {
+/// Whether `set_base` with `base` would change the workspace's base.
+pub fn check_base(workspace: SpaceSelector, base: Option<String>) -> Prepared<()> {
     Prepared::new(WorkspaceMethod::CheckBaseWorkspace { workspace, base })
 }
 
-/// Build `workspace` on the workspace `base`, or on the default branch
-/// without one.
+/// Build `workspace` on the workspace or branch `base`, or compare it with
+/// the default branch without a base workspace.
 pub fn set_base(workspace: SpaceSelector, base: Option<String>) -> Prepared<Workspace> {
     Prepared::new(WorkspaceMethod::SetBaseWorkspace { workspace, base })
 }

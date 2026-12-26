@@ -22,6 +22,16 @@
         "commit": {
           "$ref": "#/$defs/CommitId"
         },
+        "merged_head": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "reference": {
           "type": [
             "string",

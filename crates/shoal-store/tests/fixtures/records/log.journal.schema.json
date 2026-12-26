@@ -1414,6 +1414,12 @@
         },
         {
           "properties": {
+            "base_ref": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "base_workspace": {
               "anyOf": [
                 {

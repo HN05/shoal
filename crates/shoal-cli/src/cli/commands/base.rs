@@ -11,7 +11,7 @@ use crate::{
     cli::{
         args::changes::BaseCommand,
         context::Context,
-        text::Text,
+        text::{Text, short_ref},
         ui::{self, Acting},
     },
     model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef, WrittenWorktree},
@@ -82,19 +82,22 @@ async fn show<C: Prints<Bases>>(
                 .workspace
         }
     };
-    let value = Bases {
-        base_worktree: workspace.base_worktree.clone(),
-        stacked_worktrees: workspace.stacked_worktrees.clone(),
-    };
-    ctx.show(value, |_| {
-        let mut text = Text::default();
-        if workspace.base_worktree.is_none() {
-            writeln!(text, "No base worktree");
-        }
-        render(&mut text, &workspace);
-        out!("{}", text.into_string());
+    ctx.show(Bases::of(&workspace), |_| {
+        out!("{}", bases_text(&workspace))
     })?;
     Ok(0)
+}
+
+fn bases_text(workspace: &Workspace) -> String {
+    let mut text = Text::default();
+    if let Some(reference) = workspace.checkout.base_ref() {
+        writeln!(text, "Base branch: {}", short_ref(reference));
+    }
+    if workspace.base_worktree.is_none() {
+        writeln!(text, "No base worktree");
+    }
+    render(&mut text, workspace);
+    text.into_string()
 }
 
 enum Change {
@@ -109,9 +112,7 @@ impl Change {
             Self::Set(None) => Some(pick(ctx, &target.workspace).await?),
             Self::Clear => None,
         };
-        if target.needs_confirmation(ctx)
-            && let Some(base) = &base
-        {
+        if target.needs_confirmation(ctx) {
             crate::client::workspaces::check_base(target.workspace.clone(), base.clone())
                 .send(&ctx.paths)
                 .await?;
@@ -208,3 +209,6 @@ pub(super) fn basing(command: Option<&BaseCommand>) -> Acting {
         None => Acting::request(crate::client::workspaces::inspect),
     }
 }
+
+#[cfg(test)]
+mod tests;
