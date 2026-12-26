@@ -127,6 +127,10 @@ pub fn set_paused(
     Ok(())
 }
 
+pub fn paused(state: &shoal_store::State, scope: &str, name: &str) -> bool {
+    records::state(state, scope, name).is_some_and(|state| state.paused)
+}
+
 pub fn count_from(db: &Write<'_>, scope: &str, name: &str, to: UnixTime) {
     amend_state(db, scope, name, |state| state.counted_from = to);
 }
@@ -171,6 +175,11 @@ pub fn begin_launch(db: &Write<'_>, id: i64, launch: &FiringLaunch) {
 
 pub fn last_run(state: &shoal_store::State, scope: &str, name: &str) -> Option<TriggerRun> {
     records::last_run(state, scope, name).map(|(_, run)| run)
+}
+
+/// Each firing records a run with a newer ID.
+pub fn newest_run(state: &shoal_store::State, scope: &str, name: &str) -> Option<i64> {
+    records::last_run(state, scope, name).map(|(id, _)| id)
 }
 
 pub fn last_started(state: &shoal_store::State, scope: &str, name: &str) -> Option<(i64, Started)> {

@@ -1,10 +1,18 @@
 // The actions model `triggers/pull_requests.rs`,
-// `triggers/pull_requests/forge.rs`, `triggers/launching.rs` and
-// `triggers/state/consumptions.rs` in `crates/shoal-runner/src`.
+// `triggers/pull_requests/forge.rs`, `triggers/launching.rs`,
+// `triggers/stamped.rs` and `triggers/state/consumptions.rs` in
+// `crates/shoal-runner/src`.
 module consumptions {
   type Phase = Idle | Firing | Launching | Sending | Kept | GivenBack | Removing
 
   type Removal = Removed | Refused | Unknown
+
+  // The listing a reader read without the firing claim, with the stamp of
+  // the trigger's firings and taken request before it read.
+  type Look = { listed: bool, listable: bool, fires: int, taken: bool }
+
+  // The trigger pass and `trigger run` read the forge on their own.
+  pure val READERS = Set("pass", "run")
 
   var labelled: bool
   var open: bool
@@ -18,6 +26,8 @@ module consumptions {
   var launches: int
   var forgiven: int
   var unknown: int
+  var fires: int
+  var looks: str -> Look
 
   action init = all {
     labelled' = false,
@@ -32,6 +42,8 @@ module consumptions {
     launches' = 0,
     forgiven' = 0,
     unknown' = 0,
+    fires' = 0,
+    looks' = Map(),
   }
 
   action add = all {
@@ -42,6 +54,7 @@ module consumptions {
     open' = open, taken' = taken, launching' = launching,
     recorded' = recorded, phase' = phase, recovering' = recovering,
     sent' = sent, launches' = launches, unknown' = unknown,
+    fires' = fires, looks' = looks,
   }
 
   action toggle = all {
@@ -49,7 +62,7 @@ module consumptions {
     labelled' = labelled, taken' = taken, launching' = launching,
     recorded' = recorded, phase' = phase, recovering' = recovering,
     sent' = sent, additions' = additions, launches' = launches,
-    forgiven' = forgiven, unknown' = unknown,
+    forgiven' = forgiven, unknown' = unknown, fires' = fires, looks' = looks,
   }
 
   // Models `recover_launch`.
@@ -65,24 +78,46 @@ module consumptions {
     recovering' = true,
     labelled' = labelled, open' = open, taken' = taken,
     launching' = launching, recorded' = recorded, additions' = additions,
-    forgiven' = forgiven, unknown' = unknown,
+    forgiven' = forgiven, unknown' = unknown, fires' = fires, looks' = looks,
   }
 
-  // Models `fire_active_pulls`, `taken_requests`, `label_gone`.
-  action list(readable: bool): bool = all {
+  // Models `read_pulls`, `listed_pulls` and `stamped`, without the firing
+  // claim, whatever the phase.
+  action look(reader: str, listable: bool): bool = all {
+    looks' = looks.put(reader, {
+      listed: open and labelled,
+      listable: listable,
+      fires: fires,
+      taken: taken,
+    }),
+    labelled' = labelled, open' = open, taken' = taken,
+    launching' = launching, recorded' = recorded, phase' = phase,
+    recovering' = recovering, sent' = sent, additions' = additions,
+    launches' = launches, forgiven' = forgiven, unknown' = unknown,
+    fires' = fires,
+  }
+
+  // Models `fresh`, `fire_active_pulls`, `taken_requests` and `label_gone`,
+  // which decide under the firing claim on the listing the reader read,
+  // unless the trigger fired or its taken request changed since.
+  action list(reader: str, readable: bool): bool = all {
     phase == Idle,
     not(launching),
-    val listed = open and labelled
+    looks.keys().contains(reader),
+    val seen = looks.get(reader)
+    val fresh = seen.fires == fires and seen.taken == taken
+    val decides = fresh and seen.listable
     all {
-      taken' = (taken and (listed or labelled or not(readable))),
-      phase' = (if (not(listed) or not(readable)) Idle
+      taken' = (taken and (not(decides) or seen.listed or labelled or not(readable))),
+      phase' = (if (not(decides) or not(seen.listed)) Idle
         else if (taken) Removing
         else Firing),
     },
+    looks' = looks.keys().exclude(Set(reader)).mapBy(other => looks.get(other)),
     labelled' = labelled, open' = open, launching' = launching,
     recorded' = recorded, recovering' = recovering, sent' = sent,
     additions' = additions, launches' = launches, forgiven' = forgiven,
-    unknown' = unknown,
+    unknown' = unknown, fires' = fires,
   }
 
   // Models `record_firing`, `take`.
@@ -91,9 +126,11 @@ module consumptions {
     taken' = true,
     launching' = true,
     phase' = Launching,
+    fires' = fires + 1,
     labelled' = labelled, open' = open, recorded' = recorded,
     recovering' = recovering, sent' = sent, additions' = additions,
     launches' = launches, forgiven' = forgiven, unknown' = unknown,
+    looks' = looks,
   }
 
   // Models `launch_trigger`.
@@ -104,7 +141,7 @@ module consumptions {
     labelled' = labelled, open' = open, taken' = taken,
     launching' = launching, recovering' = recovering, sent' = sent,
     additions' = additions, launches' = launches, forgiven' = forgiven,
-    unknown' = unknown,
+    unknown' = unknown, fires' = fires, looks' = looks,
   }
 
   // Models `send_launch`.
@@ -116,6 +153,7 @@ module consumptions {
     labelled' = labelled, open' = open, taken' = taken,
     launching' = launching, recorded' = recorded, recovering' = recovering,
     additions' = additions, forgiven' = forgiven, unknown' = unknown,
+    fires' = fires, looks' = looks,
   }
 
   // Models `settle_launch`, `settle_run`.
@@ -129,6 +167,7 @@ module consumptions {
     recovering' = false,
     labelled' = labelled, open' = open, additions' = additions,
     launches' = launches, forgiven' = forgiven, unknown' = unknown,
+    fires' = fires, looks' = looks,
   }
 
   // Models `consume`, `remove_label`.
@@ -140,17 +179,20 @@ module consumptions {
     phase' = Idle,
     open' = open, launching' = launching, recorded' = recorded,
     recovering' = recovering, sent' = sent, additions' = additions,
-    launches' = launches, forgiven' = forgiven,
+    launches' = launches, forgiven' = forgiven, fires' = fires,
+    looks' = looks,
   }
 
+  // A restart loses the reads in memory.
   action crash = all {
     phase != Idle,
     phase' = Idle,
     recovering' = false,
+    looks' = Map(),
     labelled' = labelled, open' = open, taken' = taken,
     launching' = launching, recorded' = recorded, sent' = sent,
     additions' = additions, launches' = launches, forgiven' = forgiven,
-    unknown' = unknown,
+    unknown' = unknown, fires' = fires,
   }
 
   action step = any {
@@ -158,8 +200,12 @@ module consumptions {
     toggle,
     nondet took = Set(true, false).oneOf()
     recover(took),
+    nondet reader = READERS.oneOf()
+    nondet listable = Set(true, false).oneOf()
+    look(reader, listable),
+    nondet reader = READERS.oneOf()
     nondet readable = Set(true, false).oneOf()
-    list(readable),
+    list(reader, readable),
     fire,
     nondet ok = Set(true, false).oneOf()
     begin(ok),
@@ -189,7 +235,8 @@ module consumptions {
   run aLabelLeftAfterItsLaunchGoesWithoutAnotherTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(send(true))
@@ -197,7 +244,8 @@ module consumptions {
       .then(recover(true))
       .expect(phase == Kept and launches == 1)
       .then(settle)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Removing)
       .then(remove(Removed))
       .expect(launches == 1 and not(labelled) and not(taken) and invariants)
@@ -205,20 +253,23 @@ module consumptions {
   run aCrashBeforeTheLaunchRecordedGivesTheRequestBackTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(crash)
       .then(recover(true))
       .expect(phase == GivenBack)
       .then(settle)
       .expect(labelled and not(taken) and not(launching))
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Firing and invariants)
 
   run aCrashBeforeTheRecordedLaunchWentOutSendsItOnceTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(crash)
@@ -227,59 +278,70 @@ module consumptions {
       .then(recover(true))
       .expect(launches == 1)
       .then(settle)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Removing and invariants)
 
   run aRunThatLaunchesHoldsThePassTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(crash)
-      .then(list(true).fail())
+      .then(look("pass", true))
+      .then(list("pass", true).fail())
 
   run aPrThatCannotBeReadStaysTakenTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(send(true))
       .then(settle)
       .then(remove(Refused))
-      .then(list(false))
+      .then(look("pass", false))
+      .then(list("pass", true))
       .expect(taken and phase == Idle)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(remove(Removed))
       .expect(launches == 1 and not(labelled))
 
   run aPrClosedForAWhileStaysTakenTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(send(true))
       .then(settle)
       .then(remove(Refused))
       .then(toggle)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(taken)
       .then(toggle)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Removing)
 
   run anAdditionAfterTheLabelWentLaunchesAgainTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(send(true))
       .then(settle)
       .then(remove(Removed))
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Firing)
       .then(fire)
       .then(begin(true))
@@ -289,25 +351,63 @@ module consumptions {
   run aFailedLaunchGivesTheRequestBackTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(send(false))
       .then(settle)
       .expect(labelled and not(taken))
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Firing)
 
   run anAdditionDuringAnUnknownRemovalCountsAsTheOldOneTest =
     init
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .then(fire)
       .then(begin(true))
       .then(send(true))
       .then(settle)
       .then(remove(Unknown))
       .then(add)
-      .then(list(true))
+      .then(look("pass", true))
+      .then(list("pass", true))
       .expect(phase == Removing and forgiven == 1 and invariants)
+
+  run aLookBeforeAnotherReaderFiredFiresNothingTest =
+    init
+      .then(add)
+      .then(look("pass", true))
+      .then(look("run", true))
+      .then(list("run", true))
+      .then(fire)
+      .then(begin(true))
+      .then(send(true))
+      .then(settle)
+      .then(remove(Removed))
+      .then(list("pass", true))
+      .expect(phase == Idle and launches == 1 and invariants)
+
+  run aLookBeforeAnotherReaderRemovedATakenLabelFiresNothingTest =
+    init
+      .then(add)
+      .then(look("pass", true))
+      .then(list("pass", true))
+      .then(fire)
+      .then(begin(true))
+      .then(send(true))
+      .then(crash)
+      .then(recover(true))
+      .then(settle)
+      .expect(labelled and taken and phase == Idle)
+      .then(look("run", true))
+      .then(look("pass", true))
+      .then(list("pass", true))
+      .expect(phase == Removing)
+      .then(remove(Removed))
+      .then(list("run", true))
+      .expect(phase == Idle and launches == 1 and invariants)
 }

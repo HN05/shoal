@@ -13,6 +13,7 @@ mod continuation;
 mod firing;
 mod launching;
 mod pull_requests;
+mod stamped;
 pub(crate) mod state;
 mod timer;
 pub(crate) mod unowned;

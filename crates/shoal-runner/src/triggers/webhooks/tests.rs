@@ -321,6 +321,54 @@ async fn a_delivery_whose_firing_fails_for_a_day_is_given_up_and_told() {
 }
 
 #[tokio::test]
+async fn a_delivery_fires_while_a_poll_waits_for_the_forge() {
+    let polling = "[triggers.review]\non = 'pull_request'\nlabel = 'review'\nagent = 'claude'\n";
+    let fixture = Fixture::new(&format!("{LABELLED}{polling}")).await;
+    let (asked, asking) = std::sync::mpsc::channel();
+    let (answer, answering) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(Some((asked, answering)));
+    let server = shoal_forge::test_support::Server::start(move |_| {
+        // The first request waits until the test answers it.
+        if let Some((asked, answering)) = held.lock().unwrap().take() {
+            asked.send(()).unwrap();
+            answering.recv().unwrap();
+        }
+        (200, Vec::new(), b"[]".to_vec())
+    });
+    fixture.place_on_forge(&format!("http://{}/team/repo", server.host));
+    fixture.configure(&format!(
+        "[machine.forges.\"{}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n",
+        server.host
+    ));
+    let (runner, daemon) = (fixture.runner.clone(), fixture.daemon());
+    let polled = tokio::spawn(async move { runner.trigger_pass(&daemon, UnixTime::now()).await });
+    let waiting = tokio::task::spawn_blocking(move || asking.recv());
+    guard("the poll's forge request", waiting)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let daemon = fixture.daemon();
+    let trigger = labelled(fixture.runner.configured_triggers(&*daemon).await);
+    let delivery = (fixture
+        .runner
+        .keep_delivery(&trigger, UnixTime::now(), issue_request()))
+    .await
+    .unwrap();
+    let firing = fixture
+        .runner
+        .fire_kept_delivery(&daemon, &trigger, delivery);
+    guard("the delivery's firing", firing).await.unwrap();
+    assert_eq!(
+        outcomes(&runs(&fixture, "labelled").await),
+        [RunOutcome::Started]
+    );
+
+    answer.send(()).unwrap();
+    guard("the poll", polled).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_filtered_delivery_is_accepted_like_any_other() {
     let (fixture, address) = listening(LABELLED).await;
     let unlabelled = r#"{"issue":{"number":7,"title":"Typo","labels":[]}}"#;

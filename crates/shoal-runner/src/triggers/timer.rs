@@ -24,13 +24,24 @@ pub async fn run(runner: Arc<Runner>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Runner {
-    /// Returns the next time a timer comes.
+    /// Returns the next time a timer comes. The forge's issues and PRs are
+    /// read before the firing claim, which a webhook's firing waits for.
     pub(super) async fn trigger_pass(
         &self,
         daemon: &Arc<dyn Daemon>,
         now: UnixTime,
     ) -> Option<UnixTime> {
-        let _firing = match self.claim_firing().await {
+        let fires_global = daemon.settings().acts_on_global_config();
+        let mut triggers = self.configured_triggers(&**daemon).await;
+        triggers.retain(|trigger| trigger.repository.is_some() || fires_global);
+        let polled = match self.triggers.poll_due(now) {
+            true => Some((
+                self.read_unowned_issues(&**daemon, &triggers, now).await,
+                self.read_pull_requests(&**daemon, &triggers).await,
+            )),
+            false => None,
+        };
+        let firing = match self.claim_firing().await {
             Ok(claim) => claim,
             Err(error) => {
                 log!("triggers not fired: {error:#}");
@@ -38,9 +49,6 @@ impl Runner {
             }
         };
         let mut next: Option<UnixTime> = None;
-        let fires_global = daemon.settings().acts_on_global_config();
-        let mut triggers = self.configured_triggers(&**daemon).await;
-        triggers.retain(|trigger| trigger.repository.is_some() || fires_global);
         let triggers = self.recovered_triggers(daemon, triggers, now).await;
         self.fire_left_deliveries(daemon, &triggers, now).await;
         for trigger in &triggers {
@@ -65,9 +73,9 @@ impl Runner {
                 Err(error) => log!("{} did not fire: {error:#}", trigger.label()),
             }
         }
-        if self.triggers.poll_due(now) {
-            self.fire_unowned_issues(daemon, &triggers, now).await;
-            self.fire_pull_requests(daemon, &triggers, now).await;
+        if let Some((issues, pulls)) = polled {
+            (self.fire_unowned_issues(daemon, &firing, &triggers, issues, now)).await;
+            (self.fire_pull_requests(daemon, &firing, &triggers, pulls, now)).await;
         }
         next
     }
@@ -157,6 +165,12 @@ impl Runner {
         let run = (self.launch_trigger(daemon, trigger, launch, queued.waiting.clone())).await?;
         let launched = Some((&queued.waiting, now));
         (self.settle_launch(trigger, queued.id, launched, &run.into())).await
+    }
+
+    /// Read without recording a state for a trigger that has none.
+    pub(super) fn paused_now(&self, trigger: &Configured) -> bool {
+        let (scope, name) = (trigger.scope(), trigger.name.clone());
+        state::paused(&self.store.state(), &scope, &name)
     }
 
     pub(super) async fn trigger_state(
