@@ -1,5 +1,5 @@
 """The rust job's steps, which ci.yml runs one by one and `shoal run rust`
-runs in full, so a local run checks what the job would."""
+runs in full, so a local run attests what the job would check."""
 import contextlib
 import io
 import re

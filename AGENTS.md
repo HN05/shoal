@@ -118,8 +118,11 @@ under CPU load, on few CPUs or through stalls. The test must fail under it
 before the fix and pass under the same options after it. Otherwise say in the
 PR why the failure cannot be reproduced.
 
-Before review of Rust changes, run `shoal run fmt -- --check`, `shoal run lint`
-and `shoal run test-affected`. Add `shoal run doctest` for doctest changes.
+Before review of Rust changes, and again before each push, commit and run
+`shoal run rust`, and on Linux `shoal run musl-tests`, with nothing
+uncommitted. They run CI's `rust` and `musl-tests` jobs. A pass
+[attests](docs/ci.md#attested-checks) the head, and the PR's run skips that
+job there. Push only once they finish.
 Run `shoal run generate` for public API changes and commit the result.
 
 ## Issues

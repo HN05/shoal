@@ -35,7 +35,8 @@ class MergeQueueChecksTests(unittest.TestCase):
     def test_each_check_is_a_job_named_by_the_gate(self):
         outputs = re.search(r"^    outputs:\n((?: {6}.*\n)+)", job("gate"), re.M)[1]
         keys = {value.strip(): key.strip()
-                for key, value in (line.split(":", 1) for line in outputs.splitlines())}
+                for key, value in (line.split(":", 1) for line in outputs.splitlines()
+                                   if not line.lstrip().startswith("#"))}
         for check in queue_checks():
             with self.subTest(check=check):
                 parts = CHECK.fullmatch(check)
@@ -44,6 +45,14 @@ class MergeQueueChecksTests(unittest.TestCase):
                 text = job(parts["job"])
                 self.assertRegex(text, re.compile(rf"^    name: {re.escape(parts['job'])}$", re.M))
                 self.assertIn(f"needs.gate.outputs.{keys[parts['label']]}", text)
+
+    def test_each_checks_matrix_holds_only_its_label(self):
+        # Forgejo adds every matrix value to the job's name, even where the
+        # name names the matrix, so another value would rename the check.
+        for check in queue_checks():
+            with self.subTest(check=check):
+                matrix = re.search(r"^      matrix:\n((?: {8}.*\n)+)", job(CHECK.fullmatch(check)["job"]), re.M)[1]
+                self.assertEqual([line.split(":")[0].strip() for line in matrix.splitlines()], ["checks"])
 
 
 if __name__ == "__main__":

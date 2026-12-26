@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs ci.yml's musl-tests job, which `shoal run musl-tests` runs in full
-# too: the musl tests of the ownership module and the
+# Runs ci.yml's musl-tests job, which `shoal run musl-tests` runs in full to
+# attest the check: the musl tests of the ownership module and the
 # allocators that the change needs, holding a target directory slot.
 #
 # Usage: musl-tests.sh [--push] [--base COMMIT]

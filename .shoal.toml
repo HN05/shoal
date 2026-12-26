@@ -14,7 +14,8 @@ test-affected = ["python3", "scripts/test_affected.py"]
 # Writes the public API's OpenRPC document once the bindings render from it;
 # shoal-rpc's tests reject a stale committed document.
 generate = ["cargo", "run", "--quiet", "--package", "shoal-generate", "--"]
-# What ci.yml's rust and musl-tests jobs run.
+# What ci.yml's rust and musl-tests jobs run. A run in full at a committed
+# head attests the job's check there, which the PR's run then skips.
 rust = ["python3", "scripts/ci_rust.py"]
 musl-tests = [".forgejo/scripts/musl-tests.sh"]
 
@@ -23,6 +24,10 @@ presets = ["cargo"]
 
 [ci]
 cancel_on_conflict = true
+
+[ci.attest]
+rust = "rust"
+musl-tests = "musl-tests"
 
 [merge]
 method = "rebase"

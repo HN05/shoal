@@ -1,5 +1,5 @@
 """Runs the steps of ci.yml's rust job, which `shoal run rust` runs in full
-too: the toolchain check, format, Clippy, the affected tests,
+to attest the check: the toolchain check, format, Clippy, the affected tests,
 the package source check and the doc tests.
 
 Usage: ci_rust.py [STEP] [--base COMMIT]

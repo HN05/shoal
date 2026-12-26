@@ -37,6 +37,8 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Where a job that an agent's run attested skips its steps.
+  ATTESTED_RUNNER: docker
 
 jobs:
   undraft:
@@ -137,18 +139,48 @@ jobs:
       scripts_checks: checks, script tests
       musl_tests_checks: ownership, allocators
       spec_checks: quint
+      # A job runs on ATTESTED_RUNNER, skipping its steps, where an agent's
+      # run attested its check on the PR's head (docs/ci.md#attested-checks).
+      # A failed or skipped lookup leaves the full run on a Shoal runner.
+      rust_runner: ${{ steps.rust.outputs.attested == 'true' && env.ATTESTED_RUNNER || 'shoal' }}
+      musl_tests_runner: ${{ steps.musl_tests.outputs.attested == 'true' && env.ATTESTED_RUNNER || 'shoal' }}
     steps:
       - name: Admit the checks
         run: echo "running the checks"
+
+      # Shoal posts a commit's attestations one after another right after
+      # its push, so the first lookup waits for them and the second gives
+      # the rest a few seconds.
+      # The merge queue's candidates, main and dispatches run every job.
+      - name: Look for an attestation of rust
+        id: rust
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: https://git.henriknordvik.com/HN05/shoal/actions/attested@main
+        with:
+          check: rust
+          wait: "20"
+
+      - name: Look for an attestation of musl-tests
+        id: musl_tests
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: https://git.henriknordvik.com/HN05/shoal/actions/attested@main
+        with:
+          check: musl-tests
+          wait: "5"
 
   rust:
     name: rust
     needs: gate
     if: "!cancelled()"
+    # Forgejo adds every matrix value to the job's name, which the merge
+    # queue's checks name, so the runner comes from the gate directly. An
+    # empty output, as a failed gate leaves, gives the full run.
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.checks }}"]
-    runs-on: shoal
+    runs-on: ${{ needs.gate.outputs.rust_runner || 'shoal' }}
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 60
     defaults:
@@ -158,26 +190,37 @@ jobs:
       PR_BASE: ${{ github.event.pull_request.base.sha }}
       # Builds as the seed did (docs/ci.md#jobs-that-start-from-the-seed).
       CARGO_INCREMENTAL: "1"
-    # scripts/ci_rust.py's steps, in order, which `shoal run rust` runs too.
+    # scripts/ci_rust.py's steps, in order, which `shoal run rust` runs to
+    # attest the check.
     steps:
+      - name: Attested by an agent's run
+        if: needs.gate.outputs.rust_runner == env.ATTESTED_RUNNER
+        run: echo "shoal/attest/rust passed on ${{ github.sha }}"
+
       - name: Toolchain
+        if: needs.gate.outputs.rust_runner != env.ATTESTED_RUNNER
         run: python3 scripts/ci_rust.py toolchain --base "$PR_BASE"
 
       - name: cargo fmt --check
+        if: needs.gate.outputs.rust_runner != env.ATTESTED_RUNNER
         run: python3 scripts/ci_rust.py fmt --base "$PR_BASE"
 
       - name: cargo clippy
+        if: needs.gate.outputs.rust_runner != env.ATTESTED_RUNNER
         run: python3 scripts/ci_rust.py clippy --base "$PR_BASE"
 
       - name: cargo nextest run
+        if: needs.gate.outputs.rust_runner != env.ATTESTED_RUNNER
         run: python3 scripts/ci_rust.py nextest --base "$PR_BASE"
 
       - name: Packages build only from their own files
+        if: needs.gate.outputs.rust_runner != env.ATTESTED_RUNNER
         run: python3 scripts/ci_rust.py package-sources --base "$PR_BASE"
 
       # `cargo test --doc` starts rustdoc for every library, whatever its
       # manifest's `doctest` says, so the step names doc tests instead.
       - name: Doc tests
+        if: needs.gate.outputs.rust_runner != env.ATTESTED_RUNNER
         run: python3 scripts/ci_rust.py doctests --base "$PR_BASE"
 
   scripts:
@@ -262,19 +305,27 @@ jobs:
     name: musl-tests
     needs: gate
     if: "!cancelled()"
+    # The runner comes from the gate, as the rust job's does.
     strategy:
       matrix:
         checks: ["${{ needs.gate.outputs.musl_tests_checks }}"]
     # Only Linux runs the musl binaries the tests build.
-    runs-on: [shoal, linux]
+    runs-on:
+      - ${{ needs.gate.outputs.musl_tests_runner || 'shoal' }}
+      - ${{ (needs.gate.outputs.musl_tests_runner || 'shoal') == 'shoal' && 'linux' || needs.gate.outputs.musl_tests_runner }}
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 60
     defaults:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     steps:
+      - name: Attested by an agent's run
+        if: needs.gate.outputs.musl_tests_runner == env.ATTESTED_RUNNER
+        run: echo "shoal/attest/musl-tests passed on ${{ github.sha }}"
+
       - name: Base
         id: base
+        if: needs.gate.outputs.musl_tests_runner != env.ATTESTED_RUNNER
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           REF: ${{ github.ref }}
@@ -282,8 +333,9 @@ jobs:
           TOKEN: ${{ github.token }}
         run: .forgejo/scripts/fetch-base.sh
 
-      # `shoal run musl-tests` runs the same script.
+      # `shoal run musl-tests` runs the same script to attest the check.
       - name: Musl tests of the ownership module and the allocators, as the change needs (holding a target directory slot)
+        if: needs.gate.outputs.musl_tests_runner != env.ATTESTED_RUNNER
         shell: bash
         env:
           BASE: ${{ steps.base.outputs.base }}
