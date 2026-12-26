@@ -296,7 +296,8 @@ fn trust_claude_workspace(config: &std::path::Path, workspace: &std::path::Path)
         .to_str()
         .context("workspace path is not UTF-8")?
         .to_owned();
-    let _lock = lock_trust_config(config)?;
+    let locked = lock_trust_config(config)?;
+    let config = &locked.path;
     let text = crate::fsutil::read_optional(config)
         .with_context(|| format!("read {}", config.display()))?
         .unwrap_or_else(|| "{}".into());
@@ -317,8 +318,6 @@ fn trust_claude_workspace(config: &std::path::Path, workspace: &std::path::Path)
         return Ok(false);
     }
     project.insert("hasTrustDialogAccepted".into(), Value::Bool(true));
-    let directory = config.parent().context("Claude config has no parent")?;
-    std::fs::create_dir_all(directory)?;
     atomic::replace_atomically(
         config,
         &serde_json::to_vec_pretty(&root)?,
@@ -334,10 +333,11 @@ fn trust_claude_workspace(config: &std::path::Path, workspace: &std::path::Path)
 fn remove_claude_trust(config: &std::path::Path, paths: &[std::path::PathBuf]) -> Result<bool> {
     use serde_json::Value;
 
-    let Some((config, _lock)) = lock_existing_trust_config(config)? else {
+    let Some(locked) = lock_existing_trust_config(config)? else {
         return Ok(false);
     };
-    let text = crate::fsutil::read_optional(&config)
+    let config = &locked.path;
+    let text = crate::fsutil::read_optional(config)
         .with_context(|| format!("read {}", config.display()))?
         .unwrap_or_else(|| "{}".into());
     let mut root: Value =
@@ -366,7 +366,7 @@ fn remove_claude_trust(config: &std::path::Path, paths: &[std::path::PathBuf]) -
     }
     if changed {
         atomic::replace_atomically(
-            &config,
+            config,
             &serde_json::to_vec_pretty(&root)?,
             ReplaceOptions {
                 permissions: Permissions::Preserve,
@@ -383,15 +383,9 @@ fn trust_codex_workspace(config: &std::path::Path, workspace: &std::path::Path) 
 
     let workspace = std::fs::canonicalize(workspace)?;
     let key = workspace.to_str().context("workspace path is not UTF-8")?;
-    // Follow an existing config symlink instead of replacing it.
-    let config = match std::fs::canonicalize(config) {
-        Ok(path) => path,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => config.to_owned(),
-        Err(error) => return Err(error).with_context(|| format!("resolve {}", config.display())),
-    };
-    config.parent().context("Codex config has no parent")?;
-    let _lock = lock_trust_config(&config)?;
-    let text = crate::fsutil::read_optional(&config)
+    let locked = lock_trust_config(config)?;
+    let config = &locked.path;
+    let text = crate::fsutil::read_optional(config)
         .with_context(|| format!("read {}", config.display()))?
         .unwrap_or_default();
     let mut root: DocumentMut = text
@@ -411,7 +405,7 @@ fn trust_codex_workspace(config: &std::path::Path, workspace: &std::path::Path) 
     }
     project.insert("trust_level", value("trusted"));
     atomic::replace_atomically(
-        &config,
+        config,
         root.to_string().as_bytes(),
         ReplaceOptions {
             permissions: Permissions::Preserve,
@@ -425,10 +419,11 @@ fn trust_codex_workspace(config: &std::path::Path, workspace: &std::path::Path) 
 fn remove_codex_trust(config: &std::path::Path, paths: &[std::path::PathBuf]) -> Result<bool> {
     use toml_edit::DocumentMut;
 
-    let Some((config, _lock)) = lock_existing_trust_config(config)? else {
+    let Some(locked) = lock_existing_trust_config(config)? else {
         return Ok(false);
     };
-    let text = crate::fsutil::read_optional(&config)
+    let config = &locked.path;
+    let text = crate::fsutil::read_optional(config)
         .with_context(|| format!("read {}", config.display()))?
         .unwrap_or_default();
     let mut root: DocumentMut = text
@@ -458,7 +453,7 @@ fn remove_codex_trust(config: &std::path::Path, paths: &[std::path::PathBuf]) ->
     }
     if changed {
         atomic::replace_atomically(
-            &config,
+            config,
             root.to_string().as_bytes(),
             ReplaceOptions {
                 permissions: Permissions::Preserve,
@@ -470,32 +465,49 @@ fn remove_codex_trust(config: &std::path::Path, paths: &[std::path::PathBuf]) ->
     Ok(changed)
 }
 
-// This lock coordinates Shoal processes; the agents do not use it themselves.
-fn lock_trust_config(config: &std::path::Path) -> Result<std::fs::File> {
+/// An agent's trust config, locked against other Shoal processes' changes,
+/// which the agents do not take themselves.
+struct LockedConfig {
+    /// The file a config symlink names, which a change replaces instead of
+    /// the link.
+    path: PathBuf,
+    _lock: std::fs::File,
+}
+
+/// Lock the trust config `config`, which a change creates if it is missing.
+fn lock_trust_config(config: &Path) -> Result<LockedConfig> {
+    let path = resolve_trust_config(config)?.unwrap_or_else(|| config.to_owned());
+    lock_resolved(path)
+}
+
+/// Lock the trust config `config`; none when it is missing.
+fn lock_existing_trust_config(config: &Path) -> Result<Option<LockedConfig>> {
+    resolve_trust_config(config)?.map(lock_resolved).transpose()
+}
+
+/// The file `config` names, through any symlink; none when it is missing.
+fn resolve_trust_config(config: &Path) -> Result<Option<PathBuf>> {
+    match std::fs::canonicalize(config) {
+        Ok(path) => Ok(Some(path)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("resolve {}", config.display())),
+    }
+}
+
+fn lock_resolved(path: PathBuf) -> Result<LockedConfig> {
     use std::os::unix::fs::OpenOptionsExt;
 
-    std::fs::create_dir_all(config.parent().context("agent config has no parent")?)?;
-    let mut path = config.as_os_str().to_os_string();
-    path.push(".shoal-lock");
+    std::fs::create_dir_all(path.parent().context("agent config has no parent")?)?;
+    let mut lock_path = path.as_os_str().to_os_string();
+    lock_path.push(".shoal-lock");
     let lock = std::fs::OpenOptions::new()
         .write(true)
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .open(path)?;
+        .open(lock_path)?;
     lock.lock()?;
-    Ok(lock)
-}
-
-fn lock_existing_trust_config(
-    config: &std::path::Path,
-) -> Result<Option<(std::path::PathBuf, std::fs::File)>> {
-    let config = match std::fs::canonicalize(config) {
-        Ok(config) => config,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error).with_context(|| format!("resolve {}", config.display())),
-    };
-    Ok(Some((config.clone(), lock_trust_config(&config)?)))
+    Ok(LockedConfig { path, _lock: lock })
 }
 
 #[cfg(test)]
