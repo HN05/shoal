@@ -137,6 +137,13 @@ and normal removal safeguards together.
 
 Check state space independently of workspace enumeration. Hold admission
 and notify wrappers in memory so a full database cannot block the stop.
+A wrapper then restores after the stop its wait holds, since the store may
+lack its record: a full disk refuses the write, and an idle stop that loses
+to the signal forgets its own. A disk pass whose record the store refuses
+leaves the agent to the signal rather than ask it to stop, so only a stop
+request cancels that restore.
+Refuse agent starts that bypass the queue until admission reopens, since
+the signal would stop them at once.
 Release the preallocated reserve beside the database before writing stop
 records. Verify allocation after syncing, since sparse or compressed files
 may reserve too little and some filesystems report blocks late.

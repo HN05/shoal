@@ -110,8 +110,25 @@ fn an_admitted_restore_takes_the_hold_back_and_resumes_unless_done() {
         matches!(
             decision.steps[..],
             [Step::ResumeAdmitted {
-                grant: Grant::Queue
+                grant: Grant::Queue,
+                ..
             }]
+        ),
+        "{decision:?}"
+    );
+}
+
+#[test]
+fn an_admitted_restore_resumes_after_the_stop_its_wait_holds_without_a_record() {
+    let rechecking = recovering(RecoveryStep::Rechecking(Grant::Queue));
+    let decision = on(rechecking, &records(), Event::DoneChecked(Ok(false)));
+    assert!(
+        matches!(
+            &decision.steps[..],
+            [Step::ResumeAdmitted {
+                grant: Grant::Queue,
+                protection,
+            }] if *protection == memory()
         ),
         "{decision:?}"
     );

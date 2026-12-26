@@ -1347,6 +1347,15 @@ impl AgentQueue {
         });
     }
 
+    /// Whether the disk signal stands, which stops every running agent for
+    /// the disk stop `protection` without a record.
+    pub(crate) fn signals_disk_stop(&self, protection: &crate::model::Protection) -> bool {
+        matches!(
+            protection.cause,
+            shoal_protocol::agent_ends::EndCause::DiskSpace { .. }
+        ) && self.disk_stop.borrow().is_some()
+    }
+
     pub(crate) fn disk_stops(&self) -> watch::Receiver<Option<crate::model::Protection>> {
         let mut receiver = self.disk_stop.subscribe();
         receiver.mark_changed();

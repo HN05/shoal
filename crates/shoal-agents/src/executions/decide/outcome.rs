@@ -163,9 +163,12 @@ pub enum Step {
     /// Give the restarted agent the restart's `change` and resume it.
     /// Reports [`super::Event::Resumed`].
     ResumeRestarted { change: Option<PermissionChange> },
-    /// Resume the agent the agent queue admitted for `grant`. Reports
-    /// [`super::Event::Resumed`].
-    ResumeAdmitted { grant: Grant },
+    /// Resume the agent the agent queue admitted for `grant`, after the
+    /// `protection` stop its wait holds. Reports [`super::Event::Resumed`].
+    ResumeAdmitted {
+        grant: Grant,
+        protection: Protection,
+    },
     /// Hand the restarted agent to a new wrapper, with the restart's
     /// `change`. Reports [`super::Event::HandedOver`].
     HandOver { change: Option<PermissionChange> },

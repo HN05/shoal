@@ -85,7 +85,9 @@ async fn restore_after_merge(state: AgentState) {
         assert_eq!(grant, Grant::Update);
     }
     drop(link);
-    let resumed = agents.resume_agent_execution(&*manager, &execution, Some(grant));
+    let protection = agents.agent_overload(&execution).await.unwrap();
+    let admitted = crate::daemon::agents::AdmittedRestore { grant, protection };
+    let resumed = agents.resume_agent_execution(&*manager, &execution, Some(admitted));
     assert!(resumed.await.unwrap());
     report(AgentState::Working).await.unwrap();
 

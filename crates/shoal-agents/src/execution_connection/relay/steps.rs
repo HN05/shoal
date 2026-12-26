@@ -4,6 +4,7 @@ use anyhow::Result;
 use shoal_core::ai::SkillDirectory;
 
 use super::Steps;
+use crate::control::AdmittedRestore;
 use crate::execution_connection::pause::{self, RecordedPause};
 use crate::execution_connection::{register_again, start};
 use crate::execution_recovery::{self, Resumes};
@@ -101,7 +102,10 @@ impl Steps<'_, '_> {
             Step::QueueRestore => Some(restore.queue().await),
             Step::Settle => Some(restore.settle().await),
             Step::ResumeRestarted { change } => Some(self.resumes().restarted(change).await),
-            Step::ResumeAdmitted { grant } => Some(self.resumes().admitted(grant).await),
+            Step::ResumeAdmitted { grant, protection } => {
+                let admitted = AdmittedRestore { grant, protection };
+                Some(self.resumes().admitted(admitted).await)
+            }
             Step::HandOver { change } => Some(restore.hand_over(change).await),
             Step::FailRestart { reason } => {
                 agents.fail_restart(daemon, id, reason).await;

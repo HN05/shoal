@@ -531,14 +531,15 @@ impl Agents {
         self.restart_waits(daemon, id, issue).await;
     }
 
-    /// Resume the stopped agent `id`, which `grant` admitted when its
-    /// automatic restore did, unless the system is shutting down: under the
-    /// queue gate, so a shutdown that begins meanwhile finds it running.
+    /// Resume the stopped agent `id`, which `admitted` names when its
+    /// automatic restore admitted it, unless the system is shutting down:
+    /// under the queue gate, so a shutdown that begins meanwhile finds it
+    /// running.
     pub async fn resume_agent_execution(
         &self,
         daemon: &dyn Daemon,
         id: &ExecutionId,
-        grant: Option<Grant>,
+        admitted: Option<AdmittedRestore>,
     ) -> anyhow::Result<bool> {
         let _gate = self.claim_admission().await?;
         anyhow::ensure!(!self.agent_queue.suspended(), "the system is shutting down");
@@ -547,7 +548,10 @@ impl Agents {
         let connections = self.executions.connections().await;
         // The agent's turns count again before it runs, and it reports its
         // own.
-        let protected = self.agent_overload(id).await.is_some();
+        let protected = match &admitted {
+            Some(admitted) => self.restore_awaited(id, &admitted.protection).await,
+            None => self.agent_overload(id).await.is_some(),
+        };
         let restarting = self.restart_requested(id).await;
         if restarting {
             // Its wrapper resumes it in place with the restart's options.
@@ -583,7 +587,7 @@ impl Agents {
         if restarting {
             return Ok(true);
         }
-        let cause = match grant {
+        let cause = match admitted.map(|admitted| admitted.grant) {
             Some(Grant::Update) => "for an update",
             Some(Grant::Queue) => "from the agent queue",
             _ => "after sustained healthy readings",
@@ -998,6 +1002,15 @@ impl Agents {
         };
         match (self.decide_stop(daemon, id, &stopped.protection, between, handoff)).await {
             Ok(()) => Some(stopped),
+            // The disk signal stops the agent with its restore, which a stop
+            // request would cancel.
+            Err(error)
+                if error.is::<stops::Unrecorded>()
+                    && self.agent_queue.signals_disk_stop(protection) =>
+            {
+                log!("{} stops on the disk signal: {error:#}", stopped.name);
+                Some(stopped)
+            }
             // Load and disk space press, so a store that cannot record the
             // stop, as on a full disk, does not keep the agent running.
             Err(error) if error.is::<stops::Unrecorded>() && !protection.is_idle() => {
@@ -1134,6 +1147,14 @@ pub enum Select {
     /// agents below it.
     One,
     All,
+}
+
+/// The automatic restore of an agent that the agent queue admitted for
+/// `grant`, whose wrapper waited out `protection`. The wait holds the stop
+/// it restores after, which the store may have failed to record.
+pub struct AdmittedRestore {
+    pub grant: Grant,
+    pub protection: Protection,
 }
 
 /// An agent asked to stop for protection.

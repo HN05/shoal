@@ -189,9 +189,16 @@ including new ones. A failed cleanup does not prevent these stops.
 It sends `agent_stopped` alerts as memory protection does, or `stop_failed`
 when a stop fails. Once running `shoal run` commands exit, the next pass
 can reset their outputs. Agents [restore](#automatic-restore) once every monitored
-filesystem has `disk.cleanup_free_gib` available again. If cleanup cannot
-free enough space, for example when no compatible seed exists, free disk
-space, then run `shoal resume`.
+filesystem has `disk.cleanup_free_gib` available again, even when the full
+disk kept Shoal from recording their stops. Only `shoal stop` cancels such a
+restore. If cleanup cannot free enough space, for example when no compatible
+seed exists, free disk space. The agents then restore on their own, and
+`shoal resume` lists the stopped commands.
+
+Until space recovers, an agent start that bypasses the queue, such as
+`shoal resume --focus`, is refused, since the stop would end the agent at
+once. The agent stays stopped, and `shoal resume` without `--focus` queues it
+to start once space recovers.
 
 ## Restore commands
 
@@ -343,7 +350,8 @@ skips done and removed spaces. For a removed space use [shoal restore](removal.m
 
 `--now` bypasses admission limits. `--focus` restores one agent immediately
 in this terminal, useful when no background host is available. Both still
-require proof that the old processes stopped.
+require proof that the old processes stopped, and both wait out
+[disk stops](#disk-stops).
 
 ### Failed setups and launches
 

@@ -40,6 +40,14 @@ use shoal_protocol::runs::Estimate;
 use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_schedule::scheduler::Ranked;
 
+/// The refusal of an agent's launch while disk protection holds the agent
+/// queue, with what becomes of the agent.
+pub(super) fn disk_refusal(kept: &str) -> String {
+    format!(
+        "disk protection on this machine blocks this launch until free disk space recovers. {kept} Run `shoal status` on this machine outside a space to see the current disk problem"
+    )
+}
+
 pub(crate) fn queued_agent_workspaces(state: &State) -> HashSet<SpaceId> {
     super::store::spaces_of_kinds(state, &[QueueKind::Launch, QueueKind::Restore])
 }
@@ -368,9 +376,9 @@ impl Agents {
         let gate = self.claim_admission().await?;
         if self.agent_queue.holds_admission() {
             let reason = if self.agent_queue.disk_emergency() {
-                "disk protection on this machine blocks this launch. The agent remains queued. Run `shoal status` on this machine outside a space to see the current disk problem"
+                disk_refusal("The agent remains queued.")
             } else {
-                "the system is shutting down or sleeping, or its user is away or paused it; the agent queue starts this agent later"
+                "the system is shutting down or sleeping, or its user is away or paused it; the agent queue starts this agent later".into()
             };
             self.return_start(entry).await?;
             bail!(reason);

@@ -173,8 +173,9 @@ impl Agents {
     /// Take the queue gate for an agent that registers in `space` without a
     /// queue entry, such as a restored one or a resumed last session. Refuses
     /// it while a launch waits or starts there, which holds the workspace's one
-    /// agent. The gate's claim, held until the agent is tracked, keeps a launch from
-    /// being admitted there meanwhile.
+    /// agent, and while disk protection holds the queue, whose stop would end
+    /// the agent at once. The gate's claim, held until the agent is tracked,
+    /// keeps a launch from being admitted there meanwhile.
     pub async fn reserve_worker(
         &self,
         daemon: &dyn Daemon,
@@ -182,6 +183,13 @@ impl Agents {
     ) -> Result<shoal_daemon_base::claims::Claim> {
         let gate = self.claim_admission().await?;
         let space = daemon.spaces().space(space).await?;
+        if self.agent_queue.disk_emergency() {
+            let kept = format!(
+                "The agent stays stopped; `shoal resume {}` queues it to start once space recovers.",
+                Selector::from(space.number)
+            );
+            bail!(super::entries::disk_refusal(&kept));
+        }
         let id = space.id.clone();
         if super::store::queues_launch_in(&self.store.state(), &id) {
             let space = space.number;

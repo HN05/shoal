@@ -762,9 +762,11 @@ async fn a_restored_agent_ends_its_turn_and_an_update_reaches_it() {
     .await
     .unwrap();
     drop(link);
+    let protection = manager.agents.agent_overload(&execution).await.unwrap();
+    let admitted = crate::daemon::agents::AdmittedRestore { grant, protection };
     let resumed = manager
         .agents
-        .resume_agent_execution(&*manager, &execution, Some(grant));
+        .resume_agent_execution(&*manager, &execution, Some(admitted));
     assert!(resumed.await.unwrap());
 
     report(working).await.unwrap();
