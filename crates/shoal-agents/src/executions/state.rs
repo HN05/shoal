@@ -1,8 +1,9 @@
 //! What the daemon keeps in memory about executions while their wrappers are
 //! connected: the channel that stops each, the agents they run, and the
-//! scope tokens that act for them. Why the daemon asked one to stop, how far
-//! its reported exit was recorded and how far a restart of its agent got are
-//! records of the store.
+//! scope tokens that act for them. It also keeps the executions whose end
+//! the store refused, until reconciliation marks them unknown. Why the
+//! daemon asked one to stop, how far its reported exit was recorded and how
+//! far a restart of its agent got are records of the store.
 //!
 //! Locks are taken in the order connections, agents. Agents are reached only
 //! through closures, which cannot await another lock, or through
@@ -12,7 +13,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::atomic::{AtomicBool, Ordering},
 };
 
@@ -26,14 +27,22 @@ use shoal_daemon_base::callers::ScopedExecution;
 
 #[derive(Default)]
 pub struct Executions {
-    /// Connected executions and the channel that asks their wrapper to stop.
-    connections: Mutex<HashMap<ExecutionId, watch::Sender<bool>>>,
+    connections: Mutex<Wrappers>,
     agents: Mutex<HashMap<ExecutionId, Agent>>,
     /// Set once the daemon refuses new registrations.
     closed: watch::Sender<bool>,
     shutting_down: AtomicBool,
     /// Scope token → the execution it was issued to.
     scopes: Mutex<HashMap<ScopeToken, Caller>>,
+}
+
+/// What the connections lock guards.
+#[derive(Default)]
+struct Wrappers {
+    /// Connected executions and the channel that asks their wrapper to stop.
+    senders: HashMap<ExecutionId, watch::Sender<bool>>,
+    /// Disconnected executions whose end the store refused.
+    unrecorded: HashSet<ExecutionId>,
 }
 
 pub(super) fn registrations_closed() -> anyhow::Error {
@@ -58,7 +67,7 @@ impl Executions {
     pub async fn connections(&self) -> Connections<'_> {
         Connections {
             executions: self,
-            senders: self.connections.lock().await,
+            wrappers: self.connections.lock().await,
         }
     }
 
@@ -67,7 +76,7 @@ impl Executions {
     }
 
     pub async fn has_connections(&self) -> bool {
-        !self.connections.lock().await.is_empty()
+        !self.connections.lock().await.senders.is_empty()
     }
 
     /// Drop the connection of `id` and what the daemon kept for it, returning
@@ -146,7 +155,7 @@ impl Executions {
 /// The connections lock, held while registering or stopping executions.
 pub struct Connections<'a> {
     executions: &'a Executions,
-    senders: MutexGuard<'a, HashMap<ExecutionId, watch::Sender<bool>>>,
+    wrappers: MutexGuard<'a, Wrappers>,
 }
 
 impl Connections<'_> {
@@ -157,14 +166,15 @@ impl Connections<'_> {
 
     /// Whether the wrapper of `id` is connected and listening.
     pub fn is_connected(&self, id: &ExecutionId) -> bool {
-        self.senders
+        self.wrappers
+            .senders
             .get(id)
             .is_some_and(|sender| !sender.is_closed())
     }
 
     /// The channel that stops the wrapper of `id`.
     pub fn stop_channel(&self, id: &ExecutionId) -> Option<&watch::Sender<bool>> {
-        self.senders.get(id)
+        self.wrappers.senders.get(id)
     }
 
     /// Give a wrapper its stop channel, starting as `stopped`, and let its
@@ -179,7 +189,7 @@ impl Connections<'_> {
         stopped: bool,
     ) -> watch::Receiver<bool> {
         let (sender, stop) = watch::channel(stopped);
-        self.senders.insert(id.to_owned(), sender);
+        self.wrappers.senders.insert(id.to_owned(), sender);
         self.executions
             .issue_scope(
                 scope_token,
@@ -202,7 +212,7 @@ impl Connections<'_> {
 
     /// The executions whose wrapper is connected and listening.
     pub fn connected(&self) -> Vec<ExecutionId> {
-        (self.senders.iter())
+        (self.wrappers.senders.iter())
             .filter(|(_, sender)| !sender.is_closed())
             .map(|(id, _)| id.to_owned())
             .collect()
@@ -211,7 +221,7 @@ impl Connections<'_> {
     /// Ask the connected wrapper of `id` to stop for the request its record
     /// keeps; the request cancels its recorded protection stop.
     pub async fn ask_to_stop(&self, id: &ExecutionId) -> Result<()> {
-        let sender = (self.senders.get(id)).context("execution is not connected")?;
+        let sender = (self.wrappers.senders.get(id)).context("execution is not connected")?;
         sender
             .send(true)
             .context("execution disconnected during stop")
@@ -222,10 +232,34 @@ impl Connections<'_> {
         self.executions.with_agents(f).await
     }
 
+    /// Disconnect `id`, whose end the store refused, as [`Self::disconnect`]
+    /// does, leaving it for reconciliation.
+    pub async fn leave_unrecorded(mut self, id: &ExecutionId) -> bool {
+        self.wrappers.unrecorded.insert(id.to_owned());
+        self.disconnect(id).await
+    }
+
+    /// Whether the end of `id` waits for reconciliation to mark it unknown.
+    pub fn is_unrecorded(&self, id: &ExecutionId) -> bool {
+        self.wrappers.unrecorded.contains(id)
+    }
+
+    /// The executions whose end the store refused.
+    pub fn unrecorded_ends(&self) -> Vec<ExecutionId> {
+        self.wrappers.unrecorded.iter().cloned().collect()
+    }
+
+    /// Forget the unrecorded ends `ids`, which reconciliation now sees.
+    pub fn forget_unrecorded(&mut self, ids: &[ExecutionId]) {
+        for id in ids {
+            self.wrappers.unrecorded.remove(id);
+        }
+    }
+
     /// Drop the connection of `id`, then, without the lock, what the daemon
     /// kept for it, returning whether it ran an agent.
     pub async fn disconnect(mut self, id: &ExecutionId) -> bool {
-        self.senders.remove(id);
+        self.wrappers.senders.remove(id);
         let executions = self.executions;
         drop(self);
         let agent = (executions)

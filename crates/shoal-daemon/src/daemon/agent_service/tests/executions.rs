@@ -690,11 +690,11 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
             ..request.clone()
         },
     ] {
-        manager
-            .agents
-            .reattach_execution(&*manager, &request)
-            .await
-            .unwrap_err();
+        let refused = manager.agents.reattach_execution(&*manager, &request).await;
+        assert!(
+            matches!(refused, Err(ReattachFailure::Refused(_))),
+            "{refused:?}"
+        );
     }
     assert!(!manager.agents.executions().is_connected(&id).await);
     let reattached = manager
@@ -726,11 +726,12 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
         .await
         .unwrap();
     assert_eq!(inspection.executions[0].state, ExecutionState::Running);
-    manager
-        .agents
-        .reattach_execution(&*manager, &request)
-        .await
-        .unwrap_err();
+    // Its connection holds it, so the wrapper tries again later.
+    let undecided = manager.agents.reattach_execution(&*manager, &request).await;
+    assert!(
+        matches!(undecided, Err(ReattachFailure::Undecided(_))),
+        "{undecided:?}"
+    );
 }
 
 /// A wrapper waiting to restore its stopped agent reattaches after the daemon
@@ -773,11 +774,11 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
     // marks it unknown.
     manager.agents.detach_execution(&*manager, &id).await;
     manager.spaces.interrupted_operations().await.unwrap();
-    manager
-        .agents
-        .reattach_execution(&*manager, &request)
-        .await
-        .unwrap_err();
+    let refused = manager.agents.reattach_execution(&*manager, &request).await;
+    assert!(
+        matches!(refused, Err(ReattachFailure::Refused(_))),
+        "{refused:?}"
+    );
     let protection = crate::model::Protection::load(crate::daemon::overload::Pressure::Memory(
         shoal_protocol::test_support::pressure::IN_USE,
     ));

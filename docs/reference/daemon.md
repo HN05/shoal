@@ -222,8 +222,10 @@ own `shoal` calls can fail during the outage. Cleanup and removal still
 treat disconnected executions as active.
 
 The new daemon verifies identities and scope before restoring tracking,
-protection and exit hooks. On refusal the wrapper stops the command as
-`shoal stop` would. Setup and merges cannot reattach.
+protection and exit hooks. When they do not match, the wrapper stops the
+command as `shoal stop` would. A daemon that cannot check them, such as on
+a full disk, leaves the wrapper retrying with its command running. Setup
+and merges cannot reattach.
 
 If a command exits during the outage, its wrapper waits up to two minutes
 to report the result. Ctrl-C or a timeout leaves the execution for

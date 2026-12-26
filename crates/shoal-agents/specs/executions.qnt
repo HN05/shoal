@@ -32,6 +32,9 @@ module executions {
   // its agent as stopped. Only a restore of the agent clears it.
   var stopReached: bool
   var ended: End
+  // Whether the store refused to record its end, which leaves it to
+  // reconciliation (`Connections::leave_unrecorded`).
+  var unrecorded: bool
 
   action init = all {
     phase' = Running,
@@ -41,6 +44,7 @@ module executions {
     connectionStop' = false,
     stopReached' = false,
     ended' = NotEnded,
+    unrecorded' = false,
   }
 
   // `decide::stop`: a stop of a running or stopping execution records its
@@ -53,6 +57,7 @@ module executions {
     stopRecorded' = true,
     wrapper' = wrapper, connected' = connected, ended' = ended,
     connectionStop' = connectionStop, stopReached' = stopReached,
+    unrecorded' = unrecorded,
   }
 
   // The connection sends the stop to a wrapper that runs its command
@@ -65,6 +70,7 @@ module executions {
     connectionStop' = true,
     stopReached' = true,
     phase' = phase, stopRecorded' = stopRecorded, connected' = connected, ended' = ended,
+    unrecorded' = unrecorded,
   }
 
   // The connection sends the stop to a wrapper whose command already
@@ -76,6 +82,7 @@ module executions {
     wrapper == Reported,
     phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
     ended' = ended, connectionStop' = connectionStop, stopReached' = stopReached,
+    unrecorded' = unrecorded,
   }
 
   // The wrapper saves its agent as stopped: as it pauses it for a stop it
@@ -88,6 +95,7 @@ module executions {
     stopReached' = true,
     phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
     ended' = ended,
+    unrecorded' = unrecorded,
   }
 
   // A wrapper that holds its agent paused to restore it resumes it, which
@@ -102,6 +110,7 @@ module executions {
     stopReached' = false,
     phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
     ended' = ended,
+    unrecorded' = unrecorded,
   }
 
   // The command exits, on its own or for the stop.
@@ -110,6 +119,7 @@ module executions {
     wrapper' = Reported,
     phase' = phase, stopRecorded' = stopRecorded, connected' = connected, ended' = ended,
     connectionStop' = connectionStop, stopReached' = stopReached,
+    unrecorded' = unrecorded,
   }
 
   // The connection reads the wrapper's exit report, which it sends again
@@ -121,6 +131,7 @@ module executions {
     phase' = Finished,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
     connectionStop' = connectionStop, stopReached' = stopReached,
+    unrecorded' = unrecorded,
   }
 
   // `exit::preparation`: the connection stops the command's survivors,
@@ -130,6 +141,7 @@ module executions {
     phase' = StoppingSurvivors,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
     connectionStop' = connectionStop, stopReached' = stopReached,
+    unrecorded' = unrecorded,
   }
 
   action verify = all {
@@ -137,6 +149,7 @@ module executions {
     phase' = Verifying,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
     connectionStop' = connectionStop, stopReached' = stopReached,
+    unrecorded' = unrecorded,
   }
 
   // `exit::exit`: a verified end forgets the execution with its stop
@@ -153,6 +166,7 @@ module executions {
     connectionStop' = connectionStop,
     stopReached' = stopReached,
     ended' = if (connectionStop) Stopped else Exited,
+    unrecorded' = unrecorded,
   }
 
   // The daemon stops without waiting for the wrapper; the next one marks
@@ -165,6 +179,7 @@ module executions {
     connectionStop' = false,
     stopReached' = stopReached,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
+    unrecorded' = false,
   }
 
   // `decide::reattached`: the wrapper reattaches to stopping while a stop
@@ -179,6 +194,7 @@ module executions {
     connectionStop' = stopReached,
     stopReached' = stopReached,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
+    unrecorded' = unrecorded,
   }
 
   // A wrapper that holds its agent paused to restore it reattaches with its
@@ -192,6 +208,7 @@ module executions {
     connectionStop' = true,
     stopReached' = true,
     stopRecorded' = stopRecorded, wrapper' = wrapper, ended' = ended,
+    unrecorded' = unrecorded,
   }
 
   // Reconciliation forgets an unknown execution whose wrapper is gone, with
@@ -203,6 +220,35 @@ module executions {
     stopRecorded' = false,
     connected' = connected, connectionStop' = connectionStop, stopReached' = stopReached,
     ended' = ended,
+    unrecorded' = unrecorded,
+  }
+
+  // The wrapper's exit reaches the connection, unless it did already, and
+  // the store refuses the transaction that records the end. On a full disk
+  // it refused each completion step before, which `record_completion_step`
+  // only logs, so the record keeps any connected phase. The connection ends
+  // unanswered and leaves the execution to reconciliation (`finish`,
+  // `Agents::leave_unrecorded`).
+  action endUnrecorded = all {
+    connected,
+    wrapper == Reported,
+    phase != Unknown and phase != Gone,
+    connected' = false,
+    unrecorded' = true,
+    phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper,
+    connectionStop' = false, stopReached' = stopReached, ended' = ended,
+  }
+
+  // Reconciliation marks the execution whose end went unrecorded unknown
+  // once the store takes the write, which a reattaching wrapper then
+  // finds (`mark_unrecorded_ends_unknown`).
+  action markUnrecorded = all {
+    unrecorded,
+    not(connected),
+    phase' = Unknown,
+    unrecorded' = false,
+    stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
+    connectionStop' = connectionStop, stopReached' = stopReached, ended' = ended,
   }
 
   // The execution stays as it is, for a spec that composes it with what
@@ -210,6 +256,7 @@ module executions {
   action unchanged = all {
     phase' = phase, stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected,
     connectionStop' = connectionStop, stopReached' = stopReached, ended' = ended,
+    unrecorded' = unrecorded,
   }
 
   action step = any {
@@ -227,6 +274,8 @@ module executions {
     reattach,
     reattachPaused,
     wrapperLost,
+    endUnrecorded,
+    markUnrecorded,
   }
 
   // The stopping phase always has its request recorded.
@@ -243,8 +292,15 @@ module executions {
   // session.
   val ownExitsEndAsExits = ended == Stopped implies stopReached
 
+  // An execution no wrapper reports for is unknown, which reconciliation
+  // resolves, or waits for reconciliation to mark it so; none is left
+  // connected in its record alone.
+  val disconnectedAwaitReconciliation =
+    (not(connected) and phase != Gone) implies (phase == Unknown or unrecorded)
+
   val invariants = stoppingHasItsRequest and stopRecordedBeforeDelivery
     and reachedStopsEndAsStops and ownExitsEndAsExits
+    and disconnectedAwaitReconciliation
 
   // A restart before the stop reached the wrapper: the new daemon asks the
   // reattached wrapper again.
@@ -356,6 +412,50 @@ module executions {
       .then(verify)
       .then(complete)
       .expect(ended == Exited and invariants)
+
+  // An end the store refused goes to reconciliation without a restart: the
+  // reattached wrapper reports its exit again, which ends as its own.
+  run anUnrecordedEndIsReportedAgainOnceMarkedUnknownTest =
+    init
+      .then(commandExits)
+      .then(reportExit)
+      .then(verify)
+      .then(endUnrecorded)
+      .then(all { assert(phase == Verifying and not(connected)), markUnrecorded })
+      .then(reattach)
+      .then(all { assert(phase == Running), reportExit })
+      .then(verify)
+      .then(complete)
+      .expect(ended == Exited and invariants)
+
+  // An end the store refused whole, from the stop's phase: the wrapper
+  // reattaches to the recorded stop, and its exit ends as the stop.
+  run anEndRefusedWholeKeepsTheRecordedStopTest =
+    init
+      .then(requestStop)
+      .then(deliverStop)
+      .then(commandExits)
+      .then(endUnrecorded)
+      .then(all { assert(phase == Stopping), markUnrecorded })
+      .then(reattach)
+      .then(all { assert(phase == Stopping), reportExit })
+      .then(verify)
+      .then(complete)
+      .expect(ended == Stopped and invariants)
+
+  // An end the store refused of a stopped agent whose wrapper then went:
+  // reconciliation forgets it.
+  run anUnrecordedEndWhoseWrapperWentIsForgottenTest =
+    init
+      .then(requestStop)
+      .then(deliverStop)
+      .then(commandExits)
+      .then(reportExit)
+      .then(verify)
+      .then(endUnrecorded)
+      .then(markUnrecorded)
+      .then(wrapperLost)
+      .expect(phase == Gone and invariants)
 
   // A command that exits with no stop asked ends as an exit, across a
   // restart too.

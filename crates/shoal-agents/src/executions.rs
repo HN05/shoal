@@ -78,6 +78,39 @@ pub struct ReattachedExecution {
     pub stopping: Option<StopRequest>,
 }
 
+/// Why a reattaching wrapper gets no connection. A refusal is made
+/// explicitly; an error that `?` converts leaves the reattachment
+/// undecided.
+#[derive(Debug)]
+pub enum ReattachFailure {
+    /// The request names no execution of that wrapper: its record, scope
+    /// token or identities do not match. The wrapper stops its command.
+    Refused(anyhow::Error),
+    /// The daemon could not decide, as when its store refuses a write. The
+    /// wrapper keeps its command and tries again.
+    Undecided(anyhow::Error),
+}
+
+impl From<anyhow::Error> for ReattachFailure {
+    fn from(error: anyhow::Error) -> Self {
+        Self::Undecided(error)
+    }
+}
+
+impl ReattachFailure {
+    pub fn refused(reason: &'static str) -> Self {
+        Self::Refused(anyhow::anyhow!(reason))
+    }
+}
+
+/// Refuse the reattachment for `reason` unless `check` holds.
+pub fn refuse_unless(check: bool, reason: &'static str) -> Result<(), ReattachFailure> {
+    match check {
+        true => Ok(()),
+        false => Err(ReattachFailure::refused(reason)),
+    }
+}
+
 /// What a reattaching wrapper's execution record gives its connection.
 struct Reattachment {
     space: SpaceId,
@@ -961,16 +994,21 @@ impl Agents {
         &self,
         daemon: &dyn Daemon,
         request: &Reattach,
-    ) -> Result<ReattachedExecution> {
-        ensure!(
+    ) -> Result<ReattachedExecution, ReattachFailure> {
+        refuse_unless(
             process::alive(&request.wrapper)?,
-            "execution wrapper is no longer alive"
-        );
+            "execution wrapper is no longer alive",
+        )?;
         let mut connections = self.executions.connections().await;
-        ensure!(
-            !connections.is_connected(&request.execution),
-            "execution is already connected"
-        );
+        // The wrapper tries again once the connection it lost ends here.
+        if connections.is_connected(&request.execution) {
+            return Err(anyhow::anyhow!("execution is already connected").into());
+        }
+        // Once reconciliation marked it unknown, it reattaches to its
+        // recorded stop.
+        if connections.is_unrecorded(&request.execution) {
+            return Err(anyhow::anyhow!("its unrecorded end awaits reconciliation").into());
+        }
         let Reattachment {
             space: workspace_id,
             agent_execution,
@@ -1064,34 +1102,14 @@ impl Agents {
     /// token issued at launch, then mark the execution connected again. The
     /// caller holds the connections lock until it connects the wrapper, so
     /// no other wrapper connects in between.
-    async fn authorize_reattachment(&self, request: &Reattach) -> Result<Reattachment> {
+    async fn authorize_reattachment(
+        &self,
+        request: &Reattach,
+    ) -> Result<Reattachment, ReattachFailure> {
         let request = request.clone();
-        self.store
-            .write(move |tx| {
-                let execution = shoal_store::find_execution(&tx.state(), &request.execution)?
-                    .context("execution record is missing")?;
-                let registrations::Registration {
-                    scope_token: token,
-                    agent_execution,
-                    ..
-                } = registrations::get(&tx.state(), &request.execution);
-                ensure!(
-                    token.as_ref() == Some(&request.scope_token),
-                    "execution scope token does not match"
-                );
-                ensure!(
-                    reattaching_identity_matches(&execution, &request),
-                    "execution process identity does not match its record"
-                );
-                let phase = lifecycle::mark_reattached(tx, &request.execution)?;
-                Ok(Reattachment {
-                    space: execution.space_id,
-                    agent_execution,
-                    narrowing: execution.narrowing,
-                    phase,
-                })
-            })
-            .await
+        (self.store)
+            .write(move |tx| Ok(check_reattachment(tx, &request)))
+            .await?
     }
 
     /// A reattaching wrapper still runs its command, so a stop the previous
@@ -1143,6 +1161,18 @@ impl Agents {
         if self.executions.disconnect(id).await {
             self.follow_up(daemon, FollowUps::wake_queue()).await;
         }
+    }
+
+    /// Drop the connection of `id`, whose end the store did not record, and
+    /// leave its execution to reconciliation rather than to a wrapper that
+    /// may never report the end again.
+    pub async fn leave_unrecorded(&self, daemon: &dyn Daemon, id: &ExecutionId) {
+        log!("the end of execution {id} was not recorded; reconciliation takes it over");
+        let connections = self.executions.connections().await;
+        if connections.leave_unrecorded(id).await {
+            self.follow_up(daemon, FollowUps::wake_queue()).await;
+        }
+        (self.follow_up(daemon, FollowUps::wake(Wake::ExecutionUnknown))).await;
     }
 
     async fn execution_completion_issue(
@@ -1323,6 +1353,37 @@ fn unrestored_agents(state: &State, among: &Among) -> Result<Vec<Execution>> {
 /// The agent execution `id` runs, when it runs one.
 pub fn execution_agent(state: &State, id: &ExecutionId) -> Option<crate::agent::Agent> {
     records::get(state, id).and_then(|record| record.agent)
+}
+
+/// Check `request` against the execution record and the scope token
+/// issued at launch in `tx`, and mark the execution connected again.
+fn check_reattachment(tx: &Write<'_>, request: &Reattach) -> Result<Reattachment, ReattachFailure> {
+    let Some(execution) = shoal_store::find_execution(&tx.state(), &request.execution)? else {
+        return Err(ReattachFailure::refused("execution record is missing"));
+    };
+    let registrations::Registration {
+        scope_token: token,
+        agent_execution,
+        ..
+    } = registrations::get(&tx.state(), &request.execution);
+    refuse_unless(
+        token.as_ref() == Some(&request.scope_token),
+        "execution scope token does not match",
+    )?;
+    refuse_unless(
+        reattaching_identity_matches(&execution, request),
+        "execution process identity does not match its record",
+    )?;
+    // Its writes fail only as the transaction commits, so its errors are
+    // the record's.
+    let phase =
+        lifecycle::mark_reattached(tx, &request.execution).map_err(ReattachFailure::Refused)?;
+    Ok(Reattachment {
+        space: execution.space_id,
+        agent_execution,
+        narrowing: execution.narrowing,
+        phase,
+    })
 }
 
 /// Whether a reattaching wrapper is the one the record names. One awaiting a

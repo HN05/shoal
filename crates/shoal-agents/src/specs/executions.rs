@@ -40,7 +40,7 @@ pub fn replay() -> Replay<Code, Spec> {
 }
 
 /// Each of the spec's actions, by name.
-pub fn actions() -> [(&'static str, Action<Code>); 15] {
+pub fn actions() -> [(&'static str, Action<Code>); 17] {
     [
         ("init", init),
         ("requestStop", request_stop),
@@ -57,6 +57,8 @@ pub fn actions() -> [(&'static str, Action<Code>); 15] {
         ("reattach", reattach),
         ("reattachPaused", reattach_paused),
         ("wrapperLost", wrapper_lost),
+        ("endUnrecorded", end_unrecorded),
+        ("markUnrecorded", mark_unrecorded),
     ]
 }
 
@@ -80,6 +82,8 @@ pub struct Code {
     wrapper: Wrapper,
     /// How its agent's end was recorded.
     ended: Option<EndKind>,
+    /// The store refused its end, which reconciliation takes over.
+    unrecorded: bool,
 }
 
 impl Default for Code {
@@ -93,6 +97,7 @@ impl Default for Code {
             reported: None,
             wrapper: Wrapper::Ended,
             ended: None,
+            unrecorded: false,
         }
     }
 }
@@ -111,6 +116,7 @@ fn observe(code: &Code) -> Spec {
             Some(EndKind::Stopped { .. }) => spec::End::Stopped,
             Some(EndKind::Exited { .. }) => spec::End::Exited,
         },
+        unrecorded: code.unrecorded,
     }
 }
 
@@ -424,6 +430,7 @@ fn daemon_restarts(code: &mut Code, _: &Picks) -> Result<()> {
     code.recorded = Some(ExecutionState::Unknown);
     code.connection = None;
     code.reported = None;
+    code.unrecorded = false;
     Ok(())
 }
 
@@ -454,6 +461,33 @@ fn wrapper_lost(code: &mut Code, _: &Picks) -> Result<()> {
     code.recorded = None;
     code.stop = None;
     code.wrapper = Wrapper::Ended;
+    Ok(())
+}
+
+/// The wrapper's exit reaches the connection, unless it did already, and
+/// the store refuses the end: the connection ends, and the record keeps its
+/// phase.
+fn end_unrecorded(code: &mut Code, _: &Picks) -> Result<()> {
+    ensure!(code.wrapper == Wrapper::Reported, "the command runs");
+    if code.reported.is_none() {
+        code.connect(finished())?;
+    }
+    let recorded = code.recorded.context("the execution is forgotten")?;
+    ensure!(recorded.connected(), "{recorded} is not connected");
+    code.connection = None;
+    code.reported = None;
+    code.unrecorded = true;
+    Ok(())
+}
+
+/// Reconciliation marks the execution whose end the store refused unknown,
+/// as `lifecycle::mark_unknown` moves a connected phase.
+fn mark_unrecorded(code: &mut Code, _: &Picks) -> Result<()> {
+    ensure!(code.unrecorded, "no end went unrecorded");
+    let recorded = code.recorded.context("the execution is forgotten")?;
+    ensure!(recorded.connected(), "{recorded} is not connected");
+    code.recorded = Some(ExecutionState::Unknown);
+    code.unrecorded = false;
     Ok(())
 }
 

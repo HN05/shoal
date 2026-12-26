@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use shoal_core::ai::SkillDirectory;
 
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use tokio::{
     net::UnixStream,
     sync::{OwnedRwLockReadGuard, mpsc, watch},
@@ -25,6 +25,7 @@ use crate::daemon::Daemon;
 use crate::executions::ExecutionKind;
 use crate::executions::ReattachedExecution;
 use crate::executions::decide::{Connection, Numbering};
+use crate::executions::{ReattachFailure, refuse_unless};
 use crate::model::{ExecutionPlan, Space};
 use crate::places::ExecutionPlace;
 use crate::process::identity::Identity;
@@ -169,7 +170,8 @@ pub async fn execute(
 /// Restore a wrapper's connection after a daemon restart, then serve it like
 /// any other, sending it only the controls the
 /// protocol its request's `envelope` names reads. A refusal tells the wrapper
-/// to stop its command.
+/// to stop its command. A reattachment the daemon cannot decide closes the
+/// connection unanswered, which wrappers of every release try again.
 pub async fn reattach(
     mut stream: UnixStream,
     envelope: Envelope,
@@ -180,11 +182,11 @@ pub async fn reattach(
 ) -> Result<()> {
     let reattached = async {
         // Where the platform reports it, the peer must be the recorded wrapper.
-        let peer = stream.peer_cred()?.pid();
-        ensure!(
+        let peer = stream.peer_cred().map_err(anyhow::Error::from)?.pid();
+        refuse_unless(
             peer.is_none_or(|pid| u32::try_from(pid).ok() == Some(request.wrapper.pid)),
-            "only the execution's wrapper can reattach it"
-        );
+            "only the execution's wrapper can reattach it",
+        )?;
         agents.reattach_execution(&*daemon, &request).await
     }
     .await;
@@ -194,10 +196,15 @@ pub async fn reattach(
         stopping,
     } = match reattached {
         Ok(reattached) => reattached,
-        Err(error) => {
+        Err(ReattachFailure::Refused(error)) => {
             let body = Body::error(ErrorCode::ExecutionFailed, format!("{error:#}"));
             let refusal = Response::new(envelope.id, body);
             return protocol::write(&mut stream, &refusal).await;
+        }
+        Err(ReattachFailure::Undecided(error)) => {
+            let id = &request.execution;
+            crate::log!("reattachment of execution {id} left undecided: {error:#}");
+            return Ok(());
         }
     };
     // Only an agent's wrapper registers again, and no push runs one.

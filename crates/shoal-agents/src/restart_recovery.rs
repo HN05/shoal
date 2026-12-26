@@ -173,6 +173,7 @@ impl Agents {
     /// commands that never started, and notify about the stopped agents that
     /// remain uncertain.
     pub async fn reconcile_interrupted_agents(&self, daemon: &dyn Daemon) -> Result<Pending> {
+        self.mark_unrecorded_ends_unknown().await?;
         self.forget_earlier_boot(daemon).await?;
         let Unknown {
             interrupted,
@@ -195,6 +196,27 @@ impl Agents {
                 .await?;
         }
         Ok(pending)
+    }
+
+    /// Mark unknown the executions whose end the store refused, which no
+    /// wrapper reattaches to meanwhile.
+    async fn mark_unrecorded_ends_unknown(&self) -> Result<()> {
+        let mut connections = self.executions.connections().await;
+        let unrecorded = connections.unrecorded_ends();
+        if unrecorded.is_empty() {
+            return Ok(());
+        }
+        let ids = unrecorded.clone();
+        (self.store)
+            .write(move |tx| {
+                for id in &ids {
+                    crate::executions::lifecycle::mark_unknown(tx, id)?;
+                }
+                Ok(())
+            })
+            .await?;
+        connections.forget_unrecorded(&unrecorded);
+        Ok(())
     }
 
     /// Forget the stopped agent of `interrupted` once `scan` and its process

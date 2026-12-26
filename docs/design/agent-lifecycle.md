@@ -229,6 +229,12 @@ starting a replacement or running exit hooks. A crash before commit can
 repeat cleanup. A crash after commit must leave the alert intact. A
 restart launching its own replacement must not also requeue a restore.
 
+When the store refuses that commit, the daemon closes the connection
+without an acknowledgement and leaves the execution to reconciliation.
+Its next pass marks the execution `unknown`, and retries while the store
+refuses that too. Until then a reattaching wrapper hears no answer, so it
+reattaches to the recorded stop and reports its exit again.
+
 ## Unknown executions
 
 A record an earlier daemon left authorizes no signal. A reattaching wrapper
