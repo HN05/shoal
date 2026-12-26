@@ -840,6 +840,7 @@ async fn a_chat_holds_a_pending_worktree_made_at_a_commit() {
             space: chat.id.clone(),
             access: crate::model::Access::Read,
             builds_on: None,
+            replica: None,
         }),
         pending: true,
         ..Default::default()

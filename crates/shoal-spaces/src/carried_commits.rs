@@ -50,6 +50,21 @@ impl Spaces {
             })
     }
 
+    /// Carries `commit` with what the origin's default branch lacks of its
+    /// history.
+    pub(crate) async fn carry_files(
+        &self,
+        daemon: &dyn Daemon,
+        (machine, repository, origin): (&Member, &Repository, &str),
+        commit: &CommitId,
+        caller: &Caller,
+    ) -> Result<()> {
+        let lookup = crate::git::default_branch::DefaultBranchLookup::Cached;
+        let branch = crate::git::default_branch::resolve(&repository.path, lookup).await?;
+        let carried = (commit, branch.as_str());
+        (self.carry_commit(daemon, machine, (repository, origin), carried, caller)).await
+    }
+
     async fn send_bundle(
         &self,
         daemon: &dyn Daemon,

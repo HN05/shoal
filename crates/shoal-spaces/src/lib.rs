@@ -130,6 +130,7 @@ pub struct Spaces {
     /// Received files come one at a time, since one file that comes twice at
     /// once would come to one path.
     receiving: tokio::sync::Mutex<()>,
+    making_replicas: replicas::making::Making,
     move_steps: Arc<moves::WorkerSteps>,
     /// The move taking them restores none of their agents. A restart forgets
     /// them, and the hub asks again at the next link.
@@ -189,6 +190,7 @@ impl Spaces {
             changed_files: Default::default(),
             pending_prunes: Default::default(),
             receiving: Default::default(),
+            making_replicas: Default::default(),
             move_steps: Default::default(),
             retiring_after_moves: Default::default(),
             arrivals: Default::default(),

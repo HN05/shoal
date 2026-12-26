@@ -103,7 +103,7 @@ impl Agents {
         worktree: Option<&WorktreeId>,
     ) -> Result<Home> {
         let space = match worktree {
-            Some(worktree) => Ok(daemon.spaces().written_workspace(id, worktree).await?),
+            Some(worktree) => Ok(daemon.spaces().prepared_workspace(id, worktree).await?),
             None => daemon.spaces().space_by_id(id).await?.into_workspace(),
         };
         let home = match space {

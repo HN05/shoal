@@ -63,6 +63,14 @@ impl Spaces for Manager {
         Box::pin(self.spaces.written_workspace(id, worktree))
     }
 
+    fn prepared_workspace<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        Box::pin(self.spaces.prepared_workspace(id, worktree))
+    }
+
     fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>> {
         Box::pin(async {
             let workspaces = self.spaces.list_workspaces().await?;

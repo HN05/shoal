@@ -1658,10 +1658,11 @@ rule that applies:
    machine.
 4. A start that reopens a workspace, by its branch or issue, goes to that
    workspace's machine.
-5. A start whose space reads other worktrees, with `--read`, goes to their
-   machine, since a reader reads only worktrees on its own.
-6. A copy of a workspace's files, with `--copy`, goes to that workspace's
+5. A copy of a workspace's files, with `--copy`, goes to that workspace's
    machine, which copies them without carrying them.
+6. A start whose space reads other worktrees, with `--read`, goes to their
+   machine when no rule above fixes one. A start those rules send elsewhere
+   reads a [replica](spaces.md#replicas) of each instead.
 7. Otherwise the hub chooses, among the machines that register the start's
    repository, or any machine for a start without one: a heavy start waits
    in its [pool](#the-pool) for their bids, and the placement policy places
@@ -1670,7 +1671,7 @@ rule that applies:
 Only spaces in the caller's scope count for rules 3 to 6, so neither the
 start nor its refusal reveals where any other space runs. Two facts that
 point to different machines refuse the start, such as a workspace it
-reopens on one machine and one it reads on another. The refusal names each
+reopens on one machine and one it copies on another. The refusal names each
 fact's machine and what brings them together: `--machine <name>`, or `shoal
 move <space> --machine <name>`. A start whose machine these rules fix on a
 machine that is not connected is refused, naming it.
@@ -1736,7 +1737,7 @@ A start the policy placed is settled on its machine, which may drop out
 before the start reaches it. Its caller then places it again without that
 machine and settles it again there, in the same dialogue: a terminal is
 asked again for any choice the new machine leaves open. A start that rules 1
-to 5 fixed is refused instead, naming the machine that dropped out.
+to 6 fixed is refused instead, naming the machine that dropped out.
 
 Keep placement in `shoal-schedule` as a pure decision over the same
 snapshot an external placer sees. Return reasons for both selection and

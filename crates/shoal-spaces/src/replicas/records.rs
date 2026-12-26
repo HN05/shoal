@@ -111,6 +111,14 @@ pub fn machines_with(state: &State, worktree: &WorktreeId) -> Vec<MemberId> {
         .collect()
 }
 
+/// The worktrees of this machine that `machine` has replicas of.
+pub fn replicated_on(state: &State, machine: &MemberId) -> Vec<WorktreeId> {
+    (state.all::<ElsewhereKind>())
+        .filter(|replica| replica.machine == *machine)
+        .map(|replica| replica.worktree_id.clone())
+        .collect()
+}
+
 pub fn record_elsewhere(tx: &Write<'_>, worktree: &WorktreeId, machine: &MemberId) {
     let replica = StoredElsewhere {
         worktree_id: worktree.clone(),

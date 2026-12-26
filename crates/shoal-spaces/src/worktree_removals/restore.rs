@@ -260,6 +260,7 @@ impl Spaces {
                 space: access.space_id.clone(),
                 access: access.access,
                 builds_on: removed.builds_on,
+                replica: None,
             }),
         };
         let new = NewRecord {

@@ -54,3 +54,16 @@ fn the_home_forgets_only_the_replica_its_machine_gave_up() {
 
     assert_eq!(machines_with(&tx.state(), &worktree), [server]);
 }
+
+#[test]
+fn a_machine_is_listed_with_the_replicas_it_has_of_this_machines_worktrees() {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let seeded = |name| shoal_store::test_support::seeds::ready_workspace(&tx, "repo", name, name);
+    let [work, other] = ["work", "other"].map(|name| seeded(name).unwrap().repository.worktree.id);
+    let [laptop, server] = ["laptop", "server"].map(|name| MemberId::from(name.to_owned()));
+    record_elsewhere(&tx, &work, &laptop);
+    record_elsewhere(&tx, &other, &server);
+
+    assert_eq!(replicated_on(&tx.state(), &laptop), [work]);
+}

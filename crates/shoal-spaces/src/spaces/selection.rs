@@ -182,6 +182,24 @@ impl Spaces {
         self.workspace_in(id, worktree).await
     }
 
+    /// A space sets up and prepares a worktree it writes, or a replica it
+    /// has any access to.
+    pub async fn prepared_workspace(
+        &self,
+        id: &SpaceId,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+    ) -> Result<Workspace> {
+        let state = self.store.state();
+        let copy = crate::replicas::records::copy_of(&state, worktree);
+        let prepares = (crate::accesses::records::accessors(&state, worktree).into_iter())
+            .any(|access| access.space == *id && copy.prepared_with(access.access));
+        ensure!(
+            prepares,
+            "{id} does not write worktree {worktree}; only a space with write access to a worktree prepares it"
+        );
+        self.workspace_in(id, worktree).await
+    }
+
     pub async fn workspace_at(
         &self,
         selector: &SpaceSelector,
@@ -191,7 +209,7 @@ impl Spaces {
             return self.workspace(selector).await;
         };
         let space = self.space(selector).await?;
-        self.written_workspace(&space.id, worktree).await
+        self.prepared_workspace(&space.id, worktree).await
     }
 
     pub async fn worktree_setup(

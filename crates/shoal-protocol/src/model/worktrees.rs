@@ -259,3 +259,29 @@ impl Writer {
 
 #[cfg(test)]
 mod tests;
+
+/// What a worktree's home answers a machine that asks for a replica of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SentReplica {
+    pub worktree: WorktreeId,
+    /// None when that machine has a replica of it already.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<ReplicaSnapshot>,
+}
+
+/// The home's worktree as it was when the home sent its commits to the
+/// machine that makes the replica.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ReplicaSnapshot {
+    /// The URL a machine without the repository clones it from.
+    pub origin: String,
+    /// The space working there or holding it, whose name the replica takes.
+    pub name: SpaceName,
+    pub head: shoal_refs::CommitId,
+    /// None for a worktree at a commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<BranchName>,
+    /// The commit over `head` with the home's uncommitted and untracked
+    /// files, which came in the commits it sent.
+    pub files: shoal_refs::CommitId,
+}

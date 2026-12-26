@@ -62,6 +62,7 @@ async fn a_worktree_a_space_holds_is_tracked() {
             space: holder.id.clone(),
             access: crate::model::Access::Write,
             builds_on: None,
+            replica: None,
         }),
         options: crate::protocol::CreationOptions {
             skip_setup: true,

@@ -199,6 +199,15 @@ pub enum SpaceMethod {
     /// This machine's worktrees with the spaces that have access to them,
     /// answered with [`super::Body::Worktrees`].
     ListWorktrees,
+    /// Send the machine `to` what it makes a replica of the worktree of
+    /// `space` from, unless `held`, its replicas of this machine's
+    /// worktrees, has one. Answered with [`super::Body::SentReplica`].
+    SendReplica {
+        space: SpaceSelector,
+        to: shoal_ids::member_ids::MemberId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        held: Vec<shoal_ids::worktree_ids::WorktreeId>,
+    },
     /// Move the caller's space into `to` once the turn of its agent, the
     /// caller, ends, or tell another caller the path of `to`, answered with
     /// [`super::Body::DirectoryChange`].
@@ -360,6 +369,7 @@ impl SpaceMethod {
             | Self::ReparentSpace { .. }
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
+            | Self::SendReplica { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -397,6 +407,9 @@ impl SpaceMethod {
             | Self::WatchSpaceEvents { .. }
             | Self::ListWorktrees
             | Self::SetWorktreeAccess { .. } => true,
+            // A repeat sends another snapshot, which the asking machine
+            // takes as the first.
+            Self::SendReplica { .. } => true,
             // A repeat finds the space below the parent and changes nothing.
             Self::ReparentSpace { .. } => true,
             // A repeat refuses the access the first one ended, or the move
@@ -438,6 +451,7 @@ impl SpaceMethod {
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
             | Self::ListWorktrees
+            | Self::SendReplica { .. }
             | Self::ChangeDirectory { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
@@ -459,6 +473,7 @@ impl SpaceMethod {
             | Self::ReparentSpace { .. }
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
+            | Self::SendReplica { .. }
             | Self::ListSpaces { .. }
             | Self::SpaceLog { .. }
             | Self::WorktreeSetup { .. }
@@ -501,6 +516,7 @@ impl SpaceMethod {
             | Self::ReparentSpace { space, .. }
             | Self::SetWorktreeAccess { space, .. }
             | Self::ReleaseWorktree { space, .. }
+            | Self::SendReplica { space, .. }
             | Self::IssueScope { space }
             | Self::RevokeScope { space, .. }
             | Self::SpaceEnvironment { space }

@@ -1,7 +1,8 @@
 use std::{fs, path::Path};
 
 use super::{
-    bundle_carried, carried, carried_commit, drop_carried, fetch_carried, for_clone, held_by_branch,
+    bundle_carried, carried, carried_commit, drop_carried, fetch_carried, for_clone,
+    held_by_branch, origin_lacks,
 };
 use crate::test_support::{commit, git, repository};
 
@@ -113,4 +114,22 @@ async fn a_carried_commit_stays_held_by_a_branch_once_its_ref_drops() {
 
     assert!(carried(&repo).await.unwrap().is_empty());
     assert_eq!(rev(&repo, "work"), commit.as_str());
+}
+
+#[tokio::test]
+async fn only_a_commit_the_origin_branch_lacks_needs_carrying() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = pushed_and_not(temp.path());
+    let lacks = async |revision| {
+        let commit = carried_commit(&repo, revision).await.unwrap();
+        origin_lacks(&repo, (&commit, "pushed")).await.unwrap()
+    };
+    assert!(!lacks("pushed").await);
+    assert!(lacks("unpushed").await);
+    let commit = carried_commit(&repo, "pushed").await.unwrap();
+    assert!(
+        origin_lacks(&repo, (&commit, "never-fetched"))
+            .await
+            .unwrap()
+    );
 }

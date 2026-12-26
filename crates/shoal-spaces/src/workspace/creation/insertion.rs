@@ -37,7 +37,7 @@ impl Spaces {
             NewPlace::Below { parent, access } => {
                 Placement::Below(self.parent_link(daemon, parent).await?, access)
             }
-            NewPlace::HeldBy(holder) => Placement::Holding(holder.access),
+            NewPlace::HeldBy(holder) => Placement::Holding(holder.access, holder.replica),
             NewPlace::Replacing(chat) => Placement::Replacing(chat),
         })
     }
@@ -70,7 +70,7 @@ impl Spaces {
     ) -> Result<RecordedWorkspace> {
         let record = match &placement {
             Placement::Replacing(converting) => converting.workspace(record),
-            Placement::Below(..) | Placement::TakingTask | Placement::Holding(_) => record,
+            Placement::Below(..) | Placement::TakingTask | Placement::Holding(..) => record,
         };
         ensure!(
             worktree.plan().is_some() == record.checkout.is_pending(),
@@ -136,7 +136,7 @@ fn record_workspace(
 ) -> Result<(Workspace, FollowUps)> {
     let replaced = match &placement {
         Placement::Replacing(_) => Some(&record.id),
-        Placement::Below(..) | Placement::TakingTask | Placement::Holding(_) => None,
+        Placement::Below(..) | Placement::TakingTask | Placement::Holding(..) => None,
     };
     availability::ensure_branch_available(
         &tx.state(),
@@ -171,24 +171,31 @@ fn record_workspace(
         Placement::Below(parent, _) => {
             tree::place_opened(tx, Some(record.repository_id()), &record.id, parent, held)?;
         }
-        Placement::Holding(_) => ensure_holder_stays(&tx.state(), &record.id, held)?,
+        Placement::Holding(..) => ensure_holder_stays(&tx.state(), &record.id, held)?,
         Placement::Replacing(_) | Placement::TakingTask => {}
     }
     let access = match placement {
-        Placement::Below(_, access) | Placement::Holding(access) => access,
+        Placement::Below(_, access) | Placement::Holding(access, _) => access,
         Placement::Replacing(_) | Placement::TakingTask => Access::Write,
     };
     let mut record = record;
     let worktree_plan = (base_worktree.as_ref(), worktree.plan());
     worktree_row::record_worktree(tx, &mut record, access, worktree_plan)?;
     let worktree = record.repository.worktree.id.clone();
+    if let Placement::Holding(_, Some(replica)) = &placement {
+        ensure!(
+            replica.worktree_id == worktree,
+            "a replica records the worktree it is"
+        );
+        crate::replicas::records::record_replica(tx, replica.clone());
+    }
     // Named first, so a conversion's event names the worktree. A
     // new space's record names it from the start.
-    if !matches!(placement, Placement::Holding(_)) {
+    if !matches!(placement, Placement::Holding(..)) {
         spaces::records::work_in(tx, &record.id, Some(&worktree));
     }
     let (number, follow_ups) = match &placement {
-        Placement::Holding(_) => {
+        Placement::Holding(..) => {
             let number = shoal_store::spaces::space(&tx.state(), &record.id)
                 .context("the space that holds the worktree went")?
                 .number
@@ -253,7 +260,7 @@ pub(in crate::workspace) enum Placement {
     Below(tree::Parent, Access),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask,
-    Holding(Access),
+    Holding(Access, Option<crate::replicas::records::StoredReplica>),
 }
 
 pub(in crate::workspace) struct RecordedWorkspace {

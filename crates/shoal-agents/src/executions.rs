@@ -794,7 +794,8 @@ impl Agents {
             "a {} runs in the worktree its space works in; only setup names another",
             record.kind
         );
-        (daemon.spaces().written_workspace(&space.id, worktree).await).map(Ok)
+        let spaces = daemon.spaces();
+        spaces.prepared_workspace(&space.id, worktree).await.map(Ok)
     }
 
     /// `merge` says how a merge runs, which its review gate may refuse

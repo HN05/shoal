@@ -286,6 +286,7 @@ response_bodies! {
     Reparented(Box<crate::model::Reparented>),
     GivenAccess(Box<crate::model::GivenAccess>),
     ReleasedWorktree(crate::removal::WorktreeRelease),
+    SentReplica(Box<crate::model::SentReplica>),
     Worktrees(Vec<crate::model::ListedWorktree>),
     DirectoryChange(crate::model::DirectoryChange),
     Launched(super::Launched),

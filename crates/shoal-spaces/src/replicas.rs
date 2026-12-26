@@ -2,7 +2,10 @@
 //! machine. `docs/design/spaces.md` (Replicas) states the model.
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::model::Access;
 
+mod home;
+pub(crate) mod making;
 pub mod records;
 
 /// The copy of a worktree this machine has.
@@ -21,6 +24,12 @@ impl WorktreeCopy {
             Self::Home => access.hold,
             Self::Replica => true,
         }
+    }
+
+    /// A replica is its machine's own copy, which any space with access to
+    /// it sets up.
+    pub fn prepared_with(self, access: Access) -> bool {
+        access == Access::Write || self == Self::Replica
     }
 }
 
@@ -41,6 +50,15 @@ pub fn sent(worktree: &WorktreeId, held: &[WorktreeId]) -> Sent {
         true => Sent::Held,
         false => Sent::Snapshot,
     }
+}
+
+/// The replicas the home lists for the asking machine that `held`, what
+/// that machine has now, leaves out: it removed them since it last asked.
+pub fn forgotten(listed: &[WorktreeId], held: &[WorktreeId]) -> Vec<WorktreeId> {
+    (listed.iter())
+        .filter(|worktree| !held.contains(worktree))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]

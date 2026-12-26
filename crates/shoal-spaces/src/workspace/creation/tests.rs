@@ -459,6 +459,7 @@ async fn a_space_holds_a_new_worktree_without_working_there() {
             space: holder.id.clone(),
             access: read,
             builds_on: Some(crate::forge::numbers::PullNumber::new(7)),
+            replica: None,
         }),
         ..Default::default()
     };

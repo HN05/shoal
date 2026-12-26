@@ -357,6 +357,15 @@ command takes the one containing the current directory, which a terminal
 confirms, else offers a picker. `shoal start --read SPACE`, repeatable,
 gives the new space read access to that space's worktree from its start.
 
+The start goes to the read worktree's machine unless `--machine`, `--in`
+or another start option sends it elsewhere. There it reads a replica: a copy
+of the worktree at its HEAD with its uncommitted and untracked files, but
+not its ignored ones, made once for that machine and set up as the
+repository says. A replica is a snapshot from when it was made, and its
+changes stay on its machine. Removing, moving or converting the read
+worktree's space does not reach the replica yet. A replica goes with the
+last space there that has access to it.
+
 A scoped caller gives access only to a space it controls, and no wider than
 its own. Read access without a hold needs the caller to read the worktree,
 as its [`read_any_space`](../design/permissions.md#reaching-any-space)
@@ -381,7 +390,8 @@ is running gets a new one when it next starts. Its Shoal commands read a
 space whose worktree it reads, such as `shoal diff --space`, `shoal status`
 and `shoal view`, and refuse any change to it.
 
-Removing the worktree ends every access and alerts the spaces that had one.
+Removing the worktree ends every access on its machine and alerts the
+spaces that had one.
 Removing a space with `done` or `rm` ends its accesses and holds. Moving
 the space ends its accesses, and restoring a space does not renew access
 to worktrees that stayed.

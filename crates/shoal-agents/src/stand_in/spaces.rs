@@ -75,6 +75,15 @@ impl Spaces for Recorded {
         Box::pin(async { workspace })
     }
 
+    /// The fixture has no replicas.
+    fn prepared_workspace<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        self.written_workspace(id, worktree)
+    }
+
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>> {
         let space = self.find(id);
         Box::pin(async { Ok(space) })

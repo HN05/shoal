@@ -1,0 +1,139 @@
+use std::{fs, path::PathBuf};
+
+use serde_json::Value;
+
+use super::{
+    directory::{give_origin, hub_machine, join, workspace},
+    routing::ready_at,
+    support::{
+        fixture::{Base, home},
+        git, git_with_identity, install_test_script, printed,
+        wait::wait_for,
+    },
+};
+
+const AGENT: &str = "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exec sleep 600']\n";
+
+const SETUP: &str = "#!/bin/sh\nprintf '%s' \"$SETUP_MARK\" > .setup-ran\n";
+
+struct Machines {
+    hub: Base,
+    laptop: Base,
+    home: String,
+}
+
+/// The hub's repository sets up each worktree, and its space `home` works in
+/// one with an unpushed commit, a changed file, an untracked one and an
+/// ignored one.
+fn machines() -> Machines {
+    let config = format!("{AGENT}[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n");
+    let hub = Base::start(home(), &config, "app", &[]);
+    install_test_script(hub.repo.join("setup.sh"), SETUP);
+    fs::write(hub.repo.join(".gitignore"), ".setup-ran\nignored.txt\n").unwrap();
+    fs::write(hub.repo.join(".shoal.toml"), "setup.command = 'setup.sh'\n").unwrap();
+    git(&hub.repo, &["add", "."]);
+    git_with_identity(&hub.repo, &["commit", "-q", "-m", "setup"]);
+    give_origin(&hub);
+    let env = [("SETUP_MARK", "laptop")];
+    let laptop = Base::start_with_env(home(), (AGENT, &env), "notes", &[]);
+    join(&laptop, &hub, "laptop");
+    let home = workspace(&hub, "home");
+    ready_at(&laptop, &home, &hub_machine(&hub));
+    let path = home_path(&hub, &home);
+    fs::write(path.join("committed.txt"), "committed\n").unwrap();
+    git(&path, &["add", "committed.txt"]);
+    git_with_identity(&path, &["commit", "-q", "-m", "Unpushed"]);
+    fs::write(path.join("committed.txt"), "changed\n").unwrap();
+    fs::write(path.join("untracked.txt"), "new\n").unwrap();
+    fs::write(path.join("ignored.txt"), "stays\n").unwrap();
+    Machines { hub, laptop, home }
+}
+
+fn home_path(hub: &Base, home: &str) -> PathBuf {
+    hub.space(home)["path"].as_str().unwrap().into()
+}
+
+/// The reader `shoal start --read` places on the laptop.
+fn reader_on_laptop(machines: &Machines) -> String {
+    let repo = machines.hub.repo.to_str().unwrap();
+    let placed = ["start", repo, "--machine", "laptop"];
+    let read = ["--read", &machines.home];
+    let agent = ["--agent", "pi", "--wait", "--json"];
+    let args = [&placed[..], &read[..], &agent[..]].concat();
+    let started = machines.hub.run(&args);
+    assert!(started.status.success(), "{}", printed(&started));
+    let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
+    let reader = shown.next().unwrap().unwrap();
+    let warnings = reader["warnings"].as_array();
+    assert!(warnings.is_none_or(Vec::is_empty), "{reader}");
+    reader["space"]["id"].as_str().unwrap().to_owned()
+}
+
+/// The replica the reader reads, once its setup ran.
+fn set_up_replica(machines: &Machines, reader: &str) -> Value {
+    let reads = |accessor: &Value| accessor["id"] == reader && accessor["works_there"] != true;
+    wait_for("the replica's setup", || {
+        let listed = machines.laptop.ok(&["worktree", "ls"]);
+        let replica = (listed.as_array().unwrap().iter())
+            .find(|listed| (listed["accessors"].as_array().into_iter().flatten()).any(reads))?;
+        let path = PathBuf::from(replica["worktree"]["path"].as_str()?);
+        path.join(".setup-ran").exists().then(|| replica.clone())
+    })
+}
+
+#[test]
+fn a_reader_on_another_machine_reads_a_replica_of_the_home_s_files_set_up_there() {
+    let machines = machines();
+    let home = home_path(&machines.hub, &machines.home);
+
+    let reader = reader_on_laptop(&machines);
+
+    let replica = set_up_replica(&machines, &reader);
+    let path = PathBuf::from(replica["worktree"]["path"].as_str().unwrap());
+    assert_ne!(path, home);
+    let head = git(&home, &["rev-parse", "HEAD"]);
+    assert_eq!(git(&path, &["rev-parse", "HEAD"]), head);
+    let read = |name: &str| fs::read_to_string(path.join(name)).ok();
+    assert_eq!(read("committed.txt").as_deref(), Some("changed\n"));
+    assert_eq!(read("untracked.txt").as_deref(), Some("new\n"));
+    assert_eq!(read("ignored.txt"), None);
+    assert_eq!(read(".setup-ran").as_deref(), Some("laptop"));
+    let accesses = machines.laptop.space(&reader)["accesses"].clone();
+    let reached = (accesses.as_array().into_iter().flatten())
+        .any(|access| access["worktree"]["path"] == path.to_str().unwrap());
+    assert!(reached, "{accesses}");
+}
+
+#[test]
+fn an_agent_started_in_a_space_on_another_machine_reads_a_replica() {
+    let machines = machines();
+    let desk = workspace(&machines.laptop, "desk");
+
+    let placed = ["start", "--in", &desk, "--read", &machines.home];
+    let args = [&placed[..], &["--agent", "pi", "--json"][..]].concat();
+    let started = machines.laptop.run(&args);
+
+    assert!(started.status.success(), "{}", printed(&started));
+    let replica = set_up_replica(&machines, &desk);
+    let path = PathBuf::from(replica["worktree"]["path"].as_str().unwrap());
+    let read = fs::read_to_string(path.join("untracked.txt"));
+    assert_eq!(read.ok().as_deref(), Some("new\n"));
+}
+
+#[test]
+fn readers_that_start_at_once_on_one_machine_share_one_replica() {
+    let machines = machines();
+
+    let (first, second) = std::thread::scope(|scope| {
+        let first = scope.spawn(|| reader_on_laptop(&machines));
+        let second = reader_on_laptop(&machines);
+        (first.join().unwrap(), second)
+    });
+
+    let replica = set_up_replica(&machines, &first);
+    let accessors = replica["accessors"].as_array().unwrap();
+    assert!(
+        accessors.iter().any(|accessor| accessor["id"] == second),
+        "{replica}"
+    );
+}

@@ -443,7 +443,7 @@ Each space has at most one grant per worktree. Read or write determines what
 it may do. A hold determines whether the files must stay. A reviewer can
 hold read access. A workspace normally holds write access to the worktree
 where its agent runs and can hold others. Setup, refresh and checkpoint
-restore require write access. The Git admin directory's ownership marker
+restore require write access, except a [replica's](#replicas) setup. The Git admin directory's ownership marker
 names the worktree ID.
 
 ### Changing access
@@ -520,16 +520,49 @@ retry failed creation from the live plan under the same ID and number.
 
 ## Readers
 
-Grant read access to ready workspaces on the same machine within the
-caller's [read scope](permissions.md#reaching-any-space). A writer already
+Grant read access to ready workspaces within the caller's
+[read scope](permissions.md#reaching-any-space): on the same machine, or on
+another through this machine's [replica](#replicas). A writer already
 has access. A reader keeps its working directory and receives the new
 directory through the agent tool at its next launch. The grant alone gives
 no authority to change or retain the worktree.
 
 If a worktree disappears between validation and grant, warn and continue
-the launch. Losing a worktree ends access and alerts readers. Moving or
+the launch. Losing a worktree ends access and alerts readers on its
+machine; losing a home does not yet reach its replicas (#6583). Moving or
 removing a reader ends its own read grants. Restoring the reader does
 not recreate them.
+
+## Replicas
+
+A replica is one machine's copy of a worktree whose home is another
+machine. It has the home's worktree ID and a number of its own machine.
+Its record names the home and the snapshot it was made from. The home
+lists the machines with a replica, which file sync (#5265) will update.
+
+A machine makes a replica when a space there gains access to a worktree
+whose home is elsewhere: a `shoal start --read` that another fact, such as
+`--machine` or `--in`, sends away from the space it reads. That machine
+asks the home for it with the replicas it already has of the home's
+worktrees. The home checks that the caller reads the space. If the asking
+machine has a replica, the home answers with the worktree ID and the new
+space reads that replica. Otherwise the home takes a snapshot: its HEAD
+with its uncommitted and untracked files, never its ignored ones. It
+carries in a bundle what the origin's default branch lacks of that commit,
+unpushed commits included. A machine without the repository registers it by
+its origin URL, as [moves](moves.md) do. The replica starts detached at the
+home's HEAD with the snapshot's files and runs the repository's setup. It
+records the home's branch, which branch sync (#5266) checks out. A replica
+is its machine's own copy, so any space with access sets it up. Each ask
+also tells the home which of its replicas that machine has given up.
+
+A home stays while a space holds it. A replica stays while any space on
+its machine has access to it.
+
+A replica is a snapshot of its home from when it was made. File sync
+(#5265) will keep it current. Until then, a change in a replica never
+reaches its home, and removing, moving or converting the home never
+reaches the replica. #6583 ends replica access when the home goes.
 
 ## The crate's boundary
 

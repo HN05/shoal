@@ -176,6 +176,14 @@ pub trait Spaces: Send + Sync {
         worktree: &'a WorktreeId,
     ) -> BoxFuture<'a, Result<Workspace>>;
 
+    /// The worktree `worktree` as the space `id` sets it up: one it writes,
+    /// or a replica it has any access to.
+    fn prepared_workspace<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>>;
+
     fn workspace_paths(&self) -> BoxFuture<'_, Result<Vec<PathBuf>>>;
 
     fn find_space<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Space>>>;

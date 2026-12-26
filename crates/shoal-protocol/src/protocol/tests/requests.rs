@@ -63,6 +63,7 @@ const REQUESTS: &[&str] = &[
     r#"{"reparent_space":{"space":"7","parent":"0"}}"#,
     r#"{"set_worktree_access":{"space":"3","worktree":{"number":7},"access":"read","hold":{"reason":"reviews it"}}}"#,
     r#"{"release_worktree":{"space":"3","worktree":{"number":7}}}"#,
+    r#"{"send_replica":{"space":"3","to":"laptop","held":["0b8c2f52-3a1e-4f61-9d2a-6f1e2b3c4d5e"]}}"#,
     r#""list_worktrees""#,
     r#"{"change_directory":{"to":{"worktree":{"number":7}}}}"#,
     r#"{"space_places":{"space":"fix"}}"#,

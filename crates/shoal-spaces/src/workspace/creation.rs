@@ -60,6 +60,8 @@ pub struct Holder {
     pub space: SpaceId,
     pub access: crate::model::Access,
     pub builds_on: Option<crate::forge::numbers::PullNumber>,
+    /// The new worktree is a replica of this snapshot, recorded with its row.
+    pub replica: Option<crate::replicas::records::StoredReplica>,
 }
 
 impl Default for NewWorkspace<'_> {
@@ -288,7 +290,7 @@ impl Spaces {
             (Some(converting), _) => Placement::Replacing(converting),
             (None, Some(holder)) => {
                 workspace.builds_on = holder.builds_on;
-                Placement::Holding(holder.access)
+                Placement::Holding(holder.access, holder.replica)
             }
             (None, None) => Placement::Below(self.parent_link(daemon, parent).await?, access),
         };

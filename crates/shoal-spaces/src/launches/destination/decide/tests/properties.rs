@@ -94,13 +94,17 @@ fn pointed(facts: &Facts) -> Vec<String> {
     let located = (facts.in_workspace.iter())
         .chain(&facts.reopened)
         .chain(copied)
-        .chain(&facts.reads)
         .map(|located| located.machine.clone());
     let mut names: Vec<String> = (facts.named.iter().cloned())
         .chain(here)
         .chain(located)
         .map(|machine| name(&machine))
         .collect();
+    // A start that runs elsewhere reads replicas of the worktrees it reads.
+    if names.is_empty() {
+        let reads = facts.reads.iter();
+        names = reads.map(|read| name(&read.machine)).collect();
+    }
     names.dedup();
     names.sort();
     names.dedup();

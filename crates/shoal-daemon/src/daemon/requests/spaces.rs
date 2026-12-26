@@ -230,6 +230,10 @@ pub(super) async fn handle(
             Body::ReleasedWorktree(released.await?)
         }
         SpaceMethod::ListWorktrees => Body::Worktrees(readable_worktrees(manager, caller).await?),
+        SpaceMethod::SendReplica { space, to, held } => {
+            let sent = (manager.spaces).send_replica(&**manager, &space, (&to, &held), caller);
+            Body::SentReplica(Box::new(sent.await?))
+        }
         SpaceMethod::ChangeDirectory { to } => Body::DirectoryChange(
             (manager.spaces)
                 .change_directory_for(&**manager, caller, to)
@@ -408,6 +412,7 @@ impl Checked for SpaceMethod {
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. } => Some(TargetCheck::Space),
             Self::SpaceStatus { .. } | Self::SpaceLog { .. } => Some(TargetCheck::AnySpace),
+            Self::SendReplica { .. } => Some(TargetCheck::ReadyWorkspace),
             Self::AttachSession { .. } => Some(TargetCheck::SessionSpace),
             Self::EnterSpace { .. } => Some(TargetCheck::DirectorySpace),
             Self::ListSpaces { .. }
@@ -482,6 +487,8 @@ impl Scoped for SpaceMethod {
             // Ending an access grants nothing, so it needs only the space,
             // whatever the caller reaches of the worktree.
             SpaceMethod::ReleaseWorktree { space, .. } => Some(space),
+            // A replica is a copy of what the caller reads.
+            SpaceMethod::SendReplica { space, .. } => Some(space),
             SpaceMethod::SetSpace { space, .. }
             | SpaceMethod::SpaceStatus { space }
             | SpaceMethod::EnterSpace { space }
@@ -521,7 +528,8 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::FollowSessionEvents { .. }
             | SpaceMethod::ReadSessionPage { .. }
             | SpaceMethod::ReadSessionBody { .. }
-            | SpaceMethod::ReadSessionFile { .. } => Need::Read(Reading::Only),
+            | SpaceMethod::ReadSessionFile { .. }
+            | SpaceMethod::SendReplica { .. } => Need::Read(Reading::Only),
             SpaceMethod::ListSpaces { .. }
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }

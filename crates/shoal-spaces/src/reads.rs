@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -55,38 +58,72 @@ impl Spaces {
     ) -> Result<Vec<SpaceSelector>> {
         let mut checked = Vec::new();
         for target in targets {
-            let workspace = self.readable_worktree(daemon, target).await?;
-            let message = unreached_worktree(&workspace.label());
-            let worktree = &workspace.repository.worktree.id;
-            (daemon.coordination())
-                .ensure_worktree(
-                    daemon.coordination_daemon(),
-                    caller,
-                    worktree,
-                    Question::Read,
-                    message,
-                )
-                .await?;
-            checked.push(SpaceSelector::id(&workspace.id));
+            let id = match self.home_elsewhere(daemon, target).await? {
+                Some((_, listed)) => {
+                    let id = listed.space.id;
+                    let reached = (daemon.hub()).reaches_elsewhere(caller, &id, Question::Read);
+                    ensure!(reached.await?, unreached_worktree(&listed.space.name));
+                    id
+                }
+                None => self.check_read_here(daemon, caller, target).await?,
+            };
+            checked.push(SpaceSelector::id(&id));
         }
         Ok(checked)
     }
 
-    /// A target removed or reserved since is left out with a warning instead of
-    /// failing the recorded start, as its removal a moment later would end the
-    /// reading and keep the reader.
-    pub async fn read_for_start(
+    async fn check_read_here(
         &self,
         daemon: &dyn Daemon,
+        caller: &Caller,
+        target: &SpaceSelector,
+    ) -> Result<SpaceId> {
+        let workspace = self.readable_worktree(daemon, target).await?;
+        let message = unreached_worktree(&workspace.label());
+        let worktree = &workspace.repository.worktree.id;
+        (daemon.coordination())
+            .ensure_worktree(
+                daemon.coordination_daemon(),
+                caller,
+                worktree,
+                Question::Read,
+                message,
+            )
+            .await?;
+        Ok(workspace.id)
+    }
+
+    /// The machine a space this machine lacks runs on, which keeps its
+    /// worktree; none for a space here, or one the hub, or a hub that cannot
+    /// be asked, lists nowhere, which this machine then refuses as missing.
+    async fn home_elsewhere(
+        &self,
+        daemon: &dyn Daemon,
+        target: &SpaceSelector,
+    ) -> Result<Option<(Member, Listed)>> {
+        if self.held_space_id(target).await?.is_some() {
+            return Ok(None);
+        }
+        let Ok(found) = daemon.hub().machine_of(target).await else {
+            return Ok(None);
+        };
+        Ok(found.filter(|(_, listed)| !listed.space.pooled))
+    }
+
+    /// A target removed or reserved since is left out with a warning instead of
+    /// failing the recorded start, as its removal a moment later would end the
+    /// reading and keep the reader. One on another machine is read through
+    /// this machine's replica of its worktree.
+    pub async fn read_for_start(
+        &self,
+        daemon: &Arc<dyn Daemon>,
         reader: &SpaceId,
         targets: &[SpaceSelector],
+        caller: &Caller,
     ) -> (Option<Vec<WorktreeAccess>>, Vec<String>) {
         let (mut read, mut warnings) = (None, Vec::new());
         for target in targets {
-            match self
-                .read(daemon, reader, std::slice::from_ref(target))
-                .await
-            {
+            match self.read_target(daemon, reader, target, caller).await {
                 Ok(now) => read = Some(now),
                 Err(error) => warnings.push(format!(
                     "the space does not read the worktree of {target}: {error:#}"
@@ -94,6 +131,37 @@ impl Spaces {
             }
         }
         (read, warnings)
+    }
+
+    /// Reads each target here, or through this machine's replica of a
+    /// worktree another machine keeps, failing on the first it cannot read.
+    pub(crate) async fn read_all(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        reader: &SpaceId,
+        targets: &[SpaceSelector],
+        caller: &Caller,
+    ) -> Result<Vec<WorktreeAccess>> {
+        for target in targets {
+            self.read_target(daemon, reader, target, caller).await?;
+        }
+        Ok(records::of(&self.store.state(), reader))
+    }
+
+    async fn read_target(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        reader: &SpaceId,
+        target: &SpaceSelector,
+        caller: &Caller,
+    ) -> Result<Vec<WorktreeAccess>> {
+        let Some((home, _)) = self.home_elsewhere(&**daemon, target).await? else {
+            return self
+                .read(&**daemon, reader, std::slice::from_ref(target))
+                .await;
+        };
+        (self.read_replica(daemon, reader, (target, &home), caller)).await?;
+        Ok(records::of(&self.store.state(), reader))
     }
 
     pub async fn readers(&self, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {

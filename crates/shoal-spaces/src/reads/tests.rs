@@ -124,7 +124,11 @@ async fn a_recorded_start_reads_what_is_left_and_warns_of_a_worktree_gone_since(
     let (fix, docs, chat) = spaces(&manager).await;
     remove(&manager, &fix).await;
     let both = [selector(&fix), selector(&docs)];
-    let (read, warnings) = (manager.spaces.read_for_start(&*manager, &chat.id, &both)).await;
+    let daemon = manager.daemon();
+    let reading = manager
+        .spaces
+        .read_for_start(&daemon, &chat.id, &both, Caller::root());
+    let (read, warnings) = reading.await;
     let read: Vec<_> = read.unwrap().iter().map(WorktreeAccess::name).collect();
     assert_eq!(read, ["docs"]);
     assert_eq!(warnings.len(), 1, "{warnings:?}");

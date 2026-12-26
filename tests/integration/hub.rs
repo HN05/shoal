@@ -16,6 +16,7 @@ mod numbers;
 mod open_items;
 mod placement;
 mod pool;
+mod replicas;
 mod repositories;
 mod routing;
 mod selection;

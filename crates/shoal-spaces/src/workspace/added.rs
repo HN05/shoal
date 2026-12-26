@@ -178,6 +178,7 @@ impl Spaces {
                 space: holder.clone(),
                 access: crate::model::Access::Write,
                 builds_on: None,
+                replica: None,
             }),
             pending: !options.skip_setup,
             path,

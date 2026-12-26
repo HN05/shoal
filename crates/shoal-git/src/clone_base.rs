@@ -47,6 +47,16 @@ pub async fn fetch_branch(repo: &Path, branch: &str) -> Result<()> {
     run_isolated(repo, &fetch).await.map(drop)
 }
 
+/// Whether the origin's `branch`, as this repository last fetched it, lacks
+/// `commit`, which a bundle then has to carry.
+pub async fn origin_lacks(repo: &Path, (commit, branch): (&CommitId, &str)) -> Result<bool> {
+    let fetched = format!("refs/remotes/{ORIGIN}/{branch}");
+    let Ok(tip) = resolve_commit(repo, &fetched, run_isolated).await else {
+        return Ok(true);
+    };
+    Ok(!super::contains(repo, &tip, commit).await?)
+}
+
 pub async fn carried_commit(repo: &Path, rev: &str) -> Result<CommitId> {
     resolve_commit(repo, rev, run_isolated).await
 }

@@ -126,7 +126,9 @@ Releasing the worktree you work in moves your space into the checkout the same w
 worktree. The space keeps its own directory. Its agent tool gets each other
 worktree as a directory from its next start, and `--space <space>` reads
 that space's diff, status, issue, PRs and CI runs. Removing the worktree ends
-the access and tells the space.
+the access and tells the space. A start that `--machine` or `--in` sends to
+another machine reads a replica there, a snapshot from its start that keeps
+its own changes.
 
 ## Start agents
 

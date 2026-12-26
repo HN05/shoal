@@ -136,6 +136,23 @@ fn a_start_goes_where_the_worktrees_it_reads_are() {
 }
 
 #[test]
+fn a_start_that_runs_elsewhere_reads_replicas_of_the_worktrees_it_reads() {
+    let reads = || vec![on("5", desk()), on("6", Machine::Here)];
+    let named = Facts {
+        named: Some(machine("laptop", true)),
+        reads: reads(),
+        ..Facts::default()
+    };
+    assert_eq!(going(named), "laptop");
+    let in_workspace = Facts {
+        in_workspace: Some(on("7", machine("laptop", true))),
+        reads: reads(),
+        ..Facts::default()
+    };
+    assert_eq!(going(in_workspace), "laptop");
+}
+
+#[test]
 fn facts_that_agree_fix_their_machine() {
     let facts = Facts {
         named: Some(desk()),
@@ -157,20 +174,6 @@ fn a_copy_on_one_machine_and_a_reopen_on_another_refuse_the_start() {
         refused.contains("workspace 4 it reopens runs on this machine")
             && refused.contains("workspace 5 it copies runs on machine desk")
             && refused.contains("shoal move <space> --machine <name>"),
-        "{refused}"
-    );
-}
-
-#[test]
-fn a_named_machine_against_a_read_worktree_elsewhere_refuses_the_start() {
-    let refused = refused(Facts {
-        named: Some(machine("laptop", true)),
-        reads: vec![on("5", desk())],
-        ..Facts::default()
-    });
-    assert!(
-        refused.contains("--machine names machine laptop")
-            && refused.contains("workspace 5 that --read names runs on machine desk"),
         "{refused}"
     );
 }
@@ -215,11 +218,12 @@ fn spaces_outside_the_caller_s_scope_count_for_nothing() {
 fn a_refusal_never_names_the_machine_of_a_space_outside_the_caller_s_scope() {
     let refused = refused(Facts {
         named: Some(Machine::Here),
-        reads: vec![on("5", desk()), unreached("6", machine("laptop", true))],
+        in_workspace: Some(on("5", desk())),
+        reopened: Some(unreached("6", machine("laptop", true))),
         ..Facts::default()
     });
     assert!(
-        refused.contains("workspace 5 that --read names runs on machine desk")
+        refused.contains("workspace 5 that --in names runs on machine desk")
             && !refused.contains("laptop")
             && !refused.contains("workspace 6"),
         "{refused}"

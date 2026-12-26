@@ -19,7 +19,7 @@ impl Agents {
         let worktree = &workspace.repository.worktree.id;
         let workspace = daemon
             .spaces()
-            .written_workspace(&workspace.id, worktree)
+            .prepared_workspace(&workspace.id, worktree)
             .await?;
         let workspace = &workspace;
         daemon

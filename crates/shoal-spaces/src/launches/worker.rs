@@ -69,7 +69,7 @@ impl Spaces {
         let blockers = (self.launch_blockers(&**daemon, &launch, work, caller)).await?;
         if !launch.reads.is_empty() {
             let reads = self.check_reads(&**daemon, caller, &launch.reads).await?;
-            workspace.accesses = self.read(&**daemon, &workspace.id, &reads).await?;
+            workspace.accesses = self.read_all(daemon, &workspace.id, &reads, caller).await?;
         }
         if unprepared(&workspace) {
             let agent = (request, blockers, launch.setup_env);

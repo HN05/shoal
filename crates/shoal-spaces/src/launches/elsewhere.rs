@@ -487,19 +487,6 @@ impl Spaces {
         Ok((base, Some(commit)))
     }
 
-    async fn carry_files(
-        &self,
-        daemon: &dyn Daemon,
-        (machine, repository, origin): (&Member, &Repository, &str),
-        files: &CommitId,
-        caller: &Caller,
-    ) -> Result<()> {
-        let lookup = crate::git::default_branch::DefaultBranchLookup::Cached;
-        let branch = crate::git::default_branch::resolve(&repository.path, lookup).await?;
-        let carried = (files, branch.as_str());
-        (self.carry_commit(daemon, machine, (repository, origin), carried, caller)).await
-    }
-
     pub(super) async fn found_repository(
         &self,
         daemon: &dyn Daemon,

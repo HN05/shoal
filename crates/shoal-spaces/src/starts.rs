@@ -149,7 +149,7 @@ impl Spaces {
                 .await?;
         }
         let (read, read_warnings) =
-            (self.read_for_start(&**daemon, &recorded.space.id, &reads)).await;
+            (self.read_for_start(daemon, &recorded.space.id, &reads, caller)).await;
         if let Some(read) = read {
             recorded.space.accesses = read;
         }

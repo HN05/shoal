@@ -83,7 +83,7 @@ pub use workspaces::{
     no_branch,
 };
 pub use worktrees::{
-    Access, GivenAccess, ListedWorktree, RestoredWorktree, ReturningWorker, WorktreeAccess,
-    WorktreeAccessor, WorktreeHold, WorktreeRef, WorktreeSelector, WorktreeSetup, Writer,
-    WrittenWorktree, setup_command,
+    Access, GivenAccess, ListedWorktree, ReplicaSnapshot, RestoredWorktree, ReturningWorker,
+    SentReplica, WorktreeAccess, WorktreeAccessor, WorktreeHold, WorktreeRef, WorktreeSelector,
+    WorktreeSetup, Writer, WrittenWorktree, setup_command,
 };

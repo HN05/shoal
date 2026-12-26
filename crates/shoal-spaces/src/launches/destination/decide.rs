@@ -48,6 +48,8 @@ pub(crate) struct Facts {
     /// needs the caller's machine sends the start elsewhere, which the copy's
     /// files go to.
     pub copied: Option<Located>,
+    /// The worktrees `--read` names fix the machine only when nothing else
+    /// does; a start that runs elsewhere reads replicas of them.
     pub reads: Vec<Located>,
 }
 
@@ -113,9 +115,11 @@ fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
         let said = format!("the workspace {} it copies", source.space);
         pointing.push(located(source, said));
     }
-    for read in facts.reads.iter().filter(reached) {
-        let said = format!("the workspace {} that --read names", read.space);
-        pointing.push(located(read, said));
+    if pointing.is_empty() {
+        for read in facts.reads.iter().filter(reached) {
+            let said = format!("the workspace {} that --read names", read.space);
+            pointing.push(located(read, said));
+        }
     }
     pointing
 }
