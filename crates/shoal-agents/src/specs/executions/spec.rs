@@ -13,6 +13,7 @@ pub struct Spec {
     pub connection_stop: bool,
     pub stop_reached: bool,
     pub ended: End,
+    pub unrecorded: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

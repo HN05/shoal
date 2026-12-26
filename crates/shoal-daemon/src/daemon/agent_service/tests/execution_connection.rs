@@ -860,6 +860,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         .unwrap();
 }
 
+mod reattachment;
 mod registration;
 mod removals;
 mod restart_steps;

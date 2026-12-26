@@ -74,9 +74,11 @@ async fn a_wrapper_between_runs_reattaches_after_its_child_was_forgotten() {
         })
         .await
         .unwrap();
-    (fixture.agents.reattach_execution(daemon, &request))
-        .await
-        .unwrap_err();
+    let refused = (fixture.agents.reattach_execution(daemon, &request)).await;
+    assert!(
+        matches!(refused, Err(ReattachFailure::Refused(_))),
+        "{refused:?}"
+    );
     let between_runs = Reattach {
         between_runs: true,
         ..request
@@ -114,9 +116,11 @@ async fn setup_executions_cannot_reattach() {
         child: None,
         ..reattach(&started, &wrapper)
     };
-    (fixture.agents.reattach_execution(daemon, &request))
-        .await
-        .unwrap_err();
+    let refused = (fixture.agents.reattach_execution(daemon, &request)).await;
+    assert!(
+        matches!(refused, Err(ReattachFailure::Refused(_))),
+        "{refused:?}"
+    );
 }
 
 /// The turn the record of an idle agent keeps once its exit stops a

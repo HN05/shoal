@@ -44,8 +44,11 @@ A lost connection proves nothing about the child or its resources.
 On disconnect or an explicit detach, keep the command and terminal and
 retry with [jitter](daemon.md#retry-policies). The daemon checks the
 execution ID, wrapper and child identities, group and scope token before
-restoring scope and agent metadata. If it refuses the execution, stop
-the command as for a manual stop. See [reattachment outcomes](../reference/daemon.md#reattach-to-the-next-daemon).
+restoring scope and agent metadata. Only a failed check refuses the
+execution, and the wrapper stops the command as for a manual stop. When the
+daemon cannot decide, as when its store refuses a write, it closes the
+connection without an answer. Wrappers of every release retry that, so it
+needs no reply kind of its own. See [reattachment outcomes](../reference/daemon.md#reattach-to-the-next-daemon).
 
 An upgrade can leave older wrappers running. Keep [`Reattach`](../../crates/shoal-protocol/src/protocol/wrapper.rs)
 readable across versions, default new fields and send only controls the

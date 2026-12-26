@@ -35,6 +35,8 @@ pub(super) struct Outcome {
 /// Verify and record the execution's end, tell the user about agent exits,
 /// and acknowledge the wrapper. An agent whose restart continues in a new
 /// wrapper did not exit: that wrapper starts once this one is acknowledged.
+/// An end the store refuses goes to reconciliation, and the wrapper hears
+/// nothing.
 pub(super) async fn finish(
     agents: &Agents,
     daemon: &dyn Daemon,
@@ -58,8 +60,15 @@ pub(super) async fn finish(
     let spawning = daemon.viewers().viewer_spawn_lock(id);
     let spawning = spawning.lock().await;
     let exit = result.as_ref().ok().map(|exit| (exit, stopped));
-    let ended = record_end(agents, daemon, &execution, exit).await?;
+    let ended = record_end(agents, daemon, &execution, exit).await;
     drop(spawning);
+    let ended = match ended {
+        Ok(ended) => ended,
+        Err(error) => {
+            agents.leave_unrecorded(daemon, id).await;
+            return Err(error);
+        }
+    };
     ended.follow(agents, daemon, &controls).await?;
     result.map(|_| ())
 }
