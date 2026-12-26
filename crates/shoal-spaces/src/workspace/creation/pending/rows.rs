@@ -193,8 +193,9 @@ impl StoredSource {
                     ..none(SourceKind::Existing)
                 }
             }
-            PendingSource::Commit { head } => Self {
+            PendingSource::Commit { head, files } => Self {
                 head: Some(head),
+                files,
                 ..none(SourceKind::Commit)
             },
             PendingSource::Copy {
@@ -240,6 +241,7 @@ impl StoredSource {
             },
             SourceKind::Commit => PendingSource::Commit {
                 head: head.with_context(|| missing("head"))?,
+                files,
             },
             SourceKind::Copy => PendingSource::Copy {
                 workspace: workspace.with_context(|| missing("workspace"))?,

@@ -228,6 +228,8 @@ impl Spaces {
             converts,
             held_by,
             access,
+            worktree,
+            files,
             ..
         }: NewWorkspace<'_>,
         git: gates::Gate,
@@ -244,11 +246,11 @@ impl Spaces {
         let mode = (converts.as_ref()).and_then(|converting| converting.mode().cloned());
         let new = NewRecord {
             id: None,
-            worktree: None,
+            worktree,
             path,
             place: NewPlace::of(converts, held_by, (parent, access)),
         };
-        let plan = PendingWorktree::commit(head, git_profile, mode);
+        let plan = PendingWorktree::commit((head, files), git_profile, mode);
         let workspace = self
             .record_commit_workspace(
                 daemon,
@@ -297,7 +299,7 @@ impl Spaces {
         let name = crate::spaces::space_name(&self.store.state(), space)
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
-        let pending = PendingWorktree::commit(commit.to_owned(), None, None);
+        let pending = PendingWorktree::commit((commit.to_owned(), None), None, None);
         let workspace = self.insert_in_task(daemon, workspace, pending).await?;
         Ok(RecordedJobWorkspace {
             repo,

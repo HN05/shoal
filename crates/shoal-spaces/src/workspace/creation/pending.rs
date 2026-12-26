@@ -45,6 +45,8 @@ enum PendingSource {
     },
     Commit {
         head: CommitId,
+        /// A snapshot of files to write over `head`, such as a replica's.
+        files: Option<CommitId>,
     },
     Copy {
         workspace: SpaceId,
@@ -131,12 +133,12 @@ impl PendingWorktree {
 
     /// `mode` is set when the worktree converts a chat.
     pub(in crate::workspace) fn commit(
-        head: CommitId,
+        (head, files): (CommitId, Option<CommitId>),
         git_profile: Option<&str>,
         mode: Option<ModeName>,
     ) -> Self {
         Self {
-            source: PendingSource::Commit { head },
+            source: PendingSource::Commit { head, files },
             git_profile: git_profile.map(str::to_owned),
             mode,
         }
@@ -193,7 +195,10 @@ impl PendingWorktree {
                 .into_iter()
                 .collect(),
             PendingSource::Restore { base, .. } => base.as_deref().into_iter().collect(),
-            PendingSource::Commit { head } => vec![head.as_str()],
+            PendingSource::Commit { head, files } => {
+                let files = files.as_ref().map(CommitId::as_str);
+                std::iter::once(head.as_str()).chain(files).collect()
+            }
             PendingSource::Copy { .. } | PendingSource::Outside { .. } => Vec::new(),
         }
     }
@@ -397,7 +402,10 @@ impl Spaces {
                 },
                 None,
             ),
-            PendingSource::Commit { head } => Creation::Commit(head, None),
+            PendingSource::Commit { head, files } => {
+                let files = carried_files(Some(head.as_str()), files)?;
+                Creation::Commit(head, files)
+            }
             PendingSource::Copy {
                 workspace,
                 checkpoint,
@@ -522,11 +530,14 @@ impl Spaces {
                 let Some(plan) = rows::read_worktree(&tx.state(), &worktree)? else {
                     return Ok(PendingMove::Created);
                 };
-                let PendingSource::Commit { .. } = plan.source else {
+                let PendingSource::Commit { files, .. } = &plan.source else {
                     bail!("{name} does not start at a commit");
                 };
+                // The files are a snapshot over the commit it starts at.
+                ensure!(files.is_none(), "{name} starts with a snapshot's files");
                 let source = PendingSource::Commit {
                     head: commit.clone(),
+                    files: None,
                 };
                 rows::put(tx, &worktree, &PendingWorktree { source, ..plan });
                 super::super::commits::set_starting_commit(tx, &id, commit);
@@ -623,7 +634,7 @@ impl PendingSource {
                 base: Some(PendingBase::Ref(base)),
                 ..
             } => Some(SeededRevision::Named(base)),
-            Self::Commit { head } => Some(SeededRevision::Named(head.to_string())),
+            Self::Commit { head, .. } => Some(SeededRevision::Named(head.to_string())),
             Self::New { .. }
             | Self::Existing { .. }
             | Self::Restore { .. }

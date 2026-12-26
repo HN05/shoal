@@ -45,7 +45,10 @@ fn a_pending_worktree_names_the_revision_it_starts_from_the_seed_at() {
         // A stacked branch's base is read only at its creation.
         (new(Some(PendingBase::Space("below".into()))), None),
         (
-            PendingSource::Commit { head: head.clone() },
+            PendingSource::Commit {
+                head: head.clone(),
+                files: None,
+            },
             Some(SeededRevision::Named(head.to_string())),
         ),
         (

@@ -53,6 +53,7 @@ fn a_preparation_from_what_only_this_machine_has_stays() {
         },
         PendingSource::Commit {
             head: "0123abcd".into(),
+            files: None,
         },
         PendingSource::Copy {
             workspace: "s1".into(),
