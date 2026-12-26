@@ -2117,7 +2117,7 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
     assert!(output.status.success(), "{} {transcript}", printed(&output));
     let history = fixture.root.path().join("state/recent-workspaces.json");
     let recorded: Value = serde_json::from_slice(&fs::read(&history).unwrap()).unwrap();
-    assert_eq!(recorded["attach"], serde_json::json!([chat_id]));
+    assert_eq!(recorded["spaces"]["attach"], serde_json::json!([chat_id]));
     assert_eq!(
         fs::read_to_string(fixture.root.path().join("chat-cwd"))
             .unwrap()

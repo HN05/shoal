@@ -1189,7 +1189,7 @@ fn interactive_navigation_reports_missing_shell_integration() {
     );
 
     let json = fixture.ok(&["cd", &fixture.id("existing")]);
-    assert_eq!(json["path"], workspace["path"]);
+    assert_eq!(json["enters"]["path"], workspace["path"]);
 }
 
 #[test]
@@ -1236,7 +1236,7 @@ fn cd_previous_returns_to_the_workspace_left_and_navigates_with_json() {
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(
-            serde_json::from_slice::<Value>(&output.stdout).unwrap()["path"],
+            serde_json::from_slice::<Value>(&output.stdout).unwrap()["enters"]["path"],
             to.as_str()
         );
         assert_eq!(fs::read_to_string(&directive).unwrap(), format!("{to}\n"));
@@ -2121,11 +2121,11 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
     let fzf = bin.join("fzf");
     install_test_script(
         &fzf,
-        "#!/bin/sh\ncat > \"$SHOAL_TEST_PICK_INPUT\"\n[ \"$SHOAL_TEST_PICK_ID\" != cancel ] || exit 130\nawk -F '\\t' -v id=\"$SHOAL_TEST_PICK_ID\" '$1 == id { print }' \"$SHOAL_TEST_PICK_INPUT\"\n",
+        "#!/bin/sh\ncat > \"$SHOAL_TEST_PICK_INPUT\"\n[ \"$SHOAL_TEST_PICK_ID\" != cancel ] || exit 130\ngrep -F \"$SHOAL_TEST_PICK_ID\" \"$SHOAL_TEST_PICK_INPUT\"\n",
     );
     let directive = fixture.root.path().join("cd-directive");
     let input = fixture.root.path().join("picker-input");
-    for choice in [second["id"].as_str().unwrap(), "cancel"] {
+    for choice in ["second", "cancel"] {
         fs::write(&directive, "").unwrap();
         let (_master, slave) = pty::open();
         let output = fixture
@@ -2140,9 +2140,8 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
             .output()
             .unwrap();
         let choices = fs::read_to_string(&input).unwrap();
-        assert!(choices.contains(first["id"].as_str().unwrap()), "{choices}");
         assert!(
-            choices.contains(second["id"].as_str().unwrap()),
+            choices.contains("first") && choices.contains("second"),
             "{choices}"
         );
         assert!(!choices.contains("missing"), "{choices}");

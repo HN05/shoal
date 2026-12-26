@@ -164,10 +164,25 @@ pub struct PickedWorktree {
 /// A worktree a terminal's picker picks among those the caller's spaces
 /// reach, which it lists by space. Refuses with `refusal` without a terminal.
 pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<PickedWorktree> {
+    pick_offered_worktree(ctx, refusal, |_| true).await
+}
+
+/// [`pick_accessed_worktree`] among the worktrees whose directory is on this
+/// machine, which a command can enter.
+pub async fn pick_enterable_worktree(ctx: &Context, refusal: &str) -> Result<PickedWorktree> {
+    pick_offered_worktree(ctx, refusal, |worktree| worktree.path.is_dir()).await
+}
+
+async fn pick_offered_worktree(
+    ctx: &Context,
+    refusal: &str,
+    offered: impl Fn(&WorktreeRef) -> bool,
+) -> Result<PickedWorktree> {
     ensure!(ctx.interactive(), "{refusal}");
-    let listed = crate::client::spaces::list_worktrees()
+    let mut listed = crate::client::spaces::list_worktrees()
         .send(&ctx.paths)
         .await?;
+    listed.retain(|listed| offered(&listed.worktree));
     let rows = by_space(&listed);
     ensure!(
         !rows.is_empty(),

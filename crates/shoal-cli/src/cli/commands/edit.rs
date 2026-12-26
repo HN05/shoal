@@ -35,7 +35,7 @@ pub(in crate::cli::commands) async fn edit(
 ) -> Result<i32> {
     let Some(target) = ui::worktree_target(ctx, workspace).await? else {
         let refusal = "name a workspace, or run shoal edit inside a worktree";
-        let picked = ui::pick_accessed_worktree(ctx, refusal).await?;
+        let picked = ui::pick_enterable_worktree(ctx, refusal).await?;
         return edit_worktree(ctx, picked, args).await;
     };
     target.confirm(ctx, "Open the editor")?;
