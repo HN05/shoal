@@ -219,7 +219,7 @@ pub async fn register(
         numbering: crate::executions::decide::Numbering::Known(plan.space.number),
         restores_unclaimed,
         connection: crate::executions::decide::Connection::registered(),
-        continues_wait: false,
+        continues_wait: None,
         stop,
         records: RecordChange::of(&plan),
         source,

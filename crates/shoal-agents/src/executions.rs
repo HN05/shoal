@@ -76,6 +76,9 @@ pub struct ReattachedExecution {
     /// The stop the previous daemon asked of it, which its connection
     /// resumes.
     pub stopping: Option<StopRequest>,
+    /// What the previous daemon kept of the pause of a wrapper that waits
+    /// to restore its agent.
+    pub waiting: Option<decide::EarlierPause>,
 }
 
 /// What a reattaching wrapper's execution record gives its connection.
@@ -980,12 +983,13 @@ impl Agents {
         let space = daemon.spaces().space_by_id(&workspace_id).await?;
         // Before protection can know the agent again and save a new stop.
         // A wrapper awaiting a restore has received its stop and paused.
-        match request.awaiting_restore {
+        let waiting = match request.awaiting_restore {
             None => {
                 (self.discard_undelivered_stop(daemon, &space, &request.execution)).await;
+                None
             }
-            Some(_) => self.record_unheard_pause(daemon, &request.execution).await,
-        }
+            Some(_) => Some(self.record_unheard_pause(daemon, &request.execution).await),
+        };
         // A stopped agent stays stopped until its restore.
         let stop = connections
             .connect(
@@ -1057,6 +1061,7 @@ impl Agents {
             space,
             stop,
             stopping,
+            waiting,
         })
     }
 
@@ -1122,18 +1127,24 @@ impl Agents {
 
     /// A reattaching wrapper holds its agent paused, though the previous
     /// daemon may have gone before it heard the pause: the record the stop
-    /// saved then shows the agent stopped, so no update waits for it.
+    /// saved then shows the agent stopped, so no update waits for it, and
+    /// the connection records the pause the previous daemon did not.
     async fn record_unheard_pause(
         &self,
         daemon: &dyn crate::daemon::Daemon,
         execution: &ExecutionId,
-    ) {
+    ) -> decide::EarlierPause {
         let id = execution.clone();
         let recorded = self.write_saved(daemon, move |tx| {
             crate::saved_agents::rows::paused_unheard(tx, &id)
         });
-        if let Err(error) = recorded.await {
-            log!("pause of reattached execution {execution} not recorded: {error:#}");
+        match recorded.await {
+            Ok(true) => decide::EarlierPause::Unheard,
+            Ok(false) => decide::EarlierPause::Recorded,
+            Err(error) => {
+                log!("pause of reattached execution {execution} not recorded: {error:#}");
+                decide::EarlierPause::Recorded
+            }
         }
     }
 

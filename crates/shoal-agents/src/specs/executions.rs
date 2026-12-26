@@ -12,8 +12,8 @@ use crate::executions::ExecutionKind;
 use crate::executions::StopRequest;
 use crate::executions::decide::exit::{self, EndKind, ExitRecords, Reported};
 use crate::executions::decide::{
-    self, Connection, End, Event, Execution, Exit, PauseReport, Phase, Records, RestartStep,
-    Resumed, SavedStop, Settled, StartedChild, Step, Wait,
+    self, Connection, EarlierPause, End, Event, Execution, Exit, PauseReport, Phase, Records,
+    RestartStep, Resumed, SavedStop, Settled, StartedChild, Step, Wait,
 };
 use crate::executions::lifecycle::decide as lifecycle;
 use crate::protocol::Control;
@@ -441,7 +441,7 @@ fn reattach_paused(code: &mut Code, _: &Picks) -> Result<()> {
     code.restart.get_or_insert(RestartState::Begun);
     let stop = code.reattach()?;
     code.connection = Some(Connection::reattached(stop, true, true));
-    code.connect(Event::ReattachedWaiting)?;
+    code.connect(Event::ReattachedWaiting(EarlierPause::Recorded))?;
     Ok(())
 }
 

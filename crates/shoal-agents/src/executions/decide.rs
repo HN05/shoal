@@ -16,7 +16,7 @@ pub use connection::{
     Connection, Ending, Execution, Listen, Phase, Recovery, RecoveryStep, ReportedMemory,
     RestartStep, Resuming, Stop, Wait,
 };
-pub use events::{Event, Failure, PauseReport, Resumed, Settled, StartedChild};
+pub use events::{EarlierPause, Event, Failure, PauseReport, Resumed, Settled, StartedChild};
 pub use outcome::{Decision, End, Exit, Hold, Slot, Step, Task};
 pub use records::{Records, SavedStop};
 pub use renumbering::Numbering;

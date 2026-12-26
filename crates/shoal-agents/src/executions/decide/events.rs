@@ -60,8 +60,8 @@ pub enum Event {
     /// A reload disabled overload recovery.
     RecoveryDisabled,
     /// The wrapper reattached waiting for its agent's restore, whose pause
-    /// the previous daemon saved.
-    ReattachedWaiting,
+    /// the previous daemon saved, having heard it or not.
+    ReattachedWaiting(EarlierPause),
     /// Admission granted its CI job `tokens`.
     Granted { tokens: u32 },
 
@@ -177,6 +177,16 @@ pub struct PauseReport {
     /// The variables of the agent's terminal host, which a restore the
     /// agent queue starts runs with.
     pub environment: BTreeMap<String, String>,
+}
+
+/// What the previous daemon kept of the pause of a wrapper that reattached
+/// waiting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EarlierPause {
+    /// It recorded the pause as it saved the agent.
+    Recorded,
+    /// It went before it heard the pause, which only its stop saved.
+    Unheard,
 }
 
 /// An effect's failure.
