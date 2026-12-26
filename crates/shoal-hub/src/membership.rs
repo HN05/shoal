@@ -86,6 +86,7 @@ pub fn save(tx: &Write<'_>, joined: &Joined) -> Result<()> {
         name_revision: 0,
         hub_restarting_since: None,
     };
+    crate::others::forget(tx);
     tx.put(&MembershipWriter::new(), stored);
     Ok(())
 }
@@ -165,6 +166,7 @@ pub struct LinkNumber(pub i64);
 pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     if stored(&tx.state(), member).is_some_and(|stored| !stored.revoked) {
         crate::notices::reservations::leave(tx);
+        crate::others::forget(tx);
     }
     change(tx, member, |stored| {
         stored.revoked = true;
@@ -174,6 +176,7 @@ pub fn revoked(tx: &Write<'_>, member: &MemberId) -> Result<()> {
 
 pub fn forget(tx: &Write<'_>) -> Result<()> {
     crate::notices::reservations::leave(tx);
+    crate::others::forget(tx);
     tx.remove(&MembershipWriter::new(), &Key::new(MEMBERSHIP));
     Ok(())
 }

@@ -1,0 +1,25 @@
+[
+  {
+    "cursor": {
+      "message": {
+        "log": "hub-log",
+        "machine": "laptop",
+        "sequence": 9
+      },
+      "release": "1.0.0"
+    },
+    "last_current": 5,
+    "machine": "laptop"
+  },
+  {
+    "cursor": {
+      "message": {
+        "log": "hub-log",
+        "machine": "laptop",
+        "sequence": 9
+      }
+    },
+    "last_current": 5,
+    "machine": "desk"
+  }
+]

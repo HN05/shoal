@@ -18,6 +18,8 @@ use tokio_util::{
     sync::{CancellationToken, WaitForCancellationFutureOwned},
 };
 
+use crate::time::UnixTime;
+
 const OPEN_STREAMS: usize = 1024;
 
 /// Yamux ends the connection once an inbound stream passes this. The two
@@ -45,7 +47,25 @@ pub enum End {
 pub struct Link {
     ended: CancellationToken,
     reason: OnceLock<String>,
-    heard: Mutex<Instant>,
+    heard: Mutex<Heard>,
+}
+
+/// When a side last heard the other. The monotonic clock stops while the
+/// machine sleeps, so the silence it measures leaves the sleep out, and the
+/// time of day says when that was.
+#[derive(Clone, Copy)]
+struct Heard {
+    instant: Instant,
+    at: UnixTime,
+}
+
+impl Heard {
+    fn now() -> Self {
+        Self {
+            instant: Instant::now(),
+            at: UnixTime::now(),
+        }
+    }
 }
 
 impl Link {
@@ -53,7 +73,7 @@ impl Link {
         Arc::new(Self {
             ended: CancellationToken::new(),
             reason: OnceLock::new(),
-            heard: Mutex::new(Instant::now()),
+            heard: Mutex::new(Heard::now()),
         })
     }
 
@@ -74,11 +94,15 @@ impl Link {
     }
 
     fn heard(&self) -> Instant {
-        *self.heard.lock().unwrap()
+        self.heard.lock().unwrap().instant
+    }
+
+    pub(crate) fn heard_at(&self) -> UnixTime {
+        self.heard.lock().unwrap().at
     }
 
     fn hear(&self) {
-        *self.heard.lock().unwrap() = Instant::now();
+        *self.heard.lock().unwrap() = Heard::now();
     }
 }
 

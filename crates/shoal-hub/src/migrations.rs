@@ -21,6 +21,7 @@ use crate::members::record::HubMemberKind;
 use crate::membership::MembershipKind;
 use crate::numbering::{HubNumberingKind, KeptNumberKind, SpareKind, SpentKind};
 use crate::operations::{DirectoryOperations, MachineOperations, MemberOperations};
+use crate::others::records::{OtherRecordKind, OtherSourceKind};
 use crate::outbox::OutboxKind;
 use crate::packages::dark::{BusyKind, LagKind, TriedKind};
 use crate::pool::{GoneJobKind, JobBoundKind, PoolClaimKind, PoolKind, PooledJobKind, ReceiptKind};
@@ -92,6 +93,8 @@ pub static SCHEMA: Schema = Schema {
         ReplicaRowKind::INFO,
         ReplicaSourceKind::INFO,
         ReplicaLogKind::INFO,
+        OtherSourceKind::INFO,
+        OtherRecordKind::INFO,
     ],
 };
 

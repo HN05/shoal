@@ -151,6 +151,18 @@ impl Link {
         Some(open.calls.clone())
     }
 
+    /// The link this machine opens as `member`, once one is open.
+    pub(crate) async fn linked_as(&self, member: &MemberId) -> Arc<Calls> {
+        let mut state = self.state.subscribe();
+        loop {
+            if let Some(calls) = self.calls_as(member) {
+                return calls;
+            }
+            // The sender lives as long as the link, which the waiter borrows.
+            let _ = state.changed().await;
+        }
+    }
+
     pub(super) fn link_of(&self, calls: &Arc<Calls>) -> Option<LinkNumber> {
         let state = self.state.borrow();
         let open = state.open.as_ref()?;

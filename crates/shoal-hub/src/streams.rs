@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     frames::{self, CHUNK, Chunk, Frame},
     multiplex::{Link, LinkStream, StreamReader, StreamWriter},
+    time::UnixTime,
 };
 
 pub(crate) type FrameReader = frames::Reader<StreamReader>;
@@ -119,6 +120,11 @@ impl Incoming {
         }
         off_runtime::run(move || Ok(file.sync_all()?)).await?;
         Ok(size)
+    }
+
+    /// When this side last heard the other on the stream's link.
+    pub(crate) fn heard(&self) -> UnixTime {
+        self.link.heard_at()
     }
 
     pub async fn gone(&mut self) {

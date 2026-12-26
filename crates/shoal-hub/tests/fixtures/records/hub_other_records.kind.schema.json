@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string"
+    },
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "member": {
+      "$ref": "#/$defs/Kept"
+    }
+  },
+  "required": [
+    "machine",
+    "kind",
+    "id",
+    "member"
+  ],
+  "title": "StoredRecord",
+  "type": "object"
+}

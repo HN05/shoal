@@ -22,6 +22,7 @@ pub use compression::samples as link_samples;
 pub use forwarding::{Elsewhere, Unanswered};
 pub use machines::Named;
 pub use migrations::SCHEMA;
+pub use others::{OtherRecords, OthersChange};
 pub use owners::ClaimFailure;
 pub use placement::Registration;
 pub use pool::{
@@ -71,6 +72,7 @@ mod open_items;
 mod opened_elsewhere;
 mod operations;
 mod origins;
+mod others;
 mod outbox;
 mod owners;
 mod packages;
@@ -172,6 +174,7 @@ pub struct Hub {
     view_batches: tokio::sync::watch::Sender<replica::view_batches::ViewBatches>,
     replica_changes: tokio::sync::watch::Sender<()>,
     pushers: replica::pushers::Pushers,
+    others: others::Offered,
 }
 
 impl Hub {
@@ -248,6 +251,7 @@ impl Hub {
             view_batches: Default::default(),
             replica_changes: Default::default(),
             pushers: Default::default(),
+            others: Default::default(),
         }
     }
 }
@@ -283,6 +287,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.keep_sharing_own(&daemon),
         hub.keep_own_alert_copies(&*daemon),
         hub.keep_replica(&*daemon),
+        hub.keep_other_records(&*daemon),
         hub.keep_view_batches(&*daemon),
         hub.keep_own_polls(&*daemon),
         hub.keep_own_limits(&*daemon),

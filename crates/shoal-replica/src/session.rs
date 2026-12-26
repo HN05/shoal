@@ -22,7 +22,7 @@ pub use deliveries::{Judgement, judge};
 /// One replica's catch-up with the peer that serves it other machines'
 /// records, over a link that opens and closes. It applies what the peer
 /// delivers to the replica it is given.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Session {
     open: bool,
     sources: BTreeMap<Option<MemberId>, Source>,
@@ -52,7 +52,7 @@ pub struct Outcome {
     pub catch_up: Vec<CatchUp>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Source {
     pub(crate) reach: Reach,
     /// How far the replica holds the machine's state kinds, which one
@@ -140,6 +140,12 @@ impl Session {
     pub fn cursor(&self, machine: Option<&MemberId>, kind: RecordKind) -> Option<&Cursor> {
         let source = self.sources.get(&machine.cloned())?;
         source.state.as_ref().filter(|_| is_state(kind))
+    }
+
+    /// Every listed machine, with no freshness until its first delivery
+    /// applies.
+    pub fn machines(&self) -> impl Iterator<Item = (Option<&MemberId>, Option<Freshness>)> {
+        (self.sources.iter()).map(|(machine, source)| (machine.as_ref(), source.freshness))
     }
 
     pub fn freshness(&self, machine: Option<&MemberId>) -> Option<Freshness> {

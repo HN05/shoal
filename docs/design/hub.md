@@ -218,8 +218,9 @@ transition across restarts.
 ### What the hub keeps as sent
 
 Some records embed release-specific JSON, including queued calls,
-directory summaries, the rows of [the hub's replica](#the-hubs-replica) and
-launches stored with packages. Check the writer's
+directory summaries, the rows of [the hub's replica](#the-hubs-replica), the
+records of [each machine's replica](#each-machines-replica) and launches
+stored with packages. Check the writer's
 release even if defaults would let another release decode the data.
 Skip and log mismatches. Reports rebuild summaries, but queued calls
 can be lost. Ordinary [record kinds](daemon.md#record-kinds) still need
@@ -227,8 +228,9 @@ schema migrations.
 
 ## Replicas of other machines
 
-The hub keeps every machine's state records and serves them to members,
-but no member follows them yet. The
+The hub keeps every machine's state records, and
+[each machine](#each-machines-replica) follows the other machines' through
+it. Commands don't read them yet: the
 [directory](#the-directory-of-spaces) still serves remote spaces.
 
 A cursor records how far a replica has read from one source machine.
@@ -367,6 +369,44 @@ hub writes `RecordNews`.
   deliveries, and its invariants include that a member counts a machine
   current only with the rows the hub held when it listed the machine
   online again.
+
+### Each machine's replica
+
+Each daemon follows the other machines' state records and offers them
+through one interface, `Hub::other_records` and `Hub::follow_other_records`,
+which publishes each change with the records it leaves. It counts a record
+only another machine names as unresolved until some machine's copy arrives.
+Nothing routes a request by these records, since the machine a stale one
+names may no longer run the space.
+
+- **A member** keeps one stream, `Call::FollowRecords`, open on its link and
+  opens it again after a failure. One transaction stores what a delivery or
+  a listing changed: the records as sent, with the release that wrote them,
+  and a cursor per machine in the hub's numbering. Readers see a step only
+  once it is stored. So no crash leaves a cursor ahead of its records, and a
+  restarted daemon asks only for what followed them. A failed write drops the
+  step and opens the stream again.
+- **The hub's daemon** follows the hub's rows in memory, as a member follows
+  them over a link, and stores nothing. A second stored copy would double the
+  writes of each change and could disagree with the rows. After a restart it
+  offers the records once every machine's rows were read.
+- **Staleness.** The interface says of each machine whether its records are
+  current, or since when they are not. A member that loses its link counts
+  every machine's records as last current when it last heard from the hub, by
+  the time of day, so the time a laptop slept never counts. It stores that
+  time. While records stay current, a check each minute renews a stored
+  time that trails by five, so a daemon that crashes names a time up to about
+  six minutes too early.
+- **What is written.** A step writes only the records it changed and the
+  cursors that moved, in one transaction, and nothing when neither changed.
+  The hub's 500 ms wait bounds how often a busy machine causes one.
+- **What drops them.** A machine's records and cursor go once the hub no
+  longer lists it. Leaving the network, a revocation or joining another hub
+  drops every machine's in the transaction that changes the membership, and a
+  step that lands afterward is refused.
+- **Another release's records** start over: the daemon drops them as it
+  starts and asks for a snapshot. So after an update, a machine that is
+  offline has no records in any replica until it connects again.
 
 ## The directory of spaces
 

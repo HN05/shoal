@@ -108,7 +108,9 @@ numbered. A refresh can reuse a store sequence number, so a replica
 cannot use store numbers to order view updates. The hub link
 [pushes](hub.md#pushing-records) the batches that change a state record to
 the hub's replica, and keeps the latest to resume from when the link opens
-again.
+again. The view holds only this machine's records. The daemon offers the other
+machines' beside it, from [its replica](hub.md#each-machines-replica) of
+them.
 
 Rebuild after falling behind. Test builds compare incremental updates to
 a full derivation to catch missing dependencies.

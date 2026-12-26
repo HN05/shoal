@@ -10,11 +10,11 @@ use shoal_store::State;
 use super::*;
 use crate::test_support::{with_machines, write};
 
-pub(super) fn laptop() -> MemberId {
+pub(crate) fn laptop() -> MemberId {
     MemberId::from("laptop".to_owned())
 }
 
-pub(super) fn repository(id: &str, name: &str) -> Member {
+pub(crate) fn repository(id: &str, name: &str) -> Member {
     let mut repository = shoal_protocol::test_support::repository(id, "/checkouts".as_ref());
     repository.name = Some(name.to_owned());
     Member {
@@ -23,7 +23,7 @@ pub(super) fn repository(id: &str, name: &str) -> Member {
     }
 }
 
-pub(super) fn snapshot(log: &LogId, sequence: i64, members: Vec<Member>) -> Delivery {
+pub(crate) fn snapshot(log: &LogId, sequence: i64, members: Vec<Member>) -> Delivery {
     Delivery::Snapshot {
         cursor: Cursor {
             machine: Some(laptop()),

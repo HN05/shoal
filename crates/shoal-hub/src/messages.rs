@@ -2,7 +2,10 @@ use anyhow::{Result, bail};
 use serde::{Serialize, de::DeserializeOwned};
 use shoal_protocol::encoding;
 
-use crate::streams::{Incoming, Outgoing};
+use crate::{
+    streams::{Incoming, Outgoing},
+    time::UnixTime,
+};
 
 pub(crate) async fn write_message(out: &mut Outgoing, value: &impl Serialize) -> Result<()> {
     let encoded = encoding::encode(value)?;
@@ -34,6 +37,10 @@ impl Messages {
                 None => bail!("the stream ended inside a message"),
             }
         }
+    }
+
+    pub(crate) fn heard(&self) -> UnixTime {
+        self.incoming.heard()
     }
 
     fn take(&mut self) -> Option<Vec<u8>> {

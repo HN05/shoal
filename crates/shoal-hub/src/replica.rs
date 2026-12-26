@@ -10,6 +10,7 @@ use shoal_store::{State, Write};
 
 use crate::{Hub, daemon::Daemon, kept_messages, log, members, reports::RETRY, time::UnixTime};
 use applying::{Held, Taken};
+pub(crate) use following::Follower;
 use pushers::Pushing;
 use pushing::Destination;
 use rows::StoredSource;
@@ -206,4 +207,4 @@ pub(crate) fn forget(tx: &Write<'_>, machine: &MemberId) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

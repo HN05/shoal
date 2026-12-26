@@ -1,0 +1,46 @@
+{
+  "$defs": {
+    "Kept": {
+      "additionalProperties": false,
+      "properties": {
+        "message": true,
+        "release": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "cursor": {
+      "$ref": "#/$defs/Kept"
+    },
+    "last_current": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "machine": {
+      "$ref": "#/$defs/MemberId"
+    }
+  },
+  "required": [
+    "machine",
+    "cursor",
+    "last_current"
+  ],
+  "title": "StoredSource",
+  "type": "object"
+}
