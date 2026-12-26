@@ -6,6 +6,7 @@ use super::{
     usage::{PoolUsage, ResourceConfigExt, grouped_usage},
 };
 use crate::{Leases, daemon::Daemon, holders::Holder};
+use shoal_ids::space_ids::SpaceId;
 pub use shoal_protocol::resources::{
     Catalog, CatalogPool, Definition, LockMode, Overview, PoolStatus, ResourceLease,
     ResourceStatus, Scope, definitions,
@@ -48,7 +49,11 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<Vec<ResourceLease>> {
         let owner = self.workspace_filter(daemon, selector).await?;
-        Ok(leases(&self.store.state(), owner.as_ref()))
+        Ok(self.resources_held_by(owner.as_ref()))
+    }
+
+    pub fn resources_held_by(&self, owner: Option<&SpaceId>) -> Vec<ResourceLease> {
+        leases(&self.store.state(), owner)
     }
 
     pub(crate) fn permit_leases(&self) -> Vec<ResourceLease> {

@@ -9,7 +9,6 @@ use shoal_protocol::model::KeptLease;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::resources::ResourceLease;
 use shoal_protocol::sim::Simulator;
-use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::Leases;
 
@@ -25,7 +24,7 @@ impl Leases for Unheld {
 
     fn list_resources<'a>(
         &'a self,
-        _: Option<&'a SpaceSelector>,
+        _: Option<&'a SpaceId>,
     ) -> BoxFuture<'a, Result<Vec<ResourceLease>>> {
         Box::pin(async { Ok(Default::default()) })
     }
@@ -71,9 +70,9 @@ impl Leases for StuckContainers {
 
     fn list_resources<'a>(
         &'a self,
-        selector: Option<&'a SpaceSelector>,
+        owner: Option<&'a SpaceId>,
     ) -> BoxFuture<'a, Result<Vec<ResourceLease>>> {
-        Unheld.list_resources(selector)
+        Unheld.list_resources(owner)
     }
 
     fn list_simulators<'a>(

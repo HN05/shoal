@@ -1056,7 +1056,7 @@ pub trait Leases: Send + Sync {
 
     fn list_resources<'a>(
         &'a self,
-        selector: Option<&'a SpaceSelector>,
+        owner: Option<&'a SpaceId>,
     ) -> BoxFuture<'a, Result<Vec<ResourceLease>>>;
 
     fn list_simulators<'a>(

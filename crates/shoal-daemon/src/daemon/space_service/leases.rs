@@ -8,7 +8,6 @@ use shoal_protocol::containers::ContainerProject;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::resources::ResourceLease;
 use shoal_protocol::sim::Simulator;
-use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::Manager;
 
@@ -25,9 +24,9 @@ impl shoal_spaces::daemon::Leases for Manager {
 
     fn list_resources<'a>(
         &'a self,
-        selector: Option<&'a SpaceSelector>,
+        owner: Option<&'a SpaceId>,
     ) -> BoxFuture<'a, Result<Vec<ResourceLease>>> {
-        Box::pin(self.leases.list_resources(self, selector))
+        Box::pin(std::future::ready(Ok(self.leases.resources_held_by(owner))))
     }
 
     fn list_simulators<'a>(

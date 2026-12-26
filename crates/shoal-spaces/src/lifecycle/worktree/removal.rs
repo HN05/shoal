@@ -598,10 +598,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<()> {
-        let leases = daemon
-            .leases()
-            .list_resources(Some(&SpaceSelector::id(&workspace.id)))
-            .await?;
+        let leases = daemon.leases().list_resources(Some(&workspace.id)).await?;
         if leases.is_empty() {
             return Ok(());
         }

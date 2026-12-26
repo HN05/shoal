@@ -140,8 +140,7 @@ impl Spaces {
             .into_iter())
         .map(|(_, place)| place)
         .collect();
-        let selector = SpaceSelector::id(&workspace.id);
-        let resources = daemon.leases().list_resources(Some(&selector)).await?;
+        let resources = daemon.leases().list_resources(Some(&workspace.id)).await?;
         let state = self.store.state();
         let mut inspection = Inspection {
             issues,

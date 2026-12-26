@@ -15,6 +15,7 @@ use crate::{
 use anyhow::Result;
 use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::ExecutionKind;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -86,6 +87,25 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
         .unwrap();
 }
 
+/// Give the space `space` `access` to `workspace`'s worktree, which a writer
+/// holds.
+async fn grant(
+    manager: &Manager,
+    space: &SpaceId,
+    (workspace, access): (&Workspace, crate::model::Access),
+) {
+    let (space, worktree) = (space.clone(), workspace.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let hold = (access == crate::model::Access::Write)
+                .then(shoal_protocol::model::WorktreeHold::default);
+            shoal_spaces::accesses::records::grant(tx, &space, &worktree, access, hold);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
 /// A second workspace of `workspace`'s repository, with `access` to
 /// `workspace`'s worktree, and the execution of `kind` it registers there.
 async fn registered_by_another_space(
@@ -98,16 +118,7 @@ async fn registered_by_another_space(
         .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
         .await
         .unwrap();
-    let (space, worktree) = (other.id.clone(), workspace.repository.worktree.id.clone());
-    (manager.store)
-        .write(move |tx| {
-            let hold = (access == crate::model::Access::Write)
-                .then(shoal_protocol::model::WorktreeHold::default);
-            shoal_spaces::accesses::records::grant(tx, &space, &worktree, access, hold);
-            Ok(())
-        })
-        .await
-        .unwrap();
+    grant(manager, &other.id, (workspace, access)).await;
     let request = ExecutionRequest {
         worktree: Some(workspace.repository.worktree.id.clone()),
         ..Default::default()
@@ -146,6 +157,27 @@ async fn a_setup_in_a_worktree_its_space_writes_prepares_that_worktree() {
         (shoal_store::spaces::workspace_row(&state, &other.id).unwrap()).state,
     );
     assert_eq!(states, (WorkspaceState::Preparing, WorkspaceState::Ready));
+}
+
+#[tokio::test]
+async fn a_chat_inspects_a_worktree_it_writes_without_leases_of_its_own() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+    let chat = crate::daemon::test_support::chat(&manager, "reader", "chat", None, None).await;
+    let write = (&workspace, crate::model::Access::Write);
+    grant(&manager, &chat.id, write).await;
+    let worktree = &workspace.repository.worktree.id;
+
+    let inspection = (manager.spaces)
+        .inspect_workspace_at(&*manager, &SpaceSelector::id(&chat.id), Some(worktree))
+        .await
+        .unwrap();
+
+    let inspected = &inspection.workspace;
+    assert_eq!(
+        (&inspected.id, &inspected.repository.worktree.id),
+        (&chat.id, worktree)
+    );
+    assert!(inspection.resources.is_empty());
 }
 
 #[tokio::test]
