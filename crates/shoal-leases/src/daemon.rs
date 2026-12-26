@@ -135,9 +135,17 @@ pub trait Approvals: Send + Sync {
 /// decision never lands between the check and the claim. They run on the
 /// store's thread, so they are not futures.
 pub trait Records: Send + Sync {
+    fn agents(&self) -> &dyn AgentRecords;
     fn approvals(&self) -> &dyn ApprovalRecords;
     fn repositories(&self) -> &dyn RepositoryRecords;
     fn spaces(&self) -> &dyn SpaceRecords;
+}
+
+#[interface]
+pub trait AgentRecords: Send + Sync {
+    /// When the agent of `space` fell asleep, as [`Agents::asleep_agents`]
+    /// reports it, or `None` while it does not sleep.
+    fn asleep_since(&self, state: &State, space: &SpaceId) -> Result<Option<UnixTime>>;
 }
 
 #[interface]

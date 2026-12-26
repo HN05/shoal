@@ -257,3 +257,74 @@ async fn an_asleep_agent_keeps_its_permit_and_its_simulator_until_its_limit() {
         ]
     );
 }
+
+#[tokio::test]
+async fn an_agent_that_woke_since_its_leases_were_chosen_keeps_them() {
+    let fixture = Fixture::new(POOL, "").await;
+    let space = SpaceId::generate();
+    fixture.lease_simulator("sim", agent(&space)).await;
+    acquire_permit(&fixture, "permit", &space).await;
+    let chosen = UnixTime::now() - Duration::from_secs(60);
+    let release = || async {
+        let mut released = Vec::new();
+        for lease in fixture.leases.acquired_leases().await.unwrap() {
+            let given = (fixture.leases).release_acquired_lease(
+                &fixture.daemon,
+                &lease,
+                Some(chosen),
+                Device::ShutDown,
+            );
+            if given.await.is_some() {
+                released.push(lease.held.to_string());
+            }
+        }
+        released.sort();
+        released
+    };
+    let permits = || async {
+        let leases = fixture.leases.list_resources(&fixture.daemon, None).await;
+        leases.unwrap().len()
+    };
+
+    assert!(release().await.is_empty());
+    fixture.sleep(&space, UnixTime::now());
+    assert!(release().await.is_empty());
+    assert_eq!(fixture.simulators().await, ["sim"]);
+    assert_eq!(permits().await, 1);
+    fixture.sleep(&space, chosen);
+    assert_eq!(
+        release().await,
+        ["resource lease lock/permit", "simulator lease sim"]
+    );
+    assert!(fixture.simulators().await.is_empty());
+    assert_eq!(permits().await, 0);
+}
+
+#[tokio::test]
+async fn a_permit_whose_release_hook_ran_goes_although_its_agent_woke_meanwhile() {
+    let fixture = Fixture::new(POOL, "").await;
+    let space = SpaceId::generate();
+    acquire_permit(&fixture, "permit", &space).await;
+    let chosen = UnixTime::now() - Duration::from_secs(60);
+    fixture.sleep(&space, chosen);
+    let hook = crate::stand_in::StandInHook {
+        executable: "release.sh".into(),
+        fails: false,
+        wakes: Some(space.clone()),
+    };
+    (fixture.recorded.hooks.lock().unwrap())
+        .insert(crate::hooks::HookKind::PreResourceRelease, hook);
+    let lease = fixture.leases.acquired_leases().await.unwrap().remove(0);
+
+    let released = (fixture.leases).release_acquired_lease(
+        &fixture.daemon,
+        &lease,
+        Some(chosen),
+        Device::ShutDown,
+    );
+
+    assert!(released.await.is_some());
+    assert_eq!(fixture.recorded.hooks_run.lock().unwrap().len(), 1);
+    let permits = fixture.leases.list_resources(&fixture.daemon, None).await;
+    assert!(permits.unwrap().is_empty());
+}

@@ -12,8 +12,8 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_leases::daemon::{
-    Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue, Records,
-    Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces, Unborrowable,
+    AgentRecords, Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue,
+    Records, Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces, Unborrowable,
 };
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::priority::Priority;
@@ -235,11 +235,15 @@ impl Approvals for Manager {
 }
 
 /// The records of the daemon's other subsystems, as leases read and write
-/// them in their own transactions: approval requests, registered
+/// them in their own transactions: agents, approval requests, registered
 /// repositories and spaces.
 pub(super) struct DaemonRecords;
 
 impl Records for DaemonRecords {
+    fn agents(&self) -> &dyn AgentRecords {
+        self
+    }
+
     fn approvals(&self) -> &dyn ApprovalRecords {
         self
     }
@@ -250,6 +254,12 @@ impl Records for DaemonRecords {
 
     fn spaces(&self) -> &dyn SpaceRecords {
         self
+    }
+}
+
+impl AgentRecords for DaemonRecords {
+    fn asleep_since(&self, state: &State, space: &SpaceId) -> Result<Option<UnixTime>> {
+        shoal_agents::lease_holders::asleep_since(state, space)
     }
 }
 

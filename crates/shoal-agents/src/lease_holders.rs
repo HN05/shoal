@@ -30,6 +30,12 @@ impl Agents {
     }
 }
 
+/// When the agent of `space` fell asleep, as [`Agents::asleep_agents`]
+/// reports it.
+pub fn asleep_since(state: &State, space: &SpaceId) -> Result<Option<UnixTime>> {
+    Ok(asleep_agents(state)?.remove(space))
+}
+
 /// [`Agents::asleep_agents`] as the store records them.
 fn asleep_agents(state: &State) -> Result<HashMap<SpaceId, UnixTime>> {
     let running: HashSet<SpaceId> = (crate::executions::agent_executions(state)?.into_iter())

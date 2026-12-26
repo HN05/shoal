@@ -55,8 +55,8 @@ impl Leases {
         for lease in self.acquired_leases().await? {
             let sleeper = (lease.acquirer.agent_space()).and_then(|space| overdue.get(space));
             if let Some(sleeper) = sleeper.filter(|_| lease.held.running()) {
-                self.stop_running(daemon, &lease, Taken::Overslept(sleeper.keeps_running))
-                    .await;
+                let taken = Taken::Overslept(sleeper.keeps_running);
+                self.stop_running(daemon, &lease, sleeper, taken).await;
             }
         }
         Ok(())
@@ -70,7 +70,10 @@ impl Leases {
                 lease.held.running() && lease.acquirer.agent_space() == Some(&sleeper.space)
             });
             for lease in held {
-                if self.stop_running(daemon, lease, Taken::Memory).await {
+                if self
+                    .stop_running(daemon, lease, sleeper, Taken::Memory)
+                    .await
+                {
                     return Ok(true);
                 }
             }
@@ -99,12 +102,13 @@ impl Leases {
             return false;
         };
         // A set goes whole or not at all, as far as Shoal can tell before.
-        if !self.all_releasable(daemon, &given).await {
+        let leases: Vec<&Acquired> = given.iter().map(|(lease, _)| lease).collect();
+        if !self.all_releasable(daemon, &leases).await {
             return false;
         }
         let mut any = false;
-        for lease in &given {
-            let released = self.release_acquired_lease(daemon, lease, device);
+        for (lease, since) in &given {
+            let released = self.release_acquired_lease(daemon, lease, Some(*since), device);
             if let Some(holding) = released.await {
                 tell_taken(daemon, lease, &holding, Taken::Given(number)).await;
                 any = true;
@@ -113,7 +117,7 @@ impl Leases {
         any
     }
 
-    async fn all_releasable(&self, daemon: &dyn Daemon, leases: &[Acquired]) -> bool {
+    async fn all_releasable(&self, daemon: &dyn Daemon, leases: &[&Acquired]) -> bool {
         for lease in leases {
             let workspace = daemon.spaces().workspace_by_id(&lease.workspace).await;
             if !workspace.is_ok_and(|workspace| workspace.state == WorkspaceState::Ready) {
@@ -136,8 +140,15 @@ impl Leases {
         )
     }
 
-    async fn stop_running(&self, daemon: &dyn Daemon, lease: &Acquired, why: Taken) -> bool {
-        let released = self.release_acquired_lease(daemon, lease, Device::ShutDown);
+    async fn stop_running(
+        &self,
+        daemon: &dyn Daemon,
+        lease: &Acquired,
+        sleeper: &Sleeper,
+        why: Taken,
+    ) -> bool {
+        let since = Some(sleeper.since);
+        let released = self.release_acquired_lease(daemon, lease, since, Device::ShutDown);
         let Some(workspace) = released.await else {
             return false;
         };
@@ -156,18 +167,30 @@ fn kept(held: Held, sleeper: &Sleeper) -> KeptLease {
     KeptLease { kind, name, until }
 }
 
-fn lowest_ranked(sleepers: &[Sleeper], freeing: Vec<Vec<Acquired>>) -> Option<Vec<Acquired>> {
-    let rank = |lease: &Acquired| {
+/// The set whose highest-ranked holder ranks lowest, of those every lease of
+/// which a sleeper holds, each lease with when its holder fell asleep.
+fn lowest_ranked(
+    sleepers: &[Sleeper],
+    freeing: Vec<Vec<Acquired>>,
+) -> Option<Vec<(Acquired, UnixTime)>> {
+    let holder = |lease: &Acquired| {
         let space = lease.acquirer.agent_space()?;
-        sleepers.iter().position(|sleeper| sleeper.space == *space)
+        let mut ranked = sleepers.iter().enumerate();
+        let (rank, sleeper) = ranked.find(|(_, sleeper)| sleeper.space == *space)?;
+        Some((rank, sleeper.since))
     };
     (freeing.into_iter())
         .filter_map(|leases| {
-            let highest = leases.iter().map(rank).collect::<Option<Vec<_>>>()?;
-            Some(((highest.into_iter().max()?, leases.len()), leases))
+            let holders = leases.iter().map(holder).collect::<Option<Vec<_>>>()?;
+            let highest = holders.iter().map(|(rank, _)| *rank).max()?;
+            let since = holders.into_iter().map(|(_, since)| since);
+            Some((
+                (highest, leases.len()),
+                leases.into_iter().zip(since).collect(),
+            ))
         })
         .min_by_key(|(order, _)| *order)
-        .map(|(_, leases)| leases)
+        .map(|(_, given)| given)
 }
 
 async fn tell_taken(

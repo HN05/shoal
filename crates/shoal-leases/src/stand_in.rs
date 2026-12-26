@@ -18,8 +18,8 @@ use crate::{
     Leases,
     config::repo::ConfigLayers,
     daemon::{
-        Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue, Records,
-        Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces,
+        AgentRecords, Agents, ApprovalRecords, Approvals, Daemon, Demos, Hooks, Messages, Queue,
+        Records, Repositories, RepositoryRecords, Settings, SpaceRecords, Spaces,
     },
     hooks::HookKind,
     model::Workspace,
@@ -75,8 +75,10 @@ impl Fixture {
         ));
         let notifications = Arc::new(Notifications::new(store.clone()));
         let requests = Arc::new(Requests::default());
+        let asleep = Arc::new(Mutex::default());
         let records = Arc::new(SuppliedRecords {
             approvals: requests.clone(),
+            asleep: asleep.clone(),
         });
         let gates = Arc::new(Gates::default());
         let signals = Arc::new(shoal_daemon_base::signals::Signals::default());
@@ -98,7 +100,7 @@ impl Fixture {
             agents: Mutex::default(),
             executions: Mutex::default(),
             spaces: Mutex::default(),
-            asleep: Mutex::default(),
+            asleep,
             ranking: Mutex::default(),
             told: Mutex::default(),
             touched: Mutex::default(),
@@ -246,7 +248,7 @@ pub(crate) struct State {
     pub(crate) agents: Mutex<HashSet<SpaceId>>,
     pub(crate) executions: Mutex<HashSet<ExecutionId>>,
     spaces: Mutex<HashSet<SpaceId>>,
-    pub(crate) asleep: Mutex<HashMap<SpaceId, UnixTime>>,
+    pub(crate) asleep: Arc<Mutex<HashMap<SpaceId, UnixTime>>>,
     ranking: Mutex<Vec<(SpaceId, Priority)>>,
     pub(crate) told: Mutex<Vec<(SpaceId, String)>>,
     pub(crate) touched: Mutex<Vec<SpaceId>>,
@@ -339,9 +341,15 @@ impl Daemon for Supplied {
 
 struct SuppliedRecords {
     approvals: Arc<Requests>,
+    /// The agents asleep, which [`Fixture::sleep`] records.
+    asleep: Arc<Mutex<HashMap<SpaceId, UnixTime>>>,
 }
 
 impl Records for SuppliedRecords {
+    fn agents(&self) -> &dyn AgentRecords {
+        self
+    }
+
     fn approvals(&self) -> &dyn ApprovalRecords {
         &*self.approvals
     }
@@ -352,5 +360,15 @@ impl Records for SuppliedRecords {
 
     fn spaces(&self) -> &dyn SpaceRecords {
         &space_records::OneWorkspace
+    }
+}
+
+impl AgentRecords for SuppliedRecords {
+    fn asleep_since(
+        &self,
+        _: &shoal_store::State,
+        space: &SpaceId,
+    ) -> anyhow::Result<Option<UnixTime>> {
+        Ok(self.asleep.lock().unwrap().get(space).copied())
     }
 }

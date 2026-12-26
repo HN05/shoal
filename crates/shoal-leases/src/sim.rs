@@ -26,7 +26,7 @@ use simctl::Inventory;
 
 use crate::{
     Leases,
-    acquired_leases::{Acquired, Device},
+    acquired_leases::{Acquired, Device, ExpectedHolder},
     allocation::Allocation,
     callers::{Caller, Requester},
     daemon::Daemon,
@@ -730,12 +730,12 @@ impl Leases {
     /// has, as when the user took over an agent's lease since a release of it
     /// was decided. Only a release without `holder`, which someone asked
     /// for, counts as activity.
-    pub async fn release_simulator_held_by(
+    pub(crate) async fn release_simulator_held_by(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         name: String,
-        holder: Option<&Acquirer>,
+        holder: Option<&ExpectedHolder>,
     ) -> Result<bool> {
         (self.release_simulator_then(daemon, selector, name, holder, Device::Keep)).await
     }
@@ -745,7 +745,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         name: String,
-        holder: Option<&Acquirer>,
+        holder: Option<&ExpectedHolder>,
         then: Device,
     ) -> Result<bool> {
         let guard = match then {
@@ -779,7 +779,7 @@ impl Leases {
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
         name: String,
-        holder: Option<&Acquirer>,
+        holder: Option<&ExpectedHolder>,
     ) -> Result<SimRelease> {
         let workspace = daemon.spaces().workspace(selector).await?;
         crate::ensure_ready(&workspace)?;
@@ -790,8 +790,9 @@ impl Leases {
             .list_simulators(Some(&workspace.id))
             .into_iter()
             .find(|s| s.is_leased_by(&workspace.id, &name));
+        let found = sim.as_ref().map(|sim| &sim.acquirer);
         if let Some(holder) = holder
-            && sim.as_ref().is_none_or(|sim| sim.acquirer != *holder)
+            && !holder.holds(&self.store.state(), &*self.records, found)
         {
             return Ok(SimRelease::Kept);
         }
@@ -811,7 +812,8 @@ impl Leases {
             Some(udid) => simctl::user_app_count(udid).await.ok(),
             None => None,
         };
-        let (id, owner, holder) = (sim.id, workspace.id, holder.cloned());
+        let holder = holder.map(|holder| holder.acquirer.clone());
+        let (id, owner) = (sim.id, workspace.id);
         let daemon_records = self.records.clone();
         // Free the device and its approval in one write, so a crash between
         // them leaves no grant behind a device the workspace gave up.

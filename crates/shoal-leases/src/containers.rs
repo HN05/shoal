@@ -21,7 +21,7 @@ pub use shoal_daemon_base::containers::ContainerUsage;
 
 use crate::{
     Leases,
-    acquired_leases::{Acquired, Held},
+    acquired_leases::{Acquired, ExpectedHolder, Held},
     allocation::Allocation,
     callers::Caller,
     daemon::Daemon,
@@ -261,11 +261,11 @@ impl Leases {
     /// has, as when the user took over an agent's project since its release
     /// was decided. Only a release without `holder`, which someone asked
     /// for, counts as activity.
-    pub async fn release_containers_held_by(
+    pub(crate) async fn release_containers_held_by(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        holder: Option<&Acquirer>,
+        holder: Option<&ExpectedHolder>,
     ) -> Result<bool> {
         let id = daemon.spaces().workspace(selector).await?.id;
         let _gate = self.gates.lock_containers(&id).await;
@@ -275,10 +275,10 @@ impl Leases {
             daemon.spaces().touch(&workspace.id).await;
         }
         let recorded = self.container_project(&workspace.id);
+        let active = (recorded.as_ref()).filter(|recorded| recorded.project.state.active());
+        let found = active.map(|recorded| &recorded.project.acquirer);
         if let Some(holder) = holder
-            && recorded.as_ref().is_none_or(|recorded| {
-                recorded.project.acquirer != *holder || !recorded.project.state.active()
-            })
+            && !holder.holds(&self.store.state(), &*self.records, found)
         {
             return Ok(false);
         }

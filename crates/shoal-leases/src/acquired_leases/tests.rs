@@ -73,6 +73,7 @@ async fn a_failing_release_hook_keeps_the_permit_as_the_users_and_tells_the_user
     let hook = StandInHook {
         executable: "release.sh".into(),
         fails: true,
+        wakes: None,
     };
     let hooks = &fixture.recorded.hooks;
     hooks
@@ -120,21 +121,21 @@ async fn a_release_decided_for_an_agent_leaves_a_lease_the_user_took_over_since(
         .await
         .unwrap();
 
+    let holder = ExpectedHolder {
+        acquirer: its_agent.clone(),
+        asleep_since: None,
+    };
     let selector = fixture.selector();
     let permit = leases.release_resource_held_by(
         &fixture.daemon,
         &selector,
         "lock".into(),
         "permit".into(),
-        Some(&its_agent),
+        Some(&holder),
     );
     permit.await.unwrap();
-    let sim = leases.release_simulator_held_by(
-        &fixture.daemon,
-        &selector,
-        "sim".into(),
-        Some(&its_agent),
-    );
+    let sim =
+        leases.release_simulator_held_by(&fixture.daemon, &selector, "sim".into(), Some(&holder));
     sim.await.unwrap();
 
     assert_eq!(permits(&fixture).await, [("permit".into(), Acquirer::User)]);

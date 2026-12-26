@@ -6,7 +6,13 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    Leases, callers::Caller, daemon::Daemon, log, model::Workspace, state::WorkspaceState,
+    Leases,
+    callers::Caller,
+    daemon::{Daemon, Records},
+    log,
+    model::Workspace,
+    state::WorkspaceState,
+    time::UnixTime,
 };
 use shoal_core::refusal::Reason;
 use shoal_daemon_base::claims::ResourcesBusy;
@@ -15,6 +21,7 @@ use shoal_protocol::sim::Simulator;
 use shoal_protocol::{
     acquirers::Acquirer, alerts::AlertKind, demos::Launch, space_names::SpaceSelector,
 };
+use shoal_store::State;
 
 pub(crate) struct Acquired {
     pub(crate) workspace: SpaceId,
@@ -95,6 +102,44 @@ impl std::fmt::Display for Held {
     }
 }
 
+/// The holder that a release Shoal decided on must still find as it frees
+/// the lease: its acquirer, and for a sleeper's lease the moment its agent
+/// fell asleep, so that an agent that woke since keeps the lease.
+#[derive(Debug, Clone)]
+pub(crate) struct ExpectedHolder {
+    pub(crate) acquirer: Acquirer,
+    pub(crate) asleep_since: Option<UnixTime>,
+}
+
+impl ExpectedHolder {
+    /// Whether the lease that `found` holds in `state` is still this
+    /// holder's. A sleep that cannot be read keeps the lease for the next
+    /// pass.
+    pub(crate) fn holds(
+        &self,
+        state: &State,
+        records: &dyn Records,
+        found: Option<&Acquirer>,
+    ) -> bool {
+        if found != Some(&self.acquirer) {
+            return false;
+        }
+        let Some(since) = self.asleep_since else {
+            return true;
+        };
+        let Some(space) = self.acquirer.agent_space() else {
+            return false;
+        };
+        match records.agents().asleep_since(state, space) {
+            Ok(asleep) => asleep == Some(since),
+            Err(error) => {
+                log!("the lease of {space} stays, since its sleep is unreadable: {error:#}");
+                false
+            }
+        }
+    }
+}
+
 impl Leases {
     pub async fn acquirer(&self, daemon: &dyn Daemon, caller: &Caller) -> Acquirer {
         if let Some(execution) = caller.execution_id()
@@ -169,7 +214,7 @@ impl Leases {
             .into_iter()
             .filter(|lease| selects(lease) && live.ended(&lease.acquirer));
         for lease in ended {
-            self.release_acquired_lease(daemon, &lease, Device::Keep)
+            self.release_acquired_lease(daemon, &lease, None, Device::Keep)
                 .await;
         }
         Ok(())
@@ -184,7 +229,7 @@ impl Leases {
             }
         };
         for lease in leases.into_iter().filter(|lease| selects(&lease.acquirer)) {
-            self.release_acquired_lease(daemon, &lease, Device::Keep)
+            self.release_acquired_lease(daemon, &lease, None, Device::Keep)
                 .await;
         }
     }
@@ -205,11 +250,13 @@ impl Leases {
     /// A lease in a workspace that is not ready, or whose resources another
     /// operation holds, waits for the next pass, since a release cannot
     /// overlap them. A failed release hands the lease to the user, so a
-    /// failing hook is not retried.
+    /// failing hook is not retried. A lease taken from an agent asleep since
+    /// `asleep_since` stays while the agent no longer sleeps since then.
     pub(crate) async fn release_acquired_lease(
         &self,
         daemon: &dyn Daemon,
         lease: &Acquired,
+        asleep_since: Option<UnixTime>,
         device: Device,
     ) -> Option<Workspace> {
         let workspace = match daemon.spaces().workspace_by_id(&lease.workspace).await {
@@ -225,7 +272,11 @@ impl Leases {
             }
         };
         let selector = SpaceSelector::id(&workspace.id);
-        let holder = Some(&lease.acquirer);
+        let holder = ExpectedHolder {
+            acquirer: lease.acquirer.clone(),
+            asleep_since,
+        };
+        let holder = Some(&holder);
         let released = match &lease.held {
             Held::Simulator { name } => {
                 let name = name.clone();

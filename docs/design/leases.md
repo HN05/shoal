@@ -37,7 +37,12 @@ ranks lowest. Apply the [priority and ownership rules](../reference/resources.md
 to every holder.
 
 Release normally and rerun allocation. Keep the simulator gate throughout
-so another request cannot take the released device first.
+so another request cannot take the released device first. Release each
+lease only while its agent still sleeps since the moment the choice read,
+checked where no acquire of that lease runs alongside: under the gate of a
+simulator or Compose project, under a permit's exclusive claim when a release
+hook runs, and otherwise in the write that frees the permit, since an acquire
+shares its claim. An agent that woke and acquired again keeps its lease.
 
 ## Simulators
 
