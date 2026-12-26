@@ -419,6 +419,7 @@ async fn a_start_goes_to_the_one_machine_where_its_label_selects_a_mode() {
         repository: true,
         label: Some("review".into()),
         weight: Weight::Light,
+        without_outputs: false,
     };
     let mut links = Vec::new();
     for (id, modes) in [("laptop", vec![]), ("desk", vec![review])] {

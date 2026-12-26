@@ -35335,6 +35335,7 @@
                       "name": "worker",
                       "repository": true,
                       "weight": "heavy",
+                      "without_outputs": true,
                       "worktree": true
                     },
                     {

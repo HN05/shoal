@@ -9,6 +9,7 @@ use crate::daemon::Daemon;
 use crate::launches::workspace::pulls::fetch_pull_branch;
 use crate::workspace::creation::pending::PendingMove;
 use crate::{
+    config::modes::ModeName,
     forge::PullRequest,
     git,
     model::{Access, Workspace},
@@ -46,6 +47,7 @@ impl Spaces {
             priority: None,
         };
         let start = CommitStart::Revision(Some(commit.to_string()));
+        let outputs = super::outputs::of_mode(daemon, repository, &ModeName::REVIEW).await?;
         // The reviewer only reads; the daemon still moves its worktree to each
         // new head.
         let new = NewWorkspace {
@@ -53,6 +55,7 @@ impl Spaces {
             parent,
             access: Access::Read,
             pending: true,
+            outputs,
             ..Default::default()
         };
         (self.create_commit_workspace_as(daemon, repository.into(), Caller::root(), start, new))

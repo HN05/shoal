@@ -63,6 +63,7 @@ fn launches(agents: &[&str]) -> Launches {
         repository,
         label: None,
         weight,
+        without_outputs: false,
     };
     Launches {
         agents: agents.iter().map(|agent| (*agent).into()).collect(),
@@ -715,6 +716,7 @@ fn a_start_takes_the_weight_of_the_mode_each_machine_resolves() {
                     repository: true,
                     label: None,
                     weight,
+                    without_outputs: false,
                 });
             }
             machine

@@ -13,7 +13,7 @@ use shoal_store::{Key, State, Write};
 use std::path::PathBuf;
 
 use super::{PendingBase, PendingSource, PendingWorktree};
-use crate::config::modes::ModeName;
+use crate::config::modes::{BuildOutputs, ModeName};
 use crate::git::existing_branch::Branch;
 
 shoal_store::stored_record! {
@@ -100,6 +100,7 @@ pub(crate) fn cut_short(db: &Write<'_>, id: &SpaceId, base: Option<StoredBase>) 
         },
         git_profile: None,
         mode: None,
+        outputs: BuildOutputs::Seeded,
     };
     write(db, id, &plan)
 }
@@ -123,6 +124,8 @@ pub(crate) struct StoredPendingPlan {
     git_profile: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mode: Option<ModeName>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    without_outputs: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -150,6 +153,7 @@ impl StoredPendingPlan {
             source: StoredSource::of(&plan.source),
             git_profile: plan.git_profile.clone(),
             mode: plan.mode.clone(),
+            without_outputs: !plan.outputs.is_seeded(),
         }
     }
 
@@ -158,6 +162,7 @@ impl StoredPendingPlan {
             source: self.source.clone().source()?,
             git_profile: self.git_profile.clone(),
             mode: self.mode.clone(),
+            outputs: BuildOutputs::of(!self.without_outputs),
         })
     }
 }

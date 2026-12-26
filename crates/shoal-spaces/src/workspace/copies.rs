@@ -18,6 +18,7 @@ use super::super::workspace::{
     creation::{Configured, PendingWorktree, creates_branch, creates_branch_at},
 };
 use crate::{
+    config::modes::BuildOutputs,
     git,
     model::{
         Base, Checkout, Checkpoint, CheckpointCause, CopiedFrom, Head, Repository, Space, Workspace,
@@ -236,7 +237,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        copied: &CopySource,
+        (copied, outputs): (&CopySource, BuildOutputs),
         git_profile: Option<&str>,
         git: gates::Gate,
     ) -> Result<Workspace> {
@@ -260,7 +261,7 @@ impl Spaces {
                     .await
             }
         };
-        self.settle_copy(daemon, repo, workspace, &source, result, git)
+        self.settle_copy(daemon, repo, workspace, &source, (result, outputs), git)
             .await
     }
 
@@ -270,7 +271,7 @@ impl Spaces {
         repo: &Repository,
         workspace: &Workspace,
         source: &Source,
-        materialized: Result<Configured>,
+        materialized: (Result<Configured>, BuildOutputs),
         git: gates::Gate,
     ) -> Result<Workspace> {
         drop(git);
@@ -508,10 +509,12 @@ impl Spaces {
             pending,
             held_by,
             access,
+            outputs,
             ..
         } = new;
         let mode = (converts.as_ref()).and_then(|converting| converting.mode().cloned());
-        let plan = PendingWorktree::copy((copied.source, copied.checkpoint), git_profile, mode);
+        let source = (copied.source, copied.checkpoint);
+        let plan = PendingWorktree::copy(source, git_profile, (mode, outputs));
         let place = super::commits::NewPlace::of(converts, held_by, (parent, access));
         let placement = self.placement(daemon, place).await?;
         let plan = super::creation::WorktreePlan::pending(plan, pending);

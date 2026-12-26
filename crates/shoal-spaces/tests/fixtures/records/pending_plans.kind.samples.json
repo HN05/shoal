@@ -78,5 +78,13 @@
       "workspace": "base-space"
     },
     "worktree_id": "workspace-8"
+  },
+  {
+    "source": {
+      "head": "cccccccccccccccccccccccccccccccccccccccc",
+      "kind": "commit"
+    },
+    "without_outputs": true,
+    "worktree_id": "workspace-9"
   }
 ]

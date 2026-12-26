@@ -69,5 +69,12 @@
       "kind": "existing",
       "workspace": "base-space"
     }
+  },
+  {
+    "source": {
+      "head": "cccccccccccccccccccccccccccccccccccccccc",
+      "kind": "commit"
+    },
+    "without_outputs": true
   }
 ]

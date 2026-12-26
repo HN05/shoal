@@ -7,7 +7,10 @@ use shoal_daemon_base::seed_starts::SeedStart;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::{
-    config::{Config, modes::ModeName},
+    config::{
+        Config,
+        modes::{BuildOutputs, ModeName},
+    },
     git::{self, default_branch::DefaultBranchLookup},
     model::{Access, Head, Repository, Workspace},
     protocol::CreationOptions,
@@ -53,6 +56,8 @@ pub struct NewWorkspace<'a> {
     /// The new space's access to the worktree it works in; a holder keeps
     /// its own.
     pub access: Access,
+    /// What its mode's agents need.
+    pub outputs: BuildOutputs,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +83,7 @@ impl Default for NewWorkspace<'_> {
             files: None,
             held_by: None,
             access: Access::Write,
+            outputs: BuildOutputs::Seeded,
         }
     }
 }
@@ -239,6 +245,7 @@ impl Spaces {
             files,
             held_by,
             access,
+            outputs,
         } = new;
         let existing = match &source {
             WorkspaceSource::Existing { restores: None, .. } => Some(branch.as_str()),
@@ -296,7 +303,7 @@ impl Spaces {
             placement,
             chosen,
             worktree: WorktreePlan::pending(
-                PendingWorktree::of((source, files, base_space), git_profile, mode),
+                PendingWorktree::of((source, files, base_space), git_profile, (mode, outputs)),
                 pending,
             ),
         };
@@ -325,7 +332,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        materialized: Result<Configured>,
+        materialized: (Result<Configured>, BuildOutputs),
         git: gates::Gate,
     ) -> Result<Workspace> {
         drop(git);
@@ -344,10 +351,10 @@ impl Spaces {
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        materialized: Result<Configured>,
+        (materialized, outputs): (Result<Configured>, BuildOutputs),
     ) -> Result<bool> {
         let configured = materialized?;
-        if let Some(settings) = &configured.seed {
+        if let (BuildOutputs::Seeded, Some(settings)) = (outputs, &configured.seed) {
             // A worktree its space only holds, such as one `shoal worktree
             // add` gives it, has no agent of its own to wait for a build.
             let own = shoal_store::spaces::worktree_of(&self.store.state(), &workspace.id);

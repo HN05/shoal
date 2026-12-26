@@ -399,6 +399,7 @@ fn launches() -> Launches {
             repository: true,
             label: None,
             weight: Weight::Heavy,
+            without_outputs: false,
         }],
     }
 }

@@ -1,5 +1,7 @@
 use crate::Spaces;
+use crate::config::modes::BuildOutputs;
 use crate::daemon::Daemon;
+use crate::workspace::outputs;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 
@@ -32,7 +34,9 @@ impl Spaces {
             path: None,
             place: NewPlace::below(parent),
         };
-        let kept = Kept::of(removed, removed.kept_worktree()?)?;
+        let repository = removed.repository()?;
+        let outputs = outputs::of_kept_mode(daemon, repository, removed.mode.as_ref()).await?;
+        let kept = Kept::of(removed, removed.kept_worktree()?, outputs)?;
         let opened = self.reopen_kept(daemon, kept, new, warnings).await;
         let opened = match opened {
             Ok(opened) => opened,
@@ -63,6 +67,7 @@ impl Spaces {
             id: Some(removed.space_id.clone()),
             worktree: Some(preparation.worktree_id.clone()),
             parent,
+            outputs: BuildOutputs::of(!preparation.without_outputs),
             ..Default::default()
         };
         let repository = removed.repository()?;
@@ -403,6 +408,7 @@ fn restored_workspace(
         },
         id: new.id,
         worktree: new.worktree,
+        outputs: kept.outputs,
         ..placed
     }
 }
@@ -414,16 +420,22 @@ pub(crate) struct Kept<'a> {
     pub(crate) space_labels: Option<&'a shoal_protocol::labels::Labels>,
     pub(crate) worktree: &'a crate::model::KeptWorktree,
     pub(crate) disposable: bool,
+    pub(crate) outputs: BuildOutputs,
 }
 
 impl<'a> Kept<'a> {
-    fn of(removed: &'a RemovedSpace, worktree: &'a crate::model::KeptWorktree) -> Result<Self> {
+    fn of(
+        removed: &'a RemovedSpace,
+        worktree: &'a crate::model::KeptWorktree,
+        outputs: BuildOutputs,
+    ) -> Result<Self> {
         Ok(Self {
             repository: removed.repository()?,
             space_labels: Some(&removed.labels),
             name: &removed.name,
             worktree,
             disposable: removed.disposable,
+            outputs,
         })
     }
 }

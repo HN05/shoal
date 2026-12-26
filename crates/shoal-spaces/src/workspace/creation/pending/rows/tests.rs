@@ -15,6 +15,7 @@ pub(super) fn samples() -> Vec<StoredPendingPlan> {
         {"source": {"kind": "new", "workspace": "base-space"}},
         {"source": {"kind": "existing", "branch": {"name": "topic", "remote": null},
             "workspace": "base-space"}},
+        {"source": {"kind": "commit", "head": "c".repeat(40)}, "without_outputs": true},
     ]);
     serde_json::from_value(samples).unwrap()
 }
@@ -35,7 +36,7 @@ fn read_back(plan: &PendingWorktree) -> Result<(PendingWorktree, String)> {
 
 #[test]
 fn a_restore_s_record_names_its_kind_and_checkpoint() -> Result<()> {
-    let plan = PendingWorktree::restore(4.into());
+    let plan = PendingWorktree::restore(4.into(), BuildOutputs::Seeded);
     let (read, record) = read_back(&plan)?;
     assert_eq!(record, r#"{"source":{"kind":"restore","checkpoint":4}}"#);
     assert_eq!(read, plan);
@@ -44,10 +45,28 @@ fn a_restore_s_record_names_its_kind_and_checkpoint() -> Result<()> {
 
 #[test]
 fn a_copy_of_live_files_names_no_checkpoint() -> Result<()> {
-    let plan = PendingWorktree::copy(("source".into(), None), Some("work"), None);
+    let plan = PendingWorktree::copy(
+        ("source".into(), None),
+        Some("work"),
+        (None, BuildOutputs::Seeded),
+    );
     let (read, record) = read_back(&plan)?;
     assert!(!record.contains("checkpoint"), "{record}");
     assert_eq!(read, plan);
+    Ok(())
+}
+
+#[test]
+fn only_a_plan_without_build_outputs_records_them() -> Result<()> {
+    let head = || CommitId::from("c".repeat(40).as_str());
+    let seeded = PendingWorktree::commit(head(), None, (None, BuildOutputs::Seeded));
+    let (read, record) = read_back(&seeded)?;
+    assert!(!record.contains("outputs"), "{record}");
+    assert_eq!(read, seeded);
+    let unused = PendingWorktree::commit(head(), None, (None, BuildOutputs::Unused));
+    let (read, record) = read_back(&unused)?;
+    assert!(record.contains(r#""without_outputs":true"#), "{record}");
+    assert_eq!(read, unused);
     Ok(())
 }
 
@@ -56,7 +75,7 @@ fn a_workspace_keeps_its_plan_until_its_worktree_is_created() -> Result<()> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED)?;
     let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED)?;
     let id = shoal_store::test_support::seeds::ready_workspace(&tx, "repo", "work", "fix")?.id;
-    let plan = PendingWorktree::restore(4.into());
+    let plan = PendingWorktree::restore(4.into(), BuildOutputs::Seeded);
     let worktree = shoal_store::spaces::worktree_of(&tx.state(), &id).unwrap();
     put(&tx, &worktree, &plan);
     assert_eq!(read(&tx.state(), &id)?, Some(plan));

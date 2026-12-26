@@ -16,8 +16,8 @@ pub struct Fitting<'a> {
     /// starts without one, so that repository's work is not its own.
     pub origin: Option<&'a OriginKey>,
     /// Whether it starts from that repository's seed there: a CI job, or a
-    /// start whose mode makes a new worktree there and copies no other
-    /// worktree's files.
+    /// start whose mode makes a new worktree there with build outputs and
+    /// copies no other worktree's files.
     pub seeded: bool,
 }
 
@@ -47,10 +47,11 @@ impl Chosen<'_> {
         }
     }
 
-    fn makes_worktree(&self) -> bool {
+    fn makes_seeded_worktree(&self) -> bool {
+        let seeded = |mode: &Mode| mode.worktree && mode.repository && mode.outputs().is_seeded();
         match self {
-            Self::Mode(mode) => mode.worktree && mode.repository,
-            Self::Several(modes) => (modes.iter()).any(|mode| mode.worktree && mode.repository),
+            Self::Mode(mode) => seeded(mode),
+            Self::Several(modes) => modes.iter().any(|mode| seeded(mode)),
         }
     }
 
@@ -151,7 +152,7 @@ fn agent_fitting<'a>(
     Ok(Fitting {
         weight,
         origin: origin.filter(|_| in_repository),
-        seeded: in_repository && chosen.makes_worktree() && !copies,
+        seeded: in_repository && chosen.makes_seeded_worktree() && !copies,
     })
 }
 

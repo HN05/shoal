@@ -9,16 +9,16 @@ use shoal_store::workspace_records::StoredCheckout;
 
 use super::records::{self, RemovedWorktree};
 use crate::Spaces;
-use crate::config::modes::ModeName;
+use crate::config::modes::{BuildOutputs, ModeName};
 use crate::conversions::pending::ToDirectory;
 use crate::conversions::to_directory::Moved;
 use crate::daemon::Daemon;
 use crate::model::{KeptWorktree, Space, Workspace};
 use crate::restore::worktree::Kept;
 use crate::time::UnixTime;
-use crate::workspace::Holder;
 use crate::workspace::commits::{NewPlace, NewRecord};
 use crate::workspace::creation::ReplacedChat;
+use crate::workspace::{Holder, outputs};
 
 mod plan;
 
@@ -152,6 +152,7 @@ impl Spaces {
             name,
             worktree: &worktree,
             disposable: false,
+            outputs: BuildOutputs::Seeded,
         };
         self.check_reopenable(daemon, kept).await
     }
@@ -244,12 +245,17 @@ impl Spaces {
     ) -> Result<()> {
         let space = self.space(&SpaceSelector::id(opener.space())).await?;
         let worktree = self.kept_removed(removed)?;
+        let mode = match opener {
+            Opener::Worker(worker) => worker.mode.as_ref(),
+            Opener::Holder(_) => None,
+        };
         let kept = Kept {
             space_labels: None,
             repository: &removed.repository_id,
             name: &space.name,
             worktree: &worktree,
             disposable: false,
+            outputs: outputs::of_kept_mode(daemon, &removed.repository_id, mode).await?,
         };
         let place = match opener {
             Opener::Worker(worker) => NewPlace::Replacing(Box::new(AgentlessWorker {

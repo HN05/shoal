@@ -43,3 +43,28 @@ fn the_worker_always_starts_on_a_branch() {
     let inspect = crate::config::repo::parse("[modes.inspect]\nbranch = false\n").unwrap();
     super::validate(&inspect).unwrap();
 }
+
+#[test]
+fn only_the_modes_that_read_code_take_no_build_outputs() {
+    use super::BuildOutputs;
+    use crate::config::{Config, repo::ConfigLayers};
+    let outputs = |repository: &str, name: &str| {
+        let layers = ConfigLayers {
+            worktree_file: crate::config::repo::parse(repository).unwrap(),
+            ..Default::default()
+        };
+        let settings = Config::default().resolve(&layers).unwrap();
+        settings.modes[name].outputs()
+    };
+    let modes = "[modes.notes]\nbranch = false\nbuilds = false\n\
+                 [modes.inspect]\nbranch = false\n";
+    for name in ["review", "audit", "plan", "notes"] {
+        assert_eq!(outputs(modes, name), BuildOutputs::Unused, "{name}");
+    }
+    // A workspace at a commit builds unless its mode says otherwise.
+    for name in ["worker", "inspect"] {
+        assert_eq!(outputs(modes, name), BuildOutputs::Seeded, "{name}");
+    }
+    let building = "[modes.plan]\nbuilds = true\n";
+    assert_eq!(outputs(building, "plan"), BuildOutputs::Seeded);
+}

@@ -90,3 +90,48 @@ fn new_commit(path: &std::path::Path, name: &str) -> CommitId {
     commit(path, name);
     head(path)
 }
+
+#[tokio::test]
+async fn a_reviewer_takes_no_seed_where_a_workspace_at_its_commit_does() {
+    use crate::stand_in::{Supplied, seeds::Recorded};
+    use crate::workspace::NewWorkspace;
+    let recorded = Recorded::default();
+    let seeds = recorded.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let repository = manager.repository("repo").await;
+    let reviewed = head(&repository.path);
+    let name = SpaceName::derive("Review", "review");
+
+    let reviewer = (manager.spaces)
+        .create_reviewer_workspace(&*manager, &repository.id, SpaceId::root(), &reviewed, name)
+        .await
+        .unwrap();
+    let state = manager.store.state();
+    let waits = crate::workspace::awaits_seeded_worktree(&state, &reviewer.id).unwrap();
+    assert!(!waits, "a pending reviewer waits for no seed build");
+    let selector = SpaceSelector::id(&reviewer.id);
+    let reviewer = (manager.spaces)
+        .create_pending_worktree(&*manager, &selector, None)
+        .await
+        .unwrap();
+    let start = crate::protocol::CommitStart::Revision(Some(reviewed.to_string()));
+    let at_commit = (manager.spaces)
+        .create_at_commit_start(
+            &*manager,
+            repository.id.clone().into(),
+            start,
+            NewWorkspace::default(),
+        )
+        .await
+        .unwrap();
+
+    let seeded: Vec<_> = (recorded.starts.lock().unwrap().iter())
+        .map(|(worktree, _)| worktree.clone())
+        .collect();
+    assert_eq!(seeded, [at_commit.repository.worktree.id]);
+    assert_eq!(head(&reviewer.path), reviewed);
+}

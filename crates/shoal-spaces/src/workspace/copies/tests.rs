@@ -1,3 +1,4 @@
+use crate::config::modes::BuildOutputs;
 use crate::model::CheckpointCause;
 use crate::model::Workspace;
 use crate::protocol::CopySource;
@@ -25,7 +26,10 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
-        let manager = stand_in::Fixture::new().await;
+        Self::on(stand_in::Fixture::new().await).await
+    }
+
+    async fn on(manager: stand_in::Fixture) -> Self {
         let root = &manager.root;
         let checkout = repository(root.path(), "repo");
         fs::write(checkout.join(".gitignore"), "build/\n").unwrap();
@@ -56,6 +60,16 @@ impl Fixture {
         checkpoint: Option<CheckpointNumber>,
         branch: Option<String>,
     ) -> Result<Workspace> {
+        self.copy_as(checkpoint, branch, NewWorkspace::default())
+            .await
+    }
+
+    async fn copy_as(
+        &self,
+        checkpoint: Option<CheckpointNumber>,
+        branch: Option<String>,
+        new: NewWorkspace<'_>,
+    ) -> Result<Workspace> {
         let source = CopySource {
             workspace: SpaceSelector::id(&self.source.id),
             checkpoint,
@@ -63,13 +77,7 @@ impl Fixture {
         let repository = (self.source.repository_id()).into();
         (self.manager)
             .spaces
-            .create_copy(
-                &*self.manager,
-                repository,
-                &source,
-                branch,
-                NewWorkspace::default(),
-            )
+            .create_copy(&*self.manager, repository, &source, branch, new)
             .await
     }
 
@@ -836,4 +844,42 @@ async fn a_copy_made_now_of_a_stopping_workspace_is_refused() {
         format!("{refused:#}").contains("copy it once it is ready"),
         "{refused:#}"
     );
+}
+
+#[tokio::test]
+async fn a_copy_whose_mode_takes_no_build_outputs_takes_no_seed() {
+    let recorded = stand_in::seeds::Recorded::default();
+    let seeds = recorded.clone();
+    let manager = stand_in::Fixture::supplying(stand_in::CONFIG, move |supplied| {
+        stand_in::Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let fixture = Fixture::on(manager).await;
+    let checkpoint = (fixture.manager.spaces)
+        .take_checkpoint(
+            &*fixture.manager,
+            &SpaceSelector::id(&fixture.source.id),
+            None,
+        )
+        .await
+        .unwrap()
+        .number;
+    let reading = NewWorkspace {
+        outputs: BuildOutputs::Unused,
+        ..Default::default()
+    };
+
+    let read = (fixture.copy_as(Some(checkpoint), None, reading))
+        .await
+        .unwrap();
+    let built = (fixture.copy_as(Some(checkpoint), None, NewWorkspace::default()))
+        .await
+        .unwrap();
+
+    let seeded: Vec<_> = (recorded.starts.lock().unwrap().iter())
+        .map(|(worktree, _)| worktree.clone())
+        .collect();
+    assert!(seeded.contains(&built.repository.worktree.id), "{seeded:?}");
+    assert!(!seeded.contains(&read.repository.worktree.id), "{seeded:?}");
 }

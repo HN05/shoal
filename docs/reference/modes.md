@@ -48,7 +48,8 @@ without a repository takes children without one.
 
 A [reviewer](reviews.md#the-reviewer) runs in the built-in `review` mode. Its
 agent is light, so it takes no heavy slot. Its space is a workspace at the
-commit it reviews, without a branch or setup. Its mode denies pushing,
+commit it reviews, without a branch, setup or
+[build outputs](setup.md#workspaces-that-only-read). Its mode denies pushing,
 merging and opening issues or PRs, where `[permissions]` sets none of those
 keys.
 
@@ -64,7 +65,7 @@ picker never offers the review mode, since a reviewer needs what it reviews.
 with the focus its task names. Its agent is light, and its space is a
 workspace at the default branch's head, or at `--base`, without a branch or
 setup, as [`branch = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
-gives. It splits the code into areas and starts a worker in the `audit` mode
+gives, and without [build outputs](setup.md#workspaces-that-only-read). It splits the code into areas and starts a worker in the `audit` mode
 for each, at the audit's commit, with `--permission issue_open=deny`. Each worker
 attaches its findings to its completion. The audit then opens an issue,
 labelled `audit/<focus>`, for each finding no open issue reports.

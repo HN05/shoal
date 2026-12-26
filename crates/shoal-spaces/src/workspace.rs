@@ -17,6 +17,7 @@ pub mod kept_branches;
 pub mod lifecycle;
 pub mod location;
 pub mod merge;
+pub(crate) mod outputs;
 pub mod ownership;
 mod parents;
 pub(crate) mod record;

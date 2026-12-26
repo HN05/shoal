@@ -75,6 +75,30 @@ fn a_pending_worktree_names_the_revision_it_starts_from_the_seed_at() {
     }
 }
 
+#[test]
+fn a_worktree_without_build_outputs_neither_takes_nor_waits_for_the_seed() {
+    let head: CommitId = "abc123".into();
+    let plans = |outputs| {
+        let new = WorkspaceSource::New { base: None };
+        [
+            PendingWorktree::commit(head.clone(), None, (None, outputs)),
+            PendingWorktree::of((new, None, None), Some("work"), (None, outputs)),
+            PendingWorktree::copy(("source".into(), Some(3.into())), None, (None, outputs)),
+        ]
+    };
+    let [commit, new, copy] = plans(BuildOutputs::Seeded);
+    assert!([&commit, &new, &copy].iter().all(|plan| plan.takes_seed()));
+    assert_eq!(
+        commit.seeded_revision(),
+        Some(SeededRevision::Named(head.to_string()))
+    );
+    assert_eq!(new.seeded_revision(), Some(SeededRevision::DefaultBranch));
+    for plan in plans(BuildOutputs::Unused) {
+        assert!(!plan.takes_seed(), "{plan:?}");
+        assert_eq!(plan.clone().seeded_revision(), None, "{plan:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_pending_attempt_claims_its_transition_and_excludes_a_competitor() -> Result<()> {
     use crate::stand_in::{Fixture, repository};

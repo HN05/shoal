@@ -279,6 +279,11 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "agent_settings": settings, "ranked": true}},
         })
     }));
+    samples.push(json!({
+        "links": links(), "cause": "manual", "removed_at": 59, "mode": "review",
+        "preparing": {"worktree_id": "work-14", "branch": "read", "from": "new",
+            "without_outputs": true},
+    }));
     // Each sample is the space of the migration sample's row at its place.
     for (number, sample) in samples.iter_mut().enumerate() {
         if sample.get("parent").is_none() {

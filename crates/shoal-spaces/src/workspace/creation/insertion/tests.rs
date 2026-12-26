@@ -34,7 +34,7 @@ async fn insertion_records_an_immediate_attempt_with_its_claim() -> Result<()> {
                         None,
                     ),
                     None,
-                    None,
+                    (None, crate::config::modes::BuildOutputs::Seeded),
                 )),
                 true,
             ),

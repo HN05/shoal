@@ -42,6 +42,7 @@ fn launches() -> Launches {
         repository: true,
         label: None,
         weight,
+        without_outputs: false,
     };
     Launches {
         agents: vec!["claude".into()],
@@ -49,6 +50,10 @@ fn launches() -> Launches {
         modes: vec![
             mode("heavy", true, Weight::Heavy),
             mode("light", false, Weight::Light),
+            Mode {
+                without_outputs: true,
+                ..mode("reading", true, Weight::Heavy)
+            },
         ],
     }
 }
@@ -453,6 +458,20 @@ fn a_start_from_no_seed_waits_for_no_warmer_one() {
     let cold = seeded(machine("cold", 1, 0), 300);
     let light = snapshot(false, Lifetime::Lasting, vec![warm, cold.clone()]);
     assert_eq!(arbitrate(&light, &[bid(&cold)], 2, CLOSED), granted("cold"));
+}
+
+#[test]
+fn a_start_whose_mode_takes_no_build_outputs_waits_for_no_warmer_seed() {
+    let warm = seeded(machine("warm", 1, 0), 0);
+    let cold = seeded(machine("cold", 1, 0), 300);
+    let mut reading = snapshot(true, Lifetime::Lasting, vec![warm, cold.clone()]);
+    if let Some(agent) = reading.request.agent.as_mut() {
+        agent.mode = Some("reading".into());
+    }
+    assert_eq!(
+        arbitrate(&reading, &[bid(&cold)], 2, CLOSED),
+        granted("cold")
+    );
 }
 
 #[test]

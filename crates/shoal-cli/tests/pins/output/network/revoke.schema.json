@@ -437,6 +437,9 @@
         "weight": {
           "$ref": "#/$defs/Weight"
         },
+        "without_outputs": {
+          "type": "boolean"
+        },
         "worktree": {
           "type": "boolean"
         }

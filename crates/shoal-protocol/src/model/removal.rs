@@ -143,6 +143,9 @@ pub struct KeptPreparation {
     pub base: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_skipped: bool,
+    /// The worktree takes no build outputs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_outputs: bool,
 }
 
 /// Where the branch of a prepared worktree comes from.

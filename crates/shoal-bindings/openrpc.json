@@ -9752,6 +9752,10 @@
           "weight": {
             "$ref": "#/components/schemas/Weight"
           },
+          "without_outputs": {
+            "description": "Its new worktrees take no build outputs.",
+            "type": "boolean"
+          },
           "worktree": {
             "type": "boolean"
           }
@@ -18308,7 +18312,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.33"
+    "version": "0.34"
   },
   "methods": [
     {

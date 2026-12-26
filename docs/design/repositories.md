@@ -154,6 +154,17 @@ A build can run for longer than the user will wait. When they ask to start
 an agent at once, take the best available snapshot even while its worktree
 already waits. A slower first build is the cost they chose.
 
+### Spaces that only read
+
+A reviewer, auditor or planner reads code without building it, yet a
+seed build can wait for disk or memory far longer than its review takes.
+Decide once, from the mode, whether a new worktree needs build outputs, and
+record the answer with its pending plan, which ranking and preparation
+read. Hub placement reads the same mode setting from each machine's
+report. A read-only start then never waits for a build, promotes one or
+favours a warmer machine. Skipping setup or a
+detached HEAD shows nothing about how the agent works, so neither decides.
+
 ### Seeds in an image
 
 A machine keeps one seed per repository. Build in the configured image

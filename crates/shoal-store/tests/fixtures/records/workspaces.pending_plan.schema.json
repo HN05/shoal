@@ -133,6 +133,9 @@
     },
     "source": {
       "$ref": "#/$defs/StoredSource"
+    },
+    "without_outputs": {
+      "type": "boolean"
     }
   },
   "required": [

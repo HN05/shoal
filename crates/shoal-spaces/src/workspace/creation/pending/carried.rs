@@ -80,6 +80,7 @@ fn planned_preparation(state: &State, space: &Space) -> Result<Option<KeptPrepar
         from,
         base,
         setup_skipped: worktree.setup_skipped,
+        without_outputs: !plan.outputs.is_seeded(),
     }))
 }
 

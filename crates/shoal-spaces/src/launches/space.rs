@@ -14,7 +14,7 @@ use shoal_protocol::space_names::SpaceName;
 
 use super::{blockers::AgentWork, shape::Shape};
 use crate::{
-    config::modes::ModeName,
+    config::modes::{BuildOutputs, ModeName},
     forge::items::reference::ItemInput,
     protocol::operations::{LaunchRequest, WorkspaceStart},
     {
@@ -30,6 +30,7 @@ use shoal_core::launches;
 pub(super) struct Placement {
     pub repository: Option<RepositoryId>,
     pub worktree: Option<crate::start_plan::Opening>,
+    pub outputs: BuildOutputs,
     pub issue: Option<StartIssue>,
 }
 
@@ -138,6 +139,7 @@ impl Spaces {
         Placement {
             repository,
             worktree,
+            outputs,
             issue,
         }: Placement,
         Follows {
@@ -147,7 +149,8 @@ impl Spaces {
         }: Follows,
         profile: &'a mut Option<String>,
     ) -> Result<SpaceStart<'a>> {
-        let (home, pr, name) = placed_home((repository, worktree), launch.name.clone(), profile);
+        let opening = (repository, worktree, outputs);
+        let (home, pr, name) = placed_home(opening, launch.name.clone(), profile);
         let issue = issue.map(|issue| StartIssue {
             claim: launch.claim,
             ..issue
@@ -238,7 +241,11 @@ impl Spaces {
 }
 
 fn placed_home(
-    (repository, worktree): (Option<RepositoryId>, Option<crate::start_plan::Opening>),
+    (repository, worktree, outputs): (
+        Option<RepositoryId>,
+        Option<crate::start_plan::Opening>,
+        BuildOutputs,
+    ),
     named: Option<SpaceName>,
     profile: &mut Option<String>,
 ) -> (Home<'_>, Option<ItemInput>, Option<SpaceName>) {
@@ -265,6 +272,7 @@ fn placed_home(
         path,
         options,
         files,
+        outputs,
         ..Default::default()
     };
     let opening = Opening {

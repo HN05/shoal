@@ -2234,5 +2234,28 @@
     },
     "removed_at": 58,
     "space_id": "space-28"
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "review",
+    "name": "space-29",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "preparing": {
+      "branch": "read",
+      "from": "new",
+      "without_outputs": true,
+      "worktree_id": "work-14"
+    },
+    "removed_at": 59,
+    "space_id": "space-29"
   }
 ]
