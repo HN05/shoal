@@ -260,7 +260,7 @@ impl Spaces {
             )
             .await?;
         if pending {
-            return self.workspace_by_id(&workspace.workspace.id).await;
+            return self.reread(&workspace.workspace).await;
         }
         self.create_recorded_worktree(daemon, repo, workspace, git)
             .await

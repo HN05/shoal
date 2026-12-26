@@ -824,3 +824,39 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
     opened.await.unwrap_err();
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_chat_holds_a_pending_worktree_made_at_a_commit() {
+    let manager = Fixture::new().await;
+    let checkout = repository(manager.root.path(), "repo");
+    let at = git(&checkout, &["rev-parse", "HEAD"]).trim().to_owned();
+    let repo = manager
+        .register_repository(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let chat = manager.chat("reader", "chat", Some(&repo), None).await;
+    let new = crate::workspace::NewWorkspace {
+        held_by: Some(crate::workspace::Holder {
+            space: chat.id.clone(),
+            access: crate::model::Access::Read,
+            builds_on: None,
+        }),
+        pending: true,
+        ..Default::default()
+    };
+    let start = CommitStart::Revision(Some(at));
+
+    let held = (manager.spaces)
+        .create_at_commit_start(&*manager, (&repo.id).into(), start, new)
+        .await
+        .unwrap();
+
+    assert_eq!(held.id, chat.id);
+    assert_eq!(held.state, WorkspaceState::Preparing);
+    let state = manager.store.state();
+    let accessors = crate::accesses::records::accessors(&state, &held.repository.worktree.id);
+    assert!(
+        matches!(accessors.as_slice(), [access] if access.space == chat.id && access.hold),
+        "{accessors:?}"
+    );
+}
