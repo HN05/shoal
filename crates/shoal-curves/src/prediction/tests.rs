@@ -232,7 +232,7 @@ fn a_final_curve_that_starts_late_is_compared_where_its_steps_fell() {
 #[test]
 fn a_final_curve_whose_sampling_began_late_is_compared_where_its_steps_fell() {
     let earlier = vec![curve(&BUILD, None); 3];
-    let mut forecast = Forecast::new(&earlier, None).unwrap();
+    let mut forecast = Forecast::new(&earlier, None, Default::default());
     for (step, memory) in BUILD.iter().enumerate().take(11) {
         forecast.record(Reading {
             at: Duration::from_secs(5) * u32::try_from(step).unwrap(),
@@ -270,13 +270,13 @@ fn a_forecast_that_joins_a_run_predicts_it_as_one_that_followed_it_from_its_star
     let readings = BUILD.iter().enumerate().take(11);
     let times = readings.map(|(step, memory)| (5 * step as u64, *memory));
     let (before, after): (Vec<_>, Vec<_>) = times.partition(|(at, _)| *at < 30);
-    let mut followed = Forecast::new(&earlier, None).unwrap();
+    let mut followed = Forecast::new(&earlier, None, Default::default());
     let mut so_far = Recording::new(crate::READ_STEP);
     for (at, memory) in &before {
         followed.record(reading(*at, *memory));
         so_far.record(reading(*at, *memory));
     }
-    let mut joined = Forecast::new(&earlier, None).unwrap().joined(so_far);
+    let mut joined = Forecast::new(&earlier, None, Default::default()).joined(so_far);
     assert_eq!(joined.prediction(), followed.prediction());
     // It joined at the latest reading, 25 seconds into the run.
     for (at, memory) in &after {

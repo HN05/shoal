@@ -53,6 +53,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         failed: false,
         shortfall: None,
         request: None,
+        lesson: None,
     }
 }
 
@@ -483,6 +484,10 @@ pub(super) fn runs() -> Vec<StoredRuns> {
             "repository_id": "repo", "kind": "command", "key": {"named": "rerun"},
             "runs": [{"ended_at": 2, "peak_memory": 1200, "duration": 30, "whole": true, "oom_killed": false, "estimate": 1000, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": true, "failed": false, "shortfall": null, "request": "first"}],
         },
+        {
+            "repository_id": "repo", "kind": "command", "key": {"named": "taught"},
+            "runs": [{"ended_at": 2, "peak_memory": 1200, "duration": 30, "whole": true, "oom_killed": false, "estimate": 1000, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null, "lesson": {"resembled": [0.75, null, 0.25], "losses": [[0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5, 0.5, 0.5]]}}],
+        },
     ]);
     serde_json::from_value(runs).unwrap()
 }
@@ -505,6 +510,7 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
         failed: false,
         shortfall: None,
         request: None,
+        lesson: None,
     }
 }
 

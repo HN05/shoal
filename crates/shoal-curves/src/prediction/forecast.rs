@@ -5,6 +5,7 @@ use std::time::Duration;
 use super::{Matcher, Prediction, Rest, waiting_profile};
 use crate::{
     curve::Curve,
+    outlook::{Follower, Outlook},
     profile::Profile,
     recording::{READ_STEP, Reading, Recording},
 };
@@ -12,7 +13,9 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct Forecast {
     recording: Recording,
-    matcher: Matcher,
+    /// None where its key has too few earlier runs to predict from.
+    matcher: Option<Matcher>,
+    outlook: Follower,
     /// What the run is expected to hold in each step from its start before
     /// it starts.
     waiting: Option<Profile>,
@@ -23,19 +26,21 @@ pub struct Forecast {
 
 impl Forecast {
     /// A forecast of a run that has yet to report, against the curves of
-    /// its key's `earlier` runs, whose predictions miss by `missed_by`;
-    /// none where they are too few to predict from.
+    /// its key's `earlier` runs, whose predictions miss by `missed_by`, and
+    /// with `outlook` following it.
     pub fn new<'a>(
         earlier: impl IntoIterator<Item = &'a Curve>,
         missed_by: Option<u64>,
-    ) -> Option<Self> {
+        outlook: Follower,
+    ) -> Self {
         let earlier: Vec<&Curve> = earlier.into_iter().collect();
-        Some(Self {
+        Self {
             recording: Recording::new(READ_STEP),
-            matcher: Matcher::new(earlier.iter().copied(), missed_by)?,
+            matcher: Matcher::new(earlier.iter().copied(), missed_by),
+            outlook,
             waiting: waiting_profile(earlier),
             joined: Duration::ZERO,
-        })
+        }
     }
 
     /// Follow a run that recorded `so_far` before the forecast began, as
@@ -43,8 +48,7 @@ impl Forecast {
     /// count from that recording's latest reading.
     pub fn joined(mut self, so_far: Recording) -> Self {
         self.joined = so_far.latest().unwrap_or_default();
-        self.recording = so_far;
-        self.matcher.follow(&self.recording.curve());
+        self.follow(so_far);
         self
     }
 
@@ -52,7 +56,21 @@ impl Forecast {
     pub fn record(&mut self, reading: Reading) {
         let at = self.joined + reading.at;
         self.recording.record(Reading { at, ..reading });
-        self.matcher.follow(&self.recording.curve());
+        self.match_recording();
+    }
+
+    /// Follow the run by its whole recording `so_far`, as kept elsewhere.
+    pub fn follow(&mut self, so_far: Recording) {
+        self.recording = so_far;
+        self.match_recording();
+    }
+
+    fn match_recording(&mut self) {
+        let curve = self.recording.curve();
+        if let Some(matcher) = &mut self.matcher {
+            matcher.follow(&curve);
+        }
+        self.outlook.follow(&curve, self.recording.paused());
     }
 
     /// Count nothing over the time until `at` after the forecast began
@@ -62,7 +80,13 @@ impl Forecast {
     }
 
     pub fn prediction(&self) -> Option<Prediction> {
-        self.matcher.prediction()
+        self.matcher.as_ref()?.prediction()
+    }
+
+    /// What the run is expected to do from now on, or before it starts,
+    /// from its start.
+    pub fn outlook(&self) -> Outlook {
+        self.outlook.outlook()
     }
 
     /// Compare the run's final `curve`, whose last samples may postdate
@@ -73,19 +97,29 @@ impl Forecast {
         let ended = self.joined + ended;
         let sampled =
             curve.step() * u32::try_from(curve.steps().len().saturating_sub(1)).unwrap_or(u32::MAX);
-        self.matcher.end(curve, ended.saturating_sub(sampled));
+        if let Some(matcher) = &mut self.matcher {
+            matcher.end(curve, ended.saturating_sub(sampled));
+        }
+    }
+
+    /// Compare the run's final `curve`, which starts where the recording
+    /// the forecast followed does.
+    pub fn end_from_start(&mut self, curve: &Curve) {
+        if let Some(matcher) = &mut self.matcher {
+            matcher.end(curve, Duration::ZERO);
+        }
     }
 
     /// How far the run used more than it was predicted to need, as
     /// [`Matcher::shortfall`] says.
     pub fn shortfall(&self) -> Option<u64> {
-        self.matcher.shortfall()
+        self.matcher.as_ref()?.shortfall()
     }
 
     /// What one unit of the run's concurrency is predicted to cost in each
     /// step from now, none where it predicts nothing.
     pub fn rest(&self) -> Option<Rest> {
-        self.matcher.rest()
+        self.matcher.as_ref()?.rest()
     }
 
     /// The bytes the run is predicted to hold in each step from now, running

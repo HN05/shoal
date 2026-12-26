@@ -328,6 +328,91 @@ records its own curve, so it sends that curve when it asks for admission
 again, and the new daemon matches from it. A curve rebuilt from the
 reconnect would place the run's start at the wrong point.
 
+### Forecasts
+
+[`shoal_curves::Outlook`](../../crates/shoal-curves/src/outlook.rs) says what
+a run will hold and use in each step ahead, and when it ends. The daemon and
+the replay follow every command, CI job and seed build with it. Admission
+still counts by the [estimate](#expected-memory) and the
+[prediction](#prediction) above.
+[#6443](https://git.henriknordvik.com/HN05/shoal/issues/6443) moves it over.
+
+- **Matching.** Keep a probability for each step of each earlier run that
+  the run has got there. Each new step moves it on and weighs it by how alike
+  the two read in memory, CPU, jobs and programs. The run may pause at a
+  step, pass several, jump elsewhere or turn into another run. Phases can so
+  be skipped, repeated or reordered, and a wrong match is left again. No tool
+  or phase has a name here. Programs count only where several runs ran them.
+- **Less CPU.** A run that gets less CPU than an earlier one did may do the
+  same work slower, so less CPU counts against a match less than more does.
+  Pauses are taken out of the time, and an unread step says nothing.
+- **Size and timing.** Each step ahead has a likely amount and a high one
+  that nine in ten runs stay within, those that have ended by then included.
+  The high one takes each earlier run's most over the time in which that step
+  may come. Room for a peak lasts as long as the peak may still come, and goes
+  once every likely match is past it, however uncertain the end.
+- **Margins.** Room in time and room in size are learned apart. When a run
+  ends, a forecast made from the runs before it is checked against it with
+  several margins of each. Later runs take the pair that would have done
+  best. Each run weighs the pairs against its own best, so a run that no
+  margin foresaw sets none.
+- **One request, one run.** Reruns after a stop repeat the same work, so only
+  a request's latest run counts.
+- **Interrupted runs.** They ran *at least* that long. One can leave the end
+  unknown, but never sets it. The end is unknown rather than extrapolated
+  where the runs that got as far were all cut short.
+- **No evidence.** A run that no earlier run resembles goes by its own
+  readings: what it holds, and at most as much growth in the time ahead as in
+  the same time before. It is unfamiliar until what its first half said held
+  for nine in ten steps of its second, over at least 11 steps. Fewer than 11
+  would have to hold in every one to show a share of nine in ten. That takes
+  22 steps, about two minutes at 5 seconds each. A step is 1/240 of the
+  longest earlier run where that is longer, so beside runs of 40 minutes it
+  takes about four. Once
+  [#6443](https://git.henriknordvik.com/HN05/shoal/issues/6443) admits by
+  outlooks, no other unfamiliar build starts in that time. A run yet to start
+  is unfamiliar without a run of its command or its family, and goes by those
+  alone. The repository's other runs count once it turns out to resemble one.
+- **Jobs.** Runs at different jobs show how memory, CPU and time change with
+  them. While all ran at the same jobs, more jobs are taken to need more
+  memory and save no time, and fewer to save no memory.
+
+A demand is the run's whole use at that time, never what it adds to what it
+holds. It never falls to nothing past the evidence.
+
+`run_usage::outlooks` replays recorded runs of `test` and `test-affected`,
+each from the runs before it alone and each run counted once. The tests check
+ten points of each run. These figures check every step, and compare only
+steps in which the run still ran:
+
+| | `test` | `test-affected` |
+|---|---|---|
+| Forecasts and runs | 1,444 of 44 | 1,632 of 69 |
+| Steps that stay within the high amount | 90% | 93% |
+| Forecasts whose run stays within it to its end | 70% | 64% |
+| Most memory above it otherwise, median and nine in ten | 0.5 and 3.1 GiB | 0.3 and 3.8 GiB |
+| Ends by the late end, where one is known | 86% | 90% |
+
+The forecasts have limits:
+
+- The high amount covers each step on its own. Whoever books whole runs must
+  allow for how far they pass it. The largest miss was 16 GiB for `test`. For
+  `test-affected` it was 119 GiB, in the last run of a request that ran away,
+  and about 9 GiB in any other run.
+- The late end holds less often than nine in ten where the forecast rests on
+  few runs: about 80% at 1.5 or fewer, by `Evidence::runs`, and about nine in
+  ten above. The longest of *n* runs outlasts only about *n*/(*n*+1) of
+  later ones. Trusting each reading less did not help: `test` gained about four points
+  and `test-affected` lost three, with more ends unknown. Nothing is added to
+  the late end to make up for it.
+- One request that ran away among fewer than ten still sets the high amount
+  of a run yet to start, since it is more than one in ten.
+- A configured command's runs share one history whatever arguments follow its
+  name.
+- Commands report no programs while they run, so only CI jobs match by them
+  live.
+- A first run of an unusual kind is recognized only once it differs.
+
 ### Replay
 
 Replay recorded arrivals against a simulated clock and machine using

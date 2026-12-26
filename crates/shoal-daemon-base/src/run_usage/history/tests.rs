@@ -2,12 +2,13 @@ use std::{path::Path, time::Duration};
 
 use proptest::prelude::*;
 use rusqlite::Connection;
+use shoal_curves::Outlook;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{runs::CommandKey, test_support};
 use shoal_store::test_support::seeds;
 
 use super::*;
-use crate::run_usage::{RunStop, earlier_curves, expected_memory, predictions_miss_by, record_run};
+use crate::run_usage::{RunStop, expected_memory, forecast, record_run};
 use crate::time::UnixTime;
 
 const GIB: u64 = 1 << 30;
@@ -91,6 +92,7 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
         failed: false,
         shortfall: gib.is_multiple_of(2).then_some(gib * GIB / 8),
         request: None,
+        lesson: None,
     }
 }
 
@@ -166,16 +168,17 @@ proptest! {
             history.record(key, run);
         }
 
-        let profile = |forecast: Option<Forecast>| forecast.map(|forecast| {
-            (forecast.waiting_profile().cloned(), forecast.prediction())
-        });
+        let says = |forecast: Forecast| {
+            let outlook = match forecast.outlook() {
+                Outlook::Expected(expected) => Some((expected.demand(4), expected.end(4))),
+                Outlook::Unfamiliar => None,
+            };
+            (forecast.waiting_profile().cloned(), forecast.prediction(), outlook)
+        };
         for key in keys() {
             let state = db.state();
-            let stored = Forecast::new(
-                &earlier_curves(&state, &repository(), &key),
-                predictions_miss_by(&state, &repository(), &key),
-            );
-            prop_assert_eq!(profile(history.forecast(&key)), profile(stored), "{:?}", key);
+            let stored = forecast(&state, &repository(), &key);
+            prop_assert_eq!(says(history.forecast(&key)), says(stored), "{:?}", key);
         }
     }
 }

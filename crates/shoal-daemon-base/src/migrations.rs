@@ -21,7 +21,7 @@ mod seed_builds;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 19,
+    version: 20,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -105,6 +105,15 @@ const MIGRATIONS: &[Migration] = &[
         19,
         include_str!("migrations/0019_seed_builds_by_cache.sql"),
         Some(Step::Before(seed_builds::forget_repository_seed_builds)),
+    ),
+    (
+        20,
+        include_str!("migrations/0020_run_lessons.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "run_usage",
+            path: &["runs", EACH, "lesson"],
+            change: FieldChange::Insert("null"),
+        }])),
     ),
 ];
 

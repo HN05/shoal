@@ -1,0 +1,2 @@
+-- Each run keeps what it taught of forecasts, which the migration's record
+-- edit leaves out for the runs kept before it.

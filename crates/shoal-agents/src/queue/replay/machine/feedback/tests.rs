@@ -42,6 +42,7 @@ fn after(memory: &[Option<u64>]) -> RunHistory {
             failed: false,
             shortfall: None,
             request: None,
+            lesson: None,
         },
     );
     history

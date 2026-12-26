@@ -84,6 +84,51 @@
         }
       ]
     },
+    "Lesson": {
+      "properties": {
+        "losses": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Losses"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resembled": {
+          "items": {
+            "format": "float",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "resembled",
+        "losses"
+      ],
+      "type": "object"
+    },
+    "Losses": {
+      "items": {
+        "items": {
+          "format": "float",
+          "type": "number"
+        },
+        "maxItems": 6,
+        "minItems": 6,
+        "type": "array"
+      },
+      "maxItems": 6,
+      "minItems": 6,
+      "type": "array"
+    },
     "RepositoryId": {
       "type": "string"
     },
@@ -180,6 +225,16 @@
         "failed": {
           "type": "boolean"
         },
+        "lesson": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Lesson"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "oom_killed": {
           "type": "boolean"
         },
@@ -241,7 +296,8 @@
         "after_stop",
         "failed",
         "shortfall",
-        "request"
+        "request",
+        "lesson"
       ],
       "type": "object"
     },

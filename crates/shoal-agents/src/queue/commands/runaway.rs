@@ -1,13 +1,11 @@
-//! The runs of devmini's `test-affected` from 21 to 25 December 2026, each
-//! admitted and recorded as the daemon admits and records a command. One
-//! request of it ran a test that grew without bound, to 186 GiB on a
-//! machine of 16 GiB, across five runs its wrapper reran after each stop.
+//! The runs of [`Fixture::test_affected_runs`], one request of which ran
+//! away, each admitted and recorded as the daemon admits and records a
+//! command.
 use std::{collections::HashMap, time::Duration};
 
-use serde::Deserialize;
-use shoal_curves::{Cpu, Curve, Forecast, Programs, Reading, Recording};
+use shoal_curves::{Cpu, Forecast, Programs, Reading, Recording};
 use shoal_daemon_base::run_usage::{
-    RunKey, RunStop, RunUsage, earlier_curves, predicted, predictions_miss_by, record_run,
+    RunKey, RunUsage, forecast, predicted, predictions_miss_by, record_run, recorded::Fixture,
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
 use shoal_protocol::{
@@ -26,24 +24,6 @@ const MACHINE: u64 = 16 * GIB;
 /// Cores only spread an estimate without a cost per job, which still
 /// counts at no less than that estimate.
 const CORES: u32 = 8;
-
-/// A run as the fixture keeps it, as the store keeps its runs.
-#[derive(Deserialize)]
-struct Kept {
-    ended_at: UnixTime,
-    peak_memory: u64,
-    duration: Option<u64>,
-    whole: bool,
-    oom_killed: bool,
-    estimate: Option<u64>,
-    pauses: Vec<u64>,
-    stop: Option<RunStop>,
-    curve: Curve,
-    after_stop: bool,
-    failed: bool,
-    shortfall: Option<u64>,
-    request: Option<ExecutionId>,
-}
 
 fn database() -> rusqlite::Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
@@ -74,24 +54,12 @@ struct Run {
 
 /// The recorded runs of `test-affected`, the earliest first.
 fn recorded() -> Vec<Run> {
-    let kept: Vec<Kept> = serde_json::from_str(include_str!("runaway/test_affected.json")).unwrap();
-    (kept.into_iter().enumerate())
-        .map(|(at, kept)| Run {
-            request: kept.request.unwrap_or_else(|| format!("run {at}").into()),
+    (Fixture::test_affected_runs().runs.iter().enumerate())
+        .map(|(at, run)| Run {
+            request: (run.request.clone()).unwrap_or_else(|| format!("run {at}").into()),
             usage: RunUsage {
-                ended_at: kept.ended_at,
-                peak_memory: kept.peak_memory,
-                duration: Duration::from_secs(kept.duration.unwrap_or(0)),
-                whole: kept.whole,
-                oom_killed: kept.oom_killed,
-                estimate: kept.estimate,
-                pauses: kept.pauses.into_iter().map(Duration::from_secs).collect(),
-                stop: kept.stop,
-                curve: kept.curve,
-                after_stop: kept.after_stop,
-                failed: kept.failed,
-                shortfall: kept.shortfall,
                 request: None,
+                ..run.usage()
             },
         })
         .collect()
@@ -131,6 +99,7 @@ fn ordinary_builds(until: UnixTime) -> Vec<(CommandKey, Run)> {
                 failed: false,
                 shortfall: None,
                 request: None,
+                lesson: None,
             };
             let request = format!("build {at}").into();
             (build(), Run { request, usage })
@@ -232,11 +201,9 @@ fn replay(runs: &[(CommandKey, Run)]) -> Vec<Counted> {
         let (estimate, jobs) = admitted_estimate(&state, &repository, (command, &admit_as));
         let per_job = estimate.map(|estimate| PerJob::of(&estimate, jobs, CORES));
         let missed_by = predictions_miss_by(&state, &repository, &key);
-        let forecast = Forecast::new(&earlier_curves(&state, &repository, &key), missed_by);
-        let (most, shortfall) = match (forecast, &estimate, &per_job) {
-            (Some(forecast), Some(estimate), Some(per_job)) => {
-                follow(forecast, (estimate, per_job), &run.usage)
-            }
+        let forecast = forecast(&state, &repository, &key);
+        let (most, shortfall) = match (&estimate, &per_job) {
+            (Some(estimate), Some(per_job)) => follow(forecast, (estimate, per_job), &run.usage),
             _ => (None, None),
         };
         if *command == test_affected() {
@@ -342,7 +309,7 @@ fn a_short_history_beside_an_ordinary_key_counts_later_requests_by_the_repositor
     }
 }
 
-/// A limit, which learning from each run's own curve (#6441) is to lift: a
+/// A limit of the estimate, which admission counts by until #6443: a
 /// repository whose errors are too few in all still lets one runaway
 /// request set the margins of the requests after it.
 #[test]

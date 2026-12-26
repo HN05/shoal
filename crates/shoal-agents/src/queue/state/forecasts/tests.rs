@@ -41,7 +41,7 @@ fn forecast(steps: usize, jobs: Option<u32>) -> Forecast {
 /// `missed_by`.
 fn forecast_missed_by(steps: usize, jobs: Option<u32>, missed_by: Option<u64>) -> Forecast {
     let earlier = [curve(jobs), curve(jobs), curve(jobs)];
-    let mut forecast = Forecast::new(&earlier, missed_by).unwrap();
+    let mut forecast = Forecast::new(&earlier, missed_by, Default::default());
     for (step, per_job) in BUILD.into_iter().enumerate().take(steps + 1) {
         forecast.record(reading(step, per_job, jobs));
     }

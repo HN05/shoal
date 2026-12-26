@@ -49,6 +49,7 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
         failed: false,
         shortfall: None,
         request: None,
+        lesson: None,
     }
 }
 

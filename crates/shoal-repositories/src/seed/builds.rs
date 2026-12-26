@@ -728,6 +728,7 @@ async fn measured_build(
         curve: memory.curve(),
         after_stop: false,
         failed: !cut_short && built.is_err(),
+        lesson: None,
     };
     admission.ran(run).await;
     built

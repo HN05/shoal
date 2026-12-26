@@ -67,14 +67,17 @@ impl Profile {
         .trimmed()
     }
 
-    /// The profile of `values` from now, each lasting `step`, then
-    /// nothing.
-    pub(crate) fn of_steps(values: impl IntoIterator<Item = u64>, step: Duration) -> Self {
+    /// The profile of `values` from now, each lasting `step`, then `after`.
+    pub(crate) fn of_steps(
+        values: impl IntoIterator<Item = u64>,
+        step: Duration,
+        after: u64,
+    ) -> Self {
         let spans = (values.into_iter().enumerate()).map(|(index, bytes)| {
             let start = step * u32::try_from(index).unwrap_or(u32::MAX);
             (start..start + step, bytes)
         });
-        Self::of_spans(spans, 0)
+        Self::of_spans(spans, after)
     }
 
     /// The bytes it holds in the step `step` from now.

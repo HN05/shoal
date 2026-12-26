@@ -1,4 +1,4 @@
-use shoal_curves::{Curve, Forecast};
+use shoal_curves::{Curve, Follower, Forecast, Lesson};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::runs::Estimate;
 
@@ -7,6 +7,7 @@ use super::{
     calibration::{Measure, Ran},
     curves::{Shortfall, central_curves, missed_by},
     estimates::{self, Observed, Runs, Scope},
+    outlooks::{self, OfKey},
 };
 
 /// The runs of one repository held in memory, the earliest first, which a
@@ -26,8 +27,8 @@ struct Followed {
     /// Whether it ran whole without the OOM killer, so a forecast matches
     /// against its curve.
     matches: bool,
-    curve: Curve,
     shortfall: Shortfall,
+    usage: RunUsage,
 }
 
 impl RunHistory {
@@ -48,29 +49,49 @@ impl RunHistory {
         }
         let followed = Followed {
             matches: run.whole && !run.oom_killed,
-            curve: run.curve.clone(),
             shortfall: Shortfall::new(run.shortfall, run.request.clone()),
+            usage: run.clone(),
         };
         self.followed.push((key.clone(), followed));
     }
 
-    /// A forecast of a new run of `key`, as the store's runs give it; none
-    /// where `key` has too few runs with curves.
-    pub fn forecast(&self, key: &RunKey) -> Option<Forecast> {
+    /// A forecast of a new run of `key`, as the store's runs give it.
+    pub fn forecast(&self, key: &RunKey) -> Forecast {
         let of_key = || {
             (self.followed.iter().rev())
                 .filter(|(kept, _)| kept == key)
                 .map(|(_, followed)| followed)
         };
-        let curves = central_curves(of_key().map(|run| (run.matches, &run.curve)));
-        Forecast::new(&curves, missed_by(of_key().map(|run| &run.shortfall)))
+        let curves = central_curves(of_key().map(|run| (run.matches, &run.usage.curve)));
+        let missed_by = missed_by(of_key().map(|run| &run.shortfall));
+        Forecast::new(&curves, missed_by, self.outlook_follower(key))
+    }
+
+    /// Follows a new run of `key`, as the store's runs give it.
+    pub fn outlook_follower(&self, key: &RunKey) -> Follower {
+        let of_key = |other: RunKey| OfKey {
+            relation: outlooks::relation(key, &other),
+            runs: (self.followed.iter().rev())
+                .filter(|(kept, _)| *kept == other)
+                .map(|(_, run)| run.usage.kept())
+                .collect(),
+        };
+        let keys: Vec<OfKey<'_>> = self.keys().into_iter().map(of_key).collect();
+        outlooks::follower(&keys)
+    }
+
+    /// What `run` of `key` teaches, as [`outlooks::lesson`] reads it from
+    /// the store's runs.
+    pub fn lesson(&self, key: &RunKey, run: &RunUsage) -> Option<Lesson> {
+        let paused = run.pauses.iter().sum();
+        self.outlook_follower(key).lesson(&run.curve, paused)
     }
 
     /// The curves of the latest runs of `key` that ran whole, as many as a
     /// forecast reads.
     pub fn curves(&self, key: &RunKey) -> Vec<Curve> {
         let of_key = (self.followed.iter().rev()).filter(|(kept, _)| kept == key);
-        central_curves(of_key.map(|(_, run)| (run.matches, &run.curve)))
+        central_curves(of_key.map(|(_, run)| (run.matches, &run.usage.curve)))
     }
 
     /// The keys that ran, each once.

@@ -10,7 +10,7 @@ use crate::jobs::JobStop;
 use anyhow::Result;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_curves::Curve;
+use shoal_curves::{Curve, Lesson};
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
@@ -31,6 +31,7 @@ mod job_model;
 use job_model::uncleared_stops;
 mod jobs;
 mod lower_bounds;
+mod outlooks;
 #[cfg(any(test, feature = "test-support"))]
 pub mod recorded;
 pub use calibration::{COVERED, overrun_bound};
@@ -44,6 +45,7 @@ pub use jobs::{Jobs, RecordedJobCost, expected_jobs};
 pub use lower_bounds::{
     expected_job_jobs, expected_job_memory, job_admitted_at, lower_bound_after_stop,
 };
+pub use outlooks::{forecast, with_lesson};
 
 /// How far back the runs a key's median duration reads ended, which the
 /// hub compares machines' speeds by.
@@ -122,7 +124,8 @@ pub(crate) struct StoredRuns {
 /// that; whether it ran again after a stop and whether it failed, false
 /// for a run recorded before Shoal kept them; and how far it used more
 /// than its prediction said, none for a run nothing predicted or recorded
-/// before Shoal kept that.
+/// before Shoal kept that; and what it taught of forecasts, none where it
+/// told too little.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
     ended_at: UnixTime,
@@ -138,6 +141,7 @@ struct StoredRun {
     failed: bool,
     shortfall: Option<u64>,
     request: Option<ExecutionId>,
+    lesson: Option<Lesson>,
 }
 
 /// The seconds of a run that took `seconds` with `pauses`, its pauses left
@@ -294,6 +298,8 @@ pub struct RunUsage {
     /// which the runs its wrapper reran after a stop share; none where
     /// nothing said, as for a run kept before Shoal kept that.
     pub request: Option<ExecutionId>,
+    /// What it taught of forecasts, as [`with_lesson`] reads it.
+    pub lesson: Option<Lesson>,
 }
 
 /// What Shoal stopped a run for.
@@ -356,6 +362,7 @@ impl RunUsage {
             failed: self.failed,
             shortfall: self.shortfall,
             request: self.request.clone(),
+            lesson: self.lesson,
         }
     }
 
@@ -381,6 +388,7 @@ impl RunUsage {
             failed: stored.failed,
             shortfall: stored.shortfall,
             request: stored.request.clone(),
+            lesson: stored.lesson,
         }
     }
 }

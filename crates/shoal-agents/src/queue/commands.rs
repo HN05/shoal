@@ -19,7 +19,7 @@ use shoal_daemon_base::{
     events::record_command_ran,
     run_usage::{
         Interruptions, Jobs, RunKey, RunStop, RunUsage, expected_command_memory, expected_jobs,
-        interruptions, record_run,
+        interruptions, record_run, with_lesson,
     },
 };
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
@@ -676,10 +676,13 @@ impl Agents {
             failed: end == RunEnd::Finished && !succeeded,
             shortfall: kept.shortfall,
             request: request_of(&request.admit_as, kept.execution),
+            lesson: None,
         };
         let command = request.command;
+        let key = RunKey::Command(command.clone());
+        let run = with_lesson(&self.store.state(), &admitting.repository, &key, run);
         let event = CommandRanEvent {
-            command: command.clone(),
+            command,
             peak,
             duration_ms,
             end,
@@ -690,7 +693,7 @@ impl Agents {
         };
         let (space, repository) = (admitting.space.clone(), admitting.repository.clone());
         let record = move |tx: &shoal_store::Write<'_>| {
-            record_run(tx, &repository, &RunKey::Command(command), &run);
+            record_run(tx, &repository, &key, &run);
             record_command_ran(tx, &space, &event)
         };
         let recorded = (self.store)

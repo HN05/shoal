@@ -152,6 +152,12 @@
     },
     "Recording": {
       "properties": {
+        "paused_ms": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
         "read_ms": {
           "format": "uint64",
           "minimum": 0,
@@ -179,7 +185,8 @@
       "required": [
         "step_seconds",
         "steps",
-        "read_ms"
+        "read_ms",
+        "paused_ms"
       ],
       "type": "object"
     },

@@ -2,8 +2,8 @@
 use std::time::Duration;
 
 use anyhow::Result;
-use shoal_curves::{Curve, Matcher, Prediction};
-use shoal_daemon_base::run_usage::{RunKey, earlier_curves, predictions_miss_by};
+use shoal_curves::{Curve, Prediction, Recording};
+use shoal_daemon_base::run_usage::{RunKey, forecast};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -35,7 +35,7 @@ struct ActiveJob {
     space_id: Option<SpaceId>,
     launched_at: Option<UnixTime>,
     job: QueuedJob,
-    claimed: Option<(QueueEntryId, Curve)>,
+    claimed: Option<(QueueEntryId, Recording)>,
     band: Option<Band>,
 }
 
@@ -85,7 +85,7 @@ impl Runner {
         let claimed: Vec<_> = (super::claimed::records::claims(&state).into_iter())
             .map(|claim| {
                 let claiming = super::claiming(&state, &claim.job.id);
-                (claim.job, (claim.curve.curve(), claim.band), claiming)
+                (claim.job, (claim.curve, claim.band), claiming)
             })
             .collect();
         let claimed_ids: std::collections::HashSet<_> =
@@ -118,23 +118,20 @@ impl Runner {
     fn prediction(&self, job: &ActiveJob) -> Option<Prediction> {
         let (id, curve) = job.claimed.as_ref()?;
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
-        let matcher = forecasts.entry(id.clone()).or_insert_with(|| {
+        let forecast = forecasts.entry(id.clone()).or_insert_with(|| {
             let (state, key) = (self.store.state(), RunKey::ci_job(&job.job));
-            Matcher::new(
-                &earlier_curves(&state, &job.repository_id, &key),
-                predictions_miss_by(&state, &job.repository_id, &key),
-            )
+            forecast(&state, &job.repository_id, &key)
         });
-        let matcher = matcher.as_mut()?;
-        matcher.follow(curve);
-        matcher.prediction()
+        forecast.follow(curve.clone());
+        forecast.prediction()
     }
 
     pub(super) fn shortfall(&self, id: &QueueEntryId, curve: &Curve) -> Option<u64> {
         let mut forecasts = self.jobs.forecasts.lock().unwrap();
-        let matcher = forecasts.get_mut(id)?.as_mut()?;
-        matcher.end(curve, Duration::ZERO);
-        matcher.shortfall()
+        let forecast = forecasts.get_mut(id)?;
+        // The curve is the one the forecast followed, from its start.
+        forecast.end_from_start(curve);
+        forecast.shortfall()
     }
 
     fn keep_forecasts(&self, state: &shoal_store::State) {

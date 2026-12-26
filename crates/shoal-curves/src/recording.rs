@@ -27,6 +27,8 @@ pub struct Recording {
     /// When the latest reading was made, in milliseconds since the run
     /// started, from which the next reading's cores count.
     read_ms: u64,
+    /// How long the run was paused, in milliseconds.
+    paused_ms: u64,
 }
 
 /// The longest step a recording that crosses the wrapper's socket may
@@ -41,6 +43,9 @@ struct StoredRecording {
     step_seconds: u64,
     steps: Vec<Option<Gathered>>,
     read_ms: u64,
+    /// A wrapper from before Shoal kept it sends none.
+    #[serde(default)]
+    paused_ms: u64,
 }
 
 impl TryFrom<StoredRecording> for Recording {
@@ -59,6 +64,7 @@ impl TryFrom<StoredRecording> for Recording {
             step_seconds: stored.step_seconds,
             steps: stored.steps,
             read_ms: stored.read_ms,
+            paused_ms: stored.paused_ms,
         })
     }
 }
@@ -69,6 +75,7 @@ impl From<Recording> for StoredRecording {
             step_seconds: recording.step_seconds,
             steps: recording.steps,
             read_ms: recording.read_ms,
+            paused_ms: recording.paused_ms,
         }
     }
 }
@@ -125,6 +132,7 @@ impl Recording {
             step_seconds: step.as_secs().max(1),
             steps: Vec::new(),
             read_ms: 0,
+            paused_ms: 0,
         }
     }
 
@@ -158,7 +166,15 @@ impl Recording {
     /// run was paused, so the steps it covers hold no reading and the next
     /// reading's CPU counts from `at`.
     pub fn skip(&mut self, at: Duration) {
-        self.read_ms = self.read_ms.max(millis(at));
+        let at = millis(at);
+        let skipped = at.saturating_sub(self.read_ms);
+        self.paused_ms = self.paused_ms.saturating_add(skipped);
+        self.read_ms = self.read_ms.max(at);
+    }
+
+    /// How long the run was paused so far.
+    pub fn paused(&self) -> Duration {
+        Duration::from_millis(self.paused_ms)
     }
 
     /// How long after the run started its latest reading, or the time it

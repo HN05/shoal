@@ -18,6 +18,7 @@ fn ran(seconds: u64) -> StoredRun {
         failed: false,
         shortfall: None,
         request: None,
+        lesson: None,
     }
 }
 

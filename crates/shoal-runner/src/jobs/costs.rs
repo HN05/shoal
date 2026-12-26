@@ -7,7 +7,7 @@ use shoal_daemon_base::{
     jobs::{JobCost, JobStop},
     run_usage::{
         RunKey, RunStop, RunUsage, expected_job_jobs, expected_job_memory, job_admitted_at,
-        lower_bound_after_stop, record_run,
+        lower_bound_after_stop, record_run, with_lesson,
     },
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
@@ -75,7 +75,13 @@ impl Runner {
         let key = RunKey::ci_job(&queued);
         let now = UnixTime::now();
         let claim = records::get(&self.store.state(), &id);
-        let shortfall = claim.and_then(|claim| self.shortfall(&id, &claim.curve.curve()));
+        let shortfall =
+            (claim.as_ref()).and_then(|claim| self.shortfall(&id, &claim.curve.curve()));
+        // The daemon samples a job no more once it ended, so its curve is
+        // the one the write reads.
+        let lesson = claim
+            .and_then(|claim| ended_run(&claim, now, Counted::default()))
+            .and_then(|run| with_lesson(&self.store.state(), &repository, &key, run).lesson);
         self.store
             .write(move |tx| {
                 // Before the run counts: what admission counted the job at
@@ -96,7 +102,7 @@ impl Runner {
                     return Ok(());
                 };
                 records::amend(tx, &id, |claim| claim.usage_recorded = true)?;
-                record_run(tx, &repository, &key, &run);
+                record_run(tx, &repository, &key, &RunUsage { lesson, ..run });
                 Ok(())
             })
             .await
@@ -211,6 +217,7 @@ fn ended_run(claim: &Claim, now: UnixTime, counted: Counted) -> Option<RunUsage>
         failed: false,
         shortfall: counted.shortfall,
         request: None,
+        lesson: None,
     })
 }
 

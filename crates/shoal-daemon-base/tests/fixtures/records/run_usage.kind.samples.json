@@ -18,6 +18,7 @@
         "ended_at": 2,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 900,
@@ -37,6 +38,7 @@
         "ended_at": 1,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": true,
         "pauses": [],
         "peak_memory": 100,
@@ -65,6 +67,7 @@
         "ended_at": 6,
         "estimate": 2000,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [
           30,
@@ -87,6 +90,7 @@
         "ended_at": 5,
         "estimate": 2000,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [
           30,
@@ -109,6 +113,7 @@
         "ended_at": 4,
         "estimate": 2000,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [
           30,
@@ -131,6 +136,7 @@
         "ended_at": 3,
         "estimate": 2000,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [
           30,
@@ -153,6 +159,7 @@
         "ended_at": 2,
         "estimate": 2000,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [
           30,
@@ -175,6 +182,7 @@
         "ended_at": 1,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
@@ -214,6 +222,7 @@
         "ended_at": 1,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
@@ -258,6 +267,7 @@
         "ended_at": 1,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
@@ -301,6 +311,7 @@
         "ended_at": 1,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 300,
@@ -329,6 +340,7 @@
         "ended_at": 1,
         "estimate": null,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 100,
@@ -357,10 +369,96 @@
         "ended_at": 2,
         "estimate": 1000,
         "failed": false,
+        "lesson": null,
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 1200,
         "request": "first",
+        "shortfall": null,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "key": {
+      "named": "taught"
+    },
+    "kind": "command",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "after_stop": false,
+        "curve": {
+          "programs": [],
+          "step_seconds": 0,
+          "steps": []
+        },
+        "duration": 30,
+        "ended_at": 2,
+        "estimate": 1000,
+        "failed": false,
+        "lesson": {
+          "losses": [
+            [
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            [
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            [
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            [
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            [
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ],
+            [
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5,
+              0.5
+            ]
+          ],
+          "resembled": [
+            0.75,
+            null,
+            0.25
+          ]
+        },
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 1200,
+        "request": null,
         "shortfall": null,
         "stop": null,
         "whole": true

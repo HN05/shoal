@@ -107,11 +107,10 @@ impl Estimator {
     }
 
     /// A forecast of `arrival`'s run, as the daemon makes one as the run
-    /// starts, none for work of no key and for a key with too few runs
-    /// with curves.
+    /// starts, none for work of no key and in a repository without runs.
     pub(super) fn forecast(&self, arrival: &Arrival) -> Option<Forecast> {
         let run = arrival.run.as_ref()?;
-        self.history.get(&run.repository)?.forecast(&run.key)
+        Some(self.history.get(&run.repository)?.forecast(&run.key))
     }
 
     /// The runs of `repository`, none before any ran.
@@ -161,10 +160,11 @@ impl Estimator {
                 Ended::OomKilled { .. } => None,
             },
             request: Some(request(arrival)),
+            lesson: None,
         };
         self.ran.insert(arrival.id.clone());
-        (self.history.entry(run.repository.clone()))
-            .or_default()
-            .record(&run.key, &usage);
+        let history = self.history.entry(run.repository.clone()).or_default();
+        let lesson = history.lesson(&run.key, &usage);
+        history.record(&run.key, &RunUsage { lesson, ..usage });
     }
 }

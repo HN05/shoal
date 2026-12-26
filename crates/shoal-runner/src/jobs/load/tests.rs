@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use serde_json::json;
+use shoal_curves::Forecast;
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::*;
@@ -136,7 +137,7 @@ const GIB: u64 = 1 << 30;
 
 /// A build that peaks at 8 GiB while it compiles, then runs its tests at
 /// 1 GiB, through its first `steps`, its step 8 peaking at `late_peak`.
-fn build(steps: usize, late_peak: u64) -> Curve {
+fn build(steps: usize, late_peak: u64) -> Recording {
     let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
     let build = [1, 2, 8, 8, 8, 1, 1, 1, late_peak, 1];
     for (step, memory) in build.into_iter().enumerate().take(steps) {
@@ -149,17 +150,20 @@ fn build(steps: usize, late_peak: u64) -> Curve {
             fifo: shoal_curves::FifoUse::Unknown,
         });
     }
-    recording.curve()
+    recording
 }
 
 #[tokio::test]
 async fn a_job_keeps_how_far_its_final_samples_used_more_than_its_prediction() {
     let fixture = Fixture::supplying("", stand_in::unsampled).await;
-    let earlier = vec![build(10, 1); 3];
-    let mut matcher = Matcher::new(&earlier, None).unwrap();
-    matcher.follow(&build(8, 3));
+    let earlier = vec![build(10, 1).curve(); 3];
+    let mut forecast = Forecast::new(&earlier, None, Default::default());
+    forecast.follow(build(8, 3));
     let id: QueueEntryId = "job".into();
     let forecasts = &fixture.runner.jobs.forecasts;
-    forecasts.lock().unwrap().insert(id.clone(), Some(matcher));
-    assert_eq!(fixture.runner.shortfall(&id, &build(10, 3)), Some(2 * GIB));
+    forecasts.lock().unwrap().insert(id.clone(), forecast);
+    assert_eq!(
+        fixture.runner.shortfall(&id, &build(10, 3).curve()),
+        Some(2 * GIB)
+    );
 }

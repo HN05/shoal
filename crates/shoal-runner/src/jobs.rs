@@ -139,8 +139,7 @@ pub struct Runners {
     images: images::JobImages,
     held_back_told: Mutex<Option<shoal_daemon_base::containers::NoWorkspaceContainers>>,
     runs: Mutex<HashMap<QueueEntryId, RunCheck>>,
-    /// None where the job's key has too few earlier runs.
-    forecasts: Mutex<HashMap<QueueEntryId, Option<shoal_curves::Matcher>>>,
+    forecasts: Mutex<HashMap<QueueEntryId, shoal_curves::Forecast>>,
     reruns_read: Mutex<Option<Instant>>,
     /// Admission admitted a job, or one ended.
     wake: Notify,

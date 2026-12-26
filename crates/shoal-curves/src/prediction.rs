@@ -307,7 +307,7 @@ impl Neighbour<'_> {
     /// Its widened cost per unit from the point reached on, in steps of
     /// time from now.
     fn ahead(&self) -> Profile {
-        Profile::of_steps(self.rest().iter().copied(), self.earlier.step)
+        Profile::of_steps(self.rest().iter().copied(), self.earlier.step, 0)
     }
 }
 

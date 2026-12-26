@@ -10,7 +10,7 @@ use shoal_agents::queue::{
 };
 use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::{
-    RunKey, RunStop, RunUsage, expected_memory, interruptions, record_run,
+    RunKey, RunStop, RunUsage, expected_memory, interruptions, record_run, with_lesson,
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
@@ -183,10 +183,12 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
                 request: None,
                 ..run
             };
+            let state = self.manager.store.state();
             let repository = self.repository.clone();
             let key = RunKey::SeedBuild {
                 cache: self.cache.to_owned(),
             };
+            let run = with_lesson(&state, &repository, &key, run);
             let recorded = (self.manager.store)
                 .write(move |tx| {
                     record_run(tx, &repository, &key, &run);

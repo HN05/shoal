@@ -32,7 +32,7 @@ fn memory_over_time(curve: &Curve) -> Profile {
     let memory: Vec<u64> = (curve.steps().iter())
         .map(|step| step.as_ref().map_or(0, |step| step.memory))
         .collect();
-    Profile::of_steps(widened(&memory), curve.step())
+    Profile::of_steps(widened(&memory), curve.step(), 0)
 }
 
 /// What [`COVERED_PERCENT`] of `held` hold no more than.
