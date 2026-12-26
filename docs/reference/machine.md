@@ -150,4 +150,6 @@ any takeover.
 
 An unpause is refused while the pause still stops work and hands spaces over,
 until its `handed_over` alert arrives, since a space it sends would then run on
-two machines.
+two machines. A daemon restart during that stop leaves it unfinished: the next
+daemon runs it again once the agents' wrappers reattach, and the refusal lasts
+until it ends.

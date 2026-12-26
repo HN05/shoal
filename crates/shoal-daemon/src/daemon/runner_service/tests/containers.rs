@@ -186,7 +186,7 @@ async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
         }
     };
     guard("the held permit", held).await;
-    manager.agents.pause().await.unwrap();
+    let (_, stop) = manager.agents.pause().await.unwrap();
     drop(gate);
     claim.await.unwrap();
 
@@ -198,6 +198,9 @@ async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
     assert!(waiting.hidden);
     let permits = permits(manager).await;
     assert!(permits.is_empty(), "{permits:?}");
+    // An unpause waits for the pause's stop.
+    let stop = stop.unwrap();
+    (manager.agents).stop_for_pause(&**manager, stop).await;
     manager.agents.unpause(&**manager).await.unwrap();
 }
 

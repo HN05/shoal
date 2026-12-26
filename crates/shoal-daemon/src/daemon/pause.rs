@@ -47,6 +47,17 @@ impl Manager {
         }
     }
 
+    /// Run again the stop of the paused machine's work that an earlier
+    /// daemon left unfinished, its hand-over included, once the wrappers
+    /// that outlived it reattached.
+    pub(super) async fn finish_interrupted_pause(self: Arc<Self>) {
+        match self.agents.unfinished_pause_stop().await {
+            Ok(Some(stop)) => self.stop_paused_work(stop).await,
+            Ok(None) => {}
+            Err(error) => log!("pause: the unfinished stop does not run again: {error:#}"),
+        }
+    }
+
     /// Unpause the joined machine `machine` names, or this one, which then
     /// admits work again.
     pub(super) async fn unpause(&self, machine: Option<&str>) -> Result<Unpaused> {
