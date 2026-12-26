@@ -131,6 +131,12 @@ job to this runner. Record the claim and its workspace in one transaction,
 so ending an interrupted claim always removes its space. The next poll then
 allocates a fresh one.
 
+Limit how long a claim may take, because the job reserves its memory
+meanwhile. End one that hangs as a restart would, so the same recovery
+removes its space. Pass the job over and tell the user, as for a claim that
+fails. Let a launch that has begun finish, because abandoning it stops a
+runner that may have taken the job.
+
 ### A job runs in a disposable space
 
 Put the job under the [system space](spaces.md#the-system-space), never

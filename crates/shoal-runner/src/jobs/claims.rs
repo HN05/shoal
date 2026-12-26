@@ -3,9 +3,10 @@ use std::{
     io::Write as _,
     os::unix::fs::OpenOptionsExt as _,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, anyhow, ensure};
 use shoal_core::{
     config::{Runner as RunnerSettings, presets},
     fsutil::copy::clone_or_copy_keeping_times,
@@ -39,6 +40,14 @@ use crate::{
 
 const PERMIT: &str = "ci-job";
 
+/// A job reserves its memory while it is claimed, so a claim that hangs would
+/// hold back every build.
+pub const CLAIM_LIMIT: Duration = Duration::from_secs(10 * 60);
+
+/// Held while the job launches: abandoning a launch stops its runner, which
+/// may have taken the job.
+type Launching = tokio::sync::Mutex<()>;
+
 enum Claim {
     Started,
     Superseded,
@@ -56,6 +65,7 @@ struct Claimed<'a> {
     runner: &'a RunnerSettings,
     runtime: Option<&'a JobRuntime>,
     backend: &'a Backend,
+    launching: &'a Launching,
 }
 
 impl Claimed<'_> {
@@ -99,7 +109,7 @@ impl Runner {
 
     /// A job that cannot start is passed over, which the user hears about.
     pub async fn claim_job(&self, daemon: &dyn Daemon, entry: &QueueEntry) {
-        let error = match self.try_claim_job(daemon, entry).await {
+        let error = match self.claim_within_limit(daemon, entry).await {
             Ok(Claim::Started) => return,
             Ok(Claim::Superseded) => None,
             Ok(Claim::Withdrawn) => return self.withdraw_claimed(entry).await,
@@ -128,7 +138,28 @@ impl Runner {
         }
     }
 
-    async fn try_claim_job(&self, daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Claim> {
+    async fn claim_within_limit(&self, daemon: &dyn Daemon, entry: &QueueEntry) -> Result<Claim> {
+        let launching = Launching::default();
+        let limit = async {
+            tokio::time::sleep(CLAIM_LIMIT).await;
+            drop(launching.lock().await);
+        };
+        tokio::select! {
+            biased;
+            claimed = self.try_claim_job(daemon, entry, &launching) => claimed,
+            () = limit => {
+                let minutes = CLAIM_LIMIT.as_secs() / 60;
+                Err(anyhow!("it was not ready to run within {minutes} minutes"))
+            }
+        }
+    }
+
+    async fn try_claim_job(
+        &self,
+        daemon: &dyn Daemon,
+        entry: &QueueEntry,
+        launching: &Launching,
+    ) -> Result<Claim> {
         let job = entry.job.as_deref().context("the entry names no job")?;
         let repository = entry.job_repository()?;
         let config = self.config();
@@ -161,6 +192,7 @@ impl Runner {
             runner: &settings.runner,
             runtime: runtime.as_ref(),
             backend: &backend,
+            launching,
         };
         let started = self.start_claimed(daemon, claim).await;
         match &started {
@@ -341,6 +373,7 @@ impl Runner {
             let _files = self.jobs.job_files().await;
             prepare_job_files(claim.workspace, &command).await?;
         }
+        let _launching = claim.launching.lock().await;
         if daemon.queue().queue_suspended() {
             return Ok(Claim::Suspended);
         }

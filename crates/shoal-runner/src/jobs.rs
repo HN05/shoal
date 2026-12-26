@@ -51,6 +51,7 @@ mod waiting;
 pub use claimed::ClaimedJob;
 pub use claimed::records::forget_of as forget_claim_of;
 pub use claimed::records::spaces as claimed_spaces;
+pub use claims::CLAIM_LIMIT;
 pub use load::JobLoad;
 pub use overrun::GRACE;
 pub use passes::run;
