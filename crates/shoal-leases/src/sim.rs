@@ -2,6 +2,7 @@
 //! be reconciled.
 use crate::sim::audit::CleanRequestExt;
 pub(crate) mod audit;
+mod expiry;
 mod planning;
 pub(crate) mod records;
 mod simctl;
@@ -304,7 +305,12 @@ impl Leases {
 
     async fn delete_sim(&self, sim: &mut Simulator) -> Result<()> {
         let inventory = simctl::inventory().await?;
-        self.reconcile_sim(sim, &inventory).await?;
+        self.delete_listed_sim(sim, &inventory).await
+    }
+
+    /// `inventory` lists the devices as they were before this deletion.
+    async fn delete_listed_sim(&self, sim: &mut Simulator, inventory: &Inventory) -> Result<()> {
+        self.reconcile_sim(sim, inventory).await?;
         self.shutdown_sim(sim).await?;
         if let Some(udid) = &sim.udid {
             if inventory.device(udid).is_some() {
@@ -920,24 +926,6 @@ impl Leases {
         let _guard = self.gates.lock_simulators().await;
         for mut sim in self.list_simulators(Some(owner)) {
             self.delete_sim(&mut sim).await?;
-        }
-        Ok(())
-    }
-
-    /// Expiry bounds both storage and file count. Compatible devices can be
-    /// reused during the grace period.
-    pub async fn expire_simulators(&self) -> Result<()> {
-        let Some(_guard) = self.gates.try_lock_simulators() else {
-            return Ok(());
-        };
-        let idle_seconds = self.config.current().machine.simulators.idle_seconds;
-        for mut sim in self.list_simulators(None) {
-            if sim.workspace_id.is_none()
-                && UnixTime::now().duration_since(sim.last_used)
-                    >= std::time::Duration::from_secs(idle_seconds)
-            {
-                self.delete_sim(&mut sim).await?;
-            }
         }
         Ok(())
     }
