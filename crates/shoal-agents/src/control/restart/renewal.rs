@@ -16,10 +16,8 @@ use crate::model::Space;
 use crate::queue::Start;
 use crate::restarts::decide::Event;
 use crate::restarts::record::{self, Renewal};
-use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::Write;
-use std::time::Duration;
 
 impl Agents {
     /// Start the agent of `execution` in `space` in a new wrapper for
@@ -106,47 +104,6 @@ impl Agents {
             }
         }
         Ok(())
-    }
-
-    /// Track `agent`, which runs as `id` in `space` and restores its record
-    /// when `recover`, as the agent of a new wrapper the queue entry `entry`
-    /// started, and continue the restart whose start that entry is, if any.
-    /// Both happen under the space's restart decision claim, so a request
-    /// decides on the agent's restarts before the agent is tracked and its
-    /// restart follows it, or after.
-    pub async fn track_renewed_agent(
-        &self,
-        daemon: &dyn Daemon,
-        space: &Space,
-        (id, agent, recover): (&ExecutionId, &TrackedAgent, bool),
-        entry: &QueueEntryId,
-    ) {
-        let deciding = self.claim_restart_decision(&space.id).await;
-        if let Err(error) = &deciding {
-            log!("restart decisions of {} not held: {error:#}", space.id);
-        }
-        let (space_id, name) = (&space.id, &space.name);
-        (self.track_agent(daemon, id, agent, space_id, name, recover, Duration::ZERO)).await;
-        self.continue_restart(daemon, entry, id).await;
-    }
-
-    /// The agent of `id`, which the queue entry `entry` started, continues
-    /// the restart whose start that entry is, which its registration
-    /// applied, as do the restarts recorded for the agent.
-    pub async fn continue_restart(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        entry: &QueueEntryId,
-        id: &ExecutionId,
-    ) {
-        let (entry, to) = (entry.to_owned(), id.to_owned());
-        let continued = (self.store)
-            .write(move |tx| record::registered(tx, &entry, &to))
-            .await;
-        match continued {
-            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
-            Err(error) => log!("restart not continued as execution {id}: {error:#}"),
-        }
     }
 
     /// End the restart of the agent that ran as `execution` without

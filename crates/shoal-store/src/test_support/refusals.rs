@@ -60,6 +60,24 @@ impl Refusal {
     }
 }
 
+/// The kinds of the state records the store in `db` changed after
+/// `after`, each once, which a test refuses in turn.
+pub fn kinds_changed_after(
+    db: &Connection,
+    after: crate::log::Sequence,
+) -> anyhow::Result<Vec<String>> {
+    let changes = crate::log::Query {
+        class: Some(crate::log::EntryClass::State),
+        ..crate::log::Query::after(after, u32::MAX)
+    };
+    let mut kinds: Vec<_> = (crate::log::entries(db, &changes)?.into_iter())
+        .filter_map(|entry| entry.header.kind)
+        .collect();
+    kinds.sort();
+    kinds.dedup();
+    Ok(kinds)
+}
+
 pub fn lift(db: &Connection) -> rusqlite::Result<()> {
     db.execute_batch("DROP TRIGGER refusal")
 }

@@ -73,7 +73,9 @@ impl Agents {
 
     /// Forget execution `id` of `kind`, whose wrapper never received its
     /// plan, so its command never ran. A setup leaves its preparing workspace
-    /// failed with that, rather than with a setup failure.
+    /// failed with that, rather than with a setup failure. When the store
+    /// refuses that, the execution still loses its connection and the agent
+    /// it tracks, and its record waits for the next daemon to reconcile it.
     pub async fn cancel_execution(
         &self,
         daemon: &dyn crate::daemon::Daemon,
@@ -82,14 +84,23 @@ impl Agents {
     ) -> Result<()> {
         let connections = self.executions.connections().await;
         let (record_id, records) = (id.to_owned(), self.records.clone());
-        let follow_ups = (self.store)
+        let ended = (self.store)
             .write(move |tx| {
                 if kind == ExecutionKind::Setup {
                     record_setup_not_started(tx, &*records, &record_id)?;
                 }
                 record_execution_end(tx, &record_id, true)
             })
-            .await?;
+            .await;
+        let follow_ups = match ended {
+            Ok(follow_ups) => follow_ups,
+            Err(error) => {
+                if connections.disconnect(id).await {
+                    self.follow_up(daemon, FollowUps::wake_queue()).await;
+                }
+                return Err(error);
+            }
+        };
         self.follow_up(daemon, follow_ups).await;
         if connections.disconnect(id).await {
             self.follow_up(daemon, FollowUps::wake_queue()).await;

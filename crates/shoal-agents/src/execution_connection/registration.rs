@@ -163,31 +163,20 @@ pub async fn register(
         }
         None => None,
     };
-    let mut source = None;
-    if kind == ExecutionKind::Command
-        && let Some(agent) = &agent
-    {
-        let tracked = (&plan.id, agent, recover);
-        match takes_entry {
-            Some(entry) => {
-                (agents.track_renewed_agent(daemon, &space, tracked, entry)).await;
-                source = agents.consume_queue_entry(entry, &space.id).await;
-            }
-            None => {
-                agents
-                    .track_agent(
-                        daemon,
-                        &plan.id,
-                        agent,
-                        &space.id,
-                        &space.name,
-                        recover,
-                        std::time::Duration::ZERO,
-                    )
-                    .await;
+    let source = match agent.as_ref().filter(|_| tracks_agent) {
+        Some(agent) => {
+            let tracked = (&plan.id, agent, recover);
+            let tracking = agents.track_registered_agent(daemon, &space, tracked, takes_entry);
+            match tracking.await {
+                Ok(source) => source,
+                Err(error) => {
+                    forget_untracked(agents, daemon, &plan, kind).await;
+                    return Err(refused(error));
+                }
             }
         }
-    }
+        None => None,
+    };
     // Released before the restart waits for the space's item claim, which
     // completion holds while it waits for queue admission.
     drop(reserved);
@@ -231,6 +220,20 @@ pub async fn register(
         plan,
         git_guard: _git_guard,
     })
+}
+
+/// Forget the execution of `plan`, whose agent the store refused to track,
+/// so its wrapper runs nothing and a queue entry that started it fails with
+/// the wrapper's report.
+async fn forget_untracked(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    plan: &ExecutionPlan,
+    kind: ExecutionKind,
+) {
+    if let Err(error) = agents.cancel_execution(daemon, &plan.id, kind).await {
+        log!("untracked execution {} not forgotten: {error:#}", plan.id);
+    }
 }
 
 /// Restart the watches of `space`, whose agent begins a new session, before

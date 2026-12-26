@@ -1,6 +1,11 @@
 use super::{Agents, Daemon, ExecutionId, FollowUps, SpaceId, TrackedAgent, log};
 use crate::daemon::Records;
+use crate::model::Space;
+use anyhow::Result;
+use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_protocol::launches::LaunchSource;
 use shoal_store::Write;
+use std::time::Duration;
 
 #[derive(Clone)]
 pub(super) enum Change {
@@ -18,6 +23,47 @@ impl Change {
 }
 
 impl Agents {
+    /// Track `agent`, which a wrapper registers to run as `id` in `space`
+    /// and which restores its record when `recover`. An agent that the queue
+    /// entry `entry` started takes the entry over and continues the restart
+    /// whose start the entry is, in the transaction that records the agent.
+    /// That happens under the space's restart decision claim, so a request
+    /// decides on the agent's restarts before the agent is tracked and its
+    /// restart follows it, or after. A refused transaction tracks nothing.
+    /// Returns what made the entry's launch.
+    pub async fn track_registered_agent(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        (id, agent, recover): (&ExecutionId, &TrackedAgent, bool),
+        entry: Option<&QueueEntryId>,
+    ) -> Result<Option<LaunchSource>> {
+        let _deciding = match entry {
+            Some(_) => (self.claim_restart_decision(&space.id).await)
+                .inspect_err(|error| log!("restart decisions of {} not held: {error:#}", space.id))
+                .ok(),
+            None => None,
+        };
+        let (execution, tracked) = (id.to_owned(), agent.clone());
+        let (entry, space_id, records) = (entry.cloned(), space.id.clone(), self.records.clone());
+        let (follow_ups, taken) = (self.store)
+            .write(move |tx| {
+                let change = Change::Tracking(space_id.clone());
+                let tracking = record(tx, &*records, &execution, &tracked, change)?;
+                let Some(entry) = entry else {
+                    return Ok((tracking, None));
+                };
+                let continued = crate::restarts::record::registered(tx, &entry, &execution)?;
+                let taken = crate::queue::entries::take_entry(tx, &entry, &space_id)?;
+                Ok((tracking.and(continued), taken))
+            })
+            .await?;
+        let (space_id, name) = (&space.id, &space.name);
+        (self.remember_agent(daemon, id, agent, space_id, name, recover, Duration::ZERO)).await;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(taken.and_then(|taken| self.took_queue_entry(taken)))
+    }
+
     pub(super) async fn record_execution_agent(
         &self,
         daemon: &dyn Daemon,

@@ -46,3 +46,15 @@ fn a_refused_change_fails_with_the_refusal_s_error_until_it_is_lifted() -> anyho
     lift(&db)?;
     put_kept(&db, "notes", "a", None, &json!({}))
 }
+
+#[test]
+fn the_kinds_changed_after_a_sequence_name_each_kind_once() -> anyhow::Result<()> {
+    let db = migrated()?;
+    put_kept(&db, "earlier", "a", None, &json!({}))?;
+    let after = crate::log::last_sequence(&db)?;
+    put_kept(&db, "notes", "a", None, &json!({}))?;
+    put_kept(&db, "jobs", "a", None, &json!({}))?;
+    remove_kept(&db, "notes", "a")?;
+    assert_eq!(kinds_changed_after(&db, after)?, ["jobs", "notes"]);
+    Ok(())
+}
