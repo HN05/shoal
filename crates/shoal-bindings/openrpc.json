@@ -287,6 +287,21 @@
         },
         "type": "object"
       },
+      "AgentSession": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "session": {
+            "$ref": "#/components/schemas/AgentSessionId"
+          }
+        },
+        "required": [
+          "agent",
+          "session"
+        ],
+        "type": "object"
+      },
       "AgentSessionId": {
         "type": "string"
       },
@@ -13750,6 +13765,145 @@
         ],
         "type": "object"
       },
+      "RestartOutcome": {
+        "oneOf": [
+          {
+            "properties": {
+              "agent": {
+                "$ref": "#/components/schemas/Agent"
+              },
+              "outcome": {
+                "const": "restarted",
+                "type": "string"
+              },
+              "place": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Origin"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "outcome",
+              "agent"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "agent": {
+                "$ref": "#/components/schemas/Agent"
+              },
+              "outcome": {
+                "const": "waits",
+                "type": "string"
+              },
+              "waits": {
+                "$ref": "#/components/schemas/RestartWait"
+              }
+            },
+            "required": [
+              "outcome",
+              "agent",
+              "waits"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "agent": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Agent"
+                  }
+                ]
+              },
+              "outcome": {
+                "const": "skipped",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "No agent the request may restart runs in the space: none runs, only\nones protection stopped, or another agent than the one it named.",
+            "properties": {
+              "agent": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Agent"
+                  }
+                ]
+              },
+              "outcome": {
+                "const": "absent",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "RestartWait": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "turn",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "line",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The stopped agent's remaining processes to exit, which `issue` keeps\nfrom being proven, until the user ends them.",
+            "properties": {
+              "issue": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "processes",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "issue"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "RestoredCheckpoint": {
         "properties": {
           "checkpoint": {
@@ -13776,6 +13930,108 @@
           "failed_launch"
         ],
         "type": "string"
+      },
+      "ResumeOutcome": {
+        "oneOf": [
+          {
+            "properties": {
+              "agent": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Agent"
+                  }
+                ]
+              },
+              "outcome": {
+                "const": "continued",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "commands": {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "entries": {
+                "items": {
+                  "$ref": "#/components/schemas/QueueEntry"
+                },
+                "type": "array"
+              },
+              "outcome": {
+                "const": "queued",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "entries"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "commands": {
+                "items": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "type": "array"
+              },
+              "outcome": {
+                "const": "commands",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "commands"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A stopped start waits in the hub's pool for a machine again.",
+            "properties": {
+              "outcome": {
+                "const": "pooled",
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "outcome": {
+                "const": "nothing",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "outcome",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Revert": {
         "properties": {
@@ -18752,7 +19008,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.34"
+    "version": "0.35"
   },
   "methods": [
     {
@@ -20213,6 +20469,306 @@
         }
       },
       "x-shoal-target": "space"
+    },
+    {
+      "description": "The agents running in the space `space`, else the caller's own.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/agents/running",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/RunningAgent"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::agents::running",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The agent of the space `space`, else the caller's own, with the session\na fork of it starts from: the caller's own agent there, else the space's\nonly one. It refuses with `not_found` while no agent runs there and with\n`not_ready` until the agent reports its session.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/agents/session",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AgentSession"
+        }
+      },
+      "x-shoal-client": "shoal_client::agents::session",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied",
+          "not_ready"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Restart the agent running in the space `space`, else the caller's own,\nresuming its session with the agent's current binary; with `agent`, only\nwhile that agent runs there. With `wait`, once its turn ends, which the\ndaemon keeps so the call returns at once; with `sequential`, one at a\ntime with the other sequential restarts; with `in_place`, in the\nterminal it runs in. `permissions` changes the permissions it was given,\nwithin those the caller holds; a newer restart of the space supersedes\nthis one, keeping them unless it changes them again.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/agents/restart",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "agent",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Agent"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "in_place",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "permissions",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PermissionChange"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "sequential",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "wait",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RestartOutcome"
+        }
+      },
+      "x-shoal-client": "shoal_client::agents::restart",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Cancel the restart that waits for the turn of the agent in the space\n`space`, else the caller's own, to end; the restart it cancelled, if\none waited.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/agents/cancel_restart",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/AgentRestart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "x-shoal-client": "shoal_client::agents::cancel_restart",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Resume what the space `space`, else the caller's own, saved when it\nstopped: its agent's session and its stopped commands, or only the\nexecutions `executions` names. It waits in the agent queue for a slot\nunless `now`; a named space's last session continues at once.\n`permissions` changes the permissions its agent was given, within those\nthe caller holds.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/agents/resume",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "executions",
+          "required": false,
+          "schema": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ExecutionId"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "now",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "permissions",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PermissionChange"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ResumeOutcome"
+        }
+      },
+      "x-shoal-client": "shoal_client::agents::resume",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "List the threads of a space, else those of the spaces the caller\ncontrols.",

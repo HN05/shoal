@@ -66,6 +66,14 @@ shoal rpc --schema | jq '.methods[] | select(.name == "shoal/threads/post")'
 Look up references such as `#/components/schemas/Thread` under
 `components.schemas` in the same document.
 
+### Spaces below an agent
+
+A space's agent stops, removes, interrupts, restarts and resumes only
+the spaces below its own, and lists the agents only of those. For its own
+space or any other it is refused with `scope_denied`, so it names a space
+below in `space`. Checks such as `shoal/spaces/check_stop` and
+`shoal/spaces/plan_removal` do not test this.
+
 ### Issues and pull requests
 
 Use `shoal/items/list` to search issues or PRs. Both kinds support
@@ -282,8 +290,7 @@ stops several spaces checks each first, and `shoal/spaces/stop_targets`
 lists the spaces `shoal stop --all` takes. `shoal/spaces/stop_processes`
 stops only the untracked processes `selection` takes, `processes` or
 `leftovers`. Each acts on the space `space` names, else on the caller's own.
-A space's agent stops only the spaces below its own, which `check_stop`
-does not check.
+A space's agent [acts only below its own](#spaces-below-an-agent).
 
 ### Removal
 
@@ -297,9 +304,8 @@ HEAD. The check covers files as a whole, as `shoal rm` asks about them, so
 files written after a check that showed some go with them. Show the check
 before passing the plan on, since removing deletes the unsaved work and
 the spaces below that it lists. With `wait`, `remove` returns once the
-space is gone, else once the removal goes on in the background. A space's
-agent removes only the spaces below its own, which `plan_removal` does not
-check.
+space is gone, else once the removal goes on in the background.
+A space's agent [acts only below its own](#spaces-below-an-agent).
 
 ### Values
 
@@ -378,7 +384,19 @@ keeps running and waits for its next prompt. Pass `expected`, with the
 interrupt that turn only:
 when the agent has moved to another thread or started another turn, the
 request fails with `not_found` and leaves the agent running. Stopping the
-agent and cancelling a request are separate.
+agent and cancelling a request are separate. A space's agent [acts only below its own](#spaces-below-an-agent).
+
+### Restart and resume
+
+`shoal/agents/restart` restarts the agent running in a space, resuming its
+session with the agent's current binary; with `wait` once its turn ends,
+which `shoal/agents/cancel_restart` cancels. `shoal/agents/resume`
+resumes what a stopped space saved, its agent's session and stopped
+commands, waiting in the agent queue unless `now`. Each takes
+`permissions` to change those its agent was given, within those the caller
+holds. `shoal/agents/running` lists the agents running in a space, and
+`shoal/agents/session` gives the session a fork of its agent starts from.
+Each acts on the space `space` names, else on the caller's own. A space's agent [acts only below its own](#spaces-below-an-agent).
 
 ### Generated bindings
 

@@ -30,6 +30,11 @@ fn params(method: &str) -> Value {
         }
         "shoal/machines/caffeinate" => json!({"level": "work"}),
         "shoal/diffs/base" | "shoal/diffs/conflicts" => json!({"workspace": "s1"}),
+        "shoal/agents/running"
+        | "shoal/agents/session"
+        | "shoal/agents/restart"
+        | "shoal/agents/cancel_restart"
+        | "shoal/agents/resume" => json!({"space": "s1"}),
         "shoal/spaces/stop_targets" => json!({}),
         "shoal/spaces/check_stop" | "shoal/spaces/stop" => json!({"space": "s1"}),
         "shoal/spaces/stop_processes" => json!({"selection": "leftovers", "space": "s1"}),
