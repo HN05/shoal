@@ -11,8 +11,9 @@ use shoal_core::process::{control_group, oom, programs::programs};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
-use super::admission::{Freed, PauseRequest, Pausing};
+use super::admission::{PauseRequest, Pausing};
 use super::curve_reads::{CurveReads, Measured};
+use super::pause_progress::{Progress, Settled};
 
 const INTERVAL: Duration = Duration::from_secs(1);
 
@@ -68,6 +69,8 @@ struct Read {
     paused: bool,
     /// Tells a reclaim whether its pause still stands.
     pause: u64,
+    /// None once the reclaim ended.
+    progress: Option<Progress>,
     slice_kills: Option<u64>,
     curve: CurveReads,
 }
@@ -130,6 +133,7 @@ impl Watch {
 struct Reclaim {
     scope: PathBuf,
     bytes: u64,
+    progress: Progress,
     /// A later pause or thaw outdates it.
     pause: u64,
     /// A reconnect outdates it too. Its stop names why the scope froze, should
@@ -152,24 +156,28 @@ impl Reclaim {
             control_group::reclaim(&scope, bytes)?;
             let resident = control_group::resident(&scope)?;
             let swapped = control_group::swapped(&scope)?;
-            anyhow::Ok(resident.map(|resident| (resident, swapped.unwrap_or(0))))
+            let cached = control_group::active_cache(&scope).ok().flatten();
+            let (swapped, cached) = (swapped.unwrap_or(0), cached.unwrap_or(0));
+            anyhow::Ok(resident.map(|resident| (resident, swapped, cached)))
         });
         let left = match reclaimed.await {
-            Ok(Ok(Some(left))) => Some(left),
+            Ok(Ok(Some((resident, swapped, cached)))) => {
+                let ram = self.progress.freed(resident.saturating_sub(cached));
+                let freed = Settled::of(bytes, resident, ram);
+                Some((freed, resident, swapped))
+            }
             _ => None,
         };
-        let read = reading.lock().expect("scope reads do not panic");
+        let mut read = reading.lock().expect("scope reads do not panic");
         if !(read.paused && read.pause == self.pause) {
             return;
         }
+        read.progress = None;
         match left {
-            Some((resident, swapped)) if Freed::of(bytes, resident).is_enough() => {
-                let freed = Freed::of(bytes, resident);
+            Some((freed, resident, swapped)) if freed.is_enough() => {
                 pausing.reclaimed(freed, (resident, swapped), self.asked.pause);
             }
-            Some((resident, _)) => {
-                pausing.stop_instead(self.asked, Some(Freed::of(bytes, resident)));
-            }
+            Some((freed, ..)) => pausing.stop_instead(self.asked, Some(freed)),
             None => pausing.stop_instead(self.asked, None),
         }
     }
@@ -253,6 +261,9 @@ impl Read {
                 let _ = control_group::freeze(scope, false);
             }
             self.paused = false;
+            if let Some(freed) = self.progress.take().and_then(Progress::cut_short) {
+                pausing.cut_short(freed);
+            }
             return None;
         };
         let frozen = (self.scope.as_ref())
@@ -262,10 +273,13 @@ impl Read {
             pausing.stop_instead(asked, None);
             return None;
         };
+        let progress = Progress::begin(self.in_ram(), self.swapped);
+        self.progress = Some(progress);
         self.paused = true;
         Some(Reclaim {
             scope,
             bytes: self.held,
+            progress,
             pause: self.pause,
             asked,
         })
@@ -293,9 +307,22 @@ impl Read {
         self.memory.oom_kills = kills;
         self.held = held.unwrap_or(0);
         self.memory.peak = self.memory.peak.max(self.held);
+        let left = self.in_ram();
+        if let Some(progress) = &mut self.progress {
+            progress.read(left);
+        }
         self.add_to_curve(at);
         self.slice_kills = slice_count();
         true
+    }
+
+    /// What its latest reading held in RAM and leaves with the command.
+    fn in_ram(&self) -> u64 {
+        let swapped = match self.paused {
+            true => 0,
+            false => self.swapped,
+        };
+        (self.held.saturating_sub(swapped)).saturating_sub(self.cached)
     }
 
     /// Adds nothing while the scope is paused.

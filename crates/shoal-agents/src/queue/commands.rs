@@ -22,17 +22,20 @@ use shoal_daemon_base::{
         interruptions, record_run, with_lesson,
     },
 };
+use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    byte_counts::ByteCount,
     events::CommandRanEvent,
     model::HeldBy,
     runs::{
-        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, Estimate, RunEnd,
-        RunReport, Tokens,
+        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, Estimate, RamFreed, RunEnd,
+        RunReport, Tokens, pause_is_enough,
     },
     space_names::SpaceSelector,
     time::UnixTime,
 };
+use shoal_schedule::relief::Action;
 use shoal_store::applied_reports::apply_once;
 use tokio::{
     io::BufReader,
@@ -53,6 +56,7 @@ use crate::{
     daemon::Daemon,
     log,
     protocol::{self, Body, ErrorCode, Response},
+    reliefs::Outcome,
 };
 
 /// How often a waiting command learns what holds it.
@@ -329,14 +333,21 @@ impl Link {
         };
         protocol::write(&mut self.writer, &admitted).await?;
         let mut cpu = ReportedCpu::new(self.missed_start);
+        let mut pausing = None;
+        let mut stopping = None;
         loop {
             tokio::select! {
                 Some(reason) = self.stopped.recv() => {
+                    let held = admission.frees_by_stopping();
+                    stopping = (agents.acting(Action::Stop)).map(|acting| (acting, held));
                     protocol::write(&mut self.writer, &AdmissionFrame::Stop { reason }).await?;
                 }
-                Some(pausing) = self.paused.recv() => {
-                    let frame = match pausing {
-                        Pausing::Pause(reason) => AdmissionFrame::Pause { reason },
+                Some(asked) = self.paused.recv() => {
+                    let frame = match asked {
+                        Pausing::Pause(reason) => {
+                            pausing = agents.acting(Action::Pause);
+                            AdmissionFrame::Pause { reason }
+                        }
                         Pausing::Resume => AdmissionFrame::Resume,
                         Pausing::Cancel(reason) => AdmissionFrame::Cancel { reason },
                     };
@@ -355,14 +366,34 @@ impl Link {
                     Some(Ok(RunReport::Reclaimed { memory, swapped })) => {
                         admission.reclaimed(memory.0, swapped.0);
                     }
-                    Some(Ok(RunReport::PauseFreed { held, freed })) => {
+                    Some(Ok(RunReport::PauseFreed { held, freed, ram })) => {
                         agents.agent_queue.count_pause(held.0, freed.0);
+                        if let Some(ram) = ram {
+                            log!("{}", pause_line(&admission.id(), (held.0, freed.0), ram));
+                        }
+                        if let Some((acting, ram)) = pausing.zip(ram) {
+                            agents.acted(acting, paused(ram, true));
+                        }
+                    }
+                    Some(Ok(RunReport::PauseCut { ram })) => {
+                        if let Some(acting) = pausing {
+                            agents.acted(acting, paused(ram, false));
+                        }
                     }
                     Some(Ok(RunReport::Registered { execution })) => {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }
                     Some(Ok(RunReport::Tokens(tokens))) => report_tokens(agents, &admission, tokens),
                     Some(Ok(ran @ RunReport::Ran { .. })) => {
+                        if let Some((acting, held)) = stopping.take() {
+                            let outcome = Outcome {
+                                held,
+                                freed: held,
+                                took: acting.elapsed(),
+                                finished: true,
+                            };
+                            agents.acted(acting, outcome);
+                        }
                         if let RunReport::Ran { curve, .. } = &ran {
                             admission.ended_with(curve);
                         }
@@ -412,6 +443,40 @@ impl Link {
     async fn recorded(&mut self) -> Result<()> {
         protocol::write(&mut self.writer, &AdmissionFrame::Recorded).await
     }
+}
+
+/// What a pause came to, as its wrapper reported it.
+fn paused(ram: RamFreed, finished: bool) -> Outcome {
+    Outcome {
+        held: ram.held.0,
+        freed: ram.freed.0,
+        took: Duration::from_millis(ram.took_ms),
+        finished,
+    }
+}
+
+/// What the pause of `id` freed, and whether it would have been judged
+/// otherwise by its RAM alone. #6446 decides by what the waiting work needs,
+/// and reads here how often the two differ.
+fn pause_line(id: &QueueEntryId, (held, freed): (u64, u64), ram: RamFreed) -> String {
+    let mib = |bytes: ByteCount| bytes.0 >> 20;
+    let verdict = |enough| match enough {
+        true => "enough",
+        false => "too little",
+    };
+    let counted = verdict(pause_is_enough(held, freed));
+    let by_ram = verdict(pause_is_enough(ram.held.0, ram.freed.0));
+    let judged = match counted == by_ram {
+        true => counted.to_owned(),
+        false => format!("{counted}, but {by_ram} by RAM alone"),
+    };
+    format!(
+        "pause of {id} freed {} of {} MiB in RAM, beside {} MiB already out of it, in {}ms: {judged}",
+        mib(ram.freed),
+        mib(ram.held),
+        mib(ram.swapped),
+        ram.took_ms,
+    )
 }
 
 /// Turns the CPU time a command reports it used since it started into what

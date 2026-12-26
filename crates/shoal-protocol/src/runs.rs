@@ -219,6 +219,23 @@ pub enum AdmissionFrame {
     Recorded,
 }
 
+/// What a pause freed of a command's RAM, without its active page cache.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RamFreed {
+    /// As the pause began.
+    pub held: ByteCount,
+    /// Out of RAM already as the pause began.
+    pub swapped: ByteCount,
+    pub freed: ByteCount,
+    pub took_ms: u64,
+}
+
+/// Whether a pause that freed `freed` of `held` bytes lets its command stay
+/// paused: at least half. Locked pages or full swap leave less.
+pub fn pause_is_enough(held: u64, freed: u64) -> bool {
+    held.saturating_sub(freed) <= held / 2
+}
+
 /// Wrapper → daemon frames about an admitted command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -253,11 +270,19 @@ pub enum RunReport {
         memory: ByteCount,
         swapped: ByteCount,
     },
-    /// A pause of the command freed `freed` of the `held` bytes it held in
-    /// RAM, whether or not that was enough for it to stay paused.
+    /// A pause of the command freed `freed` of the `held` bytes it held,
+    /// whether or not that was enough for it to stay paused. On Linux both
+    /// count what was already in swap, and active page cache.
     PauseFreed {
         held: ByteCount,
         freed: ByteCount,
+        /// None from a wrapper of an earlier release that outlived it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ram: Option<RamFreed>,
+    },
+    /// Its pause ended, as by a stop, before its memory was gone.
+    PauseCut {
+        ram: RamFreed,
     },
     /// `succeeded` says it exited with status 0, and `curve` holds its
     /// memory and CPU over time. `report` names this report, which the

@@ -114,6 +114,50 @@ at the warning level, and nothing is left while macOS reports pressure. A side
 that could not be read leaves the headroom unknown. It carries the time of
 its reading, and work started since is not in it.
 
+### What an action frees
+
+Each pause and stop [measures](../../crates/shoal-schedule/src/relief.rs) what
+it freed of the work's memory and how long that took. Swap speed, free swap
+and the system decide it, so no figure is built in:
+
+| Work holding 501 MiB, paused | Freed | Took |
+| --- | --- | --- |
+| Swap at 150 MiB/s | 491 MiB | 3.2 s |
+| Swap at 20 MiB/s | 385 MiB | 19.1 s |
+| No swap | nothing | |
+
+A stop showed within 0.03 s in the same virtual machines. Shoal times a stop
+until the command has exited, and takes it to free all that the command held
+in RAM beyond its active page cache. On macOS nothing reads how much of a
+command is in RAM, so stops there stay unmeasured.
+
+Measurements with memory short are kept apart from those without, since macOS
+frees little of a paused process before memory runs short. A prediction gives
+the least of the latest eight. For a pause it scales the freed share and the
+rate to the work at hand. A stop frees everything as its processes exit, so
+before the longest exit measured it promises nothing.
+
+A pause counts only what was in RAM as it began, without active page cache.
+Whether it was enough for the command to stay paused still counts what was
+already in swap on Linux. The daemon log gives both figures of each pause and
+says where RAM alone would decide otherwise. #6446 replaces that rule with
+what the waiting work needs.
+
+A pause that a stop or a resume ends early counts too, by its rate until its
+latest reading. Without those, only the pauses fast enough to finish would
+predict, just where slow swap matters most. Such a pause only slows the
+prediction: how much it would have freed in the end stays unknown.
+
+It takes three from the last week that ran their course. With fewer, or while
+nothing tells whether memory is short, it gives none.
+
+None forbids planning on that memory, such as starting work because a pause
+could make room. It never holds back an emergency stop, which then goes by
+what the work holds.
+
+The measurements are kept in memory, so a restarted daemon learns anew. Today
+nothing decides by them: they are for planning stops and overlap.
+
 ## Overruns
 
 On Linux, high usage can precede a stall. Sustained full stall beside a

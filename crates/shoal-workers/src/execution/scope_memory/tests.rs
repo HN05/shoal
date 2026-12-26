@@ -1,4 +1,5 @@
 use super::*;
+use crate::execution::pause_progress::Freed;
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -179,4 +180,45 @@ fn a_resumed_scope_s_curve_counts_its_cpu_from_the_resume() {
     write_scope(scope.path(), 0, 1_500_000_000);
     read.update(SECOND * 11);
     assert_eq!(steps(&read)[2], Some((1_500_000_000, Some(1000))));
+}
+
+#[test]
+fn a_command_s_pause_can_free_only_what_it_holds_in_ram() {
+    let mut read = Read {
+        held: 6 << 30,
+        swapped: 3 << 30,
+        cached: 1 << 30,
+        ..Read::default()
+    };
+    assert_eq!(read.in_ram(), 2 << 30);
+    // A paused scope's reading leaves out what it swapped.
+    read.paused = true;
+    assert_eq!(read.in_ram(), 5 << 30);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_thaw_before_the_reclaim_ends_reports_what_the_pause_freed_by_then() {
+    let scope = tempfile::tempdir().unwrap();
+    let (cut_short, mut cut) = watch::channel(None);
+    let pausing = Pausing::cutting(cut_short);
+    let mut read = Read {
+        scope: Some(scope.path().to_owned()),
+        paused: true,
+        progress: Some(Progress::begin(4 << 30, 1 << 30)),
+        ..Read::default()
+    };
+    tokio::time::advance(SECOND * 2).await;
+    write_scope(scope.path(), 0, 3 << 30);
+    assert!(read.update(SECOND * 2));
+    assert!(read.pause(None, &pausing).is_none());
+    let freed = Freed {
+        held: 4 << 30,
+        swapped: 1 << 30,
+        freed: 1 << 30,
+        took: SECOND * 2,
+    };
+    assert_eq!(*cut.borrow_and_update(), Some(freed));
+    // A reclaim that ended took the progress with it.
+    assert!(read.pause(None, &pausing).is_none());
+    assert!(!cut.has_changed().unwrap());
 }

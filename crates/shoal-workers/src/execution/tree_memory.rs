@@ -18,8 +18,9 @@ use shoal_core::{
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::{sync::watch, time::Instant};
 
-use super::admission::{Freed, PauseRequest, Pausing};
+use super::admission::{PauseRequest, Pausing};
 use super::curve_reads::{CurveReads, Measured};
+use super::pause_progress::{Progress, Settled};
 
 /// The second sender takes what of that the reads cannot show in RAM.
 pub(super) type Usage = (watch::Sender<u64>, watch::Sender<u64>);
@@ -47,11 +48,15 @@ struct Read {
     curve: CurveReads,
     /// A pause frees it.
     resident: u64,
+    /// Compressed or in swap.
+    swapped: u64,
     /// Such as booted simulators, which a pause leaves in RAM.
     outside: u64,
     paused: bool,
     /// Tells a settling pause whether it still stands.
     pause: u64,
+    /// None once the pause settled.
+    progress: Option<Progress>,
 }
 
 /// A watch dropped unfinished, as when its command's registration fails,
@@ -158,9 +163,13 @@ impl Read {
     /// while it is paused.
     fn add(&mut self, at: Duration, usage: TreeUsage, outside: u64) -> (u64, u64) {
         self.resident = usage.resident;
+        self.swapped = usage.memory.saturating_sub(usage.resident);
         self.outside = outside;
         let memory = usage.memory.saturating_add(outside);
         if self.paused {
+            if let Some(progress) = &mut self.progress {
+                progress.read(usage.resident);
+            }
             self.curve.skip(at, Some(usage.cpu));
             return self.paused_hold(&usage);
         }
@@ -178,6 +187,9 @@ impl Read {
                 let _ = signal_group(pid, Signal::CONT);
             }
             self.paused = false;
+            if let Some(freed) = self.progress.take().and_then(Progress::cut_short) {
+                pauses.pausing.cut_short(freed);
+            }
             return None;
         };
         let stops = !pauses.freezes || pauses.pausing.stops();
@@ -186,9 +198,12 @@ impl Read {
             return None;
         }
         self.paused = true;
+        let progress = Progress::begin(self.resident, self.swapped);
+        self.progress = Some(progress);
         Some(Settle {
             pid,
             held: self.resident,
+            progress,
             pause: self.pause,
             asked,
         })
@@ -207,6 +222,7 @@ impl Read {
 struct Settle {
     pid: u32,
     held: u64,
+    progress: Progress,
     /// A later pause or thaw outdates it.
     pause: u64,
     asked: PauseRequest,
@@ -220,38 +236,29 @@ impl Settle {
         let pid = self.pid;
         let mut interval = tokio::time::interval(INTERVAL);
         let deadline = Instant::now() + SETTLES_WITHIN;
-        let mut left = None;
+        let mut left: Option<(Settled, TreeUsage)> = None;
         while Instant::now() < deadline {
             interval.tick().await;
             if let Ok(Ok(usage)) = tokio::task::spawn_blocking(move || tree_usage(pid)).await {
-                left = Some(usage);
+                let ram = self.progress.freed(usage.resident);
+                left = Some((Settled::of(self.held, usage.resident, ram), usage));
             }
-            let settled = left
-                .as_ref()
-                .is_some_and(|usage| self.freed(usage).is_enough());
-            if settled {
+            if left.as_ref().is_some_and(|(freed, _)| freed.is_enough()) {
                 break;
             }
         }
-        let read = reading.lock().expect("tree reads do not panic");
+        let mut read = reading.lock().expect("tree reads do not panic");
         if !read.stands(self.pause) {
             return;
         }
+        read.progress = None;
         match left {
-            Some(usage) if self.freed(&usage).is_enough() => {
-                let freed = self.freed(&usage);
+            Some((freed, usage)) if freed.is_enough() => {
                 pausing.reclaimed(freed, read.paused_hold(&usage), self.asked.pause);
             }
-            Some(usage) => {
-                let freed = self.freed(&usage);
-                pausing.stop_instead(self.asked, Some(freed));
-            }
+            Some((freed, _)) => pausing.stop_instead(self.asked, Some(freed)),
             None => pausing.stop_instead(self.asked, None),
         }
-    }
-
-    fn freed(&self, usage: &TreeUsage) -> Freed {
-        Freed::of(self.held, usage.resident)
     }
 }
 

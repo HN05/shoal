@@ -11,7 +11,9 @@ use backon::ExponentialBuilder;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     byte_counts::ByteCount,
-    runs::{AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, RunReport, Tokens},
+    runs::{
+        AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, RamFreed, RunReport, Tokens,
+    },
     space_names::SpaceSelector,
     time::UnixTime,
 };
@@ -34,6 +36,7 @@ use crate::protocol::timing;
 
 use super::curve_reads::{ReadPeaks, ReadReports, SharedRecording};
 use super::jobs::{Concurrent, Jobs};
+use super::pause_progress::{Freed, Settled};
 
 const USING_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -67,6 +70,8 @@ struct Shared {
     peaks: Arc<ReadPeaks>,
     recording: SharedRecording,
     reports: watch::Sender<Option<PauseReport>>,
+    /// The latest pause that ended before its memory was gone.
+    cut_short: watch::Sender<Option<Freed>>,
     /// Each pause, thaw and reconnect outdates the reclaims of the pauses
     /// before them.
     pauses: Arc<AtomicU64>,
@@ -138,6 +143,7 @@ impl Admission {
         let (cached, cached_now) = watch::channel(0);
         let (cpu_time, cpu_time_now) = watch::channel(None);
         let (reports, reported) = watch::channel(None);
+        let (cut_short, cut) = watch::channel(None);
         let (stopped, _) = watch::channel(None);
         let (ended, end) = oneshot::channel();
         let shared = Arc::new(Shared {
@@ -148,6 +154,7 @@ impl Admission {
             peaks: Arc::default(),
             recording: SharedRecording::default(),
             reports,
+            cut_short,
             pauses: Arc::new(AtomicU64::new(0)),
             stopped,
             paused: watch::channel(None).0,
@@ -179,6 +186,7 @@ impl Admission {
             cpu_time: cpu_time_now,
             peaks: shared.peaks.clone(),
             reported,
+            cut,
             registered,
             tokens: shared.jobs.as_ref().map(Jobs::tokens),
         };
@@ -257,6 +265,7 @@ impl Admission {
             swapped: self.0.swapped.clone(),
             cached: self.0.cached.clone(),
             reports: self.0.reports.clone(),
+            cut_short: self.0.cut_short.clone(),
             pauses: self.0.pauses.clone(),
             stops: false,
         }
@@ -326,6 +335,7 @@ pub(super) struct Pausing {
     swapped: watch::Sender<u64>,
     cached: watch::Sender<u64>,
     reports: watch::Sender<Option<PauseReport>>,
+    cut_short: watch::Sender<Option<Freed>>,
     pauses: Arc<AtomicU64>,
     stops: bool,
 }
@@ -341,8 +351,18 @@ impl Pausing {
             swapped: watch::channel(0).0,
             cached: watch::channel(0).0,
             reports: watch::channel(None).0,
+            cut_short: watch::channel(None).0,
             pauses: Arc::new(AtomicU64::new(0)),
             stops: false,
+        }
+    }
+
+    /// One that nothing asks to pause, whose pauses cut short `cut_short` hears.
+    #[cfg(test)]
+    pub(super) fn cutting(cut_short: watch::Sender<Option<Freed>>) -> Self {
+        Self {
+            cut_short,
+            ..Self::unheard()
         }
     }
 
@@ -371,7 +391,7 @@ impl Pausing {
     }
 
     /// Does nothing when a reconnect outdated that pause.
-    pub(super) fn stop_instead(&self, asked: PauseRequest, freed: Option<Freed>) {
+    pub(super) fn stop_instead(&self, asked: PauseRequest, freed: Option<Settled>) {
         let PauseRequest { reason, pause } = asked;
         let outcome = PauseOutcome::Stops { reason };
         self.reports.send_replace(Some(PauseReport {
@@ -379,6 +399,12 @@ impl Pausing {
             outcome,
             freed,
         }));
+    }
+
+    /// Reports a pause that a stop or a resume ended before its memory was
+    /// gone.
+    pub(super) fn cut_short(&self, freed: Freed) {
+        self.cut_short.send_replace(Some(freed));
     }
 
     pub(super) fn swapped(&self, bytes: u64) {
@@ -395,7 +421,7 @@ impl Pausing {
 
     /// The readings change first, so no usage report after the reclaim's
     /// carries older ones.
-    pub(super) fn reclaimed(&self, freed: Freed, (memory, swapped): (u64, u64), pause: u64) {
+    pub(super) fn reclaimed(&self, freed: Settled, (memory, swapped): (u64, u64), pause: u64) {
         self.using.send_replace(memory);
         self.swapped.send_replace(swapped);
         let outcome = PauseOutcome::Reclaimed { memory, swapped };
@@ -407,32 +433,11 @@ impl Pausing {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Freed {
-    held: u64,
-    freed: u64,
-}
-
-impl Freed {
-    pub(super) fn of(held: u64, resident: u64) -> Self {
-        Self {
-            held,
-            freed: held.saturating_sub(resident),
-        }
-    }
-
-    /// At least half of what the command held. Locked pages or full swap leave
-    /// less.
-    pub(super) fn is_enough(self) -> bool {
-        self.held.saturating_sub(self.freed) <= self.held / 2
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct PauseReport {
     pause: u64,
     outcome: PauseOutcome,
-    freed: Option<Freed>,
+    freed: Option<Settled>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -455,8 +460,22 @@ struct Reads {
     cpu_time: watch::Receiver<Option<Duration>>,
     peaks: Arc<ReadPeaks>,
     reported: watch::Receiver<Option<PauseReport>>,
+    cut: watch::Receiver<Option<Freed>>,
     registered: watch::Receiver<Option<ExecutionId>>,
     tokens: Option<watch::Receiver<Tokens>>,
+}
+
+fn ram_freed(freed: Freed) -> RamFreed {
+    RamFreed {
+        held: ByteCount(freed.held),
+        swapped: ByteCount(freed.swapped),
+        freed: ByteCount(freed.freed),
+        took_ms: millis(freed.took),
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 async fn tokens_changed(tokens: &mut Option<watch::Receiver<Tokens>>) -> Tokens {
@@ -695,7 +714,7 @@ impl Holding {
                             memory: ByteCount(memory),
                             swapped: ByteCount(swapped),
                             cached: ByteCount(cached),
-                            cpu_ms: cpu_time.map(|cpu| u64::try_from(cpu.as_millis()).unwrap_or(u64::MAX)),
+                            cpu_ms: cpu_time.map(millis),
                             peak: ByteCount(peak),
                             jobs,
                         };
@@ -705,8 +724,12 @@ impl Holding {
                 Ok(()) = reads.reported.changed() => {
                     let report = reads.reported.borrow_and_update().clone();
                     if let Some(report) = current_report(report, self.current_pause()) {
-                        if let Some(Freed { held, freed }) = report.freed {
-                            let freed = RunReport::PauseFreed { held: ByteCount(held), freed: ByteCount(freed) };
+                        if let Some(Settled { held, freed, ram }) = report.freed {
+                            let freed = RunReport::PauseFreed {
+                                held: ByteCount(held),
+                                freed: ByteCount(freed),
+                                ram: Some(ram_freed(ram)),
+                            };
                             let _ = link.report(freed).await;
                         }
                         match report.outcome {
@@ -719,6 +742,13 @@ impl Holding {
                             }
                             PauseOutcome::Stops { reason } => self.stop(reason),
                         }
+                    }
+                }
+                Ok(()) = reads.cut.changed() => {
+                    let cut = *reads.cut.borrow_and_update();
+                    if let Some(freed) = cut {
+                        let cut = RunReport::PauseCut { ram: ram_freed(freed) };
+                        let _ = link.report(cut).await;
                     }
                 }
                 tokens = tokens_changed(&mut reads.tokens) => {

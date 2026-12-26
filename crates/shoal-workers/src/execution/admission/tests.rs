@@ -352,10 +352,17 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
         swapped,
         cached: watch::channel(0).0,
         reports,
+        cut_short: watch::channel(None).0,
         pauses: Arc::new(AtomicU64::new(3)),
         stops: false,
     };
-    let freed = Freed::of(6 << 30, 1 << 30);
+    let ram = Freed {
+        held: 4 << 30,
+        swapped: 2 << 30,
+        freed: 3 << 30,
+        took: Duration::from_secs(3),
+    };
+    let freed = Settled::of(6 << 30, 1 << 30, ram);
     pausing.reclaimed(freed, (1 << 30, 5 << 30), pausing.pause());
     // A usage report the holder sends from now on carries the reclaim's
     // readings, and the report names the pause it served.
@@ -367,10 +374,7 @@ fn a_reclaim_updates_the_readings_before_it_reports_its_end() {
             memory: 1 << 30,
             swapped: 5 << 30,
         },
-        freed: Some(Freed {
-            held: 6 << 30,
-            freed: 5 << 30,
-        }),
+        freed: Some(freed),
     };
     assert_eq!(*reported.borrow(), Some(expected));
 }
@@ -421,12 +425,4 @@ async fn a_signal_after_listening_ends_the_wait_before_it_is_polled() {
         guard("the interrupt", interrupts.received()).await,
         "terminated"
     );
-}
-
-#[test]
-fn a_pause_needs_to_free_at_least_half_of_what_the_command_held() {
-    let left = |resident| Freed::of(8 << 30, resident).is_enough();
-    assert!(left(1 << 30));
-    assert!(left(4 << 30));
-    assert!(!left(5 << 30), "locked pages or full swap");
 }

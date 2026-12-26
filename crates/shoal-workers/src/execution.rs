@@ -15,6 +15,7 @@ mod link;
 mod mode;
 mod own_group;
 mod pause;
+mod pause_progress;
 mod program_status;
 mod restore;
 mod resume_report;

@@ -1640,6 +1640,19 @@ impl OneShotAdmission<'_> {
         }
     }
 
+    /// The bytes in RAM that its stop frees: what it holds beyond its active
+    /// page cache, which outlasts it.
+    pub fn frees_by_stopping(&self) -> u64 {
+        let oneshots = self.queue.oneshots.lock().unwrap();
+        (oneshots.runs.get(&self.number)).map_or(0, |run| {
+            let swapped = match run.pause_state.paused() {
+                true => 0,
+                false => run.swapped,
+            };
+            (run.using.saturating_sub(swapped)).saturating_sub(run.cached)
+        })
+    }
+
     /// Let higher-ranked work pause the run through `pause`.
     pub fn pauses_with(&self, pause: impl Fn(Pausing) + Send + Sync + 'static) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
