@@ -21,7 +21,7 @@ use shoal_time::UnixTime;
 
 use crate::{
     catch_up::{Answer, Served, answer},
-    session::{Freshness, Session},
+    session::{Freshness, Held, Session},
 };
 
 mod spec;
@@ -34,7 +34,7 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::new, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 16] {
+pub fn actions() -> [(&'static str, Action<Code>); 18] {
     [
         ("init", init),
         ("change", change),
@@ -47,6 +47,8 @@ pub fn actions() -> [(&'static str, Action<Code>); 16] {
         ("loseLink", lose_link),
         ("openLink", open_link),
         ("restartHub", restart_hub),
+        ("restartMember", restart_member),
+        ("mark", mark),
         ("answer", answer_oldest),
         ("receive", receive),
         ("receiveListing", receive_listing),
@@ -70,6 +72,16 @@ pub struct Code {
     /// How far the hub held each machine when the session last took a
     /// listing that names it online after it was not.
     returned: BTreeMap<String, spec::Cursor>,
+    stored: Stored,
+    restarts: i64,
+}
+
+/// What the member's store keeps: the records, and how far it holds each
+/// machine.
+#[derive(Clone, Default)]
+struct Stored {
+    records: Replica,
+    held: Vec<Held>,
 }
 
 /// What the hub writes on the stream: a delivery, or a listing in the
@@ -106,7 +118,27 @@ impl Code {
             session: Session::default(),
             replica: Replica::default(),
             returned: by_machine(|_| spec::Cursor::NONE),
+            stored: Stored::default(),
+            restarts: 0,
         }
+    }
+
+    /// Store what the step left.
+    fn store(&mut self) {
+        let now = UnixTime::from_seconds(self.hub.now);
+        self.stored = Stored {
+            records: self.replica.clone(),
+            held: self.session.held(now).collect(),
+        };
+    }
+
+    fn close(&mut self) {
+        self.open = false;
+        self.requests.clear();
+        self.news.clear();
+        self.pending = false;
+        self.listed = no_listing();
+        self.hub.sent.values_mut().for_each(|sent| *sent = -1);
     }
 }
 
@@ -308,14 +340,24 @@ fn tick(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn lose_link(code: &mut Code, _: &Picks) -> Result<()> {
-    code.open = false;
+    code.close();
     code.losses += 1;
-    code.requests.clear();
-    code.news.clear();
-    code.pending = false;
-    code.listed = no_listing();
-    code.hub.sent.values_mut().for_each(|sent| *sent = -1);
     code.session.lost(UnixTime::from_seconds(code.hub.now));
+    code.store();
+    Ok(())
+}
+
+/// The member's daemon starts from its store.
+fn restart_member(code: &mut Code, _: &Picks) -> Result<()> {
+    code.close();
+    code.restarts += 1;
+    code.session = Session::restored(code.stored.held.clone());
+    code.replica = code.stored.records.clone();
+    Ok(())
+}
+
+fn mark(code: &mut Code, _: &Picks) -> Result<()> {
+    code.store();
     Ok(())
 }
 
@@ -439,6 +481,9 @@ fn receive(code: &mut Code, _: &Picks) -> Result<()> {
         bail!("no delivery comes first");
     };
     let outcome = code.session.delivered(delivery, &mut code.replica);
+    if !outcome.changes.is_empty() {
+        code.store();
+    }
     code.requests.extend(outcome.catch_up);
     Ok(())
 }
@@ -469,6 +514,7 @@ fn receive_listing(code: &mut Code, _: &Picks) -> Result<()> {
         })
         .collect::<Result<_>>()?;
     let outcome = code.session.listed(listing, &mut code.replica);
+    code.store();
     code.requests.extend(outcome.catch_up);
     Ok(())
 }
@@ -501,7 +547,20 @@ fn observe(code: &Code) -> Spec {
         sources: by_machine(|m| observe_source(code, m)),
         replica: by_machine(|m| code.replica.get(&key(m)).map_or(0, value_of)),
         returned: code.returned.clone(),
+        stored: by_machine(|m| observe_stored(code, m)),
+        restarts: code.restarts,
     }
+}
+
+fn observe_stored(code: &Code, m: &str) -> spec::Stored {
+    let machine = Some(MemberId::from(m));
+    let held = (code.stored.held.iter()).find(|held| held.cursor.machine == machine);
+    held.map_or(spec::Stored::NONE, |held| spec::Stored {
+        held: true,
+        cursor: observe_cursor(&code.hub, &held.cursor),
+        value: code.stored.records.get(&key(m)).map_or(0, value_of),
+        last_current: held.last_current.seconds(),
+    })
 }
 
 fn observe_cursor(hub: &Hub, cursor: &Cursor) -> spec::Cursor {

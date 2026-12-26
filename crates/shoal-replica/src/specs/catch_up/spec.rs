@@ -24,6 +24,8 @@ pub struct Spec {
     pub sources: BTreeMap<String, Source>,
     pub replica: BTreeMap<String, i64>,
     pub returned: BTreeMap<String, Cursor>,
+    pub stored: BTreeMap<String, Stored>,
+    pub restarts: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +114,24 @@ impl Source {
         caught_up: false,
         awaiting: false,
         freshness: Freshness::Unknown,
+    };
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stored {
+    pub held: bool,
+    pub cursor: Cursor,
+    pub value: i64,
+    pub last_current: i64,
+}
+
+impl Stored {
+    pub const NONE: Self = Self {
+        held: false,
+        cursor: Cursor::NONE,
+        value: 0,
+        last_current: 0,
     };
 }
 

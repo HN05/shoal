@@ -5,7 +5,8 @@
 // order with the deliveries, and forwards the changed rows before a new
 // listing, so no listing runs ahead of the rows. The member's session asks
 // for each listed machine's changes after its cursor, or for a snapshot,
-// and applies what arrives.
+// and applies what arrives. The member stores each step's records with
+// their cursors before the step shows, so its daemon restarts from them.
 //
 // Each machine has one record. A value of 0 is no record, and a hub row
 // that keeps 0 is the record's removal marker.
@@ -18,6 +19,7 @@ module catch_up {
   pure val MAX_LOG = 2
   pure val MAX_TIME = 3
   pure val MAX_LOSSES = 3
+  pure val MAX_RESTARTS = 2
 
   type Reach = Online | Away(int)
   type Freshness = Unknown | Current | Stale(int)
@@ -58,6 +60,12 @@ module catch_up {
     awaiting: false,
     freshness: Unknown,
   }
+
+  // What the member's store keeps of a machine: its record with the cursor
+  // it holds the machine through, and when the record was last current as
+  // far as the member recorded.
+  type Stored = { held: bool, cursor: Cursor, value: int, lastCurrent: int }
+  pure val NOT_STORED: Stored = { held: false, cursor: NO_CURSOR, value: 0, lastCurrent: 0 }
 
   // The hub's members and how it reaches each, as a listing names them.
   type Listing = { members: Set[str], reach: str -> Reach }
@@ -100,6 +108,9 @@ module catch_up {
   // How far the hub held each machine when the member last took a listing
   // that names it online after it was not.
   var returned: str -> Cursor
+  // The member's store, and how often its daemon restarted.
+  var stored: str -> Stored
+  var restarts: int
 
   pure def resumes(request: CatchUp, log: int, expiredThrough: int): bool =
     not(request.snapshot) and request.cursor.log == log
@@ -152,6 +163,34 @@ module catch_up {
     awaiting: false,
     freshness: if (s.freshness == Current) Stale(at) else s.freshness,
   }
+
+  // What the member stores of a machine at `at`.
+  pure def storedOf(s: Source, value: int, at: int): Stored =
+    if (s.cursor.log == 0) NOT_STORED
+    else {
+      held: true,
+      cursor: s.cursor,
+      value: value,
+      lastCurrent: match s.freshness {
+        | Stale(since) => since
+        | Current => at
+        | Unknown => at
+      },
+    }
+
+  // The session's source of a machine once the daemon starts from its
+  // store. The hub lists it again before it answers, so until then the
+  // reach only says that the machine is not known to be there.
+  pure def restored(s: Stored): Source =
+    if (not(s.held)) UNLISTED
+    else {
+      listed: true,
+      reach: Away(s.lastCurrent),
+      cursor: s.cursor,
+      caughtUp: false,
+      awaiting: false,
+      freshness: Stale(s.lastCurrent),
+    }
 
   pure def appended(requests: List[CatchUp], asked: List[CatchUp]): List[CatchUp] =
     requests.concat(asked)
@@ -211,7 +250,19 @@ module catch_up {
     losses' = losses,
   }
 
-  action unchangedMember = all { sources' = sources, replica' = replica, returned' = returned }
+  action unchangedStore = all { stored' = stored, restarts' = restarts }
+
+  action unchangedMember = all {
+    sources' = sources, replica' = replica, returned' = returned, unchangedStore,
+  }
+
+  // The member stores what the step leaves of each machine.
+  action store(held: str -> Source, records: str -> int): bool = all {
+    sources' = held,
+    replica' = records,
+    stored' = MACHINES.mapBy(m => storedOf(held.get(m), records.get(m), now)),
+    restarts' = restarts,
+  }
 
   action init = all {
     log' = 1,
@@ -232,6 +283,8 @@ module catch_up {
     sources' = MACHINES.mapBy(_ => UNLISTED),
     replica' = MACHINES.mapBy(_ => 0),
     returned' = MACHINES.mapBy(_ => NO_CURSOR),
+    stored' = MACHINES.mapBy(_ => NOT_STORED),
+    restarts' = 0,
   }
 
   // A member changes its record, which the hub forwards on the open link
@@ -382,13 +435,43 @@ module catch_up {
     listed' = NO_LISTING,
     sent' = MACHINES.mapBy(_ => -1),
     pending' = false,
-    sources' = MACHINES.mapBy(m =>
-      if (sources.get(m).listed) lose(sources.get(m), now) else sources.get(m)),
-    replica' = replica,
+    store(
+      MACHINES.mapBy(m =>
+        if (sources.get(m).listed) lose(sources.get(m), now) else sources.get(m)),
+      replica),
     returned' = returned,
     log' = log, sequence' = sequence, rows' = rows, expired' = expired,
     members' = members, departed' = departed, reach' = reach,
     now' = now,
+  }
+
+  // The member records that the machines it counts as current still are.
+  action mark = all {
+    MACHINES.exists(m => stored.get(m) != storedOf(sources.get(m), replica.get(m), now)),
+    store(sources, replica),
+    returned' = returned,
+    sent' = sent, open' = open, requests' = requests, news' = news,
+    pending' = pending,
+    listed' = listed,
+    unchangedHub,
+  }
+
+  // The member's daemon stops, with or without notice, and starts from its
+  // store. The link closes with it.
+  action restartMember = all {
+    restarts < MAX_RESTARTS,
+    restarts' = restarts + 1,
+    open' = false,
+    requests' = [],
+    news' = [],
+    listed' = NO_LISTING,
+    sent' = MACHINES.mapBy(_ => -1),
+    pending' = false,
+    sources' = MACHINES.mapBy(m => restored(stored.get(m))),
+    replica' = MACHINES.mapBy(m => stored.get(m).value),
+    returned' = returned,
+    stored' = stored,
+    unchangedHub,
   }
 
   // The link opens: the session asks for every listed machine, and the hub
@@ -402,6 +485,7 @@ module catch_up {
       if (sources.get(m).listed) { ...sources.get(m), awaiting: true } else sources.get(m)),
     replica' = replica,
     returned' = returned,
+    unchangedStore,
     news' = [sentListing],
     listed' = listing,
     sent' = sent,
@@ -461,13 +545,18 @@ module catch_up {
       returned' = returned,
       match judged {
         | Applies => all {
-          replica' = replica.set(d.machine, held),
-          sources' = sources.set(d.machine, applied),
+          store(sources.set(d.machine, applied), replica.set(d.machine, held)),
           requests' = requests,
         }
-        | Outdated => all { replica' = replica, sources' = sources, requests' = requests }
+        | Outdated => all {
+          replica' = replica,
+          sources' = sources,
+          requests' = requests,
+          unchangedStore,
+        }
         | Resyncs(asked) => all {
           replica' = replica,
+          unchangedStore,
           sources' = sources.set(d.machine, { ...s, awaiting: true }),
           requests' = if (s.awaiting) requests else requests.append(asked),
         }
@@ -494,11 +583,12 @@ module catch_up {
         val now = m.in(l.members) and l.reach.get(m) == Online
         if (now and not(was)) { log: sent.log, sequence: sent.through.get(m) }
         else returned.get(m)),
-      sources' = MACHINES.mapBy(m =>
-        if (not(m.in(l.members))) UNLISTED
-        else if (sources.get(m).listed) settle({ ...sources.get(m), reach: l.reach.get(m) })
-        else { ...UNLISTED, listed: true, reach: l.reach.get(m), awaiting: true }),
-      replica' = MACHINES.mapBy(m => if (m.in(l.members)) replica.get(m) else 0),
+      store(
+        MACHINES.mapBy(m =>
+          if (not(m.in(l.members))) UNLISTED
+          else if (sources.get(m).listed) settle({ ...sources.get(m), reach: l.reach.get(m) })
+          else { ...UNLISTED, listed: true, reach: l.reach.get(m), awaiting: true }),
+        MACHINES.mapBy(m => if (m.in(l.members)) replica.get(m) else 0)),
       val asking = ORDER.select(m => m.in(l.members) and not(sources.get(m).listed))
       requests' = requests.concat(asking.foldl([], (asked, m) =>
         asked.append({ machine: m, snapshot: true, cursor: NO_CURSOR }))),
@@ -522,6 +612,8 @@ module catch_up {
       loseLink,
       openLink,
       restartHub,
+      restartMember,
+      mark,
       answer,
       receive,
       receiveListing,
@@ -565,9 +657,77 @@ module catch_up {
     val s = sources.get(m)
     s.cursor.log != returned.get(m).log or s.cursor.sequence >= returned.get(m).sequence)
 
+  // The store holds each machine's record with the cursor the session
+  // resumes it from, so no crash leaves a cursor ahead of its record, and
+  // the time a stale record was last current. While the record is current,
+  // the stored time only trails.
+  val storeAgrees = MACHINES.forall(m =>
+    val s = sources.get(m)
+    val kept = stored.get(m)
+    all {
+      kept.held == (s.cursor.log != 0),
+      kept.cursor == s.cursor,
+      kept.value == replica.get(m),
+      kept.held implies match s.freshness {
+        | Stale(since) => kept.lastCurrent == since
+        | Current => kept.lastCurrent <= now
+        | Unknown => false
+      },
+    })
+
   val invariants = all {
-    heldListed, quietAgrees, currentReached, quietFreshness, currentSinceOnline
+    heldListed, quietAgrees, currentReached, quietFreshness, currentSinceOnline, storeAgrees
   }
+
+  // A restarted daemon asks only for what followed its stored records, and
+  // counts them stale since it last recorded them as current.
+  run restartResumesFromTheStoreTest =
+    init
+      .then(openLink)
+      .then(receiveListing)
+      .then(join("m1"))
+      .then(list)
+      .then(receiveListing)
+      .then(change("m1", 1))
+      .then(answer)
+      .then(receive)
+      .then(tick)
+      .then(mark)
+      .then(tick)
+      .then(restartMember)
+      .then(all {
+        assert(replica.get("m1") == 1 and sources.get("m1").freshness == Stale(1)),
+        change("m1", 2),
+      })
+      .then(openLink)
+      .then(all { assert(not(requests.head().snapshot)), receiveListing })
+      .then(all { assert(sources.get("m1").freshness == Stale(1)), answer })
+      .then(all { assert(deliveryOf(news.head()).changed), receive })
+      .then(all {
+        assert(quiet and replica.get("m1") == 2 and sources.get("m1").freshness == Current),
+        tick,
+      })
+
+  // A machine that left the network while the daemon was down goes with
+  // the first listing.
+  run restartDropsADepartedMachineTest =
+    init
+      .then(openLink)
+      .then(receiveListing)
+      .then(join("m1"))
+      .then(list)
+      .then(receiveListing)
+      .then(change("m1", 1))
+      .then(answer)
+      .then(receive)
+      .then(restartMember)
+      .then(leave("m1"))
+      .then(openLink)
+      .then(all { assert(replica.get("m1") == 1), receiveListing })
+      .then(all {
+        assert(replica.get("m1") == 0 and not(stored.get("m1").held)),
+        tick,
+      })
 
   // A cursor below the hub's expiry point takes a snapshot, so the member
   // drops a record whose removal marker the hub forgot.
