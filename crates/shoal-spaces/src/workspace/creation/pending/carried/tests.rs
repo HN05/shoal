@@ -7,6 +7,7 @@ fn plan(source: PendingSource) -> PendingWorktree {
         source,
         git_profile: None,
         mode: None,
+        outputs: crate::config::modes::BuildOutputs::Seeded,
     }
 }
 

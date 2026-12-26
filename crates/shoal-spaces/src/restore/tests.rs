@@ -1833,3 +1833,52 @@ async fn removing_a_disposable_chat_restored_from_a_package_no_agent_started_in_
 
     assert!(closed.is_empty(), "{closed:?}");
 }
+
+#[tokio::test]
+async fn a_restored_workspace_takes_the_seed_only_when_its_mode_builds() {
+    use crate::stand_in::{Supplied, seeds::Recorded};
+    let recorded = Recorded::default();
+    let seeds = recorded.clone();
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let mut removed = Vec::new();
+    for (branch, mode) in [("read", "review"), ("built", "worker")] {
+        let workspace = (manager.create_workspace(&repo.id, branch.into(), None, None, None))
+            .await
+            .unwrap();
+        let (id, mode) = (
+            workspace.id.clone(),
+            crate::config::modes::ModeName::from(mode),
+        );
+        (manager.store)
+            .write(move |tx| {
+                crate::spaces::records::record_mode(tx, &id, &mode, &Default::default())
+            })
+            .await
+            .unwrap();
+        remove(&manager, &workspace.id).await;
+        removed.push(workspace);
+    }
+    recorded.starts.lock().unwrap().clear();
+
+    for workspace in &removed {
+        let selector = SpaceSelector::id(&workspace.id);
+        (manager.spaces)
+            .restore_space(&*manager, &selector, None, Caller::root())
+            .await
+            .unwrap();
+    }
+
+    let seeded: Vec<_> = (recorded.starts.lock().unwrap().iter())
+        .map(|(worktree, _)| worktree.clone())
+        .collect();
+    let [read, built] = &removed[..] else {
+        unreachable!()
+    };
+    assert_eq!(seeded, std::slice::from_ref(&built.repository.worktree.id));
+    assert_ne!(read.repository.worktree.id, built.repository.worktree.id);
+}

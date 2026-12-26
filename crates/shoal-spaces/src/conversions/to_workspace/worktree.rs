@@ -12,7 +12,7 @@ use crate::protocol::CommitStart;
 use crate::state::WorkspaceState;
 use crate::workspace::added::AddedHead;
 use crate::workspace::lifecycle::{self, Hold};
-use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource};
+use crate::workspace::{NewWorkspace, branches::OpenTarget, creation::WorkspaceSource, outputs};
 use crate::{
     conversions::{
         Conversion, Converting, Pending,
@@ -69,11 +69,13 @@ impl Spaces {
             disposable: converting.chat.disposable,
             ..options
         };
+        let outputs = outputs::of_mode(daemon, &repo.id, &converting.mode).await?;
         let new = NewWorkspace {
             options,
             path,
             git_profile,
             converts: Some(Box::new(converting)),
+            outputs,
             ..Default::default()
         };
         let created = match head {

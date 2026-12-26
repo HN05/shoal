@@ -116,3 +116,49 @@ async fn a_running_chat_converts_when_its_repository_makes_the_target_mode_light
         Some("fix-login")
     );
 }
+
+#[tokio::test]
+async fn a_chat_converts_to_a_worktree_with_the_build_outputs_its_mode_takes() {
+    use crate::stand_in::{Supplied, seeds::Recorded};
+    let recorded = Recorded::default();
+    let seeds = recorded.clone();
+    let config = format!(
+        "{}[machine]\nmax_heavy_agents = 1000\n",
+        crate::stand_in::CONFIG
+    );
+    let manager = Fixture::supplying(&config, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let repo = registered(manager.root.path(), &manager).await;
+    let mut converted = Vec::new();
+    for (mode, branch) in [("plan", "read"), ("worker", "built")] {
+        let talk = manager.chat(mode, mode, Some(&repo), None).await;
+        manager.run_agent(&talk.id).await;
+        let conversion = WorkspaceConversion {
+            head: crate::workspace::added::AddedHead::Branch {
+                branch: branch.into(),
+                base: None,
+            },
+            ..conversion()
+        };
+        let selector = SpaceSelector::id(&talk.id);
+        let started = (manager.spaces)
+            .convert_to_workspace(
+                &manager.daemon(),
+                &selector,
+                conversion,
+                None,
+                Caller::root(),
+            )
+            .await
+            .unwrap();
+        converted.push(started.workspace.repository.worktree.id);
+    }
+
+    let seeded: Vec<_> = (recorded.starts.lock().unwrap().iter())
+        .map(|(worktree, _)| worktree.clone())
+        .collect();
+    assert_eq!(seeded, converted[1..]);
+}

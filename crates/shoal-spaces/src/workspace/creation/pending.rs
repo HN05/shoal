@@ -6,7 +6,7 @@ use crate::model::EventCause;
 use crate::workspace::ownership::CommonDir;
 use crate::workspace::stack;
 use crate::{
-    config::modes::ModeName,
+    config::modes::{BuildOutputs, ModeName},
     model::{Head, Repository, Workspace},
     protocol::CopySource,
     state::WorkspaceState,
@@ -31,6 +31,7 @@ pub struct PendingWorktree {
     /// The settings of the new worktree must define the converted chat's mode
     /// before the workspace is ready.
     mode: Option<ModeName>,
+    outputs: BuildOutputs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +99,7 @@ impl PendingWorktree {
     pub(super) fn of(
         (source, files, base_space): (WorkspaceSource, Option<CommitId>, Option<SpaceId>),
         git_profile: Option<&str>,
-        mode: Option<ModeName>,
+        (mode, outputs): (Option<ModeName>, BuildOutputs),
     ) -> Self {
         let pending_base = |base: Option<String>| match base_space {
             Some(space) => Some(PendingBase::Space(space)),
@@ -128,6 +129,7 @@ impl PendingWorktree {
             source,
             git_profile,
             mode,
+            outputs,
         }
     }
 
@@ -135,20 +137,28 @@ impl PendingWorktree {
     pub(in crate::workspace) fn commit(
         (head, files): (CommitId, Option<CommitId>),
         git_profile: Option<&str>,
-        mode: Option<ModeName>,
+        (mode, outputs): (Option<ModeName>, BuildOutputs),
     ) -> Self {
         Self {
             source: PendingSource::Commit { head, files },
             git_profile: git_profile.map(str::to_owned),
             mode,
+            outputs,
         }
     }
 
-    pub(in crate::workspace) fn restore(checkpoint: CheckpointNumber) -> Self {
-        Self::from_source(PendingSource::Restore {
+    pub(in crate::workspace) fn restore(
+        checkpoint: CheckpointNumber,
+        outputs: BuildOutputs,
+    ) -> Self {
+        let source = PendingSource::Restore {
             checkpoint,
             base: None,
-        })
+        };
+        Self {
+            outputs,
+            ..Self::from_source(source)
+        }
     }
 
     /// `mode` is set when the worktree converts a chat.
@@ -161,6 +171,7 @@ impl PendingWorktree {
             source: PendingSource::Outside { path },
             git_profile: git_profile.map(str::to_owned),
             mode,
+            outputs: BuildOutputs::Seeded,
         }
     }
 
@@ -168,7 +179,7 @@ impl PendingWorktree {
     pub(in crate::workspace) fn copy(
         (workspace, checkpoint): (SpaceId, Option<CheckpointNumber>),
         git_profile: Option<&str>,
-        mode: Option<ModeName>,
+        (mode, outputs): (Option<ModeName>, BuildOutputs),
     ) -> Self {
         let source = PendingSource::Copy {
             workspace,
@@ -179,6 +190,7 @@ impl PendingWorktree {
             source,
             git_profile,
             mode,
+            outputs,
         }
     }
 
@@ -208,6 +220,18 @@ impl PendingWorktree {
             source,
             git_profile: None,
             mode: None,
+            outputs: BuildOutputs::Seeded,
+        }
+    }
+
+    fn takes_seed(&self) -> bool {
+        self.outputs.is_seeded() && self.source.takes_seed()
+    }
+
+    fn seeded_revision(self) -> Option<SeededRevision> {
+        match self.outputs {
+            BuildOutputs::Seeded => self.source.seeded_revision(),
+            BuildOutputs::Unused => None,
         }
     }
 }
@@ -279,6 +303,7 @@ impl Spaces {
             source,
             git_profile,
             mode,
+            outputs,
         } = rows::read_worktree(&self.store.state(), &workspace.repository.worktree.id)?
             .context("the claimed worktree has no creation plan")?;
         let git_profile = git_profile.as_deref();
@@ -293,7 +318,7 @@ impl Spaces {
                     daemon,
                     repo,
                     workspace,
-                    &copied,
+                    (&copied, outputs),
                     git_profile,
                     git,
                 ))
@@ -336,7 +361,7 @@ impl Spaces {
         let result = self
             .with_mode(daemon, workspace, mode.as_ref(), result)
             .await;
-        self.settle_creation(daemon, repo, workspace, result, git)
+        self.settle_creation(daemon, repo, workspace, (result, outputs), git)
             .await
     }
 
@@ -591,13 +616,13 @@ impl Spaces {
 }
 
 pub fn awaits_seeded_worktree(state: &State, id: &SpaceId) -> Result<bool> {
-    Ok(rows::read(state, id)?.is_some_and(|plan| plan.source.takes_seed()))
+    Ok(rows::read(state, id)?.is_some_and(|plan| plan.takes_seed()))
 }
 
 /// None for a worktree whose revision is read only at its creation, such as a
 /// stacked branch's.
 pub fn seeded_revision(state: &State, id: &SpaceId) -> Result<Option<SeededRevision>> {
-    Ok(rows::read(state, id)?.and_then(|plan| plan.source.seeded_revision()))
+    Ok(rows::read(state, id)?.and_then(PendingWorktree::seeded_revision))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

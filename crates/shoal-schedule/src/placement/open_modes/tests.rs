@@ -23,6 +23,7 @@ fn mode(name: &str, worktree: bool, weight: Weight, label: Option<&str>) -> Mode
         repository: true,
         label: label.map(Into::into),
         weight,
+        without_outputs: false,
     }
 }
 

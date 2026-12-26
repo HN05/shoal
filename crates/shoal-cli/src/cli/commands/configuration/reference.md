@@ -804,6 +804,7 @@ implements = true
 worktree = true          # false: a chat, without a worktree of its own; unset follows repository
 branch = true            # false: a workspace at a commit, without a branch or setup
 repository = true        # false: a chat without a repository
+builds = true            # false: its agents only read, so new worktrees take no warmed outputs
 rules = ["work", "worker"]
 instructions = "Fix the findings of the latest review."
 focus = true             # Over terminal.focus for its launches; unset follows it
@@ -837,6 +838,10 @@ and rules Shoal ships. `worker` always opens a worktree, and the built-in
   `--branch`, an issue, `--pr` or `--copy`. `worker` always starts on a branch.
 - `repository = false` starts a chat without a repository. Only the global
   config sets it. An explicit `worktree = true` beside it is refused.
+- `builds = false` says the mode's agents neither build nor run tests. Its new
+  worktrees start without warmed caches' outputs and never wait for a warming,
+  as [workspaces that only read](../../../../../../docs/reference/setup.md#workspaces-that-only-read)
+  describes. The built-in `review`, `audit` and `plan` modes set it.
 - `rules` names the rules the agent's system text carries, in order. A mode
   that names a rule no layer defines is refused.
 - `instructions` follow the agent's subject in its first message.

@@ -10,6 +10,7 @@ INSERT INTO workspaces(id,path,branch,state,setup_finished,setup_skipped,pending
 INSERT INTO workspaces(id,path,branch,state,setup_finished,setup_skipped,pending_plan,record) VALUES ('workspace-6','/work/6','branch-6','preparing',0,0,'{"source":{"kind":"outside","path":"/elsewhere/topic"}}','{}');
 INSERT INTO workspaces(id,path,branch,state,setup_finished,setup_skipped,pending_plan,record) VALUES ('workspace-7','/work/7','branch-7','preparing',0,0,'{"source":{"kind":"new","workspace":"base-space"}}','{}');
 INSERT INTO workspaces(id,path,branch,state,setup_finished,setup_skipped,pending_plan,record) VALUES ('workspace-8','/work/8','branch-8','preparing',0,0,'{"source":{"kind":"existing","branch":{"name":"topic","remote":null},"workspace":"base-space"}}','{}');
+INSERT INTO workspaces(id,path,branch,state,setup_finished,setup_skipped,pending_plan,record) VALUES ('workspace-9','/work/9','branch-9','preparing',0,0,'{"source":{"kind":"commit","head":"cccccccccccccccccccccccccccccccccccccccc"},"without_outputs":true}','{}');
 INSERT INTO log(at,class,kind,key,compressed,body) VALUES (1,'state','repositories','repo',0,X'87A26964A47265706FA66E756D62657201A470617468A52F7265706FA6736F75726365A52F7265706FA96C6173745F7573656401AE776F726B7370616365735F646972A12FA57374617465AA72656769737465726564');
 INSERT INTO repositories(id,number,path,contribution,record) VALUES ('repo',1,'/repo',0,'{"source":"/repo","last_used":1,"workspaces_dir":"/","shared_url":null}');
 INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('workspace-0','repo',1,0,'{"name":"workspace-0","created_at":0}');
@@ -21,4 +22,5 @@ INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('workspace
 INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('workspace-6','repo',7,0,'{"name":"workspace-6","created_at":6}');
 INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('workspace-7','repo',8,0,'{"name":"workspace-7","created_at":7}');
 INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('workspace-8','repo',9,0,'{"name":"workspace-8","created_at":8}');
+INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('workspace-9','repo',10,0,'{"name":"workspace-9","created_at":9}');
 COMMIT;

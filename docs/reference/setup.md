@@ -97,7 +97,8 @@ keeps the workspace, a failed step is reported as above.
 setup. Use it for a workspace that needs only a checkout, such as one a CI job
 or a reviewer reads. It runs none of setup's steps. It also skips
 `hooks.pre_remove` and `hooks.post_remove`, since they tear down what setup
-made. The workspace still clones its [warmed caches](#warmed-caches).
+made. The workspace still clones its [warmed caches](#warmed-caches), unless
+its mode [only reads](#workspaces-that-only-read).
 
 The workspace's overview shows `setup  skipped`, and `list --json` gives
 `setup_skipped`. `shoal setup` runs the full setup later and clears the mark.
@@ -480,6 +481,23 @@ dependency builds as they are and the incremental state of the workspace's
 own crates. It recompiles only the code its branch changed and what depends
 on that code. Without the preset's [wrapper](#cargo), the workspace's own
 crates build from scratch.
+
+### Workspaces that only read
+
+A new workspace whose mode sets
+[`builds = false`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
+takes no warmed cache's outputs. Its agents neither build nor run tests, so
+it clones no snapshot, even a current one, and never waits for a warming.
+Placement on the network gives no weight to how warm each machine's caches
+are, and its launch neither requests nor speeds up a warming. The built-in
+`review`, `audit` and `plan` modes start this way. A workspace that skips
+setup or works at a commit still clones the snapshots when its mode builds.
+
+Everything else stays as it is: the workspace checks out the commit it was
+asked for, runs setup unless skipped and uses its shared caches, and its
+launch waits for the queue's limits as any other. A space with
+[read access](workspaces.md#give-a-space-access-to-a-worktree) to another
+worktree leaves that worktree's outputs as they are.
 
 ### Outputs outside the worktree
 

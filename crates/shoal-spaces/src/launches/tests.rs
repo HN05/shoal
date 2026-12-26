@@ -218,3 +218,45 @@ async fn a_check_leaves_the_branch_to_a_picker() {
     let error = format!("{:#}", started.unwrap_err());
     assert!(error.contains("--base"), "{error}");
 }
+
+#[tokio::test]
+async fn a_start_places_a_worktree_with_the_build_outputs_its_mode_takes() {
+    use crate::config::modes::BuildOutputs;
+    use crate::launches::space::Placed;
+    let manager = Fixture::new().await;
+    let repo = offline_machine(&manager).await;
+    crate::stand_in::configure(
+        &manager,
+        "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
+         [modes.notes]\nbuilds = false\n",
+    )
+    .await;
+    let starts = [
+        ("audit", None, BuildOutputs::Unused),
+        ("notes", Some("notes"), BuildOutputs::Unused),
+        ("worker", Some("work"), BuildOutputs::Seeded),
+    ];
+    for (mode, branch, expected) in starts {
+        let launch = Launch {
+            mode: Some(mode.into()),
+            base: Some("main".into()),
+            ..launch_on_branch(&repo, branch)
+        };
+        let caller = Caller::root();
+        let shape = (manager.spaces.launch_shape(&*manager, &launch, caller))
+            .await
+            .unwrap();
+
+        let placed = (manager
+            .spaces
+            .place_space(&*manager, &launch, &shape, caller))
+        .await
+        .unwrap();
+
+        let Placed::New(placement) = placed else {
+            panic!("{mode} starts a worker");
+        };
+        assert!(placement.worktree.is_some(), "{mode}");
+        assert_eq!(placement.outputs, expected, "{mode}");
+    }
+}

@@ -106,6 +106,7 @@ pub(crate) fn launching(agents: &[&str]) -> Launches {
         repository,
         label: None,
         weight,
+        without_outputs: false,
     };
     Launches {
         agents: agents.iter().map(|agent| (*agent).to_owned()).collect(),

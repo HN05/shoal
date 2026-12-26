@@ -1,4 +1,5 @@
 use crate::Spaces;
+use crate::config::modes::BuildOutputs;
 use crate::daemon::Daemon;
 use crate::forge::numbers::PullNumber;
 use anyhow::{Context, Result};
@@ -230,6 +231,7 @@ impl Spaces {
             access,
             worktree,
             files,
+            outputs,
             ..
         }: NewWorkspace<'_>,
         git: gates::Gate,
@@ -250,7 +252,7 @@ impl Spaces {
             path,
             place: NewPlace::of(converts, held_by, (parent, access)),
         };
-        let plan = PendingWorktree::commit((head, files), git_profile, mode);
+        let plan = PendingWorktree::commit((head, files), git_profile, (mode, outputs));
         let workspace = self
             .record_commit_workspace(
                 daemon,
@@ -299,7 +301,11 @@ impl Spaces {
         let name = crate::spaces::space_name(&self.store.state(), space)
             .with_context(|| format!("the job's space {space} is gone"))?;
         let workspace = job_workspace((space, name), &repo.id, path, commit);
-        let pending = PendingWorktree::commit((commit.to_owned(), None), None, None);
+        let pending = PendingWorktree::commit(
+            (commit.to_owned(), None),
+            None,
+            (None, BuildOutputs::Seeded),
+        );
         let workspace = self.insert_in_task(daemon, workspace, pending).await?;
         Ok(RecordedJobWorkspace {
             repo,
@@ -510,7 +516,7 @@ impl Spaces {
         // Its directory comes from where it started, never its name.
         let directory = at.directory_seed();
         let held = matches!(new.place, NewPlace::HeldBy(_));
-        let plan = PendingWorktree::restore(kept.worktree.checkpoint.number);
+        let plan = PendingWorktree::restore(kept.worktree.checkpoint.number, kept.outputs);
         let workspace = self
             .record_commit_workspace(
                 daemon,

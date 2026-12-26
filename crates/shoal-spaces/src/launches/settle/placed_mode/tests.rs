@@ -46,6 +46,7 @@ fn mode(name: &str, worktree: bool) -> Mode {
         repository: true,
         label: None,
         weight: Weight::Light,
+        without_outputs: false,
     }
 }
 

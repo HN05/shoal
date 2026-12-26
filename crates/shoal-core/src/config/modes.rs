@@ -10,7 +10,7 @@ use shoal_protocol::placement::snapshot as placement;
 
 use crate::config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig};
 
-pub use shoal_protocol::config::modes::{ModeName, ModeShape, ModeShapes};
+pub use shoal_protocol::config::modes::{BuildOutputs, ModeName, ModeShape, ModeShapes};
 pub use shoal_protocol::placement::snapshot::Weight;
 
 pub const REVIEW_RULE: &str = "review";
@@ -36,6 +36,10 @@ pub struct ModeConfig {
     /// Only a mode without a worktree may have none.
     #[option(default = true)]
     pub(crate) repository: Option<bool>,
+    /// False: its agents only read the code, so its new worktrees take no
+    /// build outputs.
+    #[option(default = true)]
+    pub(crate) builds: Option<bool>,
     #[option(list)]
     pub(crate) rules: Vec<String>,
     #[option(template, default = String::new())]
@@ -69,13 +73,15 @@ pub struct RuleConfig {
 /// The modes Shoal ships, each with a rule of its own name last, which a
 /// repository's `rules/<mode>.md` extends, and all but the reviewer with the
 /// `work` rule first; the chats that wait for the user's input take the
-/// terminal, and only the worker is woken while it stays idle.
+/// terminal, only the worker is woken while it stays idle, and the modes
+/// that only read code take no build outputs.
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
     let mode = |name: &ModeName, worktree, shared: &[ModeName], instructions: &str| ModeConfig {
         worktree: Some(worktree),
         implements: (name == &ModeName::DEFAULT || name == &ModeName::COORDINATE).then_some(true),
         branch: None,
         repository: None,
+        builds: None,
         rules: std::iter::once(WORK_RULE)
             .chain(shared.iter().chain([name]).map(ModeName::as_str))
             .map(str::to_owned)
@@ -117,12 +123,15 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
         ),
         (
             ModeName::PLAN.into(),
-            focused(mode(
-                &ModeName::PLAN,
-                false,
-                &chat,
-                include_str!("modes/plan.md"),
-            )),
+            ModeConfig {
+                builds: Some(false),
+                ..focused(mode(
+                    &ModeName::PLAN,
+                    false,
+                    &chat,
+                    include_str!("modes/plan.md"),
+                ))
+            },
         ),
         (
             ModeName::COORDINATE.into(),
@@ -152,6 +161,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
             ModeName::AUDIT.into(),
             ModeConfig {
                 branch: Some(false),
+                builds: Some(false),
                 weight: Some(Weight::Light),
                 ..mode(&ModeName::AUDIT, true, &[], "")
             },
@@ -168,6 +178,7 @@ fn review_mode() -> ModeConfig {
         implements: None,
         branch: None,
         repository: None,
+        builds: Some(false),
         rules: vec![REVIEW_RULE.to_owned()],
         instructions: Some(include_str!("modes/review.md").to_owned()),
         focus: None,
@@ -315,8 +326,15 @@ pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
         repository: mode.repository,
         label: mode.label.clone(),
         weight: mode.weight,
+        without_outputs: !mode.outputs().is_seeded(),
     };
     modes.iter().map(placed).collect()
+}
+
+impl Mode {
+    pub fn outputs(&self) -> BuildOutputs {
+        BuildOutputs::of(self.builds)
+    }
 }
 
 /// The permissions mode `name` sets in config, none for a mode no TOML

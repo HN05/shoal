@@ -1,6 +1,6 @@
 use shoal_protocol::repository::OriginKey;
 use shoal_protocol::{
-    config::modes::ModeName,
+    config::modes::{BuildOutputs, ModeName},
     placement::{
         SkippedBy,
         snapshot::{
@@ -22,6 +22,7 @@ fn mode(name: &str, worktree: bool, weight: Weight, label: Option<&str>) -> Mode
         repository: true,
         label: label.map(Into::into),
         weight,
+        without_outputs: false,
     }
 }
 
@@ -315,4 +316,48 @@ fn a_machine_that_runs_no_heavy_agents_fits_only_light_starts() {
     assert_eq!(heavy.weight_on(&idle), Err(SkippedBy::NoHeavyAgents));
     assert!(!heavy.fits_registered(&idle));
     assert_eq!(light.weight_on(&idle), Ok(Weight::Light));
+}
+
+#[test]
+fn only_a_mode_that_takes_build_outputs_starts_from_the_seed() {
+    let audit = |outputs: BuildOutputs| Mode {
+        branch: false,
+        without_outputs: !outputs.is_seeded(),
+        ..mode("audit", true, Weight::Light, None)
+    };
+    let notes = Mode {
+        without_outputs: true,
+        ..mode("notes", false, Weight::Light, None)
+    };
+    let seeded = |modes: Vec<Mode>, start: AgentStart| {
+        let machine = machine("server", modes);
+        request(start)
+            .fitting_on(&machine)
+            .map(|fitting| fitting.seeded)
+    };
+    let named = |name: &str| AgentStart {
+        mode: Some(name.into()),
+        ..AgentStart::default()
+    };
+    assert_eq!(seeded(vec![worker()], named("worker")), Ok(true));
+    assert_eq!(
+        seeded(vec![audit(BuildOutputs::Seeded)], named("audit")),
+        Ok(true)
+    );
+    assert_eq!(
+        seeded(vec![audit(BuildOutputs::Unused)], named("audit")),
+        Ok(false)
+    );
+    assert_eq!(seeded(vec![notes.clone()], named("notes")), Ok(false));
+    // Labels that select several modes start from it if any of them does.
+    let read_only = Mode {
+        label: Some("audit".into()),
+        ..audit(BuildOutputs::Unused)
+    };
+    let both = vec![
+        read_only.clone(),
+        mode("fix", true, Weight::Heavy, Some("fix")),
+    ];
+    assert_eq!(seeded(both, labelled(&["audit", "fix"])), Ok(true));
+    assert_eq!(seeded(vec![read_only], labelled(&["audit"])), Ok(false));
 }

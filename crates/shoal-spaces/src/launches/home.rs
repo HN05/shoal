@@ -10,11 +10,13 @@ use super::{
     space::{Placed, Placement},
 };
 use crate::{
+    config::modes::BuildOutputs,
     forge::items::reference::ItemInput,
     model::{Repository, Workspace},
     scope::Caller,
     start_plan::Creation,
     starts::StartIssue,
+    workspace::outputs,
 };
 use shoal_core::launches;
 
@@ -78,9 +80,14 @@ impl Spaces {
             }
             None => None,
         };
+        let outputs = match (&repo, &worktree) {
+            (Some(repo), Some(_)) => (outputs::of_mode(daemon, &repo.id, &shape.mode)).await?,
+            _ => BuildOutputs::Seeded,
+        };
         Ok(Placed::New(Box::new(Placement {
             repository: repo.map(|repo| repo.id),
             worktree,
+            outputs,
             issue,
         })))
     }

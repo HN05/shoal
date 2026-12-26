@@ -7,6 +7,7 @@ use shoal_states::states;
 use shoal_time::UnixTime;
 
 use super::speeds::Speed;
+use crate::config::modes::BuildOutputs;
 use crate::repository::OriginKey;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -255,6 +256,15 @@ pub struct Mode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
     pub weight: Weight,
+    /// Its new worktrees take no build outputs.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_outputs: bool,
+}
+
+impl Mode {
+    pub fn outputs(&self) -> BuildOutputs {
+        BuildOutputs::of(!self.without_outputs)
+    }
 }
 
 pub const DEMAND_WINDOW: Duration = Duration::from_secs(7 * 24 * 60 * 60);

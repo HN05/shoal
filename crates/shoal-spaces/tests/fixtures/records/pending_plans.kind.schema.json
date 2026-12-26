@@ -137,6 +137,9 @@
     "source": {
       "$ref": "#/$defs/StoredSource"
     },
+    "without_outputs": {
+      "type": "boolean"
+    },
     "worktree_id": {
       "$ref": "#/$defs/WorktreeId"
     }

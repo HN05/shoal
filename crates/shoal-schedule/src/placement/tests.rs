@@ -39,6 +39,7 @@ fn snapshot(agents: &[&str]) -> Snapshot {
                         repository: false,
                         label: None,
                         weight: Weight::Light,
+                        without_outputs: false,
                     }],
                 },
                 ..Capacity::default()

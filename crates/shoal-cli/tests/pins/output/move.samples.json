@@ -3301,6 +3301,7 @@
               "branch": "topic",
               "from": "new",
               "setup_skipped": true,
+              "without_outputs": true,
               "worktree_id": "work-12"
             },
             "removed_at": 1795900000,

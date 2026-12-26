@@ -176,3 +176,59 @@ async fn a_preparing_workspace_on_a_local_branch_stays_and_one_on_a_remote_branc
 
     assert_eq!(carried.unwrap(), [spaces[1].id.clone()].into());
 }
+
+#[tokio::test]
+async fn a_moved_preparation_keeps_taking_no_build_outputs() {
+    use crate::stand_in::seeds::Recorded;
+    let source = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        daemon.coordination.queue = Box::new(crate::stand_in::coordination::queue::Empty);
+    })
+    .await;
+    let repo = source.repository("repo").await;
+    let new = crate::workspace::NewWorkspace {
+        pending: true,
+        outputs: crate::config::modes::BuildOutputs::Unused,
+        ..Default::default()
+    };
+    let creating =
+        (source.spaces).create_workspace_with(&*source, &repo.id, "read".into(), None, new);
+    let workspace = creating.await.unwrap();
+    let space = source.spaces.space_by_id(&workspace.id).await.unwrap();
+    let file = source.root.path().join("space.shoal");
+    let exported = (source.spaces)
+        .write_kept_package(&*source, &space, file.clone())
+        .await
+        .unwrap();
+    let preparation = exported.manifest.space.record.preparing.as_deref().unwrap();
+    assert!(preparation.without_outputs, "{preparation:?}");
+    let recorded = Recorded::default();
+    let seeds = recorded.clone();
+    let destination = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.claims = Box::new(TakesOver);
+        daemon.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let there = destination.repository("repo").await;
+    let import = PackageImport {
+        package: PackageSource::File(file.clone()),
+        parent: None,
+        repository: Some((&there.id).into()),
+        sessions: None,
+        claim: Claim::Takeover,
+    };
+    let input = crate::restore::packages::PackageInput::File(file);
+
+    let imported = (destination.spaces)
+        .import_package(&*destination, &import, input, Caller::root())
+        .await
+        .unwrap();
+
+    let worktree = imported.restored.space.worktree().unwrap();
+    assert_eq!(worktree.id, preparation.worktree_id);
+    let seeded: Vec<_> = (recorded.starts.lock().unwrap().iter())
+        .map(|(worktree, _)| worktree.clone())
+        .collect();
+    assert!(!seeded.contains(&worktree.id), "{seeded:?}");
+}
