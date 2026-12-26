@@ -1,3 +1,4 @@
+use super::Exclusive;
 use crate::store::Store;
 use crate::store::tests::append_event;
 
@@ -29,4 +30,17 @@ async fn stores_of_different_databases_open_side_by_side() {
     let first = Store::open(root.path().join("first.db"), &[]).await;
     let second = Store::open(root.path().join("second.db"), &[]).await;
     assert!(first.is_ok() && second.is_ok());
+}
+
+#[test]
+fn a_database_is_free_while_a_forked_child_still_holds_a_copy_of_the_lock_file() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("state.db");
+    let exclusive = Exclusive::take(&path).unwrap();
+    // A fork copies the descriptor as this does.
+    let _copy = exclusive.lock.try_clone().unwrap();
+
+    drop(exclusive);
+
+    assert!(Exclusive::take(&path).is_ok());
 }

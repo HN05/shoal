@@ -13,7 +13,7 @@ use anyhow::{Context, Result, bail};
 /// on the database stay apart from it. Held until the store's thread has
 /// closed its connections.
 pub(super) struct Exclusive {
-    _lock: File,
+    lock: File,
 }
 
 impl Exclusive {
@@ -23,7 +23,7 @@ impl Exclusive {
             .open(&path)
             .with_context(|| format!("open {}", path.display()))?;
         match file.try_lock() {
-            Ok(()) => Ok(Self { _lock: file }),
+            Ok(()) => Ok(Self { lock: file }),
             Err(TryLockError::WouldBlock) => bail!(
                 "another store holds {}: shut it down before opening the database again",
                 database.display()
@@ -32,6 +32,15 @@ impl Exclusive {
                 Err(error).with_context(|| format!("lock {}", path.display()))
             }
         }
+    }
+}
+
+/// Closing the file would leave it locked while a child that another thread
+/// forked meanwhile holds a copy of the file, until that child runs its
+/// program.
+impl Drop for Exclusive {
+    fn drop(&mut self) {
+        let _ = self.lock.unlock();
     }
 }
 
