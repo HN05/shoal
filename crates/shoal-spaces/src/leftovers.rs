@@ -106,7 +106,8 @@ impl Leftovers {
 impl Spaces {
     pub async fn find_leftovers(&self, daemon: &dyn Daemon) -> Result<()> {
         let spaces = self.surveyed_spaces(daemon).await?;
-        let found = self.untracked_processes(spaces, None).await?;
+        let runners = daemon.queue().handed_runners();
+        let found = self.untracked_processes(spaces, runners).await?;
         self.leftovers.record(described_leftovers(found).await?);
         Ok(())
     }

@@ -69,7 +69,7 @@ impl Spaces {
                 .await?;
         }
         let space = self.space_ties(daemon, space, ties).await?;
-        self.stop_untracked(space, Selection::Processes, None)
+        self.stop_untracked(space, Selection::Processes, Vec::new())
             .await?;
         Ok(())
     }
@@ -86,7 +86,7 @@ impl Spaces {
                 .await?;
         }
         let worktree = worktree_ties(&workspace.path, ties);
-        self.stop_untracked(worktree, Selection::Processes, None)
+        self.stop_untracked(worktree, Selection::Processes, Vec::new())
             .await?;
         Ok(())
     }
@@ -117,14 +117,15 @@ impl Spaces {
         requester: Option<Identity>,
         first: impl Future<Output = Result<()>>,
     ) -> Result<Vec<StoppedProcess>> {
+        let spared = spared(daemon, requester);
         if let Some(workspace) = space.to_workspace() {
             return (self
-                .stop_workspace_untracked_after(daemon, &workspace, selection, requester, first))
+                .stop_workspace_untracked_after(daemon, &workspace, selection, spared, first))
             .await;
         }
         first.await?;
         let ties = self.space_ties(daemon, space, WorktreeTies::None).await?;
-        self.stop_untracked(ties, selection, requester).await
+        self.stop_untracked(ties, selection, spared).await
     }
 
     /// Runs under a reserved lifecycle, so no execution registers between
@@ -135,7 +136,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         selection: Selection,
-        requester: Option<Identity>,
+        spared: Vec<Identity>,
         first: impl Future<Output = Result<()>>,
     ) -> Result<Vec<StoppedProcess>> {
         if workspace.preparation_waits.is_some() {
@@ -146,7 +147,7 @@ impl Spaces {
             .await?;
         let stopped = async {
             first.await?;
-            (self.stop_reserved_untracked(daemon, workspace, selection, requester)).await
+            (self.stop_reserved_untracked(daemon, workspace, selection, spared)).await
         }
         .await;
         (self.release_lifecycle(reserved, workspace.error.clone())).await?;
@@ -159,7 +160,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
         selection: Selection,
-        requester: Option<Identity>,
+        spared: Vec<Identity>,
     ) -> Result<Vec<StoppedProcess>> {
         let verified = off_runtime::is_dir(&workspace.path).await?
             && self.verify_worktree(daemon, workspace).await.is_ok();
@@ -167,7 +168,7 @@ impl Spaces {
         let space = self
             .space_ties(daemon, &space, WorktreeTies::when(verified))
             .await?;
-        self.stop_untracked(space, selection, requester).await
+        self.stop_untracked(space, selection, spared).await
     }
 
     pub async fn space_ties(
@@ -201,13 +202,15 @@ impl Spaces {
         Ok(tracked)
     }
 
+    /// The processes of `spaces` that neither an execution nor `spared`
+    /// holds.
     pub async fn untracked_processes(
         &self,
         spaces: Vec<Space>,
-        requester: Option<Identity>,
+        spared: Vec<Identity>,
     ) -> Result<std::collections::HashMap<SpaceId, Vec<Untracked>>> {
         let mut tracked = self.tracked_processes().await?;
-        tracked.extend(requester);
+        tracked.extend(spared);
         self.inventories.survey(spaces, tracked).await
     }
 
@@ -216,11 +219,11 @@ impl Spaces {
         &self,
         space: Space,
         selection: Selection,
-        requester: Option<Identity>,
+        spared: Vec<Identity>,
     ) -> Result<Vec<StoppedProcess>> {
         let mut stopped = Vec::new();
         for _ in 0..ROUNDS {
-            let targets = self.selected(&space, selection, requester.clone()).await?;
+            let targets = self.selected(&space, selection, spared.clone()).await?;
             if targets.is_empty() {
                 return Ok(stopped);
             }
@@ -228,7 +231,7 @@ impl Spaces {
             stop(&targets).await?;
             stopped.extend(as_stopped(&targets, described));
         }
-        let remaining = self.selected(&space, selection, requester).await?;
+        let remaining = self.selected(&space, selection, spared).await?;
         ensure!(
             remaining.is_empty(),
             "processes survived stopping: {}; stop them yourself, then retry",
@@ -241,10 +244,10 @@ impl Spaces {
         &self,
         space: &Space,
         selection: Selection,
-        requester: Option<Identity>,
+        spared: Vec<Identity>,
     ) -> Result<Vec<Identity>> {
         let mut found = self
-            .untracked_processes(vec![space.clone()], requester)
+            .untracked_processes(vec![space.clone()], spared)
             .await?;
         Ok(found
             .remove(&space.id)
@@ -313,6 +316,18 @@ fn pids<'a>(processes: impl IntoIterator<Item = &'a Identity>) -> String {
         .join(", ")
 }
 
+/// What a stop of a space's untracked processes, other than removal's,
+/// leaves alone: the process that asks, and the runners of handed runs,
+/// which end with their runs.
+fn spared(daemon: &dyn Daemon, requester: Option<Identity>) -> Vec<Identity> {
+    let mut spared = daemon.queue().handed_runners();
+    spared.extend(requester);
+    spared
+}
+
 fn requester_identity(pid: Option<u32>) -> Option<Identity> {
     pid.and_then(|pid| identity::capture(pid).ok().flatten())
 }
+
+#[cfg(test)]
+mod tests;

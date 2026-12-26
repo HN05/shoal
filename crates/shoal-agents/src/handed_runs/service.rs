@@ -383,6 +383,14 @@ impl Agents {
     pub fn unended_runs(&self) -> Vec<(RunId, Option<Identity>)> {
         super::unended(&self.store.state())
     }
+
+    /// The processes of the runners whose runs have not ended, which Shoal
+    /// tracks through the runs' records, whichever daemon started them.
+    pub fn handed_runners(&self) -> Vec<Identity> {
+        (super::unended(&self.store.state()).into_iter())
+            .filter_map(|(_, runner)| runner)
+            .collect()
+    }
 }
 
 /// The result the runner of `run` wrote, none where it wrote none or the

@@ -537,6 +537,9 @@ pub trait Queue: Send + Sync {
 
     fn end_handed_runs(&self, id: &SpaceId);
 
+    /// The runners of the handed runs that have not ended.
+    fn handed_runners(&self) -> Vec<shoal_protocol::processes::Identity>;
+
     fn space_blocker_target<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,

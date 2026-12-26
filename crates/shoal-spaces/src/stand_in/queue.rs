@@ -10,6 +10,7 @@ use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{KeptLaunch, QueueAdmission, QueueEntry, Space};
+use shoal_protocol::processes::Identity;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
 use shoal_protocol::space_names::SpaceSelector;
@@ -18,10 +19,13 @@ use tokio::sync::{Notify, Semaphore};
 
 use crate::daemon::{Queue, Restarting};
 
+/// A queue without entries, whose handed runs have the runners `runners`
+/// holds.
 #[derive(Default)]
 pub(crate) struct Empty {
     /// Holds a preparation before it is recorded.
     pub(crate) before_preparation: Option<Arc<Paused>>,
+    pub(crate) runners: Arc<std::sync::Mutex<Vec<Identity>>>,
 }
 
 /// Holds whatever comes here until the test adds a permit.
@@ -111,6 +115,10 @@ impl Queue for Empty {
     }
 
     fn end_handed_runs(&self, _: &SpaceId) {}
+
+    fn handed_runners(&self) -> Vec<Identity> {
+        self.runners.lock().unwrap().clone()
+    }
 
     fn space_blocker_target<'a>(
         &'a self,

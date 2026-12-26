@@ -176,6 +176,7 @@ async fn a_ready_worktree_takes_no_agent_before_its_preparation_is_recorded() {
         Supplied::alone(supplied);
         supplied.queue = Box::new(queue::Empty {
             before_preparation: before_preparation.clone(),
+            ..Default::default()
         });
     })
     .await;

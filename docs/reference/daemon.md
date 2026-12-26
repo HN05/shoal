@@ -278,6 +278,11 @@ These are never untracked processes:
 - terminal session servers, such as zmx, tmux or Zellij;
 - the process that asks.
 
+The [runner](run.md#runs-apart-from-their-caller) of a `shoal run` command
+that has not ended is no untracked process either, even once the daemon that
+started it exits. Only the removal of its space stops it with the space's
+processes.
+
 ### Find leftovers
 
 The daemon looks for every space's leftovers in each cleanup sweep, from one

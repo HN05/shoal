@@ -307,6 +307,10 @@ impl shoal_spaces::daemon::Queue for Manager {
         self.agents.end_handed_runs(id);
     }
 
+    fn handed_runners(&self) -> Vec<shoal_protocol::processes::Identity> {
+        self.agents.handed_runners()
+    }
+
     fn space_blocker_target<'a>(
         &'a self,
         repository: Option<&'a RepositoryId>,
