@@ -9,7 +9,7 @@ use shoal_core::{
     },
 };
 use shoal_daemon_base::{log, notifications::About, seed_starts::SeedStart};
-use shoal_git as git;
+use shoal_git::{self as git, seed::Changes};
 use shoal_protocol::model::{Repository, Workspace};
 
 use self::choice::Fit;
@@ -184,15 +184,16 @@ async fn choose_snapshot(
             return None;
         }
     };
-    let mut known = with_changes(&workspace.path, compatible).await;
+    let Known {
+        mut known,
+        left_out,
+    } = with_changes(&workspace.path, compatible).await;
     let fits: Vec<_> = (known.iter())
         .map(|chosen| Fit::of(&plan.settings.build, &chosen.changed))
         .collect();
     let Some((index, fit)) = choice::best(&fits) else {
-        log!(
-            "{} starts without the seed: no snapshot's commit is known",
-            workspace.name
-        );
+        let reason = left_out.unwrap_or_else(|| "no snapshot fits".to_owned());
+        log!("{} starts without the seed: {reason}", workspace.name);
         return None;
     };
     let chosen = known.swap_remove(index);
@@ -224,16 +225,34 @@ fn compatible(
     }
 }
 
-/// Leaves out those whose commit the repository lost.
-async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>) -> Vec<Chosen> {
+struct Known {
+    known: Vec<Chosen>,
+    /// Why the first snapshot left out was left out.
+    left_out: Option<String>,
+}
+
+/// Each snapshot with the paths whose content in the worktree, unsaved files
+/// included, differs from its commit. Leaves out those whose changes cannot be
+/// listed, as when the repository lost the commit, and those with a changed
+/// symlink, submodule or nested repository, which dating cannot reach.
+async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>) -> Known {
     let mut known = Vec::new();
+    let mut left_out = None;
     for snapshot in snapshots {
-        let commit = snapshot.commit.as_str();
-        if let Ok(changed) = git::seed::changed_between(worktree, commit, "HEAD").await {
-            known.push(Chosen { snapshot, changed });
-        }
+        let commit = &snapshot.commit;
+        let reason = match git::seed::changed_since(worktree, commit.as_str()).await {
+            Ok(Changes::Paths(changed)) => {
+                known.push(Chosen { snapshot, changed });
+                continue;
+            }
+            Ok(Changes::Indirect(path)) => {
+                format!("{path} is a symlink, submodule or nested repository that changed")
+            }
+            Err(error) => format!("listing the changes since {commit} failed: {error:#}"),
+        };
+        left_out.get_or_insert(reason);
     }
-    known
+    Known { known, left_out }
 }
 
 fn log_settings_differ(workspace: &Workspace, differences: &[decide::Difference]) {

@@ -9,6 +9,7 @@ use crate::daemon::test_support::{
     commit, git, install_test_script, manager, native_cloning, repository,
 };
 use crate::daemon::{Manager, notifications::AlertKind};
+use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::state::WorkspaceState;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -327,4 +328,51 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
         .expect("output reset alert");
     assert!(!reset.wakes, "{}", reset.message());
     Ok(())
+}
+
+#[tokio::test]
+async fn a_restored_unsaved_edit_is_newer_than_the_seed_s_outputs() {
+    let (temp, manager) = manager().await;
+    configure(&manager, NO_PRESSURE).await;
+    let script = "#!/bin/sh\nmkdir -p out\ncat tracked > out/built\n";
+    let (checkout, repo) = seeded(&manager, temp.path(), script).await;
+    // Ignored, so the checkpoint leaves the output to the seed.
+    fs::write(checkout.join(".gitignore"), "out/\n").unwrap();
+    commit(&checkout, ".gitignore");
+    let _admitting = admitting(&manager);
+    manager.repositories.refresh_seeds(&*manager).await;
+    let layout = Layout::of(&repo);
+    if !native_cloning(layout.root()) {
+        return assert_clone_refused(&manager, &layout).await;
+    }
+    let workspace = manager
+        .create_workspace(&repo.id, "topic".into(), None, None, None)
+        .await
+        .unwrap();
+    fs::write(workspace.path.join("tracked"), "edited\n").unwrap();
+    manager
+        .spaces
+        .remove_selected(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            UnsavedWork::All,
+            InspectionPolicy::IncludeDirectoryProcesses,
+        )
+        .await
+        .unwrap();
+
+    let restored = manager
+        .restore_workspace(&SpaceSelector::id(&workspace.id))
+        .await
+        .unwrap();
+    let path = &restored.space.worktree().unwrap().path;
+    assert_eq!(
+        fs::read_to_string(path.join("out/built")).unwrap(),
+        "initial\n"
+    );
+    assert_eq!(
+        fs::read_to_string(path.join("tracked")).unwrap(),
+        "edited\n"
+    );
+    assert!(modified(&path.join("tracked")) > modified(&path.join("out/built")));
 }
