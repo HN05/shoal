@@ -70,6 +70,11 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<stopping::StopProcesses>();
     visit.method::<agents::List>();
     visit.method::<agents::Interrupt>();
+    visit.method::<agents::Running>();
+    visit.method::<agents::Session>();
+    visit.method::<agents::Restart>();
+    visit.method::<agents::CancelRestart>();
+    visit.method::<agents::Resume>();
     visit.method::<threads::List>();
     visit.method::<threads::Inbox>();
     visit.method::<threads::Show>();
