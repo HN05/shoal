@@ -21,6 +21,24 @@ impl ForgeRepo {
         items.truncate(search.limit);
         Ok(items)
     }
+
+    /// The numbers of the items [`list`](Self::list) finds, without reading
+    /// any item in full, so that one item that does not read fails none.
+    pub async fn list_numbers(
+        &self,
+        account: &Account,
+        kind: ItemKind,
+        search: &Search,
+    ) -> Result<Vec<u64>> {
+        search.check()?;
+        self.require_all(search.needs())?;
+        let mut numbers = self
+            .kind()
+            .list_numbers(self, account, kind, search)
+            .await?;
+        numbers.truncate(search.limit);
+        Ok(numbers)
+    }
 }
 
 #[cfg(test)]

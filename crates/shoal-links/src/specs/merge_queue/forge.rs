@@ -169,6 +169,16 @@ pub(super) fn queue_forged(code: &mut Code, _: &Picks) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn read_fails(code: &mut Code, picks: &Picks) -> Result<()> {
+    code.forge.unread.insert(pr(picks)?);
+    Ok(())
+}
+
+pub(super) fn read_recovers(code: &mut Code, picks: &Picks) -> Result<()> {
+    code.forge.unread.remove(&pr(picks)?);
+    Ok(())
+}
+
 pub(super) fn queue_branch_moved(code: &mut Code, _: &Picks) -> Result<()> {
     code.forge.queue.branch = Branch::At(forged());
     Ok(())

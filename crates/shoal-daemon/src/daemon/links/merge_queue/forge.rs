@@ -2,7 +2,7 @@
 //! statuses and failed Actions jobs in memory, and serves the bare
 //! repository `remote.git` through `git http-backend`.
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::Write as _,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -44,6 +44,10 @@ pub(super) struct State {
     /// A token whose API requests the forge fails, as a machine's broken
     /// login meets.
     pub(super) failing_token: Option<&'static str>,
+    /// The PRs whose own API requests, such as their reads and timelines,
+    /// the forge answers as not found, as for a PR deleted on the forge,
+    /// while its lists still name them.
+    pub(super) failing_pulls: BTreeSet<u64>,
 }
 
 /// An Actions run whose one job failed.
@@ -67,12 +71,25 @@ pub(super) fn start(remote: PathBuf, state: Shared) -> Server {
         if (state.failing_token).is_some_and(|token| authorization.ends_with(token)) {
             return (500, Vec::new(), br#"{"message": "Broken"}"#.to_vec());
         }
+        if pull_of(path).is_some_and(|pr| state.failing_pulls.contains(&pr)) {
+            return (404, Vec::new(), br#"{"message": "Not Found"}"#.to_vec());
+        }
         api(&mut state, request).unwrap_or((
             404,
             Vec::new(),
             br#"{"message": "Not Found"}"#.to_vec(),
         ))
     })
+}
+
+/// The PR an API request is about, such as its read or its timeline.
+fn pull_of(path: &str) -> Option<u64> {
+    let (path, _) = path.split_once('?').unwrap_or((path, ""));
+    let rest = path.strip_prefix("/api/v1/repos/team/repo/")?;
+    let mut parts = rest.split('/');
+    let kind = parts.next()?;
+    (kind == "pulls" || kind == "issues").then_some(())?;
+    parts.next()?.parse().ok()
 }
 
 /// The path below the repository for a Git request, whether the client

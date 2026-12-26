@@ -246,6 +246,31 @@ PR's history, each PR's state, head, base, draft flag and checks, whether
 the merge review `shoal merge` requires covers its head, and the default
 branch, queue branch, record and PR heads in one fetch.
 
+A PR that does not read, such as one deleted on the forge, fails only its
+own read, and so does one whose label history does not. A failed read says
+nothing of the PR, not even that it is gone, so the queue keeps its label
+and goes on without it. A batch that would otherwise go on waits while it
+holds the PR and the list of queued PRs still names it. A landed batch
+marks the PRs it reads and keeps its record until the rest read, since the
+record alone names what to mark merged; until then the queue merges
+nothing. A PR gone for good leaves the user to delete the record, after
+which the queue goes on without marking it. A record that cannot verify,
+since the PR's head is gone too, marks none of its PRs, so the alert names
+those still open for the user to mark merged or unlabel first: the queue
+would otherwise batch them again.
+
+Each kind of trouble, a failing round or a PR that does not read, reaches
+the user once it has lasted five minutes, with each PR and its error and,
+for a waiting landing, the record to delete. It is news again only after
+it ends: a round that completes ends the kinds it did not meet, while a
+failing round tells nothing of the PRs, and one that stops, such as on a
+refused step, nothing at all. The store keeps which kinds the user heard
+of, as a [lasting condition](coordination.md#machine-news), so a restart
+repeats none. Only the machine that drives the queue tells of the PRs it
+cannot read. A standby that hears of another driver keeps when each kind
+began, so it tells at once should it take over; one that hears of none,
+as while the hub is away, tells of them itself. Each machine tells of its own failing rounds.
+
 Act with the user's login for every push, mark, label and comment. A PR
 that leaves the queue gets one comment naming the reason, and for a
 failed candidate the check and its run, with the failing step and up to

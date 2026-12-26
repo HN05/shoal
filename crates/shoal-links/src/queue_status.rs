@@ -27,7 +27,7 @@ impl Links {
             return Ok(Vec::new());
         };
         let user = self.forges.user_account();
-        let queued = queued_prs(&forge, &user, &queue.label).await?;
+        let queued = queued_prs(&forge, &user, &queue.label).await?.complete()?;
         Ok(queued.into_iter().map(|pr| pr.number).collect())
     }
 

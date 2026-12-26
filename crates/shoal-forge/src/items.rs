@@ -115,6 +115,22 @@ pub(crate) trait Items: ItemShapes + Backend {
         search: &Search,
     ) -> Result<Vec<Item>>;
 
+    /// The numbers of the items [`Items::list_items`] finds, which a forge
+    /// that reads each listed item in full lists without those reads.
+    async fn list_numbers(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        kind: ItemKind,
+        search: &Search,
+    ) -> Result<Vec<u64>> {
+        let items = self.list_items(repo, account, kind, search).await?;
+        Ok((items.into_iter())
+            .filter(|item| search.includes(item.state))
+            .map(|item| item.number)
+            .collect())
+    }
+
     async fn issue_state(
         &self,
         repo: &ForgeRepo,

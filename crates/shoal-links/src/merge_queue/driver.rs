@@ -5,6 +5,8 @@
 mod absences;
 mod batches;
 mod candidates;
+mod failing;
+mod lasting;
 mod observe;
 mod problems;
 mod stalls;
@@ -29,6 +31,9 @@ use shoal_refs::{BranchName, CommitId};
 
 pub(crate) use absences::Absences;
 pub(crate) use batches::Batches;
+pub(crate) use failing::Failing;
+pub(crate) use lasting::Lasting;
+use observe::FailedRead;
 pub(crate) use problems::Problems;
 pub(crate) use stalls::Stalls;
 use steps::Taken;
@@ -63,9 +68,18 @@ pub async fn run(links: Arc<Links>, daemon: Arc<dyn Daemon>) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Drive {
     Off,
-    Driven,
-    /// Another machine ranks before this one and takes the queue's steps.
-    Standby,
+    /// The round went on without the PRs it could not read.
+    Driven {
+        unread: Vec<FailedRead>,
+    },
+    /// This machine waits its turn to take the queue's steps, as another
+    /// that ranks before it would take them.
+    Standby {
+        unread: Vec<FailedRead>,
+        /// Whether another machine drives the queue, as far as this one
+        /// heard.
+        driven_elsewhere: bool,
+    },
     /// This machine cannot drive the queue and leaves it to the machines
     /// that can.
     LeftToOthers,
@@ -120,6 +134,7 @@ impl Links {
                 .drive_merge_queue(daemon, &repository, (now, in_network), &mut drivable)
                 .await;
             self.merge_queue_batches.settle(&repository.id, &drive);
+            self.report_failing(daemon, &repository, &drive, now).await;
             self.merge_queue_problems
                 .report(daemon, &repository, drive)
                 .await;
@@ -248,13 +263,19 @@ impl Round<'_> {
     /// Once this machine takes a round's first step, it takes the steps
     /// after it too, until the queue waits.
     async fn drive(&self) -> Result<Drive> {
+        let mut unread = Vec::new();
         for taken in 0..STEPS_PER_ROUND {
-            let queued = queued_prs(self.forge, self.account, self.label).await?;
-            let mut observed = self.observe(&queued).await?;
+            let labelled = queued_prs(self.forge, self.account, self.label).await?;
+            let mut observed = self.observe(labelled).await?;
             let step = self.next_step(&mut observed).await?;
             (self.batches).observe(&self.repository.id, &observed.snapshot);
+            unread = std::mem::take(&mut observed.failed_reads);
             if taken == 0 && !self.takes_turn(&step) {
-                return Ok(Drive::Standby);
+                let driven_elsewhere = self.rank.driven_elsewhere();
+                return Ok(Drive::Standby {
+                    unread,
+                    driven_elsewhere,
+                });
             }
             if step == Step::Wait {
                 break;
@@ -265,7 +286,7 @@ impl Round<'_> {
                 return Ok(Drive::Stopped(reason));
             }
         }
-        Ok(Drive::Driven)
+        Ok(Drive::Driven { unread })
     }
 
     /// Whether this machine takes `step`, as its rank and the time the queue

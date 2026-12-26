@@ -9,6 +9,7 @@ pub struct Spec {
     pub forge: Forge,
     pub decisions: BTreeMap<String, Decision>,
     pub pushed_failed: bool,
+    pub touched_unread: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,6 +24,7 @@ pub struct Forge {
     pub queue: Queue,
     pub passed: BTreeSet<Commit>,
     pub failed: BTreeSet<Commit>,
+    pub unread: BTreeSet<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

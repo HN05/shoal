@@ -21,16 +21,20 @@ pub fn decide(snapshot: &Snapshot, settings: &Settings) -> Step {
 
 fn next(snapshot: &Snapshot, settings: &Settings) -> ControlFlow<Step, Infallible> {
     let verified = verify(snapshot)?;
-    if let Some(verified) = &verified
-        && snapshot.record_landed
-    {
-        return finish_landing(verified, snapshot);
+    if snapshot.record_landed {
+        match &verified {
+            Some(verified) => return finish_landing(verified, snapshot),
+            None if unread_replay_unavailable(snapshot) => return Break(Step::Wait),
+            None => {}
+        }
     }
     remove_first_unqueued(snapshot)?;
-    if let Some(verified) = &verified
-        && current(verified, snapshot)
-    {
-        return continue_batch(verified, snapshot, settings);
+    if let Some(verified) = &verified {
+        match standing(verified, snapshot) {
+            Standing::Current => return continue_batch(verified, snapshot, settings),
+            Standing::Unread => return Break(Step::Wait),
+            Standing::Stale => {}
+        }
     }
     let batch = new_batch(snapshot, settings)?;
     let empty = snapshot.queue_branch.is_none() && snapshot.record.is_none();
@@ -42,7 +46,9 @@ fn next(snapshot: &Snapshot, settings: &Settings) -> ControlFlow<Step, Infallibl
     })
 }
 
-/// The PRs whose label counts, in the order their labels were added.
+/// The PRs whose label counts, in the order their labels were added. A PR
+/// the round could not read is none of them, so it neither joins a batch nor
+/// loses its label: a failed read is no sign that it changed.
 fn labelled(snapshot: &Snapshot) -> Vec<&QueuePr> {
     let mut labelled: Vec<_> = (snapshot.prs.iter())
         .filter_map(|pr| Some((pr.label.as_ref()?.added_at, pr)))
@@ -89,21 +95,53 @@ fn remove_first_unqueued(snapshot: &Snapshot) -> ControlFlow<Step> {
     Continue(())
 }
 
-/// A batch stays current while the queue branch holds it and nothing it
-/// replays changed. A PR that is admitted later does not make it stale.
-fn current(tip: &VerifiedTip<'_>, snapshot: &Snapshot) -> bool {
+/// How a batch stands against what the snapshot read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// The queue branch holds the batch and nothing it replays changed. A PR
+    /// that is admitted later does not make it stale.
+    Current,
+    /// The batch would be current, but it holds a queued PR the round could
+    /// not read, which may have changed.
+    Unread,
+    Stale,
+}
+
+fn standing(tip: &VerifiedTip<'_>, snapshot: &Snapshot) -> Standing {
     let record = tip.record();
-    let still_queued = |recorded: &RecordedPr| {
-        snapshot.pr(recorded.number).is_some_and(|pr| {
-            pr.state == PrState::Open
-                && pr.label.is_some()
-                && pr.head == recorded.head
-                && removal(pr, snapshot).is_none()
-        })
-    };
-    snapshot.queue_branch.as_ref() == Some(tip.commit())
-        && record.base == snapshot.default_head
-        && record.prs.iter().all(still_queued)
+    let held = snapshot.queue_branch.as_ref() == Some(tip.commit())
+        && record.base == snapshot.default_head;
+    let prs: Vec<Standing> = (record.prs.iter())
+        .map(|recorded| recorded_standing(recorded, snapshot))
+        .collect();
+    if !held || prs.contains(&Standing::Stale) {
+        Standing::Stale
+    } else if prs.contains(&Standing::Unread) {
+        Standing::Unread
+    } else {
+        Standing::Current
+    }
+}
+
+/// An unread PR that the list of queued PRs leaves out lost its label or is
+/// gone, either of which makes its batch stale.
+fn recorded_standing(recorded: &RecordedPr, snapshot: &Snapshot) -> Standing {
+    if let Some(unread) = snapshot.unread(recorded.number) {
+        return match unread.queued {
+            true => Standing::Unread,
+            false => Standing::Stale,
+        };
+    }
+    let still_queued = snapshot.pr(recorded.number).is_some_and(|pr| {
+        pr.state == PrState::Open
+            && pr.label.is_some()
+            && pr.head == recorded.head
+            && removal(pr, snapshot).is_none()
+    });
+    match still_queued {
+        true => Standing::Current,
+        false => Standing::Stale,
+    }
 }
 
 fn continue_batch(
@@ -235,10 +273,27 @@ fn record(inputs: CandidateInputs, tip: &CommitId, lasts: &[CommitId]) -> TipRec
     }
 }
 
+/// Whether the record names a PR the round could not read, and its replay
+/// lacks a commit: perhaps only that PR's head, which did not fetch. A replay
+/// that contradicts the record proves it wrong, whatever is unread.
+fn unread_replay_unavailable(snapshot: &Snapshot) -> bool {
+    let Some(record) = &snapshot.record else {
+        return false;
+    };
+    let unread = (record.prs.iter()).any(|recorded| snapshot.unread(recorded.number).is_some());
+    unread && snapshot.replay(&record.inputs()) == Some(&Replay::Unavailable)
+}
+
 /// Finishes exactly the PRs the landed tip replayed, skipping what is done,
-/// and deletes the queue branch last.
+/// and deletes the queue branch last. The record is all that names a landed
+/// PR the round could not read, so it stays until the PR reads.
 fn finish_landing(tip: &VerifiedTip<'_>, snapshot: &Snapshot) -> ControlFlow<Step, Infallible> {
+    let mut unread = false;
     for recorded in &tip.record().prs {
+        if snapshot.unread(recorded.number).is_some() {
+            unread = true;
+            continue;
+        }
         let Some(pr) = snapshot.pr(recorded.number) else {
             continue;
         };
@@ -261,7 +316,10 @@ fn finish_landing(tip: &VerifiedTip<'_>, snapshot: &Snapshot) -> ControlFlow<Ste
             });
         }
     }
-    Break(Step::DeleteQueueBranch)
+    Break(match unread {
+        true => Step::Wait,
+        false => Step::DeleteQueueBranch,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

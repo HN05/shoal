@@ -1,5 +1,5 @@
 use anyhow::Result;
-use futures_util::{StreamExt as _, TryStreamExt as _, stream};
+use futures_util::{StreamExt as _, stream};
 use shoal_forge::{
     activity::view::ViewRequests as _, conventions::labels::history::LabelHistoryRequests as _,
     items::list::ListRequests as _, transport::account::Account,
@@ -20,26 +20,64 @@ pub struct QueuedPr {
     pub added_at: UnixTime,
 }
 
+/// The PRs that carry a queue's label, as far as their label histories read.
+#[derive(Debug, Default)]
+pub struct Labelled {
+    pub queued: Vec<QueuedPr>,
+    /// The labelled PRs whose history did not read, which may be queued or
+    /// not.
+    pub unread: Vec<UnreadLabel>,
+}
+
+#[derive(Debug)]
+pub struct UnreadLabel {
+    pub number: u64,
+    pub error: anyhow::Error,
+}
+
+impl Labelled {
+    /// The queued PRs, unless a labelled PR's history did not read.
+    pub fn complete(self) -> Result<Vec<QueuedPr>> {
+        match self.unread.into_iter().next() {
+            Some(unread) => {
+                let number = PullNumber::new(unread.number);
+                Err(unread.error.context(format!("read {}", number.selector())))
+            }
+            None => Ok(self.queued),
+        }
+    }
+}
+
 /// The open PRs that carry `label` as `user`'s own login added it, in queue
-/// order. A label another login added last does not queue its PR.
-pub async fn queued_prs(forge: &ForgeRepo, user: &Account, label: &str) -> Result<Vec<QueuedPr>> {
+/// order. A label another login added last does not queue its PR. One PR's
+/// history that does not read leaves only that PR unread.
+pub async fn queued_prs(forge: &ForgeRepo, user: &Account, label: &str) -> Result<Labelled> {
     let labelled = forge
-        .list(user, ItemKind::Pr, &Search::labelled(label))
+        .list_numbers(user, ItemKind::Pr, &Search::labelled(label))
         .await?;
     if labelled.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Labelled::default());
     }
     let login = forge.account_login(user).await?;
-    let additions: Vec<(u64, Option<LabelAddition>)> = stream::iter(labelled)
-        .map(|item| async move {
-            let number = PullNumber::new(item.number);
-            let addition = forge.label_addition(user, number, label).await?;
-            anyhow::Ok((item.number, addition))
+    let reads: Vec<(u64, Result<Option<LabelAddition>>)> = stream::iter(labelled)
+        .map(|number| async move {
+            let pull = PullNumber::new(number);
+            (number, forge.label_addition(user, pull, label).await)
         })
         .buffered(ADDITIONS_READ_AT_ONCE)
-        .try_collect()
-        .await?;
-    Ok(in_queue_order(additions, &login))
+        .collect()
+        .await;
+    let (mut additions, mut unread) = (Vec::new(), Vec::new());
+    for (number, read) in reads {
+        match read {
+            Ok(addition) => additions.push((number, addition)),
+            Err(error) => unread.push(UnreadLabel { number, error }),
+        }
+    }
+    Ok(Labelled {
+        queued: in_queue_order(additions, &login),
+        unread,
+    })
 }
 
 /// The PR `number` as the queue holds it, unless `user`'s own login is not

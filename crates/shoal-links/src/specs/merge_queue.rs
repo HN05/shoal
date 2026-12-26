@@ -17,7 +17,7 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 14] {
+pub fn actions() -> [(&'static str, Action<Code>); 16] {
     [
         ("init", init),
         ("decide", decide),
@@ -33,6 +33,8 @@ pub fn actions() -> [(&'static str, Action<Code>); 14] {
         ("ciRerunPasses", forge::ci_rerun_passes),
         ("queueForged", forge::queue_forged),
         ("queueBranchMoved", forge::queue_branch_moved),
+        ("readFails", forge::read_fails),
+        ("readRecovers", forge::read_recovers),
     ]
 }
 
@@ -51,6 +53,7 @@ pub struct Code {
     forge: spec::Forge,
     decisions: BTreeMap<String, Option<(Step, Queue)>>,
     pushed_failed: bool,
+    touched_unread: bool,
 }
 
 impl Default for Code {
@@ -74,12 +77,14 @@ impl Default for Code {
                 queue: empty(),
                 passed: Default::default(),
                 failed: Default::default(),
+                unread: Default::default(),
             },
             decisions: MACHINES
                 .into_iter()
                 .map(|machine| (machine.to_owned(), None))
                 .collect(),
             pushed_failed: false,
+            touched_unread: false,
         }
     }
 }
@@ -101,6 +106,7 @@ fn init(code: &mut Code, _: &Picks) -> Result<()> {
 fn decide(code: &mut Code, picks: &Picks) -> Result<()> {
     let step = caller::decided(&code.forge)?;
     let pushes_failed = caller::pushes_failed(&code.forge, &step)?;
+    let touches_unread = caller::touches_unread(&code.forge, &step)?;
     let read = code.forge.queue.clone();
     let decision = code.decision(picks)?;
     if decision.is_some() {
@@ -108,6 +114,7 @@ fn decide(code: &mut Code, picks: &Picks) -> Result<()> {
     }
     *decision = Some((step, read));
     code.pushed_failed |= pushes_failed;
+    code.touched_unread |= touches_unread;
     Ok(())
 }
 
@@ -150,6 +157,7 @@ fn observe(code: &Code) -> Spec {
             .map(|(machine, taken)| (machine.clone(), decision(taken)))
             .collect(),
         pushed_failed: code.pushed_failed,
+        touched_unread: code.touched_unread,
     }
 }
 

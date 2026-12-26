@@ -78,5 +78,25 @@
       "00000000-0000-0000-0000-000000000000",
       "space"
     ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "merge_queue_failing"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "merge_queue_unworked"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
   }
 ]

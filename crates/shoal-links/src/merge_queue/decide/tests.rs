@@ -7,7 +7,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 
 use super::*;
-use crate::merge_queue::snapshot::{Candidate, QueueLabel};
+use crate::merge_queue::snapshot::{Candidate, QueueLabel, UnreadPr};
 
 const CHECK: &str = "ci / test (push)";
 
@@ -51,6 +51,7 @@ fn snapshot(prs: Vec<QueuePr>) -> Snapshot {
         default_branch: main(),
         default_head: commit("base"),
         prs,
+        unread: Vec::new(),
         queue_branch: None,
         record: None,
         record_landed: false,
@@ -128,6 +129,14 @@ impl Snapshot {
     fn landed(mut self) -> Self {
         self.record_landed = true;
         self.default_head = self.record.as_ref().unwrap().tip.clone();
+        self
+    }
+
+    /// The round could not read PR `number`, which the list of queued PRs
+    /// names or not as `queued` says.
+    fn unread_pr(mut self, number: u64, queued: bool) -> Self {
+        self.prs.retain(|pr| pr.number != number);
+        self.unread.push(UnreadPr { number, queued });
         self
     }
 
@@ -592,4 +601,96 @@ fn an_edited_pr_keeps_its_batch_and_its_landing() {
             commit: tip_of(&base, &[1]),
         }
     );
+}
+
+#[test]
+fn a_pr_the_round_could_not_read_keeps_its_label_and_the_queue_goes_on_without_it() {
+    let changed = |pr: &mut QueuePr| pr.label.as_mut().unwrap().head = None;
+    let state = snapshot(vec![pr(1), pr(2)])
+        .unread_pr(1, true)
+        .built(&[2], None);
+    assert_eq!(
+        decide(&state, &settings()),
+        Step::Start(batch(&commit("base"), &[2]))
+    );
+    let removable = snapshot(vec![pr(1), pr(2)])
+        .unread_pr(2, true)
+        .with_pr(1, changed);
+    assert_eq!(
+        decide(&removable, &settings()),
+        Step::RemoveLabel {
+            number: 1,
+            reason: Removal::HeadMoved
+        }
+    );
+}
+
+#[test]
+fn a_batch_that_holds_a_queued_pr_the_round_could_not_read_waits_whatever_its_checks() {
+    for state in [StatusState::Success, StatusState::Failure] {
+        let held = snapshot(vec![pr(1), pr(2)])
+            .in_flight(&[1, 2])
+            .built(&[1, 2], Some(state))
+            .unread_pr(1, true);
+        assert_eq!(decide(&held, &settings()), Step::Wait, "{state:?}");
+    }
+}
+
+#[test]
+fn a_batch_whose_unread_pr_left_the_queued_list_or_that_is_stale_anyway_is_replaced() {
+    let unlisted = snapshot(vec![pr(1), pr(2)])
+        .in_flight(&[1, 2])
+        .built(&[1, 2], Some(StatusState::Success))
+        .unread_pr(1, false)
+        .built(&[2], None);
+    assert_eq!(
+        decide(&unlisted, &settings()),
+        Step::Replace(batch(&commit("base"), &[2]))
+    );
+    let mut moved = snapshot(vec![pr(1), pr(2)])
+        .in_flight(&[1, 2])
+        .built(&[1, 2], Some(StatusState::Success))
+        .unread_pr(1, true);
+    moved.default_head = commit("pushed");
+    assert_eq!(
+        decide(&moved, &settings()),
+        Step::Build(inputs(&commit("pushed"), &[2]))
+    );
+}
+
+#[test]
+fn a_landed_record_that_names_an_unread_pr_waits_while_its_replay_lacks_a_commit() {
+    let unavailable = snapshot(vec![pr(1), pr(2)])
+        .in_flight(&[1, 2])
+        .replayed(&[1, 2], Replay::Unavailable)
+        .landed();
+    assert!(matches!(decide(&unavailable, &settings()), Step::Build(_)));
+    let unread = unavailable.unread_pr(1, false);
+    assert_eq!(decide(&unread, &settings()), Step::Wait);
+
+    let contradicted = snapshot(vec![pr(1), pr(2)])
+        .in_flight(&[1, 2])
+        .replayed(&[1, 2], Replay::Conflicts { number: 2 })
+        .landed()
+        .unread_pr(1, false);
+    assert_ne!(decide(&contradicted, &settings()), Step::Wait);
+}
+
+#[test]
+fn a_landing_finishes_the_prs_it_reads_and_keeps_its_record_for_the_rest() {
+    let base = commit("base");
+    let mut state = snapshot(vec![pr(1), pr(2)])
+        .in_flight(&[1, 2])
+        .built(&[1, 2], Some(StatusState::Success))
+        .landed()
+        .unread_pr(1, true);
+    assert_eq!(
+        decide(&state, &settings()),
+        Step::MarkMerged {
+            number: 2,
+            commit: lasts(&base, &[1, 2])[1].clone()
+        }
+    );
+    state = state.with_pr(2, |pr| (pr.state, pr.label) = (PrState::Merged, None));
+    assert_eq!(decide(&state, &settings()), Step::Wait);
 }

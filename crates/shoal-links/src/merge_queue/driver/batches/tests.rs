@@ -28,8 +28,11 @@ fn a_queue_this_machine_stops_driving_shows_no_batch() {
 fn a_queue_this_machine_drives_or_observes_keeps_its_batch() {
     let repo = RepositoryId::from("repo");
     for drive in [
-        Ok(Drive::Driven),
-        Ok(Drive::Standby),
+        Ok(Drive::Driven { unread: Vec::new() }),
+        Ok(Drive::Standby {
+            unread: Vec::new(),
+            driven_elsewhere: true,
+        }),
         Err(anyhow!("the forge timed out")),
     ] {
         let batches = in_flight(&repo);

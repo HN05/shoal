@@ -23,9 +23,9 @@ use shoal_refs::{CommitId, merge_queue_branch};
 
 use crate::merge_queue::{
     driver::Round,
-    queued::QueuedPr,
+    queued::{Labelled, QueuedPr},
     record::{StoredRecord, record_ref},
-    snapshot::{OwnChecks, PrState, QueueLabel, QueuePr, Snapshot},
+    snapshot::{OwnChecks, PrState, QueueLabel, QueuePr, RecordedPr, Snapshot, UnreadPr},
 };
 
 /// The refs the snapshot read, which each push expects.
@@ -42,14 +42,92 @@ pub(crate) struct Observed {
     pub refs: QueueRefs,
     /// Each PR of the snapshot as the forge served it.
     pub pulls: BTreeMap<u64, Current>,
+    pub failed_reads: Vec<FailedRead>,
+}
+
+/// What a round read of the PRs it looked up.
+#[derive(Default)]
+struct Reads {
+    prs: Vec<QueuePr>,
+    pulls: BTreeMap<u64, Current>,
+    unread: Vec<UnreadPr>,
+    failed: Vec<FailedRead>,
+}
+
+impl Reads {
+    /// The head of each PR the snapshot holds, and the recorded head of
+    /// each PR of `recorded` that did not read, which a landed record's
+    /// replay needs.
+    fn heads<'a>(
+        &'a self,
+        recorded: &'a [RecordedPr],
+    ) -> impl Iterator<Item = (u64, &'a CommitId)> {
+        let read = (self.prs.iter()).map(|pr| (pr.number, &pr.head));
+        let unread = (recorded.iter())
+            .filter(|pr| self.unread.iter().any(|unread| unread.number == pr.number))
+            .map(|pr| (pr.number, &pr.head));
+        read.chain(unread)
+    }
+
+    /// `queued` says whether PR `number` may be queued.
+    fn fail(&mut self, number: u64, queued: bool, error: &anyhow::Error) {
+        self.unread.push(UnreadPr { number, queued });
+        let error = format!("{error:#}");
+        self.failed.push(FailedRead {
+            number,
+            error,
+            landing: None,
+        });
+    }
+
+    /// Gives each failed read of a PR that the landed `recorded` replays
+    /// the landing it holds up, kept in `record`.
+    fn landed(&mut self, recorded: &[RecordedPr], record: &str) {
+        let open: Vec<u64> = (recorded.iter())
+            .filter(|recorded| {
+                (self.prs.iter()).any(|pr| {
+                    pr.number == recorded.number && pr.state == PrState::Open && pr.label.is_some()
+                })
+            })
+            .map(|recorded| recorded.number)
+            .collect();
+        for read in &mut self.failed {
+            if recorded.iter().any(|pr| pr.number == read.number) {
+                read.landing = Some(Landing {
+                    record: record.to_owned(),
+                    open: open.clone(),
+                });
+            }
+        }
+    }
+}
+
+/// A PR the round could not read, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FailedRead {
+    pub number: u64,
+    pub error: String,
+    pub landing: Option<Landing>,
+}
+
+/// A landed batch that keeps its record, merging nothing, until a PR it
+/// replays reads: the record alone names the PR to mark merged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Landing {
+    pub record: String,
+    /// The batch's PRs that read as still open and labelled, whose
+    /// changes landed. A landing marks or unlabels them before it waits,
+    /// unless its record does not verify.
+    pub open: Vec<u64>,
 }
 
 impl Round<'_> {
     /// Reads the queue's refs, every queued PR, every PR the record names
-    /// and every finished PR that still carries the label. The snapshot holds
-    /// no candidates yet.
-    pub(crate) async fn observe(&self, queued: &[QueuedPr]) -> Result<Observed> {
-        let numbers: Vec<u64> = queued.iter().map(|pr| pr.number).collect();
+    /// and every finished PR that still carries the label. A PR that does not
+    /// read, or whose label history did not, fails only its own read: one of
+    /// the label's PRs might be queued. The snapshot holds no candidates yet.
+    pub(crate) async fn observe(&self, labelled: Labelled) -> Result<Observed> {
+        let numbers: Vec<u64> = labelled.queued.iter().map(|pr| pr.number).collect();
         let (refs, heads) = self.fetch_refs(&numbers).await?;
         let stored = match &refs.record {
             Some(record) => self.stored_record(record).await,
@@ -65,17 +143,9 @@ impl Round<'_> {
         numbers.extend(self.finished_labelled().await?);
         numbers.sort_unstable();
         numbers.dedup();
-        let mut pulls = BTreeMap::new();
-        let mut prs = Vec::new();
-        for number in numbers {
-            let pull = self.read_pull(number).await?;
-            let label = queued.iter().find(|pr| pr.number == number);
-            if let Some(pr) = self.queue_pr(&pull, label).await? {
-                prs.push(pr);
-            }
-            pulls.insert(number, pull);
-        }
-        self.fetch_heads(&pulls).await?;
+        let mut reads = self.read_prs(numbers, labelled).await;
+        let recorded = stored.as_ref().map_or(&[][..], |stored| &stored.record.prs);
+        self.fetch_heads(reads.heads(recorded)).await?;
         let record_landed = match &stored {
             Some(stored) => {
                 let (tip, head) = (&stored.record.tip, &refs.default_head);
@@ -83,10 +153,14 @@ impl Round<'_> {
             }
             None => false,
         };
+        if record_landed {
+            reads.landed(recorded, &record_ref(self.default_branch));
+        }
         let snapshot = Snapshot {
             default_branch: self.default_branch.clone(),
             default_head: refs.default_head.clone(),
-            prs,
+            prs: reads.prs,
+            unread: reads.unread,
             queue_branch: refs.queue_branch.clone(),
             record: stored.map(|stored| stored.record),
             record_landed,
@@ -95,8 +169,30 @@ impl Round<'_> {
         Ok(Observed {
             snapshot,
             refs,
-            pulls,
+            pulls: reads.pulls,
+            failed_reads: reads.failed,
         })
+    }
+
+    /// Reads the PRs `numbers` name, except those whose label history did
+    /// not read, which stay unread with the rest that fail.
+    async fn read_prs(&self, mut numbers: Vec<u64>, labelled: Labelled) -> Reads {
+        let mut reads = Reads::default();
+        for label in labelled.unread {
+            reads.fail(label.number, true, &label.error);
+        }
+        numbers.retain(|number| !reads.unread.iter().any(|pr| pr.number == *number));
+        for number in numbers {
+            let label = labelled.queued.iter().find(|pr| pr.number == number);
+            match self.read_pr(number, label).await {
+                Ok((pull, pr)) => {
+                    reads.prs.extend(pr);
+                    reads.pulls.insert(number, pull);
+                }
+                Err(error) => reads.fail(number, label.is_some(), &error),
+            }
+        }
+        reads
     }
 
     /// Fetches the default branch, the queue branch, the record and the
@@ -125,16 +221,15 @@ impl Round<'_> {
         Ok((refs, heads))
     }
 
-    /// Fetches the heads of PRs that the first fetch did not, such as those
+    /// Fetches each of `heads` that the first fetch did not, such as those
     /// only the record names, so that candidates can replay them.
-    async fn fetch_heads(&self, pulls: &BTreeMap<u64, Current>) -> Result<()> {
+    async fn fetch_heads(&self, heads: impl Iterator<Item = (u64, &CommitId)>) -> Result<()> {
         let mut missing = Vec::new();
-        for (number, pull) in pulls {
-            let Some(head) = &pull.head_sha else { continue };
+        for (number, head) in heads {
             if shoal_git::has_commit(self.checkout, head.as_str()).await? {
                 continue;
             }
-            missing.extend(self.forge.pull_head_ref(PullNumber::new(*number)));
+            missing.extend(self.forge.pull_head_ref(PullNumber::new(number)));
         }
         if !missing.is_empty() {
             shoal_git::fetch::references(self.checkout, self.remote, &missing).await?;
@@ -151,9 +246,15 @@ impl Round<'_> {
         StoredRecord::parse(read.tip, &read.message).ok()
     }
 
-    async fn read_pull(&self, number: u64) -> Result<Current> {
-        let pull = self.forge.read(self.account, ItemKind::Pr, number).await;
-        pull.with_context(|| format!("read {}", PullNumber::new(number).selector()))
+    /// The PR `number` as the forge serves it, and as the snapshot holds it.
+    async fn read_pr(
+        &self,
+        number: u64,
+        queued: Option<&QueuedPr>,
+    ) -> Result<(Current, Option<QueuePr>)> {
+        let pull = self.forge.read(self.account, ItemKind::Pr, number).await?;
+        let pr = self.queue_pr(&pull, queued).await?;
+        Ok((pull, pr))
     }
 
     /// `None` for a PR the forge names no head or base of.
@@ -194,8 +295,9 @@ impl Round<'_> {
             state: StateFilter::Closed,
             ..Search::labelled(self.label)
         };
-        let finished = self.forge.list(self.account, ItemKind::Pr, &search).await?;
-        Ok(finished.into_iter().map(|item| item.number).collect())
+        (self.forge)
+            .list_numbers(self.account, ItemKind::Pr, &search)
+            .await
     }
 }
 

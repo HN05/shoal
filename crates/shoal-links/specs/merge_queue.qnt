@@ -64,6 +64,8 @@ module merge_queue {
     queue: Queue,
     passed: Set[Commit],
     failed: Set[Commit],
+    // The PRs whose read fails, such as one deleted on the forge.
+    unread: Set[int],
   }
 
   pure val PRS = [1, 2, 3]
@@ -78,6 +80,8 @@ module merge_queue {
   var decisions: str -> Decision
   // Ghost: a machine decided to push a candidate whose gating check failed.
   var pushedFailed: bool
+  // Ghost: a machine decided a step on a PR it could not read.
+  var touchedUnread: bool
 
   // Helpers over the forge's state.
 
@@ -88,6 +92,8 @@ module merge_queue {
   pure def isOpen(f: Forge, pr: int): bool = f.prStates.get(pr) == Open
 
   pure def labelled(f: Forge, pr: int): bool = f.labels.get(pr) != Unlabelled
+
+  pure def readable(f: Forge, pr: int): bool = not(f.unread.contains(pr))
 
   pure def labelTime(f: Forge, pr: int): int = match f.labels.get(pr) {
     | Unlabelled => -1
@@ -117,7 +123,7 @@ module merge_queue {
   // Models `decide::labelled`; label times never tie, since the clock counts.
   pure def labelledPrs(f: Forge): List[int] =
     PRS.foldl([], (sorted, pr) =>
-      if (labelled(f, pr)) {
+      if (readable(f, pr) and labelled(f, pr)) {
         val before = length(sorted.select(other => labelTime(f, other) < labelTime(f, pr)))
         sorted.slice(0, before).append(pr).concat(sorted.slice(before, length(sorted)))
       } else sorted)
@@ -163,16 +169,32 @@ module merge_queue {
 
   pure def landedTip(f: Forge): bool = verified(f) and holds(f.history, recordedTip(f))
 
-  // Models `decide::current`.
-  pure def currentTip(f: Forge): bool =
-    verified(f)
+  // Models `decide::Standing`.
+  type Standing = Current | UnreadHeld | Stale
+
+  pure def worse(a: Standing, b: Standing): Standing =
+    if (a == Stale or b == Stale) Stale
+    else if (a == UnreadHeld or b == UnreadHeld) UnreadHeld
+    else Current
+
+  // Models `decide::recorded_standing`. The list of queued PRs still names
+  // an unread PR that is open and labelled.
+  pure def recordedStanding(f: Forge, recorded: PrHead): Standing =
+    if (not(readable(f, recorded.pr)))
+      if (isOpen(f, recorded.pr) and labelled(f, recorded.pr)) UnreadHeld else Stale
+    else if (isOpen(f, recorded.pr)
+      and labelled(f, recorded.pr)
+      and f.heads.get(recorded.pr) == recorded.head
+      and fate(f, recorded.pr) == Keep) Current
+    else Stale
+
+  // Models `decide::standing` of a verified tip.
+  pure def standing(f: Forge): Standing =
+    if (verified(f)
       and f.queue.branch == At(recordedTip(f))
-      and recordedTip(f).base == headVersion(f)
-      and recordedPrs(f).foldl(true, (ok, recorded) => ok
-        and isOpen(f, recorded.pr)
-        and labelled(f, recorded.pr)
-        and f.heads.get(recorded.pr) == recorded.head
-        and fate(f, recorded.pr) == Keep)
+      and recordedTip(f).base == headVersion(f))
+      recordedPrs(f).foldl(Current, (sofar, recorded) => worse(sofar, recordedStanding(f, recorded)))
+    else Stale
 
   // Models `decide::pick_batch`: each round halves after a failure, so as
   // many rounds as PRs suffice.
@@ -214,6 +236,7 @@ module merge_queue {
     val tip = recordedTip(f)
     val found = range(0, length(tip.prs)).foldl(Undecided, (found, i) =>
       if (found != Undecided) found
+      else if (not(readable(f, tip.prs[i].pr))) Undecided
       else {
         val recorded = tip.prs[i]
         val replayed = candidate(tip.base, tip.prs.slice(0, i + 1))
@@ -227,7 +250,9 @@ module merge_queue {
       })
     match found {
       | Decides(step) => step
-      | Undecided => DeleteQueueBranch
+      | Undecided =>
+        if (not(holdsUnread(f, tip))) DeleteQueueBranch
+        else Wait
     }
   }
 
@@ -236,19 +261,36 @@ module merge_queue {
     if (landedTip(f)) finishLanding(f)
     else match firstRemoval(f) {
       | Decides(step) => step
-      | Undecided =>
-        if (currentTip(f)) continueBatch(f)
-        else match newBatch(f) {
+      | Undecided => match standing(f) {
+        | Current => continueBatch(f)
+        | UnreadHeld => Wait
+        | Stale => match newBatch(f) {
           | Picked(batch) => if (f.queue == EMPTY) Start(batch) else Replace(batch)
           | Rejects(step) => step
           | Trying(_) => if (f.queue == EMPTY) Wait else DeleteQueueBranch
         }
+      }
     }
 
   pure def pushesFailed(f: Forge, step: Step): bool = match step {
     | Start(batch) => f.failed.contains(batch)
     | Replace(batch) => f.failed.contains(batch)
     | _ => false
+  }
+
+  pure def holdsUnread(f: Forge, commit: Commit): bool =
+    commit.prs.foldl(false, (found, pr) => found or not(readable(f, pr.pr)))
+
+  // Whether `step` changes an unread PR, or a batch that holds one.
+  pure def touchesUnread(f: Forge, step: Step): bool = match step {
+    | Wait => false
+    | RemoveLabel(removal) => not(readable(f, removal.pr))
+    | Unlabel(pr) => not(readable(f, pr))
+    | Start(batch) => holdsUnread(f, batch)
+    | Replace(batch) => holdsUnread(f, batch)
+    | Land(land) => holdsUnread(f, land.tip)
+    | MarkMerged(merge) => not(readable(f, merge.pr))
+    | DeleteQueueBranch => verified(f) and holdsUnread(f, recordedTip(f)) and landedTip(f)
   }
 
   pure def landing(record: Record): Record = match record {
@@ -291,15 +333,18 @@ module merge_queue {
       queue: EMPTY,
       passed: Set(),
       failed: Set(),
+      unread: Set(),
     },
     decisions' = MACHINES.mapBy(_ => Idle),
     pushedFailed' = false,
+    touchedUnread' = false,
   }
 
   action changeForge(f: Forge): bool = all {
     forge' = f,
     decisions' = decisions,
     pushedFailed' = pushedFailed,
+    touchedUnread' = touchedUnread,
   }
 
   // A machine reads the forge and decides; Rust builds the candidates the
@@ -308,6 +353,7 @@ module merge_queue {
       decisions.get(machine) == Idle,
       decisions' = decisions.set(machine, Decided({ step: decision(forge), read: forge.queue })),
       pushedFailed' = (pushedFailed or pushesFailed(forge, decision(forge))),
+      touchedUnread' = (touchedUnread or touchesUnread(forge, decision(forge))),
       forge' = forge,
   }
 
@@ -321,6 +367,7 @@ module merge_queue {
       forge' = applied(forge, decided(decisions.get(machine)).step, decided(decisions.get(machine)).read),
       decisions' = decisions.set(machine, Idle),
       pushedFailed' = pushedFailed,
+      touchedUnread' = touchedUnread,
   }
 
   action act = {
@@ -334,6 +381,7 @@ module merge_queue {
     decisions' = decisions.set(machine, Idle),
     forge' = forge,
     pushedFailed' = pushedFailed,
+    touchedUnread' = touchedUnread,
   }
 
   action restart = {
@@ -350,6 +398,7 @@ module merge_queue {
     decisions' = decisions.set(machine, Idle),
     forge' = forge,
     pushedFailed' = pushedFailed,
+    touchedUnread' = touchedUnread,
   }
 
   action refused = {
@@ -481,6 +530,28 @@ module merge_queue {
     changeForge({ ...forge, queue: { ...forge.queue, branch: At(FORGED) } }),
   }
 
+  // A read of the PR fails, round after round, as for a revoked login or
+  // a PR deleted on the forge, until it reads again.
+  action readFailsFor(pr: int): bool = all {
+    readable(forge, pr),
+    changeForge({ ...forge, unread: forge.unread.union(Set(pr)) }),
+  }
+
+  action readFails = {
+    nondet pr = oneOf(Set(1, 2, 3))
+    readFailsFor(pr)
+  }
+
+  action readRecoversFor(pr: int): bool = all {
+    not(readable(forge, pr)),
+    changeForge({ ...forge, unread: forge.unread.exclude(Set(pr)) }),
+  }
+
+  action readRecovers = {
+    nondet pr = oneOf(Set(1, 2, 3))
+    readRecoversFor(pr)
+  }
+
   action step = any {
     decide,
     act,
@@ -495,6 +566,8 @@ module merge_queue {
     ciRerunPasses,
     queueForged,
     queueBranchMoved,
+    readFails,
+    readRecovers,
   }
 
   val defaultMovesOnlyToPassedCandidates =
@@ -526,12 +599,15 @@ module merge_queue {
       })
     })
 
+  val unreadPrsAreLeftAlone = not(touchedUnread)
+
   val invariants = and {
     defaultMovesOnlyToPassedCandidates,
     prsMergeOnlyAtHeldCommits,
     queuedPrsLeaveOnlyByLosingTheirLabel,
     failedCandidatesAreNeverPushedAgain,
     landedPrsMergeOrAreLanding,
+    unreadPrsAreLeftAlone,
   }
 
   action queued(pr: int): bool = labelAddedTo(pr).then(ownChecksFinishFor(pr, true))
@@ -619,4 +695,40 @@ module merge_queue {
       .expect(landedTip(forge))
       .then(actBy("a"))
       .expect(length(branchCommit(forge).prs) == 2 and invariants)
+
+  run anUnreadPrLeavesTheOthersToLandTest =
+    init
+      .then(queued(1)).then(queued(2))
+      .then(readFailsFor(1))
+      .then(takes("a"))
+      .expect(branchCommit(forge).prs == [{ pr: 2, head: 0 }])
+      .then(ciFinishesWith(true))
+      .then(takes("a")).then(takes("a")).then(takes("a")).then(takes("a"))
+      .expect(forge.queue == EMPTY and not(isOpen(forge, 2)) and invariants)
+      .expect(isOpen(forge, 1) and labelled(forge, 1))
+
+  run aBatchWaitsForAPrItCannotReadTest =
+    init
+      .then(queued(1)).then(queued(2))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(readFailsFor(1))
+      .then(takes("a"))
+      .expect(length(forge.history) == 1 and length(branchCommit(forge).prs) == 2 and invariants)
+      .then(readRecoversFor(1))
+      .then(takes("a"))
+      .expect(length(forge.history) == 2 and invariants)
+
+  run aLandingKeepsItsRecordForAPrItCannotReadTest =
+    init
+      .then(queued(1)).then(queued(2))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(takes("a"))
+      .then(readFailsFor(1))
+      .then(takes("a")).then(takes("a")).then(takes("a"))
+      .expect(isLanding(forge) and isOpen(forge, 1) and not(isOpen(forge, 2)) and invariants)
+      .then(readRecoversFor(1))
+      .then(takes("a")).then(takes("a")).then(takes("a"))
+      .expect(forge.queue == EMPTY and not(isOpen(forge, 1)) and invariants)
 }

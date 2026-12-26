@@ -19,6 +19,8 @@ states!(Condition: Variants {
     RunnerUnchanged => "runner_unchanged",
     SeedStale => "seed_stale",
     SeedUnremoved => "seed_unremoved",
+    MergeQueueFailing => "merge_queue_failing",
+    MergeQueueUnworked => "merge_queue_unworked",
 });
 
 shoal_store::stored_record! {

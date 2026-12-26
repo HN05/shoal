@@ -55,8 +55,9 @@ use std::sync::Arc;
 pub use migrations::SCHEMA;
 
 use shoal_daemon_base::{
-    config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess, gates::Gates,
-    notifications::Notifications, shared_polls::SharedPolls, signals::Signals,
+    conditions::Condition, config_state::ConfigState, file_access::FileAccess,
+    forge_access::ForgeAccess, gates::Gates, notifications::Notifications,
+    shared_polls::SharedPolls, signals::Signals,
 };
 use shoal_store::Store;
 
@@ -86,7 +87,8 @@ pub struct Links {
     merge_queue_batches: merge_queue::driver::Batches,
     merge_queue_stalls: merge_queue::driver::Stalls,
     merge_queue_absences: merge_queue::driver::Absences,
-    merge_queue_unworked: merge_queue::driver::Unworked,
+    merge_queue_unworked: merge_queue::driver::Lasting<merge_queue::driver::Unworked>,
+    merge_queue_failing: merge_queue::driver::Lasting<merge_queue::driver::Failing>,
 }
 
 impl Links {
@@ -134,7 +136,8 @@ impl Links {
             merge_queue_batches: Default::default(),
             merge_queue_stalls: Default::default(),
             merge_queue_absences: Default::default(),
-            merge_queue_unworked: Default::default(),
+            merge_queue_unworked: merge_queue::driver::Lasting::new(Condition::MergeQueueUnworked),
+            merge_queue_failing: merge_queue::driver::Lasting::new(Condition::MergeQueueFailing),
         }
     }
 

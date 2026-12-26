@@ -491,6 +491,82 @@ async fn a_refused_mark_keeps_the_landing_until_the_forge_marks_the_pr() {
     assert_eq!(queue.remote_ref("refs/shoal/queue/main"), None);
 }
 
+impl Queue {
+    fn set_unreadable(&self, number: u64, unreadable: bool) {
+        let failing = &mut self.state.lock().unwrap().failing_pulls;
+        match unreadable {
+            true => failing.insert(number),
+            false => failing.remove(&number),
+        };
+    }
+}
+
+#[tokio::test]
+async fn an_unreadable_pr_beside_a_landable_one_lets_it_land_and_alerts_once() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.label(2, USER);
+    queue.set_unreadable(1, true);
+    let start = Instant::now();
+
+    queue.drive_at(start).await;
+    let tip = queue.queue_tip();
+    let files = queue.files_at(&tip);
+    assert!(files.contains("two") && !files.contains("one"), "{files}");
+    queue.pass(&tip, "success");
+    queue.drive_at(start + rank::GRACE).await;
+
+    assert!(queue.pull(2).merge_commit.is_some(), "{:?}", queue.pull(2));
+    let unread = queue.pull(1);
+    assert_eq!((unread.state, unread.merge_commit), ("open", None));
+    assert_eq!(unread.labels, ["merge"]);
+    assert_eq!(stopped_alerts(&queue.manager).await, 1);
+    queue.drive_at(start + rank::GRACE * 2).await;
+    assert_eq!(stopped_alerts(&queue.manager).await, 1);
+}
+
+#[tokio::test]
+async fn a_machine_that_hears_of_no_other_driver_tells_of_an_unreadable_pr_while_it_waits() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.set_unreadable(1, true);
+    queue.unheard_network().await;
+    let start = Instant::now();
+
+    for round in 0..4 {
+        queue.drive_at(start + rank::GRACE * round).await;
+    }
+
+    assert_eq!(stopped_alerts(&queue.manager).await, 1);
+}
+
+#[tokio::test]
+async fn a_landed_pr_that_does_not_read_keeps_the_record_until_it_reads() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.label(2, USER);
+    queue.drive().await;
+    let tip = queue.queue_tip();
+    queue.pass(&tip, "success");
+    queue.set_refuses_marks(true);
+    queue.drive().await;
+    assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip.clone()));
+
+    queue.set_refuses_marks(false);
+    queue.set_unreadable(1, true);
+    queue.drive().await;
+
+    assert!(queue.pull(2).merge_commit.is_some(), "{:?}", queue.pull(2));
+    assert_eq!(queue.pull(1).merge_commit, None);
+    assert!(queue.remote_ref("refs/shoal/queue/main").is_some());
+
+    queue.set_unreadable(1, false);
+    queue.drive().await;
+
+    assert!(queue.pull(1).merge_commit.is_some(), "{:?}", queue.pull(1));
+    assert_eq!(queue.remote_ref("refs/shoal/queue/main"), None);
+}
+
 #[tokio::test]
 async fn a_landed_branch_that_an_open_pr_builds_on_stays() {
     let queue = Queue::new().await;

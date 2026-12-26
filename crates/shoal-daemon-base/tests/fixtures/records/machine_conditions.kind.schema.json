@@ -9,7 +9,9 @@
         "unread_work_memory",
         "runner_unchanged",
         "seed_stale",
-        "seed_unremoved"
+        "seed_unremoved",
+        "merge_queue_failing",
+        "merge_queue_unworked"
       ],
       "type": "string"
     },

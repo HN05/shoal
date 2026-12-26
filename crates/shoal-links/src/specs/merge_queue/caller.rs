@@ -11,7 +11,7 @@ use shoal_refs::{BranchName, CommitId};
 use super::spec::{self, Branch, Checks, Commit, Label, PrHead, PrState, Record};
 use crate::merge_queue::snapshot::{
     self as queue, Candidate, CandidateInputs, OwnChecks, QueueLabel, QueuePr, RecordedPr, Replay,
-    Settings, Snapshot, TipRecord,
+    Settings, Snapshot, TipRecord, UnreadPr,
 };
 use crate::merge_queue::step::{Removal, Step};
 
@@ -46,6 +46,31 @@ pub(super) fn pushes_failed(forge: &spec::Forge, step: &Step) -> Result<bool> {
         _ => return Ok(false),
     };
     Ok(forge.failed.contains(&commit(pushed)?))
+}
+
+/// Whether `step` changes a PR the decision could not read, or a batch that
+/// holds one, as the spec's `touchesUnread` says.
+pub(super) fn touches_unread(forge: &spec::Forge, step: &Step) -> Result<bool> {
+    let unread = |number: u64| Ok(forge.unread.contains(&i64::try_from(number)?));
+    let holds_unread = |tip: &CommitId| -> Result<bool> {
+        Ok(commit(tip)?
+            .prs
+            .iter()
+            .any(|pr| forge.unread.contains(&pr.pr)))
+    };
+    match step {
+        Step::Wait | Step::Build(_) => Ok(false),
+        Step::RemoveLabel { number, .. } | Step::Unlabel { number } => unread(*number),
+        Step::MarkMerged { number, .. } => unread(*number),
+        Step::Start(batch) | Step::Replace(batch) => holds_unread(&batch.record.tip),
+        Step::Land { tip, .. } => holds_unread(tip),
+        Step::DeleteQueueBranch => match &forge.queue.record {
+            Record::Recorded(record) if holds(&forge.history, &record.tip) => {
+                Ok(record.prs.iter().any(|pr| forge.unread.contains(&pr.pr)))
+            }
+            _ => Ok(false),
+        },
+    }
 }
 
 pub(super) fn commit_id(commit: &Commit) -> CommitId {
@@ -110,9 +135,18 @@ fn prefix(base: i64, prs: &[PrHead], count: usize) -> Commit {
     }
 }
 
+/// The list of queued PRs names an unread PR that is open and labelled.
 fn snapshot(forge: &spec::Forge) -> Snapshot {
     let main = BranchName::from("main");
-    let prs = (forge.pr_states.iter())
+    let (read, unread): (Vec<_>, Vec<_>) =
+        (forge.pr_states.iter()).partition(|(pr, _)| !forge.unread.contains(pr));
+    let unread = (unread.into_iter())
+        .map(|(&pr, state)| UnreadPr {
+            number: number(pr),
+            queued: *state == PrState::Open && forge.labels[&pr] != Label::Unlabelled,
+        })
+        .collect();
+    let prs = (read.into_iter())
         .map(|(&pr, state)| QueuePr {
             number: number(pr),
             state: match state {
@@ -146,6 +180,7 @@ fn snapshot(forge: &spec::Forge) -> Snapshot {
         default_branch: main,
         default_head: commit_id(forge.history.last().expect("a default branch")),
         prs,
+        unread,
         queue_branch: match &forge.queue.branch {
             Branch::NoBranch => None,
             Branch::At(commit) => Some(commit_id(commit)),

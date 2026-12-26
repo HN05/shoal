@@ -53,6 +53,21 @@ impl Items for Forgejo {
             .hint_login(self)
     }
 
+    /// Forgejo's issue list names PRs by number and filters them by state,
+    /// so it needs none of the reads that would fail on one broken PR.
+    async fn list_numbers(
+        &self,
+        repo: &ForgeRepo,
+        account: &Account,
+        kind: ItemKind,
+        search: &Search,
+    ) -> Result<Vec<u64>> {
+        let endpoint = search_endpoint(kind, search);
+        rest::list::listed_numbers(repo, account, &endpoint, search.limit)
+            .await
+            .hint_login(self)
+    }
+
     /// Forgejo keeps one exclusive label of a scope from the set it is given,
     /// not necessarily the added one, so the added one replaces the item's.
     async fn prepare_edit(

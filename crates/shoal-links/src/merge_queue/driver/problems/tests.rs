@@ -18,7 +18,7 @@ fn the_user_hears_a_reason_once_and_again_after_the_queue_ran() {
         news(stopped("the forge lacks checks")).as_deref(),
         Some("the forge lacks checks")
     );
-    assert_eq!(news(Drive::Driven), None);
+    assert_eq!(news(Drive::Driven { unread: Vec::new() }), None);
     assert_eq!(
         news(stopped("the forge lacks checks")).as_deref(),
         Some("the forge lacks checks")

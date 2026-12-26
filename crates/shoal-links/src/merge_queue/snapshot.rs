@@ -19,8 +19,10 @@ pub struct Snapshot {
     pub default_branch: BranchName,
     pub default_head: CommitId,
     /// Every PR that carries the queue's label, whatever its state, and
-    /// every PR the queue tip's record names.
+    /// every PR the queue tip's record names, that the round read.
     pub prs: Vec<QueuePr>,
+    /// The PRs of the same kinds that the round could not read.
+    pub unread: Vec<UnreadPr>,
     pub queue_branch: Option<CommitId>,
     /// What the last push to the queue claims it replays. Anyone who can push
     /// may write it, so the decision trusts it only once a rebuilt candidate
@@ -47,6 +49,15 @@ pub struct QueuePr {
     /// Whether the gates `shoal merge` applies, such as a required review,
     /// hold at the PR's head.
     pub gates_hold: bool,
+}
+
+/// A PR whose read failed, which tells nothing of it: not even that it is
+/// gone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnreadPr {
+    pub number: u64,
+    /// Whether the list of queued PRs names it.
+    pub queued: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,5 +179,9 @@ impl Snapshot {
 
     pub fn pr(&self, number: u64) -> Option<&QueuePr> {
         self.prs.iter().find(|pr| pr.number == number)
+    }
+
+    pub fn unread(&self, number: u64) -> Option<&UnreadPr> {
+        self.unread.iter().find(|pr| pr.number == number)
     }
 }
