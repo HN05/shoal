@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{resources::ResourceRequest, space_names::SpaceSelector};
 use shoal_refs::CommitId;
-use shoal_runner::daemon::{Leases, RecordedJobWorkspace, Workspaces};
+use shoal_runner::daemon::{Leases, RecordClaim, RecordedJobWorkspace, Workspaces};
 use std::{collections::BTreeMap, path::PathBuf};
 
 use crate::{
@@ -63,11 +63,12 @@ impl Workspaces for Manager {
         repository: &'a RepositoryId,
         directory: &'a str,
         at: (&'a CommitId, Option<&'a str>),
+        claim: RecordClaim,
     ) -> BoxFuture<'a, Result<Box<dyn RecordedJobWorkspace<'a> + 'a>>> {
         Box::pin(async move {
             let recorded = (self
                 .spaces
-                .record_job_workspace(self, space, repository, directory, at))
+                .record_job_workspace(self, space, repository, directory, at, claim))
             .await?;
             let recorded: Box<dyn RecordedJobWorkspace<'a> + 'a> = Box::new(Recorded {
                 manager: self,
