@@ -508,7 +508,6 @@ impl Coordination {
         };
         let request = request.clone();
         let (coordinator, key, id) = (coordinator.to_owned(), request.key.clone(), request.number);
-        let _guard = self.gates.lock_simulators().await;
         let outside = self.records.clone();
         self.store
             .write(move |tx| {
@@ -539,9 +538,6 @@ impl Coordination {
     ) -> Result<(ApprovalRequest, FollowUps)> {
         let _held = prepare_carrying_out(daemon, &request, approve).await?;
         let key = request.key;
-        // Simulator allocation checks approval and mutates devices in separate
-        // transactions under this gate; a decision must not land between them.
-        let _guard = self.gates.lock_simulators().await;
         let outside = self.records.clone();
         self.store
             .write(move |tx| decide_and_place(tx, &key, approve, &*outside))

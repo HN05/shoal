@@ -422,3 +422,36 @@ async fn a_request_past_a_removed_decider_elsewhere_passes_on_to_a_party_above_i
         .unwrap();
     assert_eq!(stored(&fixture, &request).await.decider, Some(far));
 }
+
+#[tokio::test]
+async fn a_port_s_approval_completes_while_a_simulator_boots() {
+    let fixture = Arc::new(Fixture::in_no_hub(|daemon| daemon.gate = Box::new(Ungated)).await);
+    let space = fixture.workspace("ports", None).await.id;
+    let port = ApprovalRequest::new(
+        &space,
+        Target::Port("web".into()),
+        "default",
+        Specification::Port(shoal_protocol::approvals::PortSpecification {
+            env: "PORT".into(),
+            on_conflict: shoal_protocol::config::repo::ConflictPolicy::Suggest,
+            preferred: None,
+            range: [3000, 3999],
+        }),
+        shoal_protocol::config::repo::Lifetime::Workspace,
+        Some("serve the web app"),
+    );
+    let asked = fixture.coordination.request_approval(port).await;
+    let request = asked.unwrap().unwrap();
+    let _booting = fixture.coordination.gates.lock_simulators().await;
+
+    let decided = (fixture.coordination).decide_approval(
+        &**fixture,
+        request.number,
+        true,
+        None,
+        Default::default(),
+        None,
+    );
+    let decided = shoal_core::test_support::stalls::guard("the port's approval", decided).await;
+    assert_eq!(decided.unwrap().status, DecisionStatus::Approved);
+}
