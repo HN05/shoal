@@ -442,9 +442,9 @@ the host. Its `[env]` must match too, unless
 is `true`. The cache itself still warms again after any `[env]` change.
 
 Of the snapshots that match, the worktree takes the one whose commit has the
-same build inputs as its own, then the one whose commit differs from its own
-in the fewest files, then the newest. The daemon log names the commit it
-chose for each cache.
+same build inputs as its files, unsaved ones included, then the one whose
+commit differs from its files in the fewest paths, then the newest. The daemon
+log names the commit it chose for each cache.
 
 While a cache's warming that brings the worktree's build inputs waits or
 runs, and no snapshot of that cache has them, the worktree waits for that
@@ -462,11 +462,17 @@ of their warning thresholds. A [copy](create.md#copies) of a workspace's
 current files takes that workspace's outputs instead.
 
 When the worktree clones at least one path, Shoal gives the snapshot's
-modification time to every tracked file its commit left unchanged. It does
-the same for every directory that holds tracked files in which it changed no
-path. With several caches, each file takes the earliest time of the
-snapshots that cloned into the worktree. So tools that compare modification
-times, such as Cargo and make, rebuild only changed files.
+modification time to every tracked file whose content matches the snapshot's
+commit. It does the same for every directory that holds tracked files in which
+no path changed. With several caches, each file takes the earliest time of the
+snapshots that cloned into the worktree. Its other tracked and untracked files,
+such as the unsaved files of a restore or a copy, and the directories that hold
+a changed or deleted path, get the current time. So tools that compare
+modification times, such as Cargo and make, rebuild only changed files. Ignored
+files keep their own times, so a build does not see an ignored input that
+differs from the snapshot's as changed. A worktree whose symlinks, submodules
+or nested repositories differ from a snapshot's commit does not take that
+snapshot.
 
 Cloned files share disk blocks with the snapshot until rewritten. An output
 that records an absolute path, such as the path a test binary was compiled

@@ -66,7 +66,33 @@ pub enum Changes {
     Indirect(String),
 }
 
+/// The worktree's files that Git neither tracks nor ignores, as they were when
+/// listed.
+#[derive(Debug)]
+pub struct Untracked(Changes);
+
+pub async fn untracked(worktree: &Path) -> Result<Untracked> {
+    let listing = run(
+        worktree,
+        &["ls-files", "-z", "--others", "--exclude-standard"],
+    )
+    .await?;
+    let root = worktree.to_owned();
+    crate::fsutil::off_runtime::run(move || untracked_inputs(&root, &listing)).await
+}
+
 pub async fn changed_since(worktree: &Path, commit: &str) -> Result<Changes> {
+    let untracked = untracked(worktree).await?;
+    changed_since_listing(worktree, commit, &untracked).await
+}
+
+/// As [`changed_since`], with the untracked files of an earlier listing, so
+/// files that arrived since, such as outputs, do not count.
+pub async fn changed_since_listing(
+    worktree: &Path,
+    commit: &str,
+    untracked: &Untracked,
+) -> Result<Changes> {
     let diff = run(
         worktree,
         &[
@@ -80,16 +106,18 @@ pub async fn changed_since(worktree: &Path, commit: &str) -> Result<Changes> {
         ],
     )
     .await?;
-    let extra = run(
-        worktree,
-        &["ls-files", "-z", "--others", "--exclude-standard"],
-    )
-    .await?;
-    let root = worktree.to_owned();
-    crate::fsutil::off_runtime::run(move || changed_inputs(&root, &diff, &extra)).await
+    let mut paths = match tracked_changes(&diff)? {
+        Changes::Paths(paths) => paths,
+        indirect @ Changes::Indirect(_) => return Ok(indirect),
+    };
+    match &untracked.0 {
+        Changes::Paths(extra) => paths.extend(extra.iter().cloned()),
+        Changes::Indirect(path) => return Ok(Changes::Indirect(path.clone())),
+    }
+    Ok(Changes::Paths(paths))
 }
 
-fn changed_inputs(root: &Path, diff: &str, extra: &str) -> Result<Changes> {
+fn tracked_changes(diff: &str) -> Result<Changes> {
     let mut paths = HashSet::new();
     let mut records = names(diff);
     while let Some(header) = records.next() {
@@ -106,14 +134,19 @@ fn changed_inputs(root: &Path, diff: &str, extra: &str) -> Result<Changes> {
         }
         paths.insert(path);
     }
-    for path in names(extra) {
+    Ok(Changes::Paths(paths))
+}
+
+fn untracked_inputs(root: &Path, listing: &str) -> Result<Untracked> {
+    let mut paths = HashSet::new();
+    for path in names(listing) {
         let metadata = root.join(&path).symlink_metadata()?;
         if metadata.is_dir() || metadata.is_symlink() {
-            return Ok(Changes::Indirect(path));
+            return Ok(Untracked(Changes::Indirect(path)));
         }
         paths.insert(path);
     }
-    Ok(Changes::Paths(paths))
+    Ok(Untracked(Changes::Paths(paths)))
 }
 
 /// A worktree's tracked files, split by whether their content matches HEAD.
