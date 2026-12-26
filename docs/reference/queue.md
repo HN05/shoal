@@ -202,11 +202,11 @@ request can clear the hold sooner. For a waiting restore Shoal may
 ## Commands and seed builds
 
 [Commands](run.md#waiting-for-memory), [CI jobs](ci.md#job-admission) and
-[seed builds](setup.md#seed-builds) share memory but take no heavy slots.
-One build can start alone with healthy memory even if its estimate needs
-the whole machine. Commands rank with their workspace. A matching seed
-build goes just before its first waiting consumer. An unused seed runs
-after all priorities and displaces nothing.
+[cache warmings](setup.md#warmed-caches) share memory but take no heavy
+slots. One build can start alone with healthy memory even if its estimate
+needs the whole machine. Commands rank with their workspace. Each cache's
+warming goes just before the first waiting work that needs that cache. A
+warming nothing waits for runs after all priorities and displaces nothing.
 
 ## Restores
 

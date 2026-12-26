@@ -746,7 +746,7 @@ Check `shoal network ls --json` for the machine's last report.
   [at-risk machines](#at-risk). Disposable work can use them.
 - **Why another machine?** `balanced` considers queue load, free memory,
   demand from repositories a machine alone serves (`exclusive`),
-  [seed](setup.md#seed-builds) readiness and relative speed. A speed of
+  [warmed cache](setup.md#warmed-caches) readiness and relative speed. A speed of
   200 means comparable work took half as long. No shared measurements
   means no speed estimate. See the [ranking rules](../design/hub.md#policies).
 

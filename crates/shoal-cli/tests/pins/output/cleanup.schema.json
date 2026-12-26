@@ -598,6 +598,12 @@
     },
     "OutputCleanup": {
       "properties": {
+        "cache": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -743,6 +749,9 @@
     },
     "OutputTarget": {
       "properties": {
+        "cache": {
+          "type": "string"
+        },
         "device": {
           "format": "uint64",
           "minimum": 0,
@@ -765,6 +774,7 @@
         "worktree",
         "path",
         "device",
+        "cache",
         "outputs"
       ],
       "type": "object"
@@ -789,7 +799,10 @@
         },
         "outputs": {
           "additionalProperties": {
-            "$ref": "#/$defs/OutputTarget"
+            "items": {
+              "$ref": "#/$defs/OutputTarget"
+            },
+            "type": "array"
           },
           "type": "object"
         }

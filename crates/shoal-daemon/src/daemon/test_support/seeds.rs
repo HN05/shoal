@@ -23,6 +23,9 @@ impl Drop for AbortOnDrop {
 pub(crate) const NO_PRESSURE: &str =
     "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false\n";
 
+/// Warms the copy cache `out` by running `seed.sh`.
+pub(crate) const SEED: &str = "setup.caches = ['out']\n[caches.out]\naccess = 'copy'\nwarm = ['./seed.sh']\npaths = ['out']\n";
+
 pub(crate) async fn output_seed(manager: &std::sync::Arc<Manager>, root: &Path) -> Repository {
     super::configure(manager, NO_PRESSURE).await;
     let (_, repo) = seeded(manager, root, "#!/bin/sh\nmkdir -p out/seed\n").await;
@@ -36,11 +39,7 @@ pub(crate) async fn seeded(manager: &Manager, root: &Path, script: &str) -> (Pat
     let checkout = repository(root, "repo");
     let path = checkout.join("seed.sh");
     install_test_script(&path, script);
-    fs::write(
-        checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n",
-    )
-    .unwrap();
+    fs::write(checkout.join(".shoal.toml"), SEED).unwrap();
     for file in ["seed.sh", ".shoal.toml"] {
         commit(&checkout, file);
     }

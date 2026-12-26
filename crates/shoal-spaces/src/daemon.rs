@@ -739,11 +739,12 @@ pub trait Seeds: Send + Sync {
 
     fn stop_seed_wait(&self, id: &SpaceId);
 
-    fn verified_seed_worktree<'a>(
+    /// The worktrees of `repo`'s seeds in `root` that Shoal owns.
+    fn verified_seed_worktrees<'a>(
         &'a self,
         repo: &'a Repository,
         root: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>>;
+    ) -> BoxFuture<'a, Vec<PathBuf>>;
 }
 
 #[interface]

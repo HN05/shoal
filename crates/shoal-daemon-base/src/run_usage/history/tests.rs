@@ -31,7 +31,9 @@ fn keys() -> Vec<RunKey> {
     vec![
         job("rust"),
         job("lint"),
-        RunKey::SeedBuild,
+        RunKey::SeedBuild {
+            cache: "target".into(),
+        },
         RunKey::Command(CommandKey::Named("test".into())),
         argv("cargo nextest run -p a"),
         argv("cargo nextest run -p b"),

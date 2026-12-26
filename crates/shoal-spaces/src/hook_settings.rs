@@ -50,7 +50,8 @@ impl Spaces {
             .await?;
         // The caller renders the hook's `[env]` with the temporary directory,
         // which is gone after removal. Only the daemon creates its caches.
-        crate::caches::directories(&repository, &settings.caches)?;
+        let worktree = &workspace.repository.worktree.id;
+        crate::caches::directories(&repository, &settings.caches, Some(worktree))?;
         if !matches!(kind, HookKind::PostRemove) {
             shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;
         }

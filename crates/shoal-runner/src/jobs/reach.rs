@@ -83,7 +83,8 @@ async fn container_presets(daemon: &dyn Daemon, workspace: &Workspace) -> Result
         .await?;
     let names = settings.setup.presets.as_deref().unwrap_or_default();
     let values = presets::container_environment(names, &settings.env);
-    let caches = shoal_core::caches::locate(&repository, &settings.caches);
+    let worktree = &workspace.repository.worktree.id;
+    let caches = shoal_core::caches::locate(&repository, &settings.caches, Some(worktree));
     let cargo_home = caches.get(presets::CARGO_HOME_CACHE).cloned();
     let rendered = shoal_core::env::render_cache_placeholders(&values, &caches);
     let env = (rendered.into_iter())

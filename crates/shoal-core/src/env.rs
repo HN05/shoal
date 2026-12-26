@@ -5,11 +5,12 @@ use shoal_refs::BranchName;
 use std::{
     collections::BTreeMap,
     ffi::{OsStr, OsString},
-    path::{Path, PathBuf},
+    path::Path,
 };
 use tokio::process::Command;
 
 use crate::{
+    caches::CacheDirectories,
     model::{ExecutionSpace, PortReservation, RepositoryPart, Space},
     paths::Paths,
     placeholders,
@@ -42,7 +43,7 @@ pub fn render_configured_environment<P: RepositoryPart>(
     space: &Space<P>,
     repository_name: Option<&str>,
     ports: &[PortReservation],
-    caches: &BTreeMap<String, PathBuf>,
+    caches: &CacheDirectories,
     tmp_dir: Option<&Path>,
 ) -> BTreeMap<String, OsString> {
     let (mut fields, lacking) = space_fields(space, repository_name);
@@ -98,7 +99,7 @@ pub fn render_seed_environment(
     worktree: &Path,
     branch: &str,
     repository_name: &str,
-    caches: &BTreeMap<String, PathBuf>,
+    caches: &CacheDirectories,
 ) -> BTreeMap<String, OsString> {
     let fields = workspace_fields(".seed", worktree, Some(branch), repository_name);
     render_environment(values, fields, caches, None)
@@ -108,7 +109,7 @@ pub fn render_seed_environment(
 /// directory in `caches`, as for work that names no workspace path.
 pub fn render_cache_placeholders(
     values: &BTreeMap<String, String>,
-    caches: &BTreeMap<String, PathBuf>,
+    caches: &CacheDirectories,
 ) -> BTreeMap<String, OsString> {
     render_environment(values, Vec::new(), caches, None)
 }
@@ -128,13 +129,21 @@ fn workspace_fields<'a>(
     ]
 }
 
+/// A variable naming a cache the work cannot use, such as a copy cache
+/// outside a worktree, stays unset.
 fn render_environment(
     values: &BTreeMap<String, String>,
     fields: Vec<(&str, &std::ffi::OsStr)>,
-    caches: &BTreeMap<String, PathBuf>,
+    caches: &CacheDirectories,
     tmp_dir: Option<&Path>,
 ) -> BTreeMap<String, OsString> {
+    let unavailable: Vec<_> = (caches.unavailable().iter())
+        .map(|name| format!("{{cache.{name}}}"))
+        .collect();
+    let unavailable: Vec<&str> = unavailable.iter().map(String::as_str).collect();
+    let values = without(values, &unavailable);
     let cache_keys: Vec<_> = caches
+        .located()
         .iter()
         .map(|(name, directory)| (format!("{{cache.{name}}}"), directory))
         .collect();

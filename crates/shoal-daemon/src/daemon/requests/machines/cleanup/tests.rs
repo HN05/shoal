@@ -1,9 +1,6 @@
 use super::*;
 use crate::{
-    config::{
-        overload::Overload,
-        repo::{Cache, CacheScope},
-    },
+    config::{overload::Overload, repo::Cache},
     daemon::test_support::{manager, repository},
 };
 use shoal_protocol::{
@@ -68,13 +65,8 @@ async fn a_build_starting_after_preview_keeps_its_caches() -> Result<()> {
 }
 
 fn cache_file(repo: &shoal_protocol::model::Repository) -> Result<PathBuf> {
-    let configured = BTreeMap::from([(
-        "go".into(),
-        Cache {
-            scope: CacheScope::Shared,
-        },
-    )]);
-    let path = crate::caches::directories(repo, &configured)?["go"].join("file");
+    let configured = BTreeMap::from([("go".into(), Cache::default())]);
+    let path = crate::caches::directories(repo, &configured, None)?["go"].join("file");
     std::fs::write(&path, vec![1; 8192])?;
     Ok(path)
 }

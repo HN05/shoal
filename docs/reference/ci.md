@@ -212,7 +212,7 @@ By default, the runner registers these `runs-on` labels, which
 changes:
 
 - `shoal`: the job runs in a Shoal workspace, started from the
-  [seed build](setup.md#seed-builds), with `SHOAL_WORKSPACE_PATH` set;
+  [warmed caches](setup.md#warmed-caches), with `SHOAL_WORKSPACE_PATH` set;
 - `<os>`: `linux` or `macos`;
 - `<os>-<arch>`, such as `linux-x86_64` or `macos-arm64`;
 - `docker`: the job runs in containers, as [container jobs](#container-jobs)
@@ -291,7 +291,7 @@ through `CARGO_MAKEFLAGS`. Make and Ninja choose their own concurrency.
 ### Run a job
 
 Host steps in a `shoal` workspace start at the job commit with the
-[seed](setup.md#seed-builds) and skip setup. They inherit workspace
+[warmed caches](setup.md#warmed-caches) and skip setup. They inherit workspace
 settings, preset variables, TMPDIR and a scope token with
 [all permissions denied](modes.md#the-system-mode). Shoal supplies no
 agent secrets or forge credentials beyond the forge's job token.
@@ -346,9 +346,9 @@ runtime even if you switch contexts.
 A job with `runs-on: [shoal, docker]` runs in a Shoal workspace, as a
 `shoal` job does, with its steps in its `container:` image, else in
 `runner.default_image`. The image needs only its toolchain and `/bin/sh`.
-The workspace starts from the [seed](setup.md#build-in-an-image) built in
-`[setup.seed] image`, while that image's ID is the one the seed was built in,
-and otherwise without a seed. Shoal cannot see a job's own image before the
+The workspace starts from the [caches warmed](setup.md#warm-in-an-image) in
+`setup.image`, while that image's ID is the one they warmed in, and
+otherwise without them. Shoal cannot see a job's own image before the
 job starts, so a job in another image may start from outputs that do not fit
 it. Shoal tells you of such a job, by its image's name, once for each pair of
 names.

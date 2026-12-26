@@ -135,17 +135,11 @@ async fn a_workspace_s_directories_are_its_worktree_git_directory_caches_and_tmp
         .create_workspace(&repo.id, "feature".into(), None, None, None)
         .await
         .unwrap();
-    std::fs::write(
-        workspace.path.join(".shoal.toml"),
-        "[caches.go]\nscope = 'shared'\n",
-    )
-    .unwrap();
+    std::fs::write(workspace.path.join(".shoal.toml"), "[caches.go]\n").unwrap();
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
-    let go = shoal_core::config::repo::Cache {
-        scope: shoal_core::config::repo::CacheScope::Shared,
-    };
+    let go = shoal_core::config::repo::Cache::default();
     let configured = std::collections::BTreeMap::from([("go".to_owned(), go)]);
-    let cache = shoal_core::caches::locate(&repo, &configured)["go"].clone();
+    let cache = shoal_core::caches::locate(&repo, &configured, None)["go"].clone();
 
     let directories = manager
         .spaces

@@ -126,7 +126,7 @@ fn admitted_command(id: QueueEntryId, run: &OneShot) -> Option<AdmittedCommand> 
     run.admitted.borrow().as_ref()?;
     let label = match &measured.kind {
         MeasuredKind::Command(command) => format!("shoal run {command}"),
-        MeasuredKind::SeedBuild(_) => "seed build".into(),
+        MeasuredKind::SeedBuild { cache, .. } => format!("warming {cache}"),
     };
     Some(AdmittedCommand {
         id,

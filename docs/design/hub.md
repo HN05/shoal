@@ -1922,7 +1922,8 @@ When a machine's admission picks a pooled task, the machine records a claim
 that holds the task's room, then bids for the task. A start's claim holds
 an agent's slot, and a job's holds a job's room. The claim records which it
 holds. The bid carries the machine's capacity as it bids, its
-[seed delay](#capacity-reports) for the task's repository, and whether the
+[seed delay](#capacity-reports) for the task's repository, the longest of
+its warmed caches', and whether the
 machine starts the work in free room or only by displacing running work. The
 hub collects the bids for a task over a window of two seconds and grants the
 task to the best bidder.

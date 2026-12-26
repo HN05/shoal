@@ -5,8 +5,8 @@ use crate::seed::build::{self, Settings};
 
 fn build(commit: &str, tag: &str) -> Build {
     let settings = Settings {
-        build: build::Build::Presets(vec![]),
-        paths: vec![],
+        build: build::Build::Command(vec!["seed.sh".into()]),
+        outputs: build::Outputs::default(),
         tracks_env: true,
         environment: BTreeMap::from([("TAG".into(), tag.into())]),
         image: None,

@@ -5,7 +5,10 @@ use crate::config::presets::{environment, job_environment};
 
 #[test]
 fn preset_variables_give_way_to_configured_ones() {
-    let configured = BTreeMap::from([("GOFLAGS".to_owned(), "-mod=vendor".to_owned())]);
+    let configured = BTreeMap::from([
+        ("GOFLAGS".to_owned(), "-mod=vendor".to_owned()),
+        ("GOCACHE".to_owned(), "/srv/go".to_owned()),
+    ]);
     assert_eq!(environment(&[Preset::Go], configured.clone()), configured);
     assert_eq!(
         environment(&[Preset::Cargo, Preset::Go], BTreeMap::new())["GOFLAGS"],

@@ -1,4 +1,4 @@
-//! A job's workspace starts from the seed built in `[setup.seed] image` before
+//! A job's workspace starts from the caches warmed in `[setup] image` before
 //! Shoal can see the job's own image, since the forge's listing of waiting jobs
 //! does not name it.
 use std::collections::HashSet;
@@ -53,8 +53,8 @@ impl Runner {
         }
     }
 
-    /// Tells each pair of names once, and nothing where the repository builds
-    /// no seed.
+    /// Tells each pair of names once, and nothing where the repository warms
+    /// no cache.
     async fn compare_job_image(&self, daemon: &dyn Daemon, job: &ClaimedJob, image: String) {
         let config = self.config();
         let settings = daemon
@@ -62,8 +62,8 @@ impl Runner {
             .repository_settings_from(&config, &job.repository_id)
             .await;
         let seed = match settings {
-            Ok(settings) if !settings.setup.builds_seed() => return,
-            Ok(settings) => settings.setup.seed.image.clone(),
+            Ok(settings) if settings.warmed_caches().next().is_none() => return,
+            Ok(settings) => settings.setup.image.clone(),
             Err(error) => {
                 return log!("runner: the seed image of {}: {error:#}", job.job.job.name);
             }
@@ -88,13 +88,13 @@ fn differs(seed: Option<&str>, image: &str) -> bool {
 fn mismatch_message(name: &str, seed: Option<&str>, image: &str) -> String {
     let consequence = match seed {
         Some(seed) => format!(
-            "`[setup.seed] image` names {seed}, so its workspace may have started from \
-             outputs built in {seed}, which may not fit {image}"
+            "`[setup] image` names {seed}, so its workspace may have started from \
+             outputs warmed in {seed}, which may not fit {image}"
         ),
-        None => "`[setup.seed] image` names none, so it started without the seed".to_owned(),
+        None => "`[setup] image` names none, so it started without the warmed caches".to_owned(),
     };
     format!(
-        "CI job {name} runs in {image}, and {consequence}. Set `[setup.seed] image` to the \
+        "CI job {name} runs in {image}, and {consequence}. Set `[setup] image` to the \
          image the repository's `[shoal, docker]` jobs run in."
     )
 }

@@ -21,7 +21,7 @@ its own, from the first file that sets it, except for [labels](#labels).
    registrations of the same origin without cloning the repository.
 3. The **repository file** in a workspace's worktree: `.shoal.toml` or
    `.shoal/config.toml`, never both. Where no workspace applies, such as for
-   the seed build, the registered checkout's file applies.
+   warming a cache, the registered checkout's file applies.
 4. The **global config**: `~/.config/shoal/config.toml`, or
    `$XDG_CONFIG_HOME/shoal/config.toml`. `shoal daemon install` creates it
    from [default.toml](../../../../../shoal-core/configs/default.toml).
@@ -64,7 +64,7 @@ on its own. An empty list in a higher layer replaces a lower layer's list,
 which turns inherited entries off.
 
 In the local config, a relative hook path or `setup.command` names a script in
-its `.shoal` directory. `setup.seed` stays relative to the worktree.
+its `.shoal` directory. A cache's `warm` command stays relative to the worktree.
 
 The [`config` commands](../../../../../../docs/reference/config.md) show every
 effective option with the layer that set it, edit each file and print this
@@ -1404,6 +1404,8 @@ command = "scripts/setup.sh"             # Prepares a new worktree; must exit 0
 copy_ignored = true                      # Copy the checkout's ignored files first
 copy_ignored_exclude = ["node_modules/"] # Gitignore-style patterns not to copy; default []
 presets = ["cargo", "bun"]               # Build tools to set up; default []
+caches = ["frontend"]                    # Warmed caches new worktrees start from; default []
+image = "rust:1.85"                      # Warm in this image, for [shoal, docker] jobs
 ```
 
 - `command` is one executable path, relative to the worktree's root. Shoal
@@ -1416,42 +1418,22 @@ presets = ["cargo", "bun"]               # Build tools to set up; default []
 - `presets` names the build tools a repository uses: `cargo`, `npm`, `pnpm`,
   `yarn`, `bun`, `go`, `xcode`, `zig` and `ccache`. The global list applies
   to every repository that names none, and `presets = []` turns it off.
-  Presets that keep the same seed output cannot be combined. A variable
-  `[env]` sets wins over a preset's, and an [`[mcp]`](#mcp-servers) table
-  over a preset's server.
+  A variable `[env]` sets wins over a preset's, and an
+  [`[mcp]`](#mcp-servers) table over a preset's server.
+- `caches` names the [caches](#caches) that warm and that each new worktree
+  starts from, beside those its presets warm. Each cache with a `warm`
+  command must be listed, and each listed cache must warm.
+- `image` warms the caches in that container image, with the mounts a
+  `[shoal, docker]` job gets, so those jobs start from them. It applies on a
+  machine whose runner runs the repository's `[shoal, docker]` jobs: Linux
+  with a rootless Docker or Podman, and `runner.labels` that take them.
+  Elsewhere the caches warm on the host. A cache warmed in an image serves
+  only those jobs, and only while the image's ID, as the runtime has it, is
+  the one it warmed in.
 
-See [setup and hooks](../../../../../../docs/reference/setup.md) and
-[build tool presets](../../../../../../docs/reference/setup.md#build-tool-presets).
-
-### Seed builds
-
-```toml
-[setup.seed]
-command = "scripts/seed.sh"  # In the seed worktree; builds the default branch
-paths = ["target"]           # Build outputs, relative to the worktree
-tracks_env = true            # The build tool rebuilds what an [env] change affects
-image = "rust:1.85"          # Build in this image, for [shoal, docker] jobs
-```
-
-`command` is an executable inside the seed worktree, given as a relative
-path. It replaces the presets' commands, and `paths` replaces their outputs.
-
-`image` runs the seed's build in that container image, with the mounts a
-`[shoal, docker]` job gets, so those jobs start from the seed. It applies on
-a machine whose runner runs the repository's `[shoal, docker]` jobs: Linux
-with a rootless Docker or Podman, and `runner.labels` that take them.
-Elsewhere the seed builds on the host. A seed built in an image serves only
-those jobs, and only while the image's ID, as the runtime has it, is the one
-it was built in.
-
-`tracks_env = true` lets a new workspace start from a snapshot built under
-another `[env]`. Set it only when the build tool rebuilds what an `[env]`
-change affects, as Cargo does. By default it is `true` when every preset that
-keeps a seed output names such a tool, which only `cargo` does. It is `false`
-with a `command` or `paths` of the repository's own, whose outputs no preset
-names.
-
-See [seed builds](../../../../../../docs/reference/setup.md#seed-builds).
+See [setup and hooks](../../../../../../docs/reference/setup.md),
+[build tool presets](../../../../../../docs/reference/setup.md#build-tool-presets)
+and [warmed caches](../../../../../../docs/reference/setup.md#warmed-caches).
 
 ### Hooks
 
@@ -1495,31 +1477,56 @@ Values may use these placeholders, substituted once:
 - `{path}`: the directory the space works in;
 - `{repo}` and `{branch}`;
 - `{port.NAME}`: a reserved port;
-- [`{cache.NAME}`](#shared-caches).
+- [`{cache.NAME}`](#caches): a shared cache's directory, or a workspace's
+  private copy of a copy cache.
 
 Unknown placeholders stay literal. Shoal never expands inserted values,
 inherited variables or shell expressions. A chat leaves a variable unset when
 its value uses a placeholder only a workspace has: `{workspace}`,
-`{workspace_path}`, `{branch}` or a port. A chat without a repository also
-leaves one unset that uses `{repo}` or a cache.
+`{workspace_path}`, `{branch}` or a port. A chat leaves one unset that uses a copy
+cache, which only a worktree has, and a chat without a repository also one
+that uses `{repo}` or any cache.
 
 Names are ASCII identifiers, and `SHOAL_*` names are reserved. Values are
 strings without NUL; an empty string sets an empty value. Reserved port
 variables take precedence. See
 [export a space's environment](../../../../../../docs/reference/modes.md#export-a-spaces-environment).
 
-### Shared caches
+### Caches
 
 ```toml
-[caches.go]
-scope = "shared"  # Required; the only scope
+[caches.go]               # Shared: one directory every workspace uses at once
+
+[caches.frontend]
+access = "copy"           # Each worktree gets a private copy; default "shared"
+warm = ["npm", "ci"]      # Fills the cache in a worktree of the default branch
+paths = ["node_modules"]  # Outputs in the worktree, relative to its root
+tracks_env = false        # Whether the tool rebuilds what an [env] change affects
 ```
 
-Each `[caches.NAME]` is a directory that every workspace of the repository
-shares, and `{cache.NAME}` names it in `[env]`. Names are lowercase, like port
-names. Use a cache only for tools that lock their entries or address them by
-content, never for build output. See
-[shared caches](../../../../../../docs/reference/setup.md#shared-caches).
+Each `[caches.NAME]` is a named cache, and `{cache.NAME}` names its directory
+in `[env]`. Names are lowercase, like port names.
+
+- `access = "shared"`, the default, gives every workspace of the repository
+  the one directory at once. Use it only for tools that lock their entries or
+  address them by content, never for build output.
+- `access = "copy"` gives each worktree a private copy, which its commands
+  keep until the worktree goes. With `warm`, each new worktree starts with a
+  clone of the last completed warming, its private directory and `paths`
+  both; what the worktree writes stays its own.
+- `warm` is the command and arguments that fill the cache, run in a worktree
+  of the default branch without shell parsing. A first word with a `/` is a
+  path relative to that worktree. Every cache that warms must be listed in
+  [`setup.caches`](#setup). Each warms and keeps its snapshot on its own, so a
+  failed or refreshing cache leaves the others' outputs usable.
+- `paths` names the outputs a copy cache's warming leaves in the worktree.
+  No two caches keep overlapping paths.
+- `tracks_env = true` lets a new workspace start from a snapshot warmed under
+  another `[env]`. Set it only when the tool rebuilds what an `[env]` change
+  affects, as Cargo does. It defaults to `false` for a copy cache.
+
+See [warmed caches](../../../../../../docs/reference/setup.md#warmed-caches)
+and [shared caches](../../../../../../docs/reference/setup.md#shared-caches).
 
 ### MCP servers
 

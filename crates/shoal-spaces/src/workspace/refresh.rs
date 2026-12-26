@@ -121,7 +121,7 @@ impl Spaces {
             }
             Found::Copy { source, fresh } => {
                 let copied = self
-                    .copy_source_again(daemon, workspace, &source, &fresh)
+                    .copy_source_again(daemon, repo, workspace, &source, &fresh)
                     .await?;
                 // The source's ignored files replaced what its setup wrote.
                 let setup = copied && !workspace.setup_skipped;
@@ -159,6 +159,7 @@ impl Spaces {
     async fn copy_source_again(
         &self,
         daemon: &dyn Daemon,
+        repo: &Repository,
         workspace: &Workspace,
         source: &Source,
         fresh: &str,
@@ -170,7 +171,7 @@ impl Spaces {
         OwnWork::copy(copied.head.as_str(), fresh)
             .refuse(workspace)
             .await?;
-        self.copy_again(daemon, workspace, source).await?;
+        self.copy_again(daemon, repo, workspace, source).await?;
         Ok(true)
     }
 

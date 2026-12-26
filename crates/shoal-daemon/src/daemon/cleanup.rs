@@ -85,6 +85,7 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
         "temporary directories",
         spaces.sweep_tmp_dirs(manager).await,
     );
+    step("cache copies", spaces.sweep_private_caches(manager).await);
     step("release copies", manager.sweep_releases().await);
     step("leftovers", spaces.find_leftovers(manager).await);
     step(

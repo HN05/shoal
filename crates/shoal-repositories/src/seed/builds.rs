@@ -7,7 +7,10 @@ use std::{
 };
 
 use anyhow::{Result, bail, ensure};
-use shoal_core::{config::Effective, fsutil::off_runtime};
+use shoal_core::{
+    config::{Effective, repo::Warming},
+    fsutil::off_runtime,
+};
 use shoal_daemon_base::{
     alerts::NewAlert,
     log,
@@ -26,13 +29,13 @@ use tokio::task::JoinHandle;
 
 use self::decide::Refresh;
 use super::{
-    Layout, Snapshot, Staged,
+    Layout, SeedDir, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
     container::StepContainer,
     image::{Fetch, SeedImage, SeedPlace},
     kept,
     starts::decide as decide_start,
-    state::{Build as SeedBuild, SeedSlot},
+    state::{Build as SeedBuild, SeedKey, SeedSlot},
     steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
     waits::WorkPlace,
     worktree::check_out_seed,
@@ -53,6 +56,8 @@ pub(super) enum SeedPlan {
 }
 
 pub(super) struct Plan {
+    /// The cache it warms.
+    pub(super) cache: String,
     pub(super) branch: BranchName,
     pub(super) settings: Settings,
     caches: BTreeMap<String, shoal_core::config::repo::Cache>,
@@ -78,18 +83,20 @@ impl Plan {
         }
     }
 
+    /// None unless `settings` warm the cache of `layout` for new worktrees.
     pub(super) async fn new(
         repo: &Repository,
         layout: &Layout,
         settings: &Effective,
         image: Option<SeedImage>,
     ) -> Result<Option<Self>> {
-        let seed = &settings.setup.seed;
-        let presets = settings.setup.presets.as_deref().unwrap_or_default();
-        let Some(build) = Build::of(seed, presets, &layout.worktree()) else {
+        let Some((name, cache, warming)) = (layout.cache())
+            .and_then(|name| warmed_caches(settings).find(|(warmed, ..)| *warmed == name))
+        else {
             return Ok(None);
         };
         let branch = default_branch::resolve(&repo.path, DefaultBranchLookup::Cached).await?;
+        let presets = settings.setup.presets.as_deref().unwrap_or_default();
         let mut values = settings.env.clone();
         if image.is_some() {
             values.extend(shoal_core::presets::container_environment(
@@ -98,18 +105,20 @@ impl Plan {
             ));
         }
         // Builds see the workspaces' [env], so their outputs stay reusable.
+        let caches = shoal_core::caches::Layout::of(repo);
         let environment = shoal_core::env::render_seed_environment(
             &values,
             &layout.worktree(),
             branch.as_str(),
             repo.display_name(),
-            &shoal_core::caches::locate(repo, &settings.caches),
+            &caches.locate(&settings.caches, Some(&layout.private())),
         );
         Ok(Some(Self {
+            cache: name.to_owned(),
             settings: Settings {
-                build,
-                paths: build::outputs(seed, presets),
-                tracks_env: build::tracks_env(seed, presets),
+                build: Build::of(warming),
+                outputs: build::outputs(cache),
+                tracks_env: build::tracks_env(cache),
                 environment,
                 image: image.as_ref().map(|image| image.id.clone()),
             },
@@ -120,50 +129,73 @@ impl Plan {
     }
 }
 
-/// Each repository refreshes on a task of its own, so a build that waits for
-/// its admission or fails never delays another repository's.
+/// The caches new worktrees start from that warming fills, by name.
+pub(super) fn warmed_caches(
+    settings: &Effective,
+) -> impl Iterator<Item = (&str, &shoal_core::config::repo::Cache, Warming<'_>)> {
+    settings.warmed_caches()
+}
+
+/// Each seed refreshes on a task of its own, so a build that waits for its
+/// admission or fails never delays another seed's, and each repository's
+/// seeds are listed on a task of their own.
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     repositories.purge_resets().await;
-    let mut refreshes = Refreshes::default();
+    let refreshes = Refreshes::default();
+    let _aborts = AbortOnDrop(refreshes.clone());
     loop {
-        let listed = repositories.list();
-        refreshes.start(&repositories, &daemon, listed);
+        for repo in repositories.list() {
+            let key = Refreshing::Repository(repo.id.clone());
+            let (repositories, daemon, seeds) =
+                (repositories.clone(), daemon.clone(), refreshes.clone());
+            refreshes.start(key, async move {
+                let caches = repositories.refresh_repository(&*daemon, &repo).await;
+                for cache in caches {
+                    let key = Refreshing::Seed(SeedKey::new(&repo.id, &cache));
+                    let (repositories, daemon, repo) =
+                        (repositories.clone(), daemon.clone(), repo.clone());
+                    seeds.start(key, async move {
+                        let refreshing = repositories.refresh_one(&*daemon, &repo, &cache);
+                        repositories
+                            .slow_record
+                            .pass("seed build", refreshing)
+                            .await;
+                    });
+                }
+            });
+        }
         tokio::time::sleep(REFRESH_INTERVAL).await;
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Refreshing {
+    Repository(RepositoryId),
+    Seed(SeedKey),
+}
+
+#[derive(Default, Clone)]
+struct Refreshes(Arc<std::sync::Mutex<HashMap<Refreshing, JoinHandle<()>>>>);
+
+impl Refreshes {
+    /// Unless one runs already.
+    fn start(&self, key: Refreshing, refresh: impl Future<Output = ()> + Send + 'static) {
+        let mut running = self.0.lock().expect("seed refreshes lock");
+        running.retain(|_, running| !running.is_finished());
+        if let hash_map::Entry::Vacant(vacant) = running.entry(key) {
+            vacant.insert(tokio::spawn(refresh));
+        }
     }
 }
 
 /// Dropping it aborts them, as the daemon's end drops the task that
 /// refreshes.
-#[derive(Default)]
-struct Refreshes(HashMap<RepositoryId, JoinHandle<()>>);
+struct AbortOnDrop(Refreshes);
 
-impl Refreshes {
-    fn start(
-        &mut self,
-        repositories: &Arc<Repositories>,
-        daemon: &Arc<dyn Daemon>,
-        listed: Vec<Repository>,
-    ) {
-        self.0.retain(|_, running| !running.is_finished());
-        for repo in listed {
-            let hash_map::Entry::Vacant(vacant) = self.0.entry(repo.id.clone()) else {
-                continue;
-            };
-            let (repositories, daemon) = (repositories.clone(), daemon.clone());
-            vacant.insert(tokio::spawn(async move {
-                let refreshing = repositories.refresh_one(&*daemon, &repo);
-                repositories
-                    .slow_record
-                    .pass("seed build", refreshing)
-                    .await;
-            }));
-        }
-    }
-}
-
-impl Drop for Refreshes {
+impl Drop for AbortOnDrop {
     fn drop(&mut self) {
-        for running in self.0.values() {
+        let running = self.0.0.lock().expect("seed refreshes lock");
+        for running in running.values() {
             running.abort();
         }
     }
@@ -188,32 +220,67 @@ pub async fn run_spares(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>
 impl Repositories {
     pub async fn refresh_seeds(&self, daemon: &dyn Daemon) {
         let repositories = self.list();
-        let refreshes = (repositories.iter()).map(|repo| self.refresh_one(daemon, repo));
+        let refreshes = (repositories.iter()).map(|repo| async move {
+            let caches = self.refresh_repository(daemon, repo).await;
+            let seeds = (caches.iter()).map(|cache| self.refresh_one(daemon, repo, cache));
+            futures_util::future::join_all(seeds).await;
+        });
         futures_util::future::join_all(refreshes).await;
     }
 
-    async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository) {
-        if let Err(error) = self.refresh_seed(daemon, repo).await {
+    /// The caches whose seeds refresh: those new worktrees start from that
+    /// warming fills. The seeds of other caches, and the one seed of
+    /// releases that warmed no named cache, go.
+    async fn refresh_repository(&self, daemon: &dyn Daemon, repo: &Repository) -> Vec<String> {
+        let caches = match self.repository_settings(&repo.id).await {
+            Ok(settings) => (warmed_caches(&settings))
+                .map(|(name, ..)| name.to_owned())
+                .collect::<Vec<_>>(),
+            Err(error) => {
+                log!("seeds of {}: {error:#}", repo.display_name());
+                return Vec::new();
+            }
+        };
+        if let Err(error) = self.discard_seeds(daemon, repo, &caches).await {
             let name = repo.display_name();
-            let message = format!("Seed build for {name} failed: {error:#}");
+            let message = format!("Removing the unused seeds of {name} failed: {error:#}");
+            self.alert_seed_failed(daemon, About::named(None), message)
+                .await;
+        }
+        caches
+    }
+
+    async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository, cache: &str) {
+        if let Err(error) = self.refresh_seed(daemon, repo, cache).await {
+            let name = repo.display_name();
+            let message = format!("Warming {cache} for {name} failed: {error:#}");
             self.alert_seed_failed(daemon, About::named(None), message)
                 .await;
         }
     }
 
-    async fn refresh_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
-        if self.seeds.first_refresh(&repo.id) {
-            self.remove_earlier_daemons_container(daemon, repo).await;
+    async fn refresh_seed(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        cache: &str,
+    ) -> Result<()> {
+        let layout = Layout::of(repo, cache);
+        let key = SeedKey::new(&repo.id, cache);
+        if self.seeds.first_refresh(&key) {
+            self.remove_earlier_daemons_container(daemon, repo, &layout)
+                .await;
         }
-        let layout = Layout::of(repo);
         let plan = match (self.seed_plan(daemon, repo, &layout, Fetch::Refresh)).await? {
             SeedPlan::Build(plan) => *plan,
-            SeedPlan::NoSeed => return self.discard_seed(daemon, repo, &layout).await,
+            // The next listing of the repository's seeds discards it.
+            SeedPlan::NoSeed => return Ok(()),
             SeedPlan::Unavailable => {
                 // Building on the host meanwhile would cost a full rebuild
                 // there and another once the image is back.
                 log!(
-                    "seed of {}: its image is unavailable here; the seed keeps its snapshot",
+                    "seed of {cache} of {}: its image is unavailable here; the seed keeps its \
+                     snapshot",
                     repo.display_name()
                 );
                 return Ok(());
@@ -231,13 +298,24 @@ impl Repositories {
         }
     }
 
-    /// Runs under the seed's gate, before a refresh plans or waits for a build,
-    /// either of which a registry or memory pressure may hold up. Within one
-    /// daemon's run, every build removes its containers before it ends.
-    async fn remove_earlier_daemons_container(&self, daemon: &dyn Daemon, repo: &Repository) {
-        let slot = self.seeds.slot(&repo.id);
-        let _build = slot.gate().lock().await;
-        self.remove_seed_container(daemon, repo).await;
+    /// Runs under the seed's build lock, before a refresh plans or waits for
+    /// a build, either of which a registry or memory pressure may hold up.
+    /// Within one daemon's run, every build removes its containers before it
+    /// ends.
+    async fn remove_earlier_daemons_container(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        layout: &Layout,
+    ) {
+        let slot = self.seed_slot(repo, layout);
+        let _build = slot.lock_build().await;
+        self.remove_seed_container(daemon, repo, layout).await;
+    }
+
+    pub(super) fn seed_slot(&self, repo: &Repository, layout: &Layout) -> Arc<SeedSlot> {
+        let cache = layout.cache().unwrap_or_default();
+        self.seeds.slot(&SeedKey::new(&repo.id, cache))
     }
 
     /// `None` when the snapshot holds it or it last failed.
@@ -251,13 +329,13 @@ impl Repositories {
         let wanted = (tip, plan.settings.clone());
         let installed =
             Snapshot::open(layout)?.map(|snapshot| (snapshot.commit, snapshot.settings));
-        let failed = self.seeds.failure(&repo.id);
+        let key = SeedKey::new(&repo.id, &plan.cache);
+        let failed = self.seeds.failure(&key);
         let refresh = decide::refresh(&wanted, installed.as_ref(), failed.as_ref());
         if !refresh.keeps_failure() {
-            self.seeds.record_result(&repo.id, None);
+            self.seeds.record_result(&key, None);
         }
-        self.seeds
-            .record_progress(&repo.id, Some(refresh.progress()));
+        self.seeds.record_progress(&key, Some(refresh.progress()));
         Ok((refresh == Refresh::Build).then_some(wanted))
     }
 
@@ -271,14 +349,20 @@ impl Repositories {
         layout: &Layout,
         (queued, jobs): (SeedBuild, SeedJobs),
     ) -> Result<()> {
-        let slot = self.seeds.slot(&repo.id);
-        let _build = slot.gate().lock().await;
+        let slot = self.seed_slot(repo, layout);
+        let _build = slot.lock_build().await;
         if self.repository(&repo.id).await.is_err() {
             return Ok(());
         }
-        let admission = match self.admitted_build(daemon, (&repo.id, jobs), &slot).await {
+        let key = SeedKey::new(&repo.id, layout.cache().unwrap_or_default());
+        let admission = match self.admitted_build(daemon, (&key, jobs), &slot).await {
             Ok(admission) => admission,
-            Err(error) => return self.record_build(daemon, repo, queued, Err(error)).await,
+            Err(error) => {
+                let result = Err(error);
+                return self
+                    .record_build(daemon, (repo, &key), queued, result)
+                    .await;
+            }
         };
         // A repository that no longer configures a seed loses it at the
         // next refresh, and a seed whose jobs changed meanwhile asks again
@@ -295,12 +379,12 @@ impl Repositories {
             return Ok(());
         };
         let admitted = (&*slot, &*admission);
-        let building = (self.seeds).start_building(&repo.id, (UnixTime::now(), build.0.clone()));
+        let building = (self.seeds).start_building(&key, (UnixTime::now(), build.0.clone()));
         let result = self
             .build_seed(daemon, repo, layout, (&plan, &build), admitted)
             .await;
         drop(building);
-        self.record_build(daemon, repo, build, result).await
+        self.record_build(daemon, (repo, &key), build, result).await
     }
 
     /// A build protection stopped builds again once it fits. A failed build is
@@ -309,20 +393,21 @@ impl Repositories {
     async fn record_build(
         &self,
         daemon: &dyn Daemon,
-        repo: &Repository,
+        (repo, key): (&Repository, &SeedKey),
         build: SeedBuild,
         result: Result<Vec<StepFailure>>,
     ) -> Result<()> {
         let stopped = matches!(&result, Err(error) if error.is::<SeedStopped>());
         let progress = decide::built(stopped, result.is_err());
-        self.seeds.record_progress(&repo.id, Some(progress));
-        self.seeds.record_stop(&repo.id, stopped);
+        self.seeds.record_progress(key, Some(progress));
+        self.seeds.record_stop(key, stopped);
         if stopped {
             return Ok(());
         }
         self.seeds
-            .record_result(&repo.id, result.is_err().then_some(build));
-        self.report_soft_failures(daemon, repo, &result?).await;
+            .record_result(key, result.is_err().then_some(build));
+        self.report_soft_failures(daemon, repo, &key.cache, &result?)
+            .await;
         Ok(())
     }
 
@@ -330,12 +415,13 @@ impl Repositories {
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
+        cache: &str,
         failures: &[StepFailure],
     ) {
         let name = repo.display_name();
         for failure in failures {
             let message = format!(
-                "Seed build for {name} kept the outputs of its other steps: {failure}; \
+                "Warming {cache} for {name} kept the outputs of its other steps: {failure}; \
                  new workspaces start without its outputs"
             );
             self.alert_seed_failed(daemon, About::named(None), message)
@@ -362,21 +448,44 @@ impl Repositories {
         })
     }
 
-    async fn discard_seed(
+    /// Removes the seeds of caches other than `caches`, and the whole seed
+    /// directory once no cache is warmed.
+    async fn discard_seeds(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
-        layout: &Layout,
+        caches: &[String],
     ) -> Result<()> {
-        if !layout.root().exists() {
+        let seeds = SeedDir::of(repo);
+        if !seeds.root().exists() {
             return Ok(());
         }
-        let _seed = self.stop_seed_build(&repo.id).await;
-        let _git = self.gates.lock_git(&repo.id).await;
-        self.ensure_available(&repo.id).await?;
-        self.remove_seed(daemon, repo).await?;
-        self.seeds.record_result(&repo.id, None);
-        self.seeds.record_progress(&repo.id, None);
+        if caches.is_empty() {
+            let _seed = self.stop_seed_build(&repo.id).await;
+            let _git = self.gates.lock_git(&repo.id).await;
+            self.ensure_available(&repo.id).await?;
+            return self.remove_seed(daemon, repo).await;
+        }
+        let dir = seeds.clone();
+        let layouts = off_runtime::run(move || dir.layouts()).await?;
+        for layout in layouts {
+            if layout
+                .cache()
+                .is_some_and(|cache| caches.iter().any(|kept| kept == cache))
+            {
+                continue;
+            }
+            let slot = self.seed_slot(repo, &layout);
+            let _seed = slot.stop().await;
+            let _git = self.gates.lock_git(&repo.id).await;
+            self.ensure_available(&repo.id).await?;
+            self.remove_seed_layout(daemon, repo, &layout).await?;
+            if let Some(cache) = layout.cache() {
+                let key = SeedKey::new(&repo.id, cache);
+                self.seeds.record_result(&key, None);
+                self.seeds.record_progress(&key, None);
+            }
+        }
         Ok(())
     }
 
@@ -395,22 +504,28 @@ impl Repositories {
         let tip = &build.0;
         // Before the checkout, which a step's container left running by an
         // earlier build could write over.
-        self.remove_seed_container(daemon, repo).await;
+        self.remove_seed_container(daemon, repo, layout).await;
         {
             let _git = self.gates.lock_git(&repo.id).await;
             self.ensure_available(&repo.id).await?;
             check_out_seed(repo, layout, tip).await?;
         }
-        // Under the gate, which keeps cache emptying out until the build ends.
-        let caches = shoal_core::caches::directories(repo, &plan.caches)?;
+        // Under the build lock, which keeps cache emptying out until the
+        // build ends.
+        let caches = shoal_core::caches::directories_in(repo, &plan.caches, &layout.private())?;
         let previous = previous_build(layout, tip).await?;
         match &plan.image {
             Some(image) => log!(
-                "seed build for {} at {tip} in {}",
+                "warming {} for {} at {tip} in {}",
+                plan.cache,
                 repo.path.display(),
                 image.name
             ),
-            None => log!("seed build for {} at {tip}", repo.path.display()),
+            None => log!(
+                "warming {} for {} at {tip}",
+                plan.cache,
+                repo.path.display()
+            ),
         }
         let identity =
             StepIdentity::prepare(&self.paths, admission.scope_token(), &layout.worktree()).await?;
@@ -444,13 +559,13 @@ impl Repositories {
     async fn admitted_build<'a>(
         &self,
         daemon: &'a dyn Daemon,
-        (repository, jobs): (&'a RepositoryId, SeedJobs),
+        (seed, jobs): (&'a SeedKey, SeedJobs),
         slot: &SeedSlot,
     ) -> Result<Box<dyn SeedAdmission + 'a>> {
-        let after_stop = self.seeds.stopped_last(repository);
+        let after_stop = self.seeds.stopped_last(seed);
         let mut admission = daemon
             .queue()
-            .admit_seed_build(repository, jobs, after_stop)
+            .admit_seed_build(&seed.repository, &seed.cache, jobs, after_stop)
             .await?;
         let (mut cancel, mut stopped) = (slot.cancelled(), admission.stopped());
         tokio::select! {
@@ -471,7 +586,7 @@ impl Repositories {
         build: &SeedBuild,
         toolchains: Toolchains,
     ) -> Result<()> {
-        let staged = Snapshot::stage(layout, &plan.settings.paths).await?;
+        let staged = Snapshot::stage(layout, &plan.settings.outputs).await?;
         self.install_snapshot(repo, layout, staged, build, toolchains)
             .await?;
         let retired = layout.clone();
@@ -488,8 +603,8 @@ impl Repositories {
         (tip, settings): &SeedBuild,
         toolchains: Toolchains,
     ) -> Result<()> {
-        let slot = self.seeds.slot(&repo.id);
-        let _snapshot = slot.snapshot().write().await;
+        let slot = self.seed_slot(repo, layout);
+        let _snapshot = slot.write_snapshot().await;
         let _git = self.gates.lock_git(&repo.id).await;
         self.ensure_available(&repo.id).await?;
         let worktree = layout.worktree();
@@ -507,9 +622,16 @@ impl Repositories {
 
     pub async fn refill_spares(&self, daemon: &dyn Daemon) {
         for repo in self.list() {
-            if let Err(error) = self.refill_spare(daemon, &repo.id).await {
-                let name = repo.display_name();
-                log!("seed spare for {name}: {error:#}");
+            let seeds = SeedDir::of(&repo);
+            for cache in off_runtime::run(move || seeds.caches())
+                .await
+                .unwrap_or_default()
+            {
+                let seed = SeedKey::new(&repo.id, &cache);
+                if let Err(error) = self.refill_spare(daemon, &seed).await {
+                    let name = repo.display_name();
+                    log!("seed spare of {cache} for {name}: {error:#}");
+                }
             }
         }
     }
@@ -517,14 +639,14 @@ impl Repositories {
     /// Only when a new workspace under its settings would start from the
     /// snapshot and the host has headroom for it. Starts clone and take the spare
     /// meanwhile.
-    async fn refill_spare(&self, daemon: &dyn Daemon, id: &RepositoryId) -> Result<()> {
-        let slot = self.seeds.slot(id);
-        let _snapshot = slot.snapshot().read().await;
+    async fn refill_spare(&self, daemon: &dyn Daemon, seed: &SeedKey) -> Result<()> {
+        let slot = self.seeds.slot(seed);
+        let _snapshot = slot.read_snapshot().await;
         // Read under the lock: a move or removal of the repository holds it.
-        let Ok(repo) = self.repository(id).await else {
+        let Ok(repo) = self.repository(&seed.repository).await else {
             return Ok(());
         };
-        let layout = Layout::of(&repo);
+        let layout = Layout::of(&repo, &seed.cache);
         let Some(snapshot) = Snapshot::open(&layout)? else {
             return Ok(());
         };

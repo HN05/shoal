@@ -96,7 +96,7 @@ fn repository(state: &State, named: &str) -> Result<RepositoryId> {
 }
 
 /// The options `args` give: `--store`, `--repository` and one key, as
-/// `--command NAME`, `--ci-job WORKFLOW NAME`, `--seed-build` or, last,
+/// `--command NAME`, `--ci-job WORKFLOW NAME`, `--seed-build CACHE` or, last,
 /// `--argv WORD…`.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let (mut store, mut repository, mut key) = (None, None, None);
@@ -113,7 +113,7 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
                     name: value()?,
                 });
             }
-            "--seed-build" => key = Some(RunKey::SeedBuild),
+            "--seed-build" => key = Some(RunKey::SeedBuild { cache: value()? }),
             "--argv" => key = Some(RunKey::Command(CommandKey::Argv(args.by_ref().collect()))),
             other => bail!("unknown option {other}"),
         }

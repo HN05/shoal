@@ -118,10 +118,23 @@ Remove scratch data with its space and sweep orphans by record identity.
 
 ## Seed builds
 
-A seed builds the local default branch in a locked detached worktree.
-Publish a snapshot for new worktrees to clone privately. Sharing a live
-output directory would let concurrent builds overwrite each other's work.
-A failed seed raises an alert and creation can proceed without it.
+Each [named cache](../reference/setup.md#caches) that warms has a seed of
+its own, in `.seed/caches/NAME`. Its seed builds the local default branch
+in a locked detached worktree. A copy cache publishes a snapshot of its
+paths and private directory for new worktrees to clone privately. Sharing
+a live output directory would let concurrent builds overwrite each other's
+work. A shared cache's warming fills the one live directory, whose tool
+addresses entries by content, so its snapshot keeps no outputs. A failed
+seed raises an alert and creation can proceed without it.
+
+Seeds warm, publish and fail apart, so one cache's refresh or failure
+leaves the others' snapshots usable. Key their state, builds, waits, run
+estimates and queue entries by repository and cache. A worktree takes
+each cache's snapshot and keeps any path or private directory it already
+has, so preparation never replaces a consumer's edits. Its private
+directories leave with its worktree, and cleanup sweeps those whose
+worktree has no record. Remove the single seed of earlier releases at
+`.seed` itself, never build there.
 
 Queue builds for memory like other work. Read the tip at admission so
 one build covers changes made while waiting. Clone under a shared snapshot
@@ -156,7 +169,7 @@ already waits. A slower first build is the cost they chose.
 
 ### Seeds in an image
 
-A machine keeps one seed per repository. Build in the configured image
+A machine keeps one seed per warmed cache. Build in the configured image
 where the runner handles that repository's container jobs. A host build
 can link different libraries. Match image IDs because tags can move.
 When runner availability is uncertain, keep the snapshot and defer the
@@ -222,8 +235,10 @@ instead.
 
 ## Shared caches
 
-Share only content-addressed caches or tools that lock entries. Empty
-them only while the repository has no tracked execution or seed build.
+Share only content-addressed caches or tools that lock entries. A cache
+whose tool does neither uses `access = "copy"`, which gives every worktree
+a private directory. Empty shared caches only while the repository has no
+tracked execution or seed build.
 Serialize the move to trash with execution registration. Recheck owner,
 names, device and inodes against the plan. Delete only planned batches
 and the new batch. Later passes can reclaim interrupted batches.

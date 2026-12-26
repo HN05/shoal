@@ -251,14 +251,15 @@ pub trait Containers: Send + Sync {
 
 #[interface]
 pub trait Queue: Send + Sync {
-    /// Ask the agent queue to admit a build of the seed of `repository`,
-    /// whose steps run their `jobs` as a jobserver's grants allow or all at
-    /// once, at the memory its earlier builds estimate, once readings are
-    /// healthy too `after_stop`. The admission ends when the returned value
-    /// drops.
+    /// Ask the agent queue to admit a build of the seed of `repository`'s
+    /// `cache`, whose steps run their `jobs` as a jobserver's grants allow or
+    /// all at once, at the memory its earlier builds estimate, once readings
+    /// are healthy too `after_stop`. The admission ends when the returned
+    /// value drops.
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,
+        cache: &'a str,
         jobs: SeedJobs,
         after_stop: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>>;

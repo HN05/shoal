@@ -121,7 +121,7 @@ pub(super) async fn worktrees_outside_shoal(
                 break;
             }
         }
-        let seed = crate::seed::Layout::of(repo).is_worktree(&tree.path);
+        let seed = crate::seed::SeedDir::of(repo).is_worktree(&tree.path);
         if !(tree.path == repo.path || owned || seed) {
             outside.push(tree.path);
         }

@@ -87,7 +87,7 @@ impl PooledOffer {
             areas: Vec::new(),
             scarcity: self.scarcity,
             // Only a CI job no other machine may win waits for a seed.
-            awaits_seed_build: false,
+            awaited_seeds: Vec::new(),
         })
     }
 }

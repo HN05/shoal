@@ -254,10 +254,8 @@ impl Repositories {
             }
         }
         let mut paths: Vec<_> = present.iter().map(|w| w.path.clone()).collect();
-        let seed = crate::seed::Layout::of(&repo).worktree();
-        if off_runtime::exists(&seed).await? {
-            paths.push(seed);
-        }
+        let seeds = crate::seed::SeedDir::of(&repo);
+        paths.extend(off_runtime::run(move || Ok(seeds.worktrees())).await?);
         git::repair_worktrees(&repo.path, &paths).await?;
         for worktree in &present {
             daemon.worktrees().record_moved_worktree(worktree).await?;

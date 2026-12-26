@@ -20,6 +20,16 @@ fn repository() -> RepositoryId {
     RepositoryId::from("repo")
 }
 
+fn seed_build() -> RunKey {
+    warming("target")
+}
+
+fn warming(cache: &str) -> RunKey {
+    RunKey::SeedBuild {
+        cache: cache.into(),
+    }
+}
+
 fn job(name: &str) -> RunKey {
     RunKey::CiJob {
         workflow: "ci.yml".into(),
@@ -326,7 +336,7 @@ fn a_command_by_name_and_one_by_arguments_keep_their_own_estimates() {
     for at in [1, 2] {
         record_run(db, &repository(), &named, &run(at, 8 * GIB));
         record_run(db, &repository(), &argv, &run(at, GIB));
-        record_run(db, &repository(), &RunKey::SeedBuild, &run(at, 12 * GIB));
+        record_run(db, &repository(), &seed_build(), &run(at, 12 * GIB));
     }
     let central = |key| {
         let estimate = expected_memory(&db.state(), &repository(), key, None);
@@ -334,7 +344,24 @@ fn a_command_by_name_and_one_by_arguments_keep_their_own_estimates() {
     };
     assert_eq!(central(&named), Some(8 * GIB));
     assert_eq!(central(&argv), Some(GIB));
-    assert_eq!(central(&RunKey::SeedBuild), Some(12 * GIB));
+    assert_eq!(central(&seed_build()), Some(12 * GIB));
+}
+
+#[test]
+fn each_cache_s_warming_keeps_its_own_estimate() {
+    let mut db = database();
+    let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    for at in [1, 2] {
+        record_run(db, &repository(), &warming("target"), &run(at, 12 * GIB));
+        record_run(db, &repository(), &warming("node"), &run(at, GIB));
+    }
+    let central = |cache| {
+        let estimate = expected_memory(&db.state(), &repository(), &warming(cache), None);
+        estimate.map(|estimate| estimate.central())
+    };
+    assert_eq!(central("target"), Some(12 * GIB));
+    assert_eq!(central("node"), Some(GIB));
+    assert_eq!(central("go"), None);
 }
 
 /// A whole run of `seconds` that ended at `ended_at`.
@@ -364,7 +391,7 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
         db,
         [cut_short, oom_killed, lasting(12, 200), lasting(13, 600)],
     );
-    record_run(db, &repository(), &RunKey::SeedBuild, &lasting(14, 90));
+    record_run(db, &repository(), &seed_build(), &lasting(14, 90));
     let now = UnixTime::from_seconds(10) + MEDIAN_WINDOW;
     let medians = median_durations(&db.state(), now);
     let medians: Vec<(&str, u64)> = (medians.iter())
@@ -374,10 +401,10 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
         medians,
         [
             (r#"ci_job ["ci.yml","rust"]"#, 250),
-            (r#"seed_build "seed""#, 90)
+            (r#"seed_build {"cache":"target"}"#, 90)
         ]
     );
-    let seed = median_duration(&db.state(), (&repository(), &RunKey::SeedBuild), now);
+    let seed = median_duration(&db.state(), (&repository(), &seed_build()), now);
     assert_eq!(seed, Some(Duration::from_secs(90)));
 }
 
@@ -404,7 +431,7 @@ fn placement_reads_every_run_of_its_window_beside_the_estimate_s() {
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, (1..=40).map(|n| run(n, GIB)));
     assert_eq!(kept_runs(db), 40);
-    record_run(db, &repository(), &RunKey::SeedBuild, &run(41, GIB));
+    record_run(db, &repository(), &seed_build(), &run(41, GIB));
 
     let busy = busy_since(&db.state(), UnixTime::from_seconds(11));
     assert_eq!(
@@ -441,12 +468,16 @@ pub(super) fn runs() -> Vec<StoredRuns> {
             "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null}],
         },
         {
-            "repository_id": "repo", "kind": "seed_build", "key": "seed",
+            "repository_id": "repo", "kind": "command", "key": {"named": "build"},
             "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": ["rustc"], "steps": [[100, 1500, 4, [[0, 2]], "unknown"], null]}, "after_stop": false, "failed": false, "shortfall": 600, "request": null}],
         },
         {
-            "repository_id": "other", "kind": "seed_build", "key": "seed",
+            "repository_id": "other", "kind": "command", "key": {"named": "build"},
             "runs": [{"ended_at": 1, "peak_memory": 300, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 5, "programs": [], "steps": [[200, null, 2, [], "read"], [300, null, 2, [], "ignored"]]}, "after_stop": false, "failed": false, "shortfall": null, "request": null}],
+        },
+        {
+            "repository_id": "repo", "kind": "seed_build", "key": {"cache": "target"},
+            "runs": [{"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null}],
         },
         {
             "repository_id": "repo", "kind": "command", "key": {"named": "rerun"},

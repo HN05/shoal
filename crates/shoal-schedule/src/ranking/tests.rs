@@ -34,8 +34,19 @@ fn entry(snapshot: &mut Snapshot, id: &str, work: Work) {
         repository: None,
         areas: Vec::new(),
         scarcity: PINNED,
-        awaits_seed_build: true,
+        awaited_seeds: vec!["target".into()],
     });
+}
+
+/// The seed build of the cache every entry awaits by default.
+fn seed() -> Work {
+    warming("target")
+}
+
+fn warming(cache: &str) -> Work {
+    Work::SeedBuild {
+        cache: cache.into(),
+    }
 }
 
 fn edge(snapshot: &mut Snapshot, waiting: &str, on: &str, dependency: Dependency) {
@@ -780,7 +791,7 @@ fn spaceless_job(tier: Tier) -> Work {
 #[test]
 fn a_seed_build_nothing_needs_ranks_last_and_says_so() {
     let mut snapshot = snapshot();
-    entry(&mut snapshot, "seed", Work::SeedBuild);
+    entry(&mut snapshot, "seed", seed());
     in_repository(&mut snapshot, "seed", "a");
     space(&mut snapshot, "fresh", Tier::New, 1);
     prioritize(&mut snapshot, "fresh", Priority::LOW);
@@ -801,7 +812,7 @@ fn a_seed_build_goes_just_ahead_of_the_first_work_that_needs_it_at_its_rank() {
     space(&mut snapshot, "fresh", Tier::New, 2);
     entry(&mut snapshot, "launch", launch(Some("fresh")));
     entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
-    entry(&mut snapshot, "seed", Work::SeedBuild);
+    entry(&mut snapshot, "seed", seed());
     for id in ["pr", "launch", "job", "seed"] {
         in_repository(&mut snapshot, id, "a");
     }
@@ -829,7 +840,7 @@ fn a_seed_build_goes_ahead_of_a_launch_whose_worktree_is_yet_to_be_made() {
         .awaits_seed = true;
     entry(&mut snapshot, "launch", launch(Some("pending")));
     entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
-    entry(&mut snapshot, "seed", Work::SeedBuild);
+    entry(&mut snapshot, "seed", seed());
     for id in ["launch", "job", "seed"] {
         in_repository(&mut snapshot, id, "a");
     }
@@ -847,27 +858,45 @@ fn a_seed_build_goes_ahead_of_no_work_whose_build_inputs_a_snapshot_has() {
     let mut snapshot = snapshot();
     entry(&mut snapshot, "ready", spaceless_job(Tier::Checking));
     entry(&mut snapshot, "awaiting", spaceless_job(Tier::Checking));
-    entry(&mut snapshot, "seed", Work::SeedBuild);
+    entry(&mut snapshot, "seed", seed());
     for id in ["ready", "awaiting", "seed"] {
         in_repository(&mut snapshot, id, "a");
     }
-    snapshot.entries[0].awaits_seed_build = false;
+    snapshot.entries[0].awaited_seeds.clear();
 
     let ranked = Ranking.rank(&snapshot);
 
-    let awaiting: Vec<(&str, bool)> = (ranked.iter())
-        .map(|ranked| (ranked.id.as_str(), ranked.awaits_seed))
+    let awaiting: Vec<(&str, usize)> = (ranked.iter())
+        .map(|ranked| (ranked.id.as_str(), ranked.awaited_seeds.len()))
         .collect();
+    assert_eq!(awaiting, [("ready", 0), ("seed", 0), ("awaiting", 1)]);
+}
+
+#[test]
+fn each_cache_s_seed_build_goes_ahead_of_the_first_work_that_awaits_that_cache() {
+    let mut snapshot = snapshot();
+    entry(&mut snapshot, "frontend", spaceless_job(Tier::Checking));
+    snapshot.entries[0].awaited_seeds = vec!["node".into()];
+    entry(&mut snapshot, "both", spaceless_job(Tier::Checking));
+    snapshot.entries[1].awaited_seeds = vec!["target".into(), "node".into()];
+    entry(&mut snapshot, "target", warming("target"));
+    entry(&mut snapshot, "node", warming("node"));
+    entry(&mut snapshot, "go", warming("go"));
+    for id in ["frontend", "both", "target", "node", "go"] {
+        in_repository(&mut snapshot, id, "a");
+    }
+
     assert_eq!(
-        awaiting,
-        [("ready", false), ("seed", false), ("awaiting", true)]
+        order(&snapshot),
+        ["node", "frontend", "target", "both", "go"]
     );
+    assert_eq!(rank_of(&snapshot, "go").last, Some(Last::SeedBuild));
 }
 
 #[test]
 fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
     let mut snapshot = snapshot();
-    entry(&mut snapshot, "seed", Work::SeedBuild);
+    entry(&mut snapshot, "seed", seed());
     space(&mut snapshot, "started", Tier::Started, 1);
     prioritize(&mut snapshot, "started", Priority::URGENT);
     entry(&mut snapshot, "restore", restore("started"));
@@ -896,8 +925,8 @@ fn a_seed_build_is_needed_by_no_work_that_does_not_start_from_its_seed() {
 #[test]
 fn seed_builds_go_in_the_order_they_arrived() {
     let mut snapshot = snapshot();
-    entry(&mut snapshot, "earlier", Work::SeedBuild);
-    entry(&mut snapshot, "later", Work::SeedBuild);
+    entry(&mut snapshot, "earlier", seed());
+    entry(&mut snapshot, "later", seed());
     entry(&mut snapshot, "job", spaceless_job(Tier::New));
     for id in ["earlier", "later", "job"] {
         in_repository(&mut snapshot, id, "a");
@@ -1063,7 +1092,7 @@ fn generated(waiting: &[(usize, Waiting)], seeds: bool) -> Snapshot {
         };
         match work {
             Waiting::Seed { .. } if !seeds => continue,
-            Waiting::Seed { .. } => entry(&mut snapshot, &id, Work::SeedBuild),
+            Waiting::Seed { .. } => entry(&mut snapshot, &id, seed()),
             Waiting::Job { tier, .. } => entry(&mut snapshot, &id, spaceless_job(*tier)),
             Waiting::Launch {
                 awaits_seed,

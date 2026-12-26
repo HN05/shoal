@@ -75,43 +75,101 @@ fn layering_keeps_omitted_options_and_replaces_named_entries() {
 }
 
 #[test]
-fn seed_paths_stay_inside_the_worktree() {
-    let seed = parse("[setup.seed]\ncommand = 'scripts/seed'\npaths = ['target', 'ios/build']\n")
+fn a_copy_cache_warms_paths_inside_the_worktree() {
+    let config = parse(
+        "[setup]\nimage = 'rust:1.85'\ncaches = ['frontend']\n\
+         [caches.frontend]\naccess = 'copy'\nwarm = ['npm', 'ci']\n\
+         paths = ['node_modules', 'ios/build']\ntracks_env = false\n",
+    )
+    .unwrap();
+    assert_eq!(config.setup.image.as_deref(), Some("rust:1.85"));
+    assert_eq!(
+        config.setup.caches.as_deref(),
+        Some(&["frontend".to_owned()][..])
+    );
+    let frontend = &config.caches["frontend"];
+    assert!(frontend.is_copy());
+    assert_eq!(
+        frontend.warm.as_deref(),
+        Some(&["npm".to_owned(), "ci".to_owned()][..])
+    );
+    assert_eq!(frontend.paths, ["node_modules", "ios/build"]);
+    assert_eq!(frontend.tracks_env, Some(false));
+    let go = &parse("[caches.go]\nwarm = ['go', 'build', './...']\n")
         .unwrap()
-        .setup
-        .seed;
-    assert_eq!(seed.command.as_deref(), Some("scripts/seed"));
-    assert_eq!(seed.paths, ["target", "ios/build"]);
-    assert_eq!(seed.tracks_env, None);
-    let seed = parse("[setup.seed]\ntracks_env = false\n")
-        .unwrap()
-        .setup
-        .seed;
-    assert_eq!(seed.tracks_env, Some(false));
-    let seed = parse("[setup.seed]\nimage = 'rust:1.85'\n")
-        .unwrap()
-        .setup
-        .seed;
-    assert_eq!(seed.image.as_deref(), Some("rust:1.85"));
+        .caches["go"];
+    assert!(!go.is_copy());
     for text in [
-        "[setup.seed]\nimage = ''",
-        "[setup.seed]\nimage = 'rust 1.85'",
-        "[setup.seed]\ncommand = ' '",
-        "[setup.seed]\ncommand = '/usr/bin/make'",
-        "[setup.seed]\ncommand = '../seed.sh'",
-        "[setup.seed]\npaths = ['']",
-        "[setup.seed]\npaths = ['/target']",
-        "[setup.seed]\npaths = ['../target']",
-        "[setup.seed]\npaths = ['./target']",
-        "[setup.seed]\npaths = ['.git']",
-        "[setup.seed]\npaths = ['target', 'target']",
-        "[setup.seed]\npaths = ['target', 'target/debug']",
-        "[setup.seed]\npaths = ['ios/build', 'ios']",
-        "[setup.seed]\npaths = ['build/../..']",
-        "[setup.seed]\ncmd = 'x'",
-        "[setup.seed]\ntracks_env = 'yes'",
+        "[setup]\nimage = ''",
+        "[setup]\nimage = 'rust 1.85'",
+        "[setup.seed]\ncommand = 'scripts/seed'",
+        "[caches.x]\nscope = 'shared'",
+        "[caches.x]\naccess = 'exclusive'",
+        "[caches.x]\nwarm = []",
+        "[caches.x]\nwarm = [' ']",
+        "[caches.x]\nwarm = 'make'",
+        "[caches.x]\naccess = 'copy'\npaths = ['target']",
+        "[caches.x]\nwarm = ['make']\npaths = ['target']",
+        "[caches.x]\nwarm = ['make']\ntracks_env = true",
+        "[caches.x]\naccess = 'copy'\ntracks_env = 'yes'\nwarm = ['make']",
     ] {
         assert!(parse(text).is_err(), "{text}");
+    }
+    for paths in [
+        "['']",
+        "['/target']",
+        "['../target']",
+        "['./target']",
+        "['.git']",
+        "['target', 'target']",
+        "['target', 'target/debug']",
+        "['ios/build', 'ios']",
+        "['build/../..']",
+    ] {
+        let text = format!("[caches.x]\naccess = 'copy'\nwarm = ['make']\npaths = {paths}\n");
+        assert!(parse(&text).is_err(), "{text}");
+    }
+}
+
+#[test]
+fn setup_names_every_cache_that_warms_and_only_those() {
+    let paths = crate::paths::Paths::for_test(std::path::Path::new("/home"));
+    let resolve = |text: &str| {
+        crate::config::Config::parse(text, &paths)
+            .and_then(|config| config.global_settings())
+            .map_err(|error| format!("{error:#}"))
+    };
+    let settings = resolve(
+        "[setup]\ncaches = ['frontend', 'target']\n\
+         [caches.frontend]\naccess = 'copy'\nwarm = ['npm', 'ci']\npaths = ['node_modules']\n\
+         [caches.target]\naccess = 'copy'\nwarm = ['cargo', 'build']\npaths = ['target']\n\
+         [caches.go]\n",
+    )
+    .unwrap();
+    let warmed: Vec<_> = settings.warmed_caches().map(|(name, ..)| name).collect();
+    assert_eq!(warmed, ["frontend", "target"]);
+    for (text, error) in [
+        (
+            "setup.caches = ['web']\n",
+            "setup.caches names web, which no [caches.web] defines",
+        ),
+        (
+            "setup.caches = ['go']\n[caches.go]\n",
+            "setup.caches names go, which warms nothing",
+        ),
+        (
+            "[caches.web]\nwarm = ['npm', 'ci']\n",
+            "caches.web warms, but setup.caches does not name it",
+        ),
+        (
+            "setup.caches = ['a', 'b']\n\
+             [caches.a]\naccess = 'copy'\nwarm = ['a']\npaths = ['out']\n\
+             [caches.b]\naccess = 'copy'\nwarm = ['b']\npaths = ['out/b']\n",
+            "caches a and b both keep out and out/b",
+        ),
+    ] {
+        let actual = resolve(text).unwrap_err();
+        assert!(actual.contains(error), "{text}: {actual}");
     }
 }
 
@@ -258,7 +316,7 @@ fn the_local_config_names_scripts_beside_it() {
     fs::write(
         local_config_path(repository.path()),
         "[setup]\ncommand = 'setup.sh'\n[hooks]\npost_setup = '/abs/attach'\n\
-         [setup.seed]\ncommand = 'scripts/seed'\n",
+         [caches.x]\nwarm = ['scripts/warm']\n",
     )
     .unwrap();
     fs::create_dir_all(directory.join("modes")).unwrap();
@@ -267,8 +325,11 @@ fn the_local_config_names_scripts_beside_it() {
     let expected = directory.join("setup.sh");
     assert_eq!(config.setup.command.as_deref(), expected.to_str());
     assert_eq!(config.hooks.post_setup.as_deref(), Some("/abs/attach"));
-    // The seed runs in the worktree, so its path stays relative to it.
-    assert_eq!(config.setup.seed.command.as_deref(), Some("scripts/seed"));
+    // Warming runs in the worktree, so its command stays relative to it.
+    assert_eq!(
+        config.caches["x"].warm.as_deref(),
+        Some(&["scripts/warm".to_owned()][..])
+    );
     assert_eq!(
         config.modes["worker"].instructions.as_deref(),
         Some("Local additions")
@@ -352,12 +413,7 @@ fn cache_names_are_lowercase_identifiers() {
     let configured = |names: &[&str]| {
         names
             .iter()
-            .map(|name| {
-                let cache = Cache {
-                    scope: CacheScope::Shared,
-                };
-                ((*name).to_owned(), cache)
-            })
+            .map(|name| ((*name).to_owned(), Cache::default()))
             .collect::<BTreeMap<_, _>>()
     };
     validate_caches(&configured(&["go", "pnpm_store", "gradle-home"])).unwrap();

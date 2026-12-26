@@ -51,9 +51,10 @@ impl Spaces {
             None => None,
         };
         let ports = (self.records.leases()).workspace_ports(&self.store.state(), &space.id);
+        let worktree = space.repository.worktree().map(|worktree| &worktree.id);
         let caches = match &repository {
-            Some(repository) => crate::caches::directories(repository, &settings.caches)?,
-            None => BTreeMap::new(),
+            Some(repository) => crate::caches::directories(repository, &settings.caches, worktree)?,
+            None => crate::caches::CacheDirectories::default(),
         };
         let tmp_dir = match with_tmp_dir {
             true => {

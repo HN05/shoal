@@ -38,7 +38,7 @@ pub(crate) fn differences(workspace: &Settings, snapshot: &Settings) -> Vec<Diff
     if workspace.build != snapshot.build {
         differences.push(Difference::Build);
     }
-    if workspace.paths != snapshot.paths {
+    if workspace.outputs != snapshot.outputs {
         differences.push(Difference::Paths);
     }
     if workspace.tracks_env != snapshot.tracks_env {

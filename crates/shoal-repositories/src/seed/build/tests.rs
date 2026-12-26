@@ -1,52 +1,83 @@
 use super::*;
-use shoal_core::config::repo::{RepoConfig, parse};
+use shoal_core::config::{Config, repo::Settings as Configured};
 
-fn config(text: &str) -> RepoConfig {
-    parse(text).unwrap()
+fn configured(text: &str) -> Configured {
+    Config::from_toml(text).unwrap().global_settings().unwrap()
 }
 
-fn named(config: &RepoConfig) -> &[Preset] {
-    config.setup.presets.as_deref().unwrap_or_default()
+/// Each warmed cache with its build and what its snapshot keeps.
+fn warmed(text: &str) -> Vec<(String, Build, Outputs)> {
+    let settings = configured(text);
+    (settings.warmed_caches())
+        .map(|(name, cache, warming)| (name.to_owned(), Build::of(warming), outputs(cache)))
+        .collect()
 }
 
 fn labels(build: &Build) -> Vec<String> {
-    build
-        .steps(&[])
-        .into_iter()
+    (build.steps(&[], Path::new("/seed/worktree")).into_iter())
         .map(|step| step.label)
         .collect()
 }
 
+fn copy(path: &str) -> Outputs {
+    Outputs {
+        paths: vec![path.into()],
+        private: true,
+    }
+}
+
 #[test]
-fn presets_build_and_keep_what_their_tools_use() {
-    let worktree = Path::new("/seed/worktree");
-    let presets = config("setup.presets = ['cargo', 'bun']\n");
-    let build = Build::of(&presets.setup.seed, named(&presets), worktree).unwrap();
+fn each_preset_warms_its_own_cache_and_keeps_what_its_tool_uses() {
+    let caches = warmed("setup.presets = ['cargo', 'bun', 'go', 'xcode']\n");
+    let names: Vec<_> = caches.iter().map(|(name, ..)| name.as_str()).collect();
+    assert_eq!(names, ["preset.cargo-target", "preset.bun", "preset.go"]);
+    let (_, cargo, kept) = &caches[0];
     assert_eq!(
-        labels(&build),
+        labels(cargo),
         [
             "cargo build --all-targets",
             "cargo test --no-run",
             "cargo check --all-targets",
             "cargo clippy --all-targets",
-            "bun install --frozen-lockfile"
         ]
     );
-    assert_eq!(
-        outputs(&presets.setup.seed, named(&presets)),
-        ["target", "node_modules"]
-    );
+    assert_eq!(*kept, copy("target"));
+    let (_, bun, kept) = &caches[1];
+    assert_eq!(labels(bun), ["bun install --frozen-lockfile"]);
+    assert_eq!(*kept, copy("node_modules"));
+    // Go warms the directory every workspace shares, so a snapshot keeps
+    // none of it.
+    let (_, go, kept) = &caches[2];
+    assert_eq!(labels(go), ["go build ./..."]);
+    assert_eq!(*kept, Outputs::default());
+    assert!(warmed("setup.presets = ['xcode']\n").is_empty());
+}
 
-    // A command and paths of the repository's own replace the presets'.
-    let own =
-        config("setup.presets = ['cargo']\n[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n");
-    let build = Build::of(&own.setup.seed, named(&own), worktree).unwrap();
-    let steps = build.steps(&[]);
-    assert_eq!(steps[0].label, "setup.seed.command");
-    assert_eq!(steps[0].argv, [worktree.join("seed.sh").into_os_string()]);
-    assert_eq!(outputs(&own.setup.seed, named(&own)), ["out"]);
-    let none = config("setup.presets = ['xcode']\n");
-    assert!(Build::of(&none.setup.seed, named(&none), worktree).is_none());
+#[test]
+fn a_cache_s_own_command_runs_a_worktree_path_from_the_worktree() {
+    let caches = warmed(
+        "setup.caches = ['web', 'tools']\n\
+         [caches.web]\naccess = 'copy'\nwarm = ['scripts/warm.sh', '--all']\npaths = ['out']\n\
+         [caches.tools]\nwarm = ['npm', 'ci']\n",
+    );
+    let worktree = Path::new("/seed/worktree");
+    let (name, web, kept) = &caches[0];
+    assert_eq!(name, "web");
+    let steps = web.steps(&[], worktree);
+    assert_eq!(steps[0].label, "warm");
+    assert_eq!(
+        steps[0].argv,
+        [
+            worktree.join("scripts/warm.sh").into_os_string(),
+            "--all".into()
+        ]
+    );
+    assert_eq!(*kept, copy("out"));
+    let (name, tools, kept) = &caches[1];
+    assert_eq!(name, "tools");
+    assert_eq!(tools.steps(&[], worktree)[0].argv, ["npm", "ci"]);
+    assert_eq!(*kept, Outputs::default());
+    assert!(tools.toolchain_steps().is_empty());
 }
 
 #[test]
@@ -57,73 +88,40 @@ fn presets_are_named_once_and_keep_distinct_outputs() {
             "setup.presets = ['npm', 'pnpm']\n",
             "both keep node_modules",
         ),
+        (
+            "setup.presets = ['cargo']\nsetup.caches = ['out']\n\
+             [caches.out]\naccess = 'copy'\nwarm = ['make']\npaths = ['target/out']\n",
+            "both keep target",
+        ),
     ] {
-        let error = parse(text).unwrap_err();
-        assert!(format!("{error:#}").contains(expected), "{error:#}");
+        let error = shoal_core::config::repo::parse(text)
+            .and_then(|_| Config::from_toml(text)?.global_settings());
+        let error = format!("{:#}", error.unwrap_err());
+        assert!(error.contains(expected), "{error}");
     }
 }
 
 #[test]
-fn presets_track_the_environment_only_when_every_kept_output_s_tool_does() {
-    for (text, expected) in [
-        ("setup.presets = ['cargo']\n", true),
-        ("setup.presets = ['cargo', 'npm']\n", false),
-        ("setup.presets = ['bun']\n", false),
-        // Presets without a seed output have no say.
-        ("setup.presets = ['cargo', 'go', 'xcode']\n", true),
-        // Paths of the repository's own may hold what Shoal never judged.
-        (
-            "setup.presets = ['zig']\n[setup.seed]\npaths = ['zig-out']\n",
-            false,
-        ),
-        (
-            "setup.presets = ['cargo']\n[setup.seed]\npaths = ['target']\n",
-            false,
-        ),
-        // A command of the repository's own may install packages.
-        (
-            "setup.presets = ['cargo']\n[setup.seed]\ncommand = 'seed.sh'\n",
-            false,
-        ),
-    ] {
-        let config = config(text);
-        assert_eq!(
-            tracks_env(&config.setup.seed, named(&config)),
-            expected,
-            "{text}"
-        );
-    }
-}
-
-#[test]
-fn an_explicit_tracks_env_wins_over_the_presets() {
-    for (text, expected) in [
-        (
-            "setup.presets = ['cargo']\n[setup.seed]\ntracks_env = false\n",
-            false,
-        ),
-        (
-            "setup.presets = ['npm']\n[setup.seed]\ntracks_env = true\n",
-            true,
-        ),
-        (
-            "[setup.seed]\ncommand = 'seed.sh'\ntracks_env = true\n",
-            true,
-        ),
-    ] {
-        let config = config(text);
-        assert_eq!(
-            tracks_env(&config.setup.seed, named(&config)),
-            expected,
-            "{text}"
-        );
-    }
+fn a_cache_tracks_the_environment_as_its_tool_does_unless_it_says_otherwise() {
+    let tracks = |text: &str, name: &str| tracks_env(&configured(text).caches[name]);
+    assert!(tracks("setup.presets = ['cargo']\n", "preset.cargo-target"));
+    assert!(!tracks("setup.presets = ['npm']\n", "preset.npm"));
+    // A shared cache's tool addresses its entries by content.
+    assert!(tracks("setup.presets = ['go']\n", "preset.go"));
+    assert!(tracks(
+        "setup.caches = ['web']\n[caches.web]\nwarm = ['make']\n",
+        "web"
+    ));
+    // A copy cache's own command may install anything.
+    let copy = "setup.caches = ['web']\n[caches.web]\naccess = 'copy'\nwarm = ['make']\n";
+    assert!(!tracks(copy, "web"));
+    assert!(tracks(&format!("{copy}tracks_env = true\n"), "web"));
 }
 
 fn settings(tag: &str) -> Settings {
     Settings {
-        build: Build::Presets(vec![Preset::Cargo, Preset::Bun]),
-        paths: vec!["target".into()],
+        build: Build::Preset(Preset::Cargo),
+        outputs: copy("target"),
         tracks_env: true,
         environment: BTreeMap::from([("TAG".into(), tag.into())]),
         image: None,
@@ -131,24 +129,28 @@ fn settings(tag: &str) -> Settings {
 }
 
 #[test]
-fn a_reset_runs_before_the_build_and_a_script_has_none() {
-    let build = Build::Presets(vec![Preset::Bun, Preset::Cargo]);
+fn a_reset_runs_before_the_build_and_a_command_has_none() {
+    let build = Build::Preset(Preset::Cargo);
     // Without a snapshot, no toolchain is known for what the worktree holds.
     let resets = build.resets(None, &settings("s"), &Toolchains::new());
     assert_eq!(resets, [(Preset::Cargo, Reset::All)]);
     let mut expected = vec!["cargo clean".to_owned()];
     expected.extend(labels(&build));
-    let run: Vec<_> = (build.steps(&resets).into_iter())
-        .map(|step| step.label)
-        .collect();
+    let run: Vec<_> = (build
+        .steps(&resets, Path::new("/seed/worktree"))
+        .into_iter())
+    .map(|step| step.label)
+    .collect();
     assert_eq!(run, expected);
-    let script = Build::Script("/seed/worktree/seed.sh".into());
+    let command = Build::Command(vec!["seed.sh".into()]);
     assert!(
-        script
+        command
             .resets(None, &settings("s"), &Toolchains::new())
             .is_empty()
     );
-    assert!(script.toolchain_steps().is_empty());
+    assert!(command.toolchain_steps().is_empty());
+    assert!(!command.reads_input("Cargo.lock"));
+    assert!(Build::Preset(Preset::Npm).toolchain_steps().is_empty());
 }
 
 fn rust(version: &str) -> Toolchains {
@@ -164,8 +166,7 @@ fn previous(changed: &[&str]) -> Previous {
 }
 
 fn resets(previous: &Previous, tag: &str, toolchains: &Toolchains) -> Vec<(Preset, Reset)> {
-    let build = Build::Presets(vec![Preset::Cargo, Preset::Bun]);
-    build.resets(Some(previous), &settings(tag), toolchains)
+    Build::Preset(Preset::Cargo).resets(Some(previous), &settings(tag), toolchains)
 }
 
 #[test]
@@ -212,7 +213,7 @@ fn a_build_under_another_toolchain_resets_everything() {
 
 #[test]
 fn a_build_in_another_image_resets_everything() {
-    let build = Build::Presets(vec![Preset::Cargo, Preset::Bun]);
+    let build = Build::Preset(Preset::Cargo);
     let in_image = |id: &str| Settings {
         image: Some(id.into()),
         ..settings("s")

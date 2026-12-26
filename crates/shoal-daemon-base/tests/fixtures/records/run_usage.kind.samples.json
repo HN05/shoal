@@ -225,8 +225,10 @@
     ]
   },
   {
-    "key": "seed",
-    "kind": "seed_build",
+    "key": {
+      "named": "build"
+    },
+    "kind": "command",
     "repository_id": "repo",
     "runs": [
       {
@@ -267,8 +269,10 @@
     ]
   },
   {
-    "key": "seed",
-    "kind": "seed_build",
+    "key": {
+      "named": "build"
+    },
+    "kind": "command",
     "repository_id": "other",
     "runs": [
       {
@@ -300,6 +304,34 @@
         "oom_killed": false,
         "pauses": [],
         "peak_memory": 300,
+        "request": null,
+        "shortfall": null,
+        "stop": null,
+        "whole": true
+      }
+    ]
+  },
+  {
+    "key": {
+      "cache": "target"
+    },
+    "kind": "seed_build",
+    "repository_id": "repo",
+    "runs": [
+      {
+        "after_stop": false,
+        "curve": {
+          "programs": [],
+          "step_seconds": 0,
+          "steps": []
+        },
+        "duration": 10,
+        "ended_at": 1,
+        "estimate": null,
+        "failed": false,
+        "oom_killed": false,
+        "pauses": [],
+        "peak_memory": 100,
         "request": null,
         "shortfall": null,
         "stop": null,

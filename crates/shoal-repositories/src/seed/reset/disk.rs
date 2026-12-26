@@ -2,14 +2,14 @@ use super::{
     Activity, Daemon, Inspection, Measurements, OutputCleanup, OutputOutcome, Planned,
     Repositories, SnapshotFiles, Space,
 };
+use crate::seed::state::SeedKey;
 use shoal_daemon_base::log;
-use shoal_ids::repository_ids::RepositoryId;
 use std::collections::HashMap;
 
 pub struct DiskResets {
     plans: std::vec::IntoIter<Planned>,
     activity: Activity,
-    snapshots: HashMap<RepositoryId, Option<SnapshotFiles>>,
+    snapshots: HashMap<SeedKey, Option<SnapshotFiles>>,
 }
 
 impl Repositories {

@@ -22,25 +22,32 @@ fn oneshot(id: &str, repository: &str, kind: MeasuredKind) -> WaitingOneShot {
     }
 }
 
+fn warming(task: &str, cache: &str) -> MeasuredKind {
+    MeasuredKind::SeedBuild {
+        space: task.into(),
+        cache: cache.into(),
+    }
+}
+
 #[test]
-fn the_seed_build_of_the_entrys_repository_starts_first() {
+fn the_awaited_seed_builds_of_the_entrys_repository_start_first() {
     let oneshots = [
         oneshot(
             "command",
             "repo",
             MeasuredKind::Command(CommandKey::Named("test".into())),
         ),
-        oneshot(
-            "other seed",
-            "other",
-            MeasuredKind::SeedBuild("other task".into()),
-        ),
-        oneshot("seed", "repo", MeasuredKind::SeedBuild("task".into())),
+        oneshot("other seed", "other", warming("other task", "target")),
+        oneshot("target", "repo", warming("task", "target")),
+        oneshot("node", "repo", warming("node task", "node")),
+        oneshot("go", "repo", warming("go task", "go")),
     ];
+    let awaited = ["target".to_owned(), "go".to_owned()];
 
-    let seed = waiting_seed_build(&oneshots, &"repo".into());
+    let seeds = waiting_seed_builds(&oneshots, &"repo".into(), &awaited);
 
-    assert_eq!(seed, Some("seed".to_owned().into()));
+    let expected: Vec<QueueEntryId> = vec!["target".to_owned().into(), "go".to_owned().into()];
+    assert_eq!(seeds, expected);
 }
 
 #[test]
@@ -50,6 +57,9 @@ fn no_seed_build_starts_for_a_repository_without_one() {
         "repo",
         MeasuredKind::Command(CommandKey::Named("test".into())),
     )];
+    let awaited = ["target".to_owned()];
 
-    assert_eq!(waiting_seed_build(&oneshots, &"repo".into()), None);
+    let seeds = waiting_seed_builds(&oneshots, &"repo".into(), &awaited);
+
+    assert_eq!(seeds, Vec::<QueueEntryId>::new());
 }

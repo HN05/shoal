@@ -27,8 +27,8 @@ impl Scheduler for Ranking {
             .map(|entry| (entry, place(entry, &standing, snapshot)))
             .collect();
         lead_within_runs(&mut placed);
-        let (seed_builds, mut ranked): (Vec<_>, Vec<_>) =
-            (placed.into_iter()).partition(|(entry, _)| matches!(entry.work, Work::SeedBuild));
+        let (seed_builds, mut ranked): (Vec<_>, Vec<_>) = (placed.into_iter())
+            .partition(|(entry, _)| matches!(entry.work, Work::SeedBuild { .. }));
         ranked.sort_by(|(_, a), (_, b)| a.order(b));
         (seeds::with_seed_builds(ranked, seed_builds, snapshot).into_iter())
             .map(|placed| Ranked {
@@ -36,7 +36,7 @@ impl Scheduler for Ranking {
                 name: placed.name,
                 rank: placed.rank,
                 base: placed.base,
-                awaits_seed: placed.awaits_seed,
+                awaited_seeds: placed.awaited_seeds,
             })
             .collect()
     }
@@ -229,7 +229,7 @@ fn label(node: &Node, snapshot: &Snapshot) -> String {
 
 fn own_tier(work: &Work) -> Tier {
     match work {
-        Work::Launch { .. } | Work::OneShot { .. } | Work::SeedBuild => Tier::New,
+        Work::Launch { .. } | Work::OneShot { .. } | Work::SeedBuild { .. } => Tier::New,
         Work::Restore { .. } => Tier::Started,
         Work::Job { tier, .. } => *tier,
     }
@@ -240,7 +240,7 @@ fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
         Work::Launch { space } | Work::OneShot { space } => space.as_slice(),
         Work::Restore { space } => std::slice::from_ref(space),
         Work::Job { spaces, .. } => spaces,
-        Work::SeedBuild => &[],
+        Work::SeedBuild { .. } => &[],
     };
     (spaces.iter())
         .filter_map(|id| snapshot.spaces.get(id))
@@ -260,7 +260,7 @@ struct Placed {
     /// A CI job or review, which goes ahead of its space's agent.
     serves: bool,
     arrival: usize,
-    awaits_seed: bool,
+    awaited_seeds: Vec<String>,
 }
 
 impl Placed {
@@ -298,7 +298,7 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         // A one-shot run that serves no space, such as a review the daemon
         // left running, keeps its own priority.
         Work::OneShot { space: None } => (own(entry.priority.unwrap_or_default(), tier), None),
-        Work::SeedBuild => {
+        Work::SeedBuild { .. } => {
             let last = Some(Last::SeedBuild);
             (
                 QueueRank {
@@ -335,7 +335,7 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         started: space.map_or(entry.queued_at, |space| space.created_at),
         serves: matches!(entry.work, Work::Job { .. } | Work::OneShot { .. }),
         arrival: entry.arrival,
-        awaits_seed: seeds::awaits_seed(entry, snapshot),
+        awaited_seeds: seeds::awaited_seeds(entry, snapshot),
     }
 }
 

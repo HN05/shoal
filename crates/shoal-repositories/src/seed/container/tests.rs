@@ -78,7 +78,7 @@ fn a_steps_git_reads_the_denying_system_config_whatever_the_environment_sets() {
         mounts: Vec::new(),
         containers: &crate::stand_in::containers::NoRuntime,
         marker: "/seed/container".into(),
-        repository: RepositoryId::from("r1".to_owned()),
+        key: SeedKey::new(&RepositoryId::from("r1".to_owned()), "target"),
         seeds: &seeds,
         alerts: &alerts,
         git_system: "/seed/container.gitconfig".into(),
@@ -206,7 +206,7 @@ impl RemovalAlerts for Alerts {
 }
 
 fn seed_layout(root: &Path) -> Layout {
-    let layout = Layout::new(root, &"r1".into());
+    let layout = Layout::new(root, &"r1".into(), "target");
     layout.claim().unwrap();
     layout
 }

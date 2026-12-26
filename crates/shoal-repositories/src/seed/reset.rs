@@ -1,12 +1,11 @@
 use super::displaced::Staging;
-use super::{Layout, OUTPUTS, Snapshot, starts::decide};
+use super::{Layout, OUTPUTS, Snapshot, builds::warmed_caches, starts::decide, state::SeedKey};
 use crate::{Repositories, daemon::Daemon};
 use activity::Activity;
 use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;
 use shoal_core::fsutil::off_runtime;
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{
     cleanup::{OutputCleanup, OutputOutcome, OutputSkip as Skip},
     model::{Repository, Space, Workspace},
@@ -32,12 +31,23 @@ struct Inspection<'a> {
     activity: &'a Activity,
     measurements: &'a mut Measurements,
     repositories: &'a [Repository],
-    snapshots: HashMap<RepositoryId, Option<SnapshotFiles>>,
+    snapshots: HashMap<SeedKey, Option<SnapshotFiles>>,
 }
 
+/// The reset of one copy cache's outputs in one workspace.
 struct Planned {
     report: OutputCleanup,
     workspace: Option<Workspace>,
+}
+
+impl Planned {
+    fn seed(&self) -> Option<SeedKey> {
+        let ws = self.workspace.as_ref()?;
+        Some(SeedKey::new(
+            &ws.repository.id,
+            self.report.cache.as_deref()?,
+        ))
+    }
 }
 
 struct SnapshotFiles {
@@ -52,7 +62,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         mut plan: Planned,
         activity: &Activity,
-        snapshots: &HashMap<RepositoryId, Option<SnapshotFiles>>,
+        snapshots: &HashMap<SeedKey, Option<SnapshotFiles>>,
     ) -> OutputCleanup {
         if let OutputOutcome::Reset { bytes } = plan.report.outcome {
             plan.report.outcome = self
@@ -73,34 +83,71 @@ impl Repositories {
         let mut plans = Vec::new();
         for space in spaces {
             let workspace = space.to_workspace();
-            let outcome = self
-                .inspect_outputs(daemon, workspace.as_ref(), inspection)
-                .await
-                .unwrap_or_else(failed);
-            plans.push(Planned {
-                report: OutputCleanup {
-                    id: space.id,
-                    space: space.name,
-                    outcome,
-                },
-                workspace,
-            });
+            let caches = match &workspace {
+                Some(ws) => self.copied_caches(daemon, ws).await,
+                None => Ok(Vec::new()),
+            };
+            let caches = match caches {
+                Ok(caches) if caches.is_empty() => vec![None],
+                Ok(caches) => caches.into_iter().map(Some).collect(),
+                Err(error) => {
+                    plans.push(Planned {
+                        report: OutputCleanup {
+                            id: space.id,
+                            space: space.name,
+                            cache: None,
+                            outcome: failed(error),
+                        },
+                        workspace,
+                    });
+                    continue;
+                }
+            };
+            for cache in caches {
+                let outcome = self
+                    .inspect_outputs(daemon, workspace.as_ref(), cache.as_deref(), inspection)
+                    .await
+                    .unwrap_or_else(failed);
+                plans.push(Planned {
+                    report: OutputCleanup {
+                        id: space.id.clone(),
+                        space: space.name.clone(),
+                        cache,
+                        outcome,
+                    },
+                    workspace: workspace.clone(),
+                });
+            }
         }
         order(&mut plans, named);
         plans
+    }
+
+    /// The warmed copy caches of the workspace's settings that keep paths in
+    /// the worktree.
+    async fn copied_caches(&self, daemon: &dyn Daemon, ws: &Workspace) -> Result<Vec<String>> {
+        let settings = self.workspace_settings(daemon, ws).await?;
+        Ok((warmed_caches(&settings))
+            .filter(|(_, cache, _)| cache.is_copy() && !cache.paths.is_empty())
+            .map(|(name, ..)| name.to_owned())
+            .collect())
     }
 
     async fn inspect_outputs(
         &self,
         daemon: &dyn Daemon,
         workspace: Option<&Workspace>,
+        cache: Option<&str>,
         inspection: &mut Inspection<'_>,
     ) -> Result<OutputOutcome> {
         let Some(ws) = workspace else {
             return Ok(OutputOutcome::Skipped(Skip::NoWorktree));
         };
+        let Some(cache) = cache else {
+            return Ok(OutputOutcome::Skipped(Skip::NoSnapshot));
+        };
         let disk = inspection.activity.for_disk_space();
-        let check = self.inspect_workspace(daemon, ws, inspection);
+        let check = self.inspect_workspace(daemon, (ws, cache), inspection);
         if disk {
             self.file_access
                 .checked(&self.notifications, &ws.path, check)
@@ -113,7 +160,7 @@ impl Repositories {
     async fn inspect_workspace(
         &self,
         daemon: &dyn Daemon,
-        ws: &Workspace,
+        (ws, cache): (&Workspace, &str),
         inspection: &mut Inspection<'_>,
     ) -> Result<OutputOutcome> {
         let Some(repo) = inspection
@@ -128,16 +175,17 @@ impl Repositories {
         if let Err(reason) = activity.check(&self.store.state(), ws, WorkspaceState::Ready) {
             return Ok(OutputOutcome::Skipped(reason));
         }
-        let slot = self.seeds.slot(&repo.id);
-        let _reading = slot.snapshot().read().await;
-        if let std::collections::hash_map::Entry::Vacant(entry) = snapshots.entry(repo.id.clone()) {
-            let layout = Layout::of(repo);
+        let key = SeedKey::new(&repo.id, cache);
+        let slot = self.seeds.slot(&key);
+        let _reading = slot.read_snapshot().await;
+        if let std::collections::hash_map::Entry::Vacant(entry) = snapshots.entry(key.clone()) {
+            let layout = Layout::of(repo, cache);
             entry.insert(off_runtime::run(move || SnapshotFiles::read(&layout)).await?);
         }
-        let Some(seed) = snapshots.get_mut(&repo.id).and_then(Option::as_mut) else {
+        let Some(seed) = snapshots.get_mut(&key).and_then(Option::as_mut) else {
             return Ok(OutputOutcome::Skipped(Skip::NoSnapshot));
         };
-        if let Some(reason) = self.incompatible(daemon, repo, ws, &seed.snapshot).await? {
+        if let Some(reason) = self.incompatible(daemon, repo, ws, seed).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
         Ok(OutputOutcome::Reset {
@@ -150,12 +198,12 @@ impl Repositories {
         daemon: &dyn Daemon,
         repo: &Repository,
         ws: &Workspace,
-        snapshot: &Snapshot,
+        seed: &SnapshotFiles,
     ) -> Result<Option<Skip>> {
-        let layout = Layout::of(repo);
+        let (layout, snapshot) = (&seed.layout, &*seed.snapshot);
         daemon.worktrees().ensure_movable_workspace(ws).await?;
         let settings = self.workspace_settings(daemon, ws).await?;
-        let Some(plan) = (self.workspace_plan(daemon, repo, &layout, ws, &settings)).await? else {
+        let Some(plan) = (self.workspace_plan(daemon, repo, layout, ws, &settings)).await? else {
             return Ok(Some(Skip::Settings(vec!["build".into()])));
         };
         let differences = decide::differences(&plan.settings, &snapshot.settings);
@@ -164,7 +212,7 @@ impl Repositories {
                 differences.iter().map(ToString::to_string).collect(),
             )));
         }
-        if let Some(reason) = check_outputs(&layout, &ws.path, &snapshot.paths).await? {
+        if let Some(reason) = check_outputs(layout, &ws.path, &snapshot.paths).await? {
             return Ok(Some(reason));
         }
         Ok(eligibility::inputs(&ws.path, snapshot).await?.err())

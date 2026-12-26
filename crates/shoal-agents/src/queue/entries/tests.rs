@@ -8,7 +8,10 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
     // takes.
     let space = fixture.workspace("seed build").await;
     let measured = Measured {
-        kind: MeasuredKind::SeedBuild(space.id.clone()),
+        kind: MeasuredKind::SeedBuild {
+            space: space.id.clone(),
+            cache: "target".into(),
+        },
         estimate: None,
         per_job: None,
     };

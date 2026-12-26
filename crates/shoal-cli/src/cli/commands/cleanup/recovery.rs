@@ -9,13 +9,16 @@ pub(super) fn details(recovery: &Recovery) {
     for disk in &recovery.disks {
         outln!("{}", reading(disk));
     }
-    for (id, target) in &plan.outputs {
-        outln!(
-            "  {id}  {} on device {}  {}",
-            target.path.display(),
-            target.device,
-            target.outputs.join(", ")
-        );
+    for (id, targets) in &plan.outputs {
+        for target in targets {
+            outln!(
+                "  {id}  {}  {} on device {}  {}",
+                target.cache,
+                target.path.display(),
+                target.device,
+                target.outputs.join(", ")
+            );
+        }
     }
     for (id, target) in &plan.caches {
         let estimate = recovery

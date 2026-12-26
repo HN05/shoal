@@ -154,7 +154,10 @@ fn preset_caches(
     config: &RepoConfig,
 ) -> Result<BTreeMap<String, Cache>> {
     let presets = config.setup.presets.as_deref().unwrap_or_default();
-    Ok(crate::config::presets::caches(presets, caches))
+    let caches = crate::config::presets::caches(presets, caches);
+    let setup = config.setup.caches.as_deref().unwrap_or_default();
+    validate_setup_caches(&caches, setup).context("invalid setup.caches")?;
+    Ok(caches)
 }
 
 impl RepoConfig {
@@ -248,7 +251,7 @@ impl RepoConfig {
             crate::config::presets::validate(self.setup.presets.as_deref().unwrap_or_default()),
         )?;
         at(&["secrets"], crate::secrets::validate(&self.secrets))?;
-        at(&["setup", "seed"], self.setup.seed.validate())?;
+        at(&["setup"], self.setup.validate())?;
         Ok(())
     }
 }

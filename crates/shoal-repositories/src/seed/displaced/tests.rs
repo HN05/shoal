@@ -38,7 +38,7 @@ async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build(
     let staging = Staging::of(&layout);
     let destination = staging.prepare(&paths)?;
     snapshot
-        .clone_outputs_with(&copy, &destination, &paths)
+        .clone_outputs_with(&copy, &destination, &paths, None)
         .await?;
     Arc::new(snapshot)
         .install_reset(
@@ -85,7 +85,7 @@ async fn purge_destroys_staged_subvolumes_and_displaced_outputs_after_interrupti
     let staging = Staging::of(&layout);
     let destination = staging.prepare(&paths)?;
     snapshot
-        .clone_outputs_with(&stage, &destination, &paths)
+        .clone_outputs_with(&stage, &destination, &paths, None)
         .await?;
     staging.move_aside(&root, "target")?;
     Staging::of(&layout).remove(&volumes)?;
@@ -97,7 +97,7 @@ async fn purge_destroys_staged_subvolumes_and_displaced_outputs_after_interrupti
     assert!(!staging.0.exists());
     let destination = staging.prepare(&paths)?;
     snapshot
-        .clone_outputs_with(&stage, &destination, &paths)
+        .clone_outputs_with(&stage, &destination, &paths, None)
         .await?;
     staging.swap(&root, &paths)?;
     staging.remove(&volumes)?;
@@ -128,7 +128,7 @@ async fn partial_swap_leaves_changed_sources_newer_than_installed_artifacts() ->
     let staging = Staging::of(&layout);
     let destination = staging.prepare(&paths)?;
     snapshot
-        .clone_outputs_with(&copy, &destination, &paths)
+        .clone_outputs_with(&copy, &destination, &paths, None)
         .await?;
     fs::create_dir_all(staging.0.join("old/dist/occupied"))?;
     Arc::new(snapshot)

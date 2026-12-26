@@ -25,10 +25,10 @@ retry = true\nprompt_cache_minutes = 15\ntransport = 'terminal'\nskill_dir = '~/
 [terminal.rex]\nenabled = false\nnew_window = false\nplacement = 'split'\nwindow_name = '{branch}'\nsession_name = 'work'\nclose_when_done = false\nnested_zmx = true\ninherit_config = true\n\
 [terminal.tmux]\nenabled = true\nnew_window = false\nplacement = 'split'\nwindow_name = '{branch}'\nsession_name = 'work'\nclose_when_done = false\nnested_zmx = true\n\
 [terminal.zellij]\nenabled = true\nnew_tab = false\nplacement = 'split'\ntab_name = '{branch}'\nclose_when_done = false\nnested_zmx = true\n\
-[setup]\ncommand = 'setup'\ncopy_ignored = false\ncopy_ignored_exclude = ['build/']\npresets = ['cargo']\n[setup.seed]\ncommand = 'scripts/seed'\npaths = ['target']\ntracks_env = true\nimage = 'rust:1.85'\n\
+[setup]\ncommand = 'setup'\ncopy_ignored = false\ncopy_ignored_exclude = ['build/']\npresets = ['cargo']\ncaches = ['build']\nimage = 'rust:1.85'\n\
 [hooks]\npre_setup = 'pre-setup'\npost_remove = 'post-remove'\npost_done = 'post-done'\npost_ready = 'post-ready'\npost_agent_exit = 'agent-exit'\n\
 post_resource_acquire = 'acquire'\npre_resource_release = 'release'\npost_setup = 'attach'\npre_remove = 'detach'\n\
-[env]\nSESSION = '{workspace}'\n[caches.go]\nscope = 'shared'\n[mcp.docs]\ncommand = 'docs-mcp'\nargs = ['--stdio']\nenv = { TOKEN = 'a' }\nenabled = false\n[demos.web]\npreset = 'web'\ncmd = ['npm', 'run', 'dev']\n[secrets.TOKEN]\nvalue = { cmd = ['token'] }\n\
+[env]\nSESSION = '{workspace}'\n[caches.go]\naccess = 'shared'\n[caches.build]\naccess = 'copy'\nwarm = ['scripts/warm']\npaths = ['out']\ntracks_env = true\n[mcp.docs]\ncommand = 'docs-mcp'\nargs = ['--stdio']\nenv = { TOKEN = 'a' }\nenabled = false\n[demos.web]\npreset = 'web'\ncmd = ['npm', 'run', 'dev']\n[secrets.TOKEN]\nvalue = { cmd = ['token'] }\n\
 [commands]\ncheck = ['check']\n[ports]\non_conflict = 'auto'\nstart = 3000\nend = 3100\n[ports.web]\nport = 3000\n\
 [resources.lock]\ncapacity = 1\n[resource_pools.devices]\ncapacity = 2\n\
 [resource_pools.devices.resources.phone]\ncapacity = 1\n\

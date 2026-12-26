@@ -16,6 +16,12 @@ fn at(seconds: i64) -> UnixTime {
     UnixTime::from_seconds(1_000_000 + seconds)
 }
 
+fn warming() -> RunKey {
+    RunKey::SeedBuild {
+        cache: "target".into(),
+    }
+}
+
 fn ci_job() -> RunKey {
     RunKey::CiJob {
         workflow: "ci.yml".into(),
@@ -34,7 +40,7 @@ fn started(
 ) -> Started {
     let run = match kind {
         WaitKind::Job => Some(ci_job()),
-        WaitKind::SeedBuild => Some(RunKey::SeedBuild),
+        WaitKind::SeedBuild => Some(warming()),
         _ => None,
     };
     Started {
@@ -107,7 +113,7 @@ fn ran_pooled_work() -> Recorded {
             started(WaitKind::Launch, ("ran-app", "own"), (30, 30), false),
         ],
         runs: vec![
-            run("ran-app", RunKey::SeedBuild, -3000, 600),
+            run("ran-app", warming(), -3000, 600),
             run("ran-app", ci_job(), 0, 1800),
         ],
         unwaited: Unwaited::default(),

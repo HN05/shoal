@@ -117,6 +117,7 @@ impl Queue for Recorded {
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,
+        _: &'a str,
         jobs: SeedJobs,
         _: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {

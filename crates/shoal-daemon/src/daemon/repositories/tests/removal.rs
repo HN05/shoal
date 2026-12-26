@@ -38,11 +38,9 @@ async fn removal_waits_for_queued_workspace_creation() {
     // Shared caches and temporary directories go with the repository directory.
     let caches = std::collections::BTreeMap::from([(
         "go".to_owned(),
-        crate::config::repo::Cache {
-            scope: crate::config::repo::CacheScope::Shared,
-        },
+        crate::config::repo::Cache::default(),
     )]);
-    crate::caches::directories(&repo, &caches).unwrap();
+    crate::caches::directories(&repo, &caches, None).unwrap();
     crate::tmp_dirs::directory(&repo, &SpaceId::from("chat-id")).unwrap();
     let mut removing = Box::pin(manager.repositories.remove(
         &*manager,

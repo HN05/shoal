@@ -738,7 +738,9 @@ Cleanup leaves holds and [disk protection](load.md) in effect.
 ### Build outputs
 
 `shoal cleanup outputs [space...] [--dry-run] [--repo R]` replaces
-workspace build outputs with clones of the current [seed](setup.md#seed-builds).
+the `paths` of each [warmed copy cache](setup.md#warmed-caches) in workspaces
+with clones of the cache's current snapshot. A workspace's private copy of
+the cache stays as it is.
 It needs control of each space. Without spaces, it resets local workspaces
 that would return at least 1 GiB, largest first. Name a space to reset it
 even with less to gain or a missing output.
@@ -747,7 +749,7 @@ even with less to gain or a missing output.
 chats, workspaces without a compatible snapshot, outputs with tracked files
 or on another filesystem, and worktrees with changed symbolic
 links, changed submodules or untracked nested repositories. If the outputs
-include `node_modules`, any tracked change since the seed commit or unignored
+include `node_modules`, any tracked change since the snapshot's commit or unignored
 new file outside the outputs blocks the reset. Install scripts may use those
 files to generate code.
 

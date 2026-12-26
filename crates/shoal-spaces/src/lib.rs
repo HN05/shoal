@@ -68,6 +68,7 @@ pub mod ownership;
 #[cfg(any(test, feature = "test-support"))]
 mod per_daemon;
 pub mod preparations;
+mod private_caches;
 pub mod progress;
 pub mod quarantine;
 pub mod reads;

@@ -2,9 +2,8 @@ use super::{
     Activity, Daemon, OutputOutcome, Planned, Repositories, Skip, Snapshot, SnapshotFiles, Staging,
     Workspace, WorkspaceState, activity, check_outputs, eligibility,
 };
-use crate::seed::state::SeedSlot;
+use crate::seed::state::{SeedKey, SeedSlot};
 use anyhow::{Context as _, Result, ensure};
-use shoal_ids::repository_ids::RepositoryId;
 use std::collections::HashMap;
 
 impl Repositories {
@@ -13,17 +12,18 @@ impl Repositories {
         daemon: &dyn Daemon,
         plan: &Planned,
         activity: &Activity,
-        snapshots: &HashMap<RepositoryId, Option<SnapshotFiles>>,
+        snapshots: &HashMap<SeedKey, Option<SnapshotFiles>>,
         bytes: u64,
     ) -> Result<OutputOutcome> {
         let ws = plan.workspace.as_ref().context("reset needs a workspace")?;
+        let key = plan.seed().context("reset needs a seed")?;
         let seed = snapshots
-            .get(&ws.repository.id)
+            .get(&key)
             .and_then(Option::as_ref)
             .context("reset needs a seed snapshot")?;
-        let slot = self.seeds.slot(&ws.repository.id);
+        let slot = self.seeds.slot(&key);
         let _reset = slot.reset.lock().await;
-        let _reading = slot.snapshot().read().await;
+        let _reading = slot.read_snapshot().await;
         let layout = &seed.layout;
         layout.ensure_owned()?;
         let staging = Staging::of(layout);
@@ -36,7 +36,7 @@ impl Repositories {
             "seed changed during cleanup, retry the reset"
         );
         let result = self
-            .install_outputs(daemon, seed, ws, activity, &staging, bytes)
+            .install_outputs(daemon, (seed, &slot), ws, activity, &staging, bytes)
             .await;
         let purge = slot.purge_after_reset(&staging).await;
         finish_reset(result, purge)
@@ -45,20 +45,20 @@ impl Repositories {
     async fn install_outputs(
         &self,
         daemon: &dyn Daemon,
-        seed: &SnapshotFiles,
+        (seed, slot): (&SnapshotFiles, &SeedSlot),
         ws: &Workspace,
         activity: &Activity,
         staging: &Staging,
         bytes: u64,
     ) -> Result<OutputOutcome> {
-        let slot = self.seeds.slot(&ws.repository.id);
         let layout = &seed.layout;
         let destination = staging.prepare(&seed.snapshot.paths)?;
+        // A reset keeps the worktree's private directory.
         self.stage_outputs(
-            &slot,
+            slot,
             layout,
             &seed.snapshot,
-            &destination,
+            (&destination, None),
             &seed.snapshot.paths,
         )
         .await?;

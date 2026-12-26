@@ -99,7 +99,8 @@
 # [machine.overload.disk]
 # Available space on filesystems holding workspaces or daemon state, in GiB.
 # enabled = true
-# Reset build outputs to the seed, largest first. Skip running `shoal run` commands.
+# Reset warmed outputs to their snapshots, largest first. Skip running `shoal run`
+# commands.
 # reset_free_gib = 48
 # Remove workspaces idle cleanup would remove, without waiting for the delay.
 # cleanup_free_gib = 5
@@ -371,9 +372,9 @@
 # GOCACHE = "{cache.go}"
 
 # Example: a tool cache every workspace of a repository shares; only for tools
-# that lock or address entries by content.
+# that lock or address entries by content. "copy" gives each worktree its own.
 # [caches.go]
-# scope = "shared"
+# access = "shared"
 
 # Example: a command `shoal demo start` keeps running for the user to try;
 # `preset` ("server", "web" or "simulator") says how `shoal demo open` opens it.

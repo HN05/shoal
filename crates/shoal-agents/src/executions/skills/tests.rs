@@ -10,7 +10,7 @@ async fn a_resumed_agent_installs_skills_where_its_rendered_environment_points()
     let repository = fixture.repository().await;
     fixture.configure_repository(
         &repository.id,
-        "[caches.claude]\nscope = \"shared\"\n[env]\nCLAUDE_CONFIG_DIR = \"{cache.claude}\"\n",
+        "[caches.claude]\n[env]\nCLAUDE_CONFIG_DIR = \"{cache.claude}\"\n",
     );
     let workspace = fixture.workspace_in(&repository, "one").await;
     let agent = Agent::unchecked("claude".to_owned());

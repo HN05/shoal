@@ -2,7 +2,7 @@ use shoal_git::seed::TrackedFiles;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_refs::CommitId;
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     io::ErrorKind,
     path::{Path, PathBuf},
@@ -40,18 +40,22 @@ use build::{Settings, Toolchains};
 
 /// The snapshot's manifest. A manifest of an earlier shape has another name,
 /// so its snapshot counts as none and the next refresh rebuilds the seed.
-const MANIFEST: &str = "snapshot.v3.json";
+const MANIFEST: &str = "snapshot.v4.json";
+const CACHES: &str = "caches";
+/// Where a snapshot keeps a copy cache's private directory.
+const PRIVATE: &str = "private";
 const OUTPUTS: &str = "outputs";
 const SPARE: &str = "spare";
 const SPARE_STAGING: &str = "spare.new";
 const SPARE_TAKEN: &str = "spare.taken";
 
+/// A repository's seeds, one for each warmed cache, in `.seed/caches/NAME`.
 #[derive(Debug, Clone)]
-pub struct Layout {
+pub struct SeedDir {
     dir: ShoalDir,
 }
 
-impl Layout {
+impl SeedDir {
     pub fn new(workspaces_dir: &Path, repository_id: &RepositoryId) -> Self {
         Self {
             dir: ShoalDir::new(workspaces_dir, repository_id, Contents::Seed),
@@ -64,21 +68,134 @@ impl Layout {
         }
     }
 
+    pub fn layout(&self, cache: &str) -> Layout {
+        Layout {
+            dir: self.dir.clone(),
+            root: self.dir.root().join(CACHES).join(cache),
+            cache: Some(cache.to_owned()),
+        }
+    }
+
+    /// The one seed of releases that warmed no named cache, at `.seed`
+    /// itself, which Shoal only removes.
+    fn earlier(&self) -> Layout {
+        Layout {
+            dir: self.dir.clone(),
+            root: self.dir.root().to_owned(),
+            cache: None,
+        }
+    }
+
+    /// The caches whose seed has a directory, by name.
+    pub fn caches(&self) -> Result<Vec<String>> {
+        let caches = self.dir.root().join(CACHES);
+        let entries = match fs::read_dir(&caches) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error).with_context(|| format!("read {}", caches.display())),
+        };
+        let mut names = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+        names.sort();
+        Ok(names)
+    }
+
+    /// Every seed with files here: each cache's, and the earlier seed's
+    /// while it has any.
+    pub fn layouts(&self) -> Result<Vec<Layout>> {
+        let mut layouts: Vec<_> = (self.caches()?.iter())
+            .map(|cache| self.layout(cache))
+            .collect();
+        let earlier = self.earlier();
+        if earlier.holds_files() {
+            layouts.push(earlier);
+        }
+        Ok(layouts)
+    }
+
+    /// The seed worktrees there are, by the directories that hold them.
+    pub fn worktrees(&self) -> Vec<PathBuf> {
+        (self.layouts().unwrap_or_default().iter())
+            .map(Layout::worktree)
+            .filter(|worktree| worktree.symlink_metadata().is_ok())
+            .collect()
+    }
+
     pub fn is_worktree(&self, path: &Path) -> bool {
-        let worktree = self.worktree();
-        path == worktree || fs::canonicalize(&worktree).is_ok_and(|real| real == path)
+        (self.layouts().unwrap_or_default().iter()).any(|layout| layout.is_worktree(path))
     }
 
     pub fn root(&self) -> &Path {
         self.dir.root()
     }
 
+    /// Callers have removed each layout's worktree first.
+    pub fn remove_owned(&self) -> Result<()> {
+        if self.root().symlink_metadata().is_err() {
+            return Ok(());
+        }
+        self.dir.ensure_own()?;
+        for layout in self.layouts()? {
+            layout.remove_owned()?;
+        }
+        remove_empty_dir(&self.root().join(CACHES))?;
+        self.dir.unmark()
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Layout {
+    dir: ShoalDir,
+    root: PathBuf,
+    /// None for the earlier seed.
+    cache: Option<String>,
+}
+
+impl Layout {
+    pub fn new(workspaces_dir: &Path, repository_id: &RepositoryId, cache: &str) -> Self {
+        SeedDir::new(workspaces_dir, repository_id).layout(cache)
+    }
+
+    pub fn of(repo: &shoal_protocol::model::Repository, cache: &str) -> Self {
+        SeedDir::of(repo).layout(cache)
+    }
+
+    /// The cache this seed warms, none for the earlier seed.
+    pub fn cache(&self) -> Option<&str> {
+        self.cache.as_deref()
+    }
+
+    pub fn is_worktree(&self, path: &Path) -> bool {
+        let worktree = self.worktree();
+        path == worktree || fs::canonicalize(&worktree).is_ok_and(|real| real == path)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn worktree(&self) -> PathBuf {
         self.root().join("worktree")
     }
 
+    /// Where the build's copy caches are.
+    pub fn private(&self) -> PathBuf {
+        self.root().join("private")
+    }
+
+    /// The private directory of the copy cache this seed warms.
+    fn private_cache(&self) -> Option<PathBuf> {
+        Some(self.private().join(self.cache.as_deref()?))
+    }
+
     pub fn claim(&self) -> Result<()> {
-        self.dir.create()
+        self.dir.create()?;
+        fs::create_dir_all(self.root()).with_context(|| format!("create {}", self.root().display()))
     }
 
     /// Shoal never builds in or deletes from a seed directory it did not create.
@@ -87,13 +204,35 @@ impl Layout {
     }
 
     pub fn worktree_owner(&self) -> String {
-        format!("seed:{}", self.dir.owner())
+        match &self.cache {
+            Some(cache) => format!("seed:{}:{cache}", self.dir.owner()),
+            None => format!("seed:{}", self.dir.owner()),
+        }
     }
 
     pub fn lock_reason(&self) -> String {
-        format!("Shoal seed of repository {}", self.dir.owner())
+        match &self.cache {
+            Some(cache) => format!(
+                "Shoal seed of cache {cache} of repository {}",
+                self.dir.owner()
+            ),
+            None => format!("Shoal seed of repository {}", self.dir.owner()),
+        }
     }
 
+    fn holds_files(&self) -> bool {
+        [
+            self.worktree(),
+            self.snapshot(),
+            self.staging(),
+            self.kept(),
+            self.log(),
+        ]
+        .iter()
+        .any(|path| path.symlink_metadata().is_ok())
+    }
+
+    /// Callers have removed the worktree first.
     pub fn remove_owned(&self) -> Result<()> {
         if self.root().symlink_metadata().is_err() {
             return Ok(());
@@ -103,13 +242,16 @@ impl Layout {
             remove_snapshot_dir(&directory, &[])?;
         }
         self.remove_kept()?;
-        for directory in [self.converted(), self.subvolume_probe()] {
+        for directory in [self.converted(), self.subvolume_probe(), self.private()] {
             remove_tree(&directory, &[])?;
         }
         remove_file(&self.log())?;
         remove_file(&self.container_marker())?;
         remove_file(&self.container_git_config())?;
-        self.dir.unmark()
+        match self.cache {
+            Some(_) => remove_empty_dir(self.root()),
+            None => Ok(()),
+        }
     }
 
     /// The `DOCKER_HOST` of the API a build in an image started a step's
@@ -197,6 +339,8 @@ pub struct Snapshot {
     pub settings: Settings,
     pub toolchains: Toolchains,
     paths: Vec<String>,
+    /// Whether it holds a copy cache's private directory.
+    private: bool,
     times: Vec<(String, u64, u32)>,
     modified: Vec<String>,
     #[serde(skip)]
@@ -227,16 +371,17 @@ impl Snapshot {
     /// The current snapshot stays in use meanwhile. On a filesystem with
     /// subvolumes, each output becomes one, so this and later freezes take
     /// snapshots of it. Callers exclude other stages and installs.
-    pub async fn stage(layout: &Layout, paths: &[String]) -> Result<Staged> {
-        Self::stage_with(&clone_tree, &Btrfs, layout, paths).await
+    pub async fn stage(layout: &Layout, outputs: &build::Outputs) -> Result<Staged> {
+        Self::stage_with(&clone_tree, &Btrfs, layout, outputs).await
     }
 
     async fn stage_with(
         copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
         volumes: &impl Subvolumes,
         layout: &Layout,
-        paths: &[String],
+        outputs: &build::Outputs,
     ) -> Result<Staged> {
+        let paths = &outputs.paths;
         let staging = {
             let (layout, paths) = (layout.clone(), paths.to_vec());
             off_runtime::run(move || layout.empty_staging(&paths)).await?
@@ -261,7 +406,17 @@ impl Snapshot {
             stage_output(copy, volumes, &source, &destination, aside.as_deref()).await?;
             staged.push(path.clone());
         }
-        Ok(Staged { paths: staged })
+        let private = match (outputs.private, layout.private_cache()) {
+            (true, Some(source)) if source.symlink_metadata().is_ok() => {
+                copy(&source, &staging.join(PRIVATE)).await?;
+                true
+            }
+            _ => false,
+        };
+        Ok(Staged {
+            paths: staged,
+            private,
+        })
     }
 
     /// Only the current snapshot has spares.
@@ -269,12 +424,56 @@ impl Snapshot {
         self.dir == layout.snapshot()
     }
 
-    /// Leaves any path that already exists there.
-    pub async fn clone_outputs(&self, worktree: &Path, paths: &[String]) -> Result<Vec<String>> {
-        self.clone_outputs_with(&clone_tree, worktree, paths).await
+    /// Leaves any path that already exists there, and a private directory
+    /// that exists at `private`.
+    pub async fn clone_outputs(
+        &self,
+        worktree: &Path,
+        paths: &[String],
+        private: Option<&Path>,
+    ) -> Result<Cloned> {
+        self.clone_outputs_with(&clone_tree, worktree, paths, private)
+            .await
     }
 
     async fn clone_outputs_with(
+        &self,
+        copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
+        worktree: &Path,
+        paths: &[String],
+        private: Option<&Path>,
+    ) -> Result<Cloned> {
+        let cloned = self.clone_paths(copy, worktree, paths).await?;
+        let Some(target) =
+            private.filter(|target| self.private && target.symlink_metadata().is_err())
+        else {
+            return Ok(Cloned {
+                paths: cloned,
+                private: false,
+            });
+        };
+        let result = match target.parent() {
+            Some(parent) => fs::create_dir_all(parent).map_err(anyhow::Error::from),
+            None => Ok(()),
+        };
+        let result = match result {
+            Ok(()) => copy(&self.dir.join(PRIVATE), target).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = result {
+            remove_tree(target, &[])?;
+            for path in &cloned {
+                remove_tree(&worktree.join(path), &[])?;
+            }
+            return Err(error);
+        }
+        Ok(Cloned {
+            paths: cloned,
+            private: true,
+        })
+    }
+
+    async fn clone_paths(
         &self,
         copy: &impl AsyncFn(&Path, &Path) -> Result<()>,
         worktree: &Path,
@@ -374,13 +573,6 @@ impl Snapshot {
         Ok(Some(moved))
     }
 
-    /// Give a new worktree's [stale](Self::stale) paths the current time and
-    /// the rest the seed's.
-    pub fn date_new_worktree(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
-        self.touch_changes(worktree, changed)?;
-        self.restore_times(worktree, changed)
-    }
-
     /// The paths whose content may differ from what the outputs were built
     /// from: those `changed` since the snapshot's commit, those the build
     /// saw modified, and the directories holding either.
@@ -389,57 +581,111 @@ impl Snapshot {
         with_directories(paths.map(String::as_str))
     }
 
+    /// Give `root`'s paths [stale](Self::stale) under `changed` the current
+    /// time.
     fn touch_changes(&self, root: &Path, changed: &HashSet<String>) -> Result<()> {
-        let now = SystemTime::now();
-        for path in self.stale(changed) {
-            if self
-                .settings
-                .paths
-                .iter()
-                .any(|out| Path::new(path).starts_with(out))
-                || ensure_no_symlink(root, path).is_err()
-            {
-                continue;
-            }
-            let full = root.join(path);
-            match full.symlink_metadata() {
-                Ok(meta) if meta.is_file() || meta.is_dir() => {
-                    fs::File::open(full)?.set_modified(now)?
-                }
-                Err(error) if error.kind() != ErrorKind::NotFound => {
-                    return Err(error.into());
-                }
-                _ => {}
-            }
-        }
-        Ok(())
+        let outputs: Vec<&str> = self.output_paths().collect();
+        touch_changes(root, &self.stale(changed), &outputs)
     }
 
-    /// Cargo's `rerun-if-changed` on a directory reads its time too.
-    fn restore_times(&self, worktree: &Path, changed: &HashSet<String>) -> Result<()> {
-        let stale = self.stale(changed);
-        for (entry, seconds, nanos) in &self.times {
-            if stale.contains(entry.as_str()) || ensure_no_symlink(worktree, entry).is_err() {
-                continue;
-            }
-            let path = worktree.join(entry);
-            match path.symlink_metadata() {
-                Ok(metadata) if metadata.is_file() || metadata.is_dir() => {}
-                _ => continue,
-            }
-            let time = UNIX_EPOCH + Duration::new(*seconds, *nanos);
-            // The owner may set times through a read-only handle, so
-            // read-only tracked files and directories work too.
-            fs::File::open(&path)
-                .and_then(|file| file.set_modified(time))
-                .with_context(|| format!("set modification time of {}", path.display()))?;
-        }
-        Ok(())
+    /// Give `root`'s other tracked paths the time this snapshot records.
+    fn restore_times(&self, root: &Path, changed: &HashSet<String>) -> Result<()> {
+        let times = (self.times.iter())
+            .map(|(entry, seconds, nanos)| (entry.as_str(), (*seconds, *nanos)))
+            .collect();
+        restore_times(root, &self.stale(changed), times)
     }
+
+    fn output_paths(&self) -> impl Iterator<Item = &str> {
+        self.settings.outputs.paths.iter().map(String::as_str)
+    }
+}
+
+/// Give a new worktree's paths that are [stale](Snapshot::stale) for any of
+/// the snapshots it `took`, each with the files changed since its commit,
+/// the current time, and the rest the earliest time a snapshot records. No
+/// snapshot's outputs are then older than the files they were built from.
+pub fn date_new_worktree(worktree: &Path, took: &[(&Snapshot, &HashSet<String>)]) -> Result<()> {
+    let stale: BTreeSet<&str> = (took.iter())
+        .flat_map(|(snapshot, changed)| snapshot.stale(changed))
+        .collect();
+    let outputs: Vec<&str> = (took.iter())
+        .flat_map(|(snapshot, _)| snapshot.output_paths())
+        .collect();
+    touch_changes(worktree, &stale, &outputs)?;
+    let mut times: BTreeMap<&str, (u64, u32)> = BTreeMap::new();
+    for (snapshot, _) in took {
+        for (entry, seconds, nanos) in &snapshot.times {
+            let earliest = times.entry(entry.as_str()).or_insert((*seconds, *nanos));
+            *earliest = (*earliest).min((*seconds, *nanos));
+        }
+    }
+    restore_times(worktree, &stale, times)
+}
+
+fn touch_changes(root: &Path, stale: &BTreeSet<&str>, outputs: &[&str]) -> Result<()> {
+    let now = SystemTime::now();
+    for path in stale {
+        if outputs.iter().any(|out| Path::new(path).starts_with(out))
+            || ensure_no_symlink(root, path).is_err()
+        {
+            continue;
+        }
+        let full = root.join(path);
+        match full.symlink_metadata() {
+            Ok(meta) if meta.is_file() || meta.is_dir() => {
+                fs::File::open(full)?.set_modified(now)?
+            }
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                return Err(error.into());
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Cargo's `rerun-if-changed` on a directory reads its time too.
+fn restore_times(
+    worktree: &Path,
+    stale: &BTreeSet<&str>,
+    times: BTreeMap<&str, (u64, u32)>,
+) -> Result<()> {
+    for (entry, (seconds, nanos)) in times {
+        if stale.contains(entry) || ensure_no_symlink(worktree, entry).is_err() {
+            continue;
+        }
+        let path = worktree.join(entry);
+        let time = UNIX_EPOCH + Duration::new(seconds, nanos);
+        match path.symlink_metadata() {
+            Ok(metadata) if metadata.is_file() || metadata.is_dir() => {}
+            _ => continue,
+        }
+        // The owner may set times through a read-only handle, so
+        // read-only tracked files and directories work too.
+        fs::File::open(&path)
+            .and_then(|file| file.set_modified(time))
+            .with_context(|| format!("set modification time of {}", path.display()))?;
+    }
+    Ok(())
 }
 
 pub struct Staged {
     paths: Vec<String>,
+    private: bool,
+}
+
+/// What a worktree took of a snapshot.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Cloned {
+    pub paths: Vec<String>,
+    pub private: bool,
+}
+
+impl Cloned {
+    pub fn is_empty(&self) -> bool {
+        self.paths.is_empty() && !self.private
+    }
 }
 
 impl Staged {
@@ -460,6 +706,7 @@ impl Staged {
             settings,
             toolchains,
             paths: self.paths,
+            private: self.private,
             times: modification_times(&layout.worktree(), files.unmodified)?,
             modified: files.modified,
             dir: layout.snapshot(),
@@ -661,6 +908,21 @@ fn recorded_outputs(dir: &Path) -> Vec<String> {
     match Snapshot::read(dir) {
         Ok(Some(snapshot)) => snapshot.paths,
         _ => Vec::new(),
+    }
+}
+
+fn remove_empty_dir(path: &Path) -> Result<()> {
+    match fs::remove_dir(path) {
+        Ok(()) => Ok(()),
+        Err(error)
+            if matches!(
+                error.kind(),
+                ErrorKind::NotFound | ErrorKind::DirectoryNotEmpty
+            ) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error).with_context(|| format!("remove {}", path.display())),
     }
 }
 

@@ -175,6 +175,43 @@ async fn a_copy_of_a_checkpoint_is_up_to_date() {
     );
 }
 
+/// The copy caches of `workspace`'s worktree, prepared as for a
+/// `frontend` cache with `access = "copy"`.
+fn frontend_copy(repo: &crate::model::Repository, workspace: &Workspace) -> std::path::PathBuf {
+    use shoal_core::config::repo::{Cache, CacheAccess};
+    let frontend = Cache {
+        access: CacheAccess::Copy,
+        ..Cache::default()
+    };
+    let caches = std::collections::BTreeMap::from([("frontend".to_owned(), frontend)]);
+    let worktree = &workspace.repository.worktree.id;
+    let located = shoal_core::caches::directories(repo, &caches, Some(worktree)).unwrap();
+    located.get("frontend").unwrap().clone()
+}
+
+#[tokio::test]
+async fn a_refreshed_copy_takes_its_sources_cache_copies_again() {
+    let (f, source) = Fixture::copied().await;
+    let from = frontend_copy(&f.repo, &source);
+    fs::write(from.join("output"), "first\n").unwrap();
+    let copy = f.copy(&source, "copy", None, false).await;
+    let copied = frontend_copy(&f.repo, &copy);
+    assert_eq!(
+        fs::read_to_string(copied.join("output")).unwrap(),
+        "first\n"
+    );
+    fs::write(copied.join("left"), "left\n").unwrap();
+    add_commit(&source.path, "later");
+    fs::write(from.join("output"), "second\n").unwrap();
+
+    assert!(!f.refresh(&copy).await.unwrap().up_to_date);
+    assert_eq!(
+        fs::read_to_string(copied.join("output")).unwrap(),
+        "second\n"
+    );
+    assert!(!copied.join("left").exists());
+}
+
 #[tokio::test]
 async fn a_copys_own_changes_and_commits_are_refused() {
     let (f, source) = Fixture::copied().await;

@@ -25,7 +25,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use super::{
     Layout,
     image::SeedImage,
-    state::{ContainerReading, Seeds},
+    state::{ContainerReading, SeedKey, Seeds},
 };
 use crate::daemon::Containers;
 
@@ -36,7 +36,7 @@ pub(super) struct StepContainer<'a> {
     mounts: Vec<Mount>,
     containers: &'a dyn Containers,
     marker: PathBuf,
-    repository: RepositoryId,
+    key: SeedKey,
     /// The container runs outside the work slice.
     seeds: &'a Seeds,
     alerts: &'a dyn RemovalAlerts,
@@ -90,11 +90,11 @@ impl<'a> StepContainer<'a> {
         });
         Ok(Self {
             image,
-            name: container_name(repository),
+            name: container_name(repository, layout),
             mounts,
             containers,
             marker: layout.container_marker(),
-            repository: repository.to_owned(),
+            key: seed_key(repository, layout),
             seeds,
             alerts,
             git_system,
@@ -116,7 +116,7 @@ impl<'a> StepContainer<'a> {
             .with_context(|| format!("write {}", self.marker.display()))?;
         // Unread until a read succeeds: the work's memory counts as unread
         // meanwhile, as a container that cannot be read makes it.
-        (self.seeds).record_container(&self.repository, ContainerReading::Unread);
+        (self.seeds).record_container(&self.key, ContainerReading::Unread);
         Ok(())
     }
 
@@ -156,7 +156,7 @@ impl<'a> StepContainer<'a> {
             }
             Err(_) => (ContainerReading::Unread, None),
         };
-        self.seeds.record_container(&self.repository, reading);
+        self.seeds.record_container(&self.key, reading);
         usage
     }
 
@@ -175,12 +175,12 @@ impl<'a> StepContainer<'a> {
         let docker_host = &self.image.runtime.docker_host;
         let container = (docker_host.as_str(), self.name.as_str());
         remove_until_gone(self.containers, container, (&self.marker, self.alerts)).await;
-        self.seeds.forget_container(&self.repository);
+        self.seeds.forget_container(&self.key);
         forget_launch(&self.marker);
     }
 }
 
-/// The name is the same for every build of the repository. Without a
+/// The name is the same for every build of the seed. Without a
 /// record, every container a build started has gone.
 pub(super) async fn remove_leftover(
     (containers, seeds, alerts): (&dyn Containers, &Seeds, &dyn RemovalAlerts),
@@ -192,10 +192,11 @@ pub(super) async fn remove_leftover(
     };
     // The container may run until its removal succeeds, holding memory no
     // sample reads, so the work counts as unread meanwhile.
-    seeds.record_container(repository, ContainerReading::Unread);
-    let name = container_name(repository);
+    let key = seed_key(repository, layout);
+    seeds.record_container(&key, ContainerReading::Unread);
+    let name = container_name(repository, layout);
     remove_until_gone(containers, (&docker_host, &name), (&marker, alerts)).await;
-    seeds.forget_container(repository);
+    seeds.forget_container(&key);
     forget_launch(&marker);
 }
 
@@ -271,8 +272,17 @@ fn removal_delays() -> ExponentialBuilder {
         .with_max_delay(Duration::from_secs(60))
 }
 
-fn container_name(repository: &RepositoryId) -> String {
-    format!("shoal-seed-{repository}")
+/// The earlier seed, which warmed no named cache, had one name for its
+/// repository.
+fn container_name(repository: &RepositoryId, layout: &Layout) -> String {
+    match layout.cache() {
+        Some(cache) => format!("shoal-seed-{repository}-{cache}"),
+        None => format!("shoal-seed-{repository}"),
+    }
+}
+
+fn seed_key(repository: &RepositoryId, layout: &Layout) -> SeedKey {
+    SeedKey::new(repository, layout.cache().unwrap_or_default())
 }
 
 /// The container stays once it exits so its state can be read before its

@@ -1,5 +1,5 @@
 use crate::model::CheckpointCause;
-use crate::model::Workspace;
+use crate::model::{Repository, Workspace};
 use crate::protocol::CopySource;
 use crate::stand_in;
 use crate::workspace::NewWorkspace;
@@ -20,6 +20,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 struct Fixture {
     manager: stand_in::Fixture,
+    repository: Repository,
     source: Workspace,
 }
 
@@ -48,7 +49,11 @@ impl Fixture {
         fs::write(path.join("untracked"), "untracked\n").unwrap();
         fs::create_dir_all(path.join("build")).unwrap();
         fs::write(path.join("build/output"), "ignored\n").unwrap();
-        Self { manager, source }
+        Self {
+            manager,
+            repository: repo,
+            source,
+        }
     }
 
     async fn copy(
@@ -178,6 +183,30 @@ async fn a_copy_takes_the_files_and_diff_base_of_its_source() {
 }
 
 #[tokio::test]
+async fn a_copy_of_a_live_workspace_takes_its_cache_copies() {
+    let f = Fixture::new().await;
+    let caches = shoal_core::caches::Layout::of(&f.repository);
+    let source = caches
+        .private(&f.source.repository.worktree.id)
+        .join("frontend");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("output"), "built\n").unwrap();
+    let copy = f.copy(None, None).await.unwrap();
+    let copied = caches
+        .private(&copy.repository.worktree.id)
+        .join("frontend");
+    assert_eq!(
+        fs::read_to_string(copied.join("output")).unwrap(),
+        "built\n"
+    );
+    fs::write(copied.join("output"), "changed in the copy\n").unwrap();
+    assert_eq!(
+        fs::read_to_string(source.join("output")).unwrap(),
+        "built\n"
+    );
+}
+
+#[tokio::test]
 async fn a_retried_copy_takes_its_sources_files_as_they_are_then() {
     let f = Fixture::new().await;
     let copy = f.failed_pending_copy(None).await;
@@ -207,6 +236,36 @@ async fn a_retried_copy_takes_its_sources_files_as_they_are_then() {
     assert_eq!(
         copy.repository.worktree.copied_from.unwrap().head,
         head.trim()
+    );
+}
+
+#[tokio::test]
+async fn a_retried_copy_takes_its_sources_cache_copies_as_they_are_then() {
+    let f = Fixture::new().await;
+    let frontend = shoal_core::config::repo::Cache {
+        access: shoal_core::config::repo::CacheAccess::Copy,
+        ..Default::default()
+    };
+    let caches = std::collections::BTreeMap::from([("frontend".to_owned(), frontend)]);
+    let worktree = &f.source.repository.worktree.id;
+    let located = shoal_core::caches::directories(&f.repository, &caches, Some(worktree));
+    let from = located.unwrap().get("frontend").unwrap().clone();
+    fs::write(from.join("output"), "first\n").unwrap();
+    let copy = f.failed_pending_copy(None).await;
+    fs::write(from.join("output"), "later\n").unwrap();
+    let selector = SpaceSelector::id(&copy.id);
+    let copy = f
+        .manager
+        .spaces
+        .create_pending_worktree(&*f.manager, &selector, None)
+        .await
+        .unwrap();
+    let copied = shoal_core::caches::Layout::of(&f.repository)
+        .private(&copy.repository.worktree.id)
+        .join("frontend");
+    assert_eq!(
+        fs::read_to_string(copied.join("output")).unwrap(),
+        "later\n"
     );
 }
 

@@ -14,8 +14,9 @@ use shoal_protocol::model::{Repository, Workspace};
 
 use self::choice::Fit;
 use super::{
-    Layout, Snapshot, build,
-    builds::Plan,
+    Cloned, Layout, Snapshot,
+    builds::{Plan, warmed_caches},
+    date_new_worktree,
     image::{Fetch, SeedPlace},
     state::SeedSlot,
 };
@@ -25,9 +26,9 @@ mod choice;
 pub(super) mod decide;
 
 impl Repositories {
-    /// Only when the worktree's own settings may use the build that made it. The
-    /// caller holds the workspace's creation claim and not the repository's Git
-    /// gate.
+    /// Each warmed cache's outputs, from a snapshot whose build the worktree's
+    /// own settings may use, independently of the others. The caller holds
+    /// the workspace's creation claim and not the repository's Git gate.
     pub async fn apply_seed(
         &self,
         daemon: &dyn Daemon,
@@ -36,37 +37,96 @@ impl Repositories {
         settings: &Effective,
         start: SeedStart,
     ) {
-        let layout = Layout::of(repo);
-        let started = async {
-            let Some(plan) =
-                (self.workspace_plan(daemon, repo, &layout, workspace, settings)).await?
-            else {
-                return Ok(());
-            };
-            if start == SeedStart::AfterPendingBuild
-                && !self.await_seed_build(daemon, repo, workspace, &plan).await
-            {
-                return Ok(());
+        let caches: Vec<String> =
+            (warmed_caches(settings).map(|(name, ..)| name.to_owned())).collect();
+        let mut plans = Vec::new();
+        for cache in &caches {
+            let layout = Layout::of(repo, cache);
+            match (self.workspace_plan(daemon, repo, &layout, workspace, settings)).await {
+                Ok(Some(plan)) => plans.push((layout, plan)),
+                Ok(None) => {}
+                Err(error) => {
+                    self.alert_start_failed(daemon, workspace, cache, error)
+                        .await
+                }
             }
-            let slot = self.seeds.slot(&repo.id);
-            let _snapshot = slot.snapshot().read().await;
-            let snapshots = self.snapshots(&layout).await?;
-            if snapshots.is_empty() {
-                return Ok(());
+        }
+        // A stopped wait starts the worktree without any warmed cache.
+        if start == SeedStart::AfterPendingBuild {
+            let awaited: Vec<_> = plans.iter().map(|(_, plan)| plan).collect();
+            if !(self.await_seed_builds(daemon, repo, workspace, &awaited)).await {
+                return;
             }
-            layout.ensure_owned()?;
-            let Some(chosen) = choose_snapshot(workspace, &plan, snapshots).await else {
-                return Ok(());
-            };
-            let paths = &plan.settings.paths;
-            self.start_from_snapshot(&slot, &layout, &chosen, &workspace.path, paths)
-                .await
-        };
-        if let Err(error) = started.await {
+        }
+        let mut took = Vec::new();
+        for (layout, plan) in &plans {
+            match self.take_seed(repo, layout, plan, workspace).await {
+                Ok(Some(chosen)) => took.push(chosen),
+                Ok(None) => {}
+                Err(error) => {
+                    self.alert_start_failed(daemon, workspace, &plan.cache, error)
+                        .await;
+                }
+            }
+        }
+        if took.is_empty() {
+            return;
+        }
+        let took: Vec<_> = (took.iter())
+            .map(|chosen| (&chosen.snapshot, &chosen.changed))
+            .collect();
+        let root = workspace.path.clone();
+        if let Err(error) = date_new_worktree(&root, &took) {
             let about = About::space(&workspace.name, &workspace.id);
-            let message = format!("Workspace starts without the seed build: {error:#}");
+            let message = format!("Workspace's tracked files keep their times: {error:#}");
             self.alert_seed_failed(daemon, about, message).await;
         }
+    }
+
+    async fn alert_start_failed(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        cache: &str,
+        error: anyhow::Error,
+    ) {
+        let about = About::space(&workspace.name, &workspace.id);
+        let message = format!("Workspace starts without the warmed {cache}: {error:#}");
+        self.alert_seed_failed(daemon, about, message).await;
+    }
+
+    /// The snapshot the worktree took the outputs of, none when it took none.
+    async fn take_seed(
+        &self,
+        repo: &Repository,
+        layout: &Layout,
+        plan: &Plan,
+        workspace: &Workspace,
+    ) -> Result<Option<Chosen>> {
+        let slot = self.seed_slot(repo, layout);
+        let _snapshot = slot.read_snapshot().await;
+        let snapshots = self.snapshots(layout).await?;
+        if snapshots.is_empty() {
+            return Ok(None);
+        }
+        layout.ensure_owned()?;
+        let Some(chosen) = choose_snapshot(workspace, plan, snapshots).await else {
+            return Ok(None);
+        };
+        let private = shoal_core::caches::Layout::of(repo)
+            .private(&workspace.repository.worktree.id)
+            .join(&plan.cache);
+        let paths = &plan.settings.outputs.paths;
+        let cloned = self
+            .stage_outputs(
+                &slot,
+                layout,
+                &chosen.snapshot,
+                (&workspace.path, Some(&private)),
+                paths,
+            )
+            .await?;
+        Ok((!cloned.is_empty()).then_some(chosen))
     }
 
     /// For a CI job that runs in the workspace's containers, one built in the
@@ -98,34 +158,17 @@ impl Repositories {
         Ok(None)
     }
 
-    /// The spare's, which the spare task then replaces, or else a clone of them.
-    /// The caller reads the snapshot under `slot`.
-    async fn start_from_snapshot(
-        &self,
-        slot: &SeedSlot,
-        layout: &Layout,
-        chosen: &Chosen,
-        worktree: &Path,
-        paths: &[String],
-    ) -> Result<()> {
-        let snapshot = &chosen.snapshot;
-        let outputs = self
-            .stage_outputs(slot, layout, snapshot, worktree, paths)
-            .await?;
-        if outputs.is_empty() {
-            return Ok(());
-        }
-        snapshot.date_new_worktree(worktree, &chosen.changed)
-    }
-
+    /// The spare's paths, which the spare task then replaces, or else a clone
+    /// of them, and a clone of the private directory. The caller reads the
+    /// snapshot under `slot`.
     pub(super) async fn stage_outputs(
         &self,
         slot: &SeedSlot,
         layout: &Layout,
         snapshot: &Snapshot,
-        worktree: &Path,
+        (worktree, private): (&Path, Option<&Path>),
         paths: &[String],
-    ) -> Result<Vec<String>> {
+    ) -> Result<Cloned> {
         let spare = match snapshot.is_current(layout) {
             true => {
                 let _taking = slot.spare().lock().await;
@@ -133,13 +176,23 @@ impl Repositories {
             }
             false => None,
         };
-        Ok(match spare {
-            Some(taken) => {
-                self.seeds.want_spare();
-                taken
+        let Some(taken) = spare else {
+            return snapshot.clone_outputs(worktree, paths, private).await;
+        };
+        self.seeds.want_spare();
+        match snapshot.clone_outputs(worktree, paths, private).await {
+            Ok(cloned) => Ok(Cloned {
+                paths: taken,
+                private: cloned.private,
+            }),
+            // A worktree starts with the whole of a seed or none of it.
+            Err(error) => {
+                for path in &taken {
+                    super::remove_tree(&worktree.join(path), &[])?;
+                }
+                Err(error)
             }
-            None => snapshot.clone_outputs(worktree, paths).await?,
-        })
+        }
     }
 
     /// So removing the worktree need not delete their files one by one. An
@@ -151,8 +204,9 @@ impl Repositories {
         let Ok(settings) = self.workspace_settings(daemon, workspace).await else {
             return;
         };
-        let presets = settings.setup.presets.as_deref().unwrap_or_default();
-        let outputs = build::outputs(&settings.setup.seed, presets);
+        let outputs: Vec<String> = (settings.caches.values())
+            .flat_map(|cache| cache.paths.iter().cloned())
+            .collect();
         let Ok(outputs) = git::seed::untracked_outputs(&workspace.path, &outputs).await else {
             return;
         };
@@ -180,7 +234,7 @@ async fn choose_snapshot(
     let compatible = match compatible(plan, snapshots) {
         Ok(compatible) => compatible,
         Err(differences) => {
-            log_settings_differ(workspace, &differences);
+            log_settings_differ(workspace, &plan.cache, &differences);
             return None;
         }
     };
@@ -190,16 +244,18 @@ async fn choose_snapshot(
         .collect();
     let Some((index, fit)) = choice::best(&fits) else {
         log!(
-            "{} starts without the seed: no snapshot's commit is known",
-            workspace.name
+            "{} starts without the warmed {}: no snapshot's commit is known",
+            workspace.name,
+            plan.cache
         );
         return None;
     };
     let chosen = known.swap_remove(index);
     let commit = &chosen.snapshot.commit;
     log!(
-        "{} starts from the seed built at {commit}: {fit}",
-        workspace.name
+        "{} starts from the {} warmed at {commit}: {fit}",
+        workspace.name,
+        plan.cache
     );
     Some(chosen)
 }
@@ -236,10 +292,10 @@ async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>) -> Vec<Chosen> 
     known
 }
 
-fn log_settings_differ(workspace: &Workspace, differences: &[decide::Difference]) {
+fn log_settings_differ(workspace: &Workspace, cache: &str, differences: &[decide::Difference]) {
     let parts: Vec<_> = differences.iter().map(ToString::to_string).collect();
     log!(
-        "{} starts without the seed: its settings differ in {}",
+        "{} starts without the warmed {cache}: its settings differ in {}",
         workspace.name,
         parts.join("; ")
     );

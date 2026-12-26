@@ -332,7 +332,12 @@ fn runs_stand_in_for_the_waits_before_the_first_wait_the_store_keeps() {
         name: "rust".into(),
     };
     let runs = [
-        run_of(RunKey::SeedBuild, 100),
+        run_of(
+            RunKey::SeedBuild {
+                cache: "target".into(),
+            },
+            100,
+        ),
         run(1000, 300, 5),
         run_of(job, 2000),
         run(5010, 300, 5),

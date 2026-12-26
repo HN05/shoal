@@ -109,15 +109,23 @@ impl shoal_spaces::daemon::Seeds for Manager {
         self.repositories.stop_seed_wait(id);
     }
 
-    fn verified_seed_worktree<'a>(
+    fn verified_seed_worktrees<'a>(
         &'a self,
         repo: &'a Repository,
         root: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>> {
+    ) -> BoxFuture<'a, Vec<PathBuf>> {
         Box::pin(async move {
-            let seed = shoal_repositories::seed::Layout::new(root, &repo.id);
-            let verified = shoal_repositories::seed::is_seed_worktree(repo, &seed).await;
-            verified.unwrap_or(false).then(|| seed.worktree())
+            let seeds = shoal_repositories::seed::SeedDir::new(root, &repo.id);
+            let mut verified = Vec::new();
+            for seed in seeds.layouts().unwrap_or_default() {
+                if shoal_repositories::seed::is_seed_worktree(repo, &seed)
+                    .await
+                    .unwrap_or(false)
+                {
+                    verified.push(seed.worktree());
+                }
+            }
+            verified
         })
     }
 }

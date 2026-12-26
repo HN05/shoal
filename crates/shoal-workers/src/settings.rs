@@ -30,8 +30,9 @@ pub async fn configured_environment(
     let repo = repository(paths, space).await?;
     // Only the daemon creates them; tools create a missing cache, and
     // the daemon gives out hooks with the temporary directory created.
+    let worktree = space.worktree().map(|worktree| &worktree.id);
     let caches = (repo.as_ref())
-        .map(|repo| crate::caches::locate(repo, &settings.caches))
+        .map(|repo| crate::caches::locate(repo, &settings.caches, worktree))
         .unwrap_or_default();
     Ok(crate::env::render_configured_environment(
         &settings.env,

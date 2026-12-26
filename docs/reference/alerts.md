@@ -162,7 +162,7 @@ user what the user would otherwise miss:
 - an agent's failed [turn-state report](agents.md#agent-state);
 - [agent queue](queue.md) starts and failures;
 - failures of the [runner](ci.md#runner), of a
-  [seed build](setup.md#seed-builds) and of a
+  [cache warming](setup.md#warmed-caches) and of a
   [sleep inhibitor](machine.md#sleep-inhibitor);
 - [shared caches](setup.md#shared-caches) it emptied;
 - workspaces it removed or retained on its own through PR, merge or idle

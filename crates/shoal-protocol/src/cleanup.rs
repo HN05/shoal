@@ -74,10 +74,14 @@ pub enum Emptying {
     Failed { error: String },
 }
 
+/// The reset of one copy cache's outputs in a space, or why none applies.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct OutputCleanup {
     pub id: SpaceId,
     pub space: SpaceName,
+    /// None where the space has no copy cache to reset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<String>,
     pub outcome: OutputOutcome,
 }
 
@@ -116,12 +120,14 @@ pub struct CachePlan {
     pub inodes: std::collections::BTreeMap<String, u64>,
 }
 
-pub type OutputTargets = std::collections::BTreeMap<SpaceId, OutputTarget>;
+/// Each space's copy caches whose outputs a reset replaces.
+pub type OutputTargets = std::collections::BTreeMap<SpaceId, Vec<OutputTarget>>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OutputTarget {
     pub worktree: shoal_ids::worktree_ids::WorktreeId,
     pub path: std::path::PathBuf,
     pub device: u64,
+    pub cache: String,
     pub outputs: Vec<String>,
 }

@@ -113,12 +113,12 @@ fn snapshot(
     repositories: &Repositories,
 ) -> Result<Snapshot> {
     let conflicting = |run: &JobRun| conflicting(tx.state(), run);
-    let awaits_seed_build = |repository: &RepositoryId, consumer: SeedConsumer<'_>| {
-        awaits_seed_build(tx.state(), repositories, repository, consumer)
+    let awaited_seeds = |repository: &RepositoryId, consumer: SeedConsumer<'_>| {
+        awaited_seeds(tx.state(), repositories, repository, consumer)
     };
     let lookups = Lookups {
         conflicting: &conflicting,
-        awaits_seed_build: &awaits_seed_build,
+        awaited_seeds: &awaited_seeds,
     };
     let mut entries = waiting(tx.state(), jobs, &lookups, oneshots)?;
     let arrived = entries.len();
@@ -130,7 +130,7 @@ fn snapshot(
         ranked.entry(id).or_insert(space);
     }
     for (id, space) in &mut ranked {
-        space.awaits_seed |= repositories.prepares_for_seed_build(id);
+        space.awaits_seed |= !repositories.prepares_for_seed_build(id).is_empty();
     }
     Ok(Snapshot {
         entries,
@@ -155,21 +155,21 @@ fn conflicting(state: &State, run: &JobRun) -> Result<bool> {
     ))
 }
 
-/// Whether `consumer`'s work waits for the seed build of `repository`
-/// that waits or runs.
-fn awaits_seed_build(
+/// The caches of `repository` whose seed build, which waits or runs,
+/// `consumer`'s work waits for.
+fn awaited_seeds(
     state: &State,
     repositories: &Repositories,
     repository: &RepositoryId,
     consumer: SeedConsumer<'_>,
-) -> Result<bool> {
+) -> Result<Vec<String>> {
     let preparing = |space: &SpaceId| repositories.prepares_for_seed_build(space);
     let seeded = |space: &SpaceId| seeded_revision(state, space);
     Ok(match seed_wait_of(consumer, preparing, seeded)? {
-        SeedWait::None => false,
-        SeedWait::Preparing => true,
+        SeedWait::None => Vec::new(),
+        SeedWait::Preparing(caches) => caches,
         SeedWait::At(revision, place) => {
-            repositories.awaits_seed_build(repository, revision.as_deref(), place)
+            repositories.awaited_seed_builds(repository, revision.as_deref(), place)
         }
     })
 }
@@ -180,8 +180,8 @@ enum SeedWait {
     /// It starts from no seed, or from one whose revision only its
     /// creation reads.
     None,
-    /// Its worktree's preparation waits for the build.
-    Preparing,
+    /// Its worktree's preparation waits for the builds of these caches.
+    Preparing(Vec<String>),
     /// The answer for its revision, the default branch where none, and
     /// where it runs.
     At(Option<String>, WorkPlace),
@@ -192,7 +192,7 @@ enum SeedWait {
 /// `seeded` reads.
 fn seed_wait_of(
     consumer: SeedConsumer<'_>,
-    preparing: impl Fn(&SpaceId) -> bool,
+    preparing: impl Fn(&SpaceId) -> Vec<String>,
     seeded: impl Fn(&SpaceId) -> Result<Option<SeededRevision>>,
 ) -> Result<SeedWait> {
     Ok(match consumer {
@@ -203,11 +203,15 @@ fn seed_wait_of(
             };
             SeedWait::At(Some(job.run.commit.to_string()), place)
         }
-        SeedConsumer::Launch(space) if preparing(space) => SeedWait::Preparing,
-        SeedConsumer::Launch(space) => match seeded(space)? {
-            None => SeedWait::None,
-            Some(SeededRevision::DefaultBranch) => SeedWait::At(None, WorkPlace::Host),
-            Some(SeededRevision::Named(revision)) => SeedWait::At(Some(revision), WorkPlace::Host),
+        SeedConsumer::Launch(space) => match preparing(space) {
+            caches if !caches.is_empty() => SeedWait::Preparing(caches),
+            _ => match seeded(space)? {
+                None => SeedWait::None,
+                Some(SeededRevision::DefaultBranch) => SeedWait::At(None, WorkPlace::Host),
+                Some(SeededRevision::Named(revision)) => {
+                    SeedWait::At(Some(revision), WorkPlace::Host)
+                }
+            },
         },
     })
 }

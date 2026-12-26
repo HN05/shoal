@@ -1,17 +1,24 @@
-use shoal_protocol::cleanup::{ManualCleanup, OutputOutcome, OutputSkip};
+use std::collections::BTreeMap;
 
+use shoal_protocol::cleanup::{ManualCleanup, OutputCleanup, OutputOutcome, OutputSkip};
+
+/// One choice for each space with outputs to reset, whose reset takes
+/// every cache of it that has some.
 pub(super) fn choices(cleanup: &ManualCleanup) -> impl Iterator<Item = (String, String)> {
-    cleanup.outputs.iter().filter_map(|row| {
-        let OutputOutcome::Reset { bytes } = row.outcome else {
-            return None;
-        };
-        Some((
+    let mut savings: BTreeMap<_, (&OutputCleanup, u64)> = BTreeMap::new();
+    for row in &cleanup.outputs {
+        if let OutputOutcome::Reset { bytes } = row.outcome {
+            savings.entry(&row.id).or_insert((row, 0)).1 += bytes;
+        }
+    }
+    savings.into_values().map(|(row, bytes)| {
+        (
             format!("{}{}", super::OUTPUTS, row.id),
             format!(
                 "outputs    {} ({})  estimated savings of {bytes} bytes",
                 row.space, row.id
             ),
-        ))
+        )
     })
 }
 
@@ -27,7 +34,11 @@ pub(super) fn failed(cleanup: &ManualCleanup) -> bool {
 
 pub(super) fn show(cleanup: &ManualCleanup) {
     for row in &cleanup.outputs {
-        outln!("{}  {}", row.space, line(&row.outcome, cleanup.dry_run));
+        let line = line(&row.outcome, cleanup.dry_run);
+        match &row.cache {
+            Some(cache) => outln!("{}  {cache}  {line}", row.space),
+            None => outln!("{}  {line}", row.space),
+        }
     }
 }
 
@@ -47,10 +58,10 @@ fn line(outcome: &OutputOutcome, dry_run: bool) -> String {
 fn skip(reason: &OutputSkip) -> String {
     match reason {
         OutputSkip::Execution(name) => format!("execution running: {name}"),
-        OutputSkip::NoSnapshot => "no seed snapshot".into(),
-        OutputSkip::Settings(parts) => format!("seed settings differ in {}", parts.join(", ")),
+        OutputSkip::NoSnapshot => "no warmed snapshot".into(),
+        OutputSkip::Settings(parts) => format!("warm settings differ in {}", parts.join(", ")),
         OutputSkip::DependencyInput(path) => {
-            format!("dependency input {path} differs from the seed")
+            format!("dependency input {path} differs from the snapshot")
         }
         OutputSkip::Tracked(path) => format!("{path} holds a tracked file"),
         OutputSkip::Filesystem(path) => format!("{path} is on another filesystem"),

@@ -30,14 +30,9 @@ fn a_job_in_another_image_than_the_seed_s_or_without_one_differs() {
 #[test]
 fn the_message_names_both_images_and_the_key() {
     let message = mismatch_message("rust", Some("rust:1.85"), "rust:1.86");
-    for fragment in [
-        "rust:1.85",
-        "rust:1.86",
-        "`[setup.seed] image`",
-        "may not fit",
-    ] {
+    for fragment in ["rust:1.85", "rust:1.86", "`[setup] image`", "may not fit"] {
         assert!(message.contains(fragment), "{message}");
     }
     let unset = mismatch_message("rust", None, "rust:1.86");
-    assert!(unset.contains("without the seed"), "{unset}");
+    assert!(unset.contains("without the warmed caches"), "{unset}");
 }

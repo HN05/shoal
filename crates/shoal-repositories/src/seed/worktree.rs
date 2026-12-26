@@ -6,17 +6,44 @@ use shoal_git as git;
 use shoal_protocol::model::Repository;
 use shoal_refs::CommitId;
 
-use super::Layout;
+use super::{Layout, SeedDir};
 use crate::{Repositories, daemon::Daemon};
 
 impl Repositories {
-    /// The caller holds a [`SeedStop`] and the repository's Git gate.
+    /// Removes every seed of the repository. The caller holds a [`SeedStop`]
+    /// and the repository's Git gate.
     pub(crate) async fn remove_seed(&self, daemon: &dyn Daemon, repo: &Repository) -> Result<()> {
-        self.remove_seed_container(daemon, repo).await;
-        let layout = Layout::of(repo);
+        let seeds = SeedDir::of(repo);
+        let listed = seeds.clone();
+        for layout in off_runtime::run(move || listed.layouts()).await? {
+            self.remove_seed_worktree(daemon, repo, &layout).await?;
+        }
+        tokio::task::spawn_blocking(move || seeds.remove_owned()).await?
+    }
+
+    /// Removes one seed. The caller stops it and holds the repository's Git
+    /// gate.
+    pub(crate) async fn remove_seed_layout(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        layout: &Layout,
+    ) -> Result<()> {
+        self.remove_seed_worktree(daemon, repo, layout).await?;
+        let layout = layout.clone();
+        tokio::task::spawn_blocking(move || layout.remove_owned()).await?
+    }
+
+    async fn remove_seed_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        layout: &Layout,
+    ) -> Result<()> {
+        self.remove_seed_container(daemon, repo, layout).await;
         let worktree = layout.worktree();
         if worktree.symlink_metadata().is_ok() {
-            ensure_seed_worktree(repo, &layout).await?;
+            ensure_seed_worktree(repo, layout).await?;
             let outputs = layout.clone();
             off_runtime::run(move || {
                 outputs.destroy_worktree_outputs();
@@ -25,7 +52,7 @@ impl Repositories {
             .await?;
             git::seed::remove_worktree(&repo.path, &worktree).await?;
         }
-        tokio::task::spawn_blocking(move || layout.remove_owned()).await?
+        Ok(())
     }
 }
 

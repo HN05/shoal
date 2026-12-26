@@ -68,7 +68,7 @@ fn waits() -> Vec<QueueWait> {
         wait(2, WaitKind::Job, Some(job)),
         wait(3, WaitKind::Review, None),
         wait(4, WaitKind::Command, Some(command)),
-        wait(5, WaitKind::SeedBuild, Some(RunKey::SeedBuild)),
+        wait(5, WaitKind::SeedBuild, None),
     ];
     waits[2].pooled = true;
     waits[2].rank = Some(WaitRank {
@@ -93,6 +93,10 @@ fn waits() -> Vec<QueueWait> {
         })
         .collect();
     waits.push(chat);
+    let warming = RunKey::SeedBuild {
+        cache: "target".into(),
+    };
+    waits.push(wait(8, WaitKind::SeedBuild, Some(warming)));
     waits
 }
 

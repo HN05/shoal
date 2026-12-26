@@ -14,7 +14,7 @@ use std::{collections::HashMap, sync::Arc};
 #[derive(Default)]
 pub struct Measurements {
     through: Option<Sequence>,
-    sizes: HashMap<SpaceId, Measured>,
+    sizes: HashMap<(SpaceId, String), Measured>,
 }
 
 struct Measured {
@@ -51,7 +51,7 @@ impl Measurements {
         match changes {
             Some(headers) => {
                 for id in headers.into_iter().filter_map(|header| header.space) {
-                    self.sizes.remove(&id);
+                    self.sizes.retain(|(space, _), _| *space != id);
                 }
             }
             None => self.sizes.clear(),
@@ -62,7 +62,11 @@ impl Measurements {
     pub(super) async fn bytes(&mut self, ws: &Workspace, seed: &mut SnapshotFiles) -> Result<u64> {
         let tree = &ws.repository.worktree.id;
         let starting_checkpoint = ws.copied_from.as_ref().map(|copy| copy.starting_checkpoint);
-        if let Some(measured) = self.sizes.get(&ws.id)
+        let key = (
+            ws.id.clone(),
+            seed.layout.cache().unwrap_or_default().to_owned(),
+        );
+        if let Some(measured) = self.sizes.get(&key)
             && measured.tree == *tree
             && measured.starting_checkpoint == starting_checkpoint
             && measured.seed == seed.snapshot
@@ -82,7 +86,7 @@ impl Measurements {
         let listing = Listing::read(ws.path.clone(), seed.snapshot.paths.clone()).await?;
         let bytes = listing.bytes_beyond(files);
         self.sizes.insert(
-            ws.id.clone(),
+            key,
             Measured {
                 tree: tree.clone(),
                 starting_checkpoint,

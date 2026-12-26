@@ -8,7 +8,8 @@ shoal setup w12        # Target a particular worktree
 shoal setup 3 --skip   # Accept a failed setup after ownership checks
 ```
 
-A new worktree starts with [seed outputs](#seed-builds) when available.
+A new worktree starts with the outputs of its [warmed caches](#warmed-caches)
+when available.
 Shoal runs the [pre-setup hook](#setup-hooks), copies
 [ignored files](#copy-ignored-files) and runs the configured
 [`setup.command`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup).
@@ -51,7 +52,7 @@ none.
 turns it off.
 
 The copy keeps the files the workspace already has, including the paths it
-cloned from a seed. It writes nothing through a symbolic link that leads
+cloned from a warmed cache. It writes nothing through a symbolic link that leads
 outside the workspace. A [copy](create.md#copies) of a workspace's current
 files skips it, since it has that workspace's ignored files.
 
@@ -96,7 +97,7 @@ keeps the workspace, a failed step is reported as above.
 setup. Use it for a workspace that needs only a checkout, such as one a CI job
 or a reviewer reads. It runs none of setup's steps. It also skips
 `hooks.pre_remove` and `hooks.post_remove`, since they tear down what setup
-made. The workspace still clones the [seed](#seed-builds).
+made. The workspace still clones its [warmed caches](#warmed-caches).
 
 The workspace's overview shows `setup  skipped`, and `list --json` gives
 `setup_skipped`. `shoal setup` runs the full setup later and clears the mark.
@@ -164,28 +165,30 @@ workspaces stop repeating the same work:
 
 | Preset | Sets up |
 |---|---|
-| `cargo` | Two rustc wrappers, a [seed](#seed-builds) that keeps `target`, `CARGO_INCREMENTAL=1` for [runner](ci.md#runner) jobs, and nextest's test threads |
-| `npm` | A seed running `npm ci`, keeping `node_modules` |
-| `pnpm` | A seed running `pnpm install --frozen-lockfile`, keeping `node_modules` |
-| `yarn` | A seed running `yarn install --frozen-lockfile`, keeping `node_modules` |
-| `bun` | A seed running `bun install --frozen-lockfile`, keeping `node_modules` |
-| `go` | `GOFLAGS=-trimpath`, and a seed running `go build ./...` |
+| `cargo` | Two rustc wrappers, the [warmed](#warmed-caches) copy cache `preset.cargo-target` that keeps `target`, `CARGO_INCREMENTAL=1` for [runner](ci.md#runner) jobs, and nextest's test threads |
+| `npm` | The warmed copy cache `preset.npm`, running `npm ci` and keeping `node_modules` |
+| `pnpm` | The warmed copy cache `preset.pnpm`, running `pnpm install --frozen-lockfile` and keeping `node_modules` |
+| `yarn` | The warmed copy cache `preset.yarn`, running `yarn install --frozen-lockfile` and keeping `node_modules` |
+| `bun` | The warmed copy cache `preset.bun`, running `bun install --frozen-lockfile` and keeping `node_modules` |
+| `go` | `GOFLAGS=-trimpath`, and the warmed shared cache `preset.go` as `GOCACHE`, running `go build ./...` |
 | `xcode` | One compilation cache for every workspace's `xcodebuild`, shared Swift package checkouts, `xcodebuild`'s concurrency, and Xcode's MCP server, `xcrun mcpbridge`, for agents |
-| `zig` | The shared cache `preset.zig` as `ZIG_LOCAL_CACHE_DIR`, and a seed running `zig build` |
+| `zig` | The warmed shared cache `preset.zig` as `ZIG_LOCAL_CACHE_DIR`, running `zig build` |
 | `ccache` | ccache as the compiler launcher of CMake builds, with the workspace as its base directory |
 
 ### Go
 
-The `go` seed fills Go's build cache from the default branch. Every checkout
+The `go` preset's warming fills Go's build cache, the shared cache
+`preset.go`, from the default branch. Every workspace of the repository
 shares that cache. With `-trimpath`, binaries, panics and `runtime.Caller`
 report module paths instead of file system paths.
 
 ### Cargo
 
-The `cargo` seed runs `cargo build --all-targets`, `cargo test --no-run`,
+The `cargo` preset warms `preset.cargo-target` with
+`cargo build --all-targets`, `cargo test --no-run`,
 `cargo check --all-targets` and `cargo clippy --all-targets`.
 
-The Cargo wrappers remap workspace paths so builds can reuse seed outputs
+The Cargo wrappers remap workspace paths so builds can reuse warmed outputs
 across worktrees. Debug info uses `.` for the working directory. Running
 Cargo outside the preset environment can rebuild workspace crates.
 
@@ -195,29 +198,29 @@ sccache. Set either variable in `[env]` to override the preset. On stable
 rustc, the wrapper allows the remapping flag for the crate while disabling
 unstable language features. `RUSTC_BOOTSTRAP=-1` disables this workaround.
 
-The seed's clippy results serve only clippy runs with the same lint arguments,
-and the seed passes none after `--`. To fail on warnings, use Cargo's
+The warmed clippy results serve only clippy runs with the same lint
+arguments, and the warming passes none after `--`. To fail on warnings, use Cargo's
 `build.warnings` instead, as in
 `CARGO_BUILD_WARNINGS=deny cargo clippy --all-targets`. When the clippy step
 fails, such as without clippy installed or on a lint that denies by default,
-the seed keeps the outputs of the other steps and notifies. New workspaces
-then start without clippy's outputs. The seed builds again only once the
+the warming keeps the outputs of the other steps and notifies. New workspaces
+then start without clippy's outputs. The cache warms again only once the
 default branch or its settings change.
 
-The seed first runs `cargo clean`, which deletes every output, when its
-toolchain, as `rustc -vV` reports it in the seed worktree, or its
-[image](#build-in-an-image) changed since the snapshot's build, or the
+The warming first runs `cargo clean`, which deletes every output, when its
+toolchain, as `rustc -vV` reports it in the cache's worktree, or its
+[image](#warm-in-an-image) changed since the snapshot's warming, or the
 snapshot is missing.
 
 Otherwise it first runs `cargo clean --workspace` when any of these holds:
 
-- its settings changed since the snapshot's build;
+- its settings changed since the snapshot's warming;
 - the snapshot's commit is gone;
 - the new commit changes `Cargo.lock`, a `Cargo.toml`, `rust-toolchain`,
   `rust-toolchain.toml`, `.cargo/config` or `.cargo/config.toml`.
 
 `cargo clean --workspace` deletes the workspace crates' outputs and keeps the
-third-party ones. Other builds start from the outputs the seed has.
+third-party ones. Other builds start from the outputs the cache has.
 
 Cargo keeps separate builds of the workspace's crates for each wrapper. So a
 Cargo command run without the preset's environment builds them from scratch,
@@ -233,7 +236,7 @@ for `cargo nextest` in any repository, with or without the preset.
 runner job, `--release` included. `CARGO_INCREMENTAL` in the workflow's `env`
 or in `[env]` replaces it, so `"0"` there turns it off.
 
-A seed build in an image and the `[shoal, docker]` jobs get `CARGO_HOME` set
+A warming in an image and the `[shoal, docker]` jobs get `CARGO_HOME` set
 to the shared cache `preset.cargo-home`, at one path. Their dependencies'
 builds, which record their sources' absolute paths, then match, and they share
 Cargo's downloads and its lock. Workspaces on the host keep their own
@@ -301,96 +304,121 @@ says. Claude Code receives the servers as one `--mcp-config`. Codex receives
 one `-c mcp_servers.NAME` table per server, which replaces a server of the
 same name in its own config whole.
 
-## Seed builds
+## Warmed caches
 
-Build the default branch once and reuse its outputs in new worktrees.
-Configure commands and outputs under
-[`[setup.seed]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
-or use a [preset](#build-tool-presets). To reset existing worktrees to the
-current seed, use [`shoal cleanup outputs`](removal.md#build-outputs).
+A [named cache](#caches) with a `warm` command is filled once from the default
+branch, and new worktrees start from what it holds. Configure it under
+[`[caches.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#caches), list it in
+[`setup.caches`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup), or use a [preset](#build-tool-presets) that
+warms one. Each warmed cache keeps its own worktree, build, snapshots and
+log, so caches warm, fail and refresh apart from one another. To reset
+existing worktrees to a cache's current snapshot, use
+[`shoal cleanup outputs`](removal.md#build-outputs).
 
-### The seed build
+```toml
+[caches.frontend]
+access = "copy"
+warm = ["npm", "ci"]
+paths = ["node_modules"]
 
-The daemon keeps a locked, detached worktree at the local default branch's tip,
-in the repository directory's `.seed`. It builds there when that branch or the
-seed's settings change. The settings come from the repository's local config
-and its registered checkout's file.
+[setup]
+caches = ["frontend"]
+```
+
+### Warming
+
+For each warmed cache, the daemon keeps a locked, detached worktree at the
+local default branch's tip, in the repository directory's
+`.seed/caches/NAME`. It warms there when that branch or the cache's settings
+change. The settings come from the repository's local config and its
+registered checkout's file.
 
 The daemon checks every minute, each repository apart from the others. It
-retries a failed build only after such a change or a daemon restart.
+retries a failed warming only after such a change or a daemon restart. A
+cache that fails or refreshes leaves the other caches' snapshots in use.
 
-A build then waits in the [agent queue](queue.md#commands-and-seed-builds),
+A warming then waits in the [agent queue](queue.md#commands-and-seed-builds),
 just ahead of the first CI job or unprepared workspace's launch that needs
-it, or else after every other entry, until the memory its earlier builds used fits, as a `shoal
-run` command does. Once admitted, it builds the branch's tip as it is
-then, or gives up its turn when the seed already holds that commit.
-Protection stops it after every other command, demo and agent, and before any
-CI job. A stopped build is no failure, and runs again at the next check once readings are healthy.
+that cache, or else after every other entry, until the memory its earlier
+warmings used fits, as a `shoal run` command does. Each cache's warmings
+keep their own memory estimate. Once admitted, it warms the branch's tip as
+it is then, or gives up its turn when the cache already holds that commit.
+Protection stops it after every other command, demo and agent, and before
+any CI job. A stopped warming is no failure, and runs again at the next
+check once readings are healthy.
 
-The seed's command runs as `setup.command` does. Preset commands run in the
-worktree's root. The build gets the repository's `[env]`, with placeholders
-rendered for the seed worktree. It gets no inherited `SHOAL_*` variables and
-no agent secrets. It has a two-hour limit. It writes each command's output to
-`.seed/build.log`, after a `$` line that names the command. When a command
-exits, Shoal stops anything it left running in its process group.
+The `warm` command runs as `setup.command` does. Preset commands run in the
+worktree's root. The warming gets the repository's `[env]`, with placeholders
+rendered for its worktree: a copy cache's `{cache.NAME}` names the warming's
+own copy. It gets no inherited `SHOAL_*` variables and no agent secrets. It
+has a two-hour limit. It writes each command's output to
+`.seed/caches/NAME/build.log`, after a `$` line that names the command. When
+a command exits, Shoal stops anything it left running in its process group.
 
-### Build in an image
+A shared cache's warming fills the one directory every workspace uses, so a
+new worktree takes nothing from it but waits, as below, for a warming that
+brings its build inputs.
 
-[`[setup.seed] image`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
-runs the seed build in that container image, for the repository's
+### Warm in an image
+
+[`setup.image`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup)
+warms the caches in that container image, for the repository's
 [`[shoal, docker]` jobs](ci.md). It applies on a machine whose runner runs
 those jobs: the repository's runner registered on a forge whose runner runs
 container jobs, with `shoal` and `docker` among its
 [labels](ci.md#labels), on Linux with a rootless Docker or Podman. Elsewhere
-the seed builds on the host.
+the caches warm on the host.
 
 Each command runs in a container of the image, through the runtime's CLI,
-with the mounts such a job gets: the seed worktree, the repository's Git
-directory and its shared caches, each at its host path, and the build's
-`[env]`. Its output goes to `.seed/build.log` as on the host. Each build
-removes the step's container before it checks the worktree out and after
-each step, and tries a removal that fails again until the container is gone.
-The build records the runtime's API in `.seed/container` while a step's
-container may run. The daemon's first check of each repository's seed after
-it starts removes the container that record names, as does removing the
-seed.
+with the mounts such a job gets: the cache's worktree, the repository's Git
+directory and its shared caches, each at its host path, and the warming's
+`[env]`. Its output goes to the cache's `build.log` as on the host. Each
+warming removes the step's container before it checks the worktree out and
+after each step, and tries a removal that fails again until the container is
+gone. The warming records the runtime's API in `.seed/caches/NAME/container`
+while a step's container may run. The daemon's first check of each
+repository's caches after it starts removes the containers those records
+name, as does removing the cache.
 When a removal keeps failing, a `seed_failed` alert names the container and
-the API. Until the container is gone, the seed builds nothing and its
+the API. Until the container is gone, the cache warms nothing and its
 repository can't be removed or moved. Remove the container through that
 runtime. If the runtime has gone for good and no container of that name
-runs, delete `.seed/container` to give the container up.
+runs, delete the cache's `container` file to give the container up.
 
-The build pulls the image when the runtime lacks it, and again every hour,
-so a tag pushed again rebuilds the seed. When a later pull fails, the build
-uses the image the runtime has, such as one you built on the machine. The
-snapshot records the image's ID.
-A build in an image of another ID, or after one on the host, runs a full
+The warming pulls the image when the runtime lacks it, and again every hour,
+so a tag pushed again warms the caches again. When a later pull fails, the
+warming uses the image the runtime has, such as one you built on the machine.
+The snapshot records the image's ID.
+A warming in an image of another ID, or after one on the host, runs a full
 `cargo clean` first, as a toolchain update does.
 
-A seed built in an image serves only `[shoal, docker]` jobs, while the
+A cache warmed in an image serves only `[shoal, docker]` jobs, while the
 configured image's ID is the snapshot's. Workspaces on the host, agents' and
 `shoal` jobs' alike, start without it. Shoal cannot see a job's own image
 before the job starts, so a job in another image may start from outputs that
-do not fit it. Shoal tells you of such a job with a `seed_image_differs` alert,
-once for each pair of image names.
+do not fit it. Shoal tells you of such a job with a `seed_image_differs`
+alert, once for each pair of image names.
 
 ### Snapshots
 
-A successful build freezes the outputs as a copy-on-write snapshot: APFS clones
-on macOS, reflinks on Linux, never a full copy.
+A successful warming freezes a copy cache's outputs as a copy-on-write
+snapshot: its `paths` in the worktree and its own copy of the cache. The
+snapshot uses APFS clones on macOS and reflinks on Linux, never a full copy.
+Until the new snapshot is complete, the last one stays in use, so a warming
+that stops partway, or a daemon restart, leaves the cache usable.
 
-On btrfs each output becomes a subvolume in the seed worktree, once a check
-shows that Shoal can remove the subvolumes it makes there. Freezes, spares and
-new worktrees then take a snapshot of it, which takes the same time for any
-number of files. Where that check or a snapshot fails, Shoal clones the output
-with reflinks.
+On btrfs each output becomes a subvolume in the cache's worktree, once a
+check shows that Shoal can remove the subvolumes it makes there. Freezes,
+spares and new worktrees then take a snapshot of it, which takes the same
+time for any number of files. Where that check or a snapshot fails, Shoal
+clones the output with reflinks.
 
 ### Kept snapshots
 
-The seed keeps up to two older snapshots beside the current one, for branches
-whose dependencies differ from the default branch's tip. It keeps an older
-snapshot only while its commit differs from the newest in a preset's build
-inputs:
+Each cache keeps up to two older snapshots beside the current one, for
+branches whose dependencies differ from the default branch's tip. It keeps an
+older snapshot only while its commit differs from the newest in its preset's
+build inputs:
 
 | Preset | Build inputs |
 | --- | --- |
@@ -400,90 +428,116 @@ inputs:
 | `yarn` | `yarn.lock`, any `package.json`, `.yarnrc`, `.yarnrc.yml` |
 | `bun` | `bun.lock`, `bun.lockb`, any `package.json`, `bunfig.toml` |
 
-A `setup.seed.command` names none, so its seed keeps only the newest snapshot.
+A configured `warm` command names none, so its cache keeps only the newest
+snapshot.
 
 ### New workspaces
 
-A new worktree clones a snapshot's paths before setup when its own seed
-settings match the snapshot's: the build commands, the paths, `tracks_env`
-and the [image](#build-in-an-image) it builds in, none on the host.
-Its `[env]` must match too, unless
-[`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#seed-builds)
-is `true`. The seed itself still rebuilds after any `[env]` change.
+A new worktree clones each warmed copy cache's snapshot before setup when its
+own settings for that cache match the snapshot's: the warm command, the
+paths, `tracks_env` and the [image](#warm-in-an-image) it warmed in, none on
+the host. Its `[env]` must match too, unless
+[`tracks_env`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#caches)
+is `true`. The cache itself still warms again after any `[env]` change.
 
 Of the snapshots that match, the worktree takes the one whose commit has the
-same build inputs as its own, then the one whose commit differs from its own in
-the fewest files, then the newest. The daemon log names the commit it chose.
+same build inputs as its own, then the one whose commit differs from its own
+in the fewest files, then the newest. The daemon log names the commit it
+chose for each cache.
 
-While a seed build that brings the worktree's build inputs waits or runs, and
-no snapshot has them, the worktree waits for that build. An agent started with
-`--now` or `--focus` does not wait: its worktree takes the best snapshot there
-is, or none, and may build more itself. `shoal queue start` ends the wait of
-one that waits already.
+While a cache's warming that brings the worktree's build inputs waits or
+runs, and no snapshot of that cache has them, the worktree waits for that
+warming. It waits for all such warmings together, and the queue moves each
+of them ahead of the worktree's agent. An agent started with `--now` or
+`--focus` does not wait: its worktree takes the best snapshot there is, or
+none, and may build more itself. `shoal queue start` ends the wait of one
+that waits already.
 
 The worktree keeps any path that already exists. The daemon keeps one spare
-clone of the newest snapshot in `.seed/snapshot`, which a new worktree without
-any of the paths takes instead of cloning. The daemon clones the next spare in
-the background while memory and disk space are clear of their warning
-thresholds. A
-[copy](create.md#copies) of a workspace's current files takes that workspace's
-outputs instead.
+clone of each cache's newest snapshot in `.seed/caches/NAME/snapshot`, which
+a new worktree without any of the paths takes instead of cloning. The daemon
+clones the next spare in the background while memory and disk space are clear
+of their warning thresholds. A [copy](create.md#copies) of a workspace's
+current files takes that workspace's outputs instead.
 
-When the worktree clones at least one path, Shoal gives the seed's modification
-time to every tracked file its commit left unchanged. It does the same for
-every directory that holds tracked files in which it changed no path. So tools
-that compare modification times, such as Cargo and make, rebuild only changed
-files.
+When the worktree clones at least one path, Shoal gives the snapshot's
+modification time to every tracked file its commit left unchanged. It does
+the same for every directory that holds tracked files in which it changed no
+path. With several caches, each file takes the earliest time of the
+snapshots that cloned into the worktree. So tools that compare modification
+times, such as Cargo and make, rebuild only changed files.
 
 Cloned files share disk blocks with the snapshot until rewritten. An output
 that records an absolute path, such as the path a test binary was compiled
-with, names the seed worktree until it is rebuilt. The seed worktree moves on
+with, names the cache's worktree until it is rebuilt. That worktree moves on
 with the default branch, so read such paths at run time.
 
-A failed build or clone records a `seed_failed` alert, and the workspace starts
-without the seed.
+A failed warming or clone records a `seed_failed` alert, and the workspace
+starts without that cache's outputs, with the other caches' outputs.
 
-With the `cargo` preset, a new workspace's first build reuses the seed's
-dependency builds as they are and the incremental state of the workspace's own
-crates. It recompiles only the code its branch changed and what depends on that
-code. Without the preset's [wrapper](#cargo), the workspace's own crates build
-from scratch.
+With the `cargo` preset, a new workspace's first build reuses the snapshot's
+dependency builds as they are and the incremental state of the workspace's
+own crates. It recompiles only the code its branch changed and what depends
+on that code. Without the preset's [wrapper](#cargo), the workspace's own
+crates build from scratch.
 
 ### Outputs outside the worktree
 
 Point the outputs that a tool keeps outside the worktree at a path inside it,
-such as `xcodebuild -derivedDataPath build/DerivedData`. Workspace removal then
-deletes them too.
+such as `xcodebuild -derivedDataPath build/DerivedData`, or at a copy cache's
+`{cache.NAME}`. Workspace removal then deletes them too.
 
-### Remove a seed
+### Remove a warmed cache
 
-Removing the repository or its `[setup.seed]` stops a running build. It deletes
-the seed worktree, snapshots and log, and keeps anything else in `.seed`. Shoal
-marks `.seed` and the seed worktree's Git metadata with the repository. It
-neither builds in nor deletes a seed whose marks are missing.
+Removing the repository, or the cache's `warm` command, stops a running
+warming. It deletes the cache's worktree, snapshots, copy and log, and keeps
+anything else in `.seed`. Shoal marks `.seed` and each cache's worktree's Git
+metadata with the repository. It neither warms in nor deletes a cache whose
+marks are missing.
 
-## Shared caches
+Releases before named caches kept one seed directly in `.seed`. Shoal deletes
+that seed's worktree, snapshots and log, and warms each cache anew.
 
-Each
-[`[caches.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#shared-caches)
-is a directory in the repository directory's `.caches/shared`, which every
-workspace of the repository shares. `{cache.NAME}` names it in `[env]`, so
-every process Shoal starts in a workspace uses it, and so does the seed build.
+## Caches
 
-The daemon creates the directory when it starts a process or exports the
-environment. It marks `.caches` with the repository. It refuses to start a
-process while an unmarked `.caches` is in the way.
+Each [`[caches.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#caches) is a directory that `{cache.NAME}` names
+in `[env]`, so every process Shoal starts in a workspace uses it, and so does
+each warming.
+
+### Shared caches
+
+A cache with `access = "shared"`, the default, is a directory in the
+repository directory's `.caches/shared`, which every workspace of the
+repository uses at once.
 
 The [CI cache](ci.md#cache) keeps its entries in the shared cache
 `runner.actions`.
 
 `shoal cleanup caches` and [disk space](load.md#disk-cleanup) cleanup empty a
-repository's caches, configured or not. They do so only while none of its
-tracked executions and no seed build of it runs. They keep `preset.cargo` and
+repository's shared caches, configured or not. They do so only while none of
+its tracked executions and no warming of it runs. They keep `preset.cargo` and
 `preset.xcode-files`, which hold only the [presets'](#build-tool-presets) own
 files. Disk space cleanup records a `caches_emptied` alert. Processes started
 with an exported environment are not tracked, so they do not keep a cache from
 being emptied.
+
+### Private copies
+
+A cache with `access = "copy"` gives each worktree its own directory in
+`.caches/private`, named by the worktree's ID. With `warm`, a new worktree's
+copy starts as a clone of the cache's snapshot; without it, it starts empty.
+A [copy](create.md#copies) of a live workspace clones that workspace's copies
+instead, and clones them again when `shoal refresh` copies its files again.
+What the worktree's commands write stays in its copy, which they keep until
+the worktree goes. A chat has no worktree, so it leaves a variable that names
+a copy cache unset.
+
+Removing a worktree deletes its copies. Cleanup deletes the copies that
+belong to no worktree of the repository.
+
+The daemon creates each directory when it starts a process or exports the
+environment. It marks `.caches` with the repository. It refuses to start a
+process while an unmarked `.caches` is in the way.
 
 Removing the repository deletes `.caches`.
 

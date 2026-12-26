@@ -6,6 +6,7 @@ fn plan(bytes: u64) -> Planned {
         report: OutputCleanup {
             id: bytes.to_string().into(),
             space: bytes.to_string().into(),
+            cache: Some("target".into()),
             outcome: OutputOutcome::Reset { bytes },
         },
     }

@@ -51,7 +51,6 @@ reason = "Searching for and opening the issue for a break of main, one agent at 
 # The target directory slots of the CI jobs that build on Shoal runners.
 # lock-target-dir.sh locks each slot for one build at a time.
 [caches.ci-target]
-scope = "shared"
 
 [env]
 CI_TARGET_DIR = "{cache.ci-target}"

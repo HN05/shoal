@@ -23,7 +23,7 @@ pub struct Ranked {
     pub rank: QueueRank,
     /// The tier its work has before it takes rank from other work.
     pub base: Tier,
-    /// Whether it starts from its repository's seed and waits for the seed
-    /// build that waits or runs, which then goes first.
-    pub awaits_seed: bool,
+    /// The caches of its repository whose seed build, which waits or runs,
+    /// it starts from and waits for, and which then goes first.
+    pub awaited_seeds: Vec<String>,
 }

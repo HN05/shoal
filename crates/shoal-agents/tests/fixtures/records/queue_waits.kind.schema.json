@@ -99,8 +99,24 @@
           "type": "object"
         },
         {
-          "const": "seed_build",
-          "type": "string"
+          "additionalProperties": false,
+          "properties": {
+            "seed_build": {
+              "properties": {
+                "cache": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "cache"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "seed_build"
+          ],
+          "type": "object"
         }
       ]
     },

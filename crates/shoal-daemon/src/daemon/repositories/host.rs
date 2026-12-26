@@ -50,27 +50,32 @@ impl Queue for Manager {
     fn admit_seed_build<'a>(
         &'a self,
         repository: &'a RepositoryId,
+        cache: &'a str,
         jobs: SeedJobs,
         after_stop: bool,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
         Box::pin(async move {
             let state = self.store.state();
-            let estimate = expected_memory(&state, repository, &RunKey::SeedBuild, None);
+            let key = RunKey::SeedBuild {
+                cache: cache.to_owned(),
+            };
+            let estimate = expected_memory(&state, repository, &key, None);
             // A build whose jobs no jobserver bounds takes its whole estimate.
             let per_job = match jobs {
-                SeedJobs::Granted => {
-                    (self.agents).per_job(&state, (repository, &RunKey::SeedBuild), estimate)
-                }
+                SeedJobs::Granted => (self.agents).per_job(&state, (repository, &key), estimate),
                 SeedJobs::Unbounded => None,
             };
-            let forecast = (self.agents).forecast(&state, (repository, &RunKey::SeedBuild));
-            let interruptions = interruptions(&state, repository, &RunKey::SeedBuild);
+            let forecast = (self.agents).forecast(&state, (repository, &key));
+            let interruptions = interruptions(&state, repository, &key);
             // Recorded before the entry, which names it.
             let space = (self.spaces)
                 .record_task(repository, SpaceTask::SeedBuild)
                 .await?;
             let measured = Measured {
-                kind: MeasuredKind::SeedBuild(space.id().clone()),
+                kind: MeasuredKind::SeedBuild {
+                    space: space.id().clone(),
+                    cache: cache.to_owned(),
+                },
                 estimate,
                 per_job,
             };
@@ -98,6 +103,7 @@ impl Queue for Manager {
             let admission = QueuedSeedBuild {
                 manager: self,
                 repository,
+                cache,
                 admission,
                 stopped,
                 space,
@@ -120,6 +126,7 @@ impl Queue for Manager {
 struct QueuedSeedBuild<'a> {
     manager: &'a Manager,
     repository: &'a RepositoryId,
+    cache: &'a str,
     admission: OneShotAdmission<'a>,
     stopped: watch::Receiver<bool>,
     /// The build's space, which goes once the build ends, after its entry.
@@ -177,14 +184,18 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
                 ..run
             };
             let repository = self.repository.clone();
+            let key = RunKey::SeedBuild {
+                cache: self.cache.to_owned(),
+            };
             let recorded = (self.manager.store)
                 .write(move |tx| {
-                    record_run(tx, &repository, &RunKey::SeedBuild, &run);
+                    record_run(tx, &repository, &key, &run);
                     Ok(())
                 })
                 .await;
             if let Err(error) = recorded {
-                log!("seed build of {} not recorded: {error:#}", self.repository);
+                let (cache, repository) = (self.cache, self.repository);
+                log!("warming {cache} of {repository} not recorded: {error:#}");
             }
         })
     }

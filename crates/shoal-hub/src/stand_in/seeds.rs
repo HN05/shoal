@@ -7,7 +7,11 @@ use super::Recorded;
 use crate::daemon::Seeds;
 
 impl Seeds for Recorded {
-    fn seed_progress(&self, repository: &RepositoryId) -> Option<SeedProgress> {
-        self.seeds.lock().unwrap().get(repository).copied()
+    fn seed_progress(&self, repository: &RepositoryId) -> Vec<(String, SeedProgress)> {
+        let seeds = self.seeds.lock().unwrap();
+        (seeds.iter())
+            .filter(|((of, _), _)| of == repository)
+            .map(|((_, cache), progress)| (cache.clone(), *progress))
+            .collect()
     }
 }

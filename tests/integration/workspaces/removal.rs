@@ -1343,13 +1343,14 @@ fn seeded_outputs(policy: &str) -> Fixture {
         "#!/bin/sh\nmkdir -p out/seed\n",
     );
     git(&fixture.repo, &["add", "seed.sh"]);
-    let seed = "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n";
+    let seed = "setup.caches = ['out']\n\
+                [caches.out]\naccess = 'copy'\nwarm = ['./seed.sh']\npaths = ['out']\n";
     commit_file(&fixture.repo, ".shoal.toml", seed);
     // The daemon refreshes every repository's seed as it starts.
     fixture.restart();
     let listed = fixture.ok(&["repo", "ls"]);
     let workspaces = listed[0]["workspaces_dir"].as_str().unwrap().to_owned();
-    let snapshot = Path::new(&workspaces).join(".seed/snapshot");
+    let snapshot = Path::new(&workspaces).join(".seed/caches/out/snapshot");
     wait_until("the seed build", || snapshot.is_dir());
     for name in ["agent", "outside"] {
         let path = PathBuf::from(fixture.add(name)["path"].as_str().unwrap());

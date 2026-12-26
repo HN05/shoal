@@ -69,7 +69,13 @@ fn each_waiting_entry_names_its_kind_of_work_and_its_space() {
             "test",
             measured(MeasuredKind::Command(CommandKey::Named("test".into()))),
         ),
-        oneshot("seed", measured(MeasuredKind::SeedBuild("task".into()))),
+        oneshot(
+            "seed",
+            measured(MeasuredKind::SeedBuild {
+                space: "task".into(),
+                cache: "target".into(),
+            }),
+        ),
     ];
     let takers = takers(&queued, &oneshots, &[], &[]);
     let expected = [

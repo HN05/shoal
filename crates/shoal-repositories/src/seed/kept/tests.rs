@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use super::{Older, delete_retired, retained};
 use crate::seed::{
     Layout, Snapshot, Toolchains, TrackedFiles,
-    tests::{built, copy, settings},
+    tests::{built, copy, outputs, settings},
 };
 
 fn older(dir: &str, same_inputs: Option<bool>) -> Older {
@@ -31,7 +31,7 @@ async fn freeze(layout: &Layout, commit: &str, keep: &[&str]) {
         .filter(|snapshot| keep.contains(&snapshot.commit.as_str()))
         .map(|snapshot| snapshot.dir)
         .collect();
-    let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, layout, &paths)
+    let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, layout, &outputs(&paths))
         .await
         .unwrap();
     let built = (commit.into(), settings(), Toolchains::new());
@@ -72,8 +72,8 @@ async fn kept_snapshots_follow_the_current_one_newest_first_until_retired() {
 
     let workspace = root.path().join("workspace");
     let c2 = layout.snapshots().unwrap().remove(1);
-    let cloned = (c2.clone_outputs_with(&copy, &workspace, &["target".into()])).await;
-    assert_eq!(cloned.unwrap(), ["target"]);
+    let cloned = (c2.clone_outputs_with(&copy, &workspace, &["target".into()], None)).await;
+    assert_eq!(cloned.unwrap().paths, ["target"]);
     assert!(Path::new(&workspace.join("target/app")).exists());
 
     layout.remove_owned().unwrap();
@@ -122,7 +122,7 @@ fn disk_cleanup_deletes_snapshots_an_interrupted_deletion_left_retired() {
 fn disk_cleanup_leaves_kept_snapshots_in_a_seed_directory_shoal_did_not_create() {
     use std::os::unix::fs::MetadataExt;
     let root = tempfile::tempdir().unwrap();
-    let layout = Layout::new(root.path(), &"repo".into());
+    let layout = Layout::new(root.path(), &"repo".into(), "target");
     let device = std::fs::metadata(root.path()).unwrap().dev();
     assert!(
         layout.kept_cleanup_on(device).unwrap().is_none(),

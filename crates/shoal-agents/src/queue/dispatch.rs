@@ -1013,7 +1013,7 @@ impl Agents {
         }
         waiting.sort_by_key(|entry| place(entry).map_or(usize::MAX, |(index, _)| *index));
         let awaiting_seed = (ranked.iter())
-            .filter(|ranked| ranked.awaits_seed)
+            .filter(|ranked| !ranked.awaited_seeds.is_empty())
             .map(|ranked| ranked.id.clone())
             .collect();
         Ok((ranked.into_iter().map(wait_rank).collect(), awaiting_seed))

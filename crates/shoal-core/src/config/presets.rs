@@ -3,9 +3,13 @@ use std::collections::BTreeMap;
 use anyhow::{Result, ensure};
 use shoal_states::states;
 
-use crate::config::repo::{Cache, CacheScope};
+use crate::config::repo::{Cache, CacheAccess};
 
 pub(crate) const CARGO_CACHE: &str = "preset.cargo";
+/// The copy cache of Cargo's `target` directory.
+pub const CARGO_TARGET_CACHE: &str = "preset.cargo-target";
+const GO_CACHE: &str = "preset.go";
+const ZIG_CACHE: &str = "preset.zig";
 /// The `CARGO_HOME` that work in a workspace's containers shares.
 pub const CARGO_HOME_CACHE: &str = "preset.cargo-home";
 pub(crate) const XCODE_FILES_CACHE: &str = "preset.xcode-files";
@@ -15,7 +19,7 @@ pub const XCODE_CACHE: &str = "preset.xcode";
 pub(crate) const KEPT_CACHES: &[&str] = &[CARGO_CACHE, XCODE_FILES_CACHE];
 
 states!(
-    Preset {
+    Preset: Variants {
         Cargo => "cargo",
         Npm => "npm",
         Pnpm => "pnpm",
@@ -29,7 +33,7 @@ states!(
 );
 
 #[derive(Debug, Clone, Copy)]
-pub enum SeedCommand {
+pub enum WarmCommand {
     Required(&'static [&'static str]),
     /// A command after whose non-zero exit the build goes on, and keeps the
     /// outputs of its other commands.
@@ -45,7 +49,7 @@ pub enum Reset {
     All,
 }
 
-impl SeedCommand {
+impl WarmCommand {
     pub fn argv(self) -> &'static [&'static str] {
         match self {
             Self::Required(argv) | Self::Soft(argv) => argv,
@@ -58,12 +62,12 @@ impl SeedCommand {
 }
 
 impl Preset {
-    /// The seed build's commands, in order, or none when the preset has no
-    /// usual build. The package managers' commands reproduce the committed
-    /// lockfile exactly and fail without one; Yarn 2 and later read
-    /// `--frozen-lockfile` as `--immutable`.
-    pub fn seed_commands(self) -> &'static [SeedCommand] {
-        use SeedCommand::{Required, Soft};
+    /// The commands that warm [`Self::warmed_cache`], in order, or none when
+    /// the preset has no usual build. The package managers' commands
+    /// reproduce the committed lockfile exactly and fail without one; Yarn 2
+    /// and later read `--frozen-lockfile` as `--immutable`.
+    pub fn warm_commands(self) -> &'static [WarmCommand] {
+        use WarmCommand::{Required, Soft};
         match self {
             Self::Cargo => &[
                 Required(&["cargo", "build", "--all-targets"]),
@@ -85,8 +89,7 @@ impl Preset {
         }
     }
 
-    /// The command that deletes what `reset` covers of the seed build's
-    /// outputs, run before a build whose outputs would otherwise keep
+    /// The command that deletes what `reset` covers of the warmed outputs, run before a build whose outputs would otherwise keep
     /// earlier builds beside it. Cargo never deletes a unit whose hash
     /// changed.
     pub fn reset_command(self, reset: Reset) -> Option<&'static [&'static str]> {
@@ -106,7 +109,7 @@ impl Preset {
 
     /// The worktree-relative files that decide what the tool builds or
     /// installs besides the repository's own code: a change to one makes
-    /// the seed build run [`Self::reset_command`] first, and two commits
+    /// warming run [`Self::reset_command`] first, and two commits
     /// that agree on them share their third-party outputs. A leading `**/`
     /// names the file in any directory.
     pub fn build_inputs(self) -> &'static [&'static str] {
@@ -140,25 +143,44 @@ impl Preset {
         })
     }
 
-    /// The worktree-relative seed output new workspaces start with, if the
-    /// build keeps one inside the worktree.
-    pub fn seed_output(self) -> Option<&'static str> {
+    /// The cache the preset's [`Self::warm_commands`] fill, if it has any.
+    pub fn warmed_cache(self) -> Option<&'static str> {
         match self {
-            Self::Cargo => Some("target"),
-            Self::Npm | Self::Pnpm | Self::Yarn | Self::Bun => Some("node_modules"),
-            Self::Go | Self::Xcode | Self::Zig | Self::Ccache => None,
+            Self::Cargo => Some(CARGO_TARGET_CACHE),
+            Self::Npm => Some("preset.npm"),
+            Self::Pnpm => Some("preset.pnpm"),
+            Self::Yarn => Some("preset.yarn"),
+            Self::Bun => Some("preset.bun"),
+            Self::Go => Some(GO_CACHE),
+            Self::Zig => Some(ZIG_CACHE),
+            Self::Xcode | Self::Ccache => None,
         }
     }
 
-    /// Whether the tool that builds [`Self::seed_output`] rebuilds what an
-    /// `[env]` change affects, or `None` without a seed output. Cargo's
-    /// fingerprints record each unit's environment; a package manager
-    /// installs other packages under another `NODE_ENV` and keeps no record.
-    pub fn seed_tracks_env(self) -> Option<bool> {
+    /// The preset whose [`Self::warmed_cache`] `cache` is. Configured cache
+    /// names cannot contain a dot, so only a preset's cache has one.
+    pub fn warming(cache: &str) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|preset| preset.warmed_cache() == Some(cache))
+    }
+
+    /// The warmed cache's definition. Cargo's fingerprints record each
+    /// unit's environment, so its outputs serve another `[env]`; a package
+    /// manager installs other packages under another `NODE_ENV` and keeps
+    /// no record. Go's and Zig's caches address their entries by content.
+    fn warmed_definition(self) -> Cache {
+        let copy = |path: &str, tracks_env| Cache {
+            access: CacheAccess::Copy,
+            paths: vec![path.to_owned()],
+            tracks_env: Some(tracks_env),
+            ..Cache::default()
+        };
         match self {
-            Self::Cargo => Some(true),
-            Self::Npm | Self::Pnpm | Self::Yarn | Self::Bun => Some(false),
-            Self::Go | Self::Xcode | Self::Zig | Self::Ccache => None,
+            Self::Cargo => copy("target", true),
+            Self::Npm | Self::Pnpm | Self::Yarn | Self::Bun => copy("node_modules", false),
+            Self::Go | Self::Zig | Self::Xcode | Self::Ccache => Cache::default(),
         }
     }
 
@@ -175,7 +197,7 @@ impl Preset {
                 ),
                 ("RUSTC_WRAPPER", "{cache.preset.cargo}/rustc-clippy-wrapper"),
             ],
-            Self::Go => &[("GOFLAGS", "-trimpath")],
+            Self::Go => &[("GOFLAGS", "-trimpath"), ("GOCACHE", "{cache.preset.go}")],
             Self::Xcode => &[
                 (
                     "XCODE_XCCONFIG_FILE",
@@ -196,7 +218,7 @@ impl Preset {
 
     /// Variables the preset gives CI jobs on Shoal's runner. Cargo builds
     /// without incremental compilation under `CI`, which runners set, and
-    /// would then rebuild every crate the seed built incrementally.
+    /// would then rebuild every crate warming built incrementally.
     fn job_environment(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Self::Cargo => &[("CARGO_INCREMENTAL", "1")],
@@ -205,7 +227,7 @@ impl Preset {
     }
 
     /// Variables the preset gives work in a workspace's containers, a
-    /// `[shoal, docker]` job and a seed build in an image, rendered like
+    /// `[shoal, docker]` job and warming in an image, rendered like
     /// `[env]`. Cargo's fingerprints of dependencies record their sources'
     /// absolute paths, so that work shares one `CARGO_HOME` at one path,
     /// with its download lock. A workspace on the host keeps its own.
@@ -223,13 +245,13 @@ impl Preset {
         }
     }
 
-    /// The shared caches the preset keeps its files and data in. Configured
-    /// cache names cannot contain a dot, so only the preset prepares them.
-    fn caches(self) -> &'static [&'static str] {
+    /// The shared caches the preset keeps its files and data in, beside its
+    /// warmed cache. Configured cache names cannot contain a dot, so only the
+    /// preset prepares them.
+    fn shared_caches(self) -> &'static [&'static str] {
         match self {
             Self::Cargo => &[CARGO_CACHE, CARGO_HOME_CACHE],
             Self::Xcode => &[XCODE_FILES_CACHE, XCODE_CACHE],
-            Self::Zig => &["preset.zig"],
             _ => &[],
         }
     }
@@ -239,16 +261,13 @@ pub(crate) fn caches(
     presets: &[Preset],
     mut caches: BTreeMap<String, Cache>,
 ) -> BTreeMap<String, Cache> {
-    for name in presets
-        .iter()
-        .flat_map(|preset| preset.caches().iter().copied())
-    {
-        caches.insert(
-            name.to_owned(),
-            Cache {
-                scope: CacheScope::Shared,
-            },
-        );
+    for preset in presets {
+        for name in preset.shared_caches() {
+            caches.insert((*name).to_owned(), Cache::default());
+        }
+        if let Some(name) = preset.warmed_cache() {
+            caches.insert(name.to_owned(), preset.warmed_definition());
+        }
     }
     caches
 }
@@ -294,12 +313,6 @@ pub(crate) fn validate(presets: &[Preset]) -> Result<()> {
     for (index, preset) in presets.iter().enumerate() {
         for earlier in &presets[..index] {
             ensure!(earlier != preset, "presets names {preset} twice");
-            if let Some(output) = preset.seed_output() {
-                ensure!(
-                    earlier.seed_output() != Some(output),
-                    "presets {earlier} and {preset} both keep {output}"
-                );
-            }
         }
     }
     Ok(())

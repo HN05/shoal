@@ -91,7 +91,10 @@ fn a_long_run_is_taken_once_and_one_without_an_expected_duration_never() {
 fn a_seed_build_a_command_of_no_space_and_a_paused_command_never_run_long() {
     let queue = AgentQueue::default();
     let command = || MeasuredKind::Command(CommandKey::Named("test".into()));
-    let seed = MeasuredKind::SeedBuild("task".into());
+    let seed = MeasuredKind::SeedBuild {
+        space: "task".into(),
+        cache: "target".into(),
+    };
     let _seed = admitted(&queue, seed, Some("seeded"), Some(seconds(30)));
     let _spaceless = admitted(&queue, command(), None, Some(seconds(30)));
     let paused = admitted_command(&queue, "paused", Some(seconds(30)));

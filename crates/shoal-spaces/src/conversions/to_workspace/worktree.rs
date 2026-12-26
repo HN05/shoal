@@ -332,7 +332,7 @@ impl Spaces {
         let (files, branch) = (FileRemoval::Force, BranchRemoval::Keep);
         (self.remove_worktree(
             daemon,
-            (&repo.path, workspace, true),
+            (&repo, workspace, true),
             files,
             branch,
             registration,

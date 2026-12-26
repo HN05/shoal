@@ -13,6 +13,7 @@ pub mod stopping;
 pub(crate) mod tier;
 
 use crate::Agents;
+use crate::caches::CacheDirectories;
 use crate::config::repo::Cache;
 use crate::daemon::Daemon;
 use crate::follow_ups::{Call, FollowUps};
@@ -164,33 +165,36 @@ impl ExecutionRecord {
 /// The directories a space's processes use: a workspace's repository's
 /// caches and the space's temporary directory.
 pub struct ProcessDirectories {
-    caches: BTreeMap<String, PathBuf>,
+    caches: CacheDirectories,
     tmp_dir: Option<PathBuf>,
 }
 
 impl ProcessDirectories {
-    /// The directories of `workspace_id`'s processes, created when missing.
+    /// The directories of `workspace`'s processes, its private copies of
+    /// the copy caches among them, created when missing.
     fn prepare(
         repository: &Repository,
         caches: &BTreeMap<String, Cache>,
-        workspace_id: &SpaceId,
+        workspace: &Workspace,
     ) -> Result<Self> {
+        let worktree = &workspace.repository.worktree.id;
         Ok(Self {
-            caches: crate::caches::directories(repository, caches)?,
-            tmp_dir: Some(crate::tmp_dirs::directory(repository, workspace_id)?),
+            caches: crate::caches::directories(repository, caches, Some(worktree))?,
+            tmp_dir: Some(crate::tmp_dirs::directory(repository, &workspace.id)?),
         })
     }
 
-    /// The directories of a chat's processes: its repository's caches,
-    /// created when missing, none without one, and `tmp_dir`.
+    /// The directories of a chat's processes: its repository's shared
+    /// caches, created when missing, none without one, and `tmp_dir`. A
+    /// chat has no worktree to keep private copies for.
     fn of_chat(
         repository: Option<&Repository>,
         caches: &BTreeMap<String, Cache>,
         tmp_dir: Option<PathBuf>,
     ) -> Result<Self> {
         let caches = match repository {
-            Some(repository) => crate::caches::directories(repository, caches)?,
-            None => BTreeMap::new(),
+            Some(repository) => crate::caches::directories(repository, caches, None)?,
+            None => CacheDirectories::default(),
         };
         Ok(Self { caches, tmp_dir })
     }

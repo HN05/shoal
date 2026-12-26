@@ -4,7 +4,7 @@ use std::{fs, path::Path, time::Duration};
 use shoal_repositories::seed::{Layout, Snapshot};
 
 use crate::daemon::claims::ClaimKind;
-use crate::daemon::test_support::seeds::{NO_PRESSURE, admitting, seeded};
+use crate::daemon::test_support::seeds::{NO_PRESSURE, SEED, admitting, seeded};
 use crate::daemon::test_support::{
     commit, git, install_test_script, manager, native_cloning, repository,
 };
@@ -60,10 +60,10 @@ async fn new_workspaces_start_from_the_default_branch_build() {
         "#!/bin/sh\ntouch \"$GOCACHE/seed\" || exit 1\nmkdir -p out\ncat other > out/built\necho edit >> tracked\n",
     );
     fs::write(
-            checkout.join(".shoal.toml"),
-            "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n[env]\nGOCACHE = '{cache.go}'\n[caches.go]\nscope = 'shared'\n",
-        )
-        .unwrap();
+        checkout.join(".shoal.toml"),
+        format!("{SEED}[env]\nGOCACHE = '{{cache.go}}'\n[caches.go]\n"),
+    )
+    .unwrap();
     fs::write(checkout.join("other"), "first\n").unwrap();
     for file in ["seed.sh", ".shoal.toml", "other"] {
         commit(&checkout, file);
@@ -78,7 +78,7 @@ async fn new_workspaces_start_from_the_default_branch_build() {
     // The build prepared and used the shared cache.
     let cache = repo.workspaces_dir.join(".caches/shared/go");
     assert!(cache.join("seed").exists());
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&manager, &layout).await;
     }
@@ -145,8 +145,9 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
     configure(&manager, NO_PRESSURE).await;
     let (_, repo) = seeded(&manager, temp.path(), "#!/bin/sh\nmkdir -p out\n").await;
     // A swap holds the snapshot, so the start's seed step waits.
-    let slot = manager.repositories.seeds().slot(&repo.id);
-    let swap = slot.snapshot().clone().write_owned().await;
+    let key = shoal_repositories::seed::state::SeedKey::new(&repo.id, "out");
+    let slot = manager.repositories.seeds().slot(&key);
+    let swap = slot.write_snapshot().await;
     let creating = tokio::spawn({
         let manager = manager.clone();
         let id = repo.id.clone();
@@ -211,7 +212,7 @@ async fn a_copy_s_starting_checkpoint_holds_the_seed_it_started_with() {
         .unwrap();
     let _admitting = admitting(&manager);
     manager.repositories.refresh_seeds(&*manager).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&manager, &layout).await;
     }
@@ -292,7 +293,9 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
     };
     assert!(out.join("extra").exists());
     let mut changed = targets.clone();
-    changed.get_mut(&ws.id).unwrap().outputs.push("new".into());
+    changed.get_mut(&ws.id).unwrap()[0]
+        .outputs
+        .push("new".into());
     let refused = reset(OutputMode::Confirmed(&changed)).await;
     assert!(
         matches!(refused[0].outcome, OutputOutcome::Failed(_)),

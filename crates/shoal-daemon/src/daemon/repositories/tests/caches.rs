@@ -1,7 +1,7 @@
 use crate::caches::Layout;
 use crate::daemon::scope::Caller;
 use crate::{
-    config::repo::{Cache, CacheScope},
+    config::repo::Cache,
     daemon::{
         executions::ExecutionKind,
         test_support::{manager, repository},
@@ -33,13 +33,8 @@ async fn caches_empty_only_while_nothing_uses_them() {
         None
     );
 
-    let configured = BTreeMap::from([(
-        "go".to_owned(),
-        Cache {
-            scope: CacheScope::Shared,
-        },
-    )]);
-    let go = crate::caches::directories(&repo, &configured).unwrap()["go"].clone();
+    let configured = BTreeMap::from([("go".to_owned(), Cache::default())]);
+    let go = crate::caches::directories(&repo, &configured, None).unwrap()["go"].clone();
     std::fs::write(go.join("entry"), "cached").unwrap();
     let emptied = Emptying::Emptied {
         caches: vec!["go".into()],
@@ -118,7 +113,7 @@ async fn caches_empty_only_while_nothing_uses_them() {
 
     // A pass interrupted before purging leaves nothing behind for long.
     let layout = Layout::of(&repo);
-    crate::caches::directories(&repo, &configured).unwrap();
+    crate::caches::directories(&repo, &configured, None).unwrap();
     layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();
     let trash = layout.root().join("trash");
     assert!(trash.is_dir());
@@ -147,11 +142,7 @@ async fn executions_do_not_start_without_their_caches() {
         .await
         .unwrap();
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
-    std::fs::write(
-        workspace.path.join(".shoal.toml"),
-        "[caches.go]\nscope = 'shared'\n",
-    )
-    .unwrap();
+    std::fs::write(workspace.path.join(".shoal.toml"), "[caches.go]\n").unwrap();
     let caches = Layout::of(&repo).root().to_owned();
     std::fs::create_dir_all(&caches).unwrap();
     std::fs::write(caches.join("owner"), "someone else\n").unwrap();
@@ -172,13 +163,8 @@ async fn executions_do_not_start_without_their_caches() {
     // No execution stayed recorded: once the directory is the
     // repository's, the caches are not busy.
     std::fs::write(caches.join("owner"), format!("{}\n", repo.id)).unwrap();
-    let configured = BTreeMap::from([(
-        "go".to_owned(),
-        Cache {
-            scope: CacheScope::Shared,
-        },
-    )]);
-    crate::caches::directories(&repo, &configured).unwrap();
+    let configured = BTreeMap::from([("go".to_owned(), Cache::default())]);
+    crate::caches::directories(&repo, &configured, None).unwrap();
     assert_eq!(
         manager
             .repositories
@@ -207,7 +193,7 @@ async fn hooks_the_cli_runs_find_their_caches_prepared() {
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
     std::fs::write(
         workspace.path.join(".shoal.toml"),
-        "hooks.post_setup = 'attach.sh'\n[caches.go]\nscope = 'shared'\n",
+        "hooks.post_setup = 'attach.sh'\n[caches.go]\n",
     )
     .unwrap();
     manager
@@ -216,16 +202,11 @@ async fn hooks_the_cli_runs_find_their_caches_prepared() {
         .await
         .unwrap()
         .unwrap();
-    let configured = BTreeMap::from([(
-        "go".to_owned(),
-        Cache {
-            scope: CacheScope::Shared,
-        },
-    )]);
-    let go = Layout::of(&repo).locate(&configured)["go"].clone();
+    let configured = BTreeMap::from([("go".to_owned(), Cache::default())]);
+    let go = Layout::of(&repo).locate(&configured, None)["go"].clone();
     assert!(go.is_dir());
     assert_eq!(
-        crate::caches::directories(&repo, &configured).unwrap()["go"],
+        crate::caches::directories(&repo, &configured, None).unwrap()["go"],
         go
     );
 }

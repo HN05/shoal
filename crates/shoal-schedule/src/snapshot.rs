@@ -62,9 +62,10 @@ pub struct Entry {
     /// machine's own entry, and for a pooled start how many joined
     /// machines fit it.
     pub scarcity: u32,
-    /// Whether the seed build of its repository that waits or runs would
-    /// bring it build inputs no snapshot has, should it start from the seed.
-    pub awaits_seed_build: bool,
+    /// The caches of its repository whose seed build, which waits or runs,
+    /// would bring it build inputs no snapshot has, should it start from
+    /// their seeds.
+    pub awaited_seeds: Vec<String>,
 }
 
 pub const PINNED: u32 = 1;
@@ -76,7 +77,7 @@ impl Entry {
                 Some(Node::Space(space.clone()))
             }
             Work::Launch { space: None } => Some(Node::Entry(self.id.clone())),
-            Work::Job { .. } | Work::OneShot { .. } | Work::SeedBuild => None,
+            Work::Job { .. } | Work::OneShot { .. } | Work::SeedBuild { .. } => None,
         }
     }
 }
@@ -99,7 +100,10 @@ pub enum Work {
     OneShot {
         space: Option<SpaceId>,
     },
-    SeedBuild,
+    /// The warming of a cache of its repository.
+    SeedBuild {
+        cache: String,
+    },
 }
 
 #[derive(Debug, Clone)]

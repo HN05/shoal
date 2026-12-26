@@ -215,7 +215,7 @@ fn run_kind(key: &RunKey) -> WaitKind {
     match key {
         RunKey::CiJob { .. } => WaitKind::Job,
         RunKey::Command(_) => WaitKind::Command,
-        RunKey::SeedBuild => WaitKind::SeedBuild,
+        RunKey::SeedBuild { .. } => WaitKind::SeedBuild,
     }
 }
 

@@ -11,7 +11,7 @@ use crate::{git, log, model::UntrackedWorktree};
 
 pub struct OwnedWorktrees {
     pub tracked: HashSet<PathBuf>,
-    pub seed: Option<PathBuf>,
+    pub seeds: Vec<PathBuf>,
 }
 
 impl OwnedWorktrees {
@@ -26,7 +26,7 @@ impl OwnedWorktrees {
             .filter(move |tree| {
                 tree.path.starts_with(root)
                     && tree.path != checkout
-                    && !(self.seed.as_ref()).is_some_and(|seed| is_path(seed, &tree.path))
+                    && !(self.seeds.iter()).any(|seed| is_path(seed, &tree.path))
                     && !self.tracked.contains(&tree.path)
             })
             .map(|tree| tree.path.as_path())
@@ -75,8 +75,8 @@ impl Spaces {
         let tracked = (shoal_store::spaces::worktree_paths(&self.store.state()))
             .into_iter()
             .collect();
-        let seed = daemon.seeds().verified_seed_worktree(repo, root).await;
-        Ok(OwnedWorktrees { tracked, seed })
+        let seeds = daemon.seeds().verified_seed_worktrees(repo, root).await;
+        Ok(OwnedWorktrees { tracked, seeds })
     }
 }
 

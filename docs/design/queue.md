@@ -230,10 +230,11 @@ ending it automatically could destroy progress. Send the agent one
 
 ### Work that waits for its seed
 
-Only wait for a [seed](repositories.md#seed-waits) matching both build
-inputs and execution environment when no kept snapshot suffices. Leave
-the consumer ranked but reserve no memory for it. Its seed needs that
-room and inherits its place. An unused seed can use spare capacity only.
+Only wait for a cache's [seed](repositories.md#seed-waits) matching both
+build inputs and execution environment when no kept snapshot suffices.
+Leave the consumer ranked but reserve no memory for it. The seeds it waits
+for need that room, and each inherits its place ahead of the first
+consumer awaiting that cache. An unused seed can use spare capacity only.
 
 ## Upstream limits
 

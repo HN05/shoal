@@ -53,10 +53,10 @@ impl Repositories {
         settings: &Effective,
         fetch: Fetch,
     ) -> Result<SeedPlace> {
-        let Some(name) = settings.setup.seed.image.as_deref() else {
+        let Some(name) = settings.setup.image.as_deref() else {
             return Ok(SeedPlace::Host);
         };
-        if !settings.setup.builds_seed() {
+        if super::builds::warmed_caches(settings).next().is_none() {
             return Ok(SeedPlace::Host);
         }
         let runtime = match image_runtime(daemon, repository).await {

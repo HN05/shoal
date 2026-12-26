@@ -30,8 +30,8 @@ def curves_command(copy, options):
         command += ["--command", options.command]
     elif options.ci_job is not None:
         command += ["--ci-job", *options.ci_job]
-    elif options.seed_build:
-        command.append("--seed-build")
+    elif options.seed_build is not None:
+        command += ["--seed-build", options.seed_build]
     else:
         command += ["--argv", *options.argv]
     return command
@@ -44,7 +44,7 @@ def parse(argv):
     key = parser.add_mutually_exclusive_group(required=True)
     key.add_argument("--command", metavar="NAME", help="a configured command")
     key.add_argument("--ci-job", nargs=2, metavar=("WORKFLOW", "NAME"), help="a CI job")
-    key.add_argument("--seed-build", action="store_true", help="the repository's seed build")
+    key.add_argument("--seed-build", metavar="CACHE", help="the warming of a cache")
     key.add_argument("--argv", nargs=argparse.REMAINDER, metavar="WORD",
                      help="the arguments of `shoal run -- …`, last")
     parser.add_argument("--output", help="the fixture to write, else standard output")

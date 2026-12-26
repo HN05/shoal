@@ -13,10 +13,13 @@ fn untracked_leaves_out_the_checkout_tracked_worktrees_and_shoals_own() {
         prunable: false,
         locked: false,
     };
-    let seed_path = root.join(".seed/worktree");
+    let seed_paths = [
+        root.join(".seed/caches/target/worktree"),
+        root.join(".seed/caches/node/worktree"),
+    ];
     let owned = OwnedWorktrees {
         tracked: HashSet::from([root.join("tracked")]),
-        seed: None,
+        seeds: Vec::new(),
     };
     let trees = [
         tree(root.join(".checkout")),
@@ -31,14 +34,14 @@ fn untracked_leaves_out_the_checkout_tracked_worktrees_and_shoals_own() {
             .collect::<Vec<_>>(),
         [root.join("stray").as_path()]
     );
-    let trees = [tree(seed_path.clone())];
+    let trees = seed_paths.clone().map(tree);
     assert_eq!(
         owned.untracked(&checkout, &root, &trees).count(),
-        1,
+        2,
         "an unverified seed path counts as untracked"
     );
     let verified = OwnedWorktrees {
-        seed: Some(seed_path),
+        seeds: seed_paths.to_vec(),
         ..owned
     };
     assert_eq!(verified.untracked(&checkout, &root, &trees).count(), 0);

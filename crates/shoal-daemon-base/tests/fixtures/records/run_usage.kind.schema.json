@@ -116,10 +116,16 @@
       ]
     },
     "Seed": {
-      "enum": [
-        "seed"
+      "additionalProperties": false,
+      "properties": {
+        "cache": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cache"
       ],
-      "type": "string"
+      "type": "object"
     },
     "StoredKey": {
       "anyOf": [

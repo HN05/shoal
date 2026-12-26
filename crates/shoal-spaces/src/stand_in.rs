@@ -447,6 +447,7 @@ impl StandIn {
             spaces.release_unclaimed_carried(self).await,
         );
         step("temporary directories", spaces.sweep_tmp_dirs(self).await);
+        step("cache copies", spaces.sweep_private_caches(self).await);
         step("leftovers", spaces.find_leftovers(self).await);
         step("grace periods", spaces.end_unclaimed_grace().await);
         failed.into_result()

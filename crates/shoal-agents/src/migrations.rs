@@ -38,13 +38,14 @@ use crate::turn_state::store::{StateKind, TurnKind};
 use crate::wake_timers::TimerKind;
 
 mod records;
+mod seed_waits;
 mod setup_mode;
 
 /// The agents schema.
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 36,
+    version: 37,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -195,6 +196,14 @@ const MIGRATIONS: &[Migration] = &[
             kind: "queue_entries",
             path: &["queued", "by_user"],
             change: FieldChange::Drop,
+        }])),
+    ),
+    (
+        37,
+        include_str!("migrations/0037_seed_waits_by_cache.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "queue_waits",
+            rewrite: seed_waits::forget_repository_seed_build,
         }])),
     ),
 ];

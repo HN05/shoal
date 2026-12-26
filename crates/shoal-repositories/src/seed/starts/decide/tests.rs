@@ -3,13 +3,20 @@ use std::collections::BTreeMap;
 use proptest::strategy::Strategy as _;
 
 use super::*;
-use crate::seed::build::Build;
+use crate::seed::build::{Build, Outputs};
 use shoal_core::presets::Preset;
+
+fn kept(paths: &[&str]) -> Outputs {
+    Outputs {
+        paths: paths.iter().map(|path| (*path).to_owned()).collect(),
+        private: true,
+    }
+}
 
 fn cargo() -> Settings {
     Settings {
-        build: Build::Presets(vec![Preset::Cargo]),
-        paths: vec!["target".into()],
+        build: Build::Preset(Preset::Cargo),
+        outputs: kept(&["target"]),
         tracks_env: true,
         environment: BTreeMap::from([("CARGO_BUILD_JOBS".into(), "6".into())]),
         image: None,
@@ -59,8 +66,8 @@ fn another_env_starts_from_the_snapshot_when_the_tool_tracks_it() {
 #[test]
 fn another_env_keeps_the_snapshot_away_when_the_tool_does_not_track_it() {
     let npm = Settings {
-        build: Build::Presets(vec![Preset::Npm]),
-        paths: vec!["node_modules".into()],
+        build: Build::Preset(Preset::Npm),
+        outputs: kept(&["node_modules"]),
         tracks_env: false,
         ..cargo()
     };
@@ -74,17 +81,26 @@ fn another_env_keeps_the_snapshot_away_when_the_tool_does_not_track_it() {
 }
 
 #[test]
-fn another_build_paths_or_tracks_env_keep_the_snapshot_away() {
-    let script = Settings {
-        build: Build::Script("/seed/worktree/seed.sh".into()),
+fn another_build_outputs_or_tracks_env_keep_the_snapshot_away() {
+    let command = Settings {
+        build: Build::Command(vec!["./seed.sh".into()]),
         ..cargo()
     };
-    assert_eq!(differences(&script, &cargo()), [Difference::Build]);
+    assert_eq!(differences(&command, &cargo()), [Difference::Build]);
     let paths = Settings {
-        paths: vec!["target".into(), "out".into()],
+        outputs: kept(&["target", "out"]),
         ..cargo()
     };
     assert_eq!(differences(&paths, &cargo()), [Difference::Paths]);
+    // A shared cache's snapshot keeps no private directory.
+    let shared = Settings {
+        outputs: Outputs {
+            private: false,
+            ..kept(&["target"])
+        },
+        ..cargo()
+    };
+    assert_eq!(differences(&shared, &cargo()), [Difference::Paths]);
     // A snapshot whose tool tracked [env] says nothing about one that
     // does not, whatever [env] holds.
     let untracked = Settings {
@@ -103,19 +119,23 @@ fn a_difference_names_env_keys_and_never_their_values() {
 /// Two drawn ones often agree in some parts and differ in others.
 fn settings() -> impl proptest::strategy::Strategy<Value = Settings> {
     let builds = proptest::sample::select(vec![
-        Build::Presets(vec![Preset::Cargo]),
-        Build::Presets(vec![Preset::Npm]),
-        Build::Script("/seed/worktree/seed.sh".into()),
+        Build::Preset(Preset::Cargo),
+        Build::Preset(Preset::Npm),
+        Build::Command(vec!["./seed.sh".into()]),
     ]);
     let paths = proptest::sample::subsequence(vec!["target", "node_modules"], 0..=2);
     let keys = proptest::sample::select(vec!["CI", "NODE_ENV", "RUSTFLAGS"]);
     let values = proptest::sample::select(vec!["0", "1"]);
     let environment = proptest::collection::btree_map(keys, values, 0..3);
     let images = proptest::option::of(proptest::sample::select(vec!["sha256:1", "sha256:2"]));
-    (builds, paths, proptest::bool::ANY, environment, images).prop_map(
-        |(build, paths, tracks_env, environment, image)| Settings {
+    let outputs = (paths, proptest::bool::ANY);
+    (builds, outputs, proptest::bool::ANY, environment, images).prop_map(
+        |(build, (paths, private), tracks_env, environment, image)| Settings {
             build,
-            paths: paths.into_iter().map(str::to_owned).collect(),
+            outputs: Outputs {
+                paths: paths.into_iter().map(str::to_owned).collect(),
+                private,
+            },
             tracks_env,
             environment: (environment.into_iter())
                 .map(|(key, value)| (key.to_owned(), value.into()))
@@ -143,7 +163,7 @@ proptest::proptest! {
         let env_counts = !(workspace.tracks_env && snapshot.tracks_env);
         let agree = workspace.image == snapshot.image
             && workspace.build == snapshot.build
-            && workspace.paths == snapshot.paths
+            && workspace.outputs == snapshot.outputs
             && workspace.tracks_env == snapshot.tracks_env
             && (!env_counts || workspace.environment == snapshot.environment);
         proptest::prop_assert_eq!(found.is_empty(), agree);

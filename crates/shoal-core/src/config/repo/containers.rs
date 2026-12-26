@@ -4,7 +4,7 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 pub(crate) use shoal_protocol::containers::ContainerStart;
 
-use super::setup::inside_worktree;
+use super::caches::inside_worktree;
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
 #[serde(default, deny_unknown_fields)]

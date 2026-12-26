@@ -2,6 +2,7 @@
 //! between live workspaces.
 #[cfg(test)]
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::worktree_ids::WorktreeId;
 use std::{
     collections::BTreeMap,
     fs,
@@ -25,6 +26,8 @@ pub use purge::Purge;
 use purge::directory_inode;
 
 const SHARED: &str = "shared";
+/// Each worktree's copy caches, in a directory named by its ID.
+const PRIVATE: &str = "private";
 /// The shared cache that holds the entries jobs save with `actions/cache`.
 /// Its dot keeps a configured cache from taking its name.
 pub const ACTIONS_CACHE: &str = "runner.actions";
@@ -55,11 +58,69 @@ impl Layout {
         self.dir.root()
     }
 
-    pub fn locate(&self, caches: &BTreeMap<String, Cache>) -> BTreeMap<String, PathBuf> {
-        caches
-            .keys()
-            .map(|name| (name.clone(), self.root().join(SHARED).join(name)))
-            .collect()
+    /// Where each of `caches` is for work whose copy caches are in
+    /// `private`; without it, they are unavailable.
+    pub fn locate(
+        &self,
+        caches: &BTreeMap<String, Cache>,
+        private: Option<&Path>,
+    ) -> CacheDirectories {
+        let mut directories = CacheDirectories::default();
+        for (name, cache) in caches {
+            let directory = match (cache.is_copy(), private) {
+                (false, _) => Some(self.root().join(SHARED).join(name)),
+                (true, private) => private.map(|private| private.join(name)),
+            };
+            match directory {
+                Some(directory) => {
+                    directories.located.insert(name.clone(), directory);
+                }
+                None => directories.unavailable.push(name.clone()),
+            }
+        }
+        directories
+    }
+
+    /// The directory of the copy caches of the worktree `worktree`.
+    pub fn private(&self, worktree: &WorktreeId) -> PathBuf {
+        self.root().join(PRIVATE).join(worktree.as_str())
+    }
+
+    /// The worktrees that keep private copies here, none where Shoal did
+    /// not create the caches directory for this repository.
+    pub fn private_worktrees(&self) -> Result<Vec<WorktreeId>> {
+        let private = self.root().join(PRIVATE);
+        if !self.dir.is_own() {
+            return Ok(Vec::new());
+        }
+        let entries = match fs::read_dir(&private) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error).with_context(|| format!("read {}", private.display())),
+        };
+        let mut worktrees = Vec::new();
+        for entry in entries {
+            let name = entry?.file_name();
+            worktrees.push(WorktreeId::from(name.to_string_lossy().into_owned()));
+        }
+        worktrees.sort();
+        Ok(worktrees)
+    }
+
+    /// Delete the copy caches of `worktree`, once it is gone, where Shoal
+    /// created the caches directory for this repository.
+    pub fn remove_private(&self, worktree: &WorktreeId) -> Result<()> {
+        let private = self.private(worktree);
+        if !self.dir.is_own() || private.symlink_metadata().is_err() {
+            return Ok(());
+        }
+        ensure!(
+            fs::symlink_metadata(self.root().join(PRIVATE)).is_ok_and(|metadata| metadata.is_dir()),
+            "{} is no directory of its own",
+            self.root().join(PRIVATE).display()
+        );
+        crate::fsutil::subvolume::remove_tree(&crate::fsutil::subvolume::Btrfs, &private, &[])
+            .with_context(|| format!("remove {}", private.display()))
     }
 
     /// `None` unless Shoal created the caches directory for this repository and
@@ -76,13 +137,14 @@ impl Layout {
     pub(crate) fn prepare(
         &self,
         caches: &BTreeMap<String, Cache>,
-    ) -> Result<BTreeMap<String, PathBuf>> {
-        if caches.is_empty() {
-            return Ok(BTreeMap::new());
+        private: Option<&Path>,
+    ) -> Result<CacheDirectories> {
+        let directories = self.locate(caches, private);
+        if directories.located.is_empty() {
+            return Ok(directories);
         }
         self.dir.create()?;
-        let directories = self.locate(caches);
-        for (name, directory) in &directories {
+        for (name, directory) in &directories.located {
             fs::create_dir_all(directory)
                 .with_context(|| format!("create {}", directory.display()))?;
             crate::presets::prepare_cache(name, directory)?;
@@ -214,15 +276,80 @@ impl Layout {
     }
 }
 
-pub fn locate(repo: &Repository, caches: &BTreeMap<String, Cache>) -> BTreeMap<String, PathBuf> {
-    Layout::of(repo).locate(caches)
+/// The directories of a repository's caches, by name, for one place work
+/// runs in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CacheDirectories {
+    located: BTreeMap<String, PathBuf>,
+    /// The copy caches of work without a worktree, whose placeholders leave
+    /// a variable unset.
+    unavailable: Vec<String>,
 }
 
+impl CacheDirectories {
+    #[cfg(test)]
+    pub(crate) fn new(located: BTreeMap<String, PathBuf>, unavailable: Vec<String>) -> Self {
+        Self {
+            located,
+            unavailable,
+        }
+    }
+
+    pub fn located(&self) -> &BTreeMap<String, PathBuf> {
+        &self.located
+    }
+
+    pub fn unavailable(&self) -> &[String] {
+        &self.unavailable
+    }
+
+    pub fn get(&self, name: &str) -> Option<&PathBuf> {
+        self.located.get(name)
+    }
+
+    pub fn into_values(self) -> impl Iterator<Item = PathBuf> {
+        self.located.into_values()
+    }
+}
+
+impl std::ops::Index<&str> for CacheDirectories {
+    type Output = PathBuf;
+
+    fn index(&self, name: &str) -> &PathBuf {
+        &self.located[name]
+    }
+}
+
+/// Where `repo`'s `caches` are for work in the worktree `worktree`, or in
+/// none.
+pub fn locate(
+    repo: &Repository,
+    caches: &BTreeMap<String, Cache>,
+    worktree: Option<&WorktreeId>,
+) -> CacheDirectories {
+    let layout = Layout::of(repo);
+    let private = worktree.map(|worktree| layout.private(worktree));
+    layout.locate(caches, private.as_deref())
+}
+
+/// As [`locate`], creating the directories.
 pub fn directories(
     repo: &Repository,
     caches: &BTreeMap<String, Cache>,
-) -> Result<BTreeMap<String, PathBuf>> {
-    Layout::of(repo).prepare(caches)
+    worktree: Option<&WorktreeId>,
+) -> Result<CacheDirectories> {
+    let layout = Layout::of(repo);
+    let private = worktree.map(|worktree| layout.private(worktree));
+    layout.prepare(caches, private.as_deref())
+}
+
+/// As [`directories`] for a build whose copy caches are in `private`.
+pub fn directories_in(
+    repo: &Repository,
+    caches: &BTreeMap<String, Cache>,
+    private: &Path,
+) -> Result<CacheDirectories> {
+    Layout::of(repo).prepare(caches, Some(private))
 }
 
 #[cfg(test)]

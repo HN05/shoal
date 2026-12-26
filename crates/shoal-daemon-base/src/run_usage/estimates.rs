@@ -121,7 +121,7 @@ fn calibrated<R: Runs + ?Sized>(
     let (central, source) = match (own.central(rerun_of), key) {
         (Some(own), _) => (own, EstimateSource::Own),
         (None, RunKey::Command(_)) => commands::central(runs, key, measure)?,
-        (None, RunKey::CiJob { .. } | RunKey::SeedBuild) => return None,
+        (None, RunKey::CiJob { .. } | RunKey::SeedBuild { .. }) => return None,
     };
     let errors = errors(runs, key, &own, measure)?;
     calibration::part(measure, central, source, &errors)

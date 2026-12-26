@@ -1,14 +1,14 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
-    path::{Path, PathBuf},
+    path::Path,
 };
 
 use serde::{Deserialize, Serialize};
 
 use shoal_core::{
-    config::repo::Seed,
-    presets::{Preset, Reset, SeedCommand},
+    config::repo::{Cache, Warming},
+    presets::{Preset, Reset, WarmCommand},
 };
 
 pub type Toolchains = HashMap<Preset, String>;
@@ -16,14 +16,24 @@ pub type Toolchains = HashMap<Preset, String>;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Build {
-    Script(PathBuf),
-    Presets(Vec<Preset>),
+    /// A cache's own `warm` command.
+    Command(Vec<String>),
+    Preset(Preset),
+}
+
+/// What a snapshot keeps of the build's outputs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Outputs {
+    /// Relative to the worktree.
+    pub paths: Vec<String>,
+    /// Whether the cache's private directory is one.
+    pub private: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     pub build: Build,
-    pub paths: Vec<String>,
+    pub outputs: Outputs,
     pub tracks_env: bool,
     pub environment: BTreeMap<String, OsString>,
     /// Names the image's content; none for a build on the host.
@@ -45,71 +55,71 @@ pub struct Previous {
 }
 
 impl Build {
-    pub fn of(seed: &Seed, presets: &[Preset], worktree: &Path) -> Option<Self> {
-        if !seed.builds(presets) {
-            return None;
+    pub fn of(warming: Warming<'_>) -> Self {
+        match warming {
+            Warming::Command(argv) => Self::Command(argv.to_vec()),
+            Warming::Preset(preset) => Self::Preset(preset),
         }
-        Some(match &seed.command {
-            Some(command) => Self::Script(worktree.join(command)),
-            None => Self::Presets(Seed::building_presets(presets)),
-        })
     }
 
     pub fn toolchain_steps(&self) -> Vec<(Preset, Step)> {
-        self.presets()
-            .iter()
-            .filter_map(|preset| Some((*preset, required(preset.toolchain_command()?))))
+        self.preset()
+            .and_then(|preset| Some((preset, required(preset.toolchain_command()?))))
+            .into_iter()
             .collect()
     }
 
-    /// All of every preset's when no snapshot exists, since no toolchain is
-    /// known for them.
+    /// All of the preset's when no snapshot exists, since no toolchain is
+    /// known for it.
     pub fn resets(
         &self,
         previous: Option<&Previous>,
         settings: &Settings,
         toolchains: &Toolchains,
     ) -> Vec<(Preset, Reset)> {
-        self.presets()
-            .iter()
-            .filter_map(|preset| {
+        self.preset()
+            .and_then(|preset| {
                 let reset = match previous {
                     None => Reset::All,
-                    Some(previous) => previous.outdated(*preset, settings, toolchains)?,
+                    Some(previous) => previous.outdated(preset, settings, toolchains)?,
                 };
-                preset.reset_command(reset).map(|_| (*preset, reset))
+                preset.reset_command(reset).map(|_| (preset, reset))
             })
+            .into_iter()
             .collect()
     }
 
-    pub fn steps(&self, resets: &[(Preset, Reset)]) -> Vec<Step> {
+    /// A command whose program names a path runs it from `worktree`.
+    pub fn steps(&self, resets: &[(Preset, Reset)], worktree: &Path) -> Vec<Step> {
         match self {
-            Self::Script(command) => vec![Step {
-                label: "setup.seed.command".into(),
-                argv: vec![command.into()],
-                soft: false,
-            }],
-            Self::Presets(presets) => (resets.iter())
+            Self::Command(argv) => {
+                let mut argv: Vec<OsString> = argv.iter().map(OsString::from).collect();
+                if Path::new(&argv[0]).components().count() > 1 {
+                    argv[0] = worktree.join(&argv[0]).into_os_string();
+                }
+                vec![Step {
+                    label: "warm".into(),
+                    argv,
+                    soft: false,
+                }]
+            }
+            Self::Preset(preset) => (resets.iter())
                 .filter_map(|(preset, reset)| preset.reset_command(*reset))
                 .map(required)
-                .chain(
-                    (presets.iter())
-                        .flat_map(|preset| preset.seed_commands())
-                        .map(step),
-                )
+                .chain(preset.warm_commands().iter().map(step))
                 .collect(),
         }
     }
 
     /// A command of the repository's own names none.
     pub fn reads_input(&self, file: &str) -> bool {
-        (self.presets().iter()).any(|preset| preset.reads_input(file))
+        self.preset().is_some_and(|preset| preset.reads_input(file))
     }
 
-    fn presets(&self) -> &[Preset] {
+    fn preset(&self) -> Option<Preset> {
         match self {
-            Self::Script(_) => &[],
-            Self::Presets(presets) => presets,
+            Self::Command(_) => None,
+            Self::Preset(preset) => Some(*preset),
         }
     }
 }
@@ -141,31 +151,22 @@ impl Previous {
     }
 }
 
-pub fn outputs(seed: &Seed, presets: &[Preset]) -> Vec<String> {
-    if !seed.paths.is_empty() {
-        return seed.paths.clone();
+pub fn outputs(cache: &Cache) -> Outputs {
+    Outputs {
+        paths: cache.paths.clone(),
+        private: cache.is_copy(),
     }
-    presets
-        .iter()
-        .filter_map(|preset| preset.seed_output().map(str::to_owned))
-        .collect()
 }
 
-/// Whether the seed's build tool rebuilds what an `[env]` change affects:
-/// `seed.tracks_env`, else whether the presets' outputs are the seed's and
-/// every preset that keeps one says so. A seed command or `seed.paths` of
-/// the repository's own may hold what no preset's tool built.
-pub fn tracks_env(seed: &Seed, presets: &[Preset]) -> bool {
-    seed.tracks_env.unwrap_or_else(|| {
-        seed.command.is_none()
-            && seed.paths.is_empty()
-            && (presets.iter())
-                .filter_map(|preset| preset.seed_tracks_env())
-                .all(|tracks| tracks)
-    })
+/// Whether what warming made serves work under another `[env]`: a copy
+/// cache's tool rebuilds what the change affects where the cache says so,
+/// as a preset's does, and a shared cache's tool addresses its entries by
+/// content.
+pub fn tracks_env(cache: &Cache) -> bool {
+    cache.tracks_env.unwrap_or(!cache.is_copy())
 }
 
-fn step(command: &SeedCommand) -> Step {
+fn step(command: &WarmCommand) -> Step {
     Step {
         soft: command.is_soft(),
         ..required(command.argv())

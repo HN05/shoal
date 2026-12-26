@@ -82,7 +82,7 @@ pub(super) async fn run_build(
     let toolchains = identify_toolchains(&mut steps, &plan.settings.build).await?;
     let resets = (plan.settings.build).resets(previous, &plan.settings, &toolchains);
     let mut soft_failures = Vec::new();
-    for step in plan.settings.build.steps(&resets) {
+    for step in plan.settings.build.steps(&resets, worktree) {
         soft_failures.extend(steps.run(&step).await?);
     }
     Ok(Built {
@@ -399,7 +399,7 @@ async fn exited(pid: i32) -> Result<()> {
             ) {
                 Ok(_) => return Ok(()),
                 Err(Errno::INTR) => {}
-                Err(error) => return Err(error).context("wait for setup.seed.command"),
+                Err(error) => return Err(error).context("wait for the warming step"),
             }
         }
     })

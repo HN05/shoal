@@ -16,7 +16,7 @@ impl Repositories for Manager {
     }
 
     fn waits_for_seed_build(&self, space: &SpaceId) -> bool {
-        self.repositories.prepares_for_seed_build(space)
+        !self.repositories.prepares_for_seed_build(space).is_empty()
     }
 
     fn recheck_seed_waits(&self) {

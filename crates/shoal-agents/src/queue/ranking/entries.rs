@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use crate::{
     forge::ci::runner::{JobRun, Trigger},
     model::QueuedJob,
-    queue::state::{MeasuredKind, OneShotWork, WaitingOneShot},
+    queue::state::{Measured, MeasuredKind, OneShotWork, WaitingOneShot},
     state::{QueueKind, QueueState},
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
@@ -22,9 +22,10 @@ use shoal_schedule::{
 /// conflicting with its base.
 pub type Conflicting<'a> = &'a dyn Fn(&JobRun) -> Result<bool>;
 
-/// Whether waiting work of a repository, should it start from the seed,
-/// waits for the seed build that waits or runs.
-pub type AwaitsSeedBuild<'a> = &'a dyn Fn(&RepositoryId, SeedConsumer<'_>) -> Result<bool>;
+/// The caches of a repository whose seed build, which waits or runs,
+/// waiting work of the repository waits for, should it start from their
+/// seeds.
+pub type AwaitedSeeds<'a> = &'a dyn Fn(&RepositoryId, SeedConsumer<'_>) -> Result<Vec<String>>;
 
 /// Waiting work that may start from its repository's seed.
 pub enum SeedConsumer<'a> {
@@ -38,7 +39,7 @@ pub enum SeedConsumer<'a> {
 /// What ranking asks the rest of the daemon about the waiting entries.
 pub struct Lookups<'a> {
     pub conflicting: Conflicting<'a>,
-    pub awaits_seed_build: AwaitsSeedBuild<'a>,
+    pub awaited_seeds: AwaitedSeeds<'a>,
 }
 
 /// The waiting entries, the queue's and `oneshots`, numbered in the order
@@ -89,11 +90,9 @@ fn queued(
     });
     let mut entries = Vec::new();
     for (seq, id, kind, name, queued_at, space, job, priority, repository) in rows {
-        let awaits_seed_build = match (&repository, consumer(kind, space.as_ref(), job.as_ref())) {
-            (Some(repository), Some(consumer)) => {
-                (lookups.awaits_seed_build)(repository, consumer)?
-            }
-            _ => false,
+        let awaited_seeds = match (&repository, consumer(kind, space.as_ref(), job.as_ref())) {
+            (Some(repository), Some(consumer)) => (lookups.awaited_seeds)(repository, consumer)?,
+            _ => Vec::new(),
         };
         let work = work(kind, space, job, jobs.get(&id), lookups.conflicting)?;
         let entry = Entry {
@@ -106,7 +105,7 @@ fn queued(
             repository,
             areas: Vec::new(),
             scarcity: PINNED,
-            awaits_seed_build,
+            awaited_seeds,
         };
         entries.push(((seq, false), entry));
     }
@@ -128,7 +127,7 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
         repository: Some(oneshot.repository.clone()),
         areas: Vec::new(),
         scarcity: PINNED,
-        awaits_seed_build: false,
+        awaited_seeds: Vec::new(),
     };
     ((after, true), entry)
 }
@@ -136,9 +135,12 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
 /// What the waiting one-shot run `oneshot` starts.
 fn oneshot_work(oneshot: &WaitingOneShot) -> Work {
     match &oneshot.work {
-        OneShotWork::Measured(measured) if matches!(measured.kind, MeasuredKind::SeedBuild(_)) => {
-            Work::SeedBuild
-        }
+        OneShotWork::Measured(Measured {
+            kind: MeasuredKind::SeedBuild { cache, .. },
+            ..
+        }) => Work::SeedBuild {
+            cache: cache.clone(),
+        },
         _ => Work::OneShot {
             space: (oneshot.serving.as_ref()).map(|serving| serving.space.clone()),
         },
@@ -151,7 +153,7 @@ pub fn oneshot_name(work: &OneShotWork) -> String {
         OneShotWork::Review => "review".into(),
         OneShotWork::Measured(measured) => match &measured.kind {
             MeasuredKind::Command(command) => format!("shoal run {command}"),
-            MeasuredKind::SeedBuild(_) => "seed build".into(),
+            MeasuredKind::SeedBuild { cache, .. } => format!("warming {cache}"),
         },
     }
 }

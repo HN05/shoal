@@ -353,7 +353,7 @@ impl Home {
                 ..
             } => Ok(Provisions {
                 ports: records.leases().workspace_ports(state, &workspace.id),
-                directories: ProcessDirectories::prepare(repository, caches, &workspace.id)?,
+                directories: ProcessDirectories::prepare(repository, caches, workspace)?,
             }),
             Self::Chat {
                 repository,

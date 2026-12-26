@@ -12,7 +12,7 @@ use shoal_protocol::model::Repository;
 use shoal_refs::CommitId;
 
 use super::{
-    Layout, MANIFEST, SPARE, SPARE_STAGING, SPARE_TAKEN, Snapshot, build::Build,
+    Layout, MANIFEST, SPARE, SPARE_STAGING, SPARE_TAKEN, SeedDir, Snapshot, build::Build,
     remove_snapshot_dir,
 };
 use crate::Repositories;
@@ -68,15 +68,27 @@ impl Repositories {
         (self.file_access.checked(&self.notifications, &path, read)).await
     }
 
-    /// Unless a worktree clones from a snapshot now. Returns whether it deleted
+    /// The kept snapshots of each of the repository's seeds, unless a worktree
+    /// clones from a snapshot of that seed now. Returns whether it deleted
     /// any.
     #[must_use = "Recheck free space after any deletion, even a partial one"]
     pub async fn delete_kept_snapshots_on(&self, repo: &Repository, device: u64) -> bool {
-        let slot = self.seeds.slot(&repo.id);
-        let Ok(changing) = slot.snapshot().try_write() else {
+        let seeds = SeedDir::of(repo);
+        let caches = off_runtime::run(move || seeds.caches()).await;
+        let mut deleted = false;
+        for cache in caches.unwrap_or_default() {
+            let layout = Layout::of(repo, &cache);
+            deleted |= self.delete_kept_of(repo, &layout, device).await;
+        }
+        deleted
+    }
+
+    async fn delete_kept_of(&self, repo: &Repository, layout: &Layout, device: u64) -> bool {
+        let slot = self.seed_slot(repo, layout);
+        let Some(changing) = slot.try_write_snapshot() else {
             return false;
         };
-        let Some(cleanup) = self.kept_cleanup_on(repo, device).await else {
+        let Some(cleanup) = self.kept_cleanup_on(repo, layout, device).await else {
             return false;
         };
         let retired = off_runtime::run(move || cleanup.retire()).await;
@@ -94,9 +106,13 @@ impl Repositories {
 
     /// Read under the stall check of the seed directory; none when there is
     /// nothing or the check failed.
-    async fn kept_cleanup_on(&self, repo: &Repository, device: u64) -> Option<KeptCleanup> {
-        let layout = Layout::of(repo);
-        let path = layout.root().to_owned();
+    async fn kept_cleanup_on(
+        &self,
+        repo: &Repository,
+        layout: &Layout,
+        device: u64,
+    ) -> Option<KeptCleanup> {
+        let (layout, path) = (layout.clone(), layout.root().to_owned());
         let check = off_runtime::run(move || layout.kept_cleanup_on(device));
         let checked = self.file_access.checked(&self.notifications, &path, check);
         checked.await.unwrap_or_else(|error| {
@@ -140,7 +156,7 @@ fn delete_retired(retired: &[PathBuf]) -> Result<()> {
 }
 
 impl Layout {
-    fn kept(&self) -> PathBuf {
+    pub(super) fn kept(&self) -> PathBuf {
         self.root().join("kept")
     }
 

@@ -1,7 +1,10 @@
 use shoal_daemon_base::seed_starts::SeedStart;
 use std::{fs, path::Path};
 
-use shoal_core::test_support::{commit, git, native_cloning, repository};
+use shoal_core::{
+    config::presets::CARGO_TARGET_CACHE,
+    test_support::{commit, git, native_cloning, repository},
+};
 use shoal_protocol::model::Repository;
 
 use crate::{
@@ -18,11 +21,10 @@ async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
     let marker = layout.worktree().join("target/commit");
     fs::create_dir_all(marker.parent().unwrap()).unwrap();
     fs::write(&marker, commit).unwrap();
-    let paths = ["target".to_owned()];
     let keep: Vec<_> = (layout.snapshots().unwrap().into_iter())
         .map(|snapshot| snapshot.dir)
         .collect();
-    let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, layout, &paths)
+    let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, layout, &plan.settings.outputs)
         .await
         .unwrap();
     let built = (commit.into(), plan.settings.clone(), Default::default());
@@ -62,7 +64,7 @@ async fn a_worktree_starts_from_the_snapshot_that_has_its_build_inputs() {
     commit(&checkout, ".shoal.toml");
     let old = lock(&checkout, "v1\n");
     let repo = fixture.register(checkout.display()).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, CARGO_TARGET_CACHE);
     if !native_cloning(fixture.root.path()) {
         return;
     }

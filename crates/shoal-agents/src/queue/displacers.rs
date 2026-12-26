@@ -90,7 +90,7 @@ fn oneshot_taker(oneshot: &WaitingOneShot) -> Taker {
                 work: DisplacingWork::Command,
                 space: serving,
             },
-            MeasuredKind::SeedBuild(space) => Taker {
+            MeasuredKind::SeedBuild { space, .. } => Taker {
                 work: DisplacingWork::SeedBuild,
                 space: Some(space.clone()),
             },

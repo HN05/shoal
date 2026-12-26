@@ -339,7 +339,10 @@ fn a_pause_leaves_its_reclaim_only_on_the_report() {
 fn disk_emergency_stops_running_seeds_and_holds_waiting_seeds() {
     let queue = AgentQueue::default();
     let seed = Measured {
-        kind: MeasuredKind::SeedBuild("task".into()),
+        kind: MeasuredKind::SeedBuild {
+            space: "task".into(),
+            cache: "target".into(),
+        },
         estimate: None,
         per_job: None,
     };

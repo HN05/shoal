@@ -23,7 +23,7 @@ impl Ranking for Recorded {
             let state = agents.store.state();
             let lookups = Lookups {
                 conflicting: &|_| Ok(false),
-                awaits_seed_build: &|_, _| Ok(false),
+                awaited_seeds: &|_, _| Ok(Vec::new()),
             };
             let entries = waiting(&state, &HashMap::new(), &lookups, &oneshots)?;
             let offers = self.pool_offers.lock().unwrap().clone();

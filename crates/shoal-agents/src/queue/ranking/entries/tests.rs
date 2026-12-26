@@ -49,7 +49,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
     };
     let lookups = Lookups {
         conflicting: &|_| Ok(false),
-        awaits_seed_build: &|_, _| Ok(false),
+        awaited_seeds: &|_, _| Ok(Vec::new()),
     };
     let entries = waiting(
         &fixture.agents.store.state(),
@@ -87,12 +87,18 @@ fn a_seed_build_is_marked_as_one_of_its_repository_and_takes_no_priority() {
         profile: None,
     };
     let seed = waiting(OneShotWork::Measured(crate::queue::state::Measured {
-        kind: MeasuredKind::SeedBuild("task".into()),
+        kind: MeasuredKind::SeedBuild {
+            space: "task".into(),
+            cache: "target".into(),
+        },
         estimate: None,
         per_job: None,
     }));
     let (_, entry) = oneshot(&seed);
-    assert!(matches!(entry.work, Work::SeedBuild), "{entry:?}");
+    assert!(
+        matches!(&entry.work, Work::SeedBuild { cache } if cache == "target"),
+        "{entry:?}"
+    );
     assert_eq!(entry.repository, Some("repo".into()));
     assert_eq!(entry.priority, None);
     let (_, entry) = oneshot(&waiting(OneShotWork::Review));

@@ -59,7 +59,13 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
 fn a_seed_build_records_its_task_space_and_a_command_the_space_it_serves() {
     let key = shoal_protocol::runs::CommandKey::Named("test".into());
     let oneshots = [
-        measured("seed", MeasuredKind::SeedBuild("task".into())),
+        measured(
+            "seed",
+            MeasuredKind::SeedBuild {
+                space: "task".into(),
+                cache: "target".into(),
+            },
+        ),
         measured("command", MeasuredKind::Command(key.clone())),
     ];
 
@@ -82,7 +88,9 @@ fn a_seed_build_records_its_task_space_and_a_command_the_space_it_serves() {
         (
             WaitKind::SeedBuild,
             Some("task".into()),
-            Some(RunKey::SeedBuild)
+            Some(RunKey::SeedBuild {
+                cache: "target".into()
+            })
         )
     );
 }

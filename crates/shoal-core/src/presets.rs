@@ -6,7 +6,8 @@ use crate::fsutil::atomic::{Permissions, ReplaceOptions, replace_atomically};
 
 pub(crate) use crate::config::presets::{CARGO_CACHE, KEPT_CACHES, XCODE_FILES_CACHE};
 pub use crate::config::presets::{
-    CARGO_HOME_CACHE, Preset, Reset, SeedCommand, XCODE_CACHE, container_environment,
+    CARGO_HOME_CACHE, CARGO_TARGET_CACHE, Preset, Reset, WarmCommand, XCODE_CACHE,
+    container_environment,
 };
 
 pub(crate) mod cargo;

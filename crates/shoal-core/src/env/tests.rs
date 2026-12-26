@@ -1,6 +1,7 @@
 use super::*;
 use crate::model::{RefWorktree, Workspace};
 use shoal_ids::space_ids::SpaceId;
+use std::path::PathBuf;
 
 fn path_of(command: &Command) -> Option<OsString> {
     command
@@ -63,7 +64,7 @@ fn configured_values_render_identity_and_only_reserved_ports_once() {
         ),
         ("EMPTY".into(), "".into()),
     ]);
-    let caches = BTreeMap::from([("go".into(), PathBuf::from("/tmp/.caches/{cache.go}"))]);
+    let caches = located(&[("go", "/tmp/.caches/{cache.go}")]);
     let rendered = render_configured_environment(
         &values,
         &workspace,
@@ -105,7 +106,7 @@ fn the_temporary_directory_is_tmpdir_unless_env_sets_it() {
             &workspace,
             Some("repo"),
             &[],
-            &BTreeMap::new(),
+            &CacheDirectories::default(),
             Some(tmp_dir),
         )
     };
@@ -130,13 +131,35 @@ fn configured_paths_preserve_non_utf8_bytes() {
         &workspace,
         Some("repo"),
         &[],
-        &BTreeMap::new(),
+        &CacheDirectories::default(),
         None,
     );
     assert_eq!(
         rendered["PROFILE"].as_os_str(),
         OsStr::from_bytes(b"/tmp/\xff/profile")
     );
+}
+
+fn located(caches: &[(&str, &str)]) -> CacheDirectories {
+    let located = caches
+        .iter()
+        .map(|(name, path)| ((*name).into(), PathBuf::from(path)));
+    CacheDirectories::new(located.collect(), Vec::new())
+}
+
+#[test]
+fn a_variable_naming_a_cache_the_work_cannot_use_stays_unset() {
+    let values = BTreeMap::from([
+        ("GOCACHE".into(), "{cache.go}".into()),
+        ("FRONTEND".into(), "{cache.frontend}/bin".into()),
+    ]);
+    let caches = CacheDirectories::new(
+        BTreeMap::from([("go".into(), PathBuf::from("/caches/go"))]),
+        vec!["frontend".into()],
+    );
+    let rendered = render_cache_placeholders(&values, &caches);
+    let expected = BTreeMap::from([("GOCACHE".to_owned(), OsString::from("/caches/go"))]);
+    assert_eq!(rendered, expected);
 }
 
 fn chat(repository_id: Option<&str>) -> crate::model::Space {
@@ -164,7 +187,7 @@ fn chat_values() -> BTreeMap<String, String> {
 
 #[test]
 fn a_chat_leaves_unset_what_names_a_worktree() {
-    let caches = BTreeMap::from([("go".into(), PathBuf::from("/caches/go"))]);
+    let caches = located(&[("go", "/caches/go")]);
     let rendered = render_configured_environment(
         &chat_values(),
         &chat(Some("repo")),
@@ -190,7 +213,7 @@ fn a_chat_without_a_repository_leaves_its_fields_unset_too() {
         &chat(None),
         None,
         &[],
-        &BTreeMap::new(),
+        &CacheDirectories::default(),
         None,
     );
     let expected = BTreeMap::from([

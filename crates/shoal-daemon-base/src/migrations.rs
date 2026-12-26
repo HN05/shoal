@@ -15,12 +15,13 @@ use crate::run_usage::RunsKind;
 
 mod curve_fifo;
 mod records;
+mod seed_builds;
 
 /// The daemon base's schema.
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 18,
+    version: 19,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -99,6 +100,11 @@ const MIGRATIONS: &[Migration] = &[
             path: &["runs", EACH, "request"],
             change: FieldChange::Insert("null"),
         }])),
+    ),
+    (
+        19,
+        include_str!("migrations/0019_seed_builds_by_cache.sql"),
+        Some(Step::Before(seed_builds::forget_repository_seed_builds)),
     ),
 ];
 

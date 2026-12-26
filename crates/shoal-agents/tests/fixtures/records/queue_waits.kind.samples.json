@@ -143,7 +143,7 @@
       "tier": "finishing"
     },
     "repository": "repo",
-    "run": "seed_build",
+    "run": null,
     "space": "work",
     "started_at": 105
   },
@@ -271,5 +271,32 @@
     "run": null,
     "space": null,
     "started_at": 107
+  },
+  {
+    "entry": "entry-8",
+    "holds": [
+      {
+        "reason": "memory",
+        "seconds": 60
+      }
+    ],
+    "kind": "seed_build",
+    "light": false,
+    "memory": 1073741824,
+    "number": 9,
+    "queued_at": 10,
+    "rank": {
+      "base": "new",
+      "priority": 50,
+      "tier": "finishing"
+    },
+    "repository": "repo",
+    "run": {
+      "seed_build": {
+        "cache": "target"
+      }
+    },
+    "space": "work",
+    "started_at": 108
   }
 ]

@@ -41,8 +41,8 @@ async fn cleanup_deletes_xcode_data_of_removed_workspaces_first() {
         .repository_settings(&repo.id)
         .await
         .unwrap();
-    let cache =
-        &crate::caches::directories(&repo, &settings.caches).unwrap()[crate::presets::XCODE_CACHE];
+    let cache = &crate::caches::directories(&repo, &settings.caches, None).unwrap()
+        [crate::presets::XCODE_CACHE];
     let unpinned = cache.join("SourcePackages/unpinned");
     std::fs::create_dir_all(&unpinned).unwrap();
     let unused = std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 86_400);
@@ -251,11 +251,9 @@ async fn cleanup_empties_unused_caches_after_removing_workspaces() {
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
     let caches = std::collections::BTreeMap::from([(
         "go".to_owned(),
-        crate::config::repo::Cache {
-            scope: crate::config::repo::CacheScope::Shared,
-        },
+        crate::config::repo::Cache::default(),
     )]);
-    let go = crate::caches::directories(&repo, &caches).unwrap()["go"].clone();
+    let go = crate::caches::directories(&repo, &caches, None).unwrap()["go"].clone();
     std::fs::write(go.join("entry"), "cached").unwrap();
     // Above the stop threshold, so only cleanup runs.
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
@@ -364,11 +362,9 @@ async fn cleanup_reads_space_again_after_purging_leftover_caches() {
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
     let caches = std::collections::BTreeMap::from([(
         "go".to_owned(),
-        crate::config::repo::Cache {
-            scope: crate::config::repo::CacheScope::Shared,
-        },
+        crate::config::repo::Cache::default(),
     )]);
-    crate::caches::directories(&repo, &caches).unwrap();
+    crate::caches::directories(&repo, &caches, None).unwrap();
     // A pass interrupted after moving the caches aside.
     let layout = Layout::of(&repo);
     layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();

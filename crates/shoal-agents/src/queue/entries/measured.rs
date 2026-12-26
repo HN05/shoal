@@ -77,7 +77,7 @@ fn named(
         (MeasuredKind::Command(command), Some(space)) => {
             (QueueKind::Command, space, Some(command.to_string()))
         }
-        (MeasuredKind::SeedBuild(space), _) => (QueueKind::SeedBuild, space.clone(), None),
+        (MeasuredKind::SeedBuild { space, .. }, _) => (QueueKind::SeedBuild, space.clone(), None),
         (MeasuredKind::Command(_), None) => return None,
     };
     let name = shoal_store::space_records::name_of(state, &space)?;

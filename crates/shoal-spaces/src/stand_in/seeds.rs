@@ -28,12 +28,12 @@ impl Seeds for Unseeded {
 
     fn stop_seed_wait(&self, _: &SpaceId) {}
 
-    fn verified_seed_worktree<'a>(
+    fn verified_seed_worktrees<'a>(
         &'a self,
         _: &'a Repository,
         _: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>> {
-        Box::pin(async { None })
+    ) -> BoxFuture<'a, Vec<PathBuf>> {
+        Box::pin(async { Vec::new() })
     }
 }
 
@@ -66,12 +66,12 @@ impl Seeds for Paused {
         self.stopped.lock().unwrap().push(id.clone());
     }
 
-    fn verified_seed_worktree<'a>(
+    fn verified_seed_worktrees<'a>(
         &'a self,
         repo: &'a Repository,
         root: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>> {
-        Unseeded.verified_seed_worktree(repo, root)
+    ) -> BoxFuture<'a, Vec<PathBuf>> {
+        Unseeded.verified_seed_worktrees(repo, root)
     }
 }
 
@@ -99,11 +99,11 @@ impl Seeds for Recorded {
 
     fn stop_seed_wait(&self, _: &SpaceId) {}
 
-    fn verified_seed_worktree<'a>(
+    fn verified_seed_worktrees<'a>(
         &'a self,
         repo: &'a Repository,
         root: &'a Path,
-    ) -> BoxFuture<'a, Option<PathBuf>> {
-        Unseeded.verified_seed_worktree(repo, root)
+    ) -> BoxFuture<'a, Vec<PathBuf>> {
+        Unseeded.verified_seed_worktrees(repo, root)
     }
 }

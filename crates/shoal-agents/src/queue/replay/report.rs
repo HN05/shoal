@@ -468,7 +468,7 @@ fn label(run: &RunOf) -> String {
     let key = match &run.key {
         RunKey::CiJob { workflow, name } => format!("{workflow} {name}"),
         RunKey::Command(command) => command.to_string(),
-        RunKey::SeedBuild => "seed build".to_owned(),
+        RunKey::SeedBuild { cache } => format!("warming {cache}"),
     };
     format!("{}: {key}", run.repository)
 }

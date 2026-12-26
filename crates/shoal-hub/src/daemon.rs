@@ -469,9 +469,10 @@ pub trait Queue: Send + Sync {
 /// The seeds this machine keeps of its repositories.
 #[interface]
 pub trait Seeds: Send + Sync {
-    /// Where the seed of `repository` stands against its default branch's
-    /// tip; none where it keeps none or has yet to look.
-    fn seed_progress(&self, repository: &RepositoryId) -> Option<SeedProgress>;
+    /// Where the seed of each warmed cache of `repository` stands against
+    /// its default branch's tip, by cache; none for a cache whose seed it
+    /// keeps none of or has yet to look at.
+    fn seed_progress(&self, repository: &RepositoryId) -> Vec<(String, SeedProgress)>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

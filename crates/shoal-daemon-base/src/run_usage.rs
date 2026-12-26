@@ -176,8 +176,8 @@ pub enum RunKey {
     CiJob { workflow: String, name: String },
     /// A `shoal run` command.
     Command(CommandKey),
-    /// The repository's seed build.
-    SeedBuild,
+    /// The warming of one of the repository's caches.
+    SeedBuild { cache: String },
 }
 
 impl RunKey {
@@ -197,7 +197,9 @@ impl RunKey {
                 name: name.clone(),
             },
             (RunKind::Command, StoredKey::Command(key)) => Self::Command(key.clone()),
-            (RunKind::SeedBuild, StoredKey::SeedBuild(Seed::Seed)) => Self::SeedBuild,
+            (RunKind::SeedBuild, StoredKey::SeedBuild(seed)) => Self::SeedBuild {
+                cache: seed.cache.clone(),
+            },
             (kind, _) => anyhow::bail!("a run of kind {kind} keeps a key of another kind"),
         })
     }
@@ -206,7 +208,7 @@ impl RunKey {
         match self {
             Self::CiJob { .. } => RunKind::CiJob,
             Self::Command(_) => RunKind::Command,
-            Self::SeedBuild => RunKind::SeedBuild,
+            Self::SeedBuild { .. } => RunKind::SeedBuild,
         }
     }
 
@@ -215,7 +217,9 @@ impl RunKey {
         match self {
             Self::CiJob { workflow, name } => StoredKey::CiJob(workflow.clone(), name.clone()),
             Self::Command(key) => StoredKey::Command(key.clone()),
-            Self::SeedBuild => StoredKey::SeedBuild(Seed::Seed),
+            Self::SeedBuild { cache } => StoredKey::SeedBuild(Seed {
+                cache: cache.clone(),
+            }),
         }
     }
 
@@ -251,11 +255,11 @@ impl StoredKey {
     }
 }
 
-/// The one key of the seed build.
+/// The key of a seed build: the cache it warms.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-enum Seed {
-    Seed,
+#[serde(deny_unknown_fields)]
+struct Seed {
+    cache: String,
 }
 
 /// What a run used.

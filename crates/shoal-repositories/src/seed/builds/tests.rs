@@ -4,6 +4,7 @@ use std::{fs, path::PathBuf, sync::Arc, time::Duration};
 
 use rustix::process::{Pid, test_kill_process};
 use shoal_core::{
+    config::presets::CARGO_TARGET_CACHE,
     presets::Preset,
     test_support::{commit, git, install_test_script, native_cloning, repository},
 };
@@ -15,9 +16,15 @@ use shoal_protocol::{
 use super::run;
 use crate::{
     daemon::{Daemon, SeedJobs},
-    seed::{Layout, Snapshot, state::Progress},
+    seed::{
+        Layout, SeedDir, Snapshot,
+        state::{Progress, SeedKey},
+    },
     stand_in::{self, Fixture},
 };
+
+/// A seed that warms the copy cache `out` by running `seed.sh`.
+const SEED: &str = "setup.caches = ['out']\n[caches.out]\naccess = 'copy'\nwarm = ['./seed.sh']\npaths = ['out']\n";
 
 async fn start(fixture: &Fixture, repo: &Repository, name: &str) -> Workspace {
     let workspace = fixture.record_workspace(repo, name, None).await;
@@ -61,11 +68,7 @@ async fn seeded(fixture: &Fixture, script: &str) -> (PathBuf, Repository) {
 async fn seeded_as(fixture: &Fixture, name: &str, script: &str) -> (PathBuf, Repository) {
     let checkout = repository(fixture.root.path(), name);
     install_test_script(checkout.join("seed.sh"), script);
-    fs::write(
-        checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n",
-    )
-    .unwrap();
+    fs::write(checkout.join(".shoal.toml"), SEED).unwrap();
     for file in ["seed.sh", ".shoal.toml"] {
         commit(&checkout, file);
     }
@@ -77,7 +80,7 @@ async fn seeded_as(fixture: &Fixture, name: &str, script: &str) -> (PathBuf, Rep
 async fn a_failed_build_is_reported_once_per_commit() {
     let fixture = Fixture::new().await;
     let (checkout, repo) = seeded(&fixture, "#!/bin/sh\necho broken\nexit 3\n").await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     // A strained host still builds: the agent queue's admission alone
     // decides when.
     fixture.recorded.strain(true);
@@ -87,23 +90,22 @@ async fn a_failed_build_is_reported_once_per_commit() {
     fs::remove_file(layout.log()).unwrap();
     refresh(&fixture).await;
     assert!(!layout.log().exists(), "the failed commit is not rebuilt");
-    let progress = fixture.repositories.seeds().progress(&repo.id);
+    let progress = fixture
+        .repositories
+        .seeds()
+        .progress(&SeedKey::new(&repo.id, "out"));
     assert_eq!(progress, Some(Progress::Failed));
     // Other settings at the same commit are a new build.
     fs::write(
         checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n[env]\nMODE = 'seed'\n",
+        format!("{SEED}[env]\nMODE = 'seed'\n"),
     )
     .unwrap();
     refresh(&fixture).await;
     assert!(layout.log().exists(), "changed settings rebuild");
     // Returning to the failed settings retries them.
     fs::remove_file(layout.log()).unwrap();
-    fs::write(
-        checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n",
-    )
-    .unwrap();
+    fs::write(checkout.join(".shoal.toml"), SEED).unwrap();
     refresh(&fixture).await;
     assert!(layout.log().exists(), "a revisited failure is retried");
     assert!(!seed_failures(&fixture).await.is_empty());
@@ -128,7 +130,7 @@ async fn a_build_that_waited_builds_the_tip_at_its_admission() {
         builds.release(&repo.id);
     };
     tokio::join!(refresh(&fixture), moving);
-    let built = fs::read_to_string(Layout::of(&repo).worktree().join("out/commit"));
+    let built = fs::read_to_string(Layout::of(&repo, "out").worktree().join("out/commit"));
     let tip = git(&checkout, &["rev-parse", "main"]);
     assert_eq!(built.unwrap().trim(), tip.trim());
     assert_eq!(builds.runs.lock().unwrap().len(), 1);
@@ -138,29 +140,39 @@ async fn a_build_that_waited_builds_the_tip_at_its_admission() {
 async fn a_seed_is_behind_while_its_build_waits_and_current_once_built() {
     let fixture = Fixture::new().await;
     let (_, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(fixture.root.path()) {
         refresh(&fixture).await;
         return assert_clone_refused(&fixture, &layout).await;
     }
     let seeds = fixture.repositories.seeds();
-    assert_eq!(seeds.progress(&repo.id), None, "no refresh looked yet");
+    assert_eq!(
+        seeds.progress(&SeedKey::new(&repo.id, "out")),
+        None,
+        "no refresh looked yet"
+    );
     let builds = fixture.recorded.seed_builds.clone();
     builds.hold(&repo.id);
     let waiting = async {
         builds.asked_for(1).await;
-        assert_eq!(seeds.progress(&repo.id), Some(Progress::Behind));
+        assert_eq!(
+            seeds.progress(&SeedKey::new(&repo.id, "out")),
+            Some(Progress::Behind)
+        );
         builds.release(&repo.id);
     };
     tokio::join!(refresh(&fixture), waiting);
-    assert_eq!(seeds.progress(&repo.id), Some(Progress::Current));
+    assert_eq!(
+        seeds.progress(&SeedKey::new(&repo.id, "out")),
+        Some(Progress::Current)
+    );
 }
 
 #[tokio::test]
 async fn an_admitted_build_gives_up_for_a_tip_the_snapshot_holds() {
     let fixture = Fixture::new().await;
     let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     refresh(&fixture).await;
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
@@ -199,8 +211,11 @@ async fn a_build_waiting_for_its_admission_delays_no_other_repository_s() {
     )
     .await;
     running.abort();
-    assert!(Layout::of(&other).log().exists());
-    assert!(!Layout::of(&waiting).log().exists(), "the held build waits");
+    assert!(Layout::of(&other, "out").log().exists());
+    assert!(
+        !Layout::of(&waiting, "out").log().exists(),
+        "the held build waits"
+    );
 }
 
 #[tokio::test]
@@ -225,7 +240,7 @@ async fn a_preset_builds_and_keeps_its_tool_outputs() {
     }
     let repo = fixture.register(checkout.display()).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, CARGO_TARGET_CACHE);
     let log = fs::read_to_string(layout.log()).unwrap();
     let built = layout.worktree().join("target/debug/libseeded.rlib");
     assert!(built.is_file(), "{log}");
@@ -286,7 +301,7 @@ async fn a_failed_soft_step_keeps_the_other_steps_outputs() {
     let fixture = Fixture::new().await;
     let (checkout, repo) = fake_tools(&fixture, "['cargo']", 0).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, CARGO_TARGET_CACHE);
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
     }
@@ -315,22 +330,25 @@ async fn a_failed_soft_step_keeps_the_other_steps_outputs() {
 }
 
 #[tokio::test]
-async fn a_failure_after_a_soft_one_fails_the_build() {
+async fn a_failing_preset_leaves_the_other_preset_s_cache_usable() {
     let fixture = Fixture::new().await;
     let (_, repo) = fake_tools(&fixture, "['cargo', 'npm']", 1).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
-    let log = fs::read_to_string(layout.log()).unwrap();
+    let npm = Layout::of(&repo, "preset.npm");
+    let log = fs::read_to_string(npm.log()).unwrap();
     assert!(log.contains("$ npm ci\n"), "{log}");
-    assert!(Snapshot::open(&layout).unwrap().is_none());
-    // The build's failure is the report; the soft one shows only in the log.
+    assert!(Snapshot::open(&npm).unwrap().is_none());
     let failures = seed_failures(&fixture).await;
+    let failed = |failure: &str| (failures.iter()).any(|message| message.contains(failure));
+    assert!(failed("npm ci exited with 1"), "{failures:?}");
+    let cargo = Layout::of(&repo, CARGO_TARGET_CACHE);
+    if !native_cloning(cargo.root()) {
+        return assert_clone_refused(&fixture, &cargo).await;
+    }
+    assert!(Snapshot::open(&cargo).unwrap().is_some());
+    // The soft step's failure in the other cache is reported on its own.
     assert!(
-        (failures.iter()).any(|message| message.contains("npm ci exited with 1")),
-        "{failures:?}"
-    );
-    assert!(
-        !(failures.iter()).any(|message| message.contains("clippy")),
+        failed("cargo clippy --all-targets exited with 101"),
         "{failures:?}"
     );
 }
@@ -341,7 +359,7 @@ async fn new_workspaces_take_the_spare_which_is_then_refilled() {
     let script = "#!/bin/sh\nmkdir -p out\necho built > out/built\n";
     let (_, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
     }
@@ -369,7 +387,7 @@ async fn a_job_in_its_workspace_s_containers_starts_without_a_seed_built_on_the_
     let script = "#!/bin/sh\nmkdir -p out\necho built > out/built\n";
     let (_, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
     }
@@ -395,7 +413,7 @@ async fn repository_removal_cancels_a_running_build() {
     let fixture = Fixture::supplying(stand_in::unused).await;
     let script = "#!/bin/sh\ntouch started\nexec sleep 600\n";
     let (_, repo) = seeded(&fixture, script).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     let refresh = refresh(&fixture);
     let removal = async {
         // The command starts only while its build holds the slot.
@@ -427,13 +445,13 @@ async fn the_first_refresh_removes_an_earlier_daemon_s_container_before_any_buil
     // No seed to plan, so nothing but the recovery reaches the runtime.
     let checkout = repository(fixture.root.path(), "repo");
     let repo = fixture.register(checkout.display()).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     layout.claim().unwrap();
     fs::write(layout.container_marker(), "unix:///run/podman.sock").unwrap();
     refresh(&fixture).await;
     refresh(&fixture).await;
     let removed = runtime.removed.lock().unwrap().clone();
-    assert_eq!(removed, [format!("shoal-seed-{}", repo.id)]);
+    assert_eq!(removed, [format!("shoal-seed-{}-out", repo.id)]);
 }
 
 #[tokio::test]
@@ -448,7 +466,7 @@ async fn a_build_in_an_image_asks_for_its_whole_memory_and_one_on_the_host_for_g
     fixture.recorded.run_job_in_containers(&"ci".into());
     fs::write(
         checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\nimage = 'rust:1'\n",
+        "setup.image = 'rust:1'\nsetup.caches = ['out']\n[caches.out]\naccess = 'copy'\nwarm = ['./seed.sh']\npaths = ['out']\n",
     )
     .unwrap();
     commit(&checkout, ".shoal.toml");
@@ -472,7 +490,7 @@ async fn a_runtime_that_does_not_answer_keeps_the_seed_s_snapshot() {
     fixture.recorded.run_job_in_containers(&"ci".into());
     fs::write(
         checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\nimage = 'rust:1'\n",
+        "setup.image = 'rust:1'\nsetup.caches = ['out']\n[caches.out]\naccess = 'copy'\nwarm = ['./seed.sh']\npaths = ['out']\n",
     )
     .unwrap();
     commit(&checkout, ".shoal.toml");
@@ -490,7 +508,7 @@ async fn a_removed_seed_is_neither_applied_nor_kept() {
     let script = "#!/bin/sh\nmkdir -p out\ntouch out/built\n";
     let (checkout, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
     }
@@ -498,7 +516,7 @@ async fn a_removed_seed_is_neither_applied_nor_kept() {
     // Outputs built under other settings are not applied.
     fs::write(
         checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n[env]\nMODE = 'other'\n",
+        format!("{SEED}[env]\nMODE = 'other'\n"),
     )
     .unwrap();
     commit(&checkout, ".shoal.toml");
@@ -516,7 +534,7 @@ async fn a_removed_seed_is_neither_applied_nor_kept() {
 async fn removal_keeps_a_seed_worktree_shoal_did_not_create() {
     let fixture = Fixture::supplying(stand_in::unused).await;
     let (_, repo) = seeded(&fixture, "#!/bin/sh\n").await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     fs::create_dir_all(layout.worktree()).unwrap();
     fs::write(layout.worktree().join("keep"), "user data").unwrap();
     let repositories = &fixture.repositories;
@@ -535,7 +553,7 @@ async fn processes_a_build_leaves_behind_are_stopped() {
     let script = "#!/bin/sh\nsleep 600 &\necho $! > ../leftover\nmkdir -p out\n";
     let (_, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     let pid: i32 = fs::read_to_string(layout.root().join("leftover"))
         .unwrap()
         .trim()
@@ -565,7 +583,7 @@ async fn removal_keeps_a_symlinked_seed_worktree() {
     let fixture = Fixture::supplying(stand_in::unused).await;
     let (_, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !layout.worktree().exists() {
         return; // The seed was not created on this filesystem.
     }
@@ -590,13 +608,16 @@ async fn a_start_clones_while_a_refill_reads_the_snapshot() {
     let script = "#!/bin/sh\nmkdir -p out\necho built > out/built\n";
     let (_, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     if !native_cloning(layout.root()) {
         return assert_clone_refused(&fixture, &layout).await;
     }
     // A refill reads the snapshot for its whole clone.
-    let slot = fixture.repositories.seeds().slot(&repo.id);
-    let _refill = slot.snapshot().clone().read_owned().await;
+    let slot = fixture
+        .repositories
+        .seeds()
+        .slot(&SeedKey::new(&repo.id, "out"));
+    let _refill = slot.read_snapshot().await;
     let started = start(&fixture, &repo, "feature");
     let workspace = guard("the start, which does not wait for the refill", started).await;
     assert_eq!(
@@ -612,10 +633,10 @@ async fn a_build_protection_stops_is_no_failure_and_builds_again() {
     let script = "#!/bin/sh\nif [ -e stopped ]; then mkdir -p out; exit 0; fi\n\
                   touch stopped\nwhile :; do sleep 1; done\n";
     let (_checkout, repo) = seeded(&fixture, script).await;
-    let layout = Layout::of(&repo);
+    let layout = Layout::of(&repo, "out");
     let builds = fixture.recorded.seed_builds.clone();
     let stopping = tokio::spawn(async move {
-        while !layout_started(&Layout::of(&repo)) {
+        while !layout_started(&Layout::of(&repo, "out")) {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         builds.stop.send_replace(true);
@@ -673,7 +694,7 @@ async fn a_build_s_steps_act_with_its_task_space_s_token_at_this_daemon() {
     let script = "#!/bin/sh\necho \"token=$SHOAL_SCOPE_TOKEN state=$SHOAL_STATE_DIR\"\nexit 3\n";
     let (_, repo) = seeded(&fixture, script).await;
     refresh(&fixture).await;
-    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    let log = fs::read_to_string(Layout::of(&repo, "out").log()).unwrap();
     let token = fixture.recorded.seed_builds.scope_token.expose();
     let state = fixture.repositories.paths.state.display();
     assert!(
@@ -707,7 +728,7 @@ async fn a_controlled_build_s_step_takes_the_token_the_daemon_grants() {
     let (_, repo) = seeded(&fixture, TAKES_A_TOKEN).await;
     // The build runs Git and the build script for real.
     guard_within(5 * HANG_LIMIT, "the step's token", refresh(&fixture)).await;
-    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    let log = fs::read_to_string(Layout::of(&repo, "out").log()).unwrap();
     assert!(log.contains("took-a-token"), "{log}");
 }
 
@@ -738,7 +759,7 @@ async fn a_build_s_steps_push_nothing_past_the_gate() {
     refresh(&fixture).await;
     // Git hands the push to Shoal's helper, which asks the daemon; without
     // the gate it would reach the bare repository.
-    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    let log = fs::read_to_string(Layout::of(&repo, "out").log()).unwrap();
     assert!(log.contains("git-remote-shoal"), "{log}");
     let refs = git(&mirror, &["for-each-ref"]);
     assert!(refs.is_empty(), "{refs}");
@@ -754,7 +775,7 @@ async fn a_relative_git_config_of_the_seed_stays_under_the_gate() {
     fs::write(checkout.join("ci/gitconfig"), "[seed]\n\tmarker = kept\n").unwrap();
     fs::write(
         checkout.join(".shoal.toml"),
-        "[setup.seed]\ncommand = 'seed.sh'\npaths = ['out']\n[env]\nGIT_CONFIG_SYSTEM = 'ci/gitconfig'\n",
+        format!("{SEED}[env]\nGIT_CONFIG_SYSTEM = 'ci/gitconfig'\n"),
     )
     .unwrap();
     for file in ["seed.sh", "ci/gitconfig", ".shoal.toml"] {
@@ -766,6 +787,74 @@ async fn a_relative_git_config_of_the_seed_stays_under_the_gate() {
     let repo = fixture.register(checkout.display()).await;
     refresh(&fixture).await;
     // The gate's config includes the step's own, which its worktree holds.
-    let log = fs::read_to_string(Layout::of(&repo).log()).unwrap();
+    let log = fs::read_to_string(Layout::of(&repo, "out").log()).unwrap();
     assert!(log.contains("marker=kept\n"), "{log}");
+}
+
+#[tokio::test]
+async fn two_caches_warm_apart_and_one_failing_leaves_the_other_usable() {
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    let out = "#!/bin/sh\nmkdir -p out\ngit rev-parse HEAD > out/built\n";
+    let web = "#!/bin/sh\n[ -e broken ] && exit 3\nmkdir -p web\necho web > web/built\n";
+    install_test_script(checkout.join("out.sh"), out);
+    install_test_script(checkout.join("web.sh"), web);
+    fs::write(
+        checkout.join(".shoal.toml"),
+        "setup.caches = ['out', 'web']\n\
+         [caches.out]\naccess = 'copy'\nwarm = ['./out.sh']\npaths = ['out']\n\
+         [caches.web]\naccess = 'copy'\nwarm = ['./web.sh']\npaths = ['web']\n",
+    )
+    .unwrap();
+    for file in ["out.sh", "web.sh", ".shoal.toml"] {
+        commit(&checkout, file);
+    }
+    let repo = fixture.register(checkout.display()).await;
+    refresh(&fixture).await;
+    let layout = Layout::of(&repo, "out");
+    if !native_cloning(layout.root()) {
+        return assert_clone_refused(&fixture, &layout).await;
+    }
+    for cache in ["out", "web"] {
+        let snapshot = Snapshot::open(&Layout::of(&repo, cache)).unwrap();
+        assert!(snapshot.is_some(), "{cache}");
+    }
+    fs::write(checkout.join("broken"), "").unwrap();
+    commit(&checkout, "broken");
+    refresh(&fixture).await;
+    let seeds = fixture.repositories.seeds();
+    let progress = |cache| seeds.progress(&SeedKey::new(&repo.id, cache));
+    assert_eq!(progress("web"), Some(Progress::Failed));
+    assert_eq!(progress("out"), Some(Progress::Current));
+    // The failed cache keeps its last good snapshot, and a new worktree
+    // takes both caches' outputs.
+    let workspace = start(&fixture, &repo, "feature").await;
+    let read = |path: &str| fs::read_to_string(workspace.path.join(path)).unwrap();
+    let tip = git(&checkout, &["rev-parse", "main"]);
+    assert_eq!(read("out/built"), tip);
+    assert_eq!(read("web/built"), "web\n");
+}
+
+#[tokio::test]
+async fn a_refresh_removes_the_seed_of_earlier_releases_and_of_dropped_caches() {
+    let fixture = Fixture::new().await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let seeds = SeedDir::of(&repo);
+    let earlier = seeds.earlier();
+    earlier.claim().unwrap();
+    fs::create_dir_all(earlier.snapshot().join("outputs/out")).unwrap();
+    fs::write(earlier.log(), "log").unwrap();
+    let dropped = Layout::of(&repo, "dropped");
+    dropped.claim().unwrap();
+    fs::write(dropped.log(), "log").unwrap();
+    refresh(&fixture).await;
+    assert!(!earlier.snapshot().exists() && !earlier.log().exists());
+    assert!(!dropped.root().exists());
+    let layout = Layout::of(&repo, "out");
+    assert!(layout.log().exists());
+    // Without a cache that warms, the whole seed directory goes.
+    fs::write(checkout.join(".shoal.toml"), "").unwrap();
+    commit(&checkout, ".shoal.toml");
+    refresh(&fixture).await;
+    assert!(!seeds.root().exists());
 }

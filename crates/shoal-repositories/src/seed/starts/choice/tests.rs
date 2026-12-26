@@ -11,8 +11,8 @@ fn changed(files: &[&str]) -> HashSet<String> {
 
 #[test]
 fn a_snapshot_fits_by_whether_its_commit_changed_build_inputs() {
-    let cargo = Build::Presets(vec![Preset::Cargo]);
-    let script = Build::Script("seed.sh".into());
+    let cargo = Build::Preset(Preset::Cargo);
+    let script = Build::Command(vec!["seed.sh".into()]);
     let lockfile = changed(&["Cargo.lock", "src/lib.rs"]);
     assert_eq!(Fit::of(&cargo, &lockfile), Fit::OtherInputs { changed: 2 });
     assert_eq!(

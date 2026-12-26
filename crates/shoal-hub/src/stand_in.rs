@@ -362,10 +362,14 @@ impl StandIn {
         origins.insert(repository.clone(), origin.to_owned());
     }
 
-    /// Have the seed of `repository` stand at `progress`.
-    pub(crate) fn seed_stands(&self, repository: &RepositoryId, progress: SeedProgress) {
+    /// Have the seed of `repository`'s `cache` stand at `progress`.
+    pub(crate) fn seed_stands(
+        &self,
+        (repository, cache): (&RepositoryId, &str),
+        progress: SeedProgress,
+    ) {
         let mut seeds = self.recorded.seeds.lock().unwrap();
-        seeds.insert(repository.clone(), progress);
+        seeds.insert((repository.clone(), cache.to_owned()), progress);
     }
 }
 
@@ -382,7 +386,7 @@ pub(crate) struct State {
     cancelled: Mutex<Vec<SpaceId>>,
     alerts: Mutex<Vec<(SpaceId, NewAlert)>>,
     /// Where the seed of each repository stands.
-    seeds: Mutex<std::collections::HashMap<RepositoryId, SeedProgress>>,
+    seeds: Mutex<std::collections::BTreeMap<(RepositoryId, String), SeedProgress>>,
     /// The origin a read of each repository's checkout finds.
     origins: Mutex<std::collections::HashMap<RepositoryId, String>>,
 }

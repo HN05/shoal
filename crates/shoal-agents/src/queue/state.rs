@@ -475,8 +475,9 @@ impl Measured {
 pub enum MeasuredKind {
     /// A `shoal run` command, by the key its runs are kept under.
     Command(CommandKey),
-    /// A seed build, whose entry names the task space recorded for it.
-    SeedBuild(SpaceId),
+    /// The warming of a cache, whose entry names the task space recorded
+    /// for it.
+    SeedBuild { space: SpaceId, cache: String },
 }
 
 /// Where a command's or seed build's processes run, which take its place
@@ -1325,7 +1326,7 @@ impl AgentQueue {
                     run.work,
                     OneShotWork::Review
                         | OneShotWork::Measured(Measured {
-                            kind: MeasuredKind::SeedBuild(_),
+                            kind: MeasuredKind::SeedBuild { .. },
                             ..
                         })
                 )

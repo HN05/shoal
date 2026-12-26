@@ -444,16 +444,19 @@ async fn disk_cleanup_resets_outputs_before_the_agent_finishes_stopping() -> any
 
 #[tokio::test]
 async fn a_failed_purge_retries_without_another_eligible_reset() -> anyhow::Result<()> {
-    use shoal_repositories::seed::Layout;
+    use shoal_repositories::seed::{Layout, state::SeedKey};
     use std::{fs, sync::atomic::Ordering};
 
     let (root, manager) = manager().await;
     let spaces = seeded_workspaces(&manager, root.path(), &["feature"]).await;
     let ws = &spaces[0];
     let extra = output(ws, 1);
-    let layout = Layout::of(&manager.repositories.list()[0]);
+    let layout = Layout::of(&manager.repositories.list()[0], "out");
     let staging = layout.root().join("reset");
-    let slot = manager.repositories.seeds().slot(&ws.repository.id);
+    let slot = manager
+        .repositories
+        .seeds()
+        .slot(&SeedKey::new(&ws.repository.id, "out"));
     slot.fail_next_reset_purge.store(true, Ordering::Relaxed);
     let log = root.path().join("disk.log");
     let _capture = shoal_daemon_base::log::capture(fs::File::create(&log)?);

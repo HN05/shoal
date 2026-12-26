@@ -63,7 +63,8 @@ fn becomes_ready(state: WorkspaceState) -> bool {
 }
 
 enum SourceFiles {
-    Worktree(PathBuf),
+    /// A live workspace's worktree, whose copy caches the copy takes too.
+    Worktree { path: PathBuf, worktree: WorktreeId },
     Checkpoint {
         number: CheckpointNumber,
         commit: CommitId,
@@ -86,7 +87,7 @@ impl Source {
 
     fn checkpoint(&self) -> Option<CheckpointNumber> {
         match self.files {
-            SourceFiles::Worktree(_) => None,
+            SourceFiles::Worktree { .. } => None,
             SourceFiles::Checkpoint { number, .. } => Some(number),
         }
     }
@@ -107,7 +108,7 @@ impl Spaces {
         source: &Source,
         copied: &CopiedFrom,
     ) -> Result<bool> {
-        let SourceFiles::Worktree(path) = &source.files else {
+        let SourceFiles::Worktree { path, .. } = &source.files else {
             return Ok(false);
         };
         if source.head != copied.head || git::checkpoint::index_tree(path).await? != copied.index {
@@ -121,10 +122,11 @@ impl Spaces {
     pub(super) async fn copy_again(
         &self,
         daemon: &dyn Daemon,
+        repo: &Repository,
         workspace: &Workspace,
         source: &Source,
     ) -> Result<()> {
-        let SourceFiles::Worktree(path) = &source.files else {
+        let SourceFiles::Worktree { path, worktree } = &source.files else {
             anyhow::bail!("only a live workspace's files are copied again");
         };
         let kept = self
@@ -138,6 +140,7 @@ impl Spaces {
                     source.name, workspace.name, shoal_selectors::Selector::from(workspace.number), kept.number
                 )
             })?;
+        clone_cache_copies(repo, worktree, &workspace.repository.worktree.id).await?;
         self.record_copy_checkpoint(daemon, workspace, source).await
     }
 
@@ -252,7 +255,7 @@ impl Spaces {
         let result = match workspace.checkout.git_dir() {
             // An earlier try created it, then failed to fill or configure it.
             Some(_) => {
-                self.refill_copy_worktree(daemon, workspace, &source, git_profile)
+                self.refill_copy_worktree(daemon, repo, workspace, &source, git_profile)
                     .await
             }
             None => {
@@ -293,7 +296,7 @@ impl Spaces {
         let source = self.copy_source(daemon, request, FilesCheck::Now).await?;
         Ok(match source.files {
             // The commit it takes sits on the HEAD it reads then.
-            SourceFiles::Worktree(path) => {
+            SourceFiles::Worktree { path, .. } => {
                 let message = format!("Shoal copy of {} for another machine", source.name);
                 let snapshot =
                     git::checkpoint::snapshot(&path, &message, git::checkpoint::Files::All).await?;
@@ -359,7 +362,10 @@ impl Spaces {
             ensure_copyable(&workspace, &git_dir).await?;
         }
         let head = git::resolve_commit(&workspace.path, "HEAD", git::run_isolated).await?;
-        let files = SourceFiles::Worktree(workspace.path.clone());
+        let files = SourceFiles::Worktree {
+            path: workspace.path.clone(),
+            worktree: workspace.repository.worktree.id.clone(),
+        };
         Ok(live_source(workspace, head, files))
     }
 
@@ -527,8 +533,9 @@ impl Spaces {
         git_profile: Option<&str>,
     ) -> Result<Configured> {
         match &source.files {
-            SourceFiles::Worktree(path) => {
-                self.clone_source(daemon, repo, workspace, path, &source.head, git_profile)
+            SourceFiles::Worktree { path, worktree } => {
+                let source = (path.as_path(), worktree, &source.head);
+                self.clone_source(daemon, repo, workspace, source, git_profile)
                     .await
             }
             SourceFiles::Checkpoint { commit, .. } => {
@@ -545,14 +552,16 @@ impl Spaces {
     async fn refill_copy_worktree(
         &self,
         daemon: &dyn Daemon,
+        repo: &Repository,
         workspace: &Workspace,
         source: &Source,
         git_profile: Option<&str>,
     ) -> Result<Configured> {
         self.keep_before_retry(daemon, workspace).await?;
         match &source.files {
-            SourceFiles::Worktree(path) => {
+            SourceFiles::Worktree { path, worktree } => {
                 git::copy::refill(path, &workspace.path, &source.head).await?;
+                clone_cache_copies(repo, worktree, &workspace.repository.worktree.id).await?;
                 self.configure_clone(daemon, workspace, git_profile).await
             }
             SourceFiles::Checkpoint { commit, .. } => {
@@ -590,15 +599,14 @@ impl Spaces {
             .await
     }
 
-    /// The source's ignored files take the place of the seed build and
-    /// `setup.copy_ignored`.
+    /// The source's ignored files and copy caches take the place of the seed
+    /// build and `setup.copy_ignored`.
     async fn clone_source(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        source: &std::path::Path,
-        head: &CommitId,
+        (source, source_worktree, head): (&Path, &WorktreeId, &CommitId),
         git_profile: Option<&str>,
     ) -> Result<Configured> {
         let path = &workspace.path;
@@ -609,6 +617,8 @@ impl Spaces {
         // remove the worktree.
         self.record_worktree_identity(workspace).await?;
         git::copy::fill(source, path, head).await?;
+        let worktree = &workspace.repository.worktree.id;
+        clone_cache_copies(repo, source_worktree, worktree).await?;
         self.configure_clone(daemon, workspace, git_profile).await
     }
 
@@ -726,6 +736,28 @@ async fn ensure_copyable(workspace: &Workspace, git_dir: &Path) -> Result<()> {
         shared.join(", ")
     );
     Ok(())
+}
+
+/// The copy caches of the worktree `copy` replaced by clones of those of
+/// the worktree `source`. Removing the copy's worktree deletes them.
+async fn clone_cache_copies(
+    repo: &Repository,
+    source: &WorktreeId,
+    copy: &WorktreeId,
+) -> Result<()> {
+    let caches = shoal_core::caches::Layout::of(repo);
+    let (from, to) = (caches.private(source), caches.private(copy));
+    let copy = copy.clone();
+    shoal_core::fsutil::off_runtime::run(move || caches.remove_private(&copy)).await?;
+    if from.symlink_metadata().is_err() {
+        return Ok(());
+    }
+    let created = to.clone();
+    shoal_core::fsutil::off_runtime::run(move || {
+        std::fs::create_dir_all(&created).with_context(|| format!("create {}", created.display()))
+    })
+    .await?;
+    shoal_core::fsutil::copy::clone_worktree(&from, &to).await
 }
 
 fn live_source(workspace: Workspace, head: CommitId, files: SourceFiles) -> Source {

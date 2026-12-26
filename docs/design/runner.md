@@ -141,7 +141,7 @@ account's files. Treat host workflows as trusted code.
 Choose the backend from [job labels](../reference/ci.md#labels) before
 recording the claim. Advertise only that backend to the step runner.
 
-- Host jobs can reuse the repository seed.
+- Host jobs can reuse the repository's warmed caches.
 - Plain Docker jobs check out in runtime volumes. Skip the worktree, fetch
   and Git gate. Supply no Shoal mounts or environment.
 - Workspace containers need identical paths for Git metadata, caches,

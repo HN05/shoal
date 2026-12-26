@@ -33,7 +33,8 @@ impl Spaces {
         let workspace = self.workspace_by_id(&workspace.id).await?;
         self.verify_worktree(daemon, &workspace).await?;
         let (settings, repository) = workspace_settings(daemon, &workspace).await?;
-        let caches = crate::caches::directories(&repository, &settings.caches)?;
+        let worktree = &workspace.repository.worktree.id;
+        let caches = crate::caches::directories(&repository, &settings.caches, Some(worktree))?;
         let tmp_dir = shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;
         let configured = settings.env;
         let repository_name = repository.display_name().to_owned();
@@ -68,7 +69,8 @@ impl Spaces {
     ) -> Result<Vec<PathBuf>> {
         let workspace = self.workspace_by_id(id).await?;
         let (settings, repository) = workspace_settings(daemon, &workspace).await?;
-        let caches = crate::caches::directories(&repository, &settings.caches)?;
+        let worktree = &workspace.repository.worktree.id;
+        let caches = crate::caches::directories(&repository, &settings.caches, Some(worktree))?;
         let tmp_dir = shoal_core::tmp_dirs::directory(&repository, &workspace.id)?;
         let git = shoal_git::common_dir(&workspace.path).await?;
         let mut directories = vec![workspace.path.clone(), git];

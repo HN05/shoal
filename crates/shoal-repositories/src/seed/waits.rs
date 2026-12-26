@@ -18,7 +18,7 @@ use super::{
     builds::{Plan, SeedPlan},
     image::Fetch,
     starts::decide,
-    state::Progress,
+    state::{Progress, SeedKey},
 };
 use crate::{Repositories, daemon::Daemon};
 
@@ -29,10 +29,10 @@ pub enum WorkPlace {
     JobContainers,
 }
 
-/// A consumer of a repository's seed: the repository, the revision its
-/// worktree checks out, such as a CI job's commit or a new workspace's
-/// base, none for the default branch, and where the work runs.
-pub(crate) type Consumer = (RepositoryId, Option<String>, WorkPlace);
+/// A consumer of a seed: the seed, the revision its worktree checks out,
+/// such as a CI job's commit or a new workspace's base, none for the
+/// default branch, and where the work runs.
+pub(crate) type Consumer = (SeedKey, Option<String>, WorkPlace);
 
 /// Whether a consumer whose commit differs from each compatible snapshot's
 /// in the files `from_snapshots`, and from the pending build's commit in
@@ -62,7 +62,7 @@ struct Decision {
 #[derive(Debug, Default)]
 pub(crate) struct SeedWaits {
     decided: HashMap<Consumer, Decision>,
-    generations: HashMap<RepositoryId, u64>,
+    generations: HashMap<SeedKey, u64>,
     due: HashSet<Consumer>,
 }
 
@@ -83,12 +83,12 @@ impl SeedWaits {
 
     /// Each consumer is decided again once looked up, and the consumers nobody
     /// looked up since the generation before are forgotten.
-    pub(crate) fn forget(&mut self, repository: &RepositoryId) {
-        let generation = self.generations.entry(repository.clone()).or_default();
+    pub(crate) fn forget(&mut self, seed: &SeedKey) {
+        let generation = self.generations.entry(seed.clone()).or_default();
         *generation += 1;
         let current = *generation;
         self.decided
-            .retain(|(of, _, _), decision| of != repository || decision.generation + 1 >= current);
+            .retain(|(of, _, _), decision| of != seed || decision.generation + 1 >= current);
     }
 
     pub(crate) fn take_due(&mut self) -> Vec<(Consumer, u64)> {
@@ -126,11 +126,8 @@ impl SeedWaits {
         !self.due.is_empty()
     }
 
-    fn generation(&self, repository: &RepositoryId) -> u64 {
-        self.generations
-            .get(repository)
-            .copied()
-            .unwrap_or_default()
+    fn generation(&self, seed: &SeedKey) -> u64 {
+        self.generations.get(seed).copied().unwrap_or_default()
     }
 }
 
@@ -145,20 +142,28 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Repositories {
-    /// Nothing waits without a seed build that waits or runs. A consumer not
-    /// yet decided waits until [`run`] decides it, which this asks for.
-    pub fn awaits_seed_build(
+    /// The caches of `repository` whose seed build, which waits or runs, the
+    /// work waits for. Nothing waits without such a build. A consumer not yet
+    /// decided waits until [`run`] decides it, which this asks for.
+    pub fn awaited_seed_builds(
         &self,
         repository: &RepositoryId,
         revision: Option<&str>,
         place: WorkPlace,
-    ) -> bool {
-        let consumer = (repository.clone(), revision.map(str::to_owned), place);
-        self.seeds.pending(repository) && self.seeds.lookup_wait(consumer)
+    ) -> Vec<String> {
+        (self.seeds.pending_of(repository).into_iter())
+            .filter(|seed| {
+                let consumer = (seed.clone(), revision.map(str::to_owned), place);
+                self.seeds.lookup_wait(consumer)
+            })
+            .map(|seed| seed.cache)
+            .collect()
     }
 
-    pub fn prepares_for_seed_build(&self, space: &SpaceId) -> bool {
-        self.seeds.is_preparing(space)
+    /// The caches whose seed builds the preparation of `space`'s worktree
+    /// waits for, none while it waits for none.
+    pub fn prepares_for_seed_build(&self, space: &SpaceId) -> Vec<String> {
+        self.seeds.preparing_for(space)
     }
 
     /// Such as once the user asks an agent to start at once.
@@ -172,35 +177,33 @@ impl Repositories {
         self.seeds.stop_preparing(space);
     }
 
-    /// Returns whether the worktree starts from the seed: a failed check, or an
-    /// agent to start at once, starts it from the snapshots there are, and
-    /// [`Self::stop_seed_wait`] without the seed.
-    pub(super) async fn await_seed_build(
+    /// Returns whether the worktree starts from the seeds: a failed check, or
+    /// an agent to start at once, starts it from the snapshots there are, and
+    /// [`Self::stop_seed_wait`] without any warmed cache. It waits for every
+    /// pending build its caches need together, so ranking promotes them all.
+    pub(super) async fn await_seed_builds(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        plan: &Plan,
+        plans: &[&Plan],
     ) -> bool {
         let name = &workspace.name;
         let preparing = self.seeds.preparing(&workspace.id);
         let mut moves = self.seeds.moves();
         loop {
-            match (self.preparation_awaits(daemon, repo, plan, &workspace.path)).await {
-                Ok(true) if daemon.queue().asked_at_once(&workspace.id) => {
-                    log!("{name} starts at once, without waiting for its seed build");
-                    return true;
-                }
-                Ok(true) => {}
-                Ok(false) => return true,
-                Err(error) => {
-                    log!("{name} starts without waiting for its seed build: {error:#}");
-                    return true;
-                }
+            let awaited = self.awaited_caches(daemon, repo, workspace, plans).await;
+            if awaited.is_empty() {
+                return true;
             }
-            if !preparing.is_waiting() {
-                log!("{name} waits for the seed build that brings its build inputs");
-                preparing.wait();
+            let caches = awaited.join(", ");
+            if daemon.queue().asked_at_once(&workspace.id) {
+                log!("{name} starts at once, without waiting for the warming of {caches}");
+                return true;
+            }
+            if preparing.waits_for() != awaited {
+                log!("{name} waits for the warming of {caches} that brings its build inputs");
+                preparing.wait(&awaited);
             }
             tokio::select! {
                 moved = moves.changed() => {
@@ -209,11 +212,35 @@ impl Repositories {
                     }
                 }
                 () = preparing.stopped() => {
-                    log!("{name} stopped waiting for its seed build and starts without it");
+                    log!("{name} stopped waiting for the warming of {caches} and starts without it");
                     return false;
                 }
             }
         }
+    }
+
+    /// The caches of `plans` whose pending build the worktree waits for. A
+    /// failed check waits for none.
+    async fn awaited_caches(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        workspace: &Workspace,
+        plans: &[&Plan],
+    ) -> Vec<String> {
+        let mut awaited = Vec::new();
+        for plan in plans {
+            let cache = &plan.cache;
+            match (self.preparation_awaits(daemon, repo, plan, &workspace.path)).await {
+                Ok(true) => awaited.push(cache.clone()),
+                Ok(false) => {}
+                Err(error) => log!(
+                    "{} starts without waiting for the warming of {cache}: {error:#}",
+                    workspace.name
+                ),
+            }
+        }
+        awaited
     }
 
     async fn preparation_awaits(
@@ -223,10 +250,10 @@ impl Repositories {
         plan: &Plan,
         worktree: &Path,
     ) -> Result<bool> {
-        if !self.seeds.pending(&repo.id) {
+        if !self.seeds.pending(&SeedKey::new(&repo.id, &plan.cache)) {
             return Ok(false);
         }
-        let layout = Layout::of(repo);
+        let layout = Layout::of(repo, &plan.cache);
         let seed = self.seed_plan(daemon, repo, &layout, Fetch::Local);
         let SeedPlan::Build(seed) = seed.await? else {
             return Ok(false);
@@ -239,8 +266,8 @@ impl Repositories {
     /// Returns whether a decision changed.
     async fn decide_seed_waits(&self, daemon: &dyn Daemon) -> bool {
         let mut changed = false;
-        for ((repository, revision, place), generation) in self.seeds.take_due_waits() {
-            let wait = self.seed_wait(daemon, &repository, revision.as_deref(), place);
+        for ((seed, revision, place), generation) in self.seeds.take_due_waits() {
+            let wait = self.seed_wait(daemon, &seed, revision.as_deref(), place);
             let awaits = match wait.await {
                 Ok(awaits) => awaits,
                 Err(error) => {
@@ -249,7 +276,7 @@ impl Repositories {
                     false
                 }
             };
-            let consumer = (repository, revision, place);
+            let consumer = (seed, revision, place);
             changed |= self.seeds.record_wait(consumer, generation, awaits);
         }
         changed
@@ -260,12 +287,12 @@ impl Repositories {
     async fn seed_wait(
         &self,
         daemon: &dyn Daemon,
-        repository: &RepositoryId,
+        seed: &SeedKey,
         revision: Option<&str>,
         place: WorkPlace,
     ) -> Result<bool> {
-        let repo = self.repository(repository).await?;
-        let layout = Layout::of(&repo);
+        let repo = self.repository(&seed.repository).await?;
+        let layout = Layout::of(&repo, &seed.cache);
         let SeedPlan::Build(plan) = (self.seed_plan(daemon, &repo, &layout, Fetch::Local)).await?
         else {
             return Ok(false);
@@ -307,8 +334,9 @@ impl Repositories {
 
     /// The running build's, or the default branch's tip for one that waits.
     async fn pending_commit(&self, repo: &Repository, plan: &Plan) -> Result<Option<CommitId>> {
-        Ok(match self.seeds.progress(&repo.id) {
-            Some(Progress::Building { .. }) => self.seeds.building_commit(&repo.id),
+        let seed = SeedKey::new(&repo.id, &plan.cache);
+        Ok(match self.seeds.progress(&seed) {
+            Some(Progress::Building { .. }) => self.seeds.building_commit(&seed),
             Some(Progress::Behind) => {
                 Some(git::seed::branch_commit(&repo.path, &plan.branch).await?)
             }
@@ -324,9 +352,9 @@ impl Repositories {
         target: &CommitId,
     ) -> Result<Vec<HashSet<String>>> {
         let snapshots = {
-            let slot = self.seeds.slot(&repo.id);
-            let _reading = slot.snapshot().read().await;
-            self.snapshots(&Layout::of(repo)).await?
+            let slot = self.seeds.slot(&SeedKey::new(&repo.id, &plan.cache));
+            let _reading = slot.read_snapshot().await;
+            self.snapshots(&Layout::of(repo, &plan.cache)).await?
         };
         let compatible = (snapshots.into_iter())
             .filter(|snapshot| decide::differences(&plan.settings, &snapshot.settings).is_empty());

@@ -283,7 +283,7 @@ Shoal clones each file the cheapest way the filesystem allows:
 - an APFS clone on macOS;
 - a reflink on Linux;
 - a snapshot of each top-level entry that is a btrfs subvolume holding no
-  other, as a [seed](setup.md#seed-builds) output is;
+  other, as a [warmed cache's](setup.md#warmed-caches) output is;
 - otherwise a plain copy.
 
 The source must be ready, its worktree must verify, and no Git operation may be
@@ -319,9 +319,9 @@ retries a copy that failed, copying the source's files as they are then.
 ### Setup
 
 A copy of current files takes its source's ignored files instead of the
-[seed](setup.md#seed-builds) clone and `setup.copy_ignored`. A copy of a
-checkpoint holds no ignored files, so it starts from the seed like any new
-workspace. The rest of setup runs as for any workspace.
+[warmed caches'](setup.md#warmed-caches) clones and `setup.copy_ignored`. A
+copy of a checkpoint holds no ignored files, so it starts from the warmed
+caches like any new workspace. The rest of setup runs as for any workspace.
 
 ### What a copy takes
 

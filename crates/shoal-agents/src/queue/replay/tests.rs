@@ -194,7 +194,9 @@ fn a_seed_build_replays_ahead_of_a_job_of_its_repository() {
         space: None,
         run: Some(RunOf {
             repository: "repo".into(),
-            key: RunKey::SeedBuild,
+            key: RunKey::SeedBuild {
+                cache: "target".into(),
+            },
         }),
         ..job.clone()
     };

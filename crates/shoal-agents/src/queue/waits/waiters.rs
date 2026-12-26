@@ -93,10 +93,12 @@ fn oneshot_waiter(oneshot: &WaitingOneShot) -> Waiter {
                 serving,
                 Some(RunKey::Command(key.clone())),
             ),
-            MeasuredKind::SeedBuild(task) => (
+            MeasuredKind::SeedBuild { space, cache } => (
                 WaitKind::SeedBuild,
-                Some(task.clone()),
-                Some(RunKey::SeedBuild),
+                Some(space.clone()),
+                Some(RunKey::SeedBuild {
+                    cache: cache.clone(),
+                }),
             ),
         },
     };

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::time::Duration;
 
 use shoal_curves::{FifoUse, Profile, Programs, Reading};
+use shoal_daemon_base::run_usage::RunKey;
 use shoal_ids::{
     execution_ids::ExecutionId, queue_entry_ids::QueueEntryId, repository_ids::RepositoryId,
     space_ids::SpaceId,
@@ -569,7 +570,17 @@ impl Work {
                 default_branch: false,
             },
             (WaitKind::Review | WaitKind::Command, space) => snapshot::Work::OneShot { space },
-            (WaitKind::SeedBuild, _) => snapshot::Work::SeedBuild,
+            (WaitKind::SeedBuild, _) => snapshot::Work::SeedBuild {
+                cache: self.warmed().unwrap_or_default().to_owned(),
+            },
+        }
+    }
+
+    /// The cache a seed build warms, as its runs are kept.
+    fn warmed(&self) -> Option<&str> {
+        match &self.arrival.run.as_ref()?.key {
+            RunKey::SeedBuild { cache } => Some(cache),
+            RunKey::CiJob { .. } | RunKey::Command(_) => None,
         }
     }
 }
@@ -961,8 +972,19 @@ impl Machine {
         ranked: impl Fn(&Work) -> bool,
         since: impl Fn(&Work) -> UnixTime,
     ) -> Vec<snapshot::Entry> {
+        let live = |work: &&Work| !matches!(work.state, State::Done { .. } | State::TooLarge);
+        let mut warming: HashMap<Option<&RepositoryId>, Vec<String>> = HashMap::new();
+        for work in self.work.iter().filter(live) {
+            if let (WaitKind::SeedBuild, Some(cache)) = (work.arrival.kind, work.warmed()) {
+                let repository = work.arrival.repository.as_ref();
+                warming
+                    .entry(repository)
+                    .or_default()
+                    .push(cache.to_owned());
+            }
+        }
         (self.work.iter().enumerate())
-            .filter(|(_, work)| !matches!(work.state, State::Done { .. } | State::TooLarge))
+            .filter(|(_, work)| live(work))
             .filter(|(_, work)| ranked(work))
             .map(|(arrival, work)| snapshot::Entry {
                 id: work.arrival.id.clone(),
@@ -976,7 +998,9 @@ impl Machine {
                 scarcity: work.scarcity(),
                 // Recordings keep no commits, so every seed build goes
                 // ahead of the first work that starts from its seed.
-                awaits_seed_build: true,
+                awaited_seeds: (warming.get(&work.arrival.repository.as_ref()))
+                    .cloned()
+                    .unwrap_or_default(),
             })
             .collect()
     }

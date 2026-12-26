@@ -40,7 +40,8 @@ async fn cleanup_skips_a_busy_repository_and_recorded_worktrees() {
         .repository_settings(&repo.id)
         .await
         .unwrap();
-    let cache = crate::caches::directories(&repo, &settings.caches).unwrap()[presets::XCODE_CACHE]
+    let cache = crate::caches::directories(&repo, &settings.caches, None).unwrap()
+        [presets::XCODE_CACHE]
         .join("SourcePackages/unpinned");
     fs::create_dir_all(&cache).unwrap();
     let old = SystemTime::now() - 2 * crate::workspace::xcode::CHECKOUTS_UNUSED_FOR;
@@ -131,8 +132,9 @@ async fn removal_prunes_package_checkouts_nothing_pins() {
         .repository_settings(&repo.id)
         .await
         .unwrap();
-    let cache =
-        crate::caches::directories(&repo, &settings.caches).unwrap()[presets::XCODE_CACHE].clone();
+    let cache = crate::caches::directories(&repo, &settings.caches, None).unwrap()
+        [presets::XCODE_CACHE]
+        .clone();
     let checkouts = |pins: &str| {
         cache
             .join("SourcePackages")

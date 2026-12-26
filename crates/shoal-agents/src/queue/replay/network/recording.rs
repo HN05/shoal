@@ -151,10 +151,12 @@ fn moves(machines: &[MachineRecorded]) -> HashMap<String, Vec<UnixTime>> {
         .collect()
 }
 
-/// The whole runs of each repository's seed build among `runs`.
+/// The whole runs of each repository's seed builds among `runs`, whatever
+/// cache each warmed.
 fn seed_runs(runs: &[RecordedRun]) -> HashMap<RepositoryId, Vec<SeedRun>> {
     let mut seeds: HashMap<RepositoryId, Vec<SeedRun>> = HashMap::new();
-    let whole = (runs.iter()).filter(|run| run.key == RunKey::SeedBuild && run.usage.whole);
+    let whole =
+        (runs.iter()).filter(|run| matches!(run.key, RunKey::SeedBuild { .. }) && run.usage.whole);
     for run in whole {
         let runs = seeds.entry(run.repository.clone()).or_default();
         runs.push(SeedRun::ended(

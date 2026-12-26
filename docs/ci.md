@@ -133,7 +133,7 @@ in the workspace.
 
 Rust, macOS and flaky-test jobs reuse main's Cargo outputs. Preserve
 `CARGO_INCREMENTAL=1` under CI and avoid changing fingerprint inputs or
-the whole seed rebuilds. On the host, install Rust at the workspace's
+the whole `preset.cargo-target` cache warms again. On the host, install Rust at the workspace's
 `rust-version`, Clippy, rustfmt, cargo-nextest and the test tools listed
 in the [Containerfile](../.forgejo/ci-image/Containerfile).
 

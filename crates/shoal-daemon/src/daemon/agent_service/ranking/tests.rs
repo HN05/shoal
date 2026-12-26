@@ -746,9 +746,11 @@ fn a_waiting_entry_takes_the_seed_wait_of_its_revision_and_place() {
         lower_bound: None,
     };
     let none = |_: &SpaceId| -> Result<Option<SeededRevision>> { Ok(None) };
-    let job_wait = |labels| seed_wait_of(SeedConsumer::Job(&job(labels)), |_| false, none).unwrap();
-    let wait = |consumer, preparing: bool, seeded: Option<SeededRevision>| {
-        seed_wait_of(consumer, |_| preparing, |_| Ok(seeded.clone())).unwrap()
+    let job_wait =
+        |labels| seed_wait_of(SeedConsumer::Job(&job(labels)), |_| Vec::new(), none).unwrap();
+    let wait = |consumer, preparing: &[&str], seeded: Option<SeededRevision>| {
+        let preparing = |_: &SpaceId| preparing.iter().map(|&cache| cache.to_owned()).collect();
+        seed_wait_of(consumer, preparing, |_| Ok(seeded.clone())).unwrap()
     };
     let space: SpaceId = "space".into();
     let launch = || SeedConsumer::Launch(&space);
@@ -759,15 +761,18 @@ fn a_waiting_entry_takes_the_seed_wait_of_its_revision_and_place() {
         at(Some("abc"), WorkPlace::JobContainers)
     );
     let named = Some(SeededRevision::Named("release".into()));
-    assert_eq!(wait(launch(), true, named.clone()), SeedWait::Preparing);
     assert_eq!(
-        wait(launch(), false, named),
+        wait(launch(), &["target", "frontend"], named.clone()),
+        SeedWait::Preparing(vec!["target".into(), "frontend".into()])
+    );
+    assert_eq!(
+        wait(launch(), &[], named),
         at(Some("release"), WorkPlace::Host)
     );
     let default_branch = Some(SeededRevision::DefaultBranch);
     assert_eq!(
-        wait(launch(), false, default_branch),
+        wait(launch(), &[], default_branch),
         at(None, WorkPlace::Host)
     );
-    assert_eq!(wait(launch(), false, None), SeedWait::None);
+    assert_eq!(wait(launch(), &[], None), SeedWait::None);
 }

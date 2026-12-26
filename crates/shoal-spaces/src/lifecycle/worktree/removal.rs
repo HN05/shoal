@@ -14,7 +14,7 @@ use crate::{
         worktree::{BranchRemoval, FileRemoval, interrupted},
     },
     hooks::{self, Hook, HookKind},
-    model::{Checkpoint, CheckpointCause, KeptWorktree, Space, Workspace},
+    model::{Checkpoint, CheckpointCause, KeptWorktree, Repository, Space, Workspace},
     removal::{
         BranchOutcome, IdleRestore, Inspection, InspectionPolicy, RemovalCheck, RemovalResult,
     },
@@ -65,6 +65,15 @@ pub struct WorktreeRemoval {
 }
 
 impl WorktreeRemoval {
+    fn retaining_branch(workspace: &Workspace) -> Self {
+        Self {
+            removed: true,
+            branch: workspace.branch().cloned(),
+            branch_outcome: BranchOutcome::Retained,
+            hook_error: None,
+        }
+    }
+
     pub fn kept(workspace: &Workspace) -> Self {
         Self {
             removed: false,
@@ -416,7 +425,7 @@ impl Spaces {
             .await?;
         let removed = match check {
             Some(check) => {
-                let deleting = (repo.path.as_path(), workspace, leases);
+                let deleting = (&repo, workspace, leases);
                 (self.delete_checkpointed_worktree(daemon, deleting, removal, check, kept)).await?
             }
             None => {
@@ -427,7 +436,7 @@ impl Spaces {
                 };
                 (self.remove_worktree(
                     daemon,
-                    (&repo.path, workspace, leases),
+                    (&repo, workspace, leases),
                     FileRemoval::Force,
                     BranchRemoval::Keep,
                     registration,
@@ -613,7 +622,7 @@ impl Spaces {
     async fn delete_checkpointed_worktree(
         &self,
         daemon: &dyn Daemon,
-        (repo, workspace, leases): (&Path, &Workspace, bool),
+        (repo, workspace, leases): (&Repository, &Workspace, bool),
         removal: Removal<'_>,
         check: &Inspection,
         kept: Option<&KeptWorktree>,
@@ -621,7 +630,7 @@ impl Spaces {
         ensure_checkpoint_keeps_files(check, removal, kept)?;
         let built_on = self.branch_built_on(workspace).await?;
         let (files, branch) = removal_options(check, removal, built_on);
-        let registration = self.existing_registration(workspace, repo).await?;
+        let registration = self.existing_registration(workspace, &repo.path).await?;
         self.remove_worktree(
             daemon,
             (repo, workspace, leases),
@@ -656,11 +665,12 @@ impl Spaces {
 
     /// Failed cleanup keeps their ownership records so removal can be retried.
     /// Git cannot tell which branch a worktree it no longer lists was on, so
-    /// the recorded one stays.
+    /// the recorded one stays. The worktree's private copies of the copy
+    /// caches go with it, or with the cleanup sweep after a failure.
     pub(crate) async fn remove_worktree(
         &self,
         daemon: &dyn Daemon,
-        (repo, workspace, leases): (&Path, &Workspace, bool),
+        (repo, workspace, leases): (&Repository, &Workspace, bool),
         files: FileRemoval,
         branch: BranchRemoval,
         registration: Registration,
@@ -669,21 +679,27 @@ impl Spaces {
             daemon.leases().remove_containers(workspace).await?;
             daemon.leases().remove_simulators(&workspace.id).await?;
         }
-        match registration {
+        let removed = match registration {
             Registration::Listed => {
                 daemon.seeds().destroy_seed_outputs(workspace).await;
-                let removed = git::worktree::remove(repo, &workspace.path, files, branch).await?;
-                return Ok(removed.into());
+                let removed = git::worktree::remove(&repo.path, &workspace.path, files, branch);
+                removed.await?.into()
             }
-            Registration::Disowned => git::worktree::delete_disowned(&workspace.path).await?,
-            Registration::Unlisted => {}
+            Registration::Disowned => {
+                git::worktree::delete_disowned(&workspace.path).await?;
+                WorktreeRemoval::retaining_branch(workspace)
+            }
+            Registration::Unlisted => WorktreeRemoval::retaining_branch(workspace),
+        };
+        if removed.removed
+            && let Err(error) = remove_private_caches(repo, workspace).await
+        {
+            crate::log!(
+                "cache copies of {} stay for the cleanup sweep: {error:#}",
+                workspace.name
+            );
         }
-        Ok(WorktreeRemoval {
-            removed: true,
-            branch: workspace.branch().cloned(),
-            branch_outcome: BranchOutcome::Retained,
-            hook_error: None,
-        })
+        Ok(removed)
     }
 
     /// The sweep's own pass of that workspace rechecks it.
@@ -695,6 +711,12 @@ impl Spaces {
         );
         Ok(())
     }
+}
+
+async fn remove_private_caches(repo: &Repository, workspace: &Workspace) -> Result<()> {
+    let caches = shoal_core::caches::Layout::of(repo);
+    let worktree = workspace.repository.worktree.id.clone();
+    shoal_core::fsutil::off_runtime::run(move || caches.remove_private(&worktree)).await
 }
 
 async fn relink_unmarked(workspace: &Workspace, admin_dir: &Path) -> Result<()> {
