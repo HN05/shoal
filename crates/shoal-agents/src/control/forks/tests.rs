@@ -1,6 +1,7 @@
 use crate::executions::ExecutionKind;
 use crate::model::AgentSession;
 use crate::model::Workspace;
+use crate::refusal::Reason;
 use crate::stand_in::Fixture;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
@@ -50,26 +51,29 @@ async fn agent(
     id
 }
 
+/// Why a fork from `workspace` is refused, when the refusal gives a reason.
 async fn refused(
     fixture: &Arc<Fixture>,
     workspace: &Workspace,
     caller: Option<&ExecutionId>,
-) -> bool {
-    fixture
+) -> Option<Option<Reason>> {
+    let session = fixture
         .agents
         .agent_session(&*fixture.daemon, &SpaceSelector::id(&workspace.id), caller)
-        .await
-        .is_err()
+        .await;
+    session.err().map(|error| Reason::of(&error))
 }
 
 #[tokio::test]
 async fn a_fork_starts_from_the_callers_agent_or_the_only_one() {
     let fixture = Arc::new(Fixture::new().await);
     let workspace = fixture.workspace("parent").await;
-    assert!(refused(&fixture, &workspace, None).await);
+    let none = Some(Some(Reason::NotFound));
+    assert_eq!(refused(&fixture, &workspace, None).await, none);
 
     let quiet = agent(&fixture, &workspace, "claude", None).await;
-    assert!(refused(&fixture, &workspace, None).await);
+    let unreported = Some(Some(Reason::NotReady));
+    assert_eq!(refused(&fixture, &workspace, None).await, unreported);
 
     (fixture
         .agents
@@ -90,9 +94,13 @@ async fn a_fork_starts_from_the_callers_agent_or_the_only_one() {
     );
 
     let own = agent(&fixture, &workspace, "happy claude", Some("s2")).await;
-    assert!(refused(&fixture, &workspace, None).await);
+    assert_eq!(refused(&fixture, &workspace, None).await, Some(None));
     // A caller outside the workspace's agents chooses none of them.
-    assert!(refused(&fixture, &workspace, Some(&ExecutionId::from("elsewhere"))).await);
+    let elsewhere = ExecutionId::from("elsewhere");
+    assert_eq!(
+        refused(&fixture, &workspace, Some(&elsewhere)).await,
+        Some(None)
+    );
     assert_eq!(
         fixture
             .agents

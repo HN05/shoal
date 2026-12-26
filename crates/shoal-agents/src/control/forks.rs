@@ -1,11 +1,12 @@
 //! The session a new agent starts from a fork of: the one a space's agent
 //! continues, which its hooks keep for `shoal resume`.
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 
 use crate::Agents;
 use crate::daemon::Daemon;
 use crate::model::AgentSession;
 use crate::model::Space;
+use crate::refusal::{Reason, Refusal};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -23,11 +24,12 @@ impl Agents {
         let (execution, agent) = self.forked_agent(&space, caller).await?;
         let continued = crate::saved_agents::sessions::continued;
         let carried = continued(&self.store.state(), &execution);
-        let session = carried.session.with_context(|| {
-            format!(
+        let session = carried.session.ok_or_else(|| {
+            let message = format!(
                 "{agent} in {} has not reported a session to fork",
                 space.name
-            )
+            );
+            Refusal::new(Reason::NotReady, message)
         })?;
         Ok(AgentSession { agent, session })
     }
@@ -55,7 +57,10 @@ impl Agents {
         }
         match running.len() {
             1 => Ok(running.swap_remove(0)),
-            0 => bail!("{} has no running agent to fork", space.name),
+            0 => {
+                let message = format!("{} has no running agent to fork", space.name);
+                Err(Refusal::new(Reason::NotFound, message).into())
+            }
             _ => bail!(
                 "{} runs several agents; fork one from inside it",
                 space.name
