@@ -342,9 +342,10 @@ impl Agents {
         self.keep_stopped_turn(daemon, &interrupted.execution.id, None)
             .await;
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
+        let inherited = self.config.inherited().clone();
         let forgotten = self
             .write_saved(daemon, move |tx| {
-                forget_unknown_execution(tx, &*records, &id)
+                forget_unknown_execution(tx, (&*records, &inherited), &id)
             })
             .await?;
         if forgotten {
@@ -408,9 +409,12 @@ fn assess(interrupted: &Interrupted, processes: &Processes) -> Outcome {
     }
 }
 
+/// Forget the unknown execution `id`, whose wrapper is gone, leaving a
+/// restore it waited to carry out to the agent queue, which starts it from
+/// a terminal that inherited `inherited`.
 fn forget_unknown_execution(
     tx: &Write<'_>,
-    records: &dyn Records,
+    (records, inherited): (&dyn Records, &shoal_core::env::Environment),
     id: &ExecutionId,
 ) -> Result<(bool, FollowUps)> {
     let execution = shoal_store::find_execution(&tx.state(), id)?;
@@ -418,8 +422,10 @@ fn forget_unknown_execution(
     if !crate::executions::lifecycle::forget(tx, id, Some(ExecutionState::Unknown))? {
         return Ok((false, FollowUps::default()));
     }
+    let queued = crate::saved_agents::rows::leave_lost_wait_to_queue(tx, id, inherited)?;
     let released = crate::saved_agents::rows::release_with_execution(tx, id)?
-        .and(crate::restarts::record::wrapper_lost(tx, id)?);
+        .and(crate::restarts::record::wrapper_lost(tx, id)?)
+        .and(queued);
     let Some((space, agent)) = execution.and_then(|execution| {
         let agent = execution.agent?;
         Some((execution.space_id, agent))

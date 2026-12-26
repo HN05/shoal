@@ -14,7 +14,10 @@ use super::saving::{Restore, applied};
 use super::{StoredSaved, read, update};
 use crate::execution::recovery::SavedStage;
 use crate::follow_ups::FollowUps;
+use crate::saved_agents::sessions::continued;
 use crate::saved_agents::stored::{AgentDetails, SavedDetails};
+use crate::terminal::detached_start_environment;
+use shoal_core::env::Environment;
 
 /// Keep `turn`, the state the agent of `execution` last reported, in the
 /// record it saved, unless that has one. An execution that saved nothing
@@ -78,6 +81,33 @@ pub fn request_restore(
     environment: BTreeMap<String, String>,
 ) -> Result<(bool, FollowUps)> {
     set_restorer(tx, execution, Restore::Queue(environment))
+}
+
+/// Have the agent queue restore the stopped agent of `execution`, whose
+/// waiting wrapper ended without finishing before the queue held its
+/// restore, from the place it stopped in, as a daemon that inherited
+/// `inherited` starts it; leave it to `shoal resume` when no session to
+/// resume is known. The queue's pass adopts a restore the wrapper queued,
+/// and a wrapper that finished took its restore with it.
+pub fn leave_lost_wait_to_queue(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    inherited: &Environment,
+) -> Result<FollowUps> {
+    let state = tx.state();
+    let waited = read(&state, execution).filter(|saved| saved.restorer == Restorer::Wrapper);
+    let Some(agent) = waited.and_then(StoredSaved::agent) else {
+        return Ok(FollowUps::default());
+    };
+    if shoal_store::agent_queue::of_execution(&state, execution).is_some() {
+        return Ok(FollowUps::default());
+    }
+    let resumable = agent.session.is_some() || continued(&state, execution).session.is_some();
+    let restore = match resumable {
+        true => Restore::Queue(detached_start_environment(agent.origin.as_ref(), inherited)),
+        false => Restore::User,
+    };
+    Ok(set_restorer(tx, execution, restore)?.1)
 }
 
 /// Leave the stopped agent of `execution` to `shoal resume`.

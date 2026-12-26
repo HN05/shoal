@@ -372,6 +372,68 @@ async fn an_earlier_boots_agent_its_wrapper_waited_to_restore_is_requested() {
     assert_eq!(requested(&locked).await, ["waited"]);
 }
 
+/// The unknown execution `waited` of a protection stop whose wrapper of
+/// this boot saved its agent, with a session to resume, and then exited
+/// unreported, after a daemon restart or a lost connection.
+async fn waited_for_by_an_exited_wrapper(locked: &Locked) {
+    let workspace = &locked.workspace;
+    let wrapper = exited().await;
+    interrupted(locked, "waited", &wrapper, None, Some(Stage::Stopped)).await;
+    let waited = serde_json::json!({
+        "agent": "fixture",
+        "stage": "stopped",
+        "mode": "worker",
+        "waiting": wrapper,
+    });
+    let (agents, daemon) = (&locked.fixture.agents, &*locked.fixture.daemon);
+    (agents.seed_saved_json(daemon, &workspace.id, &"waited".into(), &waited.to_string()))
+        .await
+        .unwrap();
+    (agents.seed_reported_session(daemon, &workspace.id, &"waited".into(), "session"))
+        .await
+        .unwrap();
+}
+
+/// A wrapper that exited before it queued the restore it waited to carry
+/// out leaves the restore to the agent queue.
+#[tokio::test]
+async fn an_agent_whose_waiting_wrapper_exited_before_queueing_its_restore_is_requested() {
+    let locked = locked().await;
+    waited_for_by_an_exited_wrapper(&locked).await;
+
+    let pending = reconcile_once(&locked.fixture).await;
+
+    assert!(pending.waiting.is_empty() && !pending.unresolved);
+    assert!(kept(&locked).await.is_empty());
+    assert_eq!(requested(&locked).await, ["waited"]);
+}
+
+/// A wrapper that exited once it queued the restore leaves that entry,
+/// which the agent queue's pass adopts, so the agent restores once.
+#[tokio::test]
+async fn an_agent_whose_waiting_wrapper_queued_its_restore_keeps_that_entry() {
+    let locked = locked().await;
+    waited_for_by_an_exited_wrapper(&locked).await;
+    let space = (locked.fixture.daemon.spaces())
+        .space(&SpaceSelector::id(&locked.workspace.id))
+        .await
+        .unwrap();
+    let restore = crate::queue::store::WaitingRestore {
+        space,
+        execution: "waited".into(),
+        agent: "fixture".into(),
+    };
+    (locked.fixture.agents.store)
+        .write(move |tx| crate::queue::store::record_waiting_restore(tx, &restore).map(drop))
+        .await
+        .unwrap();
+
+    reconcile_once(&locked.fixture).await;
+
+    assert!(kept(&locked).await.is_empty());
+    assert!(requested(&locked).await.is_empty());
+}
+
 #[tokio::test]
 async fn reconciliation_forgets_an_unstarted_execution_whose_wrapper_exited() {
     let locked = locked().await;
@@ -484,18 +546,20 @@ async fn forgetting_an_unknown_agent_settles_and_reports_its_exit_once() {
     let f = Fixture::new().await;
     let space = f.chat("unknown").await;
     let records = f.agents.records.clone();
+    let inherited = f.agents.config.inherited().clone();
     f.agents
         .store
         .write(move |tx| {
+            let records = (&*records, &inherited);
             let id = ExecutionId::from("unknown");
             crate::executions::lifecycle::mark_unknown(tx, &id)?;
             let expected = FollowUps::settle(&space).and(FollowUps::call(Call::RecordExit(space)));
             assert_eq!(
-                forget_unknown_execution(tx, &*records, &id)?,
+                forget_unknown_execution(tx, records, &id)?,
                 (true, expected)
             );
             assert_eq!(
-                forget_unknown_execution(tx, &*records, &id)?,
+                forget_unknown_execution(tx, records, &id)?,
                 (false, FollowUps::default())
             );
             Ok(())

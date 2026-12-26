@@ -49,7 +49,9 @@ exit or daemon startup and reject a second start for a consumed record.
 ### What restores a saved agent
 
 Prefer the waiting wrapper when it can resume in place. If its terminal
-disappears, the queue can restore elsewhere. A restored
+disappears, the queue can restore elsewhere. A wrapper lost without
+finishing leaves its restore to the queue as the daemon forgets its
+execution, whether or not it had queued the restore yet. A restored
 [Rex block](terminals.md#restored-blocks) handles its own restore.
 The daemon decides which path owns recovery so two wrappers cannot resume
 the same agent.
