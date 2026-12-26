@@ -1,5 +1,57 @@
 {
   "$defs": {
+    "Bound": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "machine": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "machine"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "space": {
+              "properties": {
+                "sent_to": {
+                  "$ref": "#/$defs/MemberId"
+                },
+                "space": {
+                  "$ref": "#/$defs/SpaceId"
+                }
+              },
+              "required": [
+                "space",
+                "sent_to"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "delivering": {
+              "$ref": "#/$defs/MemberId"
+            }
+          },
+          "required": [
+            "delivering"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Kept": {
       "additionalProperties": false,
       "properties": {
@@ -32,14 +84,8 @@
     "call": {
       "$ref": "#/$defs/Kept"
     },
-    "delivering": {
-      "type": "boolean"
-    },
     "expires_at": {
       "$ref": "#/$defs/UnixTime"
-    },
-    "member_id": {
-      "$ref": "#/$defs/MemberId"
     },
     "queued_at": {
       "$ref": "#/$defs/UnixTime"
@@ -63,11 +109,14 @@
     },
     "summary": {
       "type": "string"
+    },
+    "to": {
+      "$ref": "#/$defs/Bound"
     }
   },
   "required": [
     "seq",
-    "member_id",
+    "to",
     "call",
     "sender",
     "summary",

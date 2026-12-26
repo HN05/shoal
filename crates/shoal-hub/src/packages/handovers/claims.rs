@@ -136,6 +136,11 @@ pub(crate) fn taken_over_from(state: &State, id: &SpaceId, member: &MemberId) ->
     Ok(recorded.is_some_and(|recorded| recorded.standing.state == HandoverState::Claimed))
 }
 
+pub(crate) fn given_up_by(state: &State, id: &SpaceId, member: &MemberId) -> Result<bool> {
+    let recorded = handovers::of_space(state, member, id)?;
+    Ok(recorded.is_some_and(|recorded| decide::given_up(&recorded.standing)))
+}
+
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<FollowUps> {
     let mut follow_ups = FollowUps::default();
     for recorded in handovers::of_member(&tx.state(), member)? {

@@ -65,7 +65,7 @@ pub struct Forwarded {
     pub method: serde_json::Value,
     pub summary: String,
     /// The space it acts on, where its machine was chosen by one, which a
-    /// request the hub holds follows should the hub take the space over.
+    /// request the hub holds follows to whichever machine has it then.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub space: Option<SpaceId>,
     /// Whether its sender hears nothing of it should it expire, or fail,

@@ -259,6 +259,17 @@ fn a_task_carries_a_released_or_continuing_space_on() {
     assert!(!carried(HandoverState::Claimed));
 }
 
+#[test]
+fn a_machine_gives_a_space_up_once_it_released_it() {
+    let given_up = |state| given_up(&standing(state, None));
+    use HandoverState::{Claimed, Continuing, Importing, Kept, Placed, Released};
+    for state in [Released, Continuing, Importing, Claimed] {
+        assert!(given_up(state), "{state:?}");
+    }
+    assert!(!given_up(Placed));
+    assert!(!given_up(Kept));
+}
+
 mod properties;
 
 /// A takeover through the pool waits released to no machine, in place of a

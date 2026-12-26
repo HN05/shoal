@@ -247,9 +247,14 @@ async fn what_a_takeover_passes_to_the_hub_s_own_machine_is_delivered_there() {
         .await
         .unwrap();
     let laptop = MemberId::from("laptop".to_owned());
+    let claimer = own.clone();
+    (hub.store)
+        .write(move |tx| crate::directory::claim_space(tx, &claimer, &id("plan")))
+        .await
+        .unwrap();
     let daemon =
         (crate::stand_in::StandIn::default().without_spaces()).telling_user(&hub.notifications);
-    (hub.redirect_held(&daemon, &id("plan"), (&laptop, &own))).await;
+    hub.deliver_held_here(&daemon).await;
     let held = crate::test_support::held_calls(&hub.store.state());
     let [(to, call)] = &held[..] else {
         panic!("the hub held {} calls", held.len());

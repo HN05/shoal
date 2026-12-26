@@ -36,7 +36,7 @@ mod kinds;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 52,
+    version: 53,
     floor: 47,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -148,6 +148,14 @@ const MIGRATIONS: &[Migration] = &[
             kind: "hub_ci_job_reruns",
             path: &["handle"],
             change: FieldChange::Insert("null"),
+        }])),
+    ),
+    (
+        53,
+        include_str!("migrations/0053_held_calls_follow_spaces.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "hub_queue",
+            rewrite: kinds::held_call_bound,
         }])),
     ),
 ];

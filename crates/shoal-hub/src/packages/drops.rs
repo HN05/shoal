@@ -111,7 +111,7 @@ fn dropped<'a>(
 
 pub(super) fn held(state: &State, member: &MemberId, since: UnixTime) -> Result<Held> {
     let mut held = Held::default();
-    for call in queue::held_since(state, member, since) {
+    for call in queue::held_since(state, member, since)? {
         match queue::held_for(&call) {
             Some(space) => drop(held.spaces.insert(space.clone())),
             None => held.others += 1,

@@ -9,12 +9,14 @@
       "release": "0.26.1"
     },
     "expires_at": 604801,
-    "member_id": "laptop",
     "queued_at": 1,
     "sender": "desk",
     "sender_space": "space-0",
     "seq": 1,
-    "summary": "a call"
+    "summary": "a call",
+    "to": {
+      "machine": "laptop"
+    }
   },
   {
     "call": {
@@ -24,12 +26,33 @@
         }
       }
     },
-    "delivering": true,
     "expires_at": 604801,
-    "member_id": "laptop",
     "queued_at": 1,
     "sender": "desk",
     "seq": 2,
-    "summary": "a call"
+    "summary": "a call",
+    "to": {
+      "delivering": "laptop"
+    }
+  },
+  {
+    "call": {
+      "message": {
+        "tell": {
+          "told": {}
+        }
+      }
+    },
+    "expires_at": 604801,
+    "queued_at": 1,
+    "sender": "desk",
+    "seq": 3,
+    "summary": "a call",
+    "to": {
+      "space": {
+        "sent_to": "laptop",
+        "space": "plan"
+      }
+    }
   }
 ]

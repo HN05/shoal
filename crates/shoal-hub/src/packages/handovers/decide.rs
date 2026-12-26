@@ -176,6 +176,12 @@ pub(crate) fn carried_on(standing: &Standing) -> bool {
     )
 }
 
+/// Whether the machine the hand-over is from gave the space up, so what
+/// the hub holds for the space waits for the machine it goes to.
+pub(crate) fn given_up(standing: &Standing) -> bool {
+    carried_on(standing) || standing.state == HandoverState::Claimed
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ClaimRefused {
     HandedTo(MemberId),

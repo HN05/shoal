@@ -1,0 +1,4 @@
+-- A held call records where it goes: its machine, or while delivering the
+-- machine it goes to. The record edit moves the machine and the delivering
+-- flag it kept before into that field. Calls an earlier release held stay
+-- with their machine, which drops them, since this release cannot read them.

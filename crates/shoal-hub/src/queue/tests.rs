@@ -12,9 +12,10 @@ fn database() -> Connection {
     crate::test_support::with_machines(&["desk", "laptop"])
 }
 
+/// A message for the user, which names no space.
 fn held(summary: &str) -> Held {
     let told = json!({
-        "above": "coordinator", "for_user": false, "delivery": summary,
+        "above": SpaceId::ROOT, "for_user": false, "delivery": summary,
         "record": {"alert": {"kind": "approval_decided", "message": summary, "wakes": true}},
     });
     Held {
@@ -71,7 +72,7 @@ fn a_claim_that_never_left_goes_again_and_one_left_by_a_stop_never_does() {
     let (unsent, _) = claim_first(&tx, &laptop, now, &HashSet::new())
         .unwrap()
         .unwrap();
-    release(&tx, unsent);
+    release(&tx, unsent).unwrap();
     let (_, again) = claim_first(&tx, &laptop, now, &HashSet::new())
         .unwrap()
         .unwrap();
@@ -79,7 +80,7 @@ fn a_claim_that_never_left_goes_again_and_one_left_by_a_stop_never_does() {
     claim_first(&tx, &laptop, now, &HashSet::new())
         .unwrap()
         .unwrap();
-    let left: Vec<String> = (take_claimed(&tx, &laptop).unwrap().iter())
+    let left: Vec<String> = (take_claimed(&tx, &laptop).unwrap().uncertain.iter())
         .map(|lapsed| message(&lapsed.held.call))
         .collect();
     assert_eq!(left, ["unsent", "uncertain"]);
@@ -103,10 +104,10 @@ fn the_hub_drops_only_what_expired_with_whom_it_was_for() {
         .unwrap()
         .unwrap();
     assert_eq!(message(&call.held.call), "new");
-    release(&tx, 2);
+    release(&tx, 2).unwrap();
     let lapsed = take_expired(&tx, now).unwrap();
     assert_eq!(lapsed.len(), 1);
-    assert_eq!(lapsed[0].machine, laptop);
+    assert_eq!(lapsed[0].waited_for, WaitedFor::Machine(laptop.clone()));
     assert_eq!(lapsed[0].held.summary, "old");
     assert_eq!(lapsed[0].held.sender_space, held("old").sender_space);
     let (_, call) = claim_first(&tx, &laptop, now, &HashSet::new())
@@ -147,39 +148,139 @@ fn request(summary: &str, space: Option<&str>) -> Held {
     }
 }
 
+fn for_space(summary: &str, space: &str) -> Held {
+    let mut held = held(summary);
+    if let Call::Tell { told } = &mut held.call {
+        told.above = SpaceId::from(space);
+    }
+    held
+}
+
+fn list(tx: &Write<'_>, machine: &str, space: &str) {
+    crate::test_support::record_listed_space(tx, machine, (space, 1), &json!({})).unwrap();
+}
+
+fn claimed(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Vec<String> {
+    let mut summaries = Vec::new();
+    while let Some((seq, call)) = claim_first(tx, member, now, &HashSet::new()).unwrap() {
+        summaries.push(call.held.summary);
+        remove(tx, seq);
+    }
+    summaries
+}
+
 #[test]
-fn a_takeover_passes_what_the_hub_held_for_its_space_to_the_machine_that_took_it() {
+fn what_the_hub_holds_for_a_space_goes_to_the_machine_that_has_the_space_then() {
     let mut db = database();
     let tx = crate::test_support::write(&mut db).unwrap();
-    let (laptop, desk) = (
-        MemberId::from("laptop".to_owned()),
-        MemberId::from("desk".to_owned()),
-    );
+    let (laptop, desk) = (MemberId::from("laptop"), MemberId::from("desk"));
+    let plan = SpaceId::from("plan");
+    list(&tx, "laptop", "plan");
+    pool(&tx, &laptop, "pooled");
     let (now, expires) = (UnixTime::now(), UnixTime::now() + LIFETIME);
-    let mut other = held("other event");
-    if let Call::Tell { told } = &mut other.call {
-        told.above = SpaceId::from("elsewhere".to_owned());
-    }
     let held = [
-        held("event"),
-        other,
-        request("request", Some("coordinator")),
+        for_space("event", "plan"),
+        for_space("pooled event", "pooled"),
+        for_space("ended event", "ended"),
+        request("request", Some("plan")),
         request("machine request", None),
+        held("user's message"),
     ];
     for held in &held {
         push(&tx, &laptop, held, now, expires).unwrap();
     }
-    let taken = SpaceId::from("coordinator".to_owned());
-    redirect(&tx, &taken, &laptop, &desk).unwrap();
-    let claimed = |member| {
-        let mut summaries = Vec::new();
-        while let Some((_, call)) = claim_first(&tx, member, now, &HashSet::new()).unwrap() {
-            summaries.push(call.held.summary);
-        }
-        summaries
-    };
-    assert_eq!(claimed(&desk), ["event", "request"]);
-    assert_eq!(claimed(&laptop), ["other event", "machine request"]);
+    crate::directory::claim_space(&tx, &desk, &plan).unwrap();
+    assert_eq!(claimed(&tx, &desk, now), ["event", "request"]);
+    assert_eq!(
+        claimed(&tx, &laptop, now),
+        ["ended event", "machine request", "user's message"],
+        "a space that ended leaves its calls with the machine they were sent to",
+    );
+    let left: Vec<String> = (tx.state().all::<HeldKind>())
+        .map(|held| held.summary.clone())
+        .collect();
+    assert_eq!(left, ["pooled event"], "a space in the pool waits");
+}
+
+/// `machine` lists `space` and gave it up to the pool.
+fn pool(tx: &Write<'_>, machine: &MemberId, space: &str) {
+    use crate::packages::handovers::{decide::Event, records::change};
+    list(tx, machine.as_str(), space);
+    let taken_over = Event::TakenOver { connected: false };
+    let _ = change(tx, (machine, &SpaceId::from(space)), taken_over).unwrap();
+}
+
+#[test]
+fn a_call_claimed_for_one_machine_stays_with_it_until_released() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let (laptop, desk) = (MemberId::from("laptop"), MemberId::from("desk"));
+    let plan = SpaceId::from("plan");
+    list(&tx, "laptop", "plan");
+    let now = UnixTime::now();
+    push(
+        &tx,
+        &laptop,
+        &for_space("event", "plan"),
+        now,
+        now + LIFETIME,
+    )
+    .unwrap();
+    let (seq, _) = claim_first(&tx, &laptop, now, &HashSet::new())
+        .unwrap()
+        .unwrap();
+    crate::directory::claim_space(&tx, &desk, &plan).unwrap();
+    assert!(take_claimed(&tx, &desk).unwrap().uncertain.is_empty());
+    assert!(claimed(&tx, &desk, now).is_empty());
+    assert_eq!(release(&tx, seq).unwrap(), Some(desk.clone()), "wakes desk");
+    assert_eq!(claimed(&tx, &desk, now), ["event"]);
+}
+
+#[test]
+fn a_held_call_that_lapsed_names_the_machine_its_space_waited_on() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop");
+    list(&tx, "laptop", "plan");
+    pool(&tx, &laptop, "pooled");
+    let now = UnixTime::now();
+    let lapsed_at = now - Duration::from_secs(60);
+    for space in ["plan", "pooled"] {
+        let held = for_space(space, space);
+        push(&tx, &laptop, &held, lapsed_at - LIFETIME, lapsed_at).unwrap();
+    }
+    let lapsed: Vec<WaitedFor> = (take_expired(&tx, now).unwrap().into_iter())
+        .map(|lapsed| lapsed.waited_for)
+        .collect();
+    assert_eq!(
+        lapsed,
+        [
+            WaitedFor::Machine(laptop),
+            WaitedFor::Space(SpaceId::from("pooled"))
+        ]
+    );
+}
+
+#[test]
+fn forgetting_a_machine_keeps_what_the_hub_holds_for_its_spaces() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let laptop = MemberId::from("laptop");
+    let now = UnixTime::now();
+    push(&tx, &laptop, &held("machine"), now, now + LIFETIME).unwrap();
+    push(
+        &tx,
+        &laptop,
+        &for_space("space", "plan"),
+        now,
+        now + LIFETIME,
+    )
+    .unwrap();
+    forget(&tx, &laptop).unwrap();
+    let left: Vec<String> = (tx.state().all::<HeldKind>())
+        .map(|held| held.summary.clone())
+        .collect();
+    assert_eq!(left, ["space"]);
 }
 
 #[test]
@@ -222,8 +323,8 @@ fn a_call_another_release_held_is_dropped_and_the_next_one_claimed() {
 }
 
 async fn sent(hub: &Hub, member: &MemberId) -> Vec<bool> {
-    (held_by(&hub.store.state(), member).iter())
-        .map(|held| held.delivering)
+    (held_by(&hub.store.state(), member).unwrap().iter())
+        .map(|held| held.to.delivering())
         .collect()
 }
 
@@ -284,9 +385,10 @@ fn the_calls_taken_since_a_time_include_those_taken_then() {
 }
 
 pub(super) fn stored() -> Vec<StoredHeld> {
-    let held = |seq, sender_space: Option<&str>, delivering| StoredHeld {
+    let laptop = || MemberId::from("laptop".to_owned());
+    let held = |seq, sender_space: Option<&str>, to| StoredHeld {
         seq,
-        member_id: MemberId::from("laptop".to_owned()),
+        to,
         call: crate::kept_messages::kept_by(
             sender_space.map(|_| "0.26.1"),
             &json!({"tell": {"told": {}}}),
@@ -296,9 +398,19 @@ pub(super) fn stored() -> Vec<StoredHeld> {
         summary: "a call".to_owned(),
         queued_at: UnixTime::from_seconds(1),
         expires_at: UnixTime::from_seconds(604_801),
-        delivering,
     };
-    vec![held(1, Some("space-0"), false), held(2, None, true)]
+    vec![
+        held(1, Some("space-0"), Bound::Machine(laptop())),
+        held(2, None, Bound::Delivering(laptop())),
+        held(
+            3,
+            None,
+            Bound::Space {
+                space: SpaceId::from("plan"),
+                sent_to: laptop(),
+            },
+        ),
+    ]
 }
 
 #[tokio::test]
@@ -319,6 +431,7 @@ async fn a_claimed_event_retries_after_restart_and_a_refusal_reaches_the_senders
                 "desk",
                 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
             )?;
+            list(tx, "desk", "coordinator");
             let event = Notice::Event {
                 told: crate::telling::tests::told(&[]),
                 fallback: Fallback::User,
@@ -482,6 +595,7 @@ async fn an_event_passed_on_says_whether_it_still_goes_past_the_acting_party() -
     let pending = hub
         .store
         .write(move |tx| {
+            list(tx, own.as_str(), "coordinator");
             let mut told = crate::telling::tests::told(&[]);
             told.past_acting = true;
             let call = Call::DeliverNotice {

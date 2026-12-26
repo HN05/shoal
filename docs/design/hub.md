@@ -1183,6 +1183,22 @@ After seven days, the sender hears that the request expired. Anything else
 fails at once, naming the machine and when the hub last saw it. A machine
 whose link is down keeps what its spaces pass up until the link opens.
 
+What names a space waits for the space, not for the machine it was sent
+to. The hub records the machine only for what names no space, and finds
+the space's machine as it delivers. That is the machine that claimed the
+space, as a restore, a hand-over or a takeover does before that machine
+reports it, else the machine that holds it. A machine that released the
+space in a hand-over or a takeover has it no more, so nothing waits for it
+while the space waits in [the pool](#the-pool) or for an import, and a
+machine that comes back to retire its copy gets nothing for that space. A
+machine that gives a space up lists it until another claims it, so a space
+that no machine lists or claims has ended. What waits for it goes to the
+machine it was last sent to, which passes it on or refuses it. So no way a
+space moves can leave its messages behind, and each claim or report that
+moves a space wakes the delivery to its new machine. A call claimed for
+delivery stays with the machine it went to, until a lost reply returns it
+to its space and wakes that space's machine.
+
 A thread or approval request that waits for a coordinator whose machine is
 offline passes on after `[machine.hub] escalate_after_minutes`. It goes to the
 next party above with an agent on a connected machine, which space 0 ends. An
@@ -1572,8 +1588,8 @@ spaces that
 [has something to do](../reference/network.md#takeover-after-going-dark). An update
 the hub held for a space while the machine is dark takes the space over as it
 arrives. It moves the space whatever its package lacks, as a
-[hand-over](#hand-over) does, and holds what it held for the space for the
-machine it went to. A space stuck on a dark machine costs more than the work
+[hand-over](#hand-over) does, and what it held for the space
+[follows it](#offline-machines). A space stuck on a dark machine costs more than the work
 its package lacks, which packages sent each turn's end and every 10 minutes
 keep short. The alert that names where the space went says how much of the
 machine's work its package lacks, from what the machine reported as it went
