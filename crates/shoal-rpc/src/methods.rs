@@ -34,6 +34,7 @@ pub mod spaces;
 pub mod subscriptions;
 pub mod threads;
 pub mod triggers;
+pub mod worktrees;
 
 /// Walk every public method, `shoal/initialize` first.
 pub fn each(visit: &mut impl Visit) {
@@ -45,6 +46,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<spaces::ResolveCurrent>();
     visit.method::<space_edits::Set>();
     visit.method::<space_edits::Reparent>();
+    visit.method::<worktrees::Read>();
+    visit.method::<worktrees::Write>();
+    visit.method::<worktrees::Release>();
+    visit.method::<worktrees::List>();
     visit.method::<checkpoints::Take>();
     visit.method::<checkpoints::List>();
     visit.method::<checkpoints::Restore>();

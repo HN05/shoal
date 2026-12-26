@@ -18,6 +18,10 @@ fn params(method: &str) -> Value {
         "shoal/spaces/resolve_current" => json!({"current": "s."}),
         "shoal/spaces/set" => json!({"priority": 60, "space": "s1"}),
         "shoal/spaces/reparent" => json!({"space": "s1", "parent": "s0"}),
+        "shoal/worktrees/read" | "shoal/worktrees/write" | "shoal/worktrees/release" => {
+            json!({"worktree": "w1", "space": "s1"})
+        }
+        "shoal/worktrees/list" => json!({}),
         "shoal/checkpoints/take" | "shoal/checkpoints/list" => json!({"workspace": "s1"}),
         "shoal/checkpoints/restore" => json!({"checkpoint": "1", "workspace": "s1"}),
         "shoal/machines/pause" | "shoal/machines/unpause" | "shoal/machines/keep_awake_level" => {

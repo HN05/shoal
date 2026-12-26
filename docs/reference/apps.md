@@ -231,6 +231,17 @@ It acts on the space `space` names, else on the caller's own.
 `shoal/spaces/reparent` moves a space, with
 the spaces below it, below `parent`, or to the top level for `0`.
 
+### Worktrees
+
+`shoal/worktrees/read` gives a space read access to the worktree
+`worktree`, as `w12`, and `shoal/worktrees/write` write access. A read
+holds the worktree only with `hold`, a write unless `hold` is false, each
+for `reason` if given. `shoal/worktrees/release` ends the space's access
+and hold, and removes the worktree when no space holds it or works there
+anymore. Each acts on the space `space` names, else on the caller's own.
+`shoal/worktrees/list` lists this machine's worktrees with the spaces that
+have access to each, as `shoal worktree ls` does.
+
 ### Checkpoints
 
 `shoal/checkpoints/take` keeps a workspace's worktree, with its unsaved

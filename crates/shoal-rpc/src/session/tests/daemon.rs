@@ -27,6 +27,7 @@ mod reviews;
 mod skills;
 mod space_edits;
 mod triggers;
+mod worktrees;
 
 struct Fixture {
     daemon: TestDaemon,

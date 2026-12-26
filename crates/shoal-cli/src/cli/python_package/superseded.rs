@@ -197,6 +197,10 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["trigger", "run"], &["shoal/triggers/run"]),
     (&["unlink"], &["shoal/items/unlink", "shoal/threads/unlink"]),
     (&["unpause"], &["shoal/machines/unpause"]),
+    (&["worktree", "ls"], &["shoal/worktrees/list"]),
+    (&["worktree", "read"], &["shoal/worktrees/read"]),
+    (&["worktree", "release"], &["shoal/worktrees/release"]),
+    (&["worktree", "write"], &["shoal/worktrees/write"]),
 ];
 
 pub(super) fn superseded(path: &[&str]) -> bool {

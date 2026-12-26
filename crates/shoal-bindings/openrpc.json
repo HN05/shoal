@@ -5902,6 +5902,22 @@
         ],
         "type": "string"
       },
+      "GivenAccess": {
+        "description": "A space's access to a worktree, as `shoal worktree read` or `write` left\nit.",
+        "properties": {
+          "accessor": {
+            "$ref": "#/components/schemas/WorktreeAccessor"
+          },
+          "worktree": {
+            "$ref": "#/components/schemas/WorktreeRef"
+          }
+        },
+        "required": [
+          "worktree",
+          "accessor"
+        ],
+        "type": "object"
+      },
       "Grouped": {
         "properties": {
           "contribution": {
@@ -9002,6 +9018,24 @@
           "protected",
           "default",
           "open_prs"
+        ],
+        "type": "object"
+      },
+      "ListedWorktree": {
+        "description": "A worktree with the spaces that have access to it, as `shoal worktree ls`\nlists it.",
+        "properties": {
+          "accessors": {
+            "items": {
+              "$ref": "#/components/schemas/WorktreeAccessor"
+            },
+            "type": "array"
+          },
+          "worktree": {
+            "$ref": "#/components/schemas/WorktreeRef"
+          }
+        },
+        "required": [
+          "worktree"
         ],
         "type": "object"
       },
@@ -17952,6 +17986,60 @@
         ],
         "type": "object"
       },
+      "WorktreeAccessor": {
+        "description": "A space with access to a listed worktree.",
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Access"
+          },
+          "hold": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorktreeHold"
+              }
+            ]
+          },
+          "id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "number": {
+            "$ref": "#/components/schemas/SpaceNumber"
+          },
+          "works_there": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "name",
+          "access"
+        ],
+        "type": "object"
+      },
+      "WorktreeGoes": {
+        "description": "When a worktree `shoal worktree rm` removes for every space goes.",
+        "oneOf": [
+          {
+            "const": "now",
+            "description": "It went.",
+            "type": "string"
+          },
+          {
+            "const": "after_turn",
+            "description": "Once its worker's agent ends its turn, when the agent restarts in\nthe repository's checkout.",
+            "type": "string"
+          },
+          {
+            "const": "shortly",
+            "description": "Once its worker's stopped agent is moved to the repository's\ncheckout, where it stays stopped.",
+            "type": "string"
+          }
+        ]
+      },
       "WorktreeHold": {
         "description": "A space's hold on a worktree, which keeps the worktree from cleanup.",
         "properties": {
@@ -18001,6 +18089,34 @@
           "path"
         ],
         "type": "object"
+      },
+      "WorktreeRelease": {
+        "description": "What `shoal worktree release` leaves of the worktree.",
+        "oneOf": [
+          {
+            "const": "kept",
+            "description": "Another space keeps it.",
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The space kept it alone, so it goes for every space.",
+            "properties": {
+              "removed": {
+                "$ref": "#/components/schemas/WorktreeGoes"
+              }
+            },
+            "required": [
+              "removed"
+            ],
+            "type": "object"
+          },
+          {
+            "const": "moves_out",
+            "description": "The space works there, so its agent's turn ends first. The space then\nmoves into its repository's checkout and lets the worktree go.",
+            "type": "string"
+          }
+        ]
       },
       "WorktreeStatus": {
         "properties": {
@@ -18640,6 +18756,217 @@
         }
       },
       "x-shoal-target": "space"
+    },
+    {
+      "description": "Give the space `space`, else the caller's own, read access to the\nworktree `worktree`, as `w12`. With `hold`, it also holds the worktree,\nfor `reason` if given, so the worktree stays until it releases it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/worktrees/read",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "worktree",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "hold",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GivenAccess"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::set_worktree_access",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "worktree"
+    },
+    {
+      "description": "Give the space `space`, else the caller's own, write access to the\nworktree `worktree`, as `w12`, with a hold for `reason` if given, unless\n`hold` is false.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/worktrees/write",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "worktree",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "hold",
+          "required": false,
+          "schema": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "reason",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/GivenAccess"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::set_worktree_access",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "worktree"
+    },
+    {
+      "description": "End the access of the space `space`, else the caller's own, to the\nworktree `worktree`, as `w12`, and its hold. Releasing the last hold of\na worktree no space works in removes the worktree, which the result\nreports and `shoal restore` with the worktree's number undoes.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/worktrees/release",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "worktree",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/WorktreeRelease"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::release_worktree",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "worktree"
+    },
+    {
+      "description": "This machine's worktrees, each with the spaces that have access to it,\ntheir access and holds, and whether they work there.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/worktrees/list",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/ListedWorktree"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::spaces::list_worktrees",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "Keep the worktree of the workspace `workspace`, else the caller's own,\nwith its unsaved files, as a new checkpoint named `name`.",
