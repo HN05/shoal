@@ -25,10 +25,7 @@ use crate::{
 
 impl Hub {
     pub(crate) async fn retire_taken_over(self: Arc<Self>, member: MemberId, calls: Arc<Calls>) {
-        let retiring = self.have_retired(&member, async |call| calls.call(call).await);
-        if let Err(error) = retiring.await {
-            log!("hub: could not have machine {member} retire the spaces taken over: {error:#}");
-        }
+        (self.have_retired(&member, |call| calls.call(call))).await;
     }
 
     /// The hub's answer to a machine whose move kept its spaces there.
@@ -64,54 +61,88 @@ impl Hub {
     }
 
     pub(super) async fn retire_own(&self, daemon: &dyn Daemon, own: &MemberId) {
-        let retiring =
-            self.have_retired(own, async |call| self.answer_hub_call(daemon, call).await);
-        if let Err(error) = retiring.await {
-            log!("hub: could not retire its own spaces taken over: {error:#}");
-        }
+        (self.have_retired(own, |call| self.answer_hub_call(daemon, call))).await;
     }
 
-    async fn have_retired(
+    /// Asks for one space at a time, so a slow one loses none of the
+    /// others' answers.
+    async fn have_retired<Asked>(&self, member: &MemberId, ask: impl Fn(Call) -> Asked)
+    where
+        Asked: Future<Output = Result<Reply>>,
+    {
+        let spaces = match claims::taken_from(&self.store.state(), member) {
+            Ok(spaces) => spaces,
+            Err(error) => {
+                return log!("hub: could not read the spaces machine {member} retires: {error:#}");
+            }
+        };
+        for space in spaces {
+            if let Err(error) = self.have_retired_one(member, &space, &ask).await {
+                log!("hub: could not have machine {member} retire space {space}: {error:#}");
+            }
+        }
+        self.delete_ended_packages().await;
+    }
+
+    /// The space may have come back to `member` while it retired others.
+    async fn have_retired_one<Asked>(
         &self,
         member: &MemberId,
-        ask: impl AsyncFnOnce(Call) -> Result<Reply>,
-    ) -> Result<()> {
-        let spaces = claims::taken_from(&self.store.state(), member)?;
-        if spaces.is_empty() {
-            return Ok(());
-        }
-        let retired = match ask(Call::Retire { spaces }).await? {
-            Reply::Retired(retired) => retired,
-            reply => return Err(unexpected(reply)),
-        };
-        let member = member.clone();
-        let follow_ups = (self.store)
-            .write(move |tx| forget_retired(tx, &member, &retired))
+        space: &SpaceId,
+        ask: impl Fn(Call) -> Asked,
+    ) -> Result<()>
+    where
+        Asked: Future<Output = Result<Reply>>,
+    {
+        let (settling, id) = (member.clone(), space.clone());
+        let (retires, follow_ups) = (self.store)
+            .write(move |tx| claims::settle_retirement(tx, &settling, &id))
             .await?;
         self.follow_up(follow_ups);
-        self.delete_ended_packages().await;
+        if !retires {
+            return Ok(());
+        }
+        let call = Call::Retire {
+            space: space.clone(),
+        };
+        match ask(call).await? {
+            Reply::Retired(true) => {}
+            Reply::Retired(false) => return Ok(()),
+            reply => return Err(unexpected(reply)),
+        }
+        let (member, space) = (member.clone(), space.clone());
+        let follow_ups = (self.store)
+            .write(move |tx| forget_retired(tx, &member, &space))
+            .await?;
+        self.follow_up(follow_ups);
         Ok(())
     }
 
-    /// Returns the spaces that went, or that this machine no longer has. A
-    /// space a move takes is not among them, and its user hears nothing,
-    /// as the move's end has the hub ask again.
-    pub(crate) async fn retire(&self, daemon: &dyn Daemon, spaces: Vec<SpaceId>) -> Vec<SpaceId> {
-        let (found, mut retired) = found_spaces(daemon, spaces).await;
-        for space in found {
-            match self.retire_one(daemon, &space).await {
-                Ok(Retirement::Retired(_)) => retired.push(space.id),
-                Ok(Retirement::AfterMove) => {
-                    log!("hub: space {} retires once its move ends", space.id)
-                }
-                Err(error) => {
-                    let about = About::space(&space.name, &space.id);
-                    let message = unretired_message(&space, &error);
-                    (self.notify(daemon, about, AlertKind::SpaceConflict, message)).await;
-                }
+    /// Whether the space went, or this machine no longer has it. A space a
+    /// move takes has not gone, and its user hears nothing, as the move's
+    /// end has the hub ask again.
+    pub(crate) async fn retire(&self, daemon: &dyn Daemon, id: &SpaceId) -> bool {
+        let space = match daemon.spaces().find_space(id).await {
+            Ok(Some(space)) => space,
+            Ok(None) => return true,
+            Err(error) => {
+                log!("hub: could not read space {id}, which another machine took over: {error:#}");
+                return false;
+            }
+        };
+        match self.retire_one(daemon, &space).await {
+            Ok(Retirement::Retired(_)) => true,
+            Ok(Retirement::AfterMove) => {
+                log!("hub: space {id} retires once its move ends");
+                false
+            }
+            Err(error) => {
+                let about = About::space(&space.name, &space.id);
+                let message = unretired_message(&space, &error);
+                (self.notify(daemon, about, AlertKind::SpaceConflict, message)).await;
+                false
             }
         }
-        retired
     }
 
     async fn retire_one(&self, daemon: &dyn Daemon, space: &Space) -> Result<Retirement> {
@@ -135,21 +166,6 @@ impl Hub {
     }
 }
 
-/// A space this machine cannot read is in neither, for the hub to name again.
-async fn found_spaces(daemon: &dyn Daemon, ids: Vec<SpaceId>) -> (Vec<Space>, Vec<SpaceId>) {
-    let (mut found, mut gone) = (Vec::new(), Vec::new());
-    for id in ids {
-        match daemon.spaces().find_space(&id).await {
-            Ok(Some(space)) => found.push(space),
-            Ok(None) => gone.push(id),
-            Err(error) => {
-                log!("hub: could not read space {id}, which another machine took over: {error:#}")
-            }
-        }
-    }
-    (found, gone)
-}
-
 fn diverged_message(label: &str, retired: &Retired) -> String {
     let kept = match &retired.handed_on {
         Some(handed_on) => format!(
@@ -171,14 +187,10 @@ fn unretired_message(space: &Space, error: &anyhow::Error) -> String {
     )
 }
 
-fn forget_retired(tx: &Write<'_>, member: &MemberId, retired: &[SpaceId]) -> Result<FollowUps> {
-    let mut follow_ups = FollowUps::default();
-    for space in retired {
-        let (_, forgot) = handovers::change(tx, (member, space), Event::Retired)?;
-        follow_ups = follow_ups.and(forgot);
-        kept::change(tx, space, Change::Retired(member))?;
-    }
-    Ok(follow_ups)
+fn forget_retired(tx: &Write<'_>, member: &MemberId, space: &SpaceId) -> Result<FollowUps> {
+    let (_, forgot) = handovers::change(tx, (member, space), Event::Retired)?;
+    kept::change(tx, space, Change::Retired(member))?;
+    Ok(forgot)
 }
 
 #[cfg(test)]

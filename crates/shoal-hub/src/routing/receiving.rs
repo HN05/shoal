@@ -29,7 +29,7 @@ impl Hub {
                 self.member.told(availability);
                 Ok(Reply::Delivered)
             }
-            Call::Retire { spaces } => Ok(Reply::Retired(self.retire(daemon, spaces).await)),
+            Call::Retire { space } => Ok(Reply::Retired(self.retire(daemon, &space).await)),
             Call::Restarting => {
                 self.hear_hub_restarting().await?;
                 Ok(Reply::Delivered)

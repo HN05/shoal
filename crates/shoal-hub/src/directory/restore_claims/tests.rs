@@ -25,7 +25,7 @@ fn desk_reports(db: &mut Connection, phase: Option<MovePhase>) {
         ..space
     };
     let tx = crate::test_support::write(db).unwrap();
-    records::apply(&tx, &member("desk"), Report::Whole(vec![space])).unwrap();
+    let _ = records::apply(&tx, &member("desk"), Report::Whole(vec![space])).unwrap();
     tx.commit().unwrap();
 }
 

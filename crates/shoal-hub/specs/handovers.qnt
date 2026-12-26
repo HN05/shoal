@@ -51,6 +51,9 @@ module handovers {
   var link: str -> bool
   var leaving: str -> bool
   var retireDue: str -> bool
+  // Whether a machine retired its copy and its answer has yet to reach the
+  // hub, which keeps its record of the takeover until it hears.
+  var answering: str -> bool
   var handover: str -> Handover
   var handing: str -> MachineState
   var package: str
@@ -104,6 +107,7 @@ module handovers {
     link' = MACHINES.mapBy(_ => true),
     leaving' = MACHINES.mapBy(_ => false),
     retireDue' = MACHINES.mapBy(_ => false),
+    answering' = MACHINES.mapBy(_ => false),
     handover' = MACHINES.mapBy(_ => NO_HANDOVER),
     handing' = MACHINES.mapBy(_ => Idle),
     package' = NONE,
@@ -126,7 +130,7 @@ module handovers {
     restores' = restores.set(m, restores.get(m) or starting.get(m)),
     starting' = starting.set(m, false),
     listed' = listed, copies' = copies, link' = link,
-    retireDue' = retireDue, handover' = handover,
+    retireDue' = retireDue, answering' = answering, handover' = handover,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -151,7 +155,7 @@ module handovers {
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
     prepared' = prepared, packagePrepared' = prepared.get(m),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
-    leaving' = leaving, retireDue' = retireDue,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering,
     word' = word, releasing' = releasing,
     queued' = queued, aside' = aside, started' = started, starting' = starting,
   }
@@ -161,7 +165,7 @@ module handovers {
     handing.get(m) == Packaging or handing.get(m) == Placing,
     handing' = handing.set(m, Stayed),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handover' = handover,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -180,7 +184,7 @@ module handovers {
     word' = word.set(m, if (link.get(m)) placements.get(m) else 0),
     placements' = placements,
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
-    retireDue' = retireDue, handover' = handover, package' = package,
+    retireDue' = retireDue, answering' = answering, handover' = handover, package' = package,
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
     prepared' = prepared, packagePrepared' = packagePrepared,
@@ -203,7 +207,7 @@ module handovers {
     },
     word' = word.set(m, 0), placements' = placements,
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
-    retireDue' = retireDue, package' = package,
+    retireDue' = retireDue, answering' = answering, package' = package,
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
     prepared' = prepared, packagePrepared' = packagePrepared,
@@ -213,7 +217,7 @@ module handovers {
     releasing.get(m),
     releasing' = releasing.set(m, false),
     listed' = listed, copies' = copies, restores' = restores, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handover' = handover,
     handing' = handing, package' = package, word' = word, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
@@ -226,7 +230,7 @@ module handovers {
     handing' = handing.set(m, if (handing.get(m) == Unconfirmed) Unconfirmed else Idle),
     leaving' = leaving.set(m, false),
     handover' = handover.set(m, back(handover.get(m))),
-    retireDue' = retireDue.set(m, true),
+    retireDue' = retireDue.set(m, true), answering' = answering,
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
@@ -249,7 +253,7 @@ module handovers {
     },
     handing' = handing.set(m, Idle),
     listed' = listed, copies' = copies, link' = link, leaving' = leaving,
-    retireDue' = retireDue, package' = package,
+    retireDue' = retireDue, answering' = answering, package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
@@ -269,7 +273,7 @@ module handovers {
     started' = started.set(m, true),
     starting' = starting,
     listed' = listed, copies' = copies, restores' = restores, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handover' = handover,
     handing' = handing, package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     aside' = aside, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -285,7 +289,7 @@ module handovers {
     handing.get(m) == Idle or handing.get(m) == Stayed,
     prepared' = prepared.set(m, true),
     listed' = listed, copies' = copies, restores' = restores, starting' = starting,
-    link' = link, leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    link' = link, leaving' = leaving, retireDue' = retireDue, answering' = answering, handover' = handover,
     handing' = handing, package' = package, word' = word, releasing' = releasing,
     placements' = placements, queued' = queued, aside' = aside, started' = started,
     packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -300,7 +304,7 @@ module handovers {
     restores' = restores.set(m, false),
     starting' = starting.set(m, true),
     listed' = listed, copies' = copies, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handover' = handover,
     handing' = handing, package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started,
@@ -313,6 +317,7 @@ module handovers {
   action linkDrops(m: str): bool = all {
     link.get(m),
     link' = link.set(m, false),
+    answering' = answering.set(m, false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
     retireDue' = retireDue, handover' = handover, handing' = handing,
     package' = package,
@@ -327,7 +332,7 @@ module handovers {
     link' = link.set(m, true),
     leaving' = leaving.set(m, false),
     handover' = handover.set(m, back(handover.get(m))),
-    retireDue' = retireDue.set(m, true),
+    retireDue' = retireDue.set(m, true), answering' = answering,
     listed' = listed, copies' = copies, restores' = restores, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
@@ -338,6 +343,7 @@ module handovers {
 
   action hubRestarts: bool = all {
     link' = MACHINES.mapBy(_ => false),
+    answering' = MACHINES.mapBy(_ => false),
     listed' = listed, copies' = copies, restores' = restores, leaving' = leaving,
     retireDue' = retireDue, handover' = handover, handing' = handing,
     package' = package,
@@ -347,18 +353,33 @@ module handovers {
     prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
-  // Models `Event::Retired`, with the work its copy held beyond the package
-  // handed on.
-  action retires(m: str): bool = retiresHandingOn(m, true)
+  // A machine retires its copy, when asked to, and the hub hears of it.
+  action retires(m: str): bool = retiresHandingOn(m, true).then(any {
+    hearsRetired(m),
+    all { not(answering.get(m)), asBefore },
+  })
 
-  // Models `Event::Retired`, and `Spaces::retire_space`: a copy that holds
+  action asBefore: bool = all {
+    listed' = listed, copies' = copies, restores' = restores, starting' = starting,
+    link' = link, leaving' = leaving, retireDue' = retireDue, answering' = answering,
+    handover' = handover, handing' = handing, package' = package, word' = word,
+    releasing' = releasing, placements' = placements, queued' = queued, aside' = aside,
+    started' = started, packageLaunch' = packageLaunch, launching' = launching,
+    tookOver' = tookOver, newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
+  }
+
+  // Models `Hub::retire`, and `Spaces::retire_space`: a copy that holds
   // newer work keeps it in its removal record, and hands it on to the
-  // space's machine when that machine takes it.
+  // space's machine when that machine takes it. The hub asks only while
+  // `claims::retires`.
   action retiresHandingOn(m: str, delivered: bool): bool = all {
     link.get(m),
     retireDue.get(m),
     not(leaving.get(m)),
-    val taken = handover.get(m).state == Claimed
+    // The claim and the listing move together here, so the copy listed
+    // is the one `claims::retires` keeps.
+    val taken = handover.get(m).state == Claimed and listed != m
     val holds = taken and newer.get(m)
     all {
       keptHere' = if (holds) keptHere.set(m, true) else keptHere,
@@ -368,15 +389,45 @@ module handovers {
       starting' = if (taken) starting.set(m, false) else starting,
       queued' = if (taken) queued.set(m, false) else queued,
       aside' = if (taken) aside.set(m, false) else aside,
-      handover' = if (taken) handover.set(m, NO_HANDOVER) else handover,
+      answering' = if (taken) answering.set(m, true) else answering,
       handing' = if (taken) handing.set(m, Idle) else handing,
     },
     retireDue' = retireDue.set(m, false),
-    listed' = listed, link' = link, leaving' = leaving,
+    listed' = listed, link' = link, leaving' = leaving, handover' = handover,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     started' = started, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
     newer' = newer,
+    prepared' = prepared, packagePrepared' = packagePrepared,
+  }
+
+  // Models `Event::Retired`: the answer reaches the hub, which ends its
+  // record of the takeover.
+  action hearsRetired(m: str): bool = all {
+    link.get(m),
+    answering.get(m),
+    answering' = answering.set(m, false),
+    handover' = if (handover.get(m).state == Claimed) handover.set(m, NO_HANDOVER) else handover,
+    listed' = listed, copies' = copies, restores' = restores, starting' = starting,
+    link' = link, leaving' = leaving, retireDue' = retireDue,
+    handing' = handing, package' = package, word' = word, releasing' = releasing,
+    placements' = placements, queued' = queued, aside' = aside, started' = started,
+    packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
+    newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
+    prepared' = prepared, packagePrepared' = packagePrepared,
+  }
+
+  // The call that asked for the retirement times out, or its answer
+  // fails to arrive, while the link stays.
+  action losesAnswer(m: str): bool = all {
+    answering.get(m),
+    answering' = answering.set(m, false),
+    listed' = listed, copies' = copies, restores' = restores, starting' = starting,
+    link' = link, leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    handing' = handing, package' = package, word' = word, releasing' = releasing,
+    placements' = placements, queued' = queued, aside' = aside, started' = started,
+    packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
+    newer' = newer, handedOn' = handedOn, keptHere' = keptHere,
     prepared' = prepared, packagePrepared' = packagePrepared,
   }
 
@@ -386,7 +437,7 @@ module handovers {
     copies.get(m),
     newer' = newer.set(m, true),
     listed' = listed, copies' = copies, restores' = restores, starting' = starting,
-    link' = link, leaving' = leaving, retireDue' = retireDue, handover' = handover,
+    link' = link, leaving' = leaving, retireDue' = retireDue, answering' = answering, handover' = handover,
     handing' = handing, package' = package, word' = word, releasing' = releasing,
     placements' = placements, queued' = queued, aside' = aside, started' = started,
     packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -407,7 +458,7 @@ module handovers {
       handover' = handover.set(from, { ...h, state: Continuing, to: dest }),
     },
     listed' = listed, copies' = copies, restores' = restores, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -431,7 +482,7 @@ module handovers {
       prepared' = prepared.set(h.to, packagePrepared),
       listed' = h.to,
     },
-    link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    link' = link, leaving' = leaving, retireDue' = retireDue, answering' = answering, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch, launching' = launching, tookOver' = tookOver,
@@ -456,6 +507,7 @@ module handovers {
         else handover.set(from, NO_HANDOVER),
       retireDue' = if (went) retiresOnceClaimed(from) else retireDue,
     },
+    answering' = answering,
     copies' = copies, restores' = restores, listed' = listed, link' = link,
     leaving' = leaving, handing' = handing,
     package' = package,
@@ -466,7 +518,8 @@ module handovers {
   }
 
 
-  // Models `record_arrivals`, `kept::listed`, `Event::Arrived`.
+  // Models `record_arrivals`, `kept::listed`, `Event::Arrived`, and
+  // `Event::Returned` for a space taken over from `m` that came back.
   action reports(m: str): bool = all {
     listed == m,
     copies.get(m),
@@ -476,10 +529,13 @@ module handovers {
       handover.get(f).state == Importing and handover.get(f).to == m)
     all {
       handover' = MACHINES.mapBy(f =>
-        if (importing.contains(f)) { ...handover.get(f), state: Claimed, to: m } else handover.get(f)),
+        if (importing.contains(f)) { ...handover.get(f), state: Claimed, to: m }
+        else if (f == m and handover.get(f).state == Claimed) NO_HANDOVER
+        else handover.get(f)),
       retireDue' = MACHINES.mapBy(f =>
         retireDue.get(f) or (importing.contains(f) and link.get(f) and not(leaving.get(f)))),
     },
+    answering' = answering,
     listed' = listed, copies' = copies, restores' = restores, link' = link,
     leaving' = leaving, handing' = handing,
     word' = word, releasing' = releasing, placements' = placements,
@@ -507,7 +563,7 @@ module handovers {
       queued' = queued.set(dest, queued.get(owner) or aside.get(owner)),
       prepared' = prepared.set(dest, prepared.get(owner)),
     },
-    link' = link, leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    link' = link, leaving' = leaving, retireDue' = retireDue, answering' = answering, handing' = handing,
     package' = package,
     word' = word, releasing' = releasing, placements' = placements,
     aside' = aside, started' = started, starting' = starting, packageLaunch' = packageLaunch,
@@ -534,7 +590,7 @@ module handovers {
       packageLaunch' = (queued.get(owner) or aside.get(owner)),
     },
     listed' = listed, copies' = copies, restores' = restores, link' = link,
-    leaving' = leaving, retireDue' = retireDue, handing' = handing,
+    leaving' = leaving, retireDue' = retireDue, answering' = answering, handing' = handing,
     word' = word, releasing' = releasing, placements' = placements,
     queued' = queued, aside' = aside, started' = started, starting' = starting,
     launching' = launching, tookOver' = true,
@@ -558,6 +614,8 @@ module handovers {
       linkDrops(m),
       linkOpens(m),
       retiresHandingOn(m, answered),
+      hearsRetired(m),
+      losesAnswer(m),
       changes(m),
       continues(m, dest),
       imports(m),
@@ -591,8 +649,10 @@ module handovers {
     (handing.get(m) == Stayed and copies.get(m) and not(started.get(m)))
       implies (restores.get(m) or queued.get(m) or starting.get(m)))
 
+  // A machine the space came back to keeps the record of the takeover
+  // until it reports the space.
   val aClaimIsListed = MACHINES.forall(m =>
-    handover.get(m).state == Claimed implies (handover.get(m).to != m and m != listed))
+    handover.get(m).state == Claimed implies handover.get(m).to != m)
 
   val aLostAnswerFindsThePackage = MACHINES.forall(m =>
     handover.get(m).state == Importing implies
@@ -636,6 +696,31 @@ module handovers {
     aLaunchIsNeverLost,
   }
 
+
+  run aSpaceBackOnItsMachineAfterALostRetirementAnswerStaysTest =
+    initWith(false)
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(linkOpens("laptop"))
+      .then(retiresHandingOn("laptop", true))
+      .then(losesAnswer("laptop"))
+      .then(linkDrops("desk"))
+      .then(takesOver("laptop"))
+      .then(stays("laptop"))
+      .then(retiresHandingOn("laptop", true))
+      .expect(listed == "laptop" and copies.get("laptop") and invariants)
+      .then(reports("laptop"))
+      .expect(handover.get("laptop") == NO_HANDOVER and invariants)
+
+  run aRetirementBeforeTheTakeoverReportsIsHeardTest =
+    initWith(false)
+      .then(linkDrops("laptop"))
+      .then(takesOver("desk"))
+      .then(linkOpens("laptop"))
+      .then(retiresHandingOn("laptop", true))
+      .expect(not(copies.get("laptop")) and handover.get("laptop").state == Claimed)
+      .then(hearsRetired("laptop"))
+      .expect(handover.get("laptop") == NO_HANDOVER and invariants)
 
   run aTakeoverAfterTheOwnersReconnectIsRefusedTest =
     initWith(false)

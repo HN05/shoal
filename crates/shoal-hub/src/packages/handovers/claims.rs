@@ -4,7 +4,7 @@ use anyhow::{Result, anyhow, bail, ensure};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_store::{State, Write};
 
-use super::decide::{self, ClaimRefused, Event, decide_claim};
+use super::decide::{self, ClaimRefused, Event, Owed, decide_claim};
 use super::records::{self as handovers, HandoverState};
 use crate::directory::{self, takeovers};
 use crate::follow_ups::FollowUps;
@@ -129,6 +129,32 @@ pub(crate) fn taken_from(state: &State, member: &MemberId) -> Result<Vec<SpaceId
             .map(|recorded| recorded.standing.handover.space)
             .collect(),
     )
+}
+
+/// Whether `member` still retires a space [`taken_from`] it, ending the
+/// takeover once it owes nothing.
+pub(crate) fn settle_retirement(
+    tx: &Write<'_>,
+    member: &MemberId,
+    id: &SpaceId,
+) -> Result<(bool, FollowUps)> {
+    let state = tx.state();
+    let claimant = directory::space_claims::claimant(&state, id);
+    let listed = directory::owner(&state, id);
+    Ok(
+        match decide::owed(member, claimant.as_ref(), listed.as_ref()) {
+            Owed::Retirement => (true, FollowUps::default()),
+            Owed::Report => (false, FollowUps::default()),
+            Owed::Nothing => (false, record_return(tx, member, id)?),
+        },
+    )
+}
+
+/// Written with the report that spends `member`'s claim on the space, or
+/// once the space is listed under `member` with no claim.
+pub(crate) fn record_return(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<FollowUps> {
+    let (_, follow_ups) = handovers::change(tx, (member, id), Event::Returned)?;
+    Ok(follow_ups)
 }
 
 pub(crate) fn taken_over_from(state: &State, id: &SpaceId, member: &MemberId) -> Result<bool> {

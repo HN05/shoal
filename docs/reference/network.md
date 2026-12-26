@@ -888,7 +888,8 @@ When the machine a space was taken from connects again, the hub names the
 spaces taken over meanwhile. The machine retires its copy of each: it stops
 the copy's agents and removes it through the removal path. The removal keeps a
 checkpoint, the agents' sessions in its removal record, and the branch. It
-leaves the spaces below, whose parent now runs on the other machine.
+leaves the spaces below, whose parent now runs on the other machine. A space
+that came back to the machine meanwhile stays.
 
 A copy that changed after the hub's package also raises a `space_diverged`
 alert, naming what opens that work. For a workspace, that is

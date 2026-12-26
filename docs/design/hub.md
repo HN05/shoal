@@ -1377,7 +1377,15 @@ The machine keeps its delivery counter so it never reuses an ID.
 A receipt from another machine alone cannot trigger this replacement.
 
 The machine it was taken from retires its copy through the removal path once
-its link opens. A workspace whose copy changed after the package first hands
+its link opens. The hub asks for one space per call, so a slow removal loses
+no other space's answer, and keeps its record of the takeover until the answer
+comes. A space that came back to that machine meanwhile stays. The hub skips
+it while the machine claims it, or while the directory lists it there and no
+other machine claims it. The report that spends the machine's claim ends the
+record, as does a skip of a space listed there that no machine claims, such as
+after the takeover's claim was abandoned. A listing alone ends nothing while
+another machine claims the space, since the machine a takeover leaves stays
+listed until the claimant reports. A workspace whose copy changed after the package first hands
 that work on: the machine takes a checkpoint of its copy and sends it, with
 the bundle of its commits the default branch lacks, to the machine the hub
 lists the space on. That machine keeps it as a checkpoint named for the

@@ -19,6 +19,7 @@ use super::{
         Stored, StoredCopy, StoredListing, copy_key,
     },
 };
+use crate::follow_ups::FollowUps;
 use crate::members::record::HubMemberKind;
 use crate::{log, time::UnixTime};
 
@@ -55,7 +56,11 @@ pub(crate) struct StoredKept {
 
 /// A member the hub revoked
 /// meanwhile, whose spaces left the directory, is refused.
-pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result<Vec<Conflict>> {
+pub(super) fn apply(
+    tx: &Write<'_>,
+    member: &MemberId,
+    report: Report,
+) -> Result<(Vec<Conflict>, FollowUps)> {
     ensure_admitted(&tx.state(), member)?;
     let (changed, removed) = match report {
         Report::Whole(spaces) => {
@@ -71,11 +76,13 @@ pub(super) fn apply(tx: &Write<'_>, member: &MemberId, report: Report) -> Result
         release(tx, member, space)?;
     }
     let now = UnixTime::now();
-    let mut conflicts = Vec::new();
+    let (mut conflicts, mut follow_ups) = (Vec::new(), FollowUps::default());
     for space in &changed {
-        conflicts.extend(record(tx, member, space, now)?);
+        let (conflict, recorded) = record(tx, member, space, now)?;
+        conflicts.extend(conflict);
+        follow_ups = follow_ups.and(recorded);
     }
-    Ok(conflicts)
+    Ok((conflicts, follow_ups))
 }
 
 pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
@@ -250,13 +257,14 @@ fn record(
     member: &MemberId,
     space: &SpaceSummary,
     now: UnixTime,
-) -> Result<Option<Conflict>> {
+) -> Result<(Option<Conflict>, FollowUps)> {
     let summary = Stored::of(space).context("write a space summary")?;
     match owner(&tx.state(), &space.id) {
-        Some(owner) if &owner != member && take_claim(tx, &space.id, member)? => {
+        Some(owner) if &owner != member && claimed_by(&tx.state(), &space.id, member) => {
+            let returned = spend_claim(tx, member, &space.id)?;
             hand_over(tx, &space.id, now)?;
             own(tx, member, &space.id, &summary, now)?;
-            Ok(None)
+            Ok((None, returned))
         }
         Some(owner) if &owner != member => {
             // A copy taken over from the machine conflicts with nothing,
@@ -268,19 +276,20 @@ fn record(
                     member,
                 )?;
             keep_copy(tx, member, &space.id, &summary, now)?;
-            Ok(new.then(|| Conflict {
+            let conflict = new.then(|| Conflict {
                 space: space.id.clone(),
                 name: space.name.clone(),
                 owner,
                 copy: member.clone(),
                 since: now,
-            }))
+            });
+            Ok((conflict, FollowUps::default()))
         }
         None if handed_over(&tx.state(), &space.id, member)
             && !claimed_by(&tx.state(), &space.id, member) =>
         {
             keep_copy(tx, member, &space.id, &summary, now)?;
-            Ok(None)
+            Ok((None, FollowUps::default()))
         }
         // A claim is spent once its machine owns the space, however it
         // came to: the machine it moved from may have ended it first.
@@ -290,10 +299,19 @@ fn record(
             {
                 super::completion_owners::transfer(tx, &space.id, member);
             }
-            take_claim(tx, &space.id, member)?;
+            let returned = spend_claim(tx, member, &space.id)?;
             own(tx, member, &space.id, &summary, now)?;
-            Ok(None)
+            Ok((None, returned))
         }
+    }
+}
+
+/// A machine that claimed a space taken over from it took it back, so it no
+/// longer retires it.
+fn spend_claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<FollowUps> {
+    match take_claim(tx, id, member)? {
+        true => crate::packages::handovers::claims::record_return(tx, member, id),
+        false => Ok(FollowUps::default()),
     }
 }
 

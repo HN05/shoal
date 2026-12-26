@@ -220,15 +220,30 @@ fn a_hand_over_hands_its_space_elsewhere_from_its_release_until_the_chosen_machi
 }
 
 #[test]
-fn a_hand_over_ends_once_the_machine_it_left_retired_its_copy_or_was_revoked() {
+fn a_hand_over_ends_once_the_machine_it_left_retired_its_copy_took_it_back_or_was_revoked() {
     let claimed = || Some(standing(HandoverState::Claimed, Some("desk")));
     assert_eq!(after(claimed(), Event::Retired), None);
+    assert_eq!(after(claimed(), Event::Returned), None);
     assert_eq!(after(claimed(), Event::Revoked), None);
-    let continuing = Some(standing(HandoverState::Continuing, Some("desk")));
-    assert_eq!(
-        after(continuing, Event::Retired),
-        Some(HandoverState::Continuing)
-    );
+    for event in [Event::Retired, Event::Returned] {
+        let continuing = Some(standing(HandoverState::Continuing, Some("desk")));
+        assert_eq!(after(continuing, event), Some(HandoverState::Continuing));
+    }
+}
+
+#[test]
+fn a_machine_keeps_a_space_it_claims_back_or_that_is_listed_under_it_unclaimed() {
+    let (laptop, desk) = (member("laptop"), member("desk"));
+    assert_eq!(owed(&laptop, Some(&laptop), Some(&desk)), Owed::Report);
+    assert_eq!(owed(&laptop, None, Some(&laptop)), Owed::Nothing);
+    assert_eq!(owed(&laptop, None, Some(&desk)), Owed::Retirement);
+    assert_eq!(owed(&laptop, None, None), Owed::Retirement);
+}
+
+#[test]
+fn a_takeover_claim_retires_the_copy_still_listed_under_its_machine() {
+    let (laptop, desk) = (member("laptop"), member("desk"));
+    assert_eq!(owed(&laptop, Some(&desk), Some(&laptop)), Owed::Retirement);
 }
 
 #[test]

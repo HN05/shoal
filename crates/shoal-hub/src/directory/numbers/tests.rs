@@ -20,7 +20,7 @@ fn report(db: &mut Connection, member: &str, spaces: Vec<SpaceSummary>) -> Numbe
         changed: spaces,
         removed: Vec::new(),
     };
-    super::super::records::apply(&tx, &member, changes).unwrap();
+    let _ = super::super::records::apply(&tx, &member, changes).unwrap();
     let numbering = kept_for(&tx, &member, Revision::default()).unwrap();
     tx.commit().unwrap();
     numbering
@@ -119,7 +119,7 @@ fn a_space_that_ends_frees_the_number_kept_for_it() {
         removed: vec![SpaceId::from("b".to_owned())],
     };
     let laptop = MemberId::from("laptop".to_owned());
-    super::super::records::apply(&tx, &laptop, removed).unwrap();
+    let _ = super::super::records::apply(&tx, &laptop, removed).unwrap();
     assert_eq!(
         Holders::read(&tx.state()).smallest_free(),
         SpaceNumber::new(5)
@@ -142,7 +142,7 @@ fn a_claimed_space_keeps_its_number_on_the_machine_that_claims_it() {
         removed: vec![id.clone()],
     };
     let laptop = MemberId::from("laptop".to_owned());
-    super::super::records::apply(&tx, &laptop, removed).unwrap();
+    let _ = super::super::records::apply(&tx, &laptop, removed).unwrap();
     tx.commit().unwrap();
     assert_eq!(
         report(&mut db, "desk", Vec::new()).spares,
@@ -210,7 +210,7 @@ fn a_copy_that_takes_its_ids_place_with_a_held_number_is_renumbered() {
         removed: vec![SpaceId::from("a")],
     };
     let desk = MemberId::from("desk".to_owned());
-    super::super::records::apply(&tx, &desk, removed).unwrap();
+    let _ = super::super::records::apply(&tx, &desk, removed).unwrap();
     tx.commit().unwrap();
     let laptop = report(&mut db, "laptop", Vec::new());
     assert_eq!(laptop.renumbered, [renumbering("a", 1)]);
@@ -226,7 +226,7 @@ fn a_number_a_machine_holds_for_its_copy_goes_to_none_of_its_spaces() {
         changed: vec![space("b", 1), space("a", 5)],
         removed: Vec::new(),
     };
-    super::super::records::apply(&tx, &member, changes).unwrap();
+    let _ = super::super::records::apply(&tx, &member, changes).unwrap();
     replace_held(&tx, &member).unwrap();
     let laptop = kept_for(&tx, &member, Revision::default()).unwrap();
     assert_eq!(laptop.renumbered, [renumbering("b", 6)]);

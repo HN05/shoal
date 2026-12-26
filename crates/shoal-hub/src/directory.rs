@@ -110,7 +110,7 @@ impl Hub {
             "the report's notice sequence is out of range"
         );
         let reported = reported_spaces(&report);
-        let (conflicts, overlaps, numbering, arrivals) = (self.store)
+        let (conflicts, overlaps, numbering, handovers) = (self.store)
             .write(move |tx| {
                 crate::notices::observe(tx, notice_floor);
                 let refresh_completions = completion_owners::discard_stale(
@@ -120,11 +120,11 @@ impl Hub {
                     &mut held.kept.completed,
                 );
                 numbers::reserve_held(tx, &member, &held.reserved)?;
-                let conflicts = records::apply(tx, &member, report)?;
+                let (conflicts, returns) = records::apply(tx, &member, report)?;
                 if let Some(heard) = heard {
                     release_abandoned_claims(tx, &member, &held, heard)?;
                 }
-                let arrivals = claims::record_arrivals(tx, &member, &reported)?;
+                let handovers = claims::record_arrivals(tx, &member, &reported)?.and(returns);
                 if let Some(repositories) = &repositories {
                     repositories::replace(tx, &member, repositories)?;
                 }
@@ -147,10 +147,10 @@ impl Hub {
                     repositories: repositories::numbers_of(&tx.state(), &member),
                     ..numbers::kept_for(tx, &member, answered_in)?
                 };
-                Ok((conflicts, overlaps, numbering, arrivals))
+                Ok((conflicts, overlaps, numbering, handovers))
             })
             .await?;
-        self.follow_up(arrivals);
+        self.follow_up(handovers);
         self.delete_ended_packages().await;
         self.alert_conflicts(daemon, conflicts).await?;
         self.alert_overlaps(daemon, overlaps).await?;

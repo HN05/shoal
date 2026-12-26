@@ -68,7 +68,7 @@ fn removed_before_its_first_listing(db: &mut Connection, after: bool) {
     if after {
         confirm().unwrap();
     }
-    super::super::records::apply(&tx, &laptop, Report::Whole(Vec::new())).unwrap();
+    let _ = super::super::records::apply(&tx, &laptop, Report::Whole(Vec::new())).unwrap();
     let none = HashSet::new();
     let kept = Kept {
         heard,

@@ -17,7 +17,7 @@ fn report(db: &mut Connection, member: &str, id: &str) {
     .unwrap();
     let tx = crate::test_support::write(db).unwrap();
     let member = MemberId::from(member.to_owned());
-    records::apply(&tx, &member, Report::Whole(vec![space])).unwrap();
+    let _ = records::apply(&tx, &member, Report::Whole(vec![space])).unwrap();
     tx.commit().unwrap();
 }
 
@@ -99,7 +99,7 @@ fn a_move_settles_as_kept_while_its_destination_reported_the_space_moved_away() 
     .unwrap();
     moved_away.space_state = Some(SpaceState::of(&snapshot));
     let tx = crate::test_support::write(&mut db).unwrap();
-    records::apply(&tx, &laptop, Report::Whole(vec![moved_away])).unwrap();
+    let _ = records::apply(&tx, &laptop, Report::Whole(vec![moved_away])).unwrap();
     assert_eq!(records::owner(&tx.state(), &space), Some(laptop.clone()));
     assert!(!settle(&tx, &space, &laptop, &MoveTicket::generate()).unwrap());
 }

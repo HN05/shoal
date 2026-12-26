@@ -21,6 +21,7 @@ pub(crate) enum Event {
     Continued { answered: bool },
     Arrived { on: MemberId },
     Retired,
+    Returned,
     Revoked,
 }
 
@@ -112,7 +113,7 @@ pub(crate) fn decide(
             Some(Importing) if to == Some(&on) => Step::Record(moved(space, standing, Claimed, to)),
             _ => Step::Unchanged,
         },
-        Event::Retired => match state {
+        Event::Retired | Event::Returned => match state {
             Some(Claimed) => Step::Finish,
             _ => Step::Unchanged,
         },
@@ -137,6 +138,32 @@ fn moved(
             to: to.cloned(),
             ..handover
         },
+    }
+}
+
+/// What the machine a space was taken over from owes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Owed {
+    Retirement,
+    /// It claims the space back, and its report ends the takeover.
+    Report,
+    /// The space is listed there and no machine claims it, as once the
+    /// takeover's claim was abandoned, so the takeover ends now.
+    Nothing,
+}
+
+/// The machine that took the space over is listed only once it reports, so a
+/// listing alone owes nothing only while no other machine claims it.
+pub(crate) fn owed(
+    member: &MemberId,
+    claimant: Option<&MemberId>,
+    listed: Option<&MemberId>,
+) -> Owed {
+    match claimant {
+        Some(claimant) if claimant == member => Owed::Report,
+        Some(_) => Owed::Retirement,
+        None if listed == Some(member) => Owed::Nothing,
+        None => Owed::Retirement,
     }
 }
 

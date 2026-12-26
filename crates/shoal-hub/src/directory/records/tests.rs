@@ -18,7 +18,7 @@ fn claim(tx: &Write<'_>, member: &MemberId, id: &SpaceId) -> Result<()> {
 
 fn report(db: &mut Connection, member: &str, report: Report) -> Vec<Conflict> {
     let tx = crate::test_support::write(db).unwrap();
-    let conflicts = apply(&tx, &MemberId::from(member.to_owned()), report).unwrap();
+    let (conflicts, _) = apply(&tx, &MemberId::from(member.to_owned()), report).unwrap();
     tx.commit().unwrap();
     conflicts
 }
@@ -432,13 +432,13 @@ fn a_delayed_completion_from_the_source_cannot_release_work_after_the_destinatio
         ..Default::default()
     };
     claim(&tx, &destination, &id).unwrap();
-    apply(
+    let _ = apply(
         &tx,
         &destination,
         Report::Whole(vec![space("work", "restored")]),
     )
     .unwrap();
-    apply(&tx, &destination, Report::Whole(Vec::new())).unwrap();
+    let _ = apply(&tx, &destination, Report::Whole(Vec::new())).unwrap();
     assert!(super::super::space_claims::claimant(&tx.state(), &id).is_none());
     assert!(holder(&tx.state(), &id).is_none());
     keep(&tx, &source, &delayed);
@@ -457,11 +457,11 @@ fn a_promoted_copy_can_report_completion_after_the_original_owner_leaves() {
     let copy = MemberId::from("laptop".to_owned());
     claim(&tx, &original, &id).unwrap();
     for member in [&original, &copy] {
-        apply(&tx, member, Report::Whole(vec![space("work", "copy")])).unwrap();
+        let _ = apply(&tx, member, Report::Whole(vec![space("work", "copy")])).unwrap();
     }
-    apply(&tx, &original, Report::Whole(Vec::new())).unwrap();
+    let _ = apply(&tx, &original, Report::Whole(Vec::new())).unwrap();
     assert_eq!(holder(&tx.state(), &id).as_ref(), Some(&copy));
-    apply(&tx, &copy, Report::Whole(Vec::new())).unwrap();
+    let _ = apply(&tx, &copy, Report::Whole(Vec::new())).unwrap();
     let report = KeptRemoved {
         completed: vec![id.clone()],
         ..Default::default()
@@ -485,8 +485,8 @@ fn a_restored_listing_after_reconnection_supersedes_a_previous_claimant() {
     };
     claim(&tx, &importer, &id).unwrap();
     for member in [&importer, &source] {
-        apply(&tx, member, Report::Whole(vec![space("work", "restored")])).unwrap();
-        apply(&tx, member, Report::Whole(Vec::new())).unwrap();
+        let _ = apply(&tx, member, Report::Whole(vec![space("work", "restored")])).unwrap();
+        let _ = apply(&tx, member, Report::Whole(Vec::new())).unwrap();
         keep(&tx, &importer, &report);
         assert_eq!(completed_removal(&tx.state(), &id), member == &importer);
     }
@@ -513,12 +513,12 @@ fn a_restore_removed_offline_supersedes_the_importers_completion_on_reconnection
     keep(&tx, &importer, &completed);
     assert_eq!(keep(&tx, &source, &restored), Vec::<SpaceId>::new());
     assert!(!completed_removal(&tx.state(), &id));
-    apply(&tx, &importer, Report::Whole(vec![space("work", "import")])).unwrap();
+    let _ = apply(&tx, &importer, Report::Whole(vec![space("work", "import")])).unwrap();
     let other = SpaceId::from("other");
     restored.restored.push(other.clone());
     assert_eq!(keep(&tx, &source, &restored), [other]);
     restored.restored.pop();
-    apply(&tx, &importer, Report::Whole(Vec::new())).unwrap();
+    let _ = apply(&tx, &importer, Report::Whole(Vec::new())).unwrap();
     keep(&tx, &importer, &completed);
     assert!(!completed_removal(&tx.state(), &id));
     assert_eq!(kept(&tx.state()), Vec::new());

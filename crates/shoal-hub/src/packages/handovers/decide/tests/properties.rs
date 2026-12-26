@@ -54,6 +54,7 @@ fn event() -> impl Strategy<Value = Event> {
         any::<bool>().prop_map(|answered| Event::Continued { answered }),
         machine().prop_map(|on| Event::Arrived { on }),
         Just(Event::Retired),
+        Just(Event::Returned),
         Just(Event::Revoked),
     ]
 }

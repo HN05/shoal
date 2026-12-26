@@ -516,10 +516,10 @@ pub enum Call {
     /// on the call's stream while the space's machine stays offline.
     /// Answered with [`Reply::Streaming`].
     Fetch { space: SpaceId },
-    /// The hub's call to a machine whose link opened, naming the spaces
-    /// other machines took over from it meanwhile, which it ends here.
+    /// The hub's call to a machine whose link opened, naming a space
+    /// another machine took over from it meanwhile, which it ends here.
     /// Answered with [`Reply::Retired`].
-    Retire { spaces: Vec<SpaceId> },
+    Retire { space: SpaceId },
     /// The final package of `space` from a machine shutting down, written
     /// up the call's duplex stream as for [`Call::Keep`]. The hub places
     /// `start` among the other connected machines, and writes the
@@ -949,7 +949,9 @@ pub enum Reply {
     Settled(bool),
     Kept(Option<Box<super::packages::KeptPackage>>),
     PackagesLacking(Vec<SpaceId>),
-    Retired(Vec<SpaceId>),
+    /// Whether the space a [`Call::Retire`] names went, or the machine no
+    /// longer has it.
+    Retired(bool),
     /// Those of the spaces a [`Call::Unconfirmed`] names that are still the
     /// machine's own, which the hub chose no other machine for.
     Unchosen(Vec<SpaceId>),
