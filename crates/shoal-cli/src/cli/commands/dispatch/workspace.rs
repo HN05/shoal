@@ -1,17 +1,13 @@
 use anyhow::{Result, ensure};
-use shoal_protocol::model::DirectoryTarget;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::model::{DirectoryTarget, WorktreeSelector};
 
 use crate::cli::{
-    args::{
-        space_arg::SpaceArg,
-        workspace::{CdTarget, SetupTarget, WorkspaceCommand, WorktreeCommand},
-    },
+    args::workspace::{CdTarget, SetupTarget, WorkspaceCommand, WorktreeCommand},
     commands::{
         cd, edit, home, refresh, restore, setup, worktree_access, worktree_add, worktree_rm,
     },
     context::Context,
-    ui,
+    recent, ui,
 };
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceCommand) -> Result<i32> {
@@ -22,12 +18,13 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
             let space = match args.workspace {
                 Some(CdTarget::Space(space)) => Some(space),
                 None => None,
-                // A process without a history of its own, such as an agent's,
-                // returns to where its space worked before.
-                Some(CdTarget::Previous) if !shoal_workers::history::keeps_history(&ctx.paths) => {
-                    return directory(DirectoryTarget::Previous).await;
+                // A shell follows its own history; a process without one,
+                // such as an agent's, returns to where its space worked before.
+                Some(CdTarget::Previous) if shoal_workers::history::keeps_history(&ctx.paths) => {
+                    let worktree = WorktreeSelector::Id(recent::previous_worktree(&ctx).await?);
+                    return directory(DirectoryTarget::Worktree(worktree)).await;
                 }
-                Some(CdTarget::Previous) => Some(SpaceArg::Space(SpaceSelector::Previous)),
+                Some(CdTarget::Previous) => return directory(DirectoryTarget::Previous).await,
                 Some(CdTarget::Worktree(worktree)) => {
                     return directory(DirectoryTarget::Worktree(worktree)).await;
                 }

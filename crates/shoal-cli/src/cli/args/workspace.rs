@@ -8,12 +8,13 @@ use crate::cli::args::space_arg::SpaceArg;
 #[command(defer = true)]
 pub enum WorkspaceCommand {
     /// Enter a workspace, a worktree as w12, or a repository's checkout as r3, or use - for the
-    /// workspace you were in before.
+    /// worktree your last cd left.
     ///
     /// r enters the checkout of your space's repository. Run by a space's agent, a worktree or
     /// its repository's checkout moves the space there once the agent's turn ends, and the agent
     /// continues there from a fork of its session; - moves it back to where it worked before.
-    /// Omit the target to open the picker, even inside a workspace.
+    /// Omit the target to pick among the worktrees your spaces have access to, even inside a
+    /// workspace.
     Cd(CdArgs),
     /// Open a shell in a workspace's worktree from Home, your session on Shoal's Rex server.
     ///

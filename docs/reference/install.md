@@ -99,9 +99,9 @@ line again in open terminals after an upgrade.
 ## Navigation
 
 ```sh
-shoal cd      # Pick a space, even inside one
+shoal cd      # Pick a worktree, even inside one
 shoal cd 3    # Enter space 3
-shoal cd -    # Enter the previous space
+shoal cd -    # Enter the worktree the last shoal cd left
 shoal cd w12  # Enter worktree 12
 shoal cd r3   # Enter repository 3's checkout
 ```

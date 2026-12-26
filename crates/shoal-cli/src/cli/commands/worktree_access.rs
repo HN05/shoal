@@ -1,7 +1,6 @@
 use anyhow::Result;
 use shoal_protocol::model::{
-    Access, GivenAccess, ListedWorktree, WorktreeAccessor, WorktreeHold, WorktreeRef,
-    WorktreeSelector,
+    Access, GivenAccess, ListedWorktree, WorktreeHold, WorktreeRef, WorktreeSelector,
 };
 use shoal_protocol::removal::{WorktreeGoes, WorktreeRelease};
 use shoal_protocol::space_names::SpaceSelector;
@@ -157,7 +156,7 @@ fn released_text(worktree: &WorktreeRef, released: WorktreeRelease) -> String {
 fn listing(listed: &[ListedWorktree], palette: Palette) -> Vec<String> {
     let rows = (listed.iter())
         .flat_map(|listed| listed.accessors.iter())
-        .map(accessor_row)
+        .map(ui::accessor_cells)
         .collect();
     let mut rows = ui::aligned(rows, palette).into_iter();
     let mut lines = Vec::new();
@@ -172,32 +171,10 @@ fn listing(listed: &[ListedWorktree], palette: Palette) -> Vec<String> {
 
 fn heading(worktree: &WorktreeRef, palette: Palette) -> String {
     let number = palette.paint(Style::Heading, format!("w{}", worktree.number));
-    let at = match &worktree.branch {
-        Some(branch) => format!("{branch} at {}", worktree.path.display()),
-        None => worktree.path.display().to_string(),
-    };
-    format!("{number} {}", palette.paint(Style::Muted, at))
-}
-
-fn accessor_row(accessor: &WorktreeAccessor) -> [ui::Cell; 3] {
-    let access = match (accessor.access, accessor.works_there) {
-        (Access::Read, false) => "reads",
-        (Access::Write, false) => "writes",
-        (Access::Read, true) => "reads, works there",
-        (Access::Write, true) => "writes, works there",
-    };
-    let hold = match &accessor.hold {
-        None => String::new(),
-        Some(WorktreeHold { reason: None }) => "holds".to_owned(),
-        Some(WorktreeHold {
-            reason: Some(reason),
-        }) => format!("holds: {reason}"),
-    };
-    [
-        (accessor.label(), None),
-        (access.to_owned(), Some(Style::Muted)),
-        (hold, Some(Style::Muted)),
-    ]
+    format!(
+        "{number} {}",
+        palette.paint(Style::Muted, ui::location(worktree))
+    )
 }
 
 #[cfg(test)]

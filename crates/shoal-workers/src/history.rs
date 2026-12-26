@@ -1,5 +1,6 @@
 use shoal_core::paths::StateFiles;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::reach::Question;
 use std::collections::BTreeMap;
 
@@ -21,7 +22,13 @@ pub const ATTACH: &str = "attach";
 const ENTRIES_PER_COMMAND: usize = 8;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
-pub struct History(BTreeMap<String, Vec<SpaceId>>);
+pub struct History {
+    #[serde(default)]
+    spaces: BTreeMap<String, Vec<SpaceId>>,
+    /// The worktrees a shell's `shoal cd` entered and left, latest first.
+    #[serde(default)]
+    worktrees: Vec<WorktreeId>,
+}
 
 impl History {
     /// An unreadable history is empty: it only saves typing a name.
@@ -60,10 +67,12 @@ impl History {
     }
 
     fn record(&mut self, command: &str, space_id: &SpaceId) {
-        let ids = self.0.entry(command.to_owned()).or_default();
-        ids.retain(|id| id != space_id);
-        ids.insert(0, space_id.to_owned());
-        ids.truncate(ENTRIES_PER_COMMAND);
+        let ids = self.spaces.entry(command.to_owned()).or_default();
+        latest_first(ids, space_id);
+    }
+
+    fn record_worktree(&mut self, worktree: &WorktreeId) {
+        latest_first(&mut self.worktrees, worktree);
     }
 
     pub fn previous(
@@ -72,13 +81,32 @@ impl History {
         spaces: &[&SpaceId],
         current: &[&SpaceId],
     ) -> Option<SpaceId> {
-        self.0
+        self.spaces
             .get(command)?
             .iter()
             .filter(|id| !current.contains(id))
             .find(|id| spaces.contains(id))
             .cloned()
     }
+
+    /// The worktree `shoal cd` entered or left last among `reached`, other
+    /// than `current`.
+    pub fn previous_worktree(
+        &self,
+        reached: &[&WorktreeId],
+        current: Option<&WorktreeId>,
+    ) -> Option<WorktreeId> {
+        (self.worktrees.iter())
+            .filter(|id| Some(*id) != current)
+            .find(|id| reached.contains(id))
+            .cloned()
+    }
+}
+
+fn latest_first<T: PartialEq + Clone>(entries: &mut Vec<T>, entry: &T) {
+    entries.retain(|seen| seen != entry);
+    entries.insert(0, entry.clone());
+    entries.truncate(ENTRIES_PER_COMMAND);
 }
 
 /// The one it leaves first: the workspace the current directory is in, then the
@@ -98,7 +126,7 @@ pub fn current(
 
 /// `attach -` then returns to the session, whichever process showed it.
 pub async fn record_attach(paths: &CommandPaths, selector: &SpaceSelector) {
-    remember(paths, ATTACH, selector, None, |_| true).await;
+    remember(paths, ATTACH, selector, |_| true).await;
 }
 
 pub fn record_attach_elsewhere(paths: &CommandPaths, space: &SpaceId) {
@@ -107,12 +135,28 @@ pub fn record_attach_elsewhere(paths: &CommandPaths, space: &SpaceId) {
     }
 }
 
+/// Remember that a shell's `shoal cd` left the worktree `left` for
+/// `entered`, so `shoal cd -` returns to `left`.
+pub fn record_worktree_move(
+    paths: &CommandPaths,
+    left: Option<&WorktreeId>,
+    entered: Option<&WorktreeId>,
+) {
+    if !keeps_history(paths) {
+        return;
+    }
+    let _ = History::update(paths, |history| {
+        for worktree in [left, entered].into_iter().flatten() {
+            history.record_worktree(worktree);
+        }
+    });
+}
+
 /// Failing to keep the history never fails the command.
 pub async fn remember(
     paths: &CommandPaths,
     command: &str,
     selector: &SpaceSelector,
-    from_current: Option<&crate::env::Environment>,
     accepts: impl Fn(&Space) -> bool,
 ) {
     if !keeps_history(paths) {
@@ -124,16 +168,7 @@ pub async fn remember(
     let Some(target) = spaces.find(selector).filter(|space| accepts(space)) else {
         return;
     };
-    let current = from_current.and_then(|env| {
-        let scoping = Scoping::of_workspace(env, paths.is_scoped());
-        current(&spaces, env, scoping).ok()?.into_iter().next()
-    });
-    let _ = History::update(paths, |history| {
-        if let Some(current) = current {
-            history.record(command, &current);
-        }
-        history.record(command, &target.id);
-    });
+    let _ = History::update(paths, |history| history.record(command, &target.id));
 }
 
 pub fn keeps_history(paths: &CommandPaths) -> bool {

@@ -13,7 +13,10 @@ fn previous_skips_the_current_and_missing_spaces() {
     for id in ids(["a", "removed", "chat", "ended", "b"]) {
         history.record("attach", &id);
     }
-    assert_eq!(history.0["attach"], ["b", "ended", "chat", "removed", "a"]);
+    assert_eq!(
+        history.spaces["attach"],
+        ["b", "ended", "chat", "removed", "a"]
+    );
     let previous = |current: &[SpaceId]| {
         let current: Vec<&SpaceId> = current.iter().collect();
         history.previous("attach", &spaces, &current)
@@ -45,8 +48,35 @@ fn recording_moves_a_space_to_the_front_and_keeps_the_limit() {
         history.record("attach", &SpaceId::from(id.to_string()));
     }
     history.record("attach", &SpaceId::from("5"));
-    let ids = &history.0["attach"];
+    let ids = &history.spaces["attach"];
     assert_eq!(ids.len(), ENTRIES_PER_COMMAND);
     assert_eq!(ids[0], "5");
     assert_eq!(ids.iter().filter(|id| *id == "5").count(), 1);
+}
+
+#[test]
+fn the_previous_worktree_is_the_one_the_last_move_left() {
+    let [work, review, removed] = ["work", "review", "removed"].map(WorktreeId::from);
+    let mut history = History::default();
+    for (left, entered) in [
+        (None, &removed),
+        (Some(&removed), &work),
+        (Some(&work), &review),
+    ] {
+        for worktree in [left, Some(entered)].into_iter().flatten() {
+            history.record_worktree(worktree);
+        }
+    }
+    let reached = [&work, &review];
+
+    assert_eq!(
+        history.previous_worktree(&reached, Some(&review)),
+        Some(work.clone())
+    );
+    assert_eq!(
+        history.previous_worktree(&reached, Some(&work)),
+        Some(review.clone())
+    );
+    assert_eq!(history.previous_worktree(&reached, None), Some(review));
+    assert_eq!(history.previous_worktree(&[&removed], Some(&removed)), None);
 }

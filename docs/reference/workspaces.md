@@ -402,7 +402,9 @@ from where it works. The agent's `shoal cd -` moves the space back to the
 worktree or checkout it worked in before its last directory change. Run
 anywhere else, `shoal cd w7` enters worktree 7, `shoal cd r3` repository 3's
 checkout and `shoal cd r` the checkout of the space's repository, while
-`shoal cd -` enters the space you were in before.
+`shoal cd -` enters the worktree your last `shoal cd` left. On a terminal,
+`shoal cd` without a target picks among the worktrees your spaces have
+access to, listed by space with each space's access and hold.
 
 ## Space numbers
 

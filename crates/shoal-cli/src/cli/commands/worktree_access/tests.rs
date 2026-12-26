@@ -1,4 +1,5 @@
 use super::*;
+use shoal_protocol::model::WorktreeAccessor;
 
 fn worktree() -> WorktreeRef {
     serde_json::from_value(serde_json::json!(

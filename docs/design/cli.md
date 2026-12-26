@@ -358,7 +358,9 @@ send the caller's canonical directory to the daemon under the caller's
 scope. The daemon finds the innermost containing worktree across all local
 workspaces before checking read access. It returns the workspace ID for
 the operation to check under its usual permissions. A failed lookup or
-denied request ends selection. Only a missing match offers a picker.
+denied request ends selection. Only a missing match offers a picker, which
+lists each space with the worktrees it has access to, so a worktree that
+only a holder reaches is among them.
 On a terminal the CLI names the inferred workspace and asks before
 acting on it. Reads need no confirmation.
 [Select a space](../reference/workspaces.md#select-a-space) gives the details.

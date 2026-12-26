@@ -208,7 +208,6 @@ impl Command {
     /// `-` selects the previous one.
     pub fn recent_name(&self) -> Option<String> {
         Some(match self {
-            Command::Workspace(WorkspaceCommand::Cd(_)) => "cd".into(),
             Command::Sessions(SessionsCommand::Attach(_)) => shoal_workers::history::ATTACH.into(),
             Command::Sessions(SessionsCommand::Demo { .. }) => "demo".into(),
             Command::Workspace(WorkspaceCommand::Edit(_)) => "edit".into(),

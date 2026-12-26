@@ -1,11 +1,13 @@
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::reach::Question;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_workers::history::{self, History, keeps_history};
 
 use crate::{
-    cli::context::Context,
+    cli::{context::Context, ui::current_directory},
     model::{Space, Spaces},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -61,14 +63,37 @@ pub async fn record_where(
     accepts: impl Fn(&Space) -> bool,
 ) {
     if let Some(command) = ctx.recent.as_deref() {
-        history::remember(&ctx.paths, command, selector, None, accepts).await;
+        history::remember(&ctx.paths, command, selector, accepts).await;
     }
 }
 
-/// Remember that the command moved from the current space to the one
-/// `selector` names, so `-` returns to the one it left.
-pub async fn record_move(ctx: &Context, selector: &SpaceSelector) {
-    if let Some(command) = ctx.recent.as_deref() {
-        history::remember(&ctx.paths, command, selector, Some(&ctx.env), |_| true).await;
+/// The worktree a shell's last `shoal cd` left, other than the one the
+/// current directory is in.
+pub async fn previous_worktree(ctx: &Context) -> Result<WorktreeId> {
+    let current = worktree_at(ctx, current_directory()?).await;
+    let listed = crate::client::spaces::list_worktrees()
+        .send(&ctx.paths)
+        .await?;
+    let reached: Vec<&WorktreeId> = listed.iter().map(|listed| &listed.worktree.id).collect();
+    History::load(&ctx.paths)
+        .previous_worktree(&reached, current.as_ref())
+        .context("no previous worktree for `shoal cd -`; name one, as w12")
+}
+
+/// Remember that a shell's `shoal cd` moves from the current directory to
+/// `entered`, for [`previous_worktree`].
+pub async fn record_worktree_move(ctx: &Context, entered: &Path) {
+    if !keeps_history(&ctx.paths) {
+        return;
     }
+    let left = worktree_at(ctx, current_directory().ok().flatten()).await;
+    let entered = worktree_at(ctx, Some(entered.to_owned())).await;
+    history::record_worktree_move(&ctx.paths, left.as_ref(), entered.as_ref());
+}
+
+/// None when no worktree contains `directory`, or the lookup fails: the
+/// history only saves typing a worktree.
+async fn worktree_at(ctx: &Context, directory: Option<PathBuf>) -> Option<WorktreeId> {
+    let found = crate::client::spaces::find_worktree(&ctx.paths, None, Some(directory?));
+    Some(found.await.ok()??.id)
 }

@@ -2,14 +2,17 @@ use shoal_ids::space_ids::SpaceNumber;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, ensure};
-use shoal_protocol::model::{WorktreeAccess, WorktreeRef, WorktreeSelector};
-use shoal_protocol::reach::Question;
+use shoal_protocol::model::{
+    Access, ListedWorktree, WorktreeAccessor, WorktreeHold, WorktreeRef, WorktreeSelector,
+};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{
-    Acting, current_directory, named_space, record_workspace, require_one_of, workspace_picker,
+    Acting, Cell, Entries, aligned, current_directory, named_space, record_workspace,
+    require_one_of, workspace_picker,
 };
 use crate::cli::context::Context;
+use crate::cli::output::{Palette, Style};
 
 pub struct WorktreeTarget {
     pub workspace: SpaceSelector,
@@ -114,7 +117,7 @@ pub async fn select_worktree(
 
 /// The worktree `explicit` names, else the one that contains the current
 /// directory, which a terminal confirms for `action`, else one a
-/// terminal's picker picks among the worktrees the caller's spaces read.
+/// terminal's [`pick_accessed_worktree`] picks.
 /// Refuses without a terminal when no worktree contains the directory.
 pub async fn worktree_for(
     ctx: &Context,
@@ -147,45 +150,94 @@ pub async fn worktree_for(
         }
         return Ok(found);
     }
-    ensure!(
-        ctx.interactive(),
-        "no worktree contains this directory; name the worktree, as w12"
-    );
-    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
-    let worktrees = accessed_worktrees(&spaces.0);
-    ensure!(
-        !worktrees.is_empty(),
-        "no worktree to pick; name the worktree, as w12"
-    );
-    let entries = (worktrees.iter())
-        .map(|access| {
-            let worktree = &access.worktree;
-            let label = format!(
-                "w{}  {}  {}",
-                worktree.number,
-                access.name(),
-                worktree.path.display()
-            );
-            (worktree.id.to_string(), label)
-        })
-        .collect();
-    let picked = super::picker::pick(ctx, "worktree", entries)?;
-    (worktrees.into_iter())
-        .find(|access| access.worktree.id.as_str() == picked)
-        .map(|access| access.worktree.clone())
-        .context("the picked worktree is not among those offered")
+    let refusal = "no worktree contains this directory; name the worktree, as w12";
+    pick_accessed_worktree(ctx, refusal).await
 }
 
-/// Each worktree a space among `spaces` has access to, once, a worktree
-/// whose worker is gone among them.
-fn accessed_worktrees(spaces: &[shoal_protocol::model::Space]) -> Vec<&WorktreeAccess> {
-    let mut worktrees: Vec<&WorktreeAccess> = Vec::new();
-    for access in spaces.iter().flat_map(|space| &space.accesses) {
-        if !(worktrees.iter()).any(|seen| seen.worktree.id == access.worktree.id) {
-            worktrees.push(access);
-        }
+/// A worktree a terminal's picker picks among those the caller's spaces
+/// reach, which it lists by space. Refuses with `refusal` without a terminal.
+pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<WorktreeRef> {
+    ensure!(ctx.interactive(), "{refusal}");
+    let listed = crate::client::spaces::list_worktrees()
+        .send(&ctx.paths)
+        .await?;
+    let rows = by_space(&listed);
+    ensure!(
+        !rows.is_empty(),
+        "no worktree to pick; name the worktree, as w12"
+    );
+    let entries = picker_entries(&rows, Palette::stderr(ctx.json));
+    let picked = super::picker::pick(ctx, "Worktree> ", entries)?;
+    let (_, worktree) = (picked.parse().ok())
+        .and_then(|row: usize| rows.get(row))
+        .context("the picked worktree is not among those offered")?;
+    Ok((*worktree).clone())
+}
+
+/// Each space with access to a worktree among `listed`, with each worktree
+/// it reaches, in order of space and then of worktree.
+fn by_space(listed: &[ListedWorktree]) -> Vec<(&WorktreeAccessor, &WorktreeRef)> {
+    let mut rows: Vec<_> = (listed.iter())
+        .flat_map(|listed| {
+            let worktree = &listed.worktree;
+            listed
+                .accessors
+                .iter()
+                .map(move |accessor| (accessor, worktree))
+        })
+        .collect();
+    rows.sort_by_key(|(accessor, worktree)| (accessor.number, worktree.number));
+    rows
+}
+
+fn picker_entries(rows: &[(&WorktreeAccessor, &WorktreeRef)], palette: Palette) -> Entries {
+    let cells = (rows.iter())
+        .map(|(accessor, worktree)| {
+            let [space, access, hold] = accessor_cells(accessor);
+            let number = (format!("w{}", worktree.number), None);
+            [
+                space,
+                number,
+                access,
+                hold,
+                (location(worktree), Some(Style::Muted)),
+            ]
+        })
+        .collect();
+    (aligned(cells, palette).into_iter().enumerate())
+        .map(|(row, label)| (row.to_string(), label))
+        .collect()
+}
+
+/// A space's access to a worktree and its hold on it, as `shoal worktree ls`
+/// and the worktree picker show them.
+pub fn accessor_cells(accessor: &WorktreeAccessor) -> [Cell; 3] {
+    let access = match (accessor.access, accessor.works_there) {
+        (Access::Read, false) => "reads",
+        (Access::Write, false) => "writes",
+        (Access::Read, true) => "reads, works there",
+        (Access::Write, true) => "writes, works there",
+    };
+    let hold = match &accessor.hold {
+        None => String::new(),
+        Some(WorktreeHold { reason: None }) => "holds".to_owned(),
+        Some(WorktreeHold {
+            reason: Some(reason),
+        }) => format!("holds: {reason}"),
+    };
+    [
+        (accessor.label(), None),
+        (access.to_owned(), Some(Style::Muted)),
+        (hold, Some(Style::Muted)),
+    ]
+}
+
+/// Where a worktree is, after its branch if it has one.
+pub fn location(worktree: &WorktreeRef) -> String {
+    match &worktree.branch {
+        Some(branch) => format!("{branch} at {}", worktree.path.display()),
+        None => worktree.path.display().to_string(),
     }
-    worktrees
 }
 
 #[cfg(test)]

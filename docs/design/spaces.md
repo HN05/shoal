@@ -418,7 +418,8 @@ a worktree's removal moves only one worker out. #6543 lifts this limit.
 
 The space record keeps the worktree or checkout the space left in its last
 directory change, so the agent's `shoal cd -` moves it back there. A shell
-keeps its own history of spaces, which its `shoal cd -` follows instead.
+keeps its own history of the worktrees its `shoal cd` entered and left,
+which its `shoal cd -` follows instead.
 
 ## Worktree access
 

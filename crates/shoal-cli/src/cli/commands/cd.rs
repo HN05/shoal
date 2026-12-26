@@ -7,7 +7,7 @@ use crate::cli::{
     recent, shell,
     ui::{self, Acting},
 };
-use shoal_protocol::model::{DirectoryChange, DirectoryTarget};
+use shoal_protocol::model::{DirectoryChange, DirectoryTarget, WorktreeSelector};
 use shoal_protocol::space_names::SpaceSelector;
 
 impl LeafCommand for CdArgs {
@@ -20,16 +20,17 @@ pub(in crate::cli::commands) async fn cd(
     ctx: &CommandContext<CdArgs>,
     workspace: Option<SpaceSelector>,
 ) -> Result<i32> {
-    let workspace = match workspace {
-        Some(workspace) => ui::explicit_workspace(ctx, workspace).await?,
-        // The shell goes on in the worktree on this machine.
-        None => SpaceSelector::Id(ui::workspace_picker(ctx, &entering()).await?),
+    let Some(workspace) = workspace else {
+        let refusal = "name a worktree, as w12, a checkout, as r, or a space";
+        let picked = ui::pick_accessed_worktree(ctx, refusal).await?;
+        let to = DirectoryTarget::Worktree(WorktreeSelector::Id(picked.id));
+        return change_directory(ctx, to, &ItemSpace::default()).await;
     };
+    let workspace = ui::explicit_workspace(ctx, workspace).await?;
     let workspace = crate::client::spaces::enter(workspace)
         .send(&ctx.paths)
         .await?;
-    recent::record_move(ctx, &SpaceSelector::id(&workspace.id)).await;
-    navigate(ctx, workspace.workdir.path())?;
+    navigate(ctx, workspace.workdir.path()).await?;
     Ok(0)
 }
 
@@ -46,7 +47,7 @@ pub(in crate::cli::commands) async fn change_directory(
         .send(&ctx.paths)
         .await?;
     match change {
-        DirectoryChange::Enters { path } => navigate(ctx, &path)?,
+        DirectoryChange::Enters { path } => navigate(ctx, &path).await?,
         DirectoryChange::Moves {
             number,
             ref name,
@@ -65,7 +66,8 @@ pub(in crate::cli::commands) async fn change_directory(
     Ok(0)
 }
 
-fn navigate(ctx: &CommandContext<CdArgs>, path: &std::path::Path) -> Result<()> {
+async fn navigate(ctx: &CommandContext<CdArgs>, path: &std::path::Path) -> Result<()> {
+    recent::record_worktree_move(ctx, path).await;
     let directory = DirectoryChange::Enters {
         path: path.to_owned(),
     };
