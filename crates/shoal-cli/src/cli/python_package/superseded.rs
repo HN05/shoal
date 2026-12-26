@@ -170,6 +170,10 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["review", "submit"], &["shoal/reviews/submit"]),
     (&["review", "vouch"], &["shoal/reviews/vouch"]),
     (
+        &["rm"],
+        &["shoal/spaces/plan_removal", "shoal/spaces/remove"],
+    ),
+    (
         &["send"],
         &[
             "shoal/alerts/send",
@@ -200,6 +204,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["worktree", "ls"], &["shoal/worktrees/list"]),
     (&["worktree", "read"], &["shoal/worktrees/read"]),
     (&["worktree", "release"], &["shoal/worktrees/release"]),
+    (&["worktree", "rm"], &["shoal/worktrees/remove"]),
     (&["worktree", "write"], &["shoal/worktrees/write"]),
 ];
 

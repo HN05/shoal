@@ -603,6 +603,8 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.checkpoint(name="kept")` | `shoal.rpc.checkpoints.take(name="kept")` |
 | `shoal.caffeinate("work", for_="2h")` | `shoal.rpc.machines.caffeinate("work", until=int(time.time()) + 7200)` |
 | `shoal.conflicts(target="main")` | `shoal.rpc.diffs.conflicts(target="main")` |
+| `shoal.rm("s3", yes=True, wait=True)` | `shoal.rpc.spaces.remove(plan=shoal.rpc.spaces.plan_removal(space="s3").plan, wait=True)` |
+| `shoal.worktree.rm("w12")` | `shoal.rpc.worktrees.remove("w12")` |
 
 Use `i42` for issue 42, `ci2765` for run 2765 and `pr.` for the current PR.
 Import `CiAction` from `shoal.rpc.types` to rerun or cancel work.
