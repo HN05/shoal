@@ -618,6 +618,9 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.checkpoint(name="kept")` | `shoal.rpc.checkpoints.take(name="kept")` |
 | `shoal.caffeinate("work", for_="2h")` | `shoal.rpc.machines.caffeinate("work", until=int(time.time()) + 7200)` |
 | `shoal.conflicts(target="main")` | `shoal.rpc.diffs.conflicts(target="main")` |
+| `shoal.stop("s3", yes=True)` | `shoal.rpc.spaces.stop(space=s, acknowledge_unproven=True)` for `s3` and then the `selector` of each member of `shoal.rpc.spaces.resolve_set(["s3//s"])`, once `check_stop` passes for each |
+| `shoal.stop(leftovers=True)` | `shoal.rpc.spaces.stop_processes(selection=Selection.LEFTOVERS)` |
+| `shoal.stop(all=True)` | `shoal.rpc.spaces.stop(space=space.id)` for each space of `shoal.rpc.spaces.stop_targets()`, once `check_stop` passes for each |
 | `shoal.rm("s3", yes=True, wait=True)` | `shoal.rpc.spaces.remove(plan=shoal.rpc.spaces.plan_removal(space="s3").plan, wait=True)` |
 | `shoal.worktree.rm("w12")` | `shoal.rpc.worktrees.remove("w12")` |
 

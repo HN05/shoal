@@ -185,6 +185,15 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["skill", "ls"], &["shoal/skills/list"]),
     (&["skill", "rm"], &["shoal/skills/remove"]),
     (&["sleep"], &["shoal/sleep/set"]),
+    (
+        &["stop"],
+        &[
+            "shoal/spaces/stop",
+            "shoal/spaces/check_stop",
+            "shoal/spaces/stop_targets",
+            "shoal/spaces/stop_processes",
+        ],
+    ),
     (&["thread", "add"], &["shoal/threads/add_edits"]),
     (&["thread", "forward"], &["shoal/threads/forward"]),
     (&["thread", "invite"], &["shoal/threads/invite"]),
