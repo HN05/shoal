@@ -11,7 +11,7 @@ pub(crate) use carried::{carried, uncarried};
 
 use std::{path::PathBuf, time::Duration};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_daemon_base::alerts::AlertKind;
@@ -387,6 +387,28 @@ fn unended(state: &State) -> Vec<(RunId, Option<Identity>)> {
         .filter(|run| run.ended.is_none() && !carried::waits_to_start(run))
         .map(|run| (run.run_id.clone(), run.runner.clone()))
         .collect()
+}
+
+/// End `id`, a run of the space `space` whose command a stop ended and kept
+/// for `shoal resume`, with the exit code the command's wrapper exits with,
+/// so no package carries it on.
+fn end_kept(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    (space, id): (&SpaceId, &RunId),
+    (followed, now): (bool, UnixTime),
+) -> Result<FollowUps> {
+    let run = get(&tx.state(), id).with_context(|| format!("no run {id} is recorded"))?;
+    ensure!(
+        run.space_id == *space,
+        "run {id} belongs to space {}, not to the command's {space}",
+        run.space_id
+    );
+    let result = RunResult {
+        code: shoal_protocol::runs::ENDED_BY_STOP,
+        seconds: now.duration_since(run.started_at).as_secs(),
+    };
+    end(tx, records, id, Some(result), (followed, now))
 }
 
 #[cfg(test)]

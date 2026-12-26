@@ -1,5 +1,6 @@
 use shoal_daemon_base::callers::Caller;
 use std::sync::Arc;
+use std::time::Duration;
 
 use shoal_curves::{Programs, READ_STEP, Reading, Recording};
 use shoal_daemon_base::{
@@ -22,7 +23,10 @@ use shoal_store::test_support::seeds;
 use tokio::{io::BufReader, net::UnixStream, task::JoinHandle};
 
 use super::{CommandRequest, admit_command};
+use crate::queue::state::WaitingOneShot;
+use crate::shutdown_stop::{HandoverWindow, Shutdown};
 use crate::{daemon::Daemon, protocol, stand_in::Fixture, state::QueueKind};
+use shoal_schedule::stopping::RunningJob;
 
 const GIB: u64 = 1 << 30;
 
@@ -686,6 +690,159 @@ async fn a_waiting_command_is_listed_and_cancelled_in_the_queue() {
         .queue_remove(daemon, entry.id.as_str(), Caller::root());
     removed.await.unwrap();
     assert!(matches!(wrapper.frame().await, AdmissionFrame::Stop { .. }));
+}
+
+#[tokio::test]
+async fn a_waiting_command_a_shutdown_ends_is_kept_for_resume() {
+    let fixture = fixture().await;
+    let (api, web) = (
+        fixture.workspace("api").await,
+        fixture.workspace("web").await,
+    );
+    fixture.agents.suspend_queue(true).await;
+    let mut ended = admit(&fixture, &api, false).await;
+    let mut waiting = admit(&fixture, &web, false).await;
+    let queue = fixture.agents.agent_queue();
+    while queue.waiting_oneshots().len() < 2 {
+        tokio::task::yield_now().await;
+    }
+    let cause = shoal_protocol::agent_ends::EndCause::Shutdown;
+
+    let ending = queue.end_waiting_commands(|space| *space == api.id, &cause);
+    assert_eq!(ending.len(), 1);
+
+    let end = AdmissionFrame::End {
+        cause,
+        space: api.number,
+    };
+    assert_eq!(skip_waits(&mut ended).await, end);
+    let argv = vec!["cargo".to_owned(), "test".to_owned()];
+    let stopped = RunReport::Stopped {
+        argv: argv.clone(),
+        run: None,
+    };
+    protocol::write(&mut ended.writer, &stopped).await.unwrap();
+    assert_eq!(ended.frame().await, AdmissionFrame::Recorded);
+    ended.served.await.unwrap().unwrap();
+    for kept in ending {
+        // It closes once the command is kept.
+        kept.await.unwrap_err();
+    }
+    let saved = fixture.agents.saved(&api.id).await.unwrap();
+    let commands: Vec<_> = saved.commands.into_iter().map(|saved| saved.argv).collect();
+    assert_eq!(commands, [argv]);
+    // A space the stop leaves alone keeps its command waiting.
+    for entry in queue.waiting_oneshots() {
+        queue.admit_oneshot(&entry.id);
+    }
+    assert!(matches!(
+        skip_waits(&mut waiting).await,
+        AdmissionFrame::Admitted { .. }
+    ));
+}
+
+#[tokio::test]
+async fn a_shutdown_keeps_the_commands_waiting_outside_ci_jobs_and_ends_their_runs_first() {
+    let fixture = fixture().await;
+    let (api, job) = (
+        fixture.workspace("api").await,
+        fixture.workspace("job").await,
+    );
+    (fixture.recorded.running_jobs.lock().unwrap()).push(RunningJob {
+        space: job.id.clone(),
+        started: UnixTime::now(),
+    });
+    let space = api.id.clone();
+    (fixture.agents.store)
+        .write(move |tx| {
+            crate::handed_runs::tests::record_run(tx, &space);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let mut ended = waiting(&fixture, &api).await;
+    let in_job = waiting(&fixture, &job).await;
+    let argv = vec!["cargo".to_owned(), "test".to_owned()];
+    // A runner cannot report the run's end to a daemon that no longer
+    // accepts connections, so the command's answer names the run.
+    let answer = async {
+        let end = skip_waits(&mut ended).await;
+        assert!(matches!(end, AdmissionFrame::End { .. }), "{end:?}");
+        let run = Some("run".into());
+        let stopped = RunReport::Stopped {
+            argv: argv.clone(),
+            run,
+        };
+        protocol::write(&mut ended.writer, &stopped).await.unwrap();
+        assert_eq!(ended.frame().await, AdmissionFrame::Recorded);
+    };
+    let stop = async {
+        let window = HandoverWindow::Own(Duration::ZERO);
+        let daemon = &*fixture.daemon;
+        let agents = &fixture.agents;
+        agents
+            .stop_for_shutdown_of(daemon, Shutdown::System, window)
+            .await;
+        // What the final packages carry.
+        let unended = agents.unended_runs();
+        (agents.saved(&api.id).await.unwrap(), unended)
+    };
+
+    let ((), (saved, unended)) = tokio::join!(answer, stop);
+
+    let commands: Vec<_> = saved.commands.into_iter().map(|saved| saved.argv).collect();
+    assert_eq!(commands, [argv]);
+    assert!(unended.is_empty(), "{unended:?}");
+    let queue = fixture.agents.agent_queue();
+    let waits: Vec<_> = (queue.waiting_oneshots().into_iter())
+        .filter_map(|entry| entry.serving.map(|serving| serving.space))
+        .collect();
+    assert_eq!(waits, std::slice::from_ref(&job.id));
+    drop(in_job.writer);
+    in_job.served.await.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_pause_leaves_a_waiting_command_waiting() {
+    let fixture = fixture().await;
+    let api = fixture.workspace("api").await;
+    let wrapper = waiting(&fixture, &api).await;
+    let window = HandoverWindow::Own(Duration::ZERO);
+
+    (fixture.agents)
+        .stop_for_shutdown_of(&*fixture.daemon, Shutdown::Pause, window)
+        .await;
+
+    let queue = fixture.agents.agent_queue();
+    assert_eq!(queue.waiting_oneshots().len(), 1);
+    let saved = fixture.agents.saved(&api.id).await.unwrap();
+    assert!(saved.commands.is_empty());
+    drop(wrapper.writer);
+    wrapper.served.await.unwrap().unwrap();
+}
+
+/// A command in `workspace` that waits for the held queue.
+async fn waiting(fixture: &Fixture, workspace: &Workspace) -> Wrapper {
+    fixture.agents.suspend_queue(true).await;
+    let wrapper = admit(fixture, workspace, false).await;
+    let queue = fixture.agents.agent_queue();
+    let waits = |entry: &WaitingOneShot| {
+        (entry.serving.as_ref()).is_some_and(|serving| serving.space == workspace.id)
+    };
+    while !queue.waiting_oneshots().iter().any(waits) {
+        tokio::task::yield_now().await;
+    }
+    wrapper
+}
+
+/// The next frame `wrapper` reads that does not say what it waits for.
+async fn skip_waits(wrapper: &mut Wrapper) -> AdmissionFrame {
+    loop {
+        match wrapper.frame().await {
+            AdmissionFrame::Waiting { .. } => {}
+            frame => return frame,
+        }
+    }
 }
 
 #[tokio::test]

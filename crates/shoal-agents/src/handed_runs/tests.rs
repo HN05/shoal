@@ -71,6 +71,15 @@ pub(crate) fn carried_run() -> KeptRun {
     }
 }
 
+/// Record a run of the space `space` whose runner has yet to report its end.
+pub(crate) fn record_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
+    let run = StoredRun {
+        space_id: space.clone(),
+        ..running()
+    };
+    super::insert(tx, run, STARTED);
+}
+
 /// Record a run of the space `space` that a stop of its agent kept.
 pub(crate) fn record_kept_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
     let run = StoredRun {

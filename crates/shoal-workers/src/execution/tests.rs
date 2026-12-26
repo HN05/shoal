@@ -21,7 +21,7 @@ impl Wrapper {
         Self::at(&root, queue_entry)
     }
 
-    fn at(root: &std::path::Path, queue_entry: Option<QueueEntryId>) -> Self {
+    pub(super) fn at(root: &std::path::Path, queue_entry: Option<QueueEntryId>) -> Self {
         let launch = Launch::default();
         Self {
             paths: CommandPaths::new(crate::paths::Paths::for_test(root), None),

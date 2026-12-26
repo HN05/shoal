@@ -29,8 +29,10 @@ use shoal_daemon_base::{
     },
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
+use shoal_ids::report_ids::ReportId;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
+    agent_ends::EndCause,
     byte_counts::ByteCount,
     events::CommandRanEvent,
     model::{HeldBy, Space},
@@ -47,7 +49,7 @@ use shoal_store::applied_reports::apply_once;
 use tokio::{
     io::BufReader,
     net::{UnixStream, unix::OwnedReadHalf},
-    sync::mpsc,
+    sync::{mpsc, oneshot},
 };
 
 use super::{
@@ -148,8 +150,14 @@ pub async fn admit_command(
     let (stops, stopped) = mpsc::unbounded_channel();
     let (pauses, paused) = mpsc::unbounded_channel();
     let (grants, granted) = mpsc::unbounded_channel();
+    let (ends, ended) = mpsc::unbounded_channel();
     let mut admission = agents.request_command(&admitting, &request, stops).await?;
     admission.pauses_with(move |pausing| drop(pauses.send(pausing)));
+    admission.ends_with(move |cause| {
+        let (kept, ending) = oneshot::channel();
+        drop(ends.send((cause.clone(), kept)));
+        ending
+    });
     // A running command's tools keep the jobs they started with, even where
     // its presets changed since.
     let started_with = started_with(&request.admit_as);
@@ -175,14 +183,24 @@ pub async fn admit_command(
         stopped,
         paused,
         granted,
+        ended,
         estimate: admitting.estimate,
         jobserver: admitting.jobserver(),
         tools: admitting.tools.clone(),
         cpu_quota: admitting.cpu_quota,
         missed_start: matches!(request.admit_as, AdmitAs::Running { .. }),
     };
-    if !link.wait(&agents, &mut admission).await? {
-        return Ok(());
+    match link.wait(&agents, &mut admission).await? {
+        Waited::Admitted => {}
+        Waited::Ended(cause, kept) => {
+            drop(admission);
+            let keeping = link.keep_ended(&agents, &*daemon, &admitting.space, cause);
+            let result = keeping.await;
+            // Its close tells the stop that the command is kept.
+            drop(kept);
+            return result;
+        }
+        Waited::Left => return Ok(()),
     }
     if !admitting.caches.is_empty() {
         (daemon.repositories())
@@ -336,6 +354,9 @@ struct Link {
     /// Each pause of the command for higher-ranked work, and each resume.
     paused: mpsc::UnboundedReceiver<Pausing>,
     granted: mpsc::UnboundedReceiver<u32>,
+    /// The cause of the stop of its space that ended it while it waited,
+    /// with what tells the stop once the command is kept.
+    ended: mpsc::UnboundedReceiver<(EndCause, oneshot::Sender<()>)>,
     /// What the command is admitted at, which a waiting one is told.
     estimate: Option<Estimate>,
     jobserver: bool,
@@ -417,6 +438,8 @@ impl Link {
                         admission.runs_as(Some(RunProcesses::Execution(execution)));
                     }
                     Some(Ok(RunReport::Tokens(tokens))) => report_tokens(agents, &admission, tokens),
+                    // Only a waiting command that a stop ended sends it.
+                    Some(Ok(RunReport::Stopped { .. })) => {}
                     Some(Ok(ran @ RunReport::Ran { .. })) => {
                         if let Some((acting, held)) = stopping.take() {
                             let outcome = Outcome {
@@ -439,24 +462,25 @@ impl Link {
     }
 
     /// Wait until `admission` lets the command start, telling it what
-    /// holds it whenever that changes; false when it hung up or was
-    /// cancelled first.
+    /// holds it whenever that changes, or until it hangs up, is cancelled
+    /// or a stop of its space ends it.
     async fn wait(
         &mut self,
         agents: &Agents,
         admission: &mut OneShotAdmission<'_>,
-    ) -> Result<bool> {
+    ) -> Result<Waited> {
         let id = admission.id();
         let mut told: Option<HeldBy> = None;
         loop {
             tokio::select! {
-                () = admission.admitted() => return Ok(true),
+                () = admission.admitted() => return Ok(Waited::Admitted),
                 Some(reason) = self.stopped.recv() => {
                     protocol::write(&mut self.writer, &AdmissionFrame::Stop { reason }).await?;
-                    return Ok(false);
+                    return Ok(Waited::Left);
                 }
+                Some((cause, kept)) = self.ended.recv() => return Ok(Waited::Ended(cause, kept)),
                 // A waiting command reports nothing; anything read is its end.
-                _ = self.reports.recv() => return Ok(false),
+                _ = self.reports.recv() => return Ok(Waited::Left),
                 () = tokio::time::sleep(HELD_POLL) => {
                     let held = agents.agent_queue.held_back(&id);
                     if held.is_some() && held != told {
@@ -476,6 +500,45 @@ impl Link {
     async fn recorded(&mut self) -> Result<()> {
         protocol::write(&mut self.writer, &AdmissionFrame::Recorded).await
     }
+
+    /// Tell the waiting command that a stop of its space, `space`, ended it
+    /// for `cause`, and keep the command line it answers with as a stopped
+    /// command there, which `shoal resume` lists, ending the handed run it
+    /// names.
+    async fn keep_ended(
+        &mut self,
+        agents: &Agents,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        cause: EndCause,
+    ) -> Result<()> {
+        let number = daemon
+            .spaces()
+            .space(&SpaceSelector::id(space))
+            .await?
+            .number;
+        let end = AdmissionFrame::End {
+            cause,
+            space: number,
+        };
+        protocol::write(&mut self.writer, &end).await?;
+        let Some(Ok(RunReport::Stopped { argv, run })) = self.reports.recv().await else {
+            return Ok(());
+        };
+        let report = ReportId::generate();
+        (agents.keep_ended_command(daemon, space, (argv, report), run)).await?;
+        self.recorded().await
+    }
+}
+
+/// How a command's wait for admission ended.
+enum Waited {
+    Admitted,
+    /// A stop of its space ended it for this cause, which waits until the
+    /// command is kept and the sender closes.
+    Ended(EndCause, oneshot::Sender<()>),
+    /// It hung up, or was cancelled or stopped.
+    Left,
 }
 
 /// What a pause came to, as its wrapper reported it.

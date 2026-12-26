@@ -1655,7 +1655,11 @@ machine keeps its own until it retires its copy, so it may start that
 launch on waking first, as it may restore its stopped agents. A package
 of a workspace still preparing carries the inputs of its preparation, and
 one of a space with `shoal run` commands carries those, as a
-[hand-over](#hand-over)'s does.
+[hand-over](#hand-over)'s does. A shutdown of the machine or its daemon
+first ends each of those commands that waits for memory, keeping it for
+`shoal resume` on the machine. The daemon ends its run in the same write,
+since a daemon that stopped accepting connections hears no runner, so the
+final package carries none of them and a takeover reruns none elsewhere.
 
 The hub tries to take each space over once while its machine stays dark. Its
 store keeps the spaces it tried, so a restart of the hub tries none again.

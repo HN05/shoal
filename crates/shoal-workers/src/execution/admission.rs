@@ -1,4 +1,5 @@
 use std::{
+    ffi::OsString,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -6,11 +7,14 @@ use std::{
     time::Duration,
 };
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use backon::ExponentialBuilder;
 use shoal_core::process::control_group::CpuTime;
+use shoal_ids::run_ids::RunId;
+use shoal_ids::space_ids::SpaceNumber;
 use shoal_ids::{cache_claim_ids::CacheClaimId, execution_ids::ExecutionId};
 use shoal_protocol::{
+    agent_ends::EndCause,
     byte_counts::ByteCount,
     runs::{
         AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, RamFreed, RunReport, Tokens,
@@ -35,6 +39,7 @@ use crate::client::{
 };
 use crate::protocol::timing;
 
+use super::Ran;
 use super::curve_reads::{ReadPeaks, ReadReports, SharedRecording};
 use super::jobs::{Concurrent, Jobs};
 use super::pause_progress::{Freed, Settled};
@@ -114,13 +119,60 @@ impl AfterStop {
     }
 }
 
+/// How a command's wait for admission ended.
+pub(super) enum Wait {
+    Admitted(Admission),
+    Ended(Ended),
+}
+
+/// A waiting command that a stop of its space ended, as before a shutdown.
+pub(super) struct Ended {
+    link: CommandAdmission,
+    cause: EndCause,
+    space: SpaceNumber,
+}
+
+impl Ended {
+    /// Have the daemon keep `command` for `shoal resume`, as a command
+    /// that ran keeps itself once its stop ends it, and end the `handed`
+    /// run that runs it, then exit as such a command does. Unless the
+    /// daemon kept it, the runner reports the run's end itself.
+    pub(super) async fn keep(mut self, command: &[OsString], handed: Option<RunId>) -> Ran {
+        let code = shoal_protocol::runs::ENDED_BY_STOP;
+        match self.kept(command, handed).await {
+            Ok(()) => {
+                eprintln!("{}", super::pause::kept_command(&self.cause, self.space));
+                Ran::Kept(code)
+            }
+            Err(error) => {
+                eprintln!("warning: cannot record stopped command: {error:#}");
+                Ran::Exited(code)
+            }
+        }
+    }
+
+    async fn kept(&mut self, command: &[OsString], run: Option<RunId>) -> Result<()> {
+        // A lossy record would report a different command than the one stopped.
+        let argv = (command.iter())
+            .map(|arg| arg.to_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+            .context("an argument is not valid UTF-8")?;
+        self.link.report(RunReport::Stopped { argv, run }).await?;
+        ensure!(
+            recorded(&mut self.link).await,
+            "the daemon hung up before it kept the command"
+        );
+        Ok(())
+    }
+}
+
 impl Admission {
     pub(super) async fn wait(
         paths: &CommandPaths,
         space: &SpaceSelector,
         run: &CommandRun,
         (admit_as, arrived_at): (AdmitAs, UnixTime),
-    ) -> Result<Self> {
+    ) -> Result<Wait> {
         // `--now` starts the first run alone: a run protection stopped
         // waits for healthy readings however it was started.
         let now = run.now && !matches!(admit_as, AdmitAs::AfterStop { .. });
@@ -137,9 +189,13 @@ impl Admission {
         // before a listener subscribes is lost, since an earlier run of the
         // command took over the signals' default action.
         let mut interrupts = Interrupts::listen();
-        let (link, admitted) = tokio::select! {
+        let (link, waited) = tokio::select! {
             admitted = request.admitted() => admitted?,
             signal = interrupts.received() => bail!("{signal} while {} waited for memory", run.key),
+        };
+        let admitted = match waited {
+            Waited::Ended { cause, space } => return Ok(Wait::Ended(Ended { link, cause, space })),
+            waited => waited.admission()?,
         };
         let (using, using_now) = watch::channel(0);
         let (swapped, swapped_now) = watch::channel(0);
@@ -197,7 +253,7 @@ impl Admission {
         };
         let holder = tokio::spawn(holding.hold(link, reads, end));
         *shared.holder.lock().unwrap() = Some(holder);
-        Ok(Self(shared))
+        Ok(Wait::Admitted(Self(shared)))
     }
 
     pub(super) fn execution(&self) -> Option<ExecutionId> {
@@ -546,7 +602,7 @@ impl Request<'_> {
     /// command keeps its place in the queue. Only a daemon that keeps
     /// hanging up before it says what holds the command back is asked ever
     /// later.
-    async fn admitted(&self) -> Result<(CommandAdmission, AdmittedJobs)> {
+    async fn admitted(&self) -> Result<(CommandAdmission, Waited)> {
         let mut delays = Delays::new(retries());
         loop {
             let mut link = self.send().await?;
@@ -561,7 +617,7 @@ impl Request<'_> {
                     );
                     tokio::time::sleep(delays.take()).await;
                 }
-                waited => return Ok((link, waited.admission()?)),
+                waited => return Ok((link, waited)),
             }
         }
     }
@@ -584,6 +640,7 @@ struct AdmittedJobs {
 enum Waited {
     Admitted(AdmittedJobs),
     Stopped(String),
+    Ended { cause: EndCause, space: SpaceNumber },
     HungUp { waited: bool },
 }
 
@@ -592,6 +649,7 @@ impl Waited {
         match self {
             Self::Admitted(jobs) => Ok(jobs),
             Self::Stopped(reason) => bail!("{reason}"),
+            Self::Ended { cause, .. } => bail!("{cause}"),
             Self::HungUp { .. } => bail!("the daemon hung up before it admitted the command"),
         }
     }
@@ -641,6 +699,7 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
             | AdmissionFrame::Grant { .. }
             | AdmissionFrame::Cancel { .. } => {}
             AdmissionFrame::Stop { reason } => return Ok(Waited::Stopped(reason)),
+            AdmissionFrame::End { cause, space } => return Ok(Waited::Ended { cause, space }),
         }
     }
 }

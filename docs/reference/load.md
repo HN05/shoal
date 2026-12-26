@@ -304,7 +304,8 @@ continue work elsewhere if the machine stays away.
 
 Working agents normally continue after reboot. Idle agents wait for an
 update. Done assignments and sessions needing a picker require manual
-resume. Other commands end.
+resume. Other commands end. A `shoal run` command that waits for memory ends
+with exit code 143, and `shoal resume` lists it with the stopped commands.
 
 ## Interrupt a turn
 

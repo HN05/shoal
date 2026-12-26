@@ -16,6 +16,19 @@ use shoal_curves::Programs;
 /// When the wrappers' command first asked.
 const ARRIVED: UnixTime = UnixTime::from_seconds(100);
 
+/// The admission a wait for `run` ends with.
+async fn wait_admitted(
+    paths: &CommandPaths,
+    space: &SpaceSelector,
+    run: &CommandRun,
+    asked: (AdmitAs, UnixTime),
+) -> Result<Admission> {
+    match Admission::wait(paths, space, run, asked).await? {
+        Wait::Admitted(admission) => Ok(admission),
+        Wait::Ended(_) => anyhow::bail!("a stop of its space ended the wait"),
+    }
+}
+
 async fn admit_and_read_end(
     listener: &UnixListener,
 ) -> Result<(RunReport, tokio::net::UnixStream)> {
@@ -52,7 +65,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     let space = SpaceSelector::id(&"w".into());
     let wrapper = tokio::spawn(async move {
         let paths = CommandPaths::new(paths, None);
-        let admission = Admission::wait(&paths, &space, &run, (AdmitAs::New, ARRIVED)).await?;
+        let admission = wait_admitted(&paths, &space, &run, (AdmitAs::New, ARRIVED)).await?;
         admission.runs_as(&"run".into());
         let ran = RunReport::Ran {
             report: "run".into(),
@@ -98,7 +111,7 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
             let paths = CommandPaths::new(paths, None);
             let space = SpaceSelector::id(&"w".into());
             let admission =
-                Admission::wait(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?;
+                wait_admitted(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?;
             let _ = admitted.send(admission);
             anyhow::Ok(())
         }
@@ -204,7 +217,7 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
             let paths = CommandPaths::new(paths, None);
             let space = SpaceSelector::id(&"w".into());
             let admission =
-                Admission::wait(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?;
+                wait_admitted(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?;
             let _ = admitted.send(admission);
             anyhow::Ok(())
         }
@@ -264,7 +277,7 @@ fn waiting_wrapper(
     tokio::spawn(async move {
         let paths = CommandPaths::new(paths, None);
         let space = SpaceSelector::id(&"w".into());
-        Admission::wait(&paths, &space, &run, (admit_as, ARRIVED)).await?;
+        wait_admitted(&paths, &space, &run, (admit_as, ARRIVED)).await?;
         Ok(())
     })
 }
@@ -338,6 +351,96 @@ async fn a_stop_while_the_command_waits_ends_its_wait_with_the_reason() -> Resul
         .expect_err("a stop ends the wait");
     assert_eq!(error.to_string(), "critical memory pressure");
     Ok(())
+}
+
+#[tokio::test]
+async fn a_command_a_stop_of_its_space_ends_as_it_waits_is_kept_with_its_run_for_resume()
+-> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let wrapper = tokio::spawn(async move {
+        let paths = CommandPaths::new(paths, None);
+        let space = SpaceSelector::id(&"w".into());
+        let Wait::Ended(ended) =
+            Admission::wait(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?
+        else {
+            anyhow::bail!("the command was admitted");
+        };
+        let handed = Some("run".into());
+        anyhow::Ok(ended.keep(&["cargo".into(), "test".into()], handed).await)
+    });
+    let (_, stream) = guard(
+        "the waiting wrapper's connection",
+        accept_waiting(&listener),
+    )
+    .await?;
+    let mut stream = BufReader::new(stream);
+    let end = AdmissionFrame::End {
+        cause: shoal_protocol::agent_ends::EndCause::Shutdown,
+        space: shoal_ids::space_ids::SpaceNumber::new(3),
+    };
+    protocol::write(stream.get_mut(), &end).await?;
+
+    let reported: RunReport = guard("the command line", protocol::read(&mut stream)).await?;
+    let argv = vec!["cargo".to_owned(), "test".to_owned()];
+    let run = Some("run".into());
+    assert_eq!(reported, RunReport::Stopped { argv, run });
+    protocol::write(stream.get_mut(), &AdmissionFrame::Recorded).await?;
+    // As a command that ran and its stop ended.
+    let ran = guard("the wrapper's end", wrapper).await??;
+    assert_eq!(ran, crate::execution::Ran::Kept(143));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_runner_reports_no_end_of_a_run_the_daemon_ended_with_its_kept_command() -> Result<()> {
+    use futures_util::FutureExt as _;
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let wrapper = crate::execution::tests::Wrapper::at(temp.path(), None);
+    let result_file = temp.path().join("run.result");
+    let run = ("run".into(), "w".into(), result_file.as_path());
+    let command = vec!["cargo".into(), "test".into()];
+    // Its future holds the caller across awaits, so it runs here.
+    let runner =
+        crate::handed_runs::serve(wrapper.caller(), run, command, (test_run(), Some(ARRIVED)));
+    let daemon = async {
+        let (_, stream) = accept_waiting(&listener).await?;
+        let mut stream = BufReader::new(stream);
+        let end = AdmissionFrame::End {
+            cause: shoal_protocol::agent_ends::EndCause::DaemonStop,
+            space: shoal_ids::space_ids::SpaceNumber::new(3),
+        };
+        protocol::write(stream.get_mut(), &end).await?;
+        let reported: RunReport = protocol::read(&mut stream).await?;
+        assert!(
+            matches!(reported, RunReport::Stopped { run: Some(_), .. }),
+            "{reported:?}"
+        );
+        protocol::write(stream.get_mut(), &AdmissionFrame::Recorded).await?;
+        anyhow::Ok(stream)
+    };
+
+    let (ran, served) = guard("the runner's end", async { tokio::join!(runner, daemon) }).await;
+
+    assert_eq!(ran?, 143);
+    let _stream = served?;
+    // A report of the run's end connects before the runner returns.
+    assert!(listener.accept().now_or_never().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_kept_command_names_its_cause_and_the_resume_that_lists_it() {
+    let cause = shoal_protocol::agent_ends::EndCause::Shutdown;
+    assert_eq!(
+        crate::execution::pause::kept_command(&cause, shoal_ids::space_ids::SpaceNumber::new(223)),
+        "shoal: command stopped: the system is shutting down; shoal resume s223 lists it"
+    );
 }
 
 #[test]

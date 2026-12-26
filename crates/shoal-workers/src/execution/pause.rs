@@ -254,12 +254,20 @@ pub(super) async fn record_stopped_command(
     };
     match sent {
         Ok(()) => eprintln!(
-            "shoal: command stopped{}; shoal resume {} lists it",
-            stop.stated_reason(),
-            Selector::from(link.space_number(plan.space.number))
+            "{}",
+            kept_command(stop.cause(), link.space_number(plan.space.number))
         ),
         Err(error) => eprintln!("warning: cannot record stopped command: {error:#}"),
     }
+}
+
+/// What a command its stop for `cause` ended says once the daemon kept it
+/// for `shoal resume` of `space`.
+pub(super) fn kept_command(cause: &EndCause, space: SpaceNumber) -> String {
+    format!(
+        "shoal: command stopped: {cause}; shoal resume {} lists it",
+        Selector::from(space)
+    )
 }
 
 /// Sends it again after each reattach: a write an armed link lost to a

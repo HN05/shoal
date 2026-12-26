@@ -192,12 +192,19 @@ pub async fn serve(
     let started = Instant::now();
     let workspace = SpaceSelector::Id(workspace);
     let first = arrived_at.map_or(AdmitAs::New, |at| AdmitAs::Arrived { at });
-    let ran = crate::execution::run_command_as(caller, workspace, command, (command_run, first));
-    let ran = ran.await;
-    let code = ran.unwrap_or_else(|error| {
-        eprintln!("shoal: {error:#}");
-        1
-    });
+    let handed = Some(run.clone());
+    let ran =
+        crate::execution::run_command_as(caller, workspace, command, (command_run, first), handed);
+    let code = match ran.await {
+        Ok(crate::execution::Ran::Exited(code)) => code,
+        // The daemon ended the run as it kept the command, and refuses a
+        // report now that it revoked the run's scope.
+        Ok(crate::execution::Ran::Kept(code)) => return Ok(code),
+        Err(error) => {
+            eprintln!("shoal: {error:#}");
+            1
+        }
+    };
     let result = RunResult {
         code,
         seconds: started.elapsed().as_secs(),

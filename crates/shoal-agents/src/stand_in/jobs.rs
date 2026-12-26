@@ -35,7 +35,9 @@ impl Jobs for Recorded {
     }
 
     fn job_spaces(&self) -> BoxFuture<'_, HashSet<SpaceId>> {
-        Box::pin(async { HashSet::new() })
+        let jobs = self.running_jobs.lock().unwrap();
+        let spaces = (jobs.iter()).map(|job| job.space.clone()).collect();
+        Box::pin(async { spaces })
     }
 
     fn job_activities(&self) -> BoxFuture<'_, Result<Vec<JobActivity>>> {

@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{byte_counts::ByteCount, model::HeldBy};
 use shoal_curves::{Curve, FifoUse, Recording};
-use shoal_ids::{cache_claim_ids::CacheClaimId, execution_ids::ExecutionId, report_ids::ReportId};
+use shoal_ids::{
+    cache_claim_ids::CacheClaimId, execution_ids::ExecutionId, report_ids::ReportId,
+    run_ids::RunId, space_ids::SpaceNumber,
+};
 
 /// What a run of a configured command runs: the command's definition as
 /// the wrapper read it, before placeholders expand, and whether arguments
@@ -229,8 +232,16 @@ pub enum AdmissionFrame {
         reason: String,
     },
     /// The daemon recorded the run's end, which the wrapper sends again
-    /// until it reads this.
+    /// until it reads this, or kept the command a [`Self::End`] ended.
     Recorded,
+    /// A stop of the command's space, as before a shutdown, ended it for
+    /// `cause` while it waited: the wrapper sends its command line in a
+    /// [`RunReport::Stopped`], which the daemon keeps for `shoal resume` of
+    /// space `space` to list, and runs it no more.
+    End {
+        cause: crate::agent_ends::EndCause,
+        space: SpaceNumber,
+    },
 }
 
 /// What a pause freed of a command's RAM, without its active page cache.
@@ -244,13 +255,17 @@ pub struct RamFreed {
     pub took_ms: u64,
 }
 
+/// The exit code of a command its stop ended, as its SIGTERM would: that of
+/// its wrapper, and the result of the handed run that ran it.
+pub const ENDED_BY_STOP: i32 = 143;
+
 /// Whether a pause that freed `freed` of `held` bytes lets its command stay
 /// paused: at least half. Locked pages or full swap leave less.
 pub fn pause_is_enough(held: u64, freed: u64) -> bool {
     held.saturating_sub(freed) <= held / 2
 }
 
-/// Wrapper → daemon frames about an admitted command.
+/// Wrapper → daemon frames about a command's admission.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RunReport {
@@ -282,6 +297,13 @@ pub enum RunReport {
         jobs: Option<u32>,
     },
     Tokens(Tokens),
+    /// The command line of the command an [`AdmissionFrame::End`] ended,
+    /// with the handed run whose runner runs it, which ends with it.
+    Stopped {
+        argv: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        run: Option<RunId>,
+    },
     /// The paused command's memory went to swap, so its pause freed what
     /// it could: it holds `memory` in RAM and `swapped` in swap now.
     Reclaimed {

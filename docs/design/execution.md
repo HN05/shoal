@@ -206,3 +206,9 @@ recover admission immediately only from its recorded wrapper. Otherwise
 a caller could bypass the `skip_queue` permission. If the command ends
 during recovery, still report completion when the daemon returns within
 the [reattachment window](../reference/daemon.md#reattach-to-the-next-daemon).
+
+A shutdown that ends the machine's work ends the waiting commands before
+the system's signals do, so none ends as an ordinary failure. Each sends
+its command line, and the handed run its runner runs, to the daemon. The
+daemon keeps the command as a stopped command and ends the run in one
+write. The command then exits as a command its stop ended does.

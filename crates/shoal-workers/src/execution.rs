@@ -29,6 +29,7 @@ mod wake;
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::run_ids::RunId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
@@ -91,15 +92,39 @@ pub async fn run_command(
         };
         return run_tracked(caller, workspace, command, mode, None).await;
     };
-    run_command_as(caller, workspace, command, (run, AdmitAs::New)).await
+    let ran = run_command_as(caller, workspace, command, (run, AdmitAs::New), None);
+    Ok(ran.await?.code())
 }
 
+/// How a command that waited for admission ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ran {
+    /// It exited with this code, which its runner reports as its run's end.
+    Exited(i32),
+    /// A stop ended it as it waited, and the daemon kept it for `shoal
+    /// resume`, ending its handed run in the same write; it exits with this
+    /// code.
+    Kept(i32),
+}
+
+impl Ran {
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Exited(code) | Self::Kept(code) => code,
+        }
+    }
+}
+
+/// Run `command` once admitted as `run`, first as `first` says. `handed`
+/// names the run whose runner runs it, which a stop that ends the command
+/// as it waits ends with it.
 pub async fn run_command_as(
     caller: Caller<'_>,
     workspace: SpaceSelector,
     command: Vec<OsString>,
     (run, first): (CommandRun, AdmitAs),
-) -> Result<i32> {
+    handed: Option<RunId>,
+) -> Result<Ran> {
     let directory = run.directory.clone();
     let arrived_at = match &first {
         AdmitAs::Arrived { at } => *at,
@@ -108,7 +133,10 @@ pub async fn run_command_as(
     let mut admit_as = first;
     loop {
         let asked = (admit_as.clone(), arrived_at);
-        let admission = Admission::wait(caller.paths, &workspace, &run, asked).await?;
+        let admission = match Admission::wait(caller.paths, &workspace, &run, asked).await? {
+            admission::Wait::Admitted(admission) => admission,
+            admission::Wait::Ended(ended) => return Ok(ended.keep(&command, handed).await),
+        };
         let mode = Mode::Admitted {
             directory: directory.clone(),
             admission: admission.clone(),
@@ -116,17 +144,17 @@ pub async fn run_command_as(
         let code = run_tracked(caller, workspace.clone(), command.clone(), mode, None).await?;
         if admission.cancelled() {
             eprintln!("shoal: {} cancelled in the queue", run.key);
-            return Ok(if code == 0 { 1 } else { code });
+            return Ok(Ran::Exited(if code == 0 { 1 } else { code }));
         }
         let stop =
             admission::stop_reason(admission.stopped(), admission.exited_after_pause(), code);
         let Some(reason) = stop else {
-            return Ok(code);
+            return Ok(Ran::Exited(code));
         };
         let next = AfterStop::after(admission.left_nothing());
         eprintln!("{}", admission::stopped_message(&run.key, &reason, next));
         if next != AfterStop::RunsAgain {
-            return Ok(if code == 0 { 1 } else { code });
+            return Ok(Ran::Exited(if code == 0 { 1 } else { code }));
         }
         admit_as = admit_as.rerun_after(admission.execution());
     }

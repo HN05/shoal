@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tokio::sync::{Notify, futures::Notified, watch};
+use tokio::sync::{Notify, futures::Notified, oneshot, watch};
 
 mod entry_waits;
 use entry_waits::EntryWaits;
@@ -27,6 +27,7 @@ use shoal_daemon_base::blockers::{Lookup, Lookups, Target};
 use shoal_daemon_base::jobs::AdmittedJob;
 use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
+use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
 use shoal_schedule::{exclusive::Need, overlap::Spent, overrun::PAUSE_LIMIT};
@@ -170,6 +171,9 @@ struct OneShot {
     /// Pauses the run for higher-ranked work and resumes it; none for a
     /// run that cannot pause, such as a seed build.
     pause: Option<PauseRun>,
+    /// Ends the waiting command for a stop of its space, which names the
+    /// cause, until it is used; none for a run that no such stop ends.
+    end: Option<EndRun>,
     /// Where it stands toward a pause for higher-ranked work.
     pause_state: PauseState,
     /// What it holds in swap, which `using` counts while it runs and
@@ -641,6 +645,14 @@ pub struct AdmittedOneShot {
 /// What stops a one-shot run, given why.
 type StopRun = Box<dyn FnOnce(&str) + Send + Sync>;
 
+/// What ends a waiting command for a stop of its space, given the stop's
+/// cause.
+type EndRun = Box<dyn FnOnce(&EndCause) -> Ending + Send + Sync>;
+
+/// A waiting command's end, which closes once the command was kept for
+/// `shoal resume` or hung up first.
+pub type Ending = oneshot::Receiver<()>;
+
 /// Which admitted one-shot runs protection stops.
 pub enum OneShotStop {
     /// The run that started last.
@@ -1070,6 +1082,7 @@ impl AgentQueue {
                 admitted,
                 stop: Some(Box::new(stop)),
                 pause: None,
+                end: None,
                 pause_state: PauseState::Running,
                 swapped: 0,
                 cached: 0,
@@ -1324,6 +1337,28 @@ impl AgentQueue {
             stop(reason);
         }
         cancelled
+    }
+
+    /// End every command that waits to run in a space `ends` takes, for
+    /// the stop of those spaces `cause` names, returning their ends.
+    pub fn end_waiting_commands(
+        &self,
+        ends: impl Fn(&SpaceId) -> bool,
+        cause: &EndCause,
+    ) -> Vec<Ending> {
+        let ending: Vec<EndRun> = {
+            let mut oneshots = self.oneshots.lock().unwrap();
+            (oneshots.runs.values_mut())
+                .filter(|run| run.waits())
+                .filter(|run| (run.serving.as_ref()).is_some_and(|serving| ends(&serving.space)))
+                .filter_map(|run| {
+                    let end = run.end.take()?;
+                    run.stop = None;
+                    Some(end)
+                })
+                .collect()
+        };
+        ending.into_iter().map(|end| end(cause)).collect()
     }
 
     /// Where the admitted command or seed build `id` runs, once it said.
@@ -1725,6 +1760,14 @@ impl OneShotAdmission<'_> {
             };
             (run.using.saturating_sub(swapped)).saturating_sub(run.cached)
         })
+    }
+
+    /// Let a stop of its space end the run through `end` while it waits.
+    pub fn ends_with(&self, end: impl FnOnce(&EndCause) -> Ending + Send + Sync + 'static) {
+        let mut oneshots = self.queue.oneshots.lock().unwrap();
+        if let Some(run) = oneshots.runs.get_mut(&self.number) {
+            run.end = Some(Box::new(end));
+        }
     }
 
     /// Let higher-ranked work pause the run through `pause`.

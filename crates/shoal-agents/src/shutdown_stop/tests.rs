@@ -396,3 +396,19 @@ async fn a_hand_overs_news_leaves_out_the_agents_whose_spaces_went() {
     let told = running.told(Shutdown::Away, &handed).await;
     assert_eq!(told, [stays.id.clone()].into());
 }
+
+#[test]
+fn a_stop_waits_for_ended_commands_within_its_window() {
+    let started = tokio::time::Instant::now();
+    let after = |window: HandoverWindow| window.keeping_deadline(started) - started;
+    // logind's default window leaves the hand-over 4 seconds.
+    assert_eq!(
+        after(HandoverWindow::Shared(Duration::from_secs(5))),
+        Duration::from_secs(2)
+    );
+    let until = HandoverWindow::Until(started + Duration::from_secs(60));
+    assert_eq!(after(until), KEEPING_LIMIT);
+    // A window that begins once the stop ended leaves it the whole wait.
+    let own = HandoverWindow::Own(Duration::from_secs(1));
+    assert_eq!(after(own), KEEPING_LIMIT);
+}

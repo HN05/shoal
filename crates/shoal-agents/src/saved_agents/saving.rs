@@ -14,6 +14,7 @@ use super::pauses::{self, Halt, Paused};
 use super::rows::{self, Restore};
 use crate::Agents;
 use crate::execution::recovery::{Record, RecordExt as _, Stage};
+use crate::follow_ups::FollowUps;
 use crate::log;
 
 /// The agent a wrapper paused, as it reported the pause.
@@ -104,17 +105,26 @@ impl Agents {
         (argv, report): (Vec<String>, ReportId),
     ) -> Result<()> {
         let (space, execution) = (space.clone(), execution.clone());
-        // A report sent again after a lost answer keeps nothing more, even
-        // once a resume took the command it kept.
         (self.write_saved(daemon, move |tx| {
-            let key = (&space, &execution);
-            let saved = apply_once(tx, &report, |tx| {
-                rows::save_command(tx, key, argv, UnixTime::now())
-            })?;
-            Ok(((), saved.unwrap_or_default()))
+            let saved = save_command(tx, (&space, &execution), (argv, report), UnixTime::now());
+            Ok(((), saved?))
         }))
         .await
     }
+}
+
+/// Keep `argv`, a command the stop of the space's execution ended, for
+/// `shoal resume`, as `report` reports it at `now`. A report sent again
+/// after a lost answer keeps nothing more, even once a resume took the
+/// command it kept.
+pub(crate) fn save_command(
+    tx: &shoal_store::Write<'_>,
+    key: (&SpaceId, &ExecutionId),
+    (argv, report): (Vec<String>, ReportId),
+    now: UnixTime,
+) -> Result<FollowUps> {
+    let saved = apply_once(tx, &report, |tx| rows::save_command(tx, key, argv, now))?;
+    Ok(saved.unwrap_or_default())
 }
 
 #[cfg(test)]

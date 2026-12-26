@@ -22,6 +22,7 @@ use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::model::Space;
 use crate::protocol::QueuedLaunches;
+use crate::queue::Ending;
 use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 use shoal_daemon_base::jobs::JobStop;
 use shoal_protocol::space_names::SpaceSelector;
@@ -62,14 +63,18 @@ pub enum Shutdown {
 }
 
 impl Shutdown {
-    fn request(self) -> StopRequest {
-        StopRequest::shutdown(match self {
+    fn cause(self) -> EndCause {
+        match self {
             Self::System => EndCause::Shutdown,
             Self::Daemon => EndCause::DaemonStop,
             Self::Away => EndCause::WalkedAway,
             Self::Sleep => EndCause::MachineSleep,
             Self::Pause => EndCause::MachinePause,
-        })
+        }
+    }
+
+    fn request(self) -> StopRequest {
+        StopRequest::shutdown(self.cause())
     }
 
     /// When the work stopped, as the user's notifications say it.
@@ -149,8 +154,10 @@ impl Agents {
     /// Stop the spaces `shoal stop --all` stops. Each wrapper saves its agent
     /// before the stop and requests the restores that need no user, which the
     /// stop keeps with those already waiting. CI jobs keep running unless
-    /// `shutdown` ends them, each alone, to rerun. The agent queue stays held
-    /// until a system shutdown is cancelled, so nothing starts again before it.
+    /// `shutdown` ends them, each alone, to rerun. A shutdown that ends the
+    /// machine's work also ends the commands that wait for memory, which keep
+    /// themselves for `shoal resume`. The agent queue stays held until a
+    /// system shutdown is cancelled, so nothing starts again before it.
     ///
     /// Then, on a machine joined to a hub, hand the spaces with something to
     /// do over to the machines the hub places them on, or as the machine
@@ -186,6 +193,12 @@ impl Agents {
         let stops = |space: &Space| {
             !left.contains(&space.id) && (shutdown.stops_every_space() || leave.hands_over(space))
         };
+        let ending = if shutdown.ends_work() {
+            let ends = |space: &SpaceId| !left.contains(space);
+            (self.agent_queue).end_waiting_commands(ends, &shutdown.cause())
+        } else {
+            Vec::new()
+        };
         let spaces = self.stop_every_target(daemon, shutdown.moment(), stops, |space| async move {
             self.stop_keeping_restores(daemon, &SpaceSelector::id(&space), shutdown.request())
                 .await
@@ -195,7 +208,8 @@ impl Agents {
                 daemon.job_stops().stop_jobs_to_rerun(why).await;
             }
         };
-        let (stopped, ()) = tokio::join!(spaces, jobs);
+        let kept = kept(ending, window.keeping_deadline(started));
+        let (stopped, (), ()) = tokio::join!(spaces, jobs, kept);
         // A shutdown during a hand-over once the user walked away or paused
         // the machine, or before a sleep, goes ahead, leaving alone the
         // spaces under way.
@@ -581,10 +595,40 @@ impl HandoverWindow {
             Self::Until(deadline) => deadline,
         }
     }
+
+    /// The latest the stop that `started` waits for the waiting commands it
+    /// ended to be kept: at most [`KEEPING_LIMIT`], and within a window
+    /// that counts from the stop, half what it leaves the hand-over, so the
+    /// rest sends it.
+    fn keeping_deadline(self, started: Instant) -> Instant {
+        let limit = started + KEEPING_LIMIT;
+        match self {
+            Self::Own(_) => limit,
+            Self::Shared(_) | Self::Until(_) => {
+                let left = self.deadline(started).saturating_duration_since(started);
+                limit.min(started + left / 2)
+            }
+        }
+    }
 }
 
 /// What a stop before a shutdown keeps of its window after a hand-over.
 const HANDOVER_MARGIN: Duration = Duration::from_secs(1);
+
+/// How long a stop waits for the waiting commands it ended to be kept,
+/// which takes a message to each wrapper and its answer.
+const KEEPING_LIMIT: Duration = Duration::from_secs(5);
+
+/// Wait until each command of `ending` was kept for `shoal resume` or hung
+/// up, at most until `deadline`.
+async fn kept(ending: Vec<Ending>, deadline: Instant) {
+    if tokio::time::timeout_at(deadline, join_all(ending))
+        .await
+        .is_err()
+    {
+        log!("stop: a waiting command it ended was not kept in time");
+    }
+}
 
 /// Those of the `stopped` spaces that stay here, which `handed` does not
 /// say this machine left to the hub.

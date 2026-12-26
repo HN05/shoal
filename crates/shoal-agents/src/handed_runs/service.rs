@@ -7,7 +7,9 @@ use std::{
 use anyhow::{Context as _, Result, ensure};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
-use shoal_ids::{execution_ids::ExecutionId, run_ids::RunId, space_ids::SpaceId};
+use shoal_ids::{
+    execution_ids::ExecutionId, report_ids::ReportId, run_ids::RunId, space_ids::SpaceId,
+};
 use shoal_protocol::{
     handed_runs::{HandedRun, RunEnd, RunOutput, RunResult, StartedRun},
     model::Repository,
@@ -384,6 +386,43 @@ impl Agents {
         super::unended(&self.store.state())
     }
 
+    /// Keep `argv`, a command that a stop ended as it waited in `space`, for
+    /// `shoal resume`, as `report` reports it, and end `run`, the handed run
+    /// whose runner runs it, in the same write, so no package carries the
+    /// run on whether or not its runner reports the end.
+    pub async fn keep_ended_command(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        (argv, report): (Vec<String>, ReportId),
+        run: Option<RunId>,
+    ) -> Result<()> {
+        let followed = run
+            .as_ref()
+            .is_some_and(|run| self.handed_runs.followed(run));
+        let records = self.records.clone();
+        let space = space.clone();
+        // A command that never ran has no execution, so its record takes an
+        // ID of its own.
+        let execution = ExecutionId::generate();
+        let now = UnixTime::now();
+        let follow_ups = (self.store)
+            .write(move |tx| {
+                let key = (&space, &execution);
+                let saved =
+                    crate::saved_agents::saving::save_command(tx, key, (argv, report), now)?;
+                let Some(run) = &run else {
+                    return Ok(saved);
+                };
+                let ended = super::end_kept(tx, &*records, (&space, run), (followed, now))?;
+                Ok(saved.and(ended))
+            })
+            .await?;
+        self.handed_runs.ended.send_replace(());
+        self.follow_up(daemon, follow_ups).await;
+        Ok(())
+    }
+
     /// The processes of the runners whose runs have not ended, which Shoal
     /// tracks through the runs' records, whichever daemon started them.
     pub fn handed_runners(&self) -> Vec<Identity> {
@@ -439,3 +478,6 @@ pub(super) async fn remove_outputs(expired: Vec<std::path::PathBuf>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
