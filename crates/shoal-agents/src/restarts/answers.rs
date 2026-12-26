@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Result, anyhow};
+use shoal_ids::space_ids::SpaceId;
 use shoal_store::operations::OperationId;
 use shoal_terminal::sessions::Origin;
 use tokio::sync::oneshot;
@@ -33,9 +34,10 @@ pub enum Answer {
 pub enum Waiter {
     /// A request for it.
     Request,
-    /// The daemon's own action on a restart it kept, which lets the restart
-    /// begin again once its stop never reached the agent.
-    Action,
+    /// The daemon's own action on the restart of this generation, which it
+    /// kept, and which it lets begin again once its stop never reached the
+    /// agent.
+    Action(OperationId),
 }
 
 /// What the daemon's action on a restart whose stop never reached the agent
@@ -56,18 +58,27 @@ pub type Receiver = oneshot::Receiver<Result<Option<Origin>>>;
 
 type Sender = oneshot::Sender<Result<Option<Origin>>>;
 
+/// One that waits for a restart under way.
+#[derive(Debug)]
+struct Waits {
+    waiter: Waiter,
+    /// The space that asked; none for the user.
+    asked_by: Option<SpaceId>,
+    sender: Sender,
+}
+
 /// Who waits for each restart under way, by its generation.
-type Waiting = HashMap<OperationId, Vec<(Waiter, Sender)>>;
+type Waiting = HashMap<OperationId, Vec<Waits>>;
 
 /// Those that waited for a restart a newer one superseded, which go on
 /// waiting for the newer one.
 #[derive(Debug, Default)]
-pub struct Adopted(Vec<(Waiter, Sender)>);
+pub struct Adopted(Vec<Waits>);
 
 impl Adopted {
     /// Tell each that no restart takes them over, for `reason`.
     pub fn fail(self, reason: &str) {
-        for (_, sender) in self.0 {
+        for Waits { sender, .. } in self.0 {
             // The request may have gone with its client.
             let _ = sender.send(Err(anyhow!(reason.to_owned())));
         }
@@ -81,17 +92,46 @@ pub struct Answers {
 }
 
 impl Answers {
-    /// `waiter`, which waits for the restart of `generation`. A transaction
-    /// that records the request adds it, so the answer of a later one,
-    /// which follows that one's commit, reaches it.
-    pub fn wait(&self, generation: OperationId, waiter: Waiter) -> Receiver {
+    /// `waiter`, which waits for the restart of `generation` that `asked_by`
+    /// asked for. A transaction that records the request adds it, so the
+    /// answer of a later one, which follows that one's commit, reaches it.
+    pub fn wait(
+        &self,
+        generation: OperationId,
+        waiter: Waiter,
+        asked_by: Option<SpaceId>,
+    ) -> Receiver {
         let (sender, receiver) = oneshot::channel();
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-        waiting
-            .entry(generation)
-            .or_default()
-            .push((waiter, sender));
+        waiting.entry(generation).or_default().push(Waits {
+            waiter,
+            asked_by,
+            sender,
+        });
         receiver
+    }
+
+    /// The generations of the kept restarts that the daemon carries out as
+    /// the restart of `generation`, which one that joined it differs from.
+    pub(super) fn acted_on(&self, generation: OperationId) -> Vec<OperationId> {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        (waiting.get(&generation).into_iter().flatten())
+            .filter_map(|waits| match waits.waiter {
+                Waiter::Action(kept) => Some(kept),
+                Waiter::Request => None,
+            })
+            .collect()
+    }
+
+    /// Whether a request of `asked_by` still waits for the restart of
+    /// `generation`, whose client has not gone.
+    pub(super) fn any_request(&self, generation: OperationId, asked_by: Option<&SpaceId>) -> bool {
+        let waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        (waiting.get(&generation).into_iter().flatten()).any(|waits| {
+            waits.waiter == Waiter::Request
+                && waits.asked_by.as_ref() == asked_by
+                && !waits.sender.is_closed()
+        })
     }
 
     /// Take the requests that wait for the restart of `generation`, which a
@@ -101,8 +141,8 @@ impl Answers {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         let all = waiting.remove(&generation).unwrap_or_default();
         let (requests, actions): (Vec<_>, Vec<_>) =
-            (all.into_iter()).partition(|(waiter, _)| *waiter == Waiter::Request);
-        for (_, sender) in actions {
+            (all.into_iter()).partition(|waits| waits.waiter == Waiter::Request);
+        for Waits { sender, .. } in actions {
             // The action may have ended already.
             let _ = sender.send(Err(Undelivered.into()));
         }
@@ -125,12 +165,13 @@ impl Answers {
     pub fn answer(&self, generation: OperationId, answer: &Answer) {
         let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
         let all = waiting.remove(&generation).unwrap_or_default();
-        let (answered, kept): (Vec<_>, Vec<_>) = (all.into_iter())
-            .partition(|(waiter, _)| *answer != Answer::Undelivered || *waiter == Waiter::Action);
+        let (answered, kept): (Vec<_>, Vec<_>) = (all.into_iter()).partition(|waits| {
+            *answer != Answer::Undelivered || matches!(waits.waiter, Waiter::Action(_))
+        });
         if !kept.is_empty() {
             waiting.insert(generation, kept);
         }
-        for (_, sender) in answered {
+        for Waits { sender, .. } in answered {
             // The request may have gone with its client.
             let _ = sender.send(match answer {
                 Answer::Ran(place) => Ok(place.clone()),

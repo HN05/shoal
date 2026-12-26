@@ -74,10 +74,11 @@ async fn deletion_ends_the_viewer_before_reporting_usage() {
     let f = Fixture::new().await;
     let space = f.chat("gone").await;
     let records = f.agents.records.clone();
+    let failures = f.agents.restarts.failures.clone();
     let effects = f
         .agents
         .store
-        .write(move |tx| delete_execution(tx, &*records, &"gone".into(), &[]))
+        .write(move |tx| delete_execution(tx, (&*records, &failures), &"gone".into(), &[]))
         .await
         .unwrap();
     assert_eq!(

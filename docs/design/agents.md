@@ -101,6 +101,13 @@ refuse that record. Its pause's write records the stop alerted, and
 protection takes that record as its own. A stop the store could not
 record alerts through its stop request, which no record marks.
 
+Several writes can end a failed restart, such as a wrapper's report, a stop
+or the space's completion. Each alerts through the same recorder. It tells
+the space that asked, here or through the hub, or else the user, unless a
+request of the same asker waits in memory to hear the answer. A request
+that someone else made for the same restart silences no one, and neither
+does one that already heard that the restart waits for processes.
+
 ## What orders agents' work
 
 The agents' service orders what spans I/O with

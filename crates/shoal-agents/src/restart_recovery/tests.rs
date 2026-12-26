@@ -547,10 +547,11 @@ async fn forgetting_an_unknown_agent_settles_and_reports_its_exit_once() {
     let space = f.chat("unknown").await;
     let records = f.agents.records.clone();
     let inherited = f.agents.config.inherited().clone();
+    let failures = f.agents.restarts.failures.clone();
     f.agents
         .store
         .write(move |tx| {
-            let records = (&*records, &inherited);
+            let records = (&*records, &inherited, &failures);
             let id = ExecutionId::from("unknown");
             crate::executions::lifecycle::mark_unknown(tx, &id)?;
             let expected = FollowUps::settle(&space).and(FollowUps::call(Call::RecordExit(space)));

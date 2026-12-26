@@ -396,6 +396,7 @@ async fn service(
         records.clone(),
         Arc::new(recorded.clone()),
         Arc::new(recorded.clone()),
+        crate::restarts::failures::Failures::new(Arc::new(recorded.clone())),
         Arc::new(recorded.clone()),
         hosts,
         shoal_core::host_readings::HostReadings::fixed(),

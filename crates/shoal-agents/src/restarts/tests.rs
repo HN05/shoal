@@ -3,6 +3,7 @@ use shoal_selectors::Selector;
 use std::{sync::Arc, time::Duration};
 
 use crate::agent_operations::AgentOperations;
+use shoal_daemon_base::alerts::AlertKind;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::space_names::SpaceSelector;
@@ -499,12 +500,11 @@ async fn a_deferred_restart_that_fails_reaches_the_user() {
     let fixture = Arc::new(Fixture::new().await);
     let (workspace, execution) = working(&fixture).await;
     fail_after_the_turn(&fixture, &workspace, &execution, Caller::root()).await;
-    let notified = fixture.recorded.notified.lock().unwrap();
+    let alerts = fixture.user_alerts();
     assert!(
-        (notified.iter()).any(|(kind, message)| *kind
-            == shoal_daemon_base::alerts::AlertKind::RecoveryBlocked
-            && message.contains(FAILURE)),
-        "{notified:?}"
+        matches!(&alerts[..], [(AlertKind::RecoveryBlocked, Some(space), message)]
+            if *space == workspace.id && message.contains(FAILURE)),
+        "{alerts:?}"
     );
 }
 
@@ -1086,12 +1086,13 @@ async fn a_deferred_restart_that_fails_reaches_the_coordinator_that_asked() {
         device: None,
     };
     fail_after_the_turn(&fixture, &workspace, &execution, &caller).await;
-    let told = fixture.recorded.told.lock().unwrap();
+    let state = fixture.agents.store.state();
+    let told = shoal_daemon_base::alerts::of_recipient(&state, Some(&coordinator.id));
     assert!(
-        (told.iter())
-            .any(|(space, _, message)| *space == coordinator.id && message.contains(FAILURE)),
+        matches!(&told[..], [alert] if alert.message().contains(FAILURE)),
         "{told:?}"
     );
+    assert!(fixture.user_alerts().is_empty());
 }
 
 #[tokio::test]
@@ -1567,7 +1568,8 @@ async fn a_newer_request_answers_those_that_waited_for_an_undelivered_restart() 
         .await
         .unwrap();
     let (_, generation) = found.unwrap();
-    let earlier = (fixture.agents.restarts.waiters).wait(&workspace.id, generation, Vec::new());
+    let earlier =
+        (fixture.agents.restarts.waiters).wait(&workspace.id, generation, None, Vec::new());
     (fixture
         .agents
         .set_agent_state(daemon, &space, AgentState::Idle, None, None))
@@ -1682,8 +1684,12 @@ async fn a_superseded_restart_hands_its_requests_over_and_releases_its_action() 
         .await
         .unwrap();
     let answers = &fixture.agents.restarts.answers;
-    let action = answers.wait(generations.0, super::answers::Waiter::Action);
-    let request = answers.wait(generations.0, super::answers::Waiter::Request);
+    let action = answers.wait(
+        generations.0,
+        super::answers::Waiter::Action(generations.0),
+        None,
+    );
+    let request = answers.wait(generations.0, super::answers::Waiter::Request, None);
 
     let adopted = answers.supersede(generations.0);
     let error = action.await.unwrap().unwrap_err();
@@ -1796,8 +1802,9 @@ async fn an_undelivered_reset_leaves_a_restart_begun_since_alone() {
     let (workspace, execution) = working(&fixture).await;
     let id = &execution.plan.id;
     let earlier = begin_space_restart(&fixture, &workspace.id, id).await;
+    let failures = fixture.agents.restarts.failures.clone();
     let _ = (fixture.agents.store)
-        .write(move |tx| record::fail(tx, earlier.generation, "ended"))
+        .write(move |tx| record::fail(tx, earlier.generation, "ended", &failures))
         .await
         .unwrap();
     let _begun = begin_space_restart(&fixture, &workspace.id, id).await;

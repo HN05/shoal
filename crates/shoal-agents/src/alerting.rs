@@ -12,6 +12,7 @@ use shoal_store::{Write, tree::TrackedAgents};
 use crate::Agents;
 use crate::daemon::{AlertRecords, Records};
 use crate::follow_ups::FollowUps;
+use crate::restarts::failures::Failures;
 
 /// What records Shoal's alerts in a write of the agents' records. The
 /// agents that ran here as the write began, with the conversions the write
@@ -21,9 +22,15 @@ pub struct Alerting {
     alerts: Arc<dyn AlertRecords>,
     records: Arc<dyn Records>,
     running: Vec<SpaceId>,
+    restart_failures: Failures,
 }
 
 impl Alerting {
+    /// What records the alert of a restart that the write fails.
+    pub(crate) fn restart_failures(&self) -> &Failures {
+        &self.restart_failures
+    }
+
     pub fn notify(&self, tx: &Write<'_>, alert: NewAlert) -> Result<FollowUps> {
         let mut agents = self.running.clone();
         agents.extend(self.records.spaces().converting_to_workspaces(&tx.state()));
@@ -61,8 +68,10 @@ impl Alerting {
     pub(crate) fn for_user() -> Self {
         let recorded = crate::stand_in::Recorded::default();
         let records = crate::stand_in::SuppliedRecords::recorded(&recorded);
+        let alerts: Arc<dyn AlertRecords> = Arc::new(recorded);
         Self {
-            alerts: Arc::new(recorded),
+            restart_failures: Failures::new(alerts.clone()),
+            alerts,
             records: Arc::new(records),
             running: Vec::new(),
         }
@@ -77,6 +86,7 @@ impl Agents {
             alerts: self.alerts.clone(),
             records: self.records.clone(),
             running: self.running_agent_workspaces().await,
+            restart_failures: self.restarts.failures.clone(),
         }
     }
 }

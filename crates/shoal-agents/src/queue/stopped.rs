@@ -810,10 +810,11 @@ impl Agents {
     ) -> Result<()> {
         let _gate = self.claim_admission().await?;
         let (id, cause) = (workspace_id.to_owned(), cause.clone());
+        let failures = self.restarts.failures.clone();
         (self.write_saved(daemon, move |tx| {
             Ok((
                 (),
-                super::cancelled_restores::cancel_restores(tx, &id, &cause)?,
+                super::cancelled_restores::cancel_restores(tx, &id, &cause, &failures)?,
             ))
         }))
         .await

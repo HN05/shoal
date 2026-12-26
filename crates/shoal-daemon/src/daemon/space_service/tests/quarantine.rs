@@ -23,6 +23,9 @@ fn records() -> Arc<dyn shoal_spaces::daemon::Records> {
             Default::default(),
             Default::default(),
         )),
+        shoal_agents::restarts::failures::Failures::new(Arc::new(
+            crate::daemon::agent_service::AgentAlerts(Default::default()),
+        )),
     ))
 }
 

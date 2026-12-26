@@ -36,20 +36,6 @@ impl Alerts for Recorded {
         Box::pin(async {})
     }
 
-    /// Tell a space the stand-in records, whose agent hears it.
-    fn tell_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool> {
-        let heard = self.find(id).is_some();
-        if heard {
-            self.told.lock().unwrap().push((id.clone(), kind, message));
-        }
-        Box::pin(async move { heard })
-    }
-
     fn report_state_failure<'a>(
         &'a self,
         selector: &'a SpaceSelector,
@@ -79,5 +65,24 @@ impl AlertRecords for Recorded {
             user: recorded.new,
             ..Default::default()
         })
+    }
+
+    /// A space the stand-in does not record takes nothing.
+    fn tell_space(
+        &self,
+        tx: &shoal_store::Write<'_>,
+        id: &SpaceId,
+        kind: AlertKind,
+        message: String,
+    ) -> Result<Option<shoal_daemon_base::notifications::Alerted>> {
+        if self.find(id).is_none() {
+            return Ok(None);
+        }
+        let alert = shoal_daemon_base::alerts::NewAlert::shoal(kind, About::default(), message);
+        shoal_daemon_base::alerts::insert(tx, Some(id), &alert, false)?;
+        Ok(Some(shoal_daemon_base::notifications::Alerted {
+            wakes: shoal_daemon_base::signals::Wake::Messages.into(),
+            user: false,
+        }))
     }
 }

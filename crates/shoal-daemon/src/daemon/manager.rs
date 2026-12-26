@@ -131,10 +131,16 @@ impl Manager {
                 acts_on_global_config(&paths).then(|| config_state.clone()),
             ),
         };
+        let agent_alerts = Arc::new(super::agent_service::AgentAlerts(
+            coordination_records.clone(),
+        ));
+        let restart_failures =
+            shoal_agents::restarts::failures::Failures::new(agent_alerts.clone());
         let space_records: Arc<dyn shoal_spaces::daemon::Records> =
             Arc::new(super::space_service::SpaceRecords::new(
                 coordination_records.clone(),
                 config_state.clone(),
+                restart_failures.clone(),
             ));
         let runner = Arc::new(shoal_runner::Runner::new(
             store.clone(),
@@ -194,9 +200,8 @@ impl Manager {
             shared_limits,
             Arc::new(super::agent_service::AgentRecords),
             Arc::new(super::agent_service::SpaceRemovals(space_removals.clone())),
-            Arc::new(super::agent_service::AgentAlerts(
-                coordination_records.clone(),
-            )),
+            agent_alerts,
+            restart_failures,
             Arc::new(super::agent_service::AgentCompletions(
                 space_records.clone(),
             )),

@@ -9,6 +9,7 @@ use shoal_store::Write;
 use super::store::{remove_entries, restores};
 use crate::control::restart::renewal::cancel_renewals;
 use crate::follow_ups::FollowUps;
+use crate::restarts::failures::Failures;
 use crate::saved_agents::rows;
 
 /// Cancel the restores of the space `id`'s stopped agents, requested,
@@ -19,8 +20,13 @@ use crate::saved_agents::rows;
 /// free, so dispatch queues no request and a restart records no restore
 /// meanwhile. A restore whose agent already
 /// registered has left the queue.
-pub fn cancel_restores(tx: &Write<'_>, id: &SpaceId, cause: &EndCause) -> Result<FollowUps> {
-    let mut follow_ups = cancel_renewals(tx, id)?;
+pub fn cancel_restores(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    cause: &EndCause,
+    failures: &Failures,
+) -> Result<FollowUps> {
+    let mut follow_ups = cancel_renewals(tx, id, failures)?;
     let mut cancelled = Vec::new();
     for (execution, _) in rows::restore_requests(&tx.state(), id) {
         follow_ups = follow_ups.and(rows::clear_restore_request(tx, &execution)?);
@@ -38,9 +44,9 @@ pub fn cancel_restores(tx: &Write<'_>, id: &SpaceId, cause: &EndCause) -> Result
 /// and cancel the restores of its stopped agents for
 /// [`EndCause::WorkDone`], as [`cancel_restores`] does. `shoal resume`
 /// still restores those agents.
-pub fn finish_work(tx: &Write<'_>, id: &SpaceId) -> Result<FollowUps> {
+pub fn finish_work(tx: &Write<'_>, id: &SpaceId, failures: &Failures) -> Result<FollowUps> {
     let forgotten = rows::forget_last_sessions(tx, id)?;
-    Ok(forgotten.and(cancel_restores(tx, id, &EndCause::WorkDone)?))
+    Ok(forgotten.and(cancel_restores(tx, id, &EndCause::WorkDone, failures)?))
 }
 
 /// Delete the restores the daemon starts of the space `id`'s stopped

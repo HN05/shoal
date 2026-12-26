@@ -12,9 +12,13 @@ use tokio::sync::oneshot;
 
 use crate::model::RestartOutcome;
 
-/// A request that waits for a recorded restart, answered with what the
-/// daemon did or why it failed.
-pub(super) type Waiter = oneshot::Sender<Result<RestartOutcome, String>>;
+/// A request that waits for a recorded restart.
+pub(super) struct Waiter {
+    /// The space that asked; none for the user.
+    asked_by: Option<SpaceId>,
+    /// Hears what the daemon did or why it failed.
+    answer: oneshot::Sender<Result<RestartOutcome, String>>,
+}
 
 /// What a request that waits for a recorded restart receives.
 pub(super) type RecordedAnswer = oneshot::Receiver<Result<RestartOutcome, String>>;
@@ -45,21 +49,41 @@ impl Waiters {
         taken.into_iter().map(|(_, waiter)| waiter).collect()
     }
 
-    /// Have the request wait for the restart of `generation` kept for the
-    /// space `id`, with `waiting`, those that waited for the one it
+    /// Have the request of `asked_by` wait for the restart of `generation`
+    /// kept for the space `id`, with `waiting`, those that waited for the one it
     /// superseded.
     pub(super) fn wait(
         &self,
         id: &SpaceId,
         generation: OperationId,
+        asked_by: Option<SpaceId>,
         waiting: Vec<Waiter>,
     ) -> RecordedAnswer {
-        let (waiter, answer) = oneshot::channel();
+        let (sender, answer) = oneshot::channel();
+        let waiter = Waiter {
+            asked_by,
+            answer: sender,
+        };
         let mut waiters = self.lock();
         let waiting = waiting.into_iter().chain([waiter]);
         let entries = waiters.entry(id.clone()).or_default();
         entries.extend(waiting.map(|waiter| (generation, waiter)));
         answer
+    }
+
+    /// Whether a request of `asked_by` still waits for the restart of
+    /// `generation` kept for the space `id`, whose client has not gone.
+    pub(super) fn any_waits(
+        &self,
+        id: &SpaceId,
+        generation: OperationId,
+        asked_by: Option<&SpaceId>,
+    ) -> bool {
+        (self.lock().get(id).into_iter().flatten()).any(|(waits_for, waiter)| {
+            *waits_for == generation
+                && waiter.asked_by.as_ref() == asked_by
+                && !waiter.answer.is_closed()
+        })
     }
 
     /// The spaces whose restart requests wait, with the generations they
@@ -71,17 +95,14 @@ impl Waiters {
     }
 }
 
-/// Answer each request of `waiting` with `outcome`, returning whether one
-/// was still there to take it.
-pub(super) fn answer_all(waiting: Vec<Waiter>, outcome: &Result<RestartOutcome>) -> bool {
+/// Answer each request of `waiting` with `outcome`.
+pub(super) fn answer_all(waiting: Vec<Waiter>, outcome: &Result<RestartOutcome>) {
     let answer = || match outcome {
         Ok(outcome) => Ok(outcome.clone()),
         Err(error) => Err(format!("{error:#}")),
     };
-    waiting
-        .into_iter()
-        .map(|waiter| waiter.send(answer()).is_ok())
-        .filter(|&taken| taken)
-        .count()
-        > 0
+    for waiter in waiting {
+        // The request may have gone with its client.
+        let _ = waiter.answer.send(answer());
+    }
 }

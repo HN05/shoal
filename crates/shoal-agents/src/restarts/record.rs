@@ -20,6 +20,7 @@ use std::collections::HashSet;
 
 use super::answers::{Adopted, Answers, Receiver, Waiter};
 use super::decide::{Event, Next, decide};
+use super::failures::{Failures, Reason};
 use super::steps::{RestartState, RestartSteps};
 use crate::agent::Agent;
 use crate::agent_operations::{AgentOperation, AgentOperationKind, AgentOperations};
@@ -64,14 +65,21 @@ impl RestartRecord {
 
     /// The record of a restart under way that takes `request` too: how it
     /// restarts comes from the request, and their permission changes merge
-    /// key by key, the request's winning.
-    pub(super) fn joined(&self, request: &AgentRestart) -> Self {
+    /// key by key, the request's winning. A kept restart brings who asked
+    /// for it.
+    pub(super) fn joined(&self, request: &Recorded, waiter: Waiter) -> Self {
+        let asked_by = match waiter {
+            Waiter::Action(_) => &request.asked_by,
+            Waiter::Request => &self.asked_by,
+        };
+        let request = &request.restart;
         let change = PermissionChange::then(self.restart.change.clone(), request.change.clone());
         Self {
             restart: StoredRestart::from(&AgentRestart {
                 change,
                 ..request.clone()
             }),
+            asked_by: asked_by.clone(),
             ..self.clone()
         }
     }
@@ -467,12 +475,12 @@ pub fn request(
     (answers, waiter, adopted): (&Answers, Waiter, Adopted),
 ) -> Result<(Taken, FollowUps)> {
     if let Some(under_way) = under_way_of(&tx.state(), &recorded.execution)? {
-        let joined = change(tx, &under_way, &Event::Join(&recorded.restart))?;
+        let joined = change(tx, &under_way, &Event::Join(recorded, waiter))?;
         if under_way.state != RestartState::Begun {
             return Ok((Taken::Settled(adopted), joined));
         }
         answers.adopt(under_way.id, adopted);
-        let taken = Taken::Joined(answers.wait(under_way.id, waiter));
+        let taken = Taken::Joined(answers.wait(under_way.id, waiter, recorded.asked_by.clone()));
         let replaced = match generation {
             Some(generation) => take_generation(tx, generation)?,
             None => FollowUps::default(),
@@ -488,7 +496,10 @@ pub fn request(
     let number =
         of_generation(&tx.state(), generation)?.map_or(0, |restart| restart.record.attempt());
     let attempt = Attempt { generation, number };
-    let taken = Taken::Begun(attempt, answers.wait(generation, waiter));
+    let taken = Taken::Begun(
+        attempt,
+        answers.wait(generation, waiter, recorded.asked_by.clone()),
+    );
     Ok((taken, put.and(begun)))
 }
 
@@ -498,7 +509,7 @@ pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<(Option<(Recorded, Operation
     let Some(restart) = kept(&db.state(), id)? else {
         return Ok((None, FollowUps::default()));
     };
-    let follow_ups = change(db, &restart, &Event::Ended)?;
+    let follow_ups = change(db, &restart, &Event::Ended(None))?;
     Ok((Some((restart.recorded(), restart.id)), follow_ups))
 }
 
@@ -520,15 +531,73 @@ pub fn find_generation(state: &State, id: &SpaceId) -> Result<Option<(Recorded, 
 /// request's record replaced it already.
 pub fn take_generation(db: &Write<'_>, generation: OperationId) -> Result<FollowUps> {
     match of_generation(&db.state(), generation)? {
-        Some(restart) => change(db, &restart, &Event::Ended),
+        Some(restart) => change(db, &restart, &Event::Ended(None)),
         None => Ok(FollowUps::default()),
     }
 }
 
+/// Forget the restart of `generation`, whose action ended, as
+/// [`take_generation`] does. One that ended for `failure` leaves its alert,
+/// unless the write that failed it recorded that already.
+pub fn end_kept(
+    tx: &Write<'_>,
+    generation: OperationId,
+    failure: Option<&str>,
+    failures: &Failures,
+) -> Result<FollowUps> {
+    let Some(restart) = of_generation(&tx.state(), generation)? else {
+        return Ok(FollowUps::default());
+    };
+    let ended = change(tx, &restart, &Event::Ended(failure.map(Reason)))?;
+    match failure {
+        Some(reason) => Ok(ended.and(failures.alert(
+            tx,
+            &restart.recorded(),
+            (generation, &[generation]),
+            reason,
+        )?)),
+        None => Ok(ended),
+    }
+}
+
+/// End `restart`, if it is under way, for `reason`, with its alert.
+fn end_failed(
+    tx: &Write<'_>,
+    restart: &Restart,
+    reason: &str,
+    failures: &Failures,
+) -> Result<FollowUps> {
+    if !restart.state.under_way() {
+        return Ok(FollowUps::default());
+    }
+    let ended = change(tx, restart, &Event::Failed(Reason(reason)))?;
+    let kept = failures.answers.acted_on(restart.id);
+    Ok(ended.and(failures.alert(tx, &restart.recorded(), (restart.id, &kept), reason)?))
+}
+
 /// End the restart of `generation`, which stopped no agent, for `reason`.
-pub fn fail(tx: &Write<'_>, generation: OperationId, reason: &str) -> Result<FollowUps> {
+pub fn fail(
+    tx: &Write<'_>,
+    generation: OperationId,
+    reason: &str,
+    failures: &Failures,
+) -> Result<FollowUps> {
     match of_generation(&tx.state(), generation)? {
-        Some(restart) => change(tx, &restart, &Event::Failed(reason)),
+        Some(restart) => end_failed(tx, &restart, reason, failures),
+        None => Ok(FollowUps::default()),
+    }
+}
+
+/// End the restart under way of the agent that runs as `execution`, if any,
+/// for `reason`.
+pub fn fail_execution(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    reason: &str,
+    failures: &Failures,
+) -> Result<FollowUps> {
+    match under_way_of(&tx.state(), execution)? {
+        Some(restart) => end_failed(tx, &restart, reason, failures),
         None => Ok(FollowUps::default()),
     }
 }
@@ -606,8 +675,8 @@ pub const CANCELLED: &str = "the restart was cancelled";
 
 /// Cancel the restart under way of the agent that runs as `execution`, if
 /// any, as a stop of the agent does.
-pub fn cancel(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    step(tx, execution, &Event::Failed(CANCELLED))
+pub fn cancel(tx: &Write<'_>, execution: &ExecutionId, failures: &Failures) -> Result<FollowUps> {
+    fail_execution(tx, execution, CANCELLED, failures)
 }
 
 /// Settle how the restart under way of the agent that runs as `execution`
@@ -646,13 +715,15 @@ pub fn under_way_attempt(state: &State, execution: &ExecutionId) -> Result<Optio
 
 /// End the restart under way of the agent that ran as `execution`, whose
 /// wrapper finished without a new one to start it.
-pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
+pub fn execution_ended(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    failures: &Failures,
+) -> Result<FollowUps> {
     match under_way_of(&tx.state(), execution)? {
-        Some(restart) if restart.state != RestartState::Renewing => change(
-            tx,
-            &restart,
-            &Event::Failed("the agent did not start again"),
-        ),
+        Some(restart) if restart.state != RestartState::Renewing => {
+            end_failed(tx, &restart, "the agent did not start again", failures)
+        }
         _ => Ok(FollowUps::default()),
     }
 }
@@ -660,8 +731,12 @@ pub fn execution_ended(tx: &Write<'_>, execution: &ExecutionId) -> Result<Follow
 /// End the restart under way of the agent that ran as `execution`, whose
 /// wrapper the daemon forgot without its report, whatever step it stands
 /// at: no wrapper finishes the hand-over to a new one.
-pub fn wrapper_lost(tx: &Write<'_>, execution: &ExecutionId) -> Result<FollowUps> {
-    step(tx, execution, &Event::Failed("the agent's wrapper ended"))
+pub fn wrapper_lost(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    failures: &Failures,
+) -> Result<FollowUps> {
+    fail_execution(tx, execution, "the agent's wrapper ended", failures)
 }
 
 /// The new wrapper that the agent queue entry `entry` started registered

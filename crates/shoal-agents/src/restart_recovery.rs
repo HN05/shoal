@@ -21,6 +21,7 @@ use crate::model::Execution;
 use crate::model::Space;
 use crate::process::execution::Processes;
 use crate::process::identity as process;
+use crate::restarts::failures::Failures;
 use crate::state::ExecutionState;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_store;
@@ -393,9 +394,10 @@ impl Agents {
             .await;
         let (id, records) = (interrupted.execution.id.clone(), self.records.clone());
         let inherited = self.config.inherited().clone();
+        let failures = self.restarts.failures.clone();
         let forgotten = self
             .write_saved(daemon, move |tx| {
-                forget_unknown_execution(tx, (&*records, &inherited), &id)
+                forget_unknown_execution(tx, (&*records, &inherited, &failures), &id)
             })
             .await?;
         if forgotten {
@@ -464,7 +466,7 @@ fn assess(interrupted: &Interrupted, processes: &Processes) -> Outcome {
 /// a terminal that inherited `inherited`.
 fn forget_unknown_execution(
     tx: &Write<'_>,
-    (records, inherited): (&dyn Records, &shoal_core::env::Environment),
+    (records, inherited, failures): (&dyn Records, &shoal_core::env::Environment, &Failures),
     id: &ExecutionId,
 ) -> Result<(bool, FollowUps)> {
     let execution = shoal_store::find_execution(&tx.state(), id)?;
@@ -474,7 +476,7 @@ fn forget_unknown_execution(
     }
     let queued = crate::saved_agents::rows::leave_lost_wait_to_queue(tx, id, inherited)?;
     let released = crate::saved_agents::rows::release_with_execution(tx, id)?
-        .and(crate::restarts::record::wrapper_lost(tx, id)?)
+        .and(crate::restarts::record::wrapper_lost(tx, id, failures)?)
         .and(queued);
     let Some((space, agent)) = execution.and_then(|execution| {
         let agent = execution.agent?;

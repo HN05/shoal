@@ -176,7 +176,9 @@ impl Agents {
             Err(error) => {
                 let reason = format!("{error:#}");
                 let generation = attempt.generation;
-                let ended = (self.store).write(move |tx| record::fail(tx, generation, &reason));
+                let failures = self.restarts.failures.clone();
+                let ended =
+                    (self.store).write(move |tx| record::fail(tx, generation, &reason, &failures));
                 match ended.await {
                     Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
                     Err(error) => log!("restart of execution {id} not ended: {error:#}"),
@@ -517,8 +519,9 @@ impl Agents {
         id: &ExecutionId,
         reason: String,
     ) {
+        let failures = self.restarts.failures.clone();
         (self.restart_step(daemon, id, move |tx, execution| {
-            record::step(tx, execution, &Event::Failed(&reason))
+            record::fail_execution(tx, execution, &reason, &failures)
         }))
         .await;
     }

@@ -586,10 +586,12 @@ impl Agents {
             return Ok(false);
         }
         let (record_id, recorded) = (id.to_owned(), request.clone());
+        let failures = self.restarts.failures.clone();
         let (ends, follow_ups) = (self.store)
             .write(move |tx| {
                 let ends = lifecycle::record_stop(tx, &record_id, &recorded)?;
-                Ok((ends, crate::restarts::record::cancel(tx, &record_id)?))
+                let cancelled = crate::restarts::record::cancel(tx, &record_id, &failures)?;
+                Ok((ends, cancelled))
             })
             .await?;
         self.follow_up(daemon, follow_ups).await;

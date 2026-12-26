@@ -37,15 +37,6 @@ impl Alerts for Manager {
         )
     }
 
-    fn tell_space<'a>(
-        &'a self,
-        id: &'a SpaceId,
-        kind: AlertKind,
-        message: String,
-    ) -> BoxFuture<'a, bool> {
-        Box::pin(self.coordination.tell_space(self, id, kind, message))
-    }
-
     fn tell_still_blocked<'a>(&'a self, id: &'a SpaceId, why: StillBlocked) -> BoxFuture<'a, ()> {
         Box::pin(self.tell_still_blocked(id, why))
     }
