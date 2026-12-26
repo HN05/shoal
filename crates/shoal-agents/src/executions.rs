@@ -64,6 +64,14 @@ pub mod stop_requests;
 
 pub use completion::agent_execution_space;
 pub use reservation::Reserved;
+
+/// The worktree an execution runs in, with its lifecycle generation when the
+/// start first looked at it.
+#[derive(Clone, Debug)]
+pub struct FirstLook {
+    pub worktree: WorktreeId,
+    pub generation: Generation,
+}
 pub use shoal_protocol::executions::ExecutionKind;
 pub use state::{Connections, Executions};
 pub use stopping::StopPolicy;
@@ -508,7 +516,7 @@ impl Agents {
         merge: Option<crate::model::MergeOptions>,
     ) -> Result<(SpaceId, PreparedExecution, RegisteredExecution)> {
         loop {
-            let (space_id, seen, preparation) = self
+            let (space_id, looked, preparation) = self
                 .prepare_execution(daemon, selector, &record, caller, merge.clone())
                 .await?;
             let error = match self
@@ -518,10 +526,8 @@ impl Agents {
                 Ok(registered) => return Ok((space_id, preparation, registered)),
                 Err(error) => error,
             };
-            if !self
-                .reservation_refused(daemon, &error, &space_id, seen)
-                .await?
-            {
+            let looked = looked.as_ref();
+            if !self.reservation_refused(daemon, &error, looked).await? {
                 return Err(error);
             }
             if !record.waits_out_reservations() {
@@ -529,55 +535,71 @@ impl Agents {
             }
             // The operation may need the gates the preparation holds.
             drop(preparation);
-            self.await_unreserved(daemon, &space_id).await?;
+            if let Some(FirstLook { worktree, .. }) = looked {
+                self.await_unreserved(daemon, worktree).await?;
+            }
         }
     }
 
-    /// The lifecycle generation of the workspace `id` at the start's first
-    /// look, once no lifecycle operation that passes holds it where `record`
-    /// waits those out.
+    /// The worktree `record` runs in, with its lifecycle generation at the
+    /// start's first look, once no lifecycle operation that passes holds it
+    /// where `record` waits those out.
     async fn first_look(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        worktree: &WorktreeId,
         record: &ExecutionRecord,
-    ) -> Result<Generation> {
-        if record.waits_out_reservations() {
-            self.await_unreserved(daemon, id).await
+    ) -> Result<FirstLook> {
+        let generation = if record.waits_out_reservations() {
+            self.await_unreserved(daemon, worktree).await?
         } else {
-            daemon.lifecycles().lifecycle_generation(id).await
-        }
+            daemon.lifecycles().lifecycle_generation(worktree).await?
+        };
+        Ok(FirstLook {
+            worktree: worktree.clone(),
+            generation,
+        })
     }
 
-    /// Wait until no lifecycle operation that passes holds the workspace
-    /// `id`, while the daemon accepts registrations: its own stop holds
+    /// Wait until no lifecycle operation that passes holds the worktree,
+    /// while the daemon accepts registrations: its own stop holds
     /// workspaces until the work it stops ends.
     pub(crate) async fn await_unreserved(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        worktree: &WorktreeId,
     ) -> Result<Generation> {
         let mut closed = self.executions.watch_closure();
         let wanted = || self.executions.ensure_accepting();
         tokio::select! {
-            result = daemon.lifecycles().await_reservation_end(id, &wanted) => result,
+            result = daemon.lifecycles().await_reservation_end(worktree, &wanted) => result,
             _ = closed.changed() => Err(state::registrations_closed()),
         }
     }
 
     /// Whether a lifecycle operation that passes refused the registration
-    /// in `space_id` that failed with `error`: one its transaction found,
-    /// one that holds the workspace now, or one that began and ended after
-    /// the start's first look found the generation `seen`, any of which may
-    /// have left the worktree unverifiable meanwhile.
+    /// that failed with `error`: one its transaction found, one that holds
+    /// the worktree the start `looked` at now, or one that began and ended
+    /// after that look, any of which may have left the worktree unverifiable
+    /// meanwhile.
     pub async fn reservation_refused(
         &self,
         daemon: &dyn Daemon,
         error: &anyhow::Error,
-        space_id: &SpaceId,
-        seen: Option<Generation>,
+        looked: Option<&FirstLook>,
     ) -> Result<bool> {
-        Ok(error.is::<Reserved>() || daemon.lifecycles().reserved_since(space_id, seen).await?)
+        if error.is::<Reserved>() {
+            return Ok(true);
+        }
+        let Some(FirstLook {
+            worktree,
+            generation,
+        }) = looked
+        else {
+            return Ok(false);
+        };
+        let lifecycles = daemon.lifecycles();
+        lifecycles.reserved_since(worktree, Some(*generation)).await
     }
 
     /// Record `record` as an execution of the space `space_id`, with what
@@ -709,7 +731,7 @@ impl Agents {
                 .await?;
             let failed = daemon
                 .lifecycles()
-                .fail_preparation(&workspace.id, format!("{error:#}"));
+                .fail_preparation(&workspace.repository.worktree.id, format!("{error:#}"));
             failed.await?;
             return Err(error);
         }
@@ -717,7 +739,7 @@ impl Agents {
     }
 
     /// Prepare `record` in the space `selector` names, returning that space
-    /// with its workspace's lifecycle generation at the start's first look.
+    /// with the start's first look at the worktree it runs in.
     async fn prepare_execution(
         &self,
         daemon: &dyn Daemon,
@@ -725,7 +747,7 @@ impl Agents {
         record: &ExecutionRecord,
         caller: &Caller,
         merge: Option<crate::model::MergeOptions>,
-    ) -> Result<(SpaceId, Option<Generation>, PreparedExecution)> {
+    ) -> Result<(SpaceId, Option<FirstLook>, PreparedExecution)> {
         if let Some(wrapper) = &record.wrapper {
             ensure!(
                 process::alive(wrapper)?,
@@ -738,7 +760,8 @@ impl Agents {
                 // the worktree unverifiable until it ends; registration
                 // checks again in its transaction, and a failed one compares
                 // the generation with this.
-                let seen = self.first_look(daemon, &workspace.id, record).await?;
+                let worktree = &workspace.repository.worktree.id;
+                let seen = self.first_look(daemon, worktree, record).await?;
                 let preparation = self
                     .prepare_execution_kind(daemon, &workspace, record.kind, caller, merge)
                     .await?;

@@ -291,7 +291,7 @@ async fn a_creation_that_ends_leaves_a_workspace_a_removal_took() {
     assert!(error.to_string().contains("removing"), "{error:#}");
     let failed = manager
         .spaces
-        .fail_preparation(&workspace.id, "add failed".into());
+        .fail_preparation(&workspace.repository.worktree.id, "add failed".into());
     failed.await.unwrap();
     let taken = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert_eq!(

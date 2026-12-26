@@ -167,7 +167,8 @@ async fn a_hold_that_rolled_back_leaves_the_hold_queued_before_its_end() {
 }
 
 async fn assert_failed_once_released(manager: &crate::stand_in::Fixture, id: &SpaceId) {
-    let ended = manager.spaces.await_reservation_end(id, || Ok(()));
+    let worktree = shoal_store::spaces::worktree_of(&manager.store.state(), id).unwrap();
+    let ended = manager.spaces.await_reservation_end(&worktree, || Ok(()));
     guard("the reservation's end", ended).await.unwrap();
 
     let failed = manager.spaces.workspace_by_id(id).await.unwrap();

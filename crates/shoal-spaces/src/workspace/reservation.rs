@@ -8,7 +8,7 @@ use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
 
 use super::lifecycle::{Hold, finish, move_space_to};
-use shoal_store::lifecycle::{Abandon, Lifecycle, lifecycle};
+use shoal_store::lifecycle::{Abandon, Lifecycle, lifecycle, worktree_lifecycle};
 pub use shoal_store::lifecycle::{Generation, Reservation};
 use std::sync::Arc;
 
@@ -70,8 +70,8 @@ impl Spaces {
             .await
     }
 
-    pub async fn lifecycle_generation(&self, id: &SpaceId) -> Result<Generation> {
-        match self.lifecycle(id).await? {
+    pub async fn lifecycle_generation(&self, worktree: &WorktreeId) -> Result<Generation> {
+        match self.worktree_lifecycle(worktree) {
             Some(lifecycle) => Ok(lifecycle.generation),
             None => bail!("workspace no longer exists"),
         }
@@ -79,8 +79,12 @@ impl Spaces {
 
     /// Also true when the lifecycle changed since `seen`, as an operation that
     /// came and went changes it.
-    pub async fn reserved_since(&self, id: &SpaceId, seen: Option<Generation>) -> Result<bool> {
-        Ok(match self.lifecycle(id).await? {
+    pub async fn reserved_since(
+        &self,
+        worktree: &WorktreeId,
+        seen: Option<Generation>,
+    ) -> Result<bool> {
+        Ok(match self.worktree_lifecycle(worktree) {
             Some(Lifecycle { state, generation }) => state.passes() || seen != Some(generation),
             None => seen.is_some(),
         })
@@ -88,13 +92,13 @@ impl Spaces {
 
     pub async fn await_reservation_end(
         &self,
-        id: &SpaceId,
+        worktree: &WorktreeId,
         wanted: impl Fn() -> Result<()>,
     ) -> Result<Generation> {
-        let mut changed = store::lifecycle::watch(&self.store, id);
+        let mut changed = store::lifecycle::watch_worktree(&self.store, worktree);
         loop {
             wanted()?;
-            match self.lifecycle(id).await? {
+            match self.worktree_lifecycle(worktree) {
                 None => bail!("workspace no longer exists"),
                 Some(lifecycle) if lifecycle.state.passes() => {
                     changed.changed().await;
@@ -110,8 +114,8 @@ impl Spaces {
         ))
     }
 
-    async fn lifecycle(&self, id: &SpaceId) -> Result<Option<Lifecycle>> {
-        Ok(lifecycle(&self.store.state(), id))
+    fn worktree_lifecycle(&self, worktree: &WorktreeId) -> Option<Lifecycle> {
+        worktree_lifecycle(&self.store.state(), worktree)
     }
 
     pub async fn reserve_lifecycle(

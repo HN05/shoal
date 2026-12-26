@@ -647,7 +647,8 @@ impl Agents {
         loop {
             match daemon.spaces().space(&selector).await?.into_workspace() {
                 Ok(workspace) if workspace.state == WorkspaceState::Updating => {
-                    self.await_unreserved(daemon, id).await?;
+                    let worktree = &workspace.repository.worktree.id;
+                    self.await_unreserved(daemon, worktree).await?;
                 }
                 Ok(workspace) => {
                     daemon.lifecycles().verify_worktree(&workspace).await?;

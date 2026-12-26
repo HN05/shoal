@@ -601,9 +601,13 @@ impl Spaces {
 
     /// A workspace another operation took meanwhile, such as a removal, is that
     /// operation's.
-    pub async fn fail_preparation(&self, id: &SpaceId, error: String) -> Result<()> {
-        let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
-        let failed = self.move_state(id, &from, WorkspaceState::Failed, Some(error));
+    pub async fn fail_preparation(&self, worktree: &WorktreeId, error: String) -> Result<()> {
+        let worktree = worktree.clone();
+        let failed = self.store.write(move |tx| {
+            let from = [WorkspaceState::Preparing, WorkspaceState::Failed];
+            let failed = WorkspaceState::Failed;
+            crate::workspace::lifecycle::move_to(tx, &worktree, &from, failed, Some(&error))
+        });
         match failed.await? {
             Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
         }

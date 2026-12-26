@@ -319,9 +319,13 @@ pub trait Checkpoints: Send + Sync {
 /// The lifecycles of workspaces, which an execution waits out and holds.
 #[interface]
 pub trait Lifecycles: Send + Sync {
-    /// Fail the workspace `id` with `error` while its preparation, or the
-    /// setup that just failed, holds it.
-    fn fail_preparation<'a>(&'a self, id: &'a SpaceId, error: String) -> BoxFuture<'a, Result<()>>;
+    /// Fail the worktree with `error` while its preparation, or the setup
+    /// that just failed, holds it.
+    fn fail_preparation<'a>(
+        &'a self,
+        worktree: &'a WorktreeId,
+        error: String,
+    ) -> BoxFuture<'a, Result<()>>;
 
     /// Hold the workspace `id` in `state` until the reservation is released.
     fn reserve_lifecycle<'a>(
@@ -338,23 +342,26 @@ pub trait Lifecycles: Send + Sync {
         error: Option<String>,
     ) -> BoxFuture<'_, Result<()>>;
 
-    /// Whether a lifecycle operation held the workspace `id` since `seen`.
+    /// Whether a lifecycle operation held the worktree since `seen`.
     fn reserved_since<'a>(
         &'a self,
-        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
         seen: Option<Generation>,
     ) -> BoxFuture<'a, Result<bool>>;
 
-    /// How many times the lifecycle of the workspace `id` changed.
-    fn lifecycle_generation<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Generation>>;
+    /// How many times the lifecycle of the worktree changed.
+    fn lifecycle_generation<'a>(
+        &'a self,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Generation>>;
 
     fn check_lifecycle<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
 
-    /// Wait until no lifecycle operation that passes holds the workspace
-    /// `id`, refusing once `wanted` does; the generation it waited for.
+    /// Wait until no lifecycle operation that passes holds the worktree,
+    /// refusing once `wanted` does; the generation it waited for.
     fn await_reservation_end<'a>(
         &'a self,
-        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
         wanted: &'a (dyn Fn() -> Result<()> + Send + Sync),
     ) -> BoxFuture<'a, Result<Generation>>;
 

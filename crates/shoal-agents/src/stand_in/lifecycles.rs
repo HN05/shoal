@@ -3,6 +3,7 @@ use anyhow::{Context, Result, bail};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::Workspace;
 use shoal_protocol::state::WorkspaceState;
 use shoal_store::lifecycle::{Generation, Lifecycle, Reservation};
@@ -12,21 +13,30 @@ use super::{NOT_HERE, Recorded};
 use crate::daemon::Lifecycles;
 
 impl Recorded {
-    fn lifecycle(&self, id: &SpaceId) -> Option<Lifecycle> {
-        shoal_store::lifecycle::lifecycle(&self.store().state(), id)
+    fn lifecycle(&self, worktree: &WorktreeId) -> Option<Lifecycle> {
+        shoal_store::lifecycle::worktree_lifecycle(&self.store().state(), worktree)
     }
 }
 
 impl Lifecycles for Recorded {
-    fn fail_preparation<'a>(&'a self, id: &'a SpaceId, error: String) -> BoxFuture<'a, Result<()>> {
-        let id = id.to_owned();
+    fn fail_preparation<'a>(
+        &'a self,
+        worktree: &'a WorktreeId,
+        error: String,
+    ) -> BoxFuture<'a, Result<()>> {
+        let worktree = worktree.to_owned();
         let store = self.store();
         Box::pin(async move {
             store
                 .write(move |tx| {
                     use WorkspaceState::{Failed, Preparing};
-                    match shoal_store::lifecycle::lifecycle(&tx.state(), &id) {
-                        Some(Lifecycle { state, .. }) if [Preparing, Failed].contains(&state) => {
+                    let state = tx.state();
+                    let lifecycle = shoal_store::lifecycle::worktree_lifecycle(&state, &worktree);
+                    let space = shoal_store::spaces::working_in(&state, &worktree).next();
+                    match (lifecycle, space.map(|space| space.id.clone())) {
+                        (Some(Lifecycle { state, .. }), Some(id))
+                            if [Preparing, Failed].contains(&state) =>
+                        {
                             put_workspace_with(tx, &id, Failed, Some(&error))
                         }
                         _ => Ok(()),
@@ -102,31 +112,34 @@ impl Lifecycles for Recorded {
 
     fn reserved_since<'a>(
         &'a self,
-        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
         seen: Option<Generation>,
     ) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async move {
-            Ok(match self.lifecycle(id) {
+            Ok(match self.lifecycle(worktree) {
                 Some(lifecycle) => lifecycle.state.passes() || seen != Some(lifecycle.generation),
                 None => seen.is_some(),
             })
         })
     }
 
-    fn lifecycle_generation<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Generation>> {
-        Box::pin(async move { Ok(self.lifecycle(id).context(NOT_HERE)?.generation) })
+    fn lifecycle_generation<'a>(
+        &'a self,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Generation>> {
+        Box::pin(async move { Ok(self.lifecycle(worktree).context(NOT_HERE)?.generation) })
     }
 
     fn await_reservation_end<'a>(
         &'a self,
-        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
         wanted: &'a (dyn Fn() -> Result<()> + Send + Sync),
     ) -> BoxFuture<'a, Result<Generation>> {
         Box::pin(async move {
-            let mut changed = shoal_store::lifecycle::watch(&self.store(), id);
+            let mut changed = shoal_store::lifecycle::watch_worktree(&self.store(), worktree);
             loop {
                 wanted()?;
-                let lifecycle = self.lifecycle(id).context(NOT_HERE)?;
+                let lifecycle = self.lifecycle(worktree).context(NOT_HERE)?;
                 if !lifecycle.state.passes() {
                     return Ok(lifecycle.generation);
                 }

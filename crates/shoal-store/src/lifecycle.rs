@@ -42,6 +42,11 @@ pub fn watch(store: &Store, id: &SpaceId) -> Watch {
     ])
 }
 
+/// Wakes on each change of the worktree `id`'s lifecycle.
+pub fn watch_worktree(store: &Store, id: &WorktreeId) -> Watch {
+    store.watch_records([Interest::one::<WorkspaceKind>(Key::new(id.as_str()))])
+}
+
 pub fn in_state(db: &State, id: &SpaceId, state: WorkspaceState) -> bool {
     crate::spaces::workspace_state(db, id) == Some(state)
 }

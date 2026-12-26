@@ -137,7 +137,8 @@ async fn closing_registrations_wakes_a_reservation_wait_without_a_store_write() 
         .set_state(&workspace.id, crate::state::WorkspaceState::Updating, None)
         .await;
     let agents = &fixture.agents;
-    let mut waiting = std::pin::pin!(agents.await_unreserved(&*fixture.daemon, &workspace.id));
+    let worktree = &workspace.repository.worktree.id;
+    let mut waiting = std::pin::pin!(agents.await_unreserved(&*fixture.daemon, worktree));
     let wakes = shoal_store::test_support::watches::poll_pending(waiting.as_mut());
 
     agents.executions().close().await;

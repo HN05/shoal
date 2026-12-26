@@ -87,6 +87,22 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
         .unwrap();
 }
 
+/// A second workspace of `workspace`'s repository, with `access` to
+/// `workspace`'s worktree, and the execution of `kind` it registers there.
+async fn registered_by_another_space(
+    manager: &Arc<Manager>,
+    workspace: &Workspace,
+    access: crate::model::Access,
+    kind: ExecutionKind,
+) -> (Workspace, Result<StartedExecution>) {
+    let other = manager
+        .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
+        .await
+        .unwrap();
+    let started = registered_by(manager, &other.id, (workspace, access), kind).await;
+    (other, started)
+}
+
 /// Give the space `space` `access` to `workspace`'s worktree, which a writer
 /// holds.
 async fn grant(
@@ -106,36 +122,65 @@ async fn grant(
         .unwrap();
 }
 
-/// A second workspace of `workspace`'s repository, with `access` to
-/// `workspace`'s worktree, and the execution of `kind` it registers there.
-async fn registered_by_another_space(
+/// The execution of `kind` the space `space` registers in `workspace`'s
+/// worktree, which `access` gives it.
+async fn registered_by(
     manager: &Arc<Manager>,
-    workspace: &Workspace,
-    access: crate::model::Access,
+    space: &SpaceId,
+    (workspace, access): (&Workspace, crate::model::Access),
     kind: ExecutionKind,
-) -> (Workspace, Result<StartedExecution>) {
-    let other = manager
-        .create_workspace(workspace.repository_id(), "other".into(), None, None, None)
-        .await
-        .unwrap();
-    grant(manager, &other.id, (workspace, access)).await;
+) -> Result<StartedExecution> {
+    grant(manager, space, (workspace, access)).await;
+    let selector = SpaceSelector::id(space);
     let request = ExecutionRequest {
         worktree: Some(workspace.repository.worktree.id.clone()),
         ..Default::default()
     };
-    let started = guard(
+    guard(
         "the placed execution's start",
         manager.agents.begin_execution_placed(
             &**manager,
-            &SpaceSelector::id(&other.id),
+            &selector,
             None,
             kind,
             Caller::root(),
             request,
         ),
     )
-    .await;
-    (other, started)
+    .await
+}
+
+#[tokio::test]
+async fn a_chat_s_setup_in_a_worktree_it_writes_prepares_that_worktree() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+    let chat = crate::daemon::test_support::chat(&manager, "reader", "chat", None, None).await;
+
+    let write = (&workspace, crate::model::Access::Write);
+    let started = registered_by(&manager, &chat.id, write, ExecutionKind::Setup).await;
+
+    let started = started.unwrap();
+    assert_eq!(started.plan.space.path, workspace.path);
+    let state = manager.store.state();
+    let row = shoal_store::spaces::worktree_row(&state, &workspace.repository.worktree.id);
+    assert_eq!(row.unwrap().state, WorkspaceState::Preparing);
+}
+
+#[tokio::test]
+async fn a_failed_pre_setup_fails_the_worktree_it_ran_in_and_not_its_space_s_own() {
+    let (_root, manager, workspace) = fixture("exit 3").await;
+
+    let write = crate::model::Access::Write;
+    let (other, started) =
+        registered_by_another_space(&manager, &workspace, write, ExecutionKind::Setup).await;
+
+    started.unwrap_err();
+    let state = manager.store.state();
+    let states = (
+        (shoal_store::spaces::worktree_row(&state, &workspace.repository.worktree.id).unwrap())
+            .state,
+        (shoal_store::spaces::workspace_row(&state, &other.id).unwrap()).state,
+    );
+    assert_eq!(states, (WorkspaceState::Failed, WorkspaceState::Ready));
 }
 
 #[tokio::test]
@@ -986,21 +1031,27 @@ fn unverified() -> anyhow::Error {
     anyhow::anyhow!("workspace directory is missing")
 }
 
+async fn first_look(
+    manager: &Manager,
+    workspace: &Workspace,
+) -> shoal_agents::executions::FirstLook {
+    let worktree = workspace.repository.worktree.id.clone();
+    let generation = manager.spaces.lifecycle_generation(&worktree).await;
+    shoal_agents::executions::FirstLook {
+        worktree,
+        generation: generation.unwrap(),
+    }
+}
+
 #[tokio::test]
 async fn a_registration_failing_while_an_operation_that_passes_holds_it_waits() {
     let (_root, manager, workspace) = fixture("exit 0").await;
-    let seen = Some(
-        manager
-            .spaces
-            .lifecycle_generation(&workspace.id)
-            .await
-            .unwrap(),
-    );
+    let looked = first_look(&manager, &workspace).await;
     let error = unverified();
     let refused = || {
         manager
             .agents
-            .reservation_refused(&*manager, &error, &workspace.id, seen)
+            .reservation_refused(&*manager, &error, Some(&looked))
     };
     assert!(!refused().await.unwrap());
     // As when a move reserves the workspace after the start's first look.
@@ -1015,11 +1066,7 @@ async fn a_registration_failing_while_an_operation_that_passes_holds_it_waits() 
 #[tokio::test]
 async fn a_registration_failing_after_an_operation_came_and_went_retries() {
     let (_root, manager, workspace) = fixture("exit 0").await;
-    let seen = manager
-        .spaces
-        .lifecycle_generation(&workspace.id)
-        .await
-        .unwrap();
+    let looked = first_look(&manager, &workspace).await;
     // As when a checkpoint restore begins after the start's first look and
     // returns the workspace to the same state before its registration fails.
     let _held = manager
@@ -1035,7 +1082,7 @@ async fn a_registration_failing_after_an_operation_came_and_went_retries() {
     assert!(
         (manager
             .agents
-            .reservation_refused(&*manager, &unverified(), &workspace.id, Some(seen)))
+            .reservation_refused(&*manager, &unverified(), Some(&looked)))
         .await
         .unwrap()
     );

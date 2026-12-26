@@ -70,13 +70,15 @@ async fn reservation_waits_follow_only_their_workspace_through_release_or_remova
     for id in [&first.id, &second.id] {
         spaces.set_state(id, WorkspaceState::Updating, None).await?;
     }
-    let before = spaces.lifecycle_generation(&first.id).await?;
+    let one = &first.repository.worktree.id;
+    let two = &second.repository.worktree.id;
+    let before = spaces.lifecycle_generation(one).await?;
     let checks = Cell::new(0);
-    let mut released = std::pin::pin!(spaces.await_reservation_end(&first.id, || {
+    let mut released = std::pin::pin!(spaces.await_reservation_end(one, || {
         checks.set(checks.get() + 1);
         Ok(())
     }));
-    let mut removed = std::pin::pin!(spaces.await_reservation_end(&second.id, || Ok(())));
+    let mut removed = std::pin::pin!(spaces.await_reservation_end(two, || Ok(())));
     let ready = poll_pending(released.as_mut());
     let gone = poll_pending(removed.as_mut());
 
@@ -86,7 +88,7 @@ async fn reservation_waits_follow_only_their_workspace_through_release_or_remova
     assert_eq!((ready.count(), gone.count()), (1, 0));
     let after = released.await?;
     assert_ne!(before, after);
-    assert_eq!(after, spaces.lifecycle_generation(&first.id).await?);
+    assert_eq!(after, spaces.lifecycle_generation(one).await?);
     assert_eq!(checks.get(), 2);
 
     let lost = second.id.clone();
