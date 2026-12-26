@@ -639,6 +639,9 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.stop("s3", yes=True)` | `shoal.rpc.spaces.stop(space=s, acknowledge_unproven=True)` for `s3` and then the `selector` of each member of `shoal.rpc.spaces.resolve_set(["s3//s"])`, once `check_stop` passes for each |
 | `shoal.stop(leftovers=True)` | `shoal.rpc.spaces.stop_processes(selection=Selection.LEFTOVERS)` |
 | `shoal.stop(all=True)` | `shoal.rpc.spaces.stop(space=space.id)` for each space of `shoal.rpc.spaces.stop_targets()`, once `check_stop` passes for each |
+| `shoal.restart("s3", wait=True)` | `shoal.rpc.agents.restart(space="s3", wait=True)` |
+| `shoal.restart("s3", cancel=True)` | `shoal.rpc.agents.cancel_restart(space="s3")` |
+| `shoal.resume("s3", now=True)` | `shoal.rpc.agents.resume(space="s3", now=True)` |
 | `shoal.rm("s3", yes=True, wait=True)` | `shoal.rpc.spaces.remove(plan=shoal.rpc.spaces.plan_removal(space="s3").plan, wait=True)` |
 | `shoal.worktree.rm("w12")` | `shoal.rpc.worktrees.remove("w12")` |
 
