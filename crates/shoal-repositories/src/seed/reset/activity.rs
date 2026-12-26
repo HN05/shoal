@@ -15,7 +15,7 @@ use shoal_store::{State, Write};
 use std::sync::Arc;
 
 #[derive(Clone)]
-pub(super) struct Activity {
+pub(in crate::seed) struct Activity {
     caller: Option<SpaceId>,
 }
 
@@ -27,7 +27,7 @@ pub(super) struct Swap {
 }
 
 impl Activity {
-    pub fn new(caller: Option<&Caller>) -> Self {
+    pub(in crate::seed) fn new(caller: Option<&Caller>) -> Self {
         Self {
             caller: caller.map(|caller| caller.space_id.clone()),
         }
@@ -37,7 +37,7 @@ impl Activity {
         self.caller.is_none()
     }
 
-    pub fn check(
+    pub(in crate::seed) fn check(
         &self,
         state: &State,
         ws: &Workspace,
@@ -60,7 +60,7 @@ impl Activity {
         Ok(())
     }
 
-    pub fn apply(&self, tx: &Write<'_>, swap: Swap) -> Result<OutputOutcome> {
+    pub(super) fn apply(&self, tx: &Write<'_>, swap: Swap) -> Result<OutputOutcome> {
         let ws = &swap.workspace;
         if let Err(reason) = self.check(&tx.state(), ws, WorkspaceState::Updating) {
             return Ok(OutputOutcome::Skipped(reason));

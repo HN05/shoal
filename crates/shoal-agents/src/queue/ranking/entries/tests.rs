@@ -47,14 +47,10 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         resume: false,
         profile: None,
     };
-    let lookups = Lookups {
-        conflicting: &|_| Ok(false),
-        awaited_seeds: &|_, _| Ok(Vec::new()),
-    };
     let entries = waiting(
         &fixture.agents.store.state(),
         &HashMap::new(),
-        &lookups,
+        &|_| Ok(false),
         &[review],
     )
     .unwrap();
@@ -93,6 +89,7 @@ fn a_seed_build_is_marked_as_one_of_its_repository_and_takes_no_priority() {
         },
         estimate: None,
         per_job: None,
+        needs: Default::default(),
     }));
     let (_, entry) = oneshot(&seed);
     assert!(

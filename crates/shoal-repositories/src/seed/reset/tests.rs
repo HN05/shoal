@@ -69,3 +69,21 @@ fn a_run_in_another_worker_of_the_worktree_blocks_the_swap() -> Result<()> {
     assert!(matches!(result, Err(Skip::Execution(_))), "{result:?}");
     Ok(())
 }
+
+#[tokio::test]
+async fn the_copy_caches_a_command_takes_reset_too() {
+    use crate::stand_in::Fixture;
+    use shoal_core::test_support::{commit, repository};
+
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    let config = "commands.test = { cmd = ['true'], caches = ['out'] }\n\
+        [caches.out]\naccess = 'copy'\nwarm = ['true']\npaths = ['out']\n\
+        [caches.release]\naccess = 'copy'\nwarm = ['true']\npaths = ['release']\n";
+    std::fs::write(checkout.join(".shoal.toml"), config).unwrap();
+    commit(&checkout, ".shoal.toml");
+    let repo = fixture.register(checkout.display()).await;
+    let workspace = fixture.record_workspace(&repo, "work", None).await;
+    let caches = (fixture.repositories).copied_caches(&*fixture.daemon, &workspace);
+    assert_eq!(caches.await.unwrap(), ["out"]);
+}

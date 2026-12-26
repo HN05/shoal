@@ -294,6 +294,7 @@ async fn load_stops_a_command_holding_memory_before_an_agent() {
             kind: MeasuredKind::Command(CommandKey::Named(name.into())),
             estimate: shoal_daemon_base::jobs::JobCost::counted_at(8 << 30).estimate,
             per_job: None,
+            needs: Default::default(),
         };
         let serving = Serving {
             space: "space".into(),
@@ -476,6 +477,7 @@ async fn an_overrun_spares_a_command_predicted_to_end_within_the_margin() {
             kind: MeasuredKind::Command(CommandKey::Named(name.into())),
             estimate,
             per_job: None,
+            needs: Default::default(),
         };
         let serving = Serving {
             space: "space".into(),

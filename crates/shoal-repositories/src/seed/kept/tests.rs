@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use super::{Older, delete_retired, retained};
 use crate::seed::{
     Layout, Snapshot, Toolchains, TrackedFiles,
-    tests::{built, copy, outputs, settings},
+    tests::{at, built, copy, outputs, settings},
 };
 
 fn older(dir: &str, same_inputs: Option<bool>) -> Older {
@@ -34,7 +34,7 @@ async fn freeze(layout: &Layout, commit: &str, keep: &[&str]) {
     let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, layout, &outputs(&paths))
         .await
         .unwrap();
-    let built = (commit.into(), settings(), Toolchains::new());
+    let built = (at(commit, settings()), Toolchains::new());
     staged
         .install(layout, built, TrackedFiles::default(), &dirs)
         .unwrap();

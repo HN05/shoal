@@ -10,10 +10,12 @@ use shoal_core::{
     presets::Preset,
     test_support::{commit, install_test_script, native_cloning, repository},
 };
-use shoal_protocol::model::Repository;
+use shoal_protocol::{model::Repository, time::UnixTime};
+use shoal_schedule::warmth::Demand;
 
-use super::{Consumer, DECISION_LIFETIME, SeedWaits, WorkPlace, awaits_build};
+use super::{Consumer, DECISION_LIFETIME, Demands, SeedWaits, WorkPlace, awaits_build};
 use crate::{
+    Repositories,
     seed::{build::Build, state::SeedKey},
     stand_in::Fixture,
 };
@@ -128,15 +130,85 @@ async fn script_seeded(fixture: &Fixture) -> Repository {
     fixture.register(checkout.display()).await
 }
 
+/// The caches whose pending build work at the default branch in `place`, which
+/// needs `out` without a limit, waits for.
+fn awaited(repositories: &Repositories, repo: &Repository, place: WorkPlace) -> Vec<String> {
+    awaited_within(repositories, repo, (None, Duration::ZERO), place)
+}
+
+/// [`awaited`] of work that waits at most `limit` and has waited `waited`.
+fn awaited_within(
+    repositories: &Repositories,
+    repo: &Repository,
+    (limit, waited): (Option<Duration>, Duration),
+    place: WorkPlace,
+) -> Vec<String> {
+    let since = UnixTime::from_seconds(10);
+    let caches = [Demand {
+        cache: "out".into(),
+        limit,
+    }];
+    let demands = Demands {
+        caches: &caches,
+        since,
+        now: since + waited,
+    };
+    let awaited = repositories.awaited_seed_builds(&repo.id, &demands, (None, place));
+    awaited.into_iter().map(|awaited| awaited.cache).collect()
+}
+
+/// The caches whose pending build a warming that needs `out` waits for.
+fn warming_awaits(repositories: &Repositories, repo: &Repository) -> Vec<String> {
+    let caches = [Demand {
+        cache: "out".into(),
+        limit: None,
+    }];
+    let now = UnixTime::from_seconds(10);
+    let demands = Demands {
+        caches: &caches,
+        since: now,
+        now,
+    };
+    let awaited = repositories.awaited_by_warming(&repo.id, &demands);
+    awaited.into_iter().map(|awaited| awaited.cache).collect()
+}
+
+/// A `warm` command names no build inputs, so any snapshot has them.
+#[tokio::test]
+async fn only_a_warming_waits_for_a_seed_build_where_a_snapshot_has_the_build_inputs() {
+    let fixture = Fixture::new().await;
+    if !native_cloning(fixture.root.path()) {
+        return;
+    }
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    repositories.refresh_seeds(daemon).await;
+    fs::write(repo.path.join("other"), "moved").unwrap();
+    commit(&repo.path, "other");
+    let builds = fixture.recorded.seed_builds.clone();
+    let asked = builds.runs.lock().unwrap().len();
+    builds.hold(&repo.id);
+    let checking = async {
+        builds.asked_for(asked + 1).await;
+        awaited(repositories, &repo, WorkPlace::Host);
+        repositories.decide_seed_waits(daemon).await;
+        let command = awaited(repositories, &repo, WorkPlace::Host);
+        let warming = warming_awaits(repositories, &repo);
+        builds.release(&repo.id);
+        (command, warming)
+    };
+    let ((), (command, warming)) = tokio::join!(repositories.refresh_seeds(daemon), checking);
+    assert!(command.is_empty());
+    assert_eq!(warming, ["out"]);
+}
+
 #[tokio::test]
 async fn work_waits_for_the_first_seed_build_until_it_ends() {
     let fixture = Fixture::new().await;
     let repo = script_seeded(&fixture).await;
     let repositories = &fixture.repositories;
     assert!(
-        repositories
-            .awaited_seed_builds(&repo.id, None, WorkPlace::Host)
-            .is_empty(),
+        awaited(repositories, &repo, WorkPlace::Host).is_empty(),
         "no build waits"
     );
 
@@ -145,13 +217,20 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     let checking = async {
         builds.asked_for(1).await;
         assert_eq!(
-            repositories.awaited_seed_builds(&repo.id, None, WorkPlace::Host),
+            awaited(repositories, &repo, WorkPlace::Host),
             ["out"],
             "undecided"
         );
+        assert_eq!(warming_awaits(repositories, &repo), ["out"]);
+        let within = |waited| {
+            let patience = (Some(Duration::from_secs(30)), Duration::from_secs(waited));
+            awaited_within(repositories, &repo, patience, WorkPlace::Host)
+        };
+        assert_eq!(within(29), ["out"], "its patience lasts");
+        assert!(within(30).is_empty(), "its patience ended");
         assert!(!repositories.decide_seed_waits(&*fixture.daemon).await);
         assert_eq!(
-            repositories.awaited_seed_builds(&repo.id, None, WorkPlace::Host),
+            awaited(repositories, &repo, WorkPlace::Host),
             ["out"],
             "no snapshot"
         );
@@ -160,11 +239,7 @@ async fn work_waits_for_the_first_seed_build_until_it_ends() {
     tokio::join!(repositories.refresh_seeds(&*fixture.daemon), checking);
     // Built, or failed where the filesystem cannot clone: either way no
     // build is pending.
-    assert!(
-        repositories
-            .awaited_seed_builds(&repo.id, None, WorkPlace::Host)
-            .is_empty()
-    );
+    assert!(awaited(repositories, &repo, WorkPlace::Host).is_empty());
 }
 
 #[tokio::test]
@@ -177,10 +252,10 @@ async fn work_waits_only_for_a_seed_build_where_it_would_start_from_it() {
     let checking = async {
         builds.asked_for(1).await;
         for place in [WorkPlace::Host, WorkPlace::JobContainers] {
-            repositories.awaited_seed_builds(&repo.id, None, place);
+            awaited(repositories, &repo, place);
         }
         repositories.decide_seed_waits(&*fixture.daemon).await;
-        let awaits = |place| repositories.awaited_seed_builds(&repo.id, None, place);
+        let awaits = |place| awaited(repositories, &repo, place);
         let awaits = (awaits(WorkPlace::Host), awaits(WorkPlace::JobContainers));
         builds.release(&repo.id);
         awaits
@@ -292,12 +367,44 @@ async fn a_new_worktree_waits_for_the_pending_builds_of_all_its_caches_together(
     let ((), awaited) = tokio::join!(repositories.refresh_seeds(daemon), preparing);
 
     // Ranking promotes every build the worktree waits for, not one at a time.
-    assert_eq!(awaited, ["out", "web"]);
+    let caches: Vec<_> = awaited.iter().map(|awaited| &*awaited.cache).collect();
+    assert_eq!(caches, ["out", "web"]);
     assert!(
         repositories
             .prepares_for_seed_build(&workspace.id)
             .is_empty()
     );
+}
+
+#[tokio::test]
+async fn a_new_worktree_starts_once_its_patience_ends() {
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    install_test_script(checkout.join("seed.sh"), "#!/bin/sh\nmkdir -p out\n");
+    let config = seeding("out").replace("['out']\n[", "[{ name = 'out', patience = '1s' }]\n[");
+    fs::write(checkout.join(".shoal.toml"), config).unwrap();
+    for file in ["seed.sh", ".shoal.toml"] {
+        commit(&checkout, file);
+    }
+    let repo = fixture.register(checkout.display()).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "impatient", None).await;
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let start = SeedStart::AfterPendingBuild;
+        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings, start);
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
+        builds.release(&repo.id);
+        applied.expect("the worktree waited past its patience");
+    };
+    tokio::join!(repositories.refresh_seeds(daemon), preparing);
+
+    assert!(!workspace.path.join("out").exists(), "it took no seed");
 }
 
 #[tokio::test]

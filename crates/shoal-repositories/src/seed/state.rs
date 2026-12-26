@@ -1,8 +1,10 @@
+use serde::{Deserialize, Serialize};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
+use shoal_schedule::warmth::AwaitedWarming;
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
 };
@@ -13,7 +15,15 @@ use shoal_protocol::model::Repository;
 use super::waits::{Consumer, SeedWaits};
 use crate::{Repositories, daemon::Daemon};
 
-pub type Build = (shoal_refs::CommitId, crate::seed::build::Settings);
+/// What a seed builds, or a snapshot was built from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Build {
+    pub commit: CommitId,
+    pub settings: crate::seed::build::Settings,
+    /// The snapshots of the caches its warming needs that it started from, by
+    /// cache. One that had none is absent.
+    pub needed: BTreeMap<String, Build>,
+}
 
 /// The seed of one warmed cache of a repository.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -104,23 +114,6 @@ impl Seeds {
         (keys.into_iter())
             .filter_map(|key| Some((key.cache.clone(), self.progress(&key)?)))
             .collect()
-    }
-
-    /// The repository's seeds whose build waits or runs.
-    pub(crate) fn pending_of(&self, repository: &RepositoryId) -> Vec<SeedKey> {
-        let keys: Vec<SeedKey> = {
-            // In the order `progress` takes them.
-            let building = self.building.lock().expect("seed builds lock");
-            let found = self.found.lock().expect("seed progress lock");
-            (found.keys().chain(building.keys()))
-                .filter(|key| key.repository == *repository)
-                .cloned()
-                .collect()
-        };
-        let mut pending: Vec<_> = keys.into_iter().filter(|key| self.pending(key)).collect();
-        pending.sort();
-        pending.dedup();
-        pending
     }
 
     pub fn progress(&self, key: &SeedKey) -> Option<Progress> {
@@ -219,7 +212,7 @@ impl Seeds {
         }
     }
 
-    pub(crate) fn preparing_for(&self, space: &SpaceId) -> Vec<String> {
+    pub(crate) fn preparing_for(&self, space: &SpaceId) -> Vec<AwaitedWarming> {
         let preparing = self.preparing.lock().expect("seed preparations lock");
         (preparing.get(space)).map_or_else(Vec::new, |preparation| preparation.waiting.clone())
     }
@@ -625,8 +618,8 @@ impl Repositories {
 
 #[derive(Default)]
 struct Preparation {
-    /// The caches whose seed builds it waits for, all at once.
-    waiting: Vec<String>,
+    /// The seed builds it waits for, all at once.
+    waiting: Vec<AwaitedWarming>,
     stop: Arc<tokio::sync::Notify>,
 }
 
@@ -637,14 +630,14 @@ pub(crate) struct Preparing<'a> {
 }
 
 impl Preparing<'_> {
-    pub(crate) fn wait(&self, caches: &[String]) {
+    pub(crate) fn wait(&self, awaited: &[AwaitedWarming]) {
         let mut preparing = self.seeds.preparing.lock().expect("seed preparations lock");
         if let Some(preparation) = preparing.get_mut(&self.space) {
-            preparation.waiting = caches.to_vec();
+            preparation.waiting = awaited.to_vec();
         }
     }
 
-    pub(crate) fn waits_for(&self) -> Vec<String> {
+    pub(crate) fn waits_for(&self) -> Vec<AwaitedWarming> {
         self.seeds.preparing_for(&self.space)
     }
 

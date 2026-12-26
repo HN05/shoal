@@ -63,6 +63,7 @@ fn measured(per_job: Option<PerJob>) -> Measured {
             duration: None,
         }),
         per_job,
+        needs: Default::default(),
     }
 }
 

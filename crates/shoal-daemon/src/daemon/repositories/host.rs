@@ -6,6 +6,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::queue::{
     OneShotAdmission,
+    cache_needs::CacheNeeds,
     state::{JobserverKnown, Measured, MeasuredKind, RunProcesses},
 };
 use shoal_curves::Cpu;
@@ -14,7 +15,7 @@ use shoal_daemon_base::run_usage::{
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
-use shoal_repositories::daemon::{Host, Queue, SeedAdmission, SeedJobs};
+use shoal_repositories::daemon::{Host, Queue, SeedAdmission, SeedJobs, SeedRequest};
 use shoal_spaces::tasks::TaskSpace;
 use tokio::sync::watch;
 
@@ -50,12 +51,16 @@ impl Host for Manager {
 impl Queue for Manager {
     fn admit_seed_build<'a>(
         &'a self,
-        repository: &'a RepositoryId,
-        cache: &'a str,
-        jobs: SeedJobs,
-        after_stop: bool,
+        request: SeedRequest<'a>,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
         Box::pin(async move {
+            let SeedRequest {
+                repository,
+                cache,
+                jobs,
+                after_stop,
+                demands,
+            } = request;
             let state = self.store.state();
             let key = RunKey::SeedBuild {
                 cache: cache.to_owned(),
@@ -79,6 +84,7 @@ impl Queue for Manager {
                 },
                 estimate,
                 per_job,
+                needs: CacheNeeds::Warming(demands),
             };
             let (stop, stopped) = watch::channel(false);
             let admission = self.agents.agent_queue().request_measured(

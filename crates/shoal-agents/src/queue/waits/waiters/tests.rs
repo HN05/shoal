@@ -44,6 +44,7 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
             kind,
             estimate: None,
             per_job: None,
+            needs: Default::default(),
         }),
         weight: None,
         footprint: None,

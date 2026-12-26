@@ -16,6 +16,7 @@ fn running<'a>(queue: &'a AgentQueue, estimate: Option<u64>) -> super::super::On
             duration: None,
         }),
         per_job: None,
+        needs: Default::default(),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});

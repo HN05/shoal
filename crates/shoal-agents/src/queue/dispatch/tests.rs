@@ -203,19 +203,30 @@ fn each_entry_a_pass_passed_over_waits_for_what_held_it_its_blockers_or_else_its
 }
 
 #[test]
-fn work_that_waits_for_its_seed_build_is_held_out_of_admission() {
+fn work_that_awaits_warmings_is_held_out_of_admission() {
+    let awaited =
+        Vec::from(
+            [("node", 110), ("target", 130)].map(|(cache, until)| AwaitedWarming {
+                cache: cache.into(),
+                until: Some(UnixTime::from_seconds(until)),
+            }),
+        );
     let job = Work::Job { cost: cost() };
     let mut work = WaitingWork {
         entries: vec![waiting("awaiting", job), waiting("ready", job)],
-        awaiting_seed: HashSet::from(["awaiting".into()]),
+        awaited_warmings: HashMap::from([("awaiting".into(), awaited)]),
         ..WaitingWork::default()
     };
 
-    hold_back_for_seed(&mut work);
+    hold_back_for_warmings(&mut work);
 
     let left: Vec<&str> = work.entries.iter().map(|entry| entry.id.as_str()).collect();
     assert_eq!(left, ["ready"]);
-    assert_eq!(work.held_out, [("awaiting".into(), HeldBy::SeedBuild)]);
+    let held = HeldBy::Warming {
+        caches: vec!["node".into(), "target".into()],
+        until: Some(UnixTime::from_seconds(130)),
+    };
+    assert_eq!(work.held_out, [("awaiting".into(), held)]);
 }
 
 #[test]
@@ -435,12 +446,16 @@ fn cost() -> crate::capacity::JobCost {
 }
 
 #[test]
-fn a_won_job_waiting_for_its_seed_build_claims_no_room() {
+fn a_won_job_that_awaits_a_warming_claims_no_room() {
+    let awaited = AwaitedWarming {
+        cache: "target".into(),
+        until: None,
+    };
     let job = waiting("job", Work::Job { cost: cost() });
     let mut work = WaitingWork {
         entries: vec![job.clone()],
         spaced: HashMap::from([("won".to_owned().into(), (job.id, Band::Unranked))]),
-        awaiting_seed: HashSet::from(["job".into()]),
+        awaited_warmings: HashMap::from([("job".into(), vec![awaited])]),
         ..WaitingWork::default()
     };
     let held = [HeldJob {
@@ -449,7 +464,7 @@ fn a_won_job_waiting_for_its_seed_build_claims_no_room() {
         won: true,
     }];
 
-    hold_back_for_seed(&mut work);
+    hold_back_for_warmings(&mut work);
 
     assert_eq!(work.won(&[], &held), []);
 }
@@ -688,6 +703,7 @@ fn command_beside_a_costly_repository_job(queue: &AgentQueue) -> OneShotAdmissio
         kind: MeasuredKind::Command(CommandKey::Named("check".into())),
         estimate: Some(estimate),
         per_job: Some(PerJob::of(&estimate, jobs, 16)),
+        needs: Default::default(),
     };
     queue.request_measured(&"repo".into(), None, measured, false, |_| {})
 }

@@ -13,7 +13,7 @@ use shoal_protocol::{
     rank::{Band, Tier},
     time::UnixTime,
 };
-use shoal_schedule::{ranking::Ranking, scheduler::Scheduler};
+use shoal_schedule::{ranking::Ranking, scheduler::Scheduler, warmth::Demand};
 
 use super::waits::{WaitKind, WaitReason};
 use crate::config::overload::Load;
@@ -189,6 +189,8 @@ pub struct Arrival {
     /// The work of its space whose start or end brought it on, none where it
     /// arrives when it did.
     pub follows: Option<Follows>,
+    /// The caches it needs, none in a recording, which keeps none.
+    pub needs: Vec<Demand>,
 }
 
 impl Arrival {

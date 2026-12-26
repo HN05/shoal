@@ -1,7 +1,7 @@
 use super::displaced::Staging;
 use super::{Layout, OUTPUTS, Snapshot, builds::warmed_caches, starts::decide, state::SeedKey};
 use crate::{Repositories, daemon::Daemon};
-use activity::Activity;
+pub(super) use activity::Activity;
 use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;
@@ -21,7 +21,6 @@ mod manual;
 mod measure;
 mod measurements;
 mod purge;
-mod times;
 
 pub use disk::DiskResets;
 pub use manual::{OutputMode, OutputRequest};
@@ -123,13 +122,13 @@ impl Repositories {
         plans
     }
 
-    /// The warmed copy caches the workspace's worktree started from that keep
-    /// paths there.
+    /// The warmed copy caches that keep paths in the workspace's worktree, which
+    /// it started from or its commands take.
     async fn copied_caches(&self, daemon: &dyn Daemon, ws: &Workspace) -> Result<Vec<String>> {
         let settings = self.workspace_settings(daemon, ws).await?;
         Ok((warmed_caches(&settings))
             .filter(|(name, cache, _)| {
-                cache.is_copy() && !cache.paths.is_empty() && settings.starts_worktrees(name)
+                cache.is_copy() && !cache.paths.is_empty() && settings.worktrees_take(name)
             })
             .map(|(name, ..)| name.to_owned())
             .collect())

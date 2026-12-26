@@ -341,14 +341,14 @@ retries a failed warming only after such a change or a daemon restart. A
 cache that fails or refreshes leaves the other caches' snapshots in use.
 
 A warming then waits in the [agent queue](queue.md#commands-and-seed-builds),
-just ahead of the first CI job or unprepared workspace's launch that needs
-that cache, or else after every other entry, until the memory its earlier
-warmings used fits, as a `shoal run` command does. Each cache's warmings
-keep their own memory estimate. Once admitted, it warms the branch's tip as
-it is then, or gives up its turn when the cache already holds that commit.
-Protection stops it after every other command, demo and agent, and before
-any CI job. A stopped warming is no failure, and runs again at the next
-check once readings are healthy.
+just ahead of the first entry that [waits for that cache](#cache-requirements),
+or else after every other entry, until the memory its earlier warmings used
+fits, as a `shoal run` command does. Each cache's warmings keep their own
+memory estimate. Once admitted, it warms the branch's tip as it is then, or
+gives up its turn when the cache already holds that commit. Protection stops it
+after every other command, demo and agent, and before any CI job. A stopped
+warming is no failure, and runs again at the next check once readings are
+healthy.
 
 The `warm` command runs as `setup.command` does. Preset commands run in the
 worktree's root. The warming gets the repository's `[env]`, with placeholders
@@ -450,12 +450,13 @@ log names the commit it chose for each cache.
 
 While a cache's warming that brings the worktree's build inputs waits or
 runs, and no snapshot of that cache has them, the worktree waits for that
-warming. It waits for all such warmings together, and the queue moves each
-of them ahead of the worktree's agent. An agent started with `--now` or
+warming, unless its [patience](#cache-requirements) ends first. It waits for
+all such warmings together, and the queue moves each of them ahead of the
+worktree's agent. An agent started with `--now` or
 `--focus` does not wait: its worktree takes the best snapshot there is, or
 none, and may build more itself. `shoal queue start` ends the wait of one
-that waits already. A CI job waits for the warmings in the queue. Once
-admitted, its worktree takes the best snapshot there is too.
+that waits already. A CI job's worktree takes the best snapshot there is
+too.
 
 The worktree keeps any path that already exists. The daemon keeps one spare
 clone of each cache's newest snapshot in `.seed/caches/NAME/snapshot`, which
@@ -490,6 +491,50 @@ dependency builds as they are and the incremental state of the workspace's
 own crates. It recompiles only the code its branch changed and what depends
 on that code. Without the preset's [wrapper](#cargo), the workspace's own
 crates build from scratch.
+
+### Cache requirements
+
+Work names the caches it needs in `caches`: new worktrees in
+[`setup.caches`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#setup),
+a configured [command](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#commands)
+in its entry, and a warming in its cache's `warm` table. The `patience` of
+each says how long the work waits for a warming that would bring it build
+inputs no snapshot has.
+
+```toml
+[commands]
+test = { cmd = ["npm", "test"], caches = [{ name = "frontend", patience = "30s" }] }
+
+[caches.site]
+access = "copy"
+warm = { cmd = ["npm", "run", "build"], caches = ["frontend"] }
+paths = ["dist"]
+```
+
+| `patience` | The work waits |
+|---|---|
+| `"always"` | until the warming ends; the default for new worktrees and warmings |
+| `"never"` | not at all; the default for commands |
+| a length of time, such as `"30s"` | at most that long, counted from when it queued, or for a new worktree from when its preparation begins to wait |
+
+Work waits for all its caches at once, and each wait ends on its own. Nothing
+waits for a cache that has what it needs, whose worktree has outputs of its
+own, or that no warming is about to fill. A failed warming ends the wait too,
+and the work goes on with the latest snapshot that suits it, or cold. CI jobs
+wait for no warming.
+
+A command that starts in a worktree without a copy cache's outputs takes a
+clone of the snapshot a [new workspace](#new-workspaces) would start from. It
+leaves outputs that exist as they are, and takes nothing while another command
+runs in the worktree. Where the worktree holds any other file Git does not
+track, its files keep their times, so a tool that compares times may rebuild
+what the command took.
+
+A warming that needs a copy cache starts from that cache's newest snapshot
+each time, and first deletes the outputs of its own last run. It waits for
+every warming it needs that is about to run, and runs again once a cache it
+needs has a newer snapshot than it started from. The warmings of
+caches may not need each other.
 
 ### Workspaces that only read
 

@@ -362,6 +362,7 @@ dependencies = [
     "shoal-protocol",
     "shoal-refs",
     "shoal-retry",
+    "shoal-schedule",
     "shoal-selectors",
     "shoal-states",
     "shoal-store",

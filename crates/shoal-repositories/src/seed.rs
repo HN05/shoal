@@ -24,8 +24,10 @@ use shoal_core::{
 pub mod build;
 pub mod builds;
 mod container;
+mod deliveries;
 mod displaced;
 mod image;
+mod install;
 mod kept;
 pub mod reset;
 mod starts;
@@ -338,6 +340,10 @@ pub struct Snapshot {
     pub commit: CommitId,
     pub settings: Settings,
     pub toolchains: Toolchains,
+    /// The snapshots its warming started from, by cache. Snapshots of releases
+    /// whose warmings needed no caches name none.
+    #[serde(default)]
+    needed: BTreeMap<String, state::Build>,
     paths: Vec<String>,
     /// Whether it holds a copy cache's private directory.
     private: bool,
@@ -365,6 +371,14 @@ impl Snapshot {
                 .with_context(|| format!("read {}", path.display())),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error).with_context(|| format!("read {}", path.display())),
+        }
+    }
+
+    fn build(&self) -> state::Build {
+        state::Build {
+            commit: self.commit.clone(),
+            settings: self.settings.clone(),
+            needed: self.needed.clone(),
         }
     }
 
@@ -588,14 +602,6 @@ impl Snapshot {
         touch_changes(root, &self.stale(changed), &outputs)
     }
 
-    /// Give `root`'s other tracked paths the time this snapshot records.
-    fn restore_times(&self, root: &Path, changed: &HashSet<String>) -> Result<()> {
-        let times = (self.times.iter())
-            .map(|(entry, seconds, nanos)| (entry.as_str(), (*seconds, *nanos)))
-            .collect();
-        restore_times(root, &self.stale(changed), times)
-    }
-
     fn output_paths(&self) -> impl Iterator<Item = &str> {
         self.settings.outputs.paths.iter().map(String::as_str)
     }
@@ -620,7 +626,7 @@ pub fn date_new_worktree(worktree: &Path, took: &[(&Snapshot, &HashSet<String>)]
             *earliest = (*earliest).min((*seconds, *nanos));
         }
     }
-    restore_times(worktree, &stale, times)
+    restore_times(worktree, times, |entry, _| !stale.contains(entry))
 }
 
 fn touch_changes(root: &Path, stale: &BTreeSet<&str>, outputs: &[&str]) -> Result<()> {
@@ -648,17 +654,18 @@ fn touch_changes(root: &Path, stale: &BTreeSet<&str>, outputs: &[&str]) -> Resul
 /// Cargo's `rerun-if-changed` on a directory reads its time too.
 fn restore_times(
     worktree: &Path,
-    stale: &BTreeSet<&str>,
     times: BTreeMap<&str, (u64, u32)>,
+    unchanged: impl Fn(&str, &fs::Metadata) -> bool,
 ) -> Result<()> {
     for (entry, (seconds, nanos)) in times {
-        if stale.contains(entry) || ensure_no_symlink(worktree, entry).is_err() {
+        if ensure_no_symlink(worktree, entry).is_err() {
             continue;
         }
         let path = worktree.join(entry);
         let time = UNIX_EPOCH + Duration::new(seconds, nanos);
         match path.symlink_metadata() {
-            Ok(metadata) if metadata.is_file() || metadata.is_dir() => {}
+            Ok(metadata)
+                if (metadata.is_file() || metadata.is_dir()) && unchanged(entry, &metadata) => {}
             _ => continue,
         }
         // The owner may set times through a read-only handle, so
@@ -695,16 +702,17 @@ impl Staged {
     pub fn install(
         self,
         layout: &Layout,
-        (commit, settings, toolchains): (String, Settings, Toolchains),
+        (build, toolchains): (state::Build, Toolchains),
         files: TrackedFiles,
         keep: &[PathBuf],
     ) -> Result<()> {
         layout.ensure_owned()?;
         let staging = layout.staging();
         let snapshot = Snapshot {
-            commit: commit.into(),
-            settings,
+            commit: build.commit,
+            settings: build.settings,
             toolchains,
+            needed: build.needed,
             paths: self.paths,
             private: self.private,
             times: modification_times(&layout.worktree(), files.unmodified)?,

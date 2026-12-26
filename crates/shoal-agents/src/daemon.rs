@@ -1,5 +1,6 @@
 //! What the agents need of the rest of the daemon, one interface per
 //! capability of the subsystem that provides it.
+use crate::queue::cache_needs::CacheNeeds;
 use crate::queue::wake::StillBlocked;
 use crate::queue::wake::UpdateCheck;
 use shoal_store::{Read, State, Write};
@@ -11,7 +12,10 @@ use std::sync::Arc;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::{
-    ai::SkillDirectory, config::Effective, hooks::HookKind, process::load::WorkLimit,
+    ai::SkillDirectory,
+    config::{Effective, repo::NeededCache},
+    hooks::HookKind,
+    process::load::WorkLimit,
 };
 use shoal_daemon_base::{
     alerts::{About, AlertKind},
@@ -513,6 +517,23 @@ pub trait Repositories: Send + Sync {
 
     /// Whether the new worktree of `space` waits for a seed build.
     fn waits_for_seed_build(&self, space: &SpaceId) -> bool;
+
+    /// Which of `caches` a command in `space` lacks useful outputs of, so that
+    /// it may wait for their warmings.
+    fn command_needs<'a>(
+        &'a self,
+        space: &'a Space,
+        caches: &'a [NeededCache],
+    ) -> BoxFuture<'a, Result<CacheNeeds>>;
+
+    /// Give the worktree of `space` the warmed outputs of each of `caches` it
+    /// lacks, before a command there starts. A cache that has none leaves the
+    /// command to start cold, which only logs.
+    fn take_warmed<'a>(
+        &'a self,
+        space: &'a SpaceId,
+        caches: &'a [NeededCache],
+    ) -> BoxFuture<'a, ()>;
 
     /// Have each new worktree that waits for a seed build check again
     /// whether it still has to.

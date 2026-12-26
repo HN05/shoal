@@ -160,9 +160,12 @@ impl super::Settings {
         self.setup.worktree_caches()
     }
 
-    /// Whether new worktrees start from the cache `name`.
-    pub fn starts_worktrees(&self, name: &str) -> bool {
+    /// Whether worktrees may take the outputs of the cache `name`: new ones
+    /// start from it, or a configured command needs it.
+    pub fn worktrees_take(&self, name: &str) -> bool {
+        let commands = self.commands.values().flat_map(|entry| &entry.caches);
         (self.worktree_caches().iter()).any(|needed| needed.name == name)
+            || commands.into_iter().any(|needed| needed.name == name)
     }
 
     /// The caches the configured command `name` needs.

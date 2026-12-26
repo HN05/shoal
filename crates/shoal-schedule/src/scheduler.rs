@@ -3,7 +3,7 @@ use shoal_protocol::{
     rank::{QueueRank, Tier},
 };
 
-use crate::stopping::StopOrder;
+use crate::{stopping::StopOrder, warmth::AwaitedWarming};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 
 use super::snapshot::Snapshot;
@@ -23,7 +23,7 @@ pub struct Ranked {
     pub rank: QueueRank,
     /// The tier its work has before it takes rank from other work.
     pub base: Tier,
-    /// The caches of its repository whose seed build, which waits or runs,
-    /// it starts from and waits for, and which then goes first.
-    pub awaited_seeds: Vec<String>,
+    /// The warmings of its repository's caches, queued or running, that it
+    /// waits for and that so go first.
+    pub awaits: Vec<AwaitedWarming>,
 }

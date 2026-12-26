@@ -1,5 +1,5 @@
 use super::*;
-use crate::snapshot::PINNED;
+use crate::{snapshot::PINNED, warmth::AwaitedWarming};
 use shoal_protocol::rank::{Band, Last};
 
 const NOW: i64 = 100_000;
@@ -22,7 +22,12 @@ fn space(snapshot: &mut Snapshot, id: &str, tier: Tier, created: i64) {
     );
 }
 
+/// Jobs and launches await the cache [`seed`] warms.
 fn entry(snapshot: &mut Snapshot, id: &str, work: Work) {
+    let awaits = match &work {
+        Work::Job { .. } | Work::Launch { .. } | Work::Restore { .. } => awaiting(&["target"]),
+        Work::OneShot { .. } | Work::SeedBuild { .. } => Vec::new(),
+    };
     let arrival = snapshot.entries.len();
     snapshot.entries.push(Entry {
         id: id.into(),
@@ -34,11 +39,19 @@ fn entry(snapshot: &mut Snapshot, id: &str, work: Work) {
         repository: None,
         areas: Vec::new(),
         scarcity: PINNED,
-        awaited_seeds: vec!["target".into()],
+        awaits,
     });
 }
 
-/// The seed build of the cache every entry awaits by default.
+fn awaiting(caches: &[&str]) -> Vec<AwaitedWarming> {
+    let awaited = |cache: &&str| AwaitedWarming {
+        cache: (*cache).into(),
+        until: None,
+    };
+    caches.iter().map(awaited).collect()
+}
+
+/// The seed build of the cache every job and launch awaits by default.
 fn seed() -> Work {
     warming("target")
 }
@@ -862,12 +875,12 @@ fn a_seed_build_goes_ahead_of_no_work_whose_build_inputs_a_snapshot_has() {
     for id in ["ready", "awaiting", "seed"] {
         in_repository(&mut snapshot, id, "a");
     }
-    snapshot.entries[0].awaited_seeds.clear();
+    snapshot.entries[0].awaits.clear();
 
     let ranked = Ranking.rank(&snapshot);
 
     let awaiting: Vec<(&str, usize)> = (ranked.iter())
-        .map(|ranked| (ranked.id.as_str(), ranked.awaited_seeds.len()))
+        .map(|ranked| (ranked.id.as_str(), ranked.awaits.len()))
         .collect();
     assert_eq!(awaiting, [("ready", 0), ("seed", 0), ("awaiting", 1)]);
 }
@@ -876,9 +889,9 @@ fn a_seed_build_goes_ahead_of_no_work_whose_build_inputs_a_snapshot_has() {
 fn each_cache_s_seed_build_goes_ahead_of_the_first_work_that_awaits_that_cache() {
     let mut snapshot = snapshot();
     entry(&mut snapshot, "frontend", spaceless_job(Tier::Checking));
-    snapshot.entries[0].awaited_seeds = vec!["node".into()];
+    snapshot.entries[0].awaits = awaiting(&["node"]);
     entry(&mut snapshot, "both", spaceless_job(Tier::Checking));
-    snapshot.entries[1].awaited_seeds = vec!["target".into(), "node".into()];
+    snapshot.entries[1].awaits = awaiting(&["target", "node"]);
     entry(&mut snapshot, "target", warming("target"));
     entry(&mut snapshot, "node", warming("node"));
     entry(&mut snapshot, "go", warming("go"));
@@ -891,6 +904,110 @@ fn each_cache_s_seed_build_goes_ahead_of_the_first_work_that_awaits_that_cache()
         ["node", "frontend", "target", "both", "go"]
     );
     assert_eq!(rank_of(&snapshot, "go").last, Some(Last::SeedBuild));
+}
+
+#[test]
+fn a_seed_build_goes_ahead_of_a_command_that_awaits_its_cache() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "worked", Tier::Started, 1);
+    prioritize(&mut snapshot, "worked", Priority::URGENT);
+    let command = Work::OneShot {
+        space: Some("worked".into()),
+    };
+    entry(&mut snapshot, "command", command);
+    snapshot.entries[0].awaits = awaiting(&["target"]);
+    entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
+    snapshot.entries[1].awaits.clear();
+    entry(&mut snapshot, "seed", seed());
+    for id in ["command", "job", "seed"] {
+        in_repository(&mut snapshot, id, "a");
+    }
+
+    assert_eq!(order(&snapshot), ["seed", "command", "job"]);
+    let rank = rank_of(&snapshot, "seed");
+    assert_eq!(rank.priority, Priority::URGENT);
+    assert_eq!(rank.tier, Tier::Started);
+    assert_eq!(rank.last, None);
+}
+
+/// Warmings `generated`, `target` and `tools`, of which each waits for the
+/// next, with those only speculation asks for last.
+fn nested_warmings(snapshot: &mut Snapshot) {
+    for (cache, needs) in [
+        ("generated", &["target"][..]),
+        ("target", &["tools"]),
+        ("tools", &[]),
+    ] {
+        entry(snapshot, cache, warming(cache));
+        snapshot.entries.last_mut().unwrap().awaits = awaiting(needs);
+        in_repository(snapshot, cache, "a");
+    }
+}
+
+#[test]
+fn a_seed_build_passes_its_place_to_the_ones_it_waits_for() {
+    let mut snapshot = snapshot();
+    nested_warmings(&mut snapshot);
+    entry(&mut snapshot, "other", spaceless_job(Tier::Checking));
+    in_repository(&mut snapshot, "other", "b");
+    entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
+    snapshot.entries.last_mut().unwrap().awaits = awaiting(&["generated"]);
+    in_repository(&mut snapshot, "job", "a");
+
+    assert_eq!(
+        order(&snapshot),
+        ["other", "tools", "target", "generated", "job"]
+    );
+    let from = |id| rank_of(&snapshot, id).tier_from;
+    assert_eq!(from("generated"), inherited("job", Dependency::Serves));
+    assert_eq!(from("target"), inherited("generated", Dependency::Serves));
+    assert_eq!(from("tools"), inherited("target", Dependency::Serves));
+    assert_eq!(rank_of(&snapshot, "tools").tier, Tier::Checking);
+}
+
+#[test]
+fn a_seed_build_that_only_a_speculative_one_waits_for_stays_speculative() {
+    let mut snapshot = snapshot();
+    nested_warmings(&mut snapshot);
+    entry(&mut snapshot, "job", spaceless_job(Tier::New));
+    snapshot.entries.last_mut().unwrap().awaits.clear();
+    in_repository(&mut snapshot, "job", "a");
+
+    assert_eq!(order(&snapshot), ["job", "tools", "target", "generated"]);
+    for id in ["tools", "target", "generated"] {
+        assert_eq!(rank_of(&snapshot, id).last, Some(Last::SeedBuild));
+    }
+}
+
+#[test]
+fn an_earlier_consumer_places_a_seed_build_that_a_later_one_also_needs() {
+    let mut snapshot = snapshot();
+    nested_warmings(&mut snapshot);
+    for (id, cache) in [("first", "target"), ("second", "generated")] {
+        entry(&mut snapshot, id, spaceless_job(Tier::Checking));
+        snapshot.entries.last_mut().unwrap().awaits = awaiting(&[cache]);
+        in_repository(&mut snapshot, id, "a");
+    }
+
+    assert_eq!(
+        order(&snapshot),
+        ["tools", "target", "first", "generated", "second"]
+    );
+}
+
+#[test]
+fn seed_builds_that_wait_for_each_other_still_rank() {
+    let mut snapshot = snapshot();
+    for (cache, needs) in [("one", "two"), ("two", "one")] {
+        entry(&mut snapshot, cache, warming(cache));
+        snapshot.entries.last_mut().unwrap().awaits = awaiting(&[needs]);
+        in_repository(&mut snapshot, cache, "a");
+    }
+    entry(&mut snapshot, "job", spaceless_job(Tier::New));
+    snapshot.entries.last_mut().unwrap().awaits = awaiting(&["one"]);
+    in_repository(&mut snapshot, "job", "a");
+
+    assert_eq!(order(&snapshot), ["two", "one", "job"]);
 }
 
 #[test]

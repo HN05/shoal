@@ -78,6 +78,7 @@ fn running_command<'a>(
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),
         estimate: Some(estimate),
         per_job: None,
+        needs: Default::default(),
     };
     let serving = Serving {
         space: space.clone(),

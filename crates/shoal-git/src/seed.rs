@@ -81,6 +81,18 @@ pub async fn untracked(worktree: &Path) -> Result<Untracked> {
     crate::fsutil::off_runtime::run(move || untracked_inputs(&root, &listing)).await
 }
 
+/// Whether the worktree has any file that Git does not track, ignored or not.
+pub async fn holds_untracked(worktree: &Path) -> Result<bool> {
+    let args = [
+        "ls-files",
+        "-z",
+        "--others",
+        "--directory",
+        "--no-empty-directory",
+    ];
+    Ok(names(&run(worktree, &args).await?).next().is_some())
+}
+
 pub async fn changed_since(worktree: &Path, commit: &str) -> Result<Changes> {
     let untracked = untracked(worktree).await?;
     changed_since_listing(worktree, commit, &untracked).await

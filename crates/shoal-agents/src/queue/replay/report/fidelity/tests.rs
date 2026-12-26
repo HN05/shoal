@@ -34,6 +34,7 @@ fn command(name: &str, seconds: i64, waited: i64) -> Arrival {
         started_at: at(seconds + waited),
         pooled: false,
         follows: None,
+        needs: Vec::new(),
     }
 }
 

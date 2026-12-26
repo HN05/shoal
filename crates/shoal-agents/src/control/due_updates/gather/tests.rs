@@ -112,6 +112,7 @@ fn waiting_command(id: &str, space: &str, resume: bool) -> WaitingOneShot {
             kind: MeasuredKind::Command(CommandKey::Named("test".into())),
             estimate: None,
             per_job: None,
+            needs: Default::default(),
         }),
         weight: None,
         footprint: None,

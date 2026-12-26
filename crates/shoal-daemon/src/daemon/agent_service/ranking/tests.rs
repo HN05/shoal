@@ -17,7 +17,7 @@ use crate::{
         agent_service::tests::queue::{add, create, launch_in, limit_globally, register, request},
         test_support::{global_config, manager},
     },
-    model::{QueueRequest, QueuedJob},
+    model::QueueRequest,
     state::QueueState,
 };
 use shoal_protocol::{
@@ -714,65 +714,4 @@ async fn a_workspace_ranks_as_started_once_an_agent_started_there() {
     assert_eq!(ranked[&fresh.id].tier, Tier::New);
     assert_eq!(ranked[&worked.id].tier, Tier::Started);
     assert_eq!(Some(ranked[&fresh.id].created_at), created);
-}
-
-#[test]
-fn a_waiting_entry_takes_the_seed_wait_of_its_revision_and_place() {
-    use shoal_forge_types::{
-        ci::runner::{Trigger, WaitingJob},
-        numbers::{JobId, RunId},
-    };
-    use shoal_spaces::workspace::SeededRevision;
-    let job = |labels: &[&str]| QueuedJob {
-        job: WaitingJob {
-            handle: "job".into(),
-            id: JobId::new(1),
-            run: RunId::new(2),
-            name: "test".into(),
-            labels: labels.iter().map(|label| (*label).to_owned()).collect(),
-        },
-        run: JobRun {
-            url: "https://forge.example/team/repo/actions/runs/2"
-                .parse()
-                .unwrap(),
-            workflow: None,
-            commit: "abc".into(),
-            trigger: Trigger::Other,
-            reference: None,
-            fork: false,
-        },
-        space_ids: Vec::new(),
-        default_branch: false,
-        lower_bound: None,
-    };
-    let none = |_: &SpaceId| -> Result<Option<SeededRevision>> { Ok(None) };
-    let job_wait =
-        |labels| seed_wait_of(SeedConsumer::Job(&job(labels)), |_| Vec::new(), none).unwrap();
-    let wait = |consumer, preparing: &[&str], seeded: Option<SeededRevision>| {
-        let preparing = |_: &SpaceId| preparing.iter().map(|&cache| cache.to_owned()).collect();
-        seed_wait_of(consumer, preparing, |_| Ok(seeded.clone())).unwrap()
-    };
-    let space: SpaceId = "space".into();
-    let launch = || SeedConsumer::Launch(&space);
-    let at = |revision: Option<&str>, place| SeedWait::At(revision.map(str::to_owned), place);
-    assert_eq!(job_wait(&["shoal"]), at(Some("abc"), WorkPlace::Host));
-    assert_eq!(
-        job_wait(&["shoal", "docker"]),
-        at(Some("abc"), WorkPlace::JobContainers)
-    );
-    let named = Some(SeededRevision::Named("release".into()));
-    assert_eq!(
-        wait(launch(), &["target", "frontend"], named.clone()),
-        SeedWait::Preparing(vec!["target".into(), "frontend".into()])
-    );
-    assert_eq!(
-        wait(launch(), &[], named),
-        at(Some("release"), WorkPlace::Host)
-    );
-    let default_branch = Some(SeededRevision::DefaultBranch);
-    assert_eq!(
-        wait(launch(), &[], default_branch),
-        at(None, WorkPlace::Host)
-    );
-    assert_eq!(wait(launch(), &[], None), SeedWait::None);
 }

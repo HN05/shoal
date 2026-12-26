@@ -11,7 +11,28 @@ fn build(commit: &str, tag: &str) -> Build {
         environment: BTreeMap::from([("TAG".into(), tag.into())]),
         image: None,
     };
-    (commit.into(), settings)
+    Build {
+        commit: commit.into(),
+        settings,
+        needed: BTreeMap::new(),
+    }
+}
+
+/// `build` after it started from `needed`'s snapshot of `deps`.
+fn after(build: Build, needed: Build) -> Build {
+    let needed = BTreeMap::from([("deps".to_owned(), needed)]);
+    Build { needed, ..build }
+}
+
+#[test]
+fn a_newer_snapshot_of_a_needed_cache_builds_again() {
+    let earlier = after(build("b", "s"), build("a", "s"));
+    let wanted = after(build("b", "s"), build("b", "s"));
+    assert_eq!(refresh(&wanted, Some(&earlier), None), Refresh::Build);
+    assert_eq!(refresh(&wanted, Some(&wanted), None), Refresh::Current);
+    // It may have failed for want of the outputs that arrived since.
+    let cold = build("b", "s");
+    assert_eq!(refresh(&wanted, None, Some(&cold)), Refresh::Build);
 }
 
 #[test]

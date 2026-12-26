@@ -29,6 +29,7 @@ fn timed_command(
         kind: MeasuredKind::Command(CommandKey::Named("lint".into())),
         estimate: Some(estimate),
         per_job: None,
+        needs: Default::default(),
     };
     let serving = Serving {
         space: "space".into(),

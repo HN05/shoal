@@ -40,6 +40,10 @@ can still stop it. A retry waits for room.
 | `displaced` | Higher-ranked work needed memory that pausing could not free. |
 | `long_pause` | A pause reached its limit, so the command restarts when it fits. |
 
+A command whose entry [names caches](setup.md#cache-requirements) may first
+wait for them to warm. Before it starts, its worktree takes the warmed
+outputs of each copy cache it has none of.
+
 Retries keep the original queue position. If Shoal cannot verify the old
 processes ended, the command exits nonzero. Inspect the reported processes
 and use [shoal stop](load.md#shoal-stop) to stop what remains.

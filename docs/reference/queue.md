@@ -206,8 +206,13 @@ request can clear the hold sooner. For a waiting restore Shoal may
 [cache warmings](setup.md#warmed-caches) share memory but take no heavy
 slots. One build can start alone with healthy memory even if its estimate
 needs the whole machine. Commands rank with their workspace. Each cache's
-warming goes just before the first waiting work that needs that cache. A
-warming nothing waits for runs after all priorities and displaces nothing.
+warming goes just before the first waiting work that waits for that cache,
+as its [patience](setup.md#cache-requirements) allows. A warming nothing
+waits for runs after all priorities and displaces nothing.
+
+`shoal queue` names the caches an entry waits for, and when its patience
+ends. `shoal queue start` on a launch starts the warmings it waits
+for. On a command or warming, it starts that entry at once without them.
 
 ## Restores
 

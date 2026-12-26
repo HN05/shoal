@@ -2,8 +2,12 @@ use super::{
     Activity, Daemon, OutputOutcome, Planned, Repositories, Skip, Snapshot, SnapshotFiles, Staging,
     Workspace, WorkspaceState, activity, check_outputs, eligibility,
 };
-use crate::seed::state::{SeedKey, SeedSlot};
+use crate::seed::{
+    install::{Dates, Listed, while_updating},
+    state::{SeedKey, SeedSlot},
+};
 use anyhow::{Context as _, Result, ensure};
+use shoal_core::fsutil::off_runtime;
 use std::collections::HashMap;
 
 impl Repositories {
@@ -62,20 +66,9 @@ impl Repositories {
             &seed.snapshot.paths,
         )
         .await?;
-        let worktrees = daemon.worktrees();
-        let reservation = worktrees
-            .reserve_lifecycle(&ws.id, WorkspaceState::Updating)
-            .await?;
-        let result = if reservation.previous() == WorkspaceState::Ready {
-            self.install_reserved(seed, ws, activity, staging, bytes)
-                .await
-        } else {
-            Ok(OutputOutcome::Skipped(Skip::NotReady))
-        };
-        worktrees
-            .release_lifecycle(reservation, ws.error.clone())
-            .await?;
-        result
+        let installing = self.install_reserved(seed, ws, activity, staging, bytes);
+        let outcome = while_updating(daemon, ws, installing).await?;
+        Ok(outcome.unwrap_or(OutputOutcome::Skipped(Skip::NotReady)))
     }
 
     async fn install_reserved(
@@ -93,6 +86,7 @@ impl Repositories {
         if let Some(reason) = check_outputs(layout, &ws.path, &seed.snapshot.paths).await? {
             return Ok(OutputOutcome::Skipped(reason));
         }
+        let began = staging.now()?;
         let changed = match eligibility::inputs(&ws.path, &seed.snapshot).await? {
             Ok(changed) => changed,
             Err(reason) => return Ok(OutputOutcome::Skipped(reason)),
@@ -103,12 +97,16 @@ impl Repositories {
             snapshot: seed.snapshot.clone(),
             bytes,
         };
+        let (snapshot, root) = (seed.snapshot.clone(), ws.path.clone());
+        let listed = Listed { began, changed };
+        let touching = move || Dates::touch_changed(&snapshot, &root, &listed);
+        let dates = off_runtime::run(touching).await?;
         let activity = activity.clone();
-        seed.snapshot
-            .install_reset(&ws.path, changed, async move || {
-                self.store.write(move |tx| activity.apply(tx, swap)).await
-            })
-            .await
+        let outcome = self.store.write(move |tx| activity.apply(tx, swap)).await?;
+        if matches!(outcome, OutputOutcome::Reset { .. }) {
+            off_runtime::run(move || dates.restore()).await?;
+        }
+        Ok(outcome)
     }
 }
 

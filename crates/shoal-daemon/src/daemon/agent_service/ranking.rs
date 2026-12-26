@@ -7,14 +7,13 @@ use crate::{
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Ranking;
-use shoal_agents::queue::ranking::entries::{Lookups, SeedConsumer, waiting};
+use shoal_agents::queue::ranking::entries::waiting;
 use shoal_agents::queue::{pooled::PooledOffer, state::WaitingOneShot};
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{model::in_workspace_containers, rank::CarriedRank};
-use shoal_repositories::{Repositories, seed::waits::WorkPlace};
+use shoal_protocol::{rank::CarriedRank, time::UnixTime};
+use shoal_repositories::Repositories;
 use shoal_schedule::snapshot::Snapshot;
-use shoal_spaces::workspace::{SeededRevision, seeded_revision};
 use shoal_store::{Read, State};
 use std::collections::{HashMap, hash_map};
 
@@ -22,6 +21,7 @@ mod areas;
 mod edges;
 mod labels;
 mod spaces;
+mod warmth;
 
 impl Manager {
     /// What ranking reads now: this machine's own entries and the pooled
@@ -34,22 +34,26 @@ impl Manager {
         let command_waits = self.agents.agent_queue().command_waits();
         let leases = self.leases.waiters();
         let repositories = self.repositories.clone();
-        let (mut snapshot, labelled, areas) = (self.store)
+        let (mut snapshot, labelled, areas, consumers) = (self.store)
             .read(move |tx| {
                 Ok((
                     snapshot(tx, (&jobs, &pooled), &oneshots, &leases, &repositories)?,
                     spaces::labelled(tx)?,
                     areas::labels(tx)?,
+                    warmth::consumers(tx.state(), &oneshots, &repositories)?,
                 ))
             })
             .await?;
         let repositories = (labelled.iter().map(|space| space.repository.clone()))
             .chain(areas.repositories())
+            .chain(consumers.iter().map(|consumer| consumer.repository.clone()))
             .collect();
         let settings = self.settings_of(repositories).await;
         let priorities = spaces::label_priorities(labelled, &settings);
         spaces::prioritize(&mut snapshot.spaces, priorities);
         areas::place(&mut snapshot, areas, &settings);
+        let demanded = (&*self.repositories, UnixTime::now());
+        warmth::place(&mut snapshot, consumers, &settings, demanded);
         snapshot.command_waits = command_waits;
         Ok(snapshot)
     }
@@ -113,14 +117,7 @@ fn snapshot(
     repositories: &Repositories,
 ) -> Result<Snapshot> {
     let conflicting = |run: &JobRun| conflicting(tx.state(), run);
-    let awaited_seeds = |repository: &RepositoryId, consumer: SeedConsumer<'_>| {
-        awaited_seeds(tx.state(), repositories, repository, consumer)
-    };
-    let lookups = Lookups {
-        conflicting: &conflicting,
-        awaited_seeds: &awaited_seeds,
-    };
-    let mut entries = waiting(tx.state(), jobs, &lookups, oneshots)?;
+    let mut entries = waiting(tx.state(), jobs, &conflicting, oneshots)?;
     let arrived = entries.len();
     for (index, offer) in pooled.iter().enumerate() {
         entries.push(offer.ranked(arrived + index, &conflicting)?);
@@ -153,67 +150,6 @@ fn conflicting(state: &State, run: &JobRun) -> Result<bool> {
         &pull,
         &run.commit,
     ))
-}
-
-/// The caches of `repository` whose seed build, which waits or runs,
-/// `consumer`'s work waits for.
-fn awaited_seeds(
-    state: &State,
-    repositories: &Repositories,
-    repository: &RepositoryId,
-    consumer: SeedConsumer<'_>,
-) -> Result<Vec<String>> {
-    let preparing = |space: &SpaceId| repositories.prepares_for_seed_build(space);
-    let seeded = |space: &SpaceId| seeded_revision(state, space);
-    Ok(match seed_wait_of(consumer, preparing, seeded)? {
-        SeedWait::None => Vec::new(),
-        SeedWait::Preparing(caches) => caches,
-        SeedWait::At(revision, place) => {
-            repositories.awaited_seed_builds(repository, revision.as_deref(), place)
-        }
-    })
-}
-
-/// What decides whether a waiting entry waits for its seed build.
-#[derive(Debug, PartialEq, Eq)]
-enum SeedWait {
-    /// It starts from no seed, or from one whose revision only its
-    /// creation reads.
-    None,
-    /// Its worktree's preparation waits for the builds of these caches.
-    Preparing(Vec<String>),
-    /// The answer for its revision, the default branch where none, and
-    /// where it runs.
-    At(Option<String>, WorkPlace),
-}
-
-/// What decides the seed wait of `consumer`, whose space's preparation
-/// waits where `preparing` says and whose pending worktree checks out what
-/// `seeded` reads.
-fn seed_wait_of(
-    consumer: SeedConsumer<'_>,
-    preparing: impl Fn(&SpaceId) -> Vec<String>,
-    seeded: impl Fn(&SpaceId) -> Result<Option<SeededRevision>>,
-) -> Result<SeedWait> {
-    Ok(match consumer {
-        SeedConsumer::Job(job) => {
-            let place = match in_workspace_containers(&job.job.labels) {
-                true => WorkPlace::JobContainers,
-                false => WorkPlace::Host,
-            };
-            SeedWait::At(Some(job.run.commit.to_string()), place)
-        }
-        SeedConsumer::Launch(space) => match preparing(space) {
-            caches if !caches.is_empty() => SeedWait::Preparing(caches),
-            _ => match seeded(space)? {
-                None => SeedWait::None,
-                Some(SeededRevision::DefaultBranch) => SeedWait::At(None, WorkPlace::Host),
-                Some(SeededRevision::Named(revision)) => {
-                    SeedWait::At(Some(revision), WorkPlace::Host)
-                }
-            },
-        },
-    })
 }
 
 impl Ranking for Manager {

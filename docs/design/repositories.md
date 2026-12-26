@@ -156,17 +156,20 @@ because a branch can change dependencies after it forks.
 
 ### Seed waits
 
-[Queue admission](queue.md#work-that-waits-for-its-seed) waits when a
+[Queue admission](queue.md#work-that-waits-for-its-caches) waits when a
 pending build matches the required inputs and no compatible snapshot
 does. Compute Git diffs outside ranking. Wait for the decision, allow work
 on lookup failure and invalidate decisions when builds or snapshots change.
 Check again against the new worktree's HEAD. A held worktree uses the best
 available snapshot immediately because its agent works elsewhere. So does
-the worktree of a [claimed CI job](queue.md#work-that-waits-for-its-seed).
+the worktree of a [claimed CI job](queue.md#work-that-waits-for-its-caches).
 
 A build can run for longer than the user will wait. When they ask to start
 an agent at once, take the best available snapshot even while its worktree
 already waits. A slower first build is the cost they chose.
+
+A preparation's patience counts from when it starts to wait, in memory. A
+daemon restart prepares the worktree anew, so its patience starts over.
 
 ### Spaces that only read
 
@@ -178,6 +181,40 @@ read. Hub placement reads the same mode setting from each machine's
 report. A read-only start then never waits for a build, promotes one or
 favours a warmer machine. Skipping setup or a
 detached HEAD shows nothing about how the agent works, so neither decides.
+
+### Outputs a command takes
+
+A command can name a copy cache its worktree lacks, because the cache
+warmed after the worktree began. Between admission and start, once no other
+command runs in the worktree, clone the snapshot a new worktree would
+choose. Install only where nothing exists: the worktree's own outputs are
+newer to its owner than any seed. A failure leaves the command to start cold.
+
+The worktree's owner may save files meanwhile. Stage the clones first, as an
+output reset does, then reserve the workspace and only then list the files that
+differ from the seed's commit, uncommitted edits included. Date those before the
+outputs arrive, so an interruption can only cause extra rebuilding.
+
+Date the unchanged files back to the seed's times only in a worktree without
+any other output. Another tool's outputs may be older than a file's last
+change, and dating that file back would hide the change from the tool. Git
+cannot tell an output from another untracked file, such as a copied `.env`,
+so any of them keeps the times. The cost is that tools which judge by times
+rebuild what they took.
+
+### Warmings that need other caches
+
+A warming that needs a copy cache starts from a fresh clone of that cache's
+current snapshot, without its own earlier outputs. Build tools judge
+outputs by file times, and one worktree's times cannot suit outputs from
+two commits. Keeping the earlier ones could publish stale results. Check
+out tracked files again once the clones are in place, since Git may track
+files inside an output.
+
+Record in a snapshot which snapshots its warming started from, and warm again
+when any of them changed. A warming can start before one it needs, as when its
+patience ends or that one fails, and then holds or lacks outputs that the
+retry must bring.
 
 ### Seeds in an image
 
@@ -206,7 +243,9 @@ fork lookups as untrusted.
 Cloning into an existing workspace can hide changes older than the build.
 Before installing outputs, advance times on changed files, local edits,
 new unignored paths, files the seed modified and containing directories.
-Restore seed times on unchanged tracked paths only after installation.
+Restore seed times on unchanged tracked paths only after installation, and
+never on a path that changed after Shoal began to list the changes. Tell by
+its change time, which programs cannot set.
 An interruption can then cause extra rebuilding without masking edits.
 
 A reset requires compatible settings and untracked outputs on the same

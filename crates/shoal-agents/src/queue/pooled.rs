@@ -86,8 +86,8 @@ impl PooledOffer {
             repository: self.repository.clone(),
             areas: Vec::new(),
             scarcity: self.scarcity,
-            // Only a CI job no other machine may win waits for a seed.
-            awaited_seeds: Vec::new(),
+            // Only a CI job no other machine may win waits for a warming.
+            awaits: Vec::new(),
         })
     }
 }

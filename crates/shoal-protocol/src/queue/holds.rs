@@ -48,7 +48,14 @@ pub fn held_by_label(held: &HeldBy) -> String {
         HeldBy::Moving => "its space is moving".into(),
         HeldBy::Hub => "the hub is out of reach".into(),
         HeldBy::RestoringPlace => "the terminal restoring the place it ran in".into(),
-        HeldBy::SeedBuild => "the seed build of its build inputs".into(),
+        HeldBy::Warming { ref caches, until } => {
+            let until = until.map(|at| format!(", until {} at most", at.local_minutes()));
+            format!(
+                "the warming of {}{}",
+                caches.join(", "),
+                until.unwrap_or_default()
+            )
+        }
         HeldBy::Recovery => "healthy readings after its stop".into(),
         HeldBy::OomBackoff { kills, until } => format!(
             "a backoff after {kills} OOM kills, until {}",

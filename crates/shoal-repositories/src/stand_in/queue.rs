@@ -9,9 +9,13 @@ use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::scope_tokens::ScopeToken;
+use shoal_schedule::warmth::Demand;
 
 use super::Recorded;
-use crate::daemon::{Queue, SeedAdmission, SeedJobs};
+use crate::daemon::{Queue, SeedAdmission, SeedJobs, SeedRequest};
+
+/// A cache with what its warming demands of others.
+type CacheDemands = (String, Vec<Demand>);
 
 #[derive(Clone)]
 pub(crate) struct SeedBuilds {
@@ -24,6 +28,8 @@ pub(crate) struct SeedBuilds {
     pub(crate) jobserver_grants: Arc<Mutex<Option<tokio::sync::watch::Sender<u32>>>>,
     pub(crate) jobserver_holds: Arc<Mutex<Vec<shoal_protocol::runs::Tokens>>>,
     pub(crate) jobs: Arc<Mutex<Vec<SeedJobs>>>,
+    /// What each build asked for demanded of other caches.
+    pub(crate) demands: Arc<Mutex<Vec<CacheDemands>>>,
 }
 
 impl Default for SeedBuilds {
@@ -38,6 +44,7 @@ impl Default for SeedBuilds {
             jobserver_grants: Default::default(),
             jobserver_holds: Default::default(),
             jobs: Default::default(),
+            demands: Default::default(),
         }
     }
 }
@@ -116,13 +123,13 @@ impl SeedAdmission for Admission {
 impl Queue for Recorded {
     fn admit_seed_build<'a>(
         &'a self,
-        repository: &'a RepositoryId,
-        _: &'a str,
-        jobs: SeedJobs,
-        _: bool,
+        request: SeedRequest<'a>,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>> {
-        self.seed_builds.jobs.lock().unwrap().push(jobs);
-        let admission: Box<dyn SeedAdmission> = Box::new(self.seed_builds.admission(repository));
+        let builds = &self.seed_builds;
+        builds.jobs.lock().unwrap().push(request.jobs);
+        let demanded = (request.cache.to_owned(), request.demands);
+        builds.demands.lock().unwrap().push(demanded);
+        let admission: Box<dyn SeedAdmission> = Box::new(builds.admission(request.repository));
         self.seed_builds.asked.send_modify(|asked| *asked += 1);
         Box::pin(async { Ok(admission) })
     }

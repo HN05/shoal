@@ -50,6 +50,7 @@ fn admitted<'a>(
         kind,
         estimate: Some(estimate),
         per_job: None,
+        needs: Default::default(),
     };
     let serving = space.map(|space| Serving {
         space: space.into(),

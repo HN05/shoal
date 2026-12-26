@@ -6433,15 +6433,29 @@
             "type": "object"
           },
           {
-            "description": "Work that starts from its repository's seed, which waits until the\nseed build that brings its build inputs publishes its snapshot.",
+            "description": "Work that needs the named caches, which waits until the warming of\neach that brings its build inputs ends, at most until `until` where\nits patience is limited.",
             "properties": {
+              "caches": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "reason": {
-                "const": "seed_build",
+                "const": "warming",
                 "type": "string"
+              },
+              "until": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/UnixTime"
+                  }
+                ]
               }
             },
             "required": [
-              "reason"
+              "reason",
+              "caches"
             ],
             "type": "object"
           },
@@ -19012,7 +19026,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.35"
+    "version": "0.36"
   },
   "methods": [
     {

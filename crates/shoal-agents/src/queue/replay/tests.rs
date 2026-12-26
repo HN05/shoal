@@ -3,6 +3,7 @@ use crate::queue::waits::{Hold, QueueWait, Started, WaitRank};
 use proptest::prelude::*;
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_protocol::runs::CommandKey;
+use std::collections::BTreeMap;
 
 mod feedback;
 
@@ -42,6 +43,7 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         started_at: at(seconds),
         pooled: false,
         follows: None,
+        needs: Vec::new(),
     }
 }
 
@@ -177,40 +179,97 @@ fn job(name: &str, seconds: i64, peak: u64) -> Arrival {
     }
 }
 
-/// A seed build goes just ahead of a waiting CI job of its repository,
-/// which a replay tells only from the repository each wait records.
-#[test]
-fn a_seed_build_replays_ahead_of_a_job_of_its_repository() {
-    let repository = Some(RepositoryId::from("repo"));
-    let job = Arrival {
-        repository: repository.clone(),
-        estimate: Some(12 * GIB),
-        ..job("ci", 0, 12)
-    };
-    let seed = Arrival {
-        id: "seed".to_owned().into(),
+/// `arrival` in the repository `repo`, needing `caches`, each with the longest
+/// it waits.
+fn needing(caches: &[(&str, Option<Duration>)], arrival: Arrival) -> Arrival {
+    let needs = caches.iter().map(|&(cache, limit)| Demand {
+        cache: cache.to_owned(),
+        limit,
+    });
+    Arrival {
+        repository: Some("repo".into()),
+        needs: needs.collect(),
+        ..arrival
+    }
+}
+
+/// A warming of `cache`, arriving with the rest, that holds the machine for
+/// ten minutes.
+fn warming(cache: &str) -> Arrival {
+    Arrival {
+        id: format!("warm {cache}").into(),
         kind: WaitKind::SeedBuild,
-        repository,
         space: None,
         run: Some(RunOf {
             repository: "repo".into(),
             key: RunKey::SeedBuild {
-                cache: "target".into(),
+                cache: cache.to_owned(),
             },
         }),
-        ..job.clone()
+        estimate: Some(12 * GIB),
+        peak: 12 * GIB,
+        runs_for: Some(minutes(10)),
+        ..needing(&[], job("warming", 0, 12))
+    }
+}
+
+/// The longest wait of each kind of work, in whole minutes.
+fn longest_waits(arrivals: Vec<Arrival>) -> BTreeMap<WaitKind, u64> {
+    let report = replay(&recording(20, arrivals), HORIZON, Estimates::Recorded);
+    (report.waits.by_kind.iter())
+        .map(|(kind, waits)| (*kind, waits.max / 60))
+        .collect()
+}
+
+#[test]
+fn work_replays_behind_the_warming_it_waits_for_and_ahead_of_one_it_does_not() {
+    let waits = |limit| {
+        let job = needing(&[("target", limit)], job("ci", 0, 12));
+        let job = Arrival {
+            estimate: Some(12 * GIB),
+            ..job
+        };
+        longest_waits(vec![job, warming("target")])
     };
-    let recording = recording(20, vec![job, seed]);
+    let patient = waits(None);
+    assert_eq!(patient[&WaitKind::SeedBuild], 0);
+    assert_eq!(patient[&WaitKind::Job], 10);
+    let impatient = waits(Some(Duration::ZERO));
+    assert_eq!(impatient[&WaitKind::Job], 0);
+    assert_eq!(impatient[&WaitKind::SeedBuild], 30);
+}
 
-    let report = replay(&recording, HORIZON, Estimates::Recorded);
+#[test]
+fn each_consumer_of_a_warming_replays_as_long_as_its_own_patience() {
+    let consumer = |name: &str, limit| {
+        let small = Arrival {
+            estimate: Some(GIB),
+            ..job(name, 0, 1)
+        };
+        needing(&[("target", limit)], small)
+    };
+    let patience = [None, Some(minutes(3))];
+    let [patient, impatient] = patience
+        .map(|limit| longest_waits(vec![consumer("ci", limit), warming("target")])[&WaitKind::Job]);
+    assert_eq!((patient, impatient), (10, 3));
+    let both = vec![
+        consumer("patient", None),
+        consumer("impatient", Some(minutes(3))),
+        warming("target"),
+    ];
+    assert_eq!(longest_waits(both)[&WaitKind::Job], 10);
+}
 
-    let seeds = report.waits.by_kind[&WaitKind::SeedBuild];
-    let jobs = report.waits.by_kind[&WaitKind::Job];
-    assert!(
-        seeds.max < 60 && jobs.max >= minutes(25).as_secs(),
-        "{}",
-        report.render()
-    );
+#[test]
+fn nested_warmings_replay_one_after_another_without_a_deadlock() {
+    let site = Arrival {
+        needs: needing(&[("base", None)], job("site", 0, 1)).needs,
+        ..warming("site")
+    };
+    let ci = needing(&[("site", None)], job("ci", 0, 1));
+    let waits = longest_waits(vec![ci, site, warming("base")]);
+    assert_eq!(waits[&WaitKind::SeedBuild], 10);
+    assert_eq!(waits[&WaitKind::Job], 20);
 }
 
 /// What 2026-12-07 and 2026-12-08 showed: a job that needs more than its
@@ -1382,6 +1441,7 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 started_at: at(at_),
                 pooled: false,
                 follows: None,
+                needs: Vec::new(),
             }
         },
     );

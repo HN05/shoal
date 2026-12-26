@@ -16,6 +16,7 @@ mod entry_waits;
 use entry_waits::EntryWaits;
 
 use super::Grant;
+use super::cache_needs::CacheNeeds;
 use super::concurrency::PerJob;
 use super::target::CommandHold;
 use super::waits::{self, Hold, Tally, WaitReason};
@@ -76,6 +77,9 @@ pub struct AgentQueue {
     /// Wakes the idle sweep once a pass displaced an agent.
     displaced: Notify,
     wake: Notify,
+    /// When the first patience of the waiting work ends, as the latest
+    /// admission pass found it.
+    patience_ends: StdMutex<Option<UnixTime>>,
     /// Admission waits while the system shuts down.
     suspended: AtomicBool,
     /// Admission waits while the machine sleeps, from its announcement
@@ -454,6 +458,7 @@ pub struct Measured {
     /// None while its estimate is unknown.
     pub estimate: Option<Estimate>,
     pub per_job: Option<PerJob>,
+    pub needs: CacheNeeds,
 }
 
 impl Measured {
@@ -1565,9 +1570,25 @@ impl AgentQueue {
         self.wake.notify_one();
     }
 
-    /// Resolves once something wakes the dispatcher.
-    pub fn woken(&self) -> Notified<'_> {
-        self.wake.notified()
+    /// Wake the dispatcher at `at`, when waiting work first runs out of
+    /// patience for a warming, rather than when an earlier pass said.
+    pub(super) fn wake_at_patience_end(&self, at: Option<UnixTime>) {
+        *self.patience_ends.lock().unwrap() = at;
+    }
+
+    /// Resolves once something wakes the dispatcher, or waiting work runs out
+    /// of patience, which wakes it once.
+    pub async fn woken(&self) {
+        let patience_ends = *self.patience_ends.lock().unwrap();
+        let Some(at) = patience_ends else {
+            return self.wake.notified().await;
+        };
+        tokio::select! {
+            () = self.wake.notified() => {}
+            () = tokio::time::sleep(at.duration_since(UnixTime::now())) => {
+                self.patience_ends.lock().unwrap().take();
+            }
+        }
     }
 }
 

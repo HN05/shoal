@@ -23,6 +23,7 @@ use shoal_protocol::{
     state::WorkspaceState,
 };
 use shoal_refs::BranchName;
+use shoal_schedule::warmth::Demand;
 use shoal_store::lifecycle::Reservation;
 use tokio::sync::watch;
 
@@ -251,17 +252,12 @@ pub trait Containers: Send + Sync {
 
 #[interface]
 pub trait Queue: Send + Sync {
-    /// Ask the agent queue to admit a build of the seed of `repository`'s
-    /// `cache`, whose steps run their `jobs` as a jobserver's grants allow or
-    /// all at once, at the memory its earlier builds estimate, once readings
-    /// are healthy too `after_stop`. The admission ends when the returned
-    /// value drops.
+    /// Ask the agent queue to admit the build `request` describes, at the
+    /// memory its earlier builds estimate. The admission ends when the
+    /// returned value drops.
     fn admit_seed_build<'a>(
         &'a self,
-        repository: &'a RepositoryId,
-        cache: &'a str,
-        jobs: SeedJobs,
-        after_stop: bool,
+        request: SeedRequest<'a>,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>>;
 
     fn seed_waits_changed(&self);
@@ -269,6 +265,20 @@ pub trait Queue: Send + Sync {
     /// Whether the user asked the agent that waits for the preparation of
     /// `space` to start at once, whatever the queue holds.
     fn asked_at_once(&self, space: &SpaceId) -> bool;
+}
+
+/// A build of the seed of `repository`'s `cache`.
+#[derive(Debug, Clone)]
+pub struct SeedRequest<'a> {
+    pub repository: &'a RepositoryId,
+    pub cache: &'a str,
+    /// How its steps run their jobs.
+    pub jobs: SeedJobs,
+    /// Protection stopped its last build, so this one waits for healthy
+    /// readings too.
+    pub after_stop: bool,
+    /// The warmings of other caches it may wait for.
+    pub demands: Vec<Demand>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

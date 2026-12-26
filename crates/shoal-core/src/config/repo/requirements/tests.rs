@@ -121,3 +121,16 @@ fn requirements_write_back_as_they_were_read() {
     assert_eq!(read, again);
     assert_eq!(read.caches[0].patience, None);
 }
+
+#[test]
+fn worktrees_take_the_caches_they_start_from_and_those_commands_need() {
+    let settings = resolve(
+        "setup.caches = ['dev']\n\
+         [commands]\ntest = { cmd = ['t'], caches = ['deps'] }\n\
+         [caches.dev]\nwarm = ['make']\n[caches.deps]\nwarm = ['fetch']\n\
+         [caches.release]\nwarm = ['release']\n",
+    )
+    .unwrap();
+    let taken = ["dev", "deps", "release"].map(|name| settings.worktrees_take(name));
+    assert_eq!(taken, [true, true, false]);
+}

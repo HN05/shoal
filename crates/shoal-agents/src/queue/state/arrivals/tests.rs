@@ -41,6 +41,7 @@ fn measured() -> Measured {
         kind: MeasuredKind::Command(test_command()),
         estimate: None,
         per_job: None,
+        needs: Default::default(),
     }
 }
 

@@ -8,7 +8,7 @@ use shoal_protocol::{
     rank::{Dependency, Tier},
 };
 
-use crate::{run_order::RunPlace, stopping::Running};
+use crate::{run_order::RunPlace, stopping::Running, warmth::AwaitedWarming};
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_time::UnixTime;
 
@@ -62,10 +62,10 @@ pub struct Entry {
     /// machine's own entry, and for a pooled start how many joined
     /// machines fit it.
     pub scarcity: u32,
-    /// The caches of its repository whose seed build, which waits or runs,
-    /// would bring it build inputs no snapshot has, should it start from
-    /// their seeds.
-    pub awaited_seeds: Vec<String>,
+    /// The warmings of its repository's caches, queued or running, that would
+    /// bring it build inputs no snapshot has and that its patience still
+    /// allows for.
+    pub awaits: Vec<AwaitedWarming>,
 }
 
 pub const PINNED: u32 = 1;

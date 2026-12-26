@@ -11,7 +11,7 @@ use crate::{
     queue::state::{Measured, MeasuredKind, OneShotWork, WaitingOneShot},
     state::{QueueKind, QueueState},
 };
-use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::rank::Tier;
 use shoal_schedule::{
     run_order::RunPlace,
@@ -22,35 +22,17 @@ use shoal_schedule::{
 /// conflicting with its base.
 pub type Conflicting<'a> = &'a dyn Fn(&JobRun) -> Result<bool>;
 
-/// The caches of a repository whose seed build, which waits or runs,
-/// waiting work of the repository waits for, should it start from their
-/// seeds.
-pub type AwaitedSeeds<'a> = &'a dyn Fn(&RepositoryId, SeedConsumer<'_>) -> Result<Vec<String>>;
-
-/// Waiting work that may start from its repository's seed.
-pub enum SeedConsumer<'a> {
-    /// A CI job, which builds its run's commit, on the host or in its
-    /// workspace's containers as its labels ask.
-    Job(&'a QueuedJob),
-    /// A launch in `space`, which may wait for its worktree.
-    Launch(&'a SpaceId),
-}
-
-/// What ranking asks the rest of the daemon about the waiting entries.
-pub struct Lookups<'a> {
-    pub conflicting: Conflicting<'a>,
-    pub awaited_seeds: AwaitedSeeds<'a>,
-}
-
 /// The waiting entries, the queue's and `oneshots`, numbered in the order
-/// they arrived; `jobs` holds the spaces each waiting job serves now.
+/// they arrived; `jobs` holds the spaces each waiting job serves now. What
+/// each of the [`consumers`](crate::queue::cache_needs::consumers) awaits is
+/// left to the caller.
 pub fn waiting(
     state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
-    lookups: &Lookups<'_>,
+    conflicting: Conflicting<'_>,
     oneshots: &[WaitingOneShot],
 ) -> Result<Vec<Entry>> {
-    let mut arrived = queued(state, jobs, lookups)?;
+    let mut arrived = queued(state, jobs, conflicting)?;
     arrived.extend(oneshots.iter().map(oneshot));
     // A one-shot run arrived after the entry it was queued after; the stable
     // sort keeps the order within each kind.
@@ -70,7 +52,7 @@ type Arrived = (i64, bool);
 fn queued(
     state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
-    lookups: &Lookups<'_>,
+    conflicting: Conflicting<'_>,
 ) -> Result<Vec<(Arrived, Entry)>> {
     let waiting = (crate::queue::store::record::entries(state).into_iter())
         .filter(|entry| entry.state() == QueueState::Queued);
@@ -90,11 +72,7 @@ fn queued(
     });
     let mut entries = Vec::new();
     for (seq, id, kind, name, queued_at, space, job, priority, repository) in rows {
-        let awaited_seeds = match (&repository, consumer(kind, space.as_ref(), job.as_ref())) {
-            (Some(repository), Some(consumer)) => (lookups.awaited_seeds)(repository, consumer)?,
-            _ => Vec::new(),
-        };
-        let work = work(kind, space, job, jobs.get(&id), lookups.conflicting)?;
+        let work = work(kind, space, job, jobs.get(&id), conflicting)?;
         let entry = Entry {
             id,
             name,
@@ -105,7 +83,7 @@ fn queued(
             repository,
             areas: Vec::new(),
             scarcity: PINNED,
-            awaited_seeds,
+            awaits: Vec::new(),
         };
         entries.push(((seq, false), entry));
     }
@@ -127,7 +105,7 @@ fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
         repository: Some(oneshot.repository.clone()),
         areas: Vec::new(),
         scarcity: PINNED,
-        awaited_seeds: Vec::new(),
+        awaits: Vec::new(),
     };
     ((after, true), entry)
 }
@@ -155,20 +133,6 @@ pub fn oneshot_name(work: &OneShotWork) -> String {
             MeasuredKind::Command(command) => format!("shoal run {command}"),
             MeasuredKind::SeedBuild { cache, .. } => format!("warming {cache}"),
         },
-    }
-}
-
-/// The work of an entry of `kind` in `space` that may start from the seed,
-/// with `job` a job's entry's job.
-fn consumer<'a>(
-    kind: QueueKind,
-    space: Option<&'a SpaceId>,
-    job: Option<&'a QueuedJob>,
-) -> Option<SeedConsumer<'a>> {
-    match (kind, space, job) {
-        (QueueKind::Job, _, Some(job)) => Some(SeedConsumer::Job(job)),
-        (QueueKind::Launch, Some(space), _) => Some(SeedConsumer::Launch(space)),
-        _ => None,
     }
 }
 

@@ -181,8 +181,9 @@ fn ensure_no_machine(starting: &Starting) -> Result<()> {
 fn started_text(entry: &QueueEntry) -> String {
     let name = &entry.name;
     match entry.held_by() {
-        Some(HeldBy::SeedBuild) => format!(
-            "{name} waits for its seed build, which starts now unless it runs already; {name} stays queued until the build publishes its snapshot"
+        Some(HeldBy::Warming { caches, .. }) => format!(
+            "{name} waits for the warming of {}, which starts now unless it runs already; {name} stays queued until the warming ends",
+            caches.join(", ")
         ),
         _ if entry.state == QueueState::Queued => {
             format!("{name} starts once its setup ends, whatever else is queued")

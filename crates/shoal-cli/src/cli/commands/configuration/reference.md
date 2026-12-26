@@ -1538,10 +1538,8 @@ Whatever names caches, `setup.caches`, a command's `caches` or those of a
 `warm` table, takes a name or `{ name = "frontend", patience = "30s" }`.
 `patience` is how long that work waits for a warming that would bring it
 useful outputs: `"always"`, `"never"` or a length of time. It defaults to
-`"never"` for commands and to `"always"` elsewhere. Shoal checks these
-requirements but acts only on the names in `setup.caches` yet: new worktrees
-and CI jobs wait for those caches without a limit, and commands and warmings
-wait for none.
+`"never"` for commands and to `"always"` elsewhere. See
+[cache requirements](../../../../../../docs/reference/setup.md#cache-requirements).
 
 See [warmed caches](../../../../../../docs/reference/setup.md#warmed-caches)
 and [shared caches](../../../../../../docs/reference/setup.md#shared-caches).
@@ -1595,7 +1593,9 @@ workspace's agent is told to build and test through these entries; see
 An entry may be a table instead, whose `cmd` is the argument array.
 `pause = false` there says that its runs never pause: where higher-ranked
 work or memory pressure would pause one, Shoal stops it and runs it again
-once it fits. `caches` names the [caches](#caches) its runs need.
+once it fits. `caches` names the [caches](#caches) its runs need. Before a run
+starts, its worktree takes the warmed outputs of each copy cache it has none
+of.
 
 These placeholders expand once: `{workspace}`, `{branch}`, `{path}`, and
 `{diff_base}`, the fork point `shoal diff` compares against. A standalone

@@ -6,11 +6,16 @@ use std::{
 };
 
 use anyhow::Result;
+use shoal_core::config::repo::NeededCache;
 use shoal_daemon_base::log;
 use shoal_git as git;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::model::{Repository, Workspace};
+use shoal_protocol::{
+    model::{Repository, Workspace},
+    time::UnixTime,
+};
 use shoal_refs::CommitId;
+use shoal_schedule::warmth::{self, AwaitedWarming, Demand};
 
 use super::{
     Layout,
@@ -131,6 +136,29 @@ impl SeedWaits {
     }
 }
 
+/// The caches some work needs, which has waited `since` as of `now`.
+pub struct Demands<'a> {
+    pub caches: &'a [Demand],
+    pub since: UnixTime,
+    pub now: UnixTime,
+}
+
+impl Demands<'_> {
+    /// Those whose patience has not ended.
+    fn open(&self) -> impl Iterator<Item = AwaitedWarming> {
+        (self.caches.iter()).filter_map(|demand| demand.awaited(self.since, self.now))
+    }
+}
+
+/// What a consumer that needs `caches` asks of their warmings.
+pub fn demands_of(caches: &[NeededCache]) -> Vec<Demand> {
+    let demand = |needed: &NeededCache| Demand {
+        cache: needed.name.clone(),
+        limit: needed.patience.limit(),
+    };
+    caches.iter().map(demand).collect()
+}
+
 pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
     loop {
         repositories.seeds.waits_due().await;
@@ -142,27 +170,43 @@ pub async fn run(repositories: Arc<Repositories>, daemon: Arc<dyn Daemon>) {
 }
 
 impl Repositories {
-    /// The caches of `repository` whose seed build, which waits or runs, the
-    /// work waits for. Nothing waits without such a build. A consumer not yet
-    /// decided waits until [`run`] decides it, which this asks for.
+    /// The seed builds of `repository`, queued or running, that work at
+    /// `revision` in `place` awaits as its `demands` allow. Nothing waits
+    /// without such a build. A consumer not yet decided waits until [`run`]
+    /// decides it, which this asks for.
     pub fn awaited_seed_builds(
         &self,
         repository: &RepositoryId,
-        revision: Option<&str>,
-        place: WorkPlace,
-    ) -> Vec<String> {
-        (self.seeds.pending_of(repository).into_iter())
-            .filter(|seed| {
-                let consumer = (seed.clone(), revision.map(str::to_owned), place);
-                self.seeds.lookup_wait(consumer)
+        demands: &Demands<'_>,
+        (revision, place): (Option<&str>, WorkPlace),
+    ) -> Vec<AwaitedWarming> {
+        (demands.open())
+            .filter(|awaited| {
+                let seed = SeedKey::new(repository, &awaited.cache);
+                self.seeds.pending(&seed)
+                    && self
+                        .seeds
+                        .lookup_wait((seed, revision.map(str::to_owned), place))
             })
-            .map(|seed| seed.cache)
             .collect()
     }
 
-    /// The caches whose seed builds the preparation of `space`'s worktree
-    /// waits for, none while it waits for none.
-    pub fn prepares_for_seed_build(&self, space: &SpaceId) -> Vec<String> {
+    /// The seed builds of `repository`, queued or running, that a warming
+    /// awaits as its `demands` allow. It waits even where a snapshot has the
+    /// build inputs, since it warms again once a cache it needs has.
+    pub fn awaited_by_warming(
+        &self,
+        repository: &RepositoryId,
+        demands: &Demands<'_>,
+    ) -> Vec<AwaitedWarming> {
+        (demands.open())
+            .filter(|awaited| (self.seeds).pending(&SeedKey::new(repository, &awaited.cache)))
+            .collect()
+    }
+
+    /// The seed builds the preparation of `space`'s worktree waits for, none
+    /// while it waits for none.
+    pub fn prepares_for_seed_build(&self, space: &SpaceId) -> Vec<AwaitedWarming> {
         self.seeds.preparing_for(space)
     }
 
@@ -180,23 +224,30 @@ impl Repositories {
     /// Returns whether the worktree starts from the seeds: a failed check, or
     /// an agent to start at once, starts it from the snapshots there are, and
     /// [`Self::stop_seed_wait`] without any warmed cache. It waits for every
-    /// pending build its caches need together, so ranking promotes them all.
+    /// pending build its caches need together, so ranking promotes them all,
+    /// and gives each up once the patience of its demand ends, counted from
+    /// here.
     pub(super) async fn await_seed_builds(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        plans: &[&Plan],
+        plans: &[(&Plan, Demand)],
     ) -> bool {
         let name = &workspace.name;
         let preparing = self.seeds.preparing(&workspace.id);
         let mut moves = self.seeds.moves();
+        let since = UnixTime::now();
         loop {
-            let awaited = self.awaited_caches(daemon, repo, workspace, plans).await;
+            let open: Vec<_> = (plans.iter())
+                .filter_map(|(plan, demand)| Some((*plan, demand.awaited(since, UnixTime::now())?)))
+                .collect();
+            let awaited = self.awaited_builds(daemon, repo, workspace, open).await;
             if awaited.is_empty() {
                 return true;
             }
-            let caches = awaited.join(", ");
+            let caches: Vec<&str> = awaited.iter().map(|awaited| &*awaited.cache).collect();
+            let caches = caches.join(", ");
             if daemon.queue().asked_at_once(&workspace.id) {
                 log!("{name} starts at once, without waiting for the warming of {caches}");
                 return true;
@@ -211,6 +262,9 @@ impl Repositories {
                         return true;
                     }
                 }
+                () = patience_ends(&awaited) => {
+                    log!("{name} runs out of patience for a warming of {caches}");
+                }
                 () = preparing.stopped() => {
                     log!("{name} stopped waiting for the warming of {caches} and starts without it");
                     return false;
@@ -219,31 +273,33 @@ impl Repositories {
         }
     }
 
-    /// The caches of `plans` whose pending build the worktree waits for. A
-    /// failed check waits for none.
-    async fn awaited_caches(
+    /// Those of `plans` whose pending build the worktree waits for, as their
+    /// demands allow. A failed check waits for none.
+    async fn awaited_builds(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         workspace: &Workspace,
-        plans: &[&Plan],
-    ) -> Vec<String> {
-        let mut awaited = Vec::new();
-        for plan in plans {
-            let cache = &plan.cache;
-            match (self.preparation_awaits(daemon, repo, plan, &workspace.path)).await {
-                Ok(true) => awaited.push(cache.clone()),
+        plans: Vec<(&Plan, AwaitedWarming)>,
+    ) -> Vec<AwaitedWarming> {
+        let mut awaits = Vec::new();
+        for (plan, awaited) in plans {
+            match (self.worktree_awaits(daemon, repo, plan, &workspace.path)).await {
+                Ok(true) => awaits.push(awaited),
                 Ok(false) => {}
                 Err(error) => log!(
-                    "{} starts without waiting for the warming of {cache}: {error:#}",
-                    workspace.name
+                    "{} starts without waiting for the warming of {}: {error:#}",
+                    workspace.name,
+                    awaited.cache
                 ),
             }
         }
-        awaited
+        awaits
     }
 
-    async fn preparation_awaits(
+    /// Whether the pending build of `plan`'s seed brings `worktree` build
+    /// inputs no snapshot has.
+    async fn worktree_awaits(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
@@ -367,6 +423,15 @@ impl Repositories {
             }
         }
         Ok(changes)
+    }
+}
+
+/// Resolves when the first patience among `awaited` ends, never where none has
+/// a limit.
+async fn patience_ends(awaited: &[AwaitedWarming]) {
+    match warmth::next_expiry(awaited) {
+        Some(at) => tokio::time::sleep(at.duration_since(UnixTime::now())).await,
+        None => std::future::pending().await,
     }
 }
 

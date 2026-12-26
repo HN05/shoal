@@ -1,9 +1,11 @@
 use super::*;
-use crate::seed::Snapshot;
 use crate::seed::tests::{built, copy, freeze_with, set_time, snapshotting, time};
+use crate::seed::{
+    Snapshot,
+    install::{Dates, Listed},
+};
 use shoal_core::test_support::subvolumes::{Call, FakeSubvolumes};
-use shoal_protocol::cleanup::OutputOutcome;
-use std::{collections::HashSet, sync::Arc};
+use std::collections::HashSet;
 
 #[tokio::test]
 async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build() -> Result<()> {
@@ -40,16 +42,13 @@ async fn reset_replaces_plain_outputs_and_dates_changed_sources_after_the_build(
     snapshot
         .clone_outputs_with(&copy, &destination, &paths, None)
         .await?;
-    Arc::new(snapshot)
-        .install_reset(
-            &root,
-            HashSet::from(["src/file".into(), "src/extra".into()]),
-            async || {
-                staging.swap(&root, &paths)?;
-                Ok(OutputOutcome::Reset { bytes: 0 })
-            },
-        )
-        .await?;
+    let listed = Listed {
+        began: staging.now()?,
+        changed: HashSet::from(["src/file".into(), "src/extra".into()]),
+    };
+    let dates = Dates::touch_changed(&snapshot, &root, &listed)?;
+    staging.swap(&root, &paths)?;
+    dates.restore()?;
     staging.purge().await?;
     assert_eq!(fs::read_to_string(root.join("target/app"))?, "target/app");
     assert_eq!(
@@ -131,13 +130,12 @@ async fn partial_swap_leaves_changed_sources_newer_than_installed_artifacts() ->
         .clone_outputs_with(&copy, &destination, &paths, None)
         .await?;
     fs::create_dir_all(staging.0.join("old/dist/occupied"))?;
-    Arc::new(snapshot)
-        .install_reset(&root, HashSet::from(["source".into()]), async || {
-            staging.swap(&root, &paths)?;
-            Ok(OutputOutcome::Reset { bytes: 0 })
-        })
-        .await
-        .unwrap_err();
+    let listed = Listed {
+        began: staging.now()?,
+        changed: HashSet::from(["source".into()]),
+    };
+    Dates::touch_changed(&snapshot, &root, &listed)?;
+    staging.swap(&root, &paths).unwrap_err();
     staging.purge().await?;
     let source = time(&root.join("source"));
     let artifact = time(&root.join("target/app"));

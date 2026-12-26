@@ -235,15 +235,30 @@ Exclude pauses from elapsed time. A delayed command may be hung, but
 ending it automatically could destroy progress. Send the agent one
 [alert](../reference/run.md#commands-that-run-long) identifying the run.
 
-### Work that waits for its seed
+### Work that waits for its caches
 
-Only wait for a cache's [seed](repositories.md#seed-waits) matching both
-build inputs and execution environment when no kept snapshot suffices.
+A launch, command or warming [names the caches it
+needs](../reference/setup.md#cache-requirements). Only wait for a cache's
+[seed](repositories.md#seed-waits) matching both build inputs and execution
+environment when no kept snapshot suffices, and only as long as the
+consumer's patience for that cache. Judge each cache on its own, so one
+wait's end leaves the others standing. A warming instead waits for every
+pending warming it needs, since it would warm again after each.
+
 Leave the consumer ranked but reserve no memory for it. The seeds it waits
 for need that room, and each inherits its place ahead of the first
-consumer awaiting that cache. An unused seed can use spare capacity only.
+consumer awaiting that cache. A warming passes its place on to the warmings
+it awaits itself. Derive all of it from the consumers waiting now, so
+an expiry or cancellation withdraws exactly its own demand with nothing to
+undo, and a restart can lose none. An unused seed can use spare capacity
+only.
 
-Wait before admission only. An admitted CI job holds the memory its seed
+Patience counts from when an entry queued. Wake the dispatcher at the next
+deadline, since its periodic sweep is coarser than a short patience.
+[`warming_waits.qnt`](../../crates/shoal-agents/specs/warming_waits.qnt)
+models expiry, cancellation, nested warmings, manual starts and restarts.
+
+Wait before admission only. Admitted work holds the memory its seed
 build may need, so waiting then would block both. A build can become pending
 after the admission, or the lookup before it can fail.
 
@@ -449,6 +464,8 @@ What the simulated machine cannot show limits what a result means:
   prints how many, so both are compared on the same runs. Feedback could
   finish some of them in swap, which the comparison then does not show.
 - A store records no locks, so the [model](#feedback) covers those.
+- A store records no cache requirements, so recorded work awaits no warming
+  and every recorded warming goes last. The replay's tests give work some.
 
 A stop counts as foreseen when the estimates of the running work, without
 margins, already passed the machine's memory as the stopped run started.

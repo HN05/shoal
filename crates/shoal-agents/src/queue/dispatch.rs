@@ -48,6 +48,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::rank::Band;
 use shoal_protocol::runs::{CommandStop, Displacer};
 use shoal_protocol::time::UnixTime;
+use shoal_schedule::warmth::{self, AwaitedWarming};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
@@ -133,8 +134,8 @@ struct WaitingWork {
     waiters: HashMap<QueueEntryId, Waiter>,
     /// Each ranked entry's rank, which its record keeps once it starts.
     ranks: HashMap<QueueEntryId, WaitRank>,
-    /// The ranked entries that wait for their repository's seed build.
-    awaiting_seed: HashSet<QueueEntryId>,
+    /// The warmings each ranked entry that waits for some awaits.
+    awaited_warmings: HashMap<QueueEntryId, Vec<AwaitedWarming>>,
     /// The entries left out of `entries` while their blockers hold them.
     blocked: Vec<QueueEntryId>,
     /// The paused commands among `entries`, whose admission resumes them.
@@ -201,7 +202,7 @@ impl WaitingWork {
     /// Whether the waiting launch or job of `space` waits for its seed
     /// build.
     fn awaits_seed_in(&self, space: &SpaceId) -> bool {
-        (self.spaced.get(space)).is_some_and(|(entry, _)| self.awaiting_seed.contains(entry))
+        (self.spaced.get(space)).is_some_and(|(entry, _)| self.awaited_warmings.contains_key(entry))
     }
 
     /// The pooled task the hub granted this machine in `space`, a CI job
@@ -411,7 +412,9 @@ impl Agents {
         let mut work = self.waiting_work(daemon, caller).await?;
         self.hold_back_for_exit(&mut work);
         self.hold_back_blocked(daemon, &mut work).await?;
-        hold_back_for_seed(&mut work);
+        let awaited = work.awaited_warmings.values().flatten();
+        (self.agent_queue).wake_at_patience_end(warmth::next_expiry(awaited));
+        hold_back_for_warmings(&mut work);
         let published = self.overload_recovery.published();
         let admission = self
             .fitting_entries(daemon, &work, published.is_some(), clock())
@@ -968,7 +971,7 @@ impl Agents {
         for offer in &pooled {
             waiting.extend(pooled_work(daemon, offer, &light).await?);
         }
-        let (ranks, awaiting_seed) = self.in_rank_order(daemon, &mut waiting).await?;
+        let (ranks, awaited_warmings) = self.in_rank_order(daemon, &mut waiting).await?;
         let spaced = waiting_in_spaces(entry_spaces, &waiting);
         Ok(WaitingWork {
             entries: waiting,
@@ -981,7 +984,7 @@ impl Agents {
             light,
             waiters,
             ranks,
-            awaiting_seed,
+            awaited_warmings,
             blocked: Vec::new(),
             resumes,
             kept_out,
@@ -994,14 +997,17 @@ impl Agents {
     }
 
     /// Sort `waiting` in rank order, each entry with its band, and return
-    /// each ranked entry's rank and the entries that wait for their seed
-    /// build; an entry that arrived since the rank was read goes last,
+    /// each ranked entry's rank and the warmings each that waits for some
+    /// awaits; an entry that arrived since the rank was read goes last,
     /// unranked.
     async fn in_rank_order(
         &self,
         daemon: &dyn Daemon,
         waiting: &mut [Waiting],
-    ) -> Result<(HashMap<QueueEntryId, WaitRank>, HashSet<QueueEntryId>)> {
+    ) -> Result<(
+        HashMap<QueueEntryId, WaitRank>,
+        HashMap<QueueEntryId, Vec<AwaitedWarming>>,
+    )> {
         let ranked = self.ranked_queue(daemon).await?;
         let order: HashMap<QueueEntryId, (usize, Band)> = (ranked.iter())
             .enumerate()
@@ -1012,11 +1018,11 @@ impl Agents {
             entry.band = place(entry).map_or(Band::Unranked, |(_, band)| *band);
         }
         waiting.sort_by_key(|entry| place(entry).map_or(usize::MAX, |(index, _)| *index));
-        let awaiting_seed = (ranked.iter())
-            .filter(|ranked| !ranked.awaited_seeds.is_empty())
-            .map(|ranked| ranked.id.clone())
+        let awaited = (ranked.iter())
+            .filter(|ranked| !ranked.awaits.is_empty())
+            .map(|ranked| (ranked.id.clone(), ranked.awaits.clone()))
             .collect();
-        Ok((ranked.into_iter().map(wait_rank).collect(), awaiting_seed))
+        Ok((ranked.into_iter().map(wait_rank).collect(), awaited))
     }
 
     /// Take the launches and pooled starts that blockers hold back out of
@@ -1211,16 +1217,26 @@ async fn pooled_work(
     }))
 }
 
-/// Hold the entries of `work` that wait for their seed build out of
-/// admission, so other work fills the machine until the seed is published.
-fn hold_back_for_seed(work: &mut WaitingWork) {
-    let awaits = |entry: &Waiting| work.awaiting_seed.contains(&entry.id);
-    let (held, entries): (Vec<Waiting>, Vec<Waiting>) = std::mem::take(&mut work.entries)
-        .into_iter()
-        .partition(awaits);
-    work.entries = entries;
-    let held = held.into_iter().map(|entry| (entry.id, HeldBy::SeedBuild));
-    work.held_out.extend(held);
+/// Hold the entries of `work` that wait for warmings out of admission, so
+/// other work fills the machine until those end.
+fn hold_back_for_warmings(work: &mut WaitingWork) {
+    for entry in std::mem::take(&mut work.entries) {
+        match work.awaited_warmings.get(&entry.id) {
+            Some(awaited) => work.held_out.push((entry.id, warming_hold(awaited))),
+            None => work.entries.push(entry),
+        }
+    }
+}
+
+/// What holds back work that awaits the warmings `awaited`.
+pub(super) fn warming_hold(awaited: &[AwaitedWarming]) -> HeldBy {
+    HeldBy::Warming {
+        caches: awaited
+            .iter()
+            .map(|awaited| awaited.cache.clone())
+            .collect(),
+        until: warmth::wait_ends(awaited),
+    }
 }
 
 /// The running `builds` under a jobserver in the order `ranked` gives,

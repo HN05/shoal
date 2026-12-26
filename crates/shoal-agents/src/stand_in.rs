@@ -127,6 +127,12 @@ pub(crate) struct State {
     pub(crate) moving: Mutex<HashSet<SpaceId>>,
     /// The spaces whose new worktrees wait for a seed build.
     pub(crate) awaiting_seed: Mutex<HashSet<SpaceId>>,
+    /// What the commands of each space need of the caches they name.
+    pub(crate) command_needs: Mutex<HashMap<SpaceId, crate::queue::cache_needs::CacheNeeds>>,
+    /// The spaces whose worktrees took warmed outputs, with the caches.
+    pub(crate) took_warmed: tokio::sync::watch::Sender<Vec<(SpaceId, Vec<String>)>>,
+    /// Whether taking warmed outputs lasts until a test ends it.
+    pub(crate) holds_takes: tokio::sync::watch::Sender<bool>,
     /// The workspaces a preparation runs in.
     pub(crate) preparing: Mutex<HashSet<SpaceId>>,
     /// What the preparations of spaces wait for.

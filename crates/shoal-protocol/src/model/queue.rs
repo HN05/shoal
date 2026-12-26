@@ -212,9 +212,14 @@ pub enum HeldBy {
     /// A restore whose agent's place a terminal restores, which waits a
     /// short while for that place to carry it out.
     RestoringPlace,
-    /// Work that starts from its repository's seed, which waits until the
-    /// seed build that brings its build inputs publishes its snapshot.
-    SeedBuild,
+    /// Work that needs the named caches, which waits until the warming of
+    /// each that brings its build inputs ends, at most until `until` where
+    /// its patience is limited.
+    Warming {
+        caches: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<crate::time::UnixTime>,
+    },
     /// A restore of an agent, or a run, that load or disk space stopped,
     /// which waits for the recovery interval's healthy readings.
     Recovery,

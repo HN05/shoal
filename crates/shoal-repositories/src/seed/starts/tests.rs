@@ -12,12 +12,12 @@ use crate::{
         Layout, Snapshot, TrackedFiles,
         builds::{Plan, SeedPlan},
         image::Fetch,
-        tests::copy,
+        tests::{at, copy},
     },
     stand_in::Fixture,
 };
 
-async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
+pub(in crate::seed) async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
     let marker = layout.worktree().join("target/commit");
     fs::create_dir_all(marker.parent().unwrap()).unwrap();
     fs::write(&marker, commit).unwrap();
@@ -27,7 +27,7 @@ async fn freeze_at(layout: &Layout, plan: &Plan, commit: &str) {
     let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, layout, &plan.settings.outputs)
         .await
         .unwrap();
-    let built = (commit.into(), plan.settings.clone(), Default::default());
+    let built = (at(commit, plan.settings.clone()), Default::default());
     staged
         .install(layout, built, TrackedFiles::default(), &keep)
         .unwrap();
@@ -206,7 +206,7 @@ async fn freeze_cache(
     let staged = Snapshot::stage_with(&copy, &crate::seed::Btrfs, &layout, &plan.settings.outputs)
         .await
         .unwrap();
-    let built = (commit.into(), plan.settings.clone(), Default::default());
+    let built = (at(commit, plan.settings.clone()), Default::default());
     staged
         .install(&layout, built, TrackedFiles::default(), &[])
         .unwrap();

@@ -74,6 +74,22 @@ async fn an_output_holding_a_submodule_file_is_left_out() {
 }
 
 #[tokio::test]
+async fn a_worktree_holds_untracked_files_whether_or_not_git_ignores_them() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let repo = crate::test_support::repository(root.path(), "repo");
+    std::fs::write(repo.join(".gitignore"), "target/\n")?;
+    crate::test_support::commit(&repo, ".gitignore");
+    std::fs::create_dir_all(repo.join("target/debug"))?;
+    assert!(!holds_untracked(&repo).await?);
+    std::fs::write(repo.join("target/debug/app"), "built")?;
+    assert!(holds_untracked(&repo).await?);
+    std::fs::remove_dir_all(repo.join("target"))?;
+    std::fs::write(repo.join("notes"), "mine")?;
+    assert!(holds_untracked(&repo).await?);
+    Ok(())
+}
+
+#[tokio::test]
 async fn changes_since_seed_include_commits_edits_and_unignored_files() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let repo = temp.path();

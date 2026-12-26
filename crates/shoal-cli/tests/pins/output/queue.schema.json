@@ -566,13 +566,30 @@
         },
         {
           "properties": {
+            "caches": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "reason": {
-              "const": "seed_build",
+              "const": "warming",
               "type": "string"
+            },
+            "until": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/UnixTime"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
-            "reason"
+            "reason",
+            "caches"
           ],
           "type": "object"
         },

@@ -1014,6 +1014,7 @@ fn waiting_command<'a>(
         kind: MeasuredKind::Command(CommandKey::Named("test".into())),
         estimate: None,
         per_job: None,
+        needs: Default::default(),
     };
     let admission = manager.agents.agent_queue().request_measured(
         &repository.id,

@@ -11,7 +11,10 @@ use std::{
 };
 
 use anyhow::{Context, Result, ensure};
-use shoal_core::{build_tools, config::Effective};
+use shoal_core::{
+    build_tools,
+    config::{Effective, repo::NeededCache},
+};
 use shoal_curves::{Cpu, CpuCounter, Forecast};
 use shoal_daemon_base::{
     attestations::Attestable,
@@ -27,7 +30,7 @@ use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_
 use shoal_protocol::{
     byte_counts::ByteCount,
     events::CommandRanEvent,
-    model::HeldBy,
+    model::{HeldBy, Space},
     runs::{
         AdmissionFrame, AdmitAs, BuildToolName, CommandKey, Configured, Estimate, RamFreed, RunEnd,
         RunReport, Tokens, pause_is_enough,
@@ -44,6 +47,7 @@ use tokio::{
 };
 
 use super::{
+    cache_needs::CacheNeeds,
     concurrency::PerJob,
     state::{
         Admitted, Arrival, JobserverKnown, Measured, MeasuredKind, OneShotAdmission, Pausing,
@@ -90,6 +94,9 @@ struct Admitting {
     cpu_quota: bool,
     interruptions: Interruptions,
     pauses: bool,
+    /// The caches the command names, and the warmings it may wait for.
+    caches: Vec<NeededCache>,
+    needs: CacheNeeds,
 }
 
 impl Admitting {
@@ -169,6 +176,11 @@ pub async fn admit_command(
     };
     if !link.wait(&agents, &mut admission).await? {
         return Ok(());
+    }
+    if !admitting.caches.is_empty() {
+        (daemon.repositories())
+            .take_warmed(&admitting.space, &admitting.caches)
+            .await;
     }
     let attestable = attestable(&*daemon, &admitting, &request).await;
     let Some((ran, kept)) = link.serve(&agents, admission).await? else {
@@ -255,6 +267,15 @@ fn configured_to_pause(settings: Option<&Effective>, request: &CommandRequest) -
     };
     let entry = settings.and_then(|settings| settings.commands.get(name));
     entry.is_none_or(|entry| entry.pauses)
+}
+
+/// The caches the run `request` names needs, as its `[commands]` entry says.
+/// A run that has started waits for none and has taken its outputs.
+fn named_caches(settings: Option<&Effective>, request: &CommandRequest) -> Vec<NeededCache> {
+    match (&request.command, &request.admit_as, settings) {
+        (_, AdmitAs::Running { .. }, _) | (CommandKey::Argv(_), ..) | (.., None) => Vec::new(),
+        (CommandKey::Named(name), _, Some(settings)) => settings.command_caches(name),
+    }
 }
 
 /// The words the run `request` names runs, as its build tools read them: a
@@ -558,6 +579,8 @@ impl Agents {
         let settings = daemon.settings().space_settings(&space).await.ok();
         let tools = build_tools_of(settings.as_ref(), request);
         let pauses = configured_to_pause(settings.as_ref(), request);
+        let caches = named_caches(settings.as_ref(), request);
+        let needs = self.command_needs(daemon, &space, &caches).await;
         let state = self.store.state();
         let admitted = (&request.command, &request.admit_as);
         let (estimate, jobs) = admitted_estimate(&state, &repository, admitted);
@@ -576,7 +599,29 @@ impl Agents {
             cpu_quota,
             interruptions,
             pauses,
+            caches,
+            needs,
         })
+    }
+
+    /// The warmings a command in `space` that names `caches` may wait for. It
+    /// waits for none where that cannot be told, since it can start cold.
+    async fn command_needs(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+        caches: &[NeededCache],
+    ) -> CacheNeeds {
+        if caches.is_empty() {
+            return CacheNeeds::default();
+        }
+        match daemon.repositories().command_needs(space, caches).await {
+            Ok(needs) => needs,
+            Err(error) => {
+                log!("the caches of a command in {}: {error:#}", space.name);
+                CacheNeeds::default()
+            }
+        }
     }
 
     /// Refuse a run admitted as the running `execution` in `space` unless
@@ -613,6 +658,7 @@ impl Agents {
             kind: MeasuredKind::Command(request.command.clone()),
             estimate: admitting.estimate,
             per_job: admitting.per_job,
+            needs: admitting.needs.clone(),
         };
         let stop = move |reason: &str| drop(stops.send(reason.to_owned()));
         let queue = &self.agent_queue;

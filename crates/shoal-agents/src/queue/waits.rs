@@ -77,7 +77,7 @@ impl WaitReason {
             HeldBy::Cpu { .. } => Self::Cpu,
             HeldBy::Moving => Self::Moving,
             HeldBy::Hub => Self::Hub,
-            HeldBy::SeedBuild => Self::SeedBuild,
+            HeldBy::Warming { .. } => Self::SeedBuild,
             HeldBy::Recovery => Self::Recovery,
             // Its restore waits for its backoff as for an update.
             HeldBy::OomBackoff { .. } => Self::Update,

@@ -1,4 +1,4 @@
-use super::{Layout, ensure_no_symlink};
+use super::{Layout, ensure_no_symlink, install::ChangeTime};
 use anyhow::{Result, ensure};
 use shoal_core::fsutil::{
     off_runtime,
@@ -53,6 +53,7 @@ impl Staging {
         for dir in ["old", "new"] {
             subvolume::remove_tree(volumes, &self.0.join(dir), &paths)?;
         }
+        subvolume::remove_tree(volumes, &self.private(), &[])?;
         Ok(subvolume::remove_tree(volumes, &self.0, &[])?)
     }
 
@@ -65,10 +66,27 @@ impl Staging {
         Ok(new)
     }
 
+    /// The current time, by the clock that stamps files.
+    pub fn now(&self) -> Result<ChangeTime> {
+        let stamp = self.0.join("stamp");
+        fs::write(&stamp, "now")?;
+        Ok(ChangeTime::of(&stamp.symlink_metadata()?))
+    }
+
+    /// Where it stages the output `path`.
+    pub fn output(&self, path: &str) -> PathBuf {
+        self.0.join("new").join(path)
+    }
+
+    /// Where it stages the private directory.
+    pub fn private(&self) -> PathBuf {
+        self.0.join("private")
+    }
+
     pub fn swap(&self, root: &Path, paths: &[String]) -> Result<()> {
         for path in paths {
             ensure_no_symlink(root, path)?;
-            let new = self.0.join("new").join(path);
+            let new = self.output(path);
             let metadata = new.symlink_metadata()?;
             ensure!(
                 metadata.is_dir() || metadata.is_file(),
@@ -77,7 +95,7 @@ impl Staging {
         }
         for path in paths {
             self.move_aside(root, path)?;
-            fs::rename(self.0.join("new").join(path), root.join(path))?;
+            fs::rename(self.output(path), root.join(path))?;
         }
         Ok(())
     }

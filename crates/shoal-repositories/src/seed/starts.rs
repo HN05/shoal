@@ -22,6 +22,7 @@ use super::{
     date_new_worktree,
     image::{Fetch, SeedPlace},
     state::SeedSlot,
+    waits::demands_of,
 };
 use crate::{Repositories, daemon::Daemon};
 
@@ -40,14 +41,13 @@ impl Repositories {
         settings: &Effective,
         start: SeedStart,
     ) {
-        let caches: Vec<String> = (settings.worktree_caches().into_iter())
-            .map(|needed| needed.name)
-            .collect();
+        let demands = demands_of(&settings.worktree_caches());
         let mut plans = Vec::new();
-        for cache in &caches {
+        for demand in demands {
+            let cache = &demand.cache;
             let layout = Layout::of(repo, cache);
             match (self.workspace_plan(daemon, repo, &layout, workspace, settings)).await {
-                Ok(Some(plan)) => plans.push((layout, plan)),
+                Ok(Some(plan)) => plans.push((layout, plan, demand)),
                 Ok(None) => {}
                 Err(error) => {
                     self.alert_start_failed(daemon, workspace, cache, error)
@@ -57,8 +57,10 @@ impl Repositories {
         }
         // A stopped wait starts the worktree without any warmed cache.
         if start == SeedStart::AfterPendingBuild {
-            let awaited: Vec<_> = plans.iter().map(|(_, plan)| plan).collect();
-            if !(self.await_seed_builds(daemon, repo, workspace, &awaited)).await {
+            let needed: Vec<_> = (plans.iter())
+                .map(|(_, plan, demand)| (plan, demand.clone()))
+                .collect();
+            if !(self.await_seed_builds(daemon, repo, workspace, &needed)).await {
                 return;
             }
         }
@@ -76,7 +78,7 @@ impl Repositories {
             }
         };
         let mut took = Vec::new();
-        for (layout, plan) in &plans {
+        for (layout, plan, _) in &plans {
             match (self.take_seed(repo, layout, plan, workspace, &untracked)).await {
                 Ok(Some(chosen)) => took.push(chosen),
                 Ok(None) => {}
@@ -237,14 +239,14 @@ impl Repositories {
     }
 }
 
-struct Chosen {
-    snapshot: Snapshot,
-    changed: HashSet<String>,
+pub(super) struct Chosen {
+    pub(super) snapshot: Snapshot,
+    pub(super) changed: HashSet<String>,
 }
 
 /// As [`choice::best`] ranks those its settings may use and whose commit the
 /// repository has. Logs the choice, or why there is none.
-async fn choose_snapshot(
+pub(super) async fn choose_snapshot(
     workspace: &Workspace,
     plan: &Plan,
     snapshots: Vec<Snapshot>,
@@ -334,6 +336,18 @@ async fn with_changes(worktree: &Path, snapshots: Vec<Snapshot>, untracked: &Unt
     Known { known, left_out }
 }
 
+/// `snapshot` with the changes the worktree holds now.
+pub(super) async fn list_changes(worktree: &Path, snapshot: Snapshot) -> Result<Chosen> {
+    let untracked = git::seed::untracked(worktree).await?;
+    let Known {
+        mut known,
+        left_out,
+    } = with_changes(worktree, vec![snapshot], &untracked).await;
+    known
+        .pop()
+        .ok_or_else(|| anyhow::anyhow!(left_out.unwrap_or_default()))
+}
+
 fn log_settings_differ(workspace: &Workspace, cache: &str, differences: &[decide::Difference]) {
     let parts: Vec<_> = differences.iter().map(ToString::to_string).collect();
     log!(
@@ -344,4 +358,4 @@ fn log_settings_differ(workspace: &Workspace, cache: &str, differences: &[decide
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

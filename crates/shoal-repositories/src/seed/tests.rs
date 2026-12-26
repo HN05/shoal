@@ -85,7 +85,7 @@ pub(super) async fn freeze_with(
     };
     staged.install(
         layout,
-        (commit.into(), settings(), Toolchains::new()),
+        (at(commit, settings()), Toolchains::new()),
         files,
         &[],
     )?;
@@ -96,6 +96,15 @@ pub(super) fn outputs(paths: &[String]) -> build::Outputs {
     build::Outputs {
         paths: paths.to_vec(),
         private: false,
+    }
+}
+
+/// A build at `commit` under `settings` that needed no other cache.
+pub(super) fn at(commit: &str, settings: Settings) -> state::Build {
+    state::Build {
+        commit: commit.into(),
+        settings,
+        needed: Default::default(),
     }
 }
 
@@ -349,7 +358,7 @@ async fn new_worktrees_get_the_outputs_and_the_times_of_unchanged_files() {
     let staged = Snapshot::stage_with(&copy, &Btrfs, &layout, &outputs(&paths))
         .await
         .unwrap();
-    let built = ("c1".into(), settings(), Toolchains::new());
+    let built = (at("c1", settings()), Toolchains::new());
     staged.install(&layout, built, files, &[]).unwrap();
     // A rebuild in the seed worktree does not reach the snapshot.
     fs::write(seed.join("target/debug/app"), "rebuilding").unwrap();
@@ -635,6 +644,7 @@ fn a_manifest_keeps_the_settings_and_toolchains_of_its_build() {
         commit: "c1".into(),
         settings: settings(),
         toolchains,
+        needed: Default::default(),
         paths: vec!["target".into()],
         private: false,
         times: Vec::new(),
@@ -683,7 +693,7 @@ async fn a_copy_cache_s_private_directory_reaches_each_new_worktree_once() {
             unmodified: Vec::new(),
             modified: Vec::new(),
         };
-        let built = ("c1".into(), settings(), Toolchains::new());
+        let built = (at("c1", settings()), Toolchains::new());
         staged.install(layout, built, files, &[]).unwrap();
     };
     install(&layout, &kept).await;

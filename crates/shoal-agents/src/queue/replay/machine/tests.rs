@@ -27,6 +27,7 @@ fn command(state: State) -> Work {
         started_at: UnixTime::EPOCH,
         pooled: false,
         follows: None,
+        needs: Vec::new(),
     };
     Work {
         arrival,

@@ -95,7 +95,7 @@ impl Fixture {
         let config = Arc::new(ConfigState::new(config, Default::default()));
         let forges = ForgeAccess::without_proxies(store.clone(), gates.clone(), config.clone());
         let recorded = Recorded::default();
-        let mut daemon = Supplied::recorded(&recorded);
+        let mut daemon = Supplied::recorded(&recorded, &store);
         supply(&mut daemon);
         let daemon = Arc::new(daemon);
         let file_access = Arc::new(FileAccess::default());
@@ -240,6 +240,7 @@ pub(crate) struct Recorded {
     container_jobs: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) seed_builds: SeedBuilds,
     pub(crate) asked_at_once: Arc<Mutex<Vec<SpaceId>>>,
+    pub(crate) on_reserve: worktrees::OnReserve,
 }
 
 pub(crate) struct Supplied {
@@ -271,11 +272,14 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    fn recorded(recorded: &Recorded) -> Self {
+    fn recorded(recorded: &Recorded, store: &Store) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
             removals: Box::new(Absent),
-            worktrees: Box::new(Absent),
+            worktrees: Box::new(worktrees::Reserved {
+                store: store.clone(),
+                on_reserve: recorded.on_reserve.clone(),
+            }),
             outside_chats: Box::new(Absent),
             imports: Box::new(Absent),
             followers: Box::new(Absent),

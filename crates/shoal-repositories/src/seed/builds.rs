@@ -8,7 +8,10 @@ use std::{
 
 use anyhow::{Result, bail, ensure};
 use shoal_core::{
-    config::{Effective, repo::Warming},
+    config::{
+        Effective,
+        repo::{NeededCache, Warming},
+    },
     fsutil::off_runtime,
 };
 use shoal_daemon_base::{
@@ -25,6 +28,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::model::Repository;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
+use shoal_schedule::warmth::Demand;
 use tokio::task::JoinHandle;
 
 use self::decide::Refresh;
@@ -32,17 +36,18 @@ use super::{
     Layout, SeedDir, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
     container::StepContainer,
+    deliveries::clear_outputs,
     image::{Fetch, SeedImage, SeedPlace},
     kept,
     starts::decide as decide_start,
     state::{Build as SeedBuild, SeedKey, SeedSlot},
     steps::{BuildMemory, Built, SeedStopped, StepFailure, StepIdentity, run_build},
-    waits::WorkPlace,
+    waits::{WorkPlace, demands_of},
     worktree::check_out_seed,
 };
 use crate::{
     Repositories,
-    daemon::{Daemon, SeedAdmission, SeedJobs},
+    daemon::{Daemon, SeedAdmission, SeedJobs, SeedRequest},
 };
 
 mod decide;
@@ -65,6 +70,11 @@ pub(super) struct Plan {
 }
 
 impl Plan {
+    /// Whether each worktree keeps outputs of its own.
+    pub(super) fn is_copy(&self) -> bool {
+        (self.caches.get(&self.cache)).is_some_and(shoal_core::config::repo::Cache::is_copy)
+    }
+
     /// A snapshot built in an image suits only a job in its workspace's
     /// containers.
     pub(super) fn place(&self) -> WorkPlace {
@@ -250,7 +260,7 @@ impl Repositories {
         caches
     }
 
-    async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository, cache: &str) {
+    pub(super) async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository, cache: &str) {
         if let Err(error) = self.refresh_seed(daemon, repo, cache).await {
             let name = repo.display_name();
             let message = format!("Warming {cache} for {name} failed: {error:#}");
@@ -288,7 +298,7 @@ impl Repositories {
         };
         // Only whether to wait for an admission: the admitted build reads
         // the tip again.
-        match self.wanted_build(repo, &layout, &plan).await? {
+        match self.wanted_build(daemon, repo, &layout, &plan).await? {
             Some(queued) => {
                 let queued = (queued, plan.jobs());
                 self.build_when_admitted(daemon, repo, &layout, queued)
@@ -321,14 +331,19 @@ impl Repositories {
     /// `None` when the snapshot holds it or it last failed.
     async fn wanted_build(
         &self,
+        daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
         plan: &Plan,
     ) -> Result<Option<SeedBuild>> {
         let tip = git::seed::branch_commit(&repo.path, &plan.branch).await?;
-        let wanted = (tip, plan.settings.clone());
-        let installed =
-            Snapshot::open(layout)?.map(|snapshot| (snapshot.commit, snapshot.settings));
+        let needed = self.needed_seeds(daemon, repo, &plan.cache).await?;
+        let wanted = SeedBuild {
+            commit: tip,
+            settings: plan.settings.clone(),
+            needed: self.needed_builds(repo, &needed).await?,
+        };
+        let installed = Snapshot::open(layout)?.map(|snapshot| snapshot.build());
         let key = SeedKey::new(&repo.id, &plan.cache);
         let failed = self.seeds.failure(&key);
         let refresh = decide::refresh(&wanted, installed.as_ref(), failed.as_ref());
@@ -355,7 +370,10 @@ impl Repositories {
             return Ok(());
         }
         let key = SeedKey::new(&repo.id, layout.cache().unwrap_or_default());
-        let admission = match self.admitted_build(daemon, (&key, jobs), &slot).await {
+        let needed = self.needed_by_warming(&repo.id, &key.cache).await?;
+        self.expect_builds(daemon, repo, &needed).await;
+        let asked = (&key, jobs, demands_of(&needed));
+        let admission = match self.admitted_build(daemon, asked, &slot).await {
             Ok(admission) => admission,
             Err(error) => {
                 let result = Err(error);
@@ -375,16 +393,68 @@ impl Repositories {
         if plan.jobs() != jobs {
             return Ok(());
         }
-        let Some(build) = self.wanted_build(repo, layout, &plan).await? else {
+        let Some(build) = self.wanted_build(daemon, repo, layout, &plan).await? else {
             return Ok(());
         };
         let admitted = (&*slot, &*admission);
-        let building = (self.seeds).start_building(&key, (UnixTime::now(), build.0.clone()));
+        let building = (self.seeds).start_building(&key, (UnixTime::now(), build.commit.clone()));
         let result = self
             .build_seed(daemon, repo, layout, (&plan, &build), admitted)
             .await;
         drop(building);
         self.record_build(daemon, (repo, &key), build, result).await
+    }
+
+    /// The caches the warming of `cache` needs, as the default branch's
+    /// settings say.
+    async fn needed_by_warming(
+        &self,
+        repository: &RepositoryId,
+        cache: &str,
+    ) -> Result<Vec<NeededCache>> {
+        let settings = self.repository_settings(repository).await?;
+        Ok(settings.warming_caches(cache))
+    }
+
+    /// Record which of `needed` are about to warm. Their own refreshes, which
+    /// run beside this one, may not have told yet, and the queue lets work go
+    /// on past a warming it knows nothing of.
+    async fn expect_builds(&self, daemon: &dyn Daemon, repo: &Repository, needed: &[NeededCache]) {
+        for NeededCache { name, .. } in needed {
+            if self.seeds.pending(&SeedKey::new(&repo.id, name)) {
+                continue;
+            }
+            let layout = Layout::of(repo, name);
+            let expecting = async {
+                let plan = self.seed_plan(daemon, repo, &layout, Fetch::Local).await?;
+                if let SeedPlan::Build(plan) = plan {
+                    self.wanted_build(daemon, repo, &layout, &plan).await?;
+                }
+                anyhow::Ok(())
+            };
+            // Its own refresh reports what fails.
+            if let Err(error) = expecting.await {
+                log!("could not tell whether {name} is about to warm: {error:#}");
+            }
+        }
+    }
+
+    /// The seeds of the caches the warming of `cache` needs, as they warm now.
+    async fn needed_seeds(
+        &self,
+        daemon: &dyn Daemon,
+        repo: &Repository,
+        cache: &str,
+    ) -> Result<Vec<(Layout, Plan)>> {
+        let mut needed = Vec::new();
+        for NeededCache { name, .. } in self.needed_by_warming(&repo.id, cache).await? {
+            let layout = Layout::of(repo, &name);
+            let plan = self.seed_plan(daemon, repo, &layout, Fetch::Local).await?;
+            if let SeedPlan::Build(plan) = plan {
+                needed.push((layout, *plan));
+            }
+        }
+        Ok(needed)
     }
 
     /// A build protection stopped builds again once it fits. A failed build is
@@ -501,7 +571,9 @@ impl Repositories {
         (plan, build): (&Plan, &SeedBuild),
         (slot, admission): (&SeedSlot, &dyn SeedAdmission),
     ) -> Result<Vec<StepFailure>> {
-        let tip = &build.0;
+        let tip = &build.commit;
+        let needed = self.needed_seeds(daemon, repo, &plan.cache).await?;
+        let from_copies = needed.iter().any(|(_, needed)| needed.is_copy());
         // Before the checkout, which a step's container left running by an
         // earlier build could write over.
         self.remove_seed_container(daemon, repo, layout).await;
@@ -510,10 +582,20 @@ impl Repositories {
             self.ensure_available(&repo.id).await?;
             check_out_seed(repo, layout, tip).await?;
         }
+        if from_copies {
+            clear_outputs(layout, plan, &needed).await?;
+        }
+        let build = &SeedBuild {
+            needed: (self.take_needed(repo, layout, (plan, tip), &needed)).await?,
+            ..build.clone()
+        };
         // Under the build lock, which keeps cache emptying out until the
         // build ends.
         let caches = shoal_core::caches::directories_in(repo, &plan.caches, &layout.private())?;
-        let previous = previous_build(layout, tip).await?;
+        let previous = match from_copies {
+            true => None,
+            false => previous_build(layout, tip).await?,
+        };
         match &plan.image {
             Some(image) => log!(
                 "warming {} for {} at {tip} in {}",
@@ -559,13 +641,19 @@ impl Repositories {
     async fn admitted_build<'a>(
         &self,
         daemon: &'a dyn Daemon,
-        (seed, jobs): (&'a SeedKey, SeedJobs),
+        (seed, jobs, demands): (&'a SeedKey, SeedJobs, Vec<Demand>),
         slot: &SeedSlot,
     ) -> Result<Box<dyn SeedAdmission + 'a>> {
         let after_stop = self.seeds.stopped_last(seed);
         let mut admission = daemon
             .queue()
-            .admit_seed_build(&seed.repository, &seed.cache, jobs, after_stop)
+            .admit_seed_build(SeedRequest {
+                repository: &seed.repository,
+                cache: &seed.cache,
+                jobs,
+                after_stop,
+                demands,
+            })
             .await?;
         let (mut cancel, mut stopped) = (slot.cancelled(), admission.stopped());
         tokio::select! {
@@ -600,9 +688,10 @@ impl Repositories {
         repo: &Repository,
         layout: &Layout,
         staged: Staged,
-        (tip, settings): &SeedBuild,
+        build: &SeedBuild,
         toolchains: Toolchains,
     ) -> Result<()> {
+        let tip = &build.commit;
         let slot = self.seed_slot(repo, layout);
         let _snapshot = slot.write_snapshot().await;
         let _git = self.gates.lock_git(&repo.id).await;
@@ -614,8 +703,8 @@ impl Repositories {
         );
         let files = git::seed::tracked_files(&worktree).await?;
         let snapshots = self.snapshots(layout).await?;
-        let keep = kept::retained_beside(&worktree, snapshots, tip, &settings.build).await?;
-        let built = (tip.to_owned().into(), settings.to_owned(), toolchains);
+        let keep = kept::retained_beside(&worktree, snapshots, tip, &build.settings.build).await?;
+        let built = (build.clone(), toolchains);
         let layout = layout.clone();
         off_runtime::run(move || staged.install(&layout, built, files, &keep)).await
     }

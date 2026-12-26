@@ -16,6 +16,7 @@ use shoal_schedule::{
     scheduler::Scheduler,
     snapshot::{self, Snapshot, Space, Steps},
     stopping::{self, Running, RunningAgent, RunningJob, RunningRun, StopOrder},
+    warmth::AwaitedWarming,
 };
 
 use super::estimator::{Ended, Estimator};
@@ -918,6 +919,7 @@ impl Machine {
         let (order, ranks) = ranked(scheduler, &snapshot);
         let by_id: HashMap<&QueueEntryId, &Work> = (self.work.iter())
             .filter(|work| work.admissible() && weighed(work))
+            .filter(|work| self.awaited(&work.arrival).is_empty())
             .map(|work| (&work.arrival.id, work))
             .collect();
         let waiting: Vec<Waiting> = (order.iter())
@@ -973,16 +975,6 @@ impl Machine {
         since: impl Fn(&Work) -> UnixTime,
     ) -> Vec<snapshot::Entry> {
         let live = |work: &&Work| !matches!(work.state, State::Done { .. } | State::TooLarge);
-        let mut warming: HashMap<Option<&RepositoryId>, Vec<String>> = HashMap::new();
-        for work in self.work.iter().filter(live) {
-            if let (WaitKind::SeedBuild, Some(cache)) = (work.arrival.kind, work.warmed()) {
-                let repository = work.arrival.repository.as_ref();
-                warming
-                    .entry(repository)
-                    .or_default()
-                    .push(cache.to_owned());
-            }
-        }
         (self.work.iter().enumerate())
             .filter(|(_, work)| live(work))
             .filter(|(_, work)| ranked(work))
@@ -996,12 +988,23 @@ impl Machine {
                 repository: work.arrival.repository.clone(),
                 areas: Vec::new(),
                 scarcity: work.scarcity(),
-                // Recordings keep no commits, so every seed build goes
-                // ahead of the first work that starts from its seed.
-                awaited_seeds: (warming.get(&work.arrival.repository.as_ref()))
-                    .cloned()
-                    .unwrap_or_default(),
+                awaits: self.awaited(&work.arrival),
             })
+            .collect()
+    }
+
+    /// The warmings, waiting or running, that `arrival` still awaits. The
+    /// replay knows no commits, so each brings it useful outputs.
+    fn awaited(&self, arrival: &Arrival) -> Vec<AwaitedWarming> {
+        let warms = |work: &Work, cache: &str| {
+            work.arrival.kind == WaitKind::SeedBuild
+                && work.arrival.repository == arrival.repository
+                && work.warmed() == Some(cache)
+                && !matches!(work.state, State::Done { .. } | State::TooLarge)
+        };
+        (arrival.needs.iter())
+            .filter(|need| self.work.iter().any(|work| warms(work, &need.cache)))
+            .filter_map(|need| need.awaited(arrival.at, self.now))
             .collect()
     }
 
@@ -1388,6 +1391,6 @@ fn describe(arrival: &Arrival) -> Space {
         tier: arrival.tier,
         steps: Steps::default(),
         created_at: arrival.at,
-        awaits_seed: false,
+        awaits_seed: true,
     }
 }

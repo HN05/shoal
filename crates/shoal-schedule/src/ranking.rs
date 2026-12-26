@@ -15,6 +15,7 @@ use super::{
     scheduler::{Ranked, Scheduler},
     snapshot::{Carries, Edge, Entry, Node, Snapshot, Space, Steps, Work},
     stopping::{RankedSpace, StopOrder},
+    warmth::AwaitedWarming,
 };
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -36,7 +37,7 @@ impl Scheduler for Ranking {
                 name: placed.name,
                 rank: placed.rank,
                 base: placed.base,
-                awaited_seeds: placed.awaited_seeds,
+                awaits: placed.awaits,
             })
             .collect()
     }
@@ -248,6 +249,7 @@ fn base_tier(entry: &Entry, snapshot: &Snapshot) -> Tier {
         .fold(own_tier(&entry.work), Tier::max)
 }
 
+#[derive(Clone)]
 struct Placed {
     id: QueueEntryId,
     name: String,
@@ -260,7 +262,7 @@ struct Placed {
     /// A CI job or review, which goes ahead of its space's agent.
     serves: bool,
     arrival: usize,
-    awaited_seeds: Vec<String>,
+    awaits: Vec<AwaitedWarming>,
 }
 
 impl Placed {
@@ -335,7 +337,7 @@ fn place(entry: &Entry, standing: &Standing, snapshot: &Snapshot) -> Placed {
         started: space.map_or(entry.queued_at, |space| space.created_at),
         serves: matches!(entry.work, Work::Job { .. } | Work::OneShot { .. }),
         arrival: entry.arrival,
-        awaited_seeds: seeds::awaited_seeds(entry, snapshot),
+        awaits: seeds::awaited(entry, snapshot),
     }
 }
 
