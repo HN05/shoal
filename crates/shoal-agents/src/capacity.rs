@@ -7,9 +7,10 @@ use std::{
 
 use crate::config::overload::Overload;
 use crate::model::{HeldBy, MissingReading};
-use crate::process::load;
+use crate::{memory_pressure, process::load};
 use shoal_core::host_readings::HostReadings;
 pub use shoal_protocol::executions::STAGGER;
+use shoal_schedule::pressure::Assessment;
 
 pub use cap::MachineCap;
 pub use hold::machine_hold;
@@ -643,18 +644,22 @@ pub enum MemoryRead {
 
 /// Read the memory of `host`, and that of Shoal's work against its limit
 /// `work`, with the swap on disk that paused commands hold, `set_aside`,
-/// unused in the work's.
+/// unused in the work's. Stall that the overload monitor `judged` harmless
+/// holds nothing.
 pub fn read_memory(
     settings: &Overload,
     host: &HostReadings,
     work: Option<load::WorkLimit>,
     set_aside: u64,
+    judged: Option<&Assessment>,
 ) -> MemoryRead {
     if !settings.memory.enabled {
         return MemoryRead::Off;
     }
     match host.memory(&settings.memory_levels(), work, set_aside) {
-        Ok(reading) => MemoryRead::Read(Box::new(reading)),
+        Ok(reading) => MemoryRead::Read(Box::new(memory_pressure::heeding(
+            reading, judged, settings,
+        ))),
         Err(_) => MemoryRead::Failed,
     }
 }

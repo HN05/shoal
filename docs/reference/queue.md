@@ -166,7 +166,8 @@ it. For memory, its start makes no idle agent sleep and pauses no command.
 
 A build, whether a command, CI job or seed build, needs healthy readings and
 room for its [estimate](run.md#waiting-for-memory). After a warning, memory
-use and stall must fall below recovery levels. Running builds reserve their
+use must fall below its recovery level, and so must stall
+[while memory is short](load.md#memory-pressure). Running builds reserve their
 expected remaining growth. A build without an estimate counts at what
 settled agents use on average, at least 1 GiB, or at 2 GiB before any agent
 has run for three minutes. CPU can delay additional CI jobs.

@@ -32,6 +32,7 @@ impl Host for Manager {
             &self.host,
             self.work_limit(),
             self.agents.agent_queue().paused_swap(),
+            self.agents.memory_judged(overload).as_ref(),
         );
         // Only the state is read, which no reserve changes.
         let reserve = capacity::Reserve::default();

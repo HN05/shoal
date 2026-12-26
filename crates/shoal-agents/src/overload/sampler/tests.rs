@@ -174,6 +174,7 @@ async fn a_stop_is_handed_over_one_at_a_time_without_waiting_on_it() {
             swap: None,
             stall: None,
             swap_ins: None,
+            flow: None,
             work: None,
             pressure: CRITICAL,
             native: None,
@@ -255,6 +256,7 @@ async fn calm_readings_and_disabled_protection_withdraw_the_pressure() {
             swap: None,
             stall: None,
             swap_ins: None,
+            flow: None,
             work: None,
             pressure,
             native: None,
@@ -282,4 +284,62 @@ async fn calm_readings_and_disabled_protection_withdraw_the_pressure() {
     fixture.configure(PROTECTIONS_OFF);
     sampler.sample(start + second * 3);
     assert!(handoff.pressing.borrow().is_none());
+}
+
+/// Whether protection is handed a stop while every task stalls past the stop
+/// level for longer than it waits, with `available` percent of RAM.
+#[cfg(target_os = "linux")]
+async fn stops_for_stall(available: u64) -> bool {
+    let fixture = Fixture::new().await;
+    let config = crate::config::Config::default();
+    let settings = config.machine.overload.clone();
+    fixture.agents.config.publish(config);
+    let (mut sampler, mut handoff) = Sampler::new(fixture.agents.clone(), fixture.daemon.clone());
+    let reading = MemoryReading {
+        memory: load::Memory {
+            total: 100,
+            available,
+        },
+        swap: None,
+        stall: Some(load::Stall {
+            some_avg10: 9.0,
+            some_avg60: 9.0,
+            full_avg10: 8.0,
+        }),
+        swap_ins: None,
+        flow: None,
+        work: None,
+        pressure: CALM,
+        native: None,
+    };
+    let (pressure, _) = reading.by_side(&settings.memory_levels());
+    let start = Instant::now();
+    let samples = 2 + settings.memory.sustained_seconds / settings.poll_seconds;
+    // The first sample has no earlier one to judge by, so its stall counts.
+    for sample in 0..=samples {
+        let at = start + Duration::from_secs(sample * settings.poll_seconds);
+        let readings = Readings {
+            at: UnixTime::EPOCH,
+            memory: Some(MemoryReading {
+                pressure,
+                flow: Some(load::Flow {
+                    evictions: sample,
+                    ..load::Flow::default()
+                }),
+                ..reading
+            }),
+            limited: false,
+            cpu: Ok(load::CpuTicks::default()),
+            disk_safe: true,
+        };
+        sampler.decide(at, readings);
+    }
+    handoff.stops.try_recv().is_ok()
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn sustained_stall_stops_work_only_while_memory_is_short() {
+    assert!(stops_for_stall(10).await, "memory is short");
+    assert!(!stops_for_stall(58).await, "memory is to spare");
 }

@@ -306,7 +306,9 @@ levels. On both, admission fills RAM only up to the memory used warning.
 - Memory stall is the share of time tasks wait for memory, from the kernel's
   pressure stall information (`/proc/pressure/memory`). The warning and the
   stop read full stall, the time every task waited, over ten seconds.
-  Recovery reads some stall, the time any task waited, over a minute. A kernel
+  Recovery reads some stall, the time any task waited, over a minute. Stall
+  counts only while
+  [memory is short](../../../../../../docs/reference/load.md#memory-pressure). A kernel
   without it is measured by memory used alone.
 - CPU usage is busy time across all cores, without I/O wait and niced time.
   Job admission counts niced time, in which jobs run, as busy. CPU use only

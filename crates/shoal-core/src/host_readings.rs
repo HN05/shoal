@@ -69,6 +69,7 @@ impl FixedHost {
             swap: None,
             stall: None,
             swap_ins: None,
+            flow: None,
             work: None,
             pressure: MemoryPressure {
                 critical: None,

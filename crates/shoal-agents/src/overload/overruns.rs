@@ -13,7 +13,7 @@ use shoal_schedule::overrun::Margin;
 use shoal_store::{Key, Write};
 use tokio::time::Instant;
 
-use crate::process::load::{MemoryReading, WorkMemory};
+use crate::process::load::{MemoryPressure, MemoryReading, WorkMemory};
 use crate::time::UnixTime;
 
 /// How long the store keeps an overrun's record.
@@ -162,8 +162,14 @@ pub(crate) struct Throttled {
 impl Sample {
     /// What `reading` tells an overrun, where admission plans memory up to
     /// `warning_percent` of it in use, and stops work past `stop_percent`.
-    pub(super) fn of(reading: &MemoryReading, warning_percent: u8, stop_percent: u8) -> Self {
-        let pressure = reading.pressure;
+    /// `pressure` is the reading's without the stall judged harmless, which
+    /// the overrun's record still shows.
+    pub(super) fn of(
+        reading: &MemoryReading,
+        pressure: MemoryPressure,
+        warning_percent: u8,
+        stop_percent: u8,
+    ) -> Self {
         let (work, throttled) = match reading.work {
             Some(WorkMemory::Read {
                 memory,

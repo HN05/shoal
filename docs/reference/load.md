@@ -25,8 +25,21 @@ The OS can still kill processes.
 Linux reacts immediately to RAM usage above `memory.used_percent` or to
 sustained stalls above `memory.stall_percent` for `memory.sustained_seconds`.
 The stall reading measures the share of the last ten seconds when every
-task stalled on memory. macOS uses native critical pressure. Check the
-daemon log for readings, swap activity and work usage against its limit.
+task stalled on memory. macOS uses native critical pressure.
+
+Stall counts only while memory is short: the kernel evicts some because it
+runs out, and either memory in use is past `recovery.memory_used_percent` or
+most of what it evicts is soon read back from disk. Other stall neither stops
+work nor holds new work. Examples are a backup that fills the
+page cache, memory compaction, and a program outside Shoal at a memory cap of
+its own. This applies at every `load`. If a reading is missing, all stall
+counts.
+
+When a program outside Shoal makes the whole machine short, Shoal can stop
+its own work to relieve it, at every `load`, even if that work does not stall.
+
+The daemon log gives the readings, swap activity and work usage against its
+limit, and says why it counts a stall or calls it harmless.
 
 ### Overruns
 

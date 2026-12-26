@@ -12,7 +12,7 @@
 "crates/shoal-core/src/process/load/memory.rs /proc/meminfo" = "1 PiB, all of it available"
 "crates/shoal-core/src/process/load/memory.rs /proc/pressure/memory" = "no stall"
 "crates/shoal-core/src/process/load/memory.rs /proc/swaps" = "no swap"
-"crates/shoal-core/src/process/load/memory.rs /proc/vmstat" = "no swap"
+"crates/shoal-core/src/process/load/memory.rs /proc/vmstat" = "no swap and no reclaim counts"
 "crates/shoal-core/src/process/load/memory.rs host_statistics" = "1 PiB, all of it available"
 "crates/shoal-core/src/process/load/memory.rs sysctl" = "1 PiB, all of it available, without pressure"
 "crates/shoal-hub/src/battery.rs /sys/class/power_supply" = "no battery"

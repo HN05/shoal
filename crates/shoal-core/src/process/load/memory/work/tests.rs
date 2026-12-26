@@ -27,6 +27,7 @@ fn work_outside_the_slice_counts_beside_it() {
         uncached: 400,
         stall: None,
         throttled_above: u64::MAX,
+        flow: None,
     };
     let used = work.used(Some(slice)).unwrap().0;
     // Work outside the slice counts as the machine's.
@@ -54,6 +55,7 @@ fn work_reads_against_the_slices_throttle_where_it_is_lower() {
         uncached: 0,
         stall: None,
         throttled_above,
+        flow: None,
     };
     assert_eq!(work.within(Some(slice(600))).limit, 600);
     assert_eq!(work.within(Some(slice(1500))).limit, 1000);
@@ -90,6 +92,7 @@ fn only_a_slice_capped_at_the_limit_with_all_the_work_throttles_it() {
         uncached: 400,
         stall: None,
         throttled_above,
+        flow: None,
     };
     assert!(work(0).throttled(Some(slice(1000))));
     assert!(work(0).throttled(Some(slice(600))));
