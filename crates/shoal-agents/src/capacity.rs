@@ -187,8 +187,8 @@ pub enum AgentRoom {
 impl AgentRoom {
     pub fn fits(&self) -> Result<(), Unfit> {
         match self {
-            Self::Staggered => Err(None),
-            Self::Held(held) => Err(Some(held.clone())),
+            Self::Staggered => Err(Unfit::Staggered),
+            Self::Held(held) => Err(Unfit::Held(held.clone())),
             Self::OneOnly | Self::Open => Ok(()),
         }
     }
@@ -252,8 +252,21 @@ impl Cpu {
     }
 }
 
-/// `None` for the stagger, which is too brief to report.
-pub type Unfit = Option<HeldBy>;
+#[derive(Debug, Clone, PartialEq)]
+pub enum Unfit {
+    Staggered,
+    Held(HeldBy),
+}
+
+impl Unfit {
+    /// The stagger is too brief to report.
+    pub fn reported(self) -> Option<HeldBy> {
+        match self {
+            Self::Staggered => None,
+            Self::Held(held) => Some(held),
+        }
+    }
+}
 
 impl Room {
     pub fn fits_job(&self, cost: JobCost) -> Result<(), Unfit> {
@@ -302,8 +315,8 @@ impl Room {
 
     fn fits(&self, memory: Option<u64>) -> Result<(), Unfit> {
         let (left, unestimated) = match *self {
-            Self::Staggered => return Err(None),
-            Self::Held(ref held) => return Err(Some(held.clone())),
+            Self::Staggered => return Err(Unfit::Staggered),
+            Self::Held(ref held) => return Err(Unfit::Held(held.clone())),
             Self::Idle { .. } => return Ok(()),
             Self::Unhealthy { unestimated } => (0, unestimated),
             Self::Free {
@@ -315,7 +328,7 @@ impl Room {
         let needed = memory.unwrap_or(unestimated);
         match needed < left {
             true => Ok(()),
-            false => Err(Some(HeldBy::Memory {
+            false => Err(Unfit::Held(HeldBy::Memory {
                 needed,
                 left,
                 whole_machine: false,
@@ -360,7 +373,7 @@ impl Footprint {
         if self.central <= left {
             return Ok(Some(left));
         }
-        Err(Some(HeldBy::Memory {
+        Err(Unfit::Held(HeldBy::Memory {
             needed: self.central,
             left,
             whole_machine: false,

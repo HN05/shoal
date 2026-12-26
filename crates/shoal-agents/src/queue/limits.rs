@@ -373,7 +373,7 @@ impl Admission {
         self.admitted.push(entry.id.clone());
     }
 
-    fn hold(&mut self, entry: &Waiting, held: Unfit) {
+    fn hold(&mut self, entry: &Waiting, held: Option<HeldBy>) {
         if let Some(held) = held {
             self.held.insert(entry.id.clone(), held);
         }
@@ -509,8 +509,8 @@ impl<'a> AdmissionPass<'a> {
                 self.builds.started_margins.push(work.margin());
             }
             Ok(Weighed::LeftOut) => {}
-            Err(held) => {
-                let held = held.map(|held| needs_whole_machine(held, capped));
+            Err(unfit) => {
+                let held = (unfit.reported()).map(|held| needs_whole_machine(held, capped));
                 self.admission.hold(entry, held);
             }
         }
@@ -603,7 +603,7 @@ impl<'a> AdmissionPass<'a> {
         let won = self.admission.won.contains(&entry.id);
         match self.agent_fit(entry, own, won) {
             Ok(()) => self.start_agent(entry, own),
-            Err(held) => self.admission.hold(entry, held),
+            Err(unfit) => self.admission.hold(entry, unfit.reported()),
         }
     }
 
@@ -636,7 +636,7 @@ impl<'a> AdmissionPass<'a> {
         let counted =
             !starts_in_won_slot(entry.work, won) && !matches!(entry.work, Work::OneShot { .. });
         if counted && let Some(held) = self.full_limit(entry, own) {
-            return Err(Some(held));
+            return Err(Unfit::Held(held));
         }
         self.rooms.fits_agent()
     }
@@ -767,17 +767,17 @@ impl<'a> Builds<'a> {
     /// one starts once room for it frees.
     fn fits(&self, build: Build) -> Result<Option<Pass>, Unfit> {
         if build.memory.is_none() && self.waiting {
-            return Err(Some(HeldBy::Unestimated));
+            return Err(Unfit::Held(HeldBy::Unestimated));
         }
         if self.unestimated_waits {
-            return Err(Some(HeldBy::BehindUnestimated));
+            return Err(Unfit::Held(HeldBy::BehindUnestimated));
         }
         let (Some(booking), Some(memory)) = (self.booking, build.memory) else {
             return Ok(None);
         };
         match booking.passes(memory, build.runs_for) {
             Some(pass) if !self.takes_booked_slot(build, pass) => Ok(Some(pass)),
-            _ => Err(Some(HeldBy::BehindBooking {
+            _ => Err(Unfit::Held(HeldBy::BehindBooking {
                 booked: self.booked_at(booking),
                 ends: (build.runs_for).map(|runs_for| self.timeline.at(runs_for)),
             })),
@@ -796,7 +796,7 @@ impl<'a> Builds<'a> {
     fn held(&mut self, (memory, job, band): (Option<u64>, bool, Band), held: Held) -> Unfit {
         let for_memory = matches!(
             held.unfit,
-            Some(HeldBy::Memory { .. } | HeldBy::Unestimated)
+            Unfit::Held(HeldBy::Memory { .. } | HeldBy::Unestimated)
         );
         if !for_memory || held.target == InTarget::Outside {
             return held.unfit;
@@ -804,7 +804,7 @@ impl<'a> Builds<'a> {
         self.waiting = true;
         self.unestimated_waits |= memory.is_none();
         match (held.unfit, memory, self.booking) {
-            (Some(HeldBy::Memory { needed, left, .. }), Some(whole), None) => {
+            (Unfit::Held(HeldBy::Memory { needed, left, .. }), Some(whole), None) => {
                 self.booked_job = job;
                 self.booked_band = Some(band);
                 self.book((needed, whole), left, held.target)
@@ -820,7 +820,7 @@ impl<'a> Builds<'a> {
             // Its start waits only for the memory displaced work gives back.
             InTarget::Claimed(beside) => {
                 self.booking = Some(Booking::now(beside));
-                return Some(HeldBy::Memory {
+                return Unfit::Held(HeldBy::Memory {
                     needed,
                     left,
                     whole_machine: false,
@@ -832,7 +832,7 @@ impl<'a> Builds<'a> {
         let booking = (self.timeline).booking_beside(whole, free, &self.started_margins);
         self.booking = Some(booking);
         let at = self.booked_at(booking);
-        Some(HeldBy::Booked {
+        Unfit::Held(HeldBy::Booked {
             needed,
             left,
             at,
@@ -1093,7 +1093,7 @@ impl Target {
 
     fn held_short(&self, held: HeldBy) -> Box<Held> {
         Box::new(Held {
-            unfit: Some(held),
+            unfit: Unfit::Held(held),
             target: (self.kept_free_for_builds()).map_or(InTarget::Unweighed, InTarget::Short),
         })
     }
@@ -1120,15 +1120,15 @@ fn never_admits(limits: &Limits, work: Work) -> Option<Unadmittable> {
 
 fn job_fit(limits: &JobLimits, running: u32) -> Result<(), Unfit> {
     if limits.fixed.is_some_and(|limit| running >= limit) {
-        return Err(Some(HeldBy::MaxJobs));
+        return Err(Unfit::Held(HeldBy::MaxJobs));
     }
     let Some(cpu) = limits.cpu else {
         return Ok(());
     };
     if running > limits.running {
-        return Err(None);
+        return Err(Unfit::Staggered);
     }
-    cpu.fits_job(running).map_err(Some)
+    cpu.fits_job(running).map_err(Unfit::Held)
 }
 
 fn full_limit(

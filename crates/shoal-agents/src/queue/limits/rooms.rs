@@ -66,12 +66,12 @@ impl Rooms {
         profile: &Profile,
     ) -> Result<(), Unfit> {
         if self.paced && self.unmeasured {
-            return Err(None);
+            return Err(Unfit::Staggered);
         }
         match (&self.ahead, expected) {
             (Some(ahead), Some(needed)) => match ahead.fits(profile, self.allowance) {
                 true => Ok(()),
-                false => Err(Some(HeldBy::Memory {
+                false => Err(Unfit::Held(HeldBy::Memory {
                     needed,
                     left: u64::try_from(ahead.least().max(0)).unwrap_or(u64::MAX),
                     whole_machine: false,
@@ -126,13 +126,13 @@ impl Rooms {
 
     fn beside_starts(&self) -> Result<(), Unfit> {
         match self.paced && self.started {
-            true => Err(None),
+            true => Err(Unfit::Staggered),
             false => Ok(()),
         }
     }
 }
 
-pub(super) fn light_hold(room: &AgentRoom) -> Unfit {
+pub(super) fn light_hold(room: &AgentRoom) -> Option<HeldBy> {
     match room {
         AgentRoom::Held(held) => Some(held.clone()),
         AgentRoom::Staggered | AgentRoom::OneOnly | AgentRoom::Open => None,

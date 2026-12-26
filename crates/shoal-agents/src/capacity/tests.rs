@@ -186,7 +186,7 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
     let agents = |used| Agents::count([job(SETTLES_IN * 5, Some(6 * GIB), used)]);
     assert_eq!(
         measured_room(&sample(9 * GIB), agents(Some(2 * GIB)), &settings).fits_job(cost),
-        Err(Some(HeldBy::Memory {
+        Err(Unfit::Held(HeldBy::Memory {
             needed: 6 * GIB,
             left: 5 * GIB,
             whole_machine: false,
@@ -198,7 +198,7 @@ fn a_running_job_reserves_what_it_has_yet_to_use_until_it_ends() {
     );
     assert_eq!(
         measured_room(&sample(12 * GIB), agents(None), &settings).fits_job(cost),
-        Err(Some(HeldBy::Memory {
+        Err(Unfit::Held(HeldBy::Memory {
             needed: 6 * GIB,
             left: 6 * GIB,
             whole_machine: false,
@@ -309,7 +309,7 @@ fn critical_memory_missing_readings_low_disk_and_the_stagger_hold_an_agent() {
         for agents in [one, Agents::default()] {
             let room = agent_room(&sample, agents, &settings);
             assert_eq!(room, AgentRoom::Held(held.clone()));
-            assert_eq!(room.fits(), Err(Some(held.clone())));
+            assert_eq!(room.fits(), Err(Unfit::Held(held.clone())));
         }
     }
     assert_eq!(
@@ -325,7 +325,7 @@ fn critical_memory_missing_readings_low_disk_and_the_stagger_hold_an_agent() {
     let recent = Agents::count([job(Duration::from_secs(1), None, None)]);
     let room = agent_room(&sample(20 * GIB), recent, &settings);
     assert_eq!(room, AgentRoom::Staggered);
-    assert_eq!(room.fits(), Err(None));
+    assert_eq!(room.fits(), Err(Unfit::Staggered));
 }
 
 #[test]
@@ -618,7 +618,7 @@ fn a_command_waits_for_room_beside_other_commands_but_never_for_the_stagger() {
     };
     assert_eq!(
         measured_room(&unhealthy, Agents::count(agents), &settings).fits_measured(Some(GIB)),
-        Err(Some(HeldBy::Memory {
+        Err(Unfit::Held(HeldBy::Memory {
             needed: GIB,
             left: 0,
             whole_machine: false,
@@ -661,8 +661,11 @@ fn observing_a_reservation_never_restarts_the_delay_between_starts() {
         let count = Agents::count([Activity::Starting(age), Activity::Pooled]);
         agent_room(&sample, count, &settings).fits()
     };
-    assert_eq!(waited(Duration::ZERO), Err(None));
-    assert_eq!(waited(STAGGER - Duration::from_secs(1)), Err(None));
+    assert_eq!(waited(Duration::ZERO), Err(Unfit::Staggered));
+    assert_eq!(
+        waited(STAGGER - Duration::from_secs(1)),
+        Err(Unfit::Staggered)
+    );
     assert_eq!(waited(STAGGER), Ok(()));
     assert_eq!(waited(STAGGER * 2), Ok(()));
 }
@@ -827,7 +830,7 @@ fn an_idle_machine_starts_a_build_where_its_central_prediction_fits_beside_outsi
     );
     assert_eq!(
         room.fits_beside_outside(build(left + gib(10), left + 1)),
-        Err(Some(HeldBy::Memory {
+        Err(Unfit::Held(HeldBy::Memory {
             needed: left + 1,
             left,
             whole_machine: false,
