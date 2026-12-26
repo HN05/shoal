@@ -13,9 +13,9 @@ path.
 
 | Job | What to check when changing it |
 | --- | --- |
-| rust | Format, lint, nextest and doctests. PRs select affected packages. Candidates and main run the full suite. |
+| rust | Format, lint, nextest and doctests. PRs select affected packages and skip an [attested](#attested-checks) head. Candidates and main run the full suite. |
 | scripts | Python tests and source checks run even for changes outside Rust packages. |
-| musl-tests | Ownership and allocator tests execute on Linux. [Selection](../scripts/crates_checks.py) depends on the code under test and, for candidates and main, workspace dependencies. |
+| musl-tests | Ownership and allocator tests execute on Linux. [Selection](../scripts/crates_checks.py) depends on the code under test and, for candidates and main, workspace dependencies. PRs skip an [attested](#attested-checks) head. |
 | spec (quint) | [The specs](#the-specs) a change reaches. |
 | macos | Main and manual dispatch only. [Selection](../scripts/macos_checks.py) covers platform builds, linking, tests and Python compatibility. Releases wait for this job too. |
 
@@ -42,6 +42,31 @@ full checks.
 For offline Rex tests, point `SHOAL_TEST_REX_ARCHIVE` at the pinned Linux
 archive or macOS disk image. CI sets it to `download`. Without a value,
 tests can use a local installation and skip incompatible clients.
+
+### Attested checks
+
+`shoal run rust` and `shoal run musl-tests` run the scripts that the `rust`
+and `musl-tests` jobs run, [ci_rust.py](../scripts/ci_rust.py) and
+[musl-tests.sh](../.forgejo/scripts/musl-tests.sh). Under `[ci.attest]` in
+[.shoal.toml](../.shoal.toml), a pass at a committed head
+[attests](reference/run.md#attest-a-ci-check) the check on that commit.
+`shoal run musl-tests` fails off Linux, which cannot run the musl binaries.
+
+On a PR's run, the gate looks for `shoal/attest/rust` and
+`shoal/attest/musl-tests` on the head with
+[the attested action](reference/ci.md#attested-checks). Each attested job
+then runs on the runner that ci.yml's `ATTESTED_RUNNER` labels, where its
+steps skip and it passes under its own name. A missing attestation or a failed
+lookup runs the job in full. The gate reads the statuses when the run starts,
+so an attesting run that finishes after the push comes too late. scripts and
+spec (quint) always run in full. So do the merge queue's candidates, pushes
+to main and dispatches.
+
+The action takes any successful status of the context on the exact commit.
+Shoal posts it as the agent account, only for a run of the whole command that
+started and ended at a clean committed head. Anyone else who may post a
+commit status could post one too; they could also change ci.yml. A fork's PR
+cannot post one.
 
 ### Source checks and exceptions
 

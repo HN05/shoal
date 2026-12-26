@@ -35,14 +35,18 @@ class MergeQueueChecksTests(unittest.TestCase):
     def test_each_check_is_a_job_named_by_the_gate(self):
         outputs = re.search(r"^    outputs:\n((?: {6}.*\n)+)", job("gate"), re.M)[1]
         keys = {value.strip(): key.strip()
-                for key, value in (line.split(":", 1) for line in outputs.splitlines())}
+                for key, value in (line.split(":", 1) for line in outputs.splitlines()
+                                   if not line.lstrip().startswith("#"))}
         for check in queue_checks():
             with self.subTest(check=check):
                 parts = CHECK.fullmatch(check)
                 self.assertIsNotNone(parts, check)
                 self.assertIn(parts["label"], keys)
                 text = job(parts["job"])
-                self.assertRegex(text, re.compile(rf"^    name: {re.escape(parts['job'])}$", re.M))
+                # Forgejo adds the matrix to a plain name, and a name that
+                # names the checks gives the same.
+                name = rf"{re.escape(parts['job'])}( [(]\$\{{\{{ matrix\.checks \}}\}}[)])?"
+                self.assertRegex(text, re.compile(rf"^    name: {name}$", re.M))
                 self.assertIn(f"needs.gate.outputs.{keys[parts['label']]}", text)
 
 
