@@ -42,6 +42,7 @@ impl Runner {
         let mut triggers = self.configured_triggers(&**daemon).await;
         triggers.retain(|trigger| trigger.repository.is_some() || fires_global);
         let triggers = self.recovered_triggers(daemon, triggers, now).await;
+        self.fire_left_deliveries(daemon, &triggers, now).await;
         for trigger in &triggers {
             // A queued run whose wait ended launches before a new firing,
             // which then meets it as the trigger's last run.
@@ -99,6 +100,7 @@ impl Runner {
                 at: now,
                 item: None,
                 consumes: false,
+                delivery: None,
             };
             self.fire_trigger(daemon, trigger, firing).await?;
         }
@@ -149,6 +151,7 @@ impl Runner {
             at: now,
             item: None,
             consumes: false,
+            delivery: None,
         };
         let launch = (queued.id, &firing);
         let run = (self.launch_trigger(daemon, trigger, launch, queued.waiting.clone())).await?;

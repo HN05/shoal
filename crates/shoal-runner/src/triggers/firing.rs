@@ -18,6 +18,8 @@ pub(super) struct Firing {
     pub at: UnixTime,
     pub item: Option<ItemRef>,
     pub consumes: bool,
+    /// The stored webhook delivery the firing's recorded run takes.
+    pub delivery: Option<i64>,
 }
 
 impl Firing {
@@ -29,6 +31,7 @@ impl Firing {
             at: run.at,
             item: run.item.clone(),
             consumes: false,
+            delivery: None,
         }
     }
 }

@@ -145,6 +145,7 @@ impl Runner {
             at: now,
             item: Some(matched.item.clone()),
             consumes: source.consume,
+            delivery: None,
         };
         let fired = self.fire_trigger(daemon, trigger, firing).await?;
         if source.consume && took_request(&fired) {

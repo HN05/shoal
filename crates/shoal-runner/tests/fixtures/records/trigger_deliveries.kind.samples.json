@@ -1,0 +1,32 @@
+[
+  {
+    "at": 1700000000,
+    "id": 1,
+    "name": "labelled",
+    "request": {
+      "body": "{}",
+      "headers": [
+        [
+          "x-forgejo-event",
+          "issues"
+        ]
+      ]
+    },
+    "scope": "repo"
+  },
+  {
+    "at": 1700000060,
+    "id": 2,
+    "name": "nightly",
+    "request": {
+      "body": "",
+      "query": [
+        [
+          "ref",
+          "main"
+        ]
+      ]
+    },
+    "scope": "global"
+  }
+]

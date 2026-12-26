@@ -18,6 +18,11 @@ independently of the source. Serialize manual firings and polling under one
 Launch through the same operation as `shoal start` to preserve admission,
 permissions and cleanup.
 
+Store an accepted webhook request before answering `202`, and answer `500`
+when that fails. The transaction that records its firing's run removes it,
+so it fires once. A pass fires the requests a restart or a failed firing
+left, and gives up one whose firing keeps failing for a day.
+
 ### A firing's launch is found again
 
 A crash can separate queuing a launch from recording its outcome. Keep

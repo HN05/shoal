@@ -21,6 +21,7 @@ use tokio::{
 use crate::{Runner, daemon::Daemon, log};
 
 mod delivery;
+pub(super) mod failing;
 
 use delivery::Delivered;
 

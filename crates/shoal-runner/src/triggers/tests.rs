@@ -49,6 +49,7 @@ pub(super) async fn fire(fixture: &Fixture, name: &str) -> Option<TriggerRun> {
         at: UnixTime::now(),
         item: None,
         consumes: false,
+        delivery: None,
     };
     match fixture.runner.fire_trigger(&daemon, &trigger, firing).await {
         Ok(Fired::Ran { run }) => Some(run),

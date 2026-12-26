@@ -234,10 +234,12 @@ pub fn forget_repository(db: &Write<'_>, id: &RepositoryId) -> Result<()> {
     records::forget_scope(db, id.as_str());
     crate::triggers::unowned::clock::forget_scope(db, id.as_str());
     consumptions::forget_scope(db, id.as_str());
+    deliveries::forget_scope(db, id.as_str());
     Ok(())
 }
 
 pub(crate) mod consumptions;
+pub(crate) mod deliveries;
 mod history;
 mod keys;
 pub(crate) mod records;

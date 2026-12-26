@@ -83,6 +83,7 @@ impl Runner {
             at: now,
             item: None,
             consumes: false,
+            delivery: None,
         };
         Ok(vec![self.fire_trigger(daemon, &trigger, firing).await?])
     }

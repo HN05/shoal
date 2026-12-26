@@ -7,10 +7,17 @@ use shoal_core::triggers::{
     Source,
     webhook::{self, Signed},
 };
-use shoal_protocol::triggers::{RunOrigin, WebhookRequest};
+use shoal_daemon_base::alerts::{About, NewAlert};
+use shoal_protocol::alerts::AlertKind;
+use shoal_protocol::triggers::{Fired, RunOrigin, WebhookRequest};
 use tokio::sync::OwnedSemaphorePermit;
 
-use super::super::{Configured, firing::Firing};
+use super::super::{
+    Configured,
+    firing::Firing,
+    state::deliveries::{self, Delivery},
+};
+use super::failing::Failed;
 use crate::{Runner, daemon::Daemon, log, time::UnixTime};
 
 pub(in crate::triggers) enum Delivered {
@@ -67,7 +74,8 @@ impl<'a> Route<'a> {
 }
 
 impl Runner {
-    /// Holds `permit` until its firing ends.
+    /// Keeps the delivery before it is accepted, and holds `permit` until its
+    /// firing ends.
     pub(in crate::triggers) async fn deliver_webhook(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
@@ -90,7 +98,8 @@ impl Runner {
         {
             return Ok(Delivered::Refused);
         }
-        self.fire_webhook(daemon, trigger, request, at, permit);
+        let delivery = self.keep_delivery(&trigger, at, request).await?;
+        self.fire_webhook(daemon, trigger, delivery, permit);
         Ok(Delivered::Accepted)
     }
 
@@ -163,43 +172,129 @@ impl Runner {
         })
     }
 
+    pub(super) async fn keep_delivery(
+        &self,
+        trigger: &Configured,
+        at: UnixTime,
+        request: WebhookRequest,
+    ) -> Result<i64> {
+        let (scope, name) = (trigger.scope(), trigger.name.clone());
+        self.store
+            .write(move |tx| Ok(deliveries::keep(tx, (&scope, &name), at, request)))
+            .await
+    }
+
+    /// The trigger pass fires a delivery this leaves.
     fn fire_webhook(
         self: &Arc<Self>,
         daemon: &Arc<dyn Daemon>,
         trigger: Configured,
-        request: WebhookRequest,
-        at: UnixTime,
+        delivery: i64,
         permit: OwnedSemaphorePermit,
     ) {
         let (runner, daemon) = (self.clone(), daemon.clone());
         tokio::spawn(async move {
             let _permit = permit;
-            if let Err(error) = runner.fire_accepted(&daemon, &trigger, &request, at).await {
-                log!("{} did not fire: {error:#}", trigger.label());
+            if let Err(error) = runner.fire_kept_delivery(&daemon, &trigger, delivery).await {
+                log!("{} did not fire yet: {error:#}", trigger.label());
             }
         });
     }
 
-    /// Fires nothing when a pause came meanwhile.
-    pub(super) async fn fire_accepted(
+    pub(super) async fn fire_kept_delivery(
         &self,
         daemon: &Arc<dyn Daemon>,
         trigger: &Configured,
-        request: &WebhookRequest,
-        at: UnixTime,
+        delivery: i64,
     ) -> Result<()> {
         let _firing = self.claim_firing().await?;
-        if self.trigger_state(trigger, UnixTime::now()).await?.paused {
+        self.fire_delivery(daemon, trigger, delivery).await
+    }
+
+    /// Under the firing claim, for the deliveries a restart or a failed firing
+    /// left. One whose firing keeps failing for a day, as for a trigger the
+    /// config no longer defines, is given up.
+    pub(in crate::triggers) async fn fire_left_deliveries(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        triggers: &[Configured],
+        now: UnixTime,
+    ) {
+        let kept = deliveries::all(&self.store.state());
+        let failing = &self.triggers.failing_deliveries;
+        failing.keep(&kept.iter().map(|delivery| delivery.id).collect());
+        for delivery in kept {
+            let trigger = (triggers.iter())
+                .find(|trigger| trigger.scope() == delivery.scope && trigger.name == delivery.name);
+            let fired = match trigger {
+                Some(trigger) => self.fire_delivery(daemon, trigger, delivery.id).await,
+                None => Err(anyhow::anyhow!("no configured trigger has that name")),
+            };
+            match fired {
+                Ok(()) => failing.fired(delivery.id),
+                Err(error) => match failing.failed(delivery.id, now) {
+                    Failed::Retried => log!(
+                        "trigger {} of {} did not fire yet: {error:#}",
+                        delivery.name,
+                        delivery.scope
+                    ),
+                    Failed::GivenUp => self.give_up_delivery(&delivery, &error).await,
+                },
+            }
+        }
+    }
+
+    async fn give_up_delivery(&self, delivery: &Delivery, error: &anyhow::Error) {
+        let message = format!(
+            "Shoal gave up a webhook request that trigger {} of {} accepted: its firing failed \
+             for a day, last with: {error:#}",
+            delivery.name, delivery.scope
+        );
+        log!("{message}");
+        if let Err(error) = self.forget_delivery(delivery.id).await {
+            log!("the webhook request stays kept: {error:#}");
+            return;
+        }
+        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
+        self.notifications.notify_user(alert).await;
+    }
+
+    /// Under the firing claim. Fires nothing when another firing took the
+    /// delivery or a pause came meanwhile.
+    async fn fire_delivery(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        trigger: &Configured,
+        id: i64,
+    ) -> Result<()> {
+        let Some(delivery) = deliveries::get(&self.store.state(), id) else {
             return Ok(());
+        };
+        if self.trigger_state(trigger, UnixTime::now()).await?.paused {
+            return self.forget_delivery(id).await;
         }
         let firing = Firing {
             origin: RunOrigin::Source,
-            input: webhook::input(&trigger.name, request, at),
-            at,
+            input: webhook::input(&trigger.name, &delivery.request, delivery.at),
+            at: delivery.at,
             item: None,
             consumes: false,
+            delivery: Some(id),
         };
-        self.fire_trigger(daemon, trigger, firing).await.map(drop)
+        match self.fire_trigger(daemon, trigger, firing).await? {
+            // Its run took the delivery as it was recorded.
+            Fired::Ran { .. } => Ok(()),
+            Fired::Dropped { .. } => self.forget_delivery(id).await,
+        }
+    }
+
+    async fn forget_delivery(&self, id: i64) -> Result<()> {
+        self.store
+            .write(move |tx| {
+                deliveries::forget(tx, id);
+                Ok(())
+            })
+            .await
     }
 }
 
