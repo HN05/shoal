@@ -452,7 +452,8 @@ warming. It waits for all such warmings together, and the queue moves each
 of them ahead of the worktree's agent. An agent started with `--now` or
 `--focus` does not wait: its worktree takes the best snapshot there is, or
 none, and may build more itself. `shoal queue start` ends the wait of one
-that waits already.
+that waits already. A CI job waits for the warmings in the queue. Once
+admitted, its worktree takes the best snapshot there is too.
 
 The worktree keeps any path that already exists. The daemon keeps one spare
 clone of each cache's newest snapshot in `.seed/caches/NAME/snapshot`, which

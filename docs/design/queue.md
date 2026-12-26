@@ -243,6 +243,10 @@ Leave the consumer ranked but reserve no memory for it. The seeds it waits
 for need that room, and each inherits its place ahead of the first
 consumer awaiting that cache. An unused seed can use spare capacity only.
 
+Wait before admission only. An admitted CI job holds the memory its seed
+build may need, so waiting then would block both. A build can become pending
+after the admission, or the lookup before it can fail.
+
 ## Upstream limits
 
 Hold matching accounts, upstreams and models so a rate limit does not
