@@ -266,3 +266,41 @@ fn an_away_machine_is_last_current_when_the_peer_last_reached_it() {
         })
     );
 }
+
+#[test]
+fn a_restored_session_resumes_from_its_cursors_and_is_stale_until_it_catches_up() {
+    let (log, mut replica) = (LogId::generate(), Replica::default());
+    let held: Vec<Held> = holding(&log, &mut replica).held(at(10)).collect();
+    let stale = Some(Freshness::Stale {
+        last_current: at(10),
+    });
+
+    let mut session = Session::restored(held);
+    let stored = session.freshness(machine("m1").as_ref());
+    let asked = session.opened();
+    let _ = session.listed(listing(&[("m1", Reach::Online)]), &mut replica);
+    let listed = session.freshness(machine("m1").as_ref());
+    let _ = session.delivered(batch("m1", &log, 3, 3, Vec::new()), &mut replica);
+
+    assert_eq!(asked, [CatchUp::After(cursor("m1", &log, 3))]);
+    assert_eq!((stored, listed), (stale, stale));
+    let caught_up = session.freshness(machine("m1").as_ref());
+    assert_eq!(caught_up, Some(Freshness::Current));
+}
+
+#[test]
+fn a_session_holds_only_the_machines_it_caught_up_with() {
+    let (log, mut replica) = (LogId::generate(), Replica::default());
+    let mut session = holding(&log, &mut replica);
+    let away = Reach::Away { since: at(5) };
+    let listed = listing(&[("m1", away), ("m2", Reach::Online)]);
+    let _ = session.listed(listed, &mut replica);
+
+    let held: Vec<Held> = session.held(at(10)).collect();
+
+    let m1 = Held {
+        cursor: cursor("m1", &log, 3),
+        last_current: at(5),
+    };
+    assert_eq!(held, [m1]);
+}

@@ -239,7 +239,9 @@ has its own log ID too.
 Request a snapshot if the log ID changes or the cursor predates the
 retained removal markers. Otherwise deleted records could reappear.
 Even an empty catch-up needs an applied answer before a replica counts
-as current. See [catch_up.qnt](../../crates/shoal-replica/specs/catch_up.qnt).
+as current. A replica that restarts resumes from its stored cursors, and
+its records stay stale since the time stored beside them until an answer
+applies. See [catch_up.qnt](../../crates/shoal-replica/specs/catch_up.qnt).
 
 ### The hub's replica
 

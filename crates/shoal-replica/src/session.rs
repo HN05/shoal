@@ -34,6 +34,14 @@ pub enum Freshness {
     Stale { last_current: UnixTime },
 }
 
+/// How far a replica holds one machine's records, which its store keeps
+/// beside them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub cursor: Cursor,
+    pub last_current: UnixTime,
+}
+
 /// What a step changed in the replica, as one batch per machine it applied
 /// or dropped, even one whose copies stayed as they were, and what to ask
 /// the peer for.
@@ -59,6 +67,24 @@ pub(crate) struct Source {
 }
 
 impl Session {
+    /// The session of a replica that starts from its stored records, held
+    /// as `held` says, before any link opens.
+    pub fn restored(held: impl IntoIterator<Item = Held>) -> Self {
+        let sources = (held.into_iter())
+            .map(|held| (held.cursor.machine.clone(), Source::restored(held)))
+            .collect();
+        Self {
+            open: false,
+            sources,
+        }
+    }
+
+    /// How far the replica holds each machine it caught up with, as its
+    /// store keeps it at `now`.
+    pub fn held(&self, now: UnixTime) -> impl Iterator<Item = Held> {
+        (self.sources.values()).filter_map(move |source| source.held(now))
+    }
+
     /// Ask the peer for every listed machine's changes after its cursor, or
     /// for a snapshot of a machine without one.
     pub fn opened(&mut self) -> Vec<CatchUp> {
@@ -172,6 +198,30 @@ impl Source {
             awaiting: false,
             freshness: None,
         }
+    }
+
+    /// The peer lists its machines before it answers, so the reach stands
+    /// only until then.
+    fn restored(held: Held) -> Self {
+        let last_current = held.last_current;
+        Self {
+            state: Some(held.cursor),
+            freshness: Some(Freshness::Stale { last_current }),
+            ..Self::new(Reach::Away {
+                since: last_current,
+            })
+        }
+    }
+
+    fn held(&self, now: UnixTime) -> Option<Held> {
+        let last_current = match self.freshness? {
+            Freshness::Current => now,
+            Freshness::Stale { last_current } => last_current,
+        };
+        Some(Held {
+            cursor: self.state.clone()?,
+            last_current,
+        })
     }
 
     fn catch_up(&self, machine: &Option<MemberId>) -> CatchUp {

@@ -34,16 +34,39 @@ fn a_decision_that_disagrees_with_the_spec_fails_the_replay() {
         "forward" => (name, forward_ignoring_expiry as Action<Code>),
         _ => (name, action),
     });
-    let replay = Replay::new(Code::new, observe, actions);
 
-    let error = replay.dir(&corpus("catch_up").unwrap()).unwrap_err();
+    let message = disagreement(actions);
 
-    let message = format!("{error:#}");
     let named = ["action `answer`", "action `forward`"];
     assert!(
         named.iter().any(|action| message.contains(action)),
         "{message}"
     );
+}
+
+fn restart_without_cursors(code: &mut Code, picks: &Picks) -> Result<()> {
+    restart_member(code, picks)?;
+    code.session = Session::default();
+    Ok(())
+}
+
+#[test]
+fn a_restart_that_forgets_the_stored_cursors_fails_the_replay() {
+    let actions = actions().map(|(name, action)| match name {
+        "restartMember" => (name, restart_without_cursors as Action<Code>),
+        _ => (name, action),
+    });
+
+    let message = disagreement(actions);
+
+    assert!(message.contains("action `restartMember`"), "{message}");
+}
+
+/// Where the corpus first disagrees with `actions`.
+fn disagreement<const N: usize>(actions: [(&'static str, Action<Code>); N]) -> String {
+    let replay = Replay::new(Code::new, observe, actions);
+    let error = replay.dir(&corpus("catch_up").unwrap()).unwrap_err();
+    format!("{error:#}")
 }
 
 /// Replays the traces of random seeds that CI's fresh-trace job writes
