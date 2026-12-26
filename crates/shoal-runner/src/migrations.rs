@@ -9,7 +9,7 @@ use crate::jobs::containers::records::ContainerJobKind;
 use crate::jobs::passed_over::PassedJobKind;
 use crate::jobs::registration::records::RegistrationKind;
 use crate::jobs::reruns::records::StoppedJobKind;
-use crate::triggers::state::{consumptions::TakenKind, records as runs};
+use crate::triggers::state::{consumptions::TakenKind, deliveries::DeliveryKind, records as runs};
 use crate::triggers::unowned::clock::ClockKind;
 
 pub static SCHEMA: Schema = Schema {
@@ -27,6 +27,7 @@ pub static SCHEMA: Schema = Schema {
         runs::SubjectKind::INFO,
         ClockKind::INFO,
         TakenKind::INFO,
+        DeliveryKind::INFO,
         RegistrationKind::INFO,
         StoppedJobKind::INFO,
         PassedJobKind::INFO,

@@ -44,6 +44,7 @@ pub(crate) struct Triggers {
     wake: Notify,
     unreadable: std::sync::Mutex<HashMap<RepositoryId, String>>,
     polled: std::sync::Mutex<Option<UnixTime>>,
+    failing_deliveries: webhooks::failing::FailingDeliveries,
 }
 
 impl Triggers {

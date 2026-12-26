@@ -37,7 +37,8 @@ impl Runner {
         Ok(ran.run)
     }
 
-    /// Gives back the request unless the run took it.
+    /// Gives back the request unless the run took it, and takes the firing's
+    /// delivery.
     pub(super) async fn record_firing(
         &self,
         trigger: &Configured,
@@ -51,9 +52,13 @@ impl Runner {
             run.clone(),
         );
         let taken = firing.item.clone().filter(|_| firing.consumes);
+        let delivery = firing.delivery;
         self.store
             .write(move |tx| {
                 state::fired(tx, &scope, &name, at);
+                if let Some(delivery) = delivery {
+                    state::deliveries::forget(tx, delivery);
+                }
                 if let Some(url) = &taken {
                     state::consumptions::take(tx, &scope, &name, url, at);
                 }

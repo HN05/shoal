@@ -4,6 +4,7 @@ use std::{net::SocketAddr, sync::Arc};
 
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
+use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::triggers::{Fired, RunOrigin, RunOutcome, TriggerRun, WebhookRequest};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -11,11 +12,15 @@ use tokio::{
     sync::Semaphore,
 };
 
-use super::{MAX_BODY, MAX_DELIVERIES, accept};
+use super::{MAX_BODY, MAX_DELIVERIES, accept, failing::GIVEN_UP_AFTER};
 use crate::{
     stand_in::Fixture,
     time::UnixTime,
-    triggers::tests::{outcomes, runs},
+    triggers::{
+        Configured,
+        state::deliveries,
+        tests::{outcomes, pass, runs},
+    },
 };
 
 const SECRET: &str = "s3cret";
@@ -188,15 +193,12 @@ async fn a_repositorys_trigger_never_signs_with_a_global_secret() {
 async fn a_delivery_accepted_before_a_pause_never_fires() {
     let fixture = Fixture::new(LABELLED).await;
     let daemon = fixture.daemon();
-    let triggers = fixture.runner.configured_triggers(&*daemon).await;
-    let trigger = (triggers.into_iter())
-        .find(|trigger| trigger.name == "labelled")
-        .unwrap();
-    let request = WebhookRequest {
-        headers: vec![("X-Forgejo-Event".into(), "issues".into())],
-        query: Vec::new(),
-        body: ISSUE.to_owned(),
-    };
+    let trigger = labelled(fixture.runner.configured_triggers(&*daemon).await);
+    let delivery = (fixture
+        .runner
+        .keep_delivery(&trigger, UnixTime::now(), issue_request()))
+    .await
+    .unwrap();
     (fixture.runner.pause_trigger(
         &*daemon,
         fixture.context(),
@@ -210,12 +212,112 @@ async fn a_delivery_accepted_before_a_pause_never_fires() {
     // Its firing waits for the firing claim, past the pause.
     (fixture
         .runner
-        .fire_accepted(&daemon, &trigger, &request, UnixTime::now()))
+        .fire_kept_delivery(&daemon, &trigger, delivery))
     .await
     .unwrap();
 
     assert!(runs(&fixture, "labelled").await.is_empty());
     assert!(fixture.recorded.tasks().is_empty());
+    assert!(deliveries::all(&fixture.runner.store.state()).is_empty());
+}
+
+fn labelled(triggers: Vec<Configured>) -> Configured {
+    (triggers.into_iter())
+        .find(|trigger| trigger.name == "labelled")
+        .unwrap()
+}
+
+fn issue_request() -> WebhookRequest {
+    WebhookRequest {
+        headers: vec![("X-Forgejo-Event".into(), "issues".into())],
+        query: Vec::new(),
+        body: ISSUE.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_delivery_is_kept_before_it_is_accepted() {
+    let (fixture, address) = listening(LABELLED).await;
+    let firing = fixture.runner.claim_firing().await.unwrap();
+
+    assert_eq!(deliver(address, "d-1", SECRET, ISSUE).await, 202);
+    let kept = deliveries::all(&fixture.runner.store.state());
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].request.body, ISSUE);
+
+    drop(firing);
+    let runs = runs_once(&fixture, 1).await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started]);
+    assert!(deliveries::all(&fixture.runner.store.state()).is_empty());
+}
+
+#[tokio::test]
+async fn a_delivery_accepted_before_a_restart_fires_once_after_it() {
+    let mut fixture = Fixture::new(LABELLED).await;
+    let trigger = labelled(fixture.runner.configured_triggers(&*fixture.daemon()).await);
+    let at = UnixTime::now();
+    (fixture.runner.keep_delivery(&trigger, at, issue_request()))
+        .await
+        .unwrap();
+
+    fixture.restart().await;
+    pass(&fixture, UnixTime::now()).await;
+    pass(&fixture, UnixTime::now()).await;
+
+    let runs = runs(&fixture, "labelled").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started]);
+    assert_eq!(runs[0].at, at);
+    assert_eq!(fixture.recorded.tasks().len(), 1);
+    assert!(deliveries::all(&fixture.runner.store.state()).is_empty());
+}
+
+#[tokio::test]
+async fn a_delivery_kept_through_a_day_of_downtime_still_fires() {
+    let mut fixture = Fixture::new(LABELLED).await;
+    let trigger = labelled(fixture.runner.configured_triggers(&*fixture.daemon()).await);
+    let at = UnixTime::now();
+    (fixture.runner.keep_delivery(&trigger, at, issue_request()))
+        .await
+        .unwrap();
+
+    fixture.restart().await;
+    pass(&fixture, at + 2 * GIVEN_UP_AFTER).await;
+
+    let runs = runs(&fixture, "labelled").await;
+    assert_eq!(outcomes(&runs), [RunOutcome::Started]);
+    assert!(deliveries::all(&fixture.runner.store.state()).is_empty());
+}
+
+#[tokio::test]
+async fn a_delivery_whose_firing_fails_for_a_day_is_given_up_and_told() {
+    let fixture = Fixture::new(LABELLED).await;
+    let trigger = labelled(fixture.runner.configured_triggers(&*fixture.daemon()).await);
+    let start = UnixTime::now();
+    (fixture
+        .runner
+        .keep_delivery(&trigger, start, issue_request()))
+    .await
+    .unwrap();
+    fixture.recorded.local.lock().unwrap().clear();
+    let given_up = || async {
+        let alerts = fixture.runner.notifications.list(false, 50).await.unwrap();
+        (alerts.into_iter())
+            .filter(|alert| alert.kind == AlertKind::RunnerFailed)
+            .map(|alert| alert.message)
+            .collect::<Vec<_>>()
+    };
+
+    pass(&fixture, start).await;
+    pass(&fixture, start + GIVEN_UP_AFTER / 2).await;
+    assert_eq!(deliveries::all(&fixture.runner.store.state()).len(), 1);
+    assert!(given_up().await.is_empty());
+    pass(&fixture, start + GIVEN_UP_AFTER).await;
+
+    assert!(deliveries::all(&fixture.runner.store.state()).is_empty());
+    let told = given_up().await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("trigger labelled"), "{told:?}");
+    assert!(runs(&fixture, "labelled").await.is_empty());
 }
 
 #[tokio::test]

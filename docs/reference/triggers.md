@@ -147,14 +147,19 @@ the global file, that is after `shoal config reload`.
 
 | Status | Meaning |
 | --- | --- |
-| 202 | Accepted for processing. Filtered requests leave no run. Repeated keys record a duplicate. |
+| 202 | Accepted for processing. Shoal keeps the request first, so it fires once even across a restart. Filtered requests leave no run. Repeated keys record a duplicate. |
 | 404 | Unknown or paused trigger, wrong method or invalid signature. No run recorded. |
 | 413 | Body exceeds 5 MiB. |
 | 503 | All 16 request slots are busy. |
-| 500 | For example, the secret command exceeded 15 seconds. |
+| 500 | For example, the secret command exceeded 15 seconds, or Shoal could not keep the request. |
 
 For a configured `secret`, Shoal runs the command per request and keeps
 no copy of the value.
+
+Shoal tries again to fire an accepted request whose firing failed, as when
+the daemon stopped first. If its firing keeps failing for a day, as for a
+trigger the config no longer defines, Shoal gives the request up and a
+`runner_failed` alert says why. A restart gives it another day.
 
 ## Trigger state
 
