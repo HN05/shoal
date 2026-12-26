@@ -1,8 +1,11 @@
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 use shoal_protocol::model::{WorktreeRef, WorktreeSelector};
 use std::path::Path;
 
-use crate::Spaces;
+use crate::{
+    Spaces,
+    refusal::{Reason, Refusal},
+};
 
 impl Spaces {
     pub fn selected_worktree(&self, selector: &WorktreeSelector) -> Result<WorktreeRef> {
@@ -13,8 +16,11 @@ impl Spaces {
                 .find(|row| row.worktree_number == *number)
                 .map(|row| row.id.clone()),
         };
-        (id.and_then(|id| crate::accesses::records::worktrees(&state, &[id]).pop()))
-            .with_context(|| format!("no worktree {selector}; shoal status lists them"))
+        let worktree = id.and_then(|id| crate::accesses::records::worktrees(&state, &[id]).pop());
+        worktree.ok_or_else(|| {
+            let message = format!("no worktree {selector}; shoal status lists them");
+            Refusal::new(Reason::NotFound, message).into()
+        })
     }
 
     pub fn worktree_containing(&self, directory: &Path) -> Option<WorktreeRef> {
