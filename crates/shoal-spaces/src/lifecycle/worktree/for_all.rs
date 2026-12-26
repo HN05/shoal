@@ -8,6 +8,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::fsutil::off_runtime;
 use crate::model::{KeptWorktree, Workspace};
+use crate::replicas::WorktreeCopy;
 use crate::state::WorkspaceState;
 
 const FOR_ALL: Removal<'static> = Removal::ForAll;
@@ -87,8 +88,13 @@ impl Spaces {
         }
         let checkpoint = self.removal_checkpoint(daemon, stage).await?;
         let worktree = &stage.workspace().repository.worktree;
-        let kept =
-            *crate::restore::records::kept_worktree(&self.store.state(), worktree, checkpoint)?;
+        let state = self.store.state();
+        let kept = *crate::restore::records::kept_worktree(&state, worktree, checkpoint)?;
+        // A replica never opens again without its home, which sends a new one
+        // to the next space that gains access here.
+        if crate::replicas::records::copy_of(&state, &worktree.id) == WorktreeCopy::Replica {
+            return Ok(Some(kept));
+        }
         let record = kept.clone();
         (self.store)
             .write(move |tx| {

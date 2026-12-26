@@ -116,7 +116,8 @@ adds a hold; `shoal worktree write w7` gives write access with a hold,
 again changes the access, and `-s` names another space. `shoal worktree
 release w7` ends the access and hold. A worktree goes once no space works in
 or holds it, so releasing its last hold removes it, which `shoal restore w7`
-undoes. `shoal worktree ls` lists each worktree's spaces, access and holds.
+undoes, except for a replica of another machine's worktree. `shoal worktree
+ls` lists each worktree's spaces, access and holds.
 `shoal cd w7` moves your space into worktree 7, which it has access to, once
 your turn ends; you continue there from a fork of your session. `shoal cd r`
 moves it back into its repository's checkout, and `shoal cd -` back to where

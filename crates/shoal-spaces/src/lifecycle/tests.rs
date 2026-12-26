@@ -1849,6 +1849,7 @@ fn removals_below_elsewhere_keep_the_cause_of_the_removal_they_are_part_of() {
         lives_on: false,
         handovers: crate::stops::HandoverHold::Free,
         announced: true,
+        deletes_all_unsaved: false,
     };
     assert_eq!(cause(idle_child), EventCause::Idle);
     assert_eq!(cause(idle_child.of_child()), EventCause::Idle);
@@ -2889,4 +2890,119 @@ async fn a_failed_removal_forgets_the_record_of_a_worktree_still_there() {
     assert!(forgotten.is_none());
     let state = manager.store.state();
     assert!(crate::worktree_removals::records::read(&state, &worktree).is_some());
+}
+
+/// The worktree of `workspace`, which `keeper` reads, as a replica whose
+/// worker went, made from a snapshot with an untracked file.
+async fn replica_kept_by(manager: &Fixture, workspace: &Workspace) -> Workspace {
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(manager, &keeper.id, workspace).await;
+    let unsaved = UnsavedWork::default();
+    let selector = SpaceSelector::id(&workspace.id);
+    (manager.spaces)
+        .remove(&**manager, &selector, manual(&unsaved, false))
+        .await
+        .unwrap();
+    let worktree = workspace.repository.worktree.id.clone();
+    std::fs::write(workspace.path.join("home.txt"), "from the home\n").unwrap();
+    let files = crate::git::checkpoint::Files::All;
+    let snapshot = crate::git::checkpoint::snapshot(&workspace.path, "home", files)
+        .await
+        .unwrap();
+    let replica = crate::replicas::records::StoredReplica {
+        worktree_id: worktree,
+        home: "desktop".to_owned().into(),
+        head: snapshot.head,
+        branch: None,
+        files: snapshot.commit,
+    };
+    (manager.store)
+        .write(move |tx| {
+            crate::replicas::records::record_replica(tx, replica);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    keeper
+}
+
+#[tokio::test]
+async fn a_moved_reader_leaves_its_replica_behind_with_no_removal_record() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    let unsaved = UnsavedWork::default();
+
+    (manager.spaces)
+        .remove(
+            &*manager,
+            &SpaceSelector::id(&keeper.id),
+            manual(&unsaved, true),
+        )
+        .await
+        .unwrap();
+
+    let worktree = &workspace.repository.worktree.id;
+    let state = manager.store.state();
+    assert!(!workspace.path.exists());
+    assert!(shoal_store::spaces::worktree_row(&state, worktree).is_none());
+    assert!(!crate::worktree_removals::records::keeps(&state, worktree));
+}
+
+#[tokio::test]
+async fn the_last_reader_s_release_removes_a_replica_for_every_space() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    let worktree = &workspace.repository.worktree.id;
+
+    (manager.spaces)
+        .release_worktree(&*manager, &keeper.id, worktree)
+        .await
+        .unwrap();
+
+    let state = manager.store.state();
+    assert!(!workspace.path.exists());
+    assert!(crate::accesses::records::accessors(&state, worktree).is_empty());
+    assert!(!crate::worktree_removals::records::keeps(&state, worktree));
+}
+
+#[tokio::test]
+async fn a_replica_changed_since_it_was_made_keeps_its_change_from_a_release() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    std::fs::write(workspace.path.join("home.txt"), "changed here\n").unwrap();
+    let worktree = &workspace.repository.worktree.id;
+
+    let released = (manager.spaces)
+        .release_worktree(&*manager, &keeper.id, worktree)
+        .await;
+
+    assert!(released.is_err(), "{released:?}");
+    assert!(workspace.path.join("home.txt").exists());
+}
+
+#[tokio::test]
+async fn removing_a_reader_takes_its_changed_replica_only_when_it_deletes_all_unsaved_work() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    std::fs::write(workspace.path.join("home.txt"), "changed here\n").unwrap();
+    let selector = SpaceSelector::id(&keeper.id);
+
+    let seen = UnsavedWork::default();
+    let refused = (manager.spaces)
+        .remove(&*manager, &selector, manual(&seen, false))
+        .await
+        .unwrap_err();
+    let path = workspace.path.display().to_string();
+    assert!(format!("{refused:#}").contains(&path), "{refused:#}");
+    assert!(workspace.path.join("home.txt").exists());
+
+    let all = UnsavedWork::All;
+    (manager.spaces)
+        .remove(&*manager, &selector, manual(&all, false))
+        .await
+        .unwrap();
+    assert!(!workspace.path.exists());
 }

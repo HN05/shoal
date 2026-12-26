@@ -92,12 +92,17 @@ struct Needs {
     held: Vec<CommitId>,
     pending: Vec<String>,
     bases: Vec<CommitId>,
+    /// A replica's inspection compares its files with its snapshot.
+    snapshots: Vec<CommitId>,
 }
 
 impl Needs {
     /// A recorded base needs the ref only while no branch holds it.
     async fn need(&self, path: &std::path::Path, commit: &CommitId) -> Result<bool> {
-        if self.held.contains(commit) || self.pending.iter().any(|rev| *commit == **rev) {
+        if self.held.contains(commit)
+            || self.snapshots.contains(commit)
+            || self.pending.iter().any(|rev| *commit == **rev)
+        {
             return Ok(true);
         }
         if !self.bases.contains(commit) {
@@ -166,10 +171,12 @@ impl Spaces {
         let state = self.store.state();
         let pending = crate::workspace::pending_revisions(&state, id)?;
         let bases = recorded_bases(&state, id);
+        let snapshots = crate::replicas::records::snapshots_in(&state, id);
         Ok(Needs {
             held,
             pending,
             bases,
+            snapshots,
         })
     }
 }

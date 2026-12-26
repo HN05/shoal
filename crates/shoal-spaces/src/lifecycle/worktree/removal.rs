@@ -4,6 +4,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::follow_ups::Notice;
 use crate::model::EventCause;
+use crate::replicas::WorktreeCopy;
 use crate::space_processes::WorktreeTies;
 use crate::stops::StopRequest;
 use crate::workspace::ownership::{CommonDir, verify_admin_dir_owner};
@@ -344,6 +345,11 @@ impl Spaces {
             )
             .await?;
         removal.verify(&check, stage)?;
+        let worktree = &workspace.repository.worktree.id;
+        let copy = crate::replicas::records::copy_of(&self.store.state(), worktree);
+        if copy == WorktreeCopy::Replica {
+            removal.verify_replica(&check, &workspace.path)?;
+        }
         // What the removal hooks changed only this machine has.
         if let (Some(moved), Stage::Final) = (removal.moved(), stage) {
             self.ensure_moved_workspace_unchanged(daemon, workspace, moved)

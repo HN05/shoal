@@ -67,3 +67,23 @@ fn a_machine_is_listed_with_the_replicas_it_has_of_this_machines_worktrees() {
 
     assert_eq!(replicated_on(&tx.state(), &laptop), [work]);
 }
+
+#[test]
+fn a_replica_keeps_its_snapshot_in_its_own_repository_only() {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    let workspace = shoal_store::test_support::seeds::ready_workspace(&tx, "repo", "work", "topic");
+    let workspace = workspace.unwrap();
+    let replica = StoredReplica {
+        worktree_id: workspace.repository.worktree.id.clone(),
+        ..replicas().remove(0)
+    };
+    record_replica(&tx, replica.clone());
+
+    let state = tx.state();
+    assert_eq!(
+        snapshots_in(&state, workspace.repository_id()),
+        [replica.files]
+    );
+    assert!(snapshots_in(&state, &RepositoryId::from("other".to_owned())).is_empty());
+}

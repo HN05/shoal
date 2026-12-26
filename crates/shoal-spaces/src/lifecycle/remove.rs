@@ -207,6 +207,7 @@ impl Spaces {
             lives_on: false,
             handovers: HandoverHold::Free,
             announced: above.announced,
+            deletes_all_unsaved: false,
         };
         self.remove_requested(daemon, selector, removal).await
     }

@@ -12,6 +12,7 @@ use crate::{
     model::{Head, Workspace},
     process,
     removal::{IdleRestore, Inspection, InspectionPolicy, RemovalCheck, changed_files_preview},
+    replicas::records::StoredReplica,
 };
 
 pub async fn load_changed_files(check: &mut RemovalCheck, repo: &Path) -> Result<()> {
@@ -23,8 +24,10 @@ pub async fn load_changed_files(check: &mut RemovalCheck, repo: &Path) -> Result
     Ok(())
 }
 
+/// `replica` is the record of a replica, whose files from its home are not
+/// its own work.
 pub async fn inspect(
-    workspace: Workspace,
+    (workspace, replica): (Workspace, Option<&StoredReplica>),
     running_commands: usize,
     idle_restores: Vec<IdleRestore>,
     policy: InspectionPolicy,
@@ -54,7 +57,7 @@ pub async fn inspect(
     if !off_runtime::exists(&inspection.workspace.path).await? {
         return Ok(inspection);
     }
-    inspect_git(&mut inspection.check, repo, default_branch).await?;
+    inspect_git(&mut inspection.check, replica, repo, default_branch).await?;
     if policy == InspectionPolicy::IncludeDirectoryProcesses {
         inspection
             .load_directory_processes(&process::DirectoryUsers::default())
@@ -68,6 +71,7 @@ pub async fn inspect(
 /// disowned it.
 async fn inspect_git(
     check: &mut RemovalCheck,
+    replica: Option<&StoredReplica>,
     repo: &Path,
     default_branch: Option<&DefaultBranch>,
 ) -> Result<()> {
@@ -80,7 +84,7 @@ async fn inspect_git(
     }
     match check.disowned {
         true => inspect_left(check, repo).await,
-        false => inspect_worktree(check, default_branch).await,
+        false => inspect_worktree(check, replica, default_branch).await,
     }
 }
 
@@ -93,6 +97,7 @@ async fn inspect_left(check: &mut RemovalCheck, repo: &Path) -> Result<()> {
 
 async fn inspect_worktree(
     check: &mut RemovalCheck,
+    replica: Option<&StoredReplica>,
     default_branch: Option<&DefaultBranch>,
 ) -> Result<()> {
     let path = &check.workspace.path;
@@ -104,8 +109,11 @@ async fn inspect_worktree(
     let status = git::status::porcelain(path).await?;
     let changed = !status.is_empty();
     let unmerged = git::status::lists_unmerged(&status);
-    check.starting_files =
-        changed && holds_starting_files_with(&check.workspace, Some(unmerged)).await?;
+    check.starting_files = changed
+        && match replica {
+            Some(replica) => holds_replica_files(path, replica, unmerged).await?,
+            None => holds_starting_files_with(&check.workspace, Some(unmerged)).await?,
+        };
     check.dirty = changed && !check.starting_files;
     check.branch = branch;
     check.head = Some(commit);
@@ -182,6 +190,18 @@ async fn holds_starting_files_with(workspace: &Workspace, unmerged: Option<bool>
         git::resolve_commit(path, "HEAD", git::run).await? == copied.head
             && git::checkpoint::index_tree(path).await? == copied.index
             && git::checkpoint::matches(path, copied.commit.as_str()).await?,
+    )
+}
+
+/// A replica's files are its home's while it holds the snapshot it was made
+/// from.
+async fn holds_replica_files(path: &Path, replica: &StoredReplica, unmerged: bool) -> Result<bool> {
+    if git::status::operation_in_progress_with(path, Some(unmerged)).await? {
+        return Ok(false);
+    }
+    Ok(
+        git::resolve_commit(path, "HEAD", git::run).await? == replica.head
+            && git::checkpoint::matches(path, replica.files.as_str()).await?,
     )
 }
 

@@ -478,7 +478,7 @@ silently drops its hold. See the [removal model](../../crates/shoal-spaces/specs
 Keep the checkpoint with the removed worker. If the worker already left,
 the first departing holder nearest the root references a separate worktree
 removal record. Refuse machine moves that would strand shared or workerless
-held worktrees.
+held worktrees. A move leaves a replica behind, which goes.
 
 ### Removing a worktree
 
@@ -551,13 +551,21 @@ with its uncommitted and untracked files, never its ignored ones. It
 carries in a bundle what the origin's default branch lacks of that commit,
 unpushed commits included. A machine without the repository registers it by
 its origin URL, as [moves](moves.md) do. The replica starts detached at the
-home's HEAD with the snapshot's files and runs the repository's setup. It
-records the home's branch, which branch sync (#5266) checks out. A replica
-is its machine's own copy, so any space with access sets it up. Each ask
-also tells the home which of its replicas that machine has given up.
+home's HEAD with the snapshot's files, which keep their carried ref while
+the replica lasts, and runs the repository's setup. It records the home's
+branch, which branch sync (#5266) checks out. A replica is its machine's
+own copy, so any space with access sets it up. Each ask also tells the home
+which of its replicas that machine has given up.
 
-A home stays while a space holds it. A replica stays while any space on
-its machine has access to it.
+A home stays while a space holds it. A replica stays while any space on its
+machine has access to it. The release or removal of the last one removes it
+for every space. Its removal keeps no record to restore, since it never
+opens without its home. The next space with access gets a new replica. So a
+removal refuses a replica with work its home lacks until that work is
+discarded there. Confirming a reader's removal does not confirm it, as the
+confirmation shows only the reader's own work. A removal that deletes all
+unsaved work takes it. The home's files in it are not its own work, so a
+replica that still holds them goes.
 
 A replica is a snapshot of its home from when it was made. File sync
 (#5265) will keep it current. Until then, a change in a replica never

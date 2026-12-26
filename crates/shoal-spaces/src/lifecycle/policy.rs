@@ -12,6 +12,7 @@ use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompletedAncestor {
@@ -66,6 +67,8 @@ pub enum Removal<'a> {
         handovers: HandoverHold,
         /// Shoal announces the removal this one is part of.
         announced: bool,
+        /// The removal this one is part of deletes any unsaved work.
+        deletes_all_unsaved: bool,
     },
     Converted {
         to: ConvertedTo<'a>,
@@ -305,6 +308,17 @@ impl<'a> Removal<'a> {
             lives_on: self.lives_on(),
             handovers: self.handover_hold(),
             announced: self.ends_announced(),
+            deletes_all_unsaved: self.deletes_all_unsaved(),
+        }
+    }
+
+    fn deletes_all_unsaved(self) -> bool {
+        match self {
+            Removal::Parent {
+                deletes_all_unsaved,
+                ..
+            } => deletes_all_unsaved,
+            removal => *removal.unsaved() == UnsavedWork::All,
         }
     }
 
@@ -375,6 +389,30 @@ impl<'a> Removal<'a> {
     pub(super) fn verify(self, check: &RemovalCheck, stage: Stage) -> Result<()> {
         self.verified(check, stage)
             .map_err(super::refused::as_refusal)
+    }
+
+    /// A replica keeps no record to restore, so a removal takes one with
+    /// work its home lacks only once the user confirms deleting that work.
+    /// Removing a space that reads it confirms only the space's own work, as
+    /// its check shows no other.
+    pub(super) fn verify_replica(self, check: &RemovalCheck, path: &Path) -> Result<()> {
+        let unsaved = match self.deletes_all_unsaved() {
+            true => &UnsavedWork::All,
+            false => self.unsaved(),
+        };
+        let uncovered = unsaved.uncovered(check);
+        ensure!(
+            uncovered.is_empty(),
+            Refusal::new(
+                Reason::UnsavedWork,
+                format!(
+                    "the replica {} holds {}, which its home lacks; retaining it until that work is discarded there",
+                    path.display(),
+                    uncovered.join(" and ")
+                )
+            )
+        );
+        Ok(())
     }
 
     fn verified(self, check: &RemovalCheck, stage: Stage) -> Result<()> {

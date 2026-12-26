@@ -364,7 +364,8 @@ not its ignored ones, made once for that machine and set up as the
 repository says. A replica is a snapshot from when it was made, and its
 changes stay on its machine. Removing, moving or converting the read
 worktree's space does not reach the replica yet. A replica goes with the
-last space there that has access to it.
+last space there that has access to it. A replica with changes stays until
+you discard them there, even through `shoal rm --yes` of its last reader.
 
 A scoped caller gives access only to a space it controls, and no wider than
 its own. Read access without a hold needs the caller to read the worktree,

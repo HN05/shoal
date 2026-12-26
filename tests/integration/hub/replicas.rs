@@ -137,3 +137,29 @@ fn readers_that_start_at_once_on_one_machine_share_one_replica() {
         "{replica}"
     );
 }
+
+#[test]
+fn a_replica_goes_with_the_release_of_the_last_space_with_access_to_it() {
+    let machines = machines();
+    let reader = reader_on_laptop(&machines);
+    let replica = set_up_replica(&machines, &reader);
+    let path = PathBuf::from(replica["worktree"]["path"].as_str().unwrap());
+    let number = format!("w{}", replica["worktree"]["number"]);
+
+    // The release waits out the post-setup step of the replica's preparation.
+    wait_for("the replica's release", || {
+        let release = ["worktree", "release", &number, "-s", &reader];
+        let released = machines.laptop.run(&release);
+        let preparing = String::from_utf8_lossy(&released.stderr).contains("is preparing");
+        let ok = released.status.success();
+        assert!(ok || preparing, "{}", printed(&released));
+        ok.then_some(())
+    });
+
+    wait_for("the replica's removal", || (!path.exists()).then_some(()));
+    let home = home_path(&machines.hub, &machines.home);
+    assert_eq!(
+        fs::read_to_string(home.join("untracked.txt")).unwrap(),
+        "new\n"
+    );
+}

@@ -156,6 +156,7 @@ impl Samples {
                 moved,
                 lives_on,
                 announced,
+                deletes_all_unsaved,
                 ..
             } => Removal::Parent {
                 cause,
@@ -165,6 +166,7 @@ impl Samples {
                 lives_on,
                 handovers: HandoverHold::Held,
                 announced,
+                deletes_all_unsaved,
             },
             removal => removal,
         }
@@ -179,6 +181,7 @@ impl Samples {
             lives_on: false,
             handovers: HandoverHold::Free,
             announced: !matches!(cause, EventCause::Manual | EventCause::Repository),
+            deletes_all_unsaved: false,
         }
     }
 }
@@ -615,6 +618,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 lives_on: true,
                 handovers: HandoverHold::Free,
                 announced: false,
+                deletes_all_unsaved: false,
             },
             Decisions {
                 ends_space: false,
@@ -782,4 +786,37 @@ fn spaces_below_inherit_their_removals_holds_consent_move_and_announcement() {
             assert_eq!(below.announced, removal.ends_announced(), "{row}");
         }
     }
+}
+
+#[test]
+fn a_replica_goes_with_work_its_home_lacks_only_once_its_deletion_is_confirmed() {
+    let detached = RemovalCheck {
+        branch: None,
+        ..unpushed_commits()
+    };
+    let path = std::path::Path::new("/replica");
+    for check in [unsaved_files(), detached] {
+        let refused = Removal::ForAll.verify_replica(&check, path).unwrap_err();
+        assert!(refused.to_string().contains("/replica"), "{refused:#}");
+        let manual = |unsaved| Removal::Manual {
+            unsaved,
+            inspection: InspectionPolicy::GitOnly,
+            release_holds: true,
+            taking: None,
+            for_repository: false,
+            moved: None,
+            lives_on: false,
+        };
+        let seen = manual(&NOTHING);
+        assert!(seen.verify_replica(&check, path).is_err(), "{check:?}");
+        assert!(
+            seen.of_child().verify_replica(&check, path).is_err(),
+            "{check:?}"
+        );
+        let confirmed = manual(&UnsavedWork::All);
+        assert!(confirmed.verify_replica(&check, path).is_ok(), "{check:?}");
+        let below = confirmed.of_child().of_child();
+        assert!(below.verify_replica(&check, path).is_ok(), "{check:?}");
+    }
+    assert!(Removal::ForAll.verify_replica(&clean(), path).is_ok());
 }

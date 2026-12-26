@@ -1,6 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::kinds::{Index, OnRemove, Reference};
@@ -96,6 +97,17 @@ pub fn replicas_of(state: &State, home: &MemberId) -> Vec<WorktreeId> {
     (state.all::<ReplicaKind>())
         .filter(|replica| replica.home == *home)
         .map(|replica| replica.worktree_id.clone())
+        .collect()
+}
+
+/// The snapshots this machine's replicas in `repository` were made from.
+pub fn snapshots_in(state: &State, repository: &RepositoryId) -> Vec<CommitId> {
+    (state.all::<ReplicaKind>())
+        .filter(|replica| {
+            shoal_store::spaces::worktree_row(state, &replica.worktree_id)
+                .is_some_and(|row| row.repository_id == *repository)
+        })
+        .map(|replica| replica.files.clone())
         .collect()
 }
 

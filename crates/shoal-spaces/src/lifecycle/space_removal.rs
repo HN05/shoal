@@ -18,6 +18,7 @@ use std::collections::HashSet;
 
 use crate::execution::recovery::{Saved, pending_except};
 use crate::model::CleanupReason;
+use crate::replicas::WorktreeCopy;
 use shoal_ids::execution_ids::ExecutionId;
 
 use super::Removal;
@@ -290,10 +291,13 @@ impl Spaces {
             false => crate::accesses::records::reached_by(&state, id),
         };
         let taking = crate::accesses::records::taken_by_step(&state, id, &taken, &reached);
+        // A replica the move takes goes, as its home keeps the worktree.
+        let strands = |worktree: &&WorktreeId| {
+            Some(*worktree) != own.as_ref()
+                && crate::replicas::records::copy_of(&state, worktree) == WorktreeCopy::Home
+        };
         if removal.lives_on()
-            && let Some(stranded) = taking
-                .iter()
-                .find(|worktree| Some(*worktree) != own.as_ref())
+            && let Some(stranded) = taking.iter().find(strands)
         {
             anyhow::bail!(
                 "{} holds the last access to worktree {stranded}, whose space is gone, and a move cannot take it along; restore that space or remove {} here",
