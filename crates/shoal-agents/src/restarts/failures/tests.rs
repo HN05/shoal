@@ -10,7 +10,6 @@ use crate::stand_in::Fixture;
 
 const EXECUTION: &str = "restarted";
 const REASON: &str = "the store went away";
-const MESSAGE: &str = "The agent of agents did not restart: the store went away";
 
 /// A restart recorded for a space.
 #[derive(Clone)]
@@ -107,19 +106,27 @@ fn recorded(fixture: &Fixture) -> usize {
     record::all(&fixture.agents.store.state()).unwrap().len()
 }
 
-fn users(kept: &Kept, message: &str) -> [(AlertKind, Option<SpaceId>, String); 1] {
+/// The alert that the restart of `kept` failed for [`REASON`].
+fn message(fixture: &Fixture, kept: &Kept) -> String {
+    let shown = fixture.agents.shown_space(&kept.recorded.space_id);
+    format!(
+        "The agent of agents did not restart: {REASON}. Run `shoal restart {shown}` if it still runs, or `shoal resume {shown}` if it stopped."
+    )
+}
+
+fn users(fixture: &Fixture, kept: &Kept) -> [(AlertKind, Option<SpaceId>, String); 1] {
     let space = Some(kept.recorded.space_id.clone());
-    [(AlertKind::RecoveryBlocked, space, message.to_owned())]
+    [(AlertKind::RecoveryBlocked, space, message(fixture, kept))]
 }
 
 #[tokio::test]
 async fn the_write_that_fails_a_restart_tells_the_space_that_asked() {
     let fixture = Fixture::new().await;
     let asker = fixture.workspace("asker").await.id;
-    begin(&fixture, Some(asker.as_str())).await;
+    let kept = begin(&fixture, Some(asker.as_str())).await;
     fail(&fixture).await;
     assert_eq!(recorded(&fixture), 0);
-    assert_eq!(told(&fixture, asker.as_str()), [MESSAGE]);
+    assert_eq!(told(&fixture, asker.as_str()), [message(&fixture, &kept)]);
     assert_eq!(fixture.user_alerts(), []);
 }
 
@@ -129,7 +136,11 @@ async fn the_user_hears_of_their_own_restart_and_of_one_whose_asker_takes_no_ale
         let fixture = Fixture::new().await;
         let kept = begin(&fixture, asked_by).await;
         fail(&fixture).await;
-        assert_eq!(fixture.user_alerts(), users(&kept, MESSAGE), "{asked_by:?}");
+        assert_eq!(
+            fixture.user_alerts(),
+            users(&fixture, &kept),
+            "{asked_by:?}"
+        );
     }
 }
 
@@ -205,7 +216,7 @@ async fn a_failure_after_the_action_heard_that_the_restart_waits_alerts() {
     let _request = waiters.wait(id, kept.generation, None, Vec::new());
     wait_for_processes(&fixture).await;
     fail(&fixture).await;
-    assert_eq!(fixture.user_alerts(), users(&kept, MESSAGE));
+    assert_eq!(fixture.user_alerts(), users(&fixture, &kept));
 }
 
 type Ends = fn(&Write<'_>, &Kept, &Failures) -> Result<FollowUps>;
@@ -264,7 +275,7 @@ async fn the_actions_end_does_not_repeat_the_alert_of_the_write_that_failed_it()
     let kept = begin(&fixture, None).await;
     fail(&fixture).await;
     end_kept(&fixture, &kept, Some("another reason")).await;
-    assert_eq!(fixture.user_alerts(), users(&kept, MESSAGE));
+    assert_eq!(fixture.user_alerts(), users(&fixture, &kept));
 }
 
 /// A request whose restart's stop never reached the agent goes on waiting
@@ -299,14 +310,14 @@ async fn a_request_that_waits_since_an_undelivered_stop_hears_the_failure() {
 async fn a_restart_the_daemon_carried_out_alerts_without_its_action() {
     let fixture = Fixture::new().await;
     let asker = fixture.workspace("asker").await.id;
-    begin(&fixture, Some(asker.as_str())).await;
+    let kept = begin(&fixture, Some(asker.as_str())).await;
     let current = failures(&fixture);
     let next = Failures::new(current.alerts);
     let _follow_ups = (fixture.agents.store)
         .write(move |tx| record::fail_execution(tx, &EXECUTION.into(), REASON, &next))
         .await
         .unwrap();
-    assert_eq!(told(&fixture, asker.as_str()), [MESSAGE]);
+    assert_eq!(told(&fixture, asker.as_str()), [message(&fixture, &kept)]);
     assert_eq!(fixture.user_alerts(), []);
 }
 

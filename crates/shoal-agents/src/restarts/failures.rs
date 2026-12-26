@@ -70,7 +70,10 @@ impl Failures {
         };
         let name = SpaceName::from(facts.name);
         let kind = AlertKind::RecoveryBlocked;
-        let message = format!("The agent of {name} did not restart: {reason}");
+        let shown = shoal_store::spaces::shown(&tx.state(), id);
+        let message = format!(
+            "The agent of {name} did not restart: {reason}. Run `shoal restart {shown}` if it still runs, or `shoal resume {shown}` if it stopped."
+        );
         if let Some(asker) = &recorded.asked_by
             && let Some(alerted) = (self.alerts).tell_space(tx, asker, kind, message.clone())?
         {
