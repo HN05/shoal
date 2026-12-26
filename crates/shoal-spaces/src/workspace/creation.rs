@@ -348,19 +348,29 @@ impl Spaces {
     ) -> Result<bool> {
         let configured = materialized?;
         if let Some(settings) = &configured.seed {
-            // A worktree its space only holds, such as one `shoal worktree
-            // add` gives it, has no agent of its own to wait for a build.
-            let own = shoal_store::spaces::worktree_of(&self.store.state(), &workspace.id);
-            let start = match own.as_ref() == Some(&workspace.repository.worktree.id) {
-                true => SeedStart::AfterPendingBuild,
-                false => SeedStart::AtOnce,
-            };
+            let start = self.seed_start(workspace);
             daemon
                 .seeds()
                 .apply_seed(repo, workspace, settings, start)
                 .await;
         }
         Ok(configured.needs_setup)
+    }
+
+    fn seed_start(&self, workspace: &Workspace) -> SeedStart {
+        let state = self.store.state();
+        // The queue admitted a claimed job, whose reserved memory the build may
+        // itself wait for.
+        if (self.records.jobs().claimed_spaces(&state)).contains(&workspace.id) {
+            return SeedStart::AtOnce;
+        }
+        // A worktree its space only holds, such as one `shoal worktree
+        // add` gives it, has no agent of its own to wait for a build.
+        let own = shoal_store::spaces::worktree_of(&state, &workspace.id);
+        match own.as_ref() == Some(&workspace.repository.worktree.id) {
+            true => SeedStart::AfterPendingBuild,
+            false => SeedStart::AtOnce,
+        }
     }
 
     pub(super) async fn record_creation(

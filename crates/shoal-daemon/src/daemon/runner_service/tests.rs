@@ -2499,6 +2499,7 @@ pub(super) async fn runner_exits(manager: &Arc<Manager>, workspace: &SpaceId) {
 }
 
 mod containers;
+mod hung_claims;
 mod pooled;
 mod review_requests;
 mod single_use;

@@ -148,7 +148,8 @@ pending build matches the required inputs and no compatible snapshot
 does. Compute Git diffs outside ranking. Wait for the decision, allow work
 on lookup failure and invalidate decisions when builds or snapshots change.
 Check again against the new worktree's HEAD. A held worktree uses the best
-available snapshot immediately because its agent works elsewhere.
+available snapshot immediately because its agent works elsewhere. So does
+the worktree of a [claimed CI job](queue.md#work-that-waits-for-its-seed).
 
 A build can run for longer than the user will wait. When they ask to start
 an agent at once, take the best available snapshot even while its worktree

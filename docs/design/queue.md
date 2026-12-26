@@ -235,6 +235,10 @@ inputs and execution environment when no kept snapshot suffices. Leave
 the consumer ranked but reserve no memory for it. Its seed needs that
 room and inherits its place. An unused seed can use spare capacity only.
 
+Wait before admission only. An admitted CI job holds the memory its seed
+build may need, so waiting then would block both. A build can become pending
+after the admission, or the lookup before it can fail.
+
 ## Upstream limits
 
 Hold matching accounts, upstreams and models so a rate limit does not

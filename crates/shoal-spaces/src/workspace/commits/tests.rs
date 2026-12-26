@@ -822,3 +822,45 @@ async fn a_chat_opens_no_workspace_at_a_commit_in_another_repository() {
     opened.await.unwrap_err();
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_claimed_jobs_worktree_takes_its_seed_without_waiting_for_a_build() {
+    use crate::stand_in::{Supplied, job_records::Claimed, seeds::Recorded};
+    use shoal_daemon_base::seed_starts::SeedStart;
+    use shoal_protocol::space_names::SpaceName;
+    let (recorded, claimed) = (Recorded::default(), Claimed::default());
+    let (seeds, jobs) = (recorded.clone(), claimed.clone());
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+        supplied.job_records = Box::new(jobs.clone());
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let commit = git(&repo.path, &["rev-parse", "HEAD"]);
+    let commit = commit.trim().parse().unwrap();
+    let (records, repository) = (manager.spaces.records.clone(), repo.id.clone());
+    let space = (manager.spaces.store)
+        .write(move |tx| {
+            let name = SpaceName::derive("rust", "ci");
+            crate::tasks::record_job_space(tx, &*records, &repository, &name)
+        })
+        .await
+        .unwrap();
+    let job = (manager.spaces)
+        .record_job_workspace(&*manager, &space, &repo.id, "ci-rust", (&commit, None))
+        .await
+        .unwrap();
+    claimed.0.lock().unwrap().insert(space);
+
+    let workspace = (manager.spaces)
+        .check_out_job_workspace(&*manager, job)
+        .await
+        .unwrap();
+
+    let worktree = workspace.repository.worktree.id;
+    assert_eq!(
+        *recorded.starts.lock().unwrap(),
+        [(worktree, SeedStart::AtOnce)]
+    );
+}
