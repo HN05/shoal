@@ -83,15 +83,6 @@ impl Hub {
         }
     }
 
-    pub(crate) async fn deliver_held_here(&self, daemon: &dyn Daemon) {
-        match self.own_member().await {
-            Ok(own) => {
-                self.deliver_held(daemon, Recipient::Here(&own)).await;
-            }
-            Err(error) => log!("hub: could not deliver what it held here: {error:#}"),
-        }
-    }
-
     pub(super) async fn delivery_delay(
         &self,
         daemon: &dyn Daemon,
@@ -122,8 +113,9 @@ impl Hub {
         let _delivering = self.claim(ClaimKind::HubDelivery, member.as_str()).await?;
         self.drop_expired(daemon).await?;
         let to = member.clone();
-        let uncertain = self.store.write(move |tx| take_claimed(tx, &to)).await?;
-        for lapsed in uncertain {
+        let unfinished = self.store.write(move |tx| take_claimed(tx, &to)).await?;
+        self.wake_others(&unfinished.released_to, member);
+        for lapsed in unfinished.uncertain {
             self.tell_sender(daemon, lapsed, HeldOutcome::Unconfirmed)
                 .await;
         }
@@ -157,7 +149,7 @@ impl Hub {
         let _operation = match recipient {
             Recipient::Here(_) => match self.gates.operation_unless_exiting().await {
                 Some(guard) => Some(guard),
-                None => return self.release_claim(seq, Delivery::Stop).await,
+                None => return self.release_claim(recipient, seq, Delivery::Stop).await,
             },
             Recipient::Link(_) => None,
         };
@@ -166,16 +158,16 @@ impl Hub {
             Recipient::Here(_) => self.answer_hub_call(daemon, call).await,
             Recipient::Link(member) => match self.links.calls(member) {
                 Some(calls) => calls.call(call).await,
-                None => return self.release_claim(seq, Delivery::Stop).await,
+                None => return self.release_claim(recipient, seq, Delivery::Stop).await,
             },
         };
         match disposition(&lapsed.held.call, sent) {
             Disposition::WaitForOrder(opener) => {
                 return self
-                    .release_claim(seq, Delivery::WaitForOrder(opener))
+                    .release_claim(recipient, seq, Delivery::WaitForOrder(opener))
                     .await;
             }
-            Disposition::Retry => return self.release_claim(seq, Delivery::Stop).await,
+            Disposition::Retry => return self.release_claim(recipient, seq, Delivery::Stop).await,
             Disposition::Continue(next) => return self.continue_event(seq, next).await,
             Disposition::Report(outcome) => self.tell_sender(daemon, lapsed, outcome).await,
             Disposition::Refused(reason) => log!("hub: {} refused: {reason}", lapsed.held.summary),
@@ -201,13 +193,29 @@ impl Hub {
         Ok(Delivery::Next)
     }
 
-    async fn release_claim(&self, seq: i64, then: Delivery) -> Result<Delivery> {
-        self.store
-            .write(move |tx| {
-                release(tx, seq);
-                Ok(then)
-            })
-            .await
+    /// Its space may have moved to another machine since the call was
+    /// claimed, and that machine's delivery found nothing to take then.
+    async fn release_claim(
+        &self,
+        recipient: Recipient<'_>,
+        seq: i64,
+        then: Delivery,
+    ) -> Result<Delivery> {
+        let waits_for = self.store.write(move |tx| release(tx, seq)).await?;
+        self.wake_others(waits_for.iter(), recipient.member());
+        Ok(then)
+    }
+
+    /// The pass over `recipient` goes on, so waking it would only skip its
+    /// pause before a retry.
+    fn wake_others<'m>(
+        &self,
+        machines: impl IntoIterator<Item = &'m MemberId>,
+        recipient: &MemberId,
+    ) {
+        for machine in machines.into_iter().filter(|machine| *machine != recipient) {
+            self.wake_delivery(machine);
+        }
     }
 }
 
@@ -293,5 +301,18 @@ pub(crate) fn disposition(call: &Call, sent: Result<Reply>) -> Disposition {
         }) => Disposition::Continue(None),
         Some(_) => Disposition::Refused(reason),
         None => Disposition::Report(HeldOutcome::Refused { reason }),
+    }
+}
+
+#[cfg(test)]
+impl Hub {
+    pub(crate) async fn deliver_held_here(&self, daemon: &dyn Daemon) {
+        let own = self.own_member().await.unwrap();
+        self.deliver_held(daemon, Recipient::Here(&own)).await;
+    }
+
+    /// Deliver what the hub holds for `member` over its link.
+    pub(crate) async fn deliver_held_to(&self, daemon: &dyn Daemon, member: &MemberId) {
+        self.deliver_held(daemon, Recipient::Link(member)).await;
     }
 }

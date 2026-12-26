@@ -274,6 +274,7 @@ pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: boo
         hub.expire_held(&*daemon),
         hub.keep_sending_outbox(&*daemon),
         hub.keep_delivering_here(&*daemon),
+        hub.keep_following_spaces(&*daemon),
         hub.escalate_waiting(&*daemon),
         hub.keep_marking_presence(&*daemon),
         hub.keep_alerting_drops(&*daemon),

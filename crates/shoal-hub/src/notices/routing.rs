@@ -146,10 +146,12 @@ fn apply(tx: &Write<'_>, decision: Decision, now: UnixTime) -> Result<Admission>
         } => {
             history::advance(tx, Channel::Issued, accepted.number);
             history::save(tx, accepted);
+            let expires_at = now + queue::LIFETIME;
+            let mut waiting = Vec::new();
             for recipient in &recipients {
-                queue::push(tx, recipient, &held, now, now + queue::LIFETIME)?;
+                waiting.extend(queue::push(tx, recipient, &held, now, expires_at)?);
             }
-            Admission::Routed(recipients)
+            Admission::Routed(waiting)
         }
     })
 }

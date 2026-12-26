@@ -1,6 +1,7 @@
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::collections::{BTreeSet, HashSet};
+use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
 use schemars::JsonSchema;
@@ -23,6 +24,7 @@ use crate::{
 };
 
 pub(crate) mod delivery;
+mod following;
 
 pub(super) const LIFETIME: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
@@ -40,10 +42,10 @@ shoal_store::stored_record! {
     pub(crate) HeldKind(StoredHeld) kind hub_queue {
         const REFERENCES: &'static [Reference<StoredHeld>] = &[Reference::kind::<HubMemberKind>(
             "member",
-            |held| Some(Key::new(held.member_id.as_str())),
+            |held| held.to.machine().map(|machine| Key::new(machine.as_str())),
             OnRemove::Refuse,
         )];
-        const INDEXES: &'static [Index<StoredHeld>] = &[BY_MEMBER];
+        const INDEXES: &'static [Index<StoredHeld>] = &[BY_MEMBER, BY_SPACE];
 
         fn key(held: &StoredHeld) -> Key {
             held_key(held.seq)
@@ -56,13 +58,21 @@ shoal_store::stored_record! {
 
 const BY_MEMBER: Index<StoredHeld> = Index {
     name: "by_member",
-    key: |held| Some(Key::new(held.member_id.as_str())),
+    key: |held| held.to.machine().map(|machine| Key::new(machine.as_str())),
+};
+
+const BY_SPACE: Index<StoredHeld> = Index {
+    name: "by_space",
+    key: |held| match &held.to {
+        Bound::Space { space, .. } => Some(Key::new(space.as_str())),
+        Bound::Machine(_) | Bound::Delivering(_) => None,
+    },
 };
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredHeld {
     seq: i64,
-    member_id: MemberId,
+    to: Bound,
     call: Kept,
     sender: MemberId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,8 +80,45 @@ pub(crate) struct StoredHeld {
     summary: String,
     queued_at: UnixTime,
     expires_at: UnixTime,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    delivering: bool,
+}
+
+/// Where a held call goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Bound {
+    /// A call that names no space waits for its machine.
+    Machine(MemberId),
+    /// A call that names a space goes to the machine that has the space
+    /// when it goes, however the space got there. Once the space has
+    /// ended, it goes to the machine it was last sent to, which passes it
+    /// on or refuses it.
+    Space { space: SpaceId, sent_to: MemberId },
+    /// Claimed for delivery to this machine.
+    Delivering(MemberId),
+}
+
+impl Bound {
+    /// The call goes to `machine` only when it names no space.
+    fn of(call: &Call, machine: &MemberId) -> Self {
+        match held_for(call) {
+            Some(space) if !space.is_root() => Self::Space {
+                space: space.clone(),
+                sent_to: machine.clone(),
+            },
+            _ => Self::Machine(machine.clone()),
+        }
+    }
+
+    fn machine(&self) -> Option<&MemberId> {
+        match self {
+            Self::Machine(machine) | Self::Delivering(machine) => Some(machine),
+            Self::Space { .. } => None,
+        }
+    }
+
+    fn delivering(&self) -> bool {
+        matches!(self, Self::Delivering(_))
+    }
 }
 
 /// Padded so that the
@@ -81,9 +128,16 @@ fn held_key(seq: i64) -> Key {
 }
 
 struct Lapsed {
-    machine: MemberId,
+    waited_for: WaitedFor,
     held: Held,
     queued_at: UnixTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum WaitedFor {
+    Machine(MemberId),
+    /// A space no machine had as the call lapsed.
+    Space(SpaceId),
 }
 
 impl Hub {
@@ -91,19 +145,34 @@ impl Hub {
         let now = UnixTime::now();
         let expires_at = now + LIFETIME;
         let to = machine.id.clone();
-        (self.store)
+        let waits_for = (self.store)
             .write(move |tx| push(tx, &to, &held, now, expires_at))
             .await?;
-        // Its link may have opened since the hub looked.
-        self.wake_delivery(&machine.id);
+        // Its link may have opened since the hub looked, or its space
+        // moved to a machine that is connected.
+        if let Some(waits_for) = &waits_for {
+            self.wake_delivery(waits_for);
+        }
         // An update for a dark machine's space may take it over.
         self.dark.look();
+        let waits_on = self.waits_on(machine, waits_for).await;
         Ok(Queued {
-            machine: machine.id.clone(),
-            name: machine.name.clone(),
-            last_seen: machine.last_seen,
+            machine: waits_on.id,
+            name: waits_on.name,
+            last_seen: waits_on.last_seen,
             expires_at,
         })
+    }
+
+    /// The machine a call sent to `sent_to` waits for: another one where
+    /// its space went, or `sent_to` while the space waits for a machine.
+    async fn waits_on(&self, sent_to: &Member, waits_for: Option<MemberId>) -> Member {
+        match waits_for {
+            Some(other) if other != sent_to.id => {
+                (self.hub_machine(&other).await).unwrap_or_else(|_| sent_to.clone())
+            }
+            _ => sent_to.clone(),
+        }
     }
 
     pub(super) fn wake_delivery(&self, member: &MemberId) {
@@ -143,20 +212,17 @@ impl Hub {
 impl Hub {
     async fn tell_sender(&self, daemon: &dyn Daemon, lapsed: Lapsed, outcome: HeldOutcome) {
         let Lapsed {
-            machine,
+            waited_for,
             held,
             queued_at,
         } = lapsed;
         if !reported(&held.call) {
             return;
         }
-        let members = self
-            .local_hub_overview(daemon)
-            .await
-            .map(|overview| overview.members);
-        let name = (members.iter().flatten())
-            .find(|member| member.id == machine)
-            .map_or_else(|| machine.to_string(), |member| member.name.clone());
+        let name = match waited_for {
+            WaitedFor::Machine(machine) => self.member_name(&machine).await,
+            WaitedFor::Space(space) => format!("of space {}", self.shown_space(&space).await),
+        };
         let expired = Expired {
             from: held.sender_space,
             machine: name,
@@ -181,28 +247,31 @@ fn reported(call: &Call) -> bool {
     }
 }
 
+/// Hold `held` for `machine`, or for the machine of the space it names,
+/// and return the machine it waits for now.
 pub(super) fn push(
     tx: &Write<'_>,
-    to: &MemberId,
+    machine: &MemberId,
     held: &Held,
     now: UnixTime,
     expires_at: UnixTime,
-) -> Result<()> {
+) -> Result<Option<MemberId>> {
     let state = tx.state();
     let last = state.all::<HeldKind>().next_back().map(|held| held.seq);
+    let to = Bound::of(&held.call, machine);
+    let waits_for = following::waits_for(&state, &to)?;
     let stored = StoredHeld {
         seq: last.unwrap_or(0) + 1,
-        member_id: to.clone(),
+        to,
         call: kept_messages::keep(&held.call)?,
         sender: held.sender.clone(),
         sender_space: held.sender_space.clone(),
         summary: held.summary.clone(),
         queued_at: now,
         expires_at,
-        delivering: false,
     };
     tx.put(&HeldWriter::new(), stored);
-    Ok(())
+    Ok(waits_for)
 }
 
 fn claim_first(
@@ -211,16 +280,16 @@ fn claim_first(
     now: UnixTime,
     waiting: &HashSet<SpaceId>,
 ) -> Result<Option<(i64, Lapsed)>> {
-    for stored in held_by(&tx.state(), member) {
-        if stored.delivering || stored.expires_at <= now {
+    for stored in held_by(&tx.state(), member)? {
+        if stored.to.delivering() || stored.expires_at <= now {
             continue;
         }
         let seq = stored.seq;
-        match decode(&stored) {
+        match decode(&stored, WaitedFor::Machine(member.clone())) {
             Ok(lapsed) if waits_for_order(&lapsed.held.call, waiting) => continue,
             Ok(lapsed) => {
                 let delivering = StoredHeld {
-                    delivering: true,
+                    to: Bound::Delivering(member.clone()),
                     ..stored
                 };
                 tx.put(&HeldWriter::new(), delivering);
@@ -235,33 +304,51 @@ fn claim_first(
     Ok(None)
 }
 
-fn held_by(state: &State, member: &MemberId) -> Vec<StoredHeld> {
+/// What waits for `member` or goes to it now, oldest first: what it was
+/// held for and what is held for the spaces it has.
+fn held_by(state: &State, member: &MemberId) -> Result<Vec<StoredHeld>> {
     let mut held: Vec<StoredHeld> = (state
         .find::<HeldKind>(&BY_MEMBER, &Key::new(member.as_str())))
     .cloned()
     .collect();
+    held.extend(following::held_for_spaces_of(state, member)?);
     held.sort_by_key(|held| held.seq);
-    held
+    Ok(held)
 }
 
 pub(crate) fn waits_for_order(call: &Call, waiting: &HashSet<SpaceId>) -> bool {
     matches!(call, Call::DeliverNotice { notice: Notice::Threads { opener, .. }, .. } if waiting.contains(opener))
 }
 
-fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Vec<Lapsed>> {
-    let claimed = held_by(&tx.state(), member)
-        .into_iter()
-        .filter(|held| held.delivering);
+/// What a pass over `member` found claimed for it from an earlier pass.
+struct Unfinished {
+    /// Sent without a reply, so the hub cannot tell whether they arrived.
+    uncertain: Vec<Lapsed>,
+    /// The machines the calls it may send again wait for now.
+    released_to: BTreeSet<MemberId>,
+}
+
+fn take_claimed(tx: &Write<'_>, member: &MemberId) -> Result<Unfinished> {
+    let claimed = (held_by(&tx.state(), member)?.into_iter())
+        .filter(|held| held.to == Bound::Delivering(member.clone()));
     let (retry, uncertain): (Vec<_>, Vec<_>) = claimed.partition(|held| {
         matches!(
             kept_messages::take::<Call>(&held.call),
             Ok(Call::DeliverNotice { .. })
         )
     });
+    let mut released_to = BTreeSet::new();
     for held in retry {
-        release(tx, held.seq);
+        released_to.extend(release(tx, held.seq)?);
     }
-    Ok(readable(take(tx, uncertain.into_iter())))
+    let taken = take(tx, uncertain.into_iter());
+    let lapsed = taken
+        .into_iter()
+        .map(|held| (held, WaitedFor::Machine(member.clone())));
+    Ok(Unfinished {
+        uncertain: readable(lapsed),
+        released_to,
+    })
 }
 
 fn take(tx: &Write<'_>, held: impl Iterator<Item = StoredHeld>) -> Vec<StoredHeld> {
@@ -272,18 +359,28 @@ fn take(tx: &Write<'_>, held: impl Iterator<Item = StoredHeld>) -> Vec<StoredHel
     taken
 }
 
-fn release(tx: &Write<'_>, seq: i64) {
+/// A call that names a space follows it again once released, and one this
+/// release no longer reads stays with the machine, for its delivery to
+/// drop. Returns the machine it waits for now.
+fn release(tx: &Write<'_>, seq: i64) -> Result<Option<MemberId>> {
     let state = tx.state();
-    if let Some(held) = state.get::<HeldKind>(&held_key(seq)) {
-        let released = StoredHeld {
-            delivering: false,
-            ..held.clone()
-        };
-        tx.put(&HeldWriter::new(), released);
-    }
+    let Some(held) = state.get::<HeldKind>(&held_key(seq)) else {
+        return Ok(None);
+    };
+    let Bound::Delivering(machine) = &held.to else {
+        return Ok(None);
+    };
+    let to = match kept_messages::take::<Call>(&held.call) {
+        Ok(call) => Bound::of(&call, machine),
+        Err(_) => Bound::Machine(machine.clone()),
+    };
+    let waits_for = following::waits_for(&state, &to)?;
+    let released = StoredHeld { to, ..held.clone() };
+    tx.put(&HeldWriter::new(), released);
+    Ok(waits_for)
 }
 
-fn decode(stored: &StoredHeld) -> Result<Lapsed> {
+fn decode(stored: &StoredHeld, waited_for: WaitedFor) -> Result<Lapsed> {
     let seq = stored.seq;
     let held = Held {
         sender: stored.sender.clone(),
@@ -293,14 +390,14 @@ fn decode(stored: &StoredHeld) -> Result<Lapsed> {
         summary: stored.summary.clone(),
     };
     Ok(Lapsed {
-        machine: stored.member_id.clone(),
+        waited_for,
         held,
         queued_at: stored.queued_at,
     })
 }
 
-fn readable(held: Vec<StoredHeld>) -> Vec<Lapsed> {
-    let decoded = held.iter().map(decode);
+fn readable(held: impl Iterator<Item = (StoredHeld, WaitedFor)>) -> Vec<Lapsed> {
+    let decoded = held.map(|(held, waited_for)| decode(&held, waited_for));
     let readable = decoded.filter_map(|decoded| {
         decoded
             .inspect_err(|error| log!("hub: dropped a held call: {error:#}"))
@@ -309,12 +406,12 @@ fn readable(held: Vec<StoredHeld>) -> Vec<Lapsed> {
     readable.collect()
 }
 
-pub(super) fn held_since(state: &State, member: &MemberId, since: UnixTime) -> Vec<Call> {
-    let held = (held_by(state, member).into_iter()).map(|held| (held.call, held.queued_at));
+pub(super) fn held_since(state: &State, member: &MemberId, since: UnixTime) -> Result<Vec<Call>> {
+    let held = (held_by(state, member)?.into_iter()).map(|held| (held.call, held.queued_at));
     let calls = taken_since(held.collect(), since);
-    (calls.iter())
+    Ok((calls.iter())
         .filter_map(|call| kept_messages::take(call).ok())
-        .collect()
+        .collect())
 }
 
 fn taken_since<T>(held: Vec<(T, UnixTime)>, since: UnixTime) -> Vec<T> {
@@ -363,16 +460,17 @@ fn continue_event(
         id,
         notice: Notice::Event { told, fallback },
     };
+    let to = Bound::of(&call, &target);
+    let waits_for = following::waits_for(&state, &to)?;
     tx.put(
         &HeldWriter::new(),
         StoredHeld {
-            member_id: target.clone(),
+            to,
             call: kept_messages::keep(&call)?,
-            delivering: false,
             ..stored.clone()
         },
     );
-    Ok(Some(target))
+    Ok(waits_for)
 }
 
 fn remove(tx: &Write<'_>, seq: i64) {
@@ -382,9 +480,24 @@ fn remove(tx: &Write<'_>, seq: i64) {
 fn take_expired(tx: &Write<'_>, now: UnixTime) -> Result<Vec<Lapsed>> {
     let state = tx.state();
     let expired = (state.all::<HeldKind>())
-        .filter(|held| held.expires_at <= now && !held.delivering)
+        .filter(|held| held.expires_at <= now && !held.to.delivering())
         .cloned();
-    Ok(readable(take(tx, expired)))
+    let mut lapsed = Vec::new();
+    for held in take(tx, expired) {
+        let waited_for = waited_for(&state, &held.to)?;
+        lapsed.push((held, waited_for));
+    }
+    Ok(readable(lapsed.into_iter()))
+}
+
+fn waited_for(state: &State, to: &Bound) -> Result<WaitedFor> {
+    Ok(match (following::waits_for(state, to)?, to) {
+        (Some(machine), _) => WaitedFor::Machine(machine),
+        (None, Bound::Space { space, .. }) => WaitedFor::Space(space.clone()),
+        (None, Bound::Machine(machine) | Bound::Delivering(machine)) => {
+            WaitedFor::Machine(machine.clone())
+        }
+    })
 }
 
 pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
@@ -399,39 +512,21 @@ pub(super) fn held_for(call: &Call) -> Option<&SpaceId> {
     }
 }
 
-pub(super) fn redirect(tx: &Write<'_>, id: &SpaceId, from: &MemberId, to: &MemberId) -> Result<()> {
-    let unsent = (held_by(&tx.state(), from).into_iter()).filter(|held| !held.delivering);
-    for held in held_for_space(unsent.collect(), id) {
-        let moved = StoredHeld {
-            member_id: to.clone(),
-            ..held
-        };
-        tx.put(&HeldWriter::new(), moved);
-    }
-    Ok(())
-}
-
-fn held_for_space(held: Vec<StoredHeld>, id: &SpaceId) -> Vec<StoredHeld> {
-    // A call this release no longer reads stays, for its delivery to drop.
-    (held.into_iter())
-        .filter(|held| {
-            let call = kept_messages::take::<Call>(&held.call);
-            call.is_ok_and(|call| held_for(&call) == Some(id))
-        })
-        .collect()
-}
-
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) fn held_calls(state: &State) -> Vec<(MemberId, Call)> {
     let held = (state.all::<HeldKind>()).filter_map(|held| {
         let call = kept_messages::take(&held.call).ok()?;
-        Some((held.member_id.clone(), call))
+        let machine = following::waits_for(state, &held.to).ok()??;
+        Some((machine, call))
     });
     held.collect()
 }
 
+/// What is held for the spaces `member` had follows them, or lapses.
 pub(super) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
-    take(tx, held_by(&tx.state(), member).into_iter());
+    let state = tx.state();
+    let held = state.find::<HeldKind>(&BY_MEMBER, &Key::new(member.as_str()));
+    take(tx, held.cloned());
     Ok(())
 }
 

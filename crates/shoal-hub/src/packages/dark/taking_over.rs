@@ -21,8 +21,7 @@ use shoal_protocol::{
 use super::super::{Continuation, drops};
 use super::silence::{Listening, Moment};
 use crate::{
-    Hub, daemon::Daemon, kept_messages, log, members, packages::handovers::claims, queue,
-    time::UnixTime,
+    Hub, daemon::Daemon, kept_messages, log, members, packages::handovers::claims, time::UnixTime,
 };
 use shoal_store::{State, Write};
 
@@ -208,19 +207,18 @@ impl Hub {
             .await;
             return;
         }
-        let to = (&decision.machine, decision.name.as_str());
         let went = Went {
             label: &label,
             lacking: takeover.lacking,
             worktree: takeover.worktree,
         };
-        (self.tell_taken_over(daemon, id, (from, dark_at), to, &went)).await;
+        (self.tell_taken_over(daemon, (from, dark_at), &decision.name, &went)).await;
     }
 
     /// Record that the hub takes the space `id` over from the dark machine
     /// `from` through its pool, where it waits for a machine to win it: the
     /// hub continues it as a hand-over it carries on.
-    async fn take_over_through_pool(&self, from: &MemberId, id: &SpaceId) {
+    pub(in crate::packages) async fn take_over_through_pool(&self, from: &MemberId, id: &SpaceId) {
         if let Err(error) = self.record_pooled_takeover(from, id).await {
             log!("hub: could not take space {id} over through the pool: {error:#}");
             self.try_again(from, vec![id.clone()]).await;
@@ -246,9 +244,8 @@ impl Hub {
         Ok(())
     }
 
-    /// As the hub: hold for `to` what it held for the space `id`, which `to`
-    /// took over through the pool from the dark machine `from`, and tell
-    /// the user where it went.
+    /// As the hub: tell the user that `to` took the space `id` over through
+    /// the pool from the dark machine `from`.
     pub(in crate::packages) async fn took_over(
         &self,
         daemon: &dyn Daemon,
@@ -266,29 +263,25 @@ impl Hub {
             lacking,
             worktree: has_worktree(&self.store.state(), id),
         };
-        (self.tell_taken_over(daemon, id, (from, dark_at), (to, &name), &went)).await;
+        (self.tell_taken_over(daemon, (from, dark_at), &name, &went)).await;
     }
 
-    /// Hold for `to`, named `name`, what the hub held for the space `id`,
-    /// which the user knows by `label` and which `to` took over from the
-    /// machine `from`, dark since `dark_at`, as `went` says, and tell the
-    /// user where it went.
+    /// Tell the user that the machine named `to` took a space over from
+    /// the machine `from`, dark since `dark_at`, as `went` says.
     async fn tell_taken_over(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
         (from, dark_at): (&MemberId, UnixTime),
-        (to, name): (&MemberId, &str),
+        to: &str,
         went: &Went<'_>,
     ) {
-        self.redirect_held(daemon, id, (from, to)).await;
         let from_name = self.member_name(from).await;
         let away = Away {
             machine: &from_name,
             dark_at,
             now: UnixTime::now(),
         };
-        let message = taken_over_message(&away, went, name);
+        let message = taken_over_message(&away, went, to);
         (self.notify(
             daemon,
             About::named(None),
@@ -306,27 +299,6 @@ impl Hub {
         });
         if let Err(error) = forgot.await {
             log!("hub: could not try the spaces of dark machine {from} again: {error:#}");
-        }
-    }
-
-    /// The hub's own machine has no link, so
-    /// it delivers it here.
-    async fn redirect_held(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        (from, to): (&MemberId, &MemberId),
-    ) {
-        let (space, from_id, to_id) = (id.clone(), from.clone(), to.clone());
-        let moved = self
-            .store
-            .write(move |tx| queue::redirect(tx, &space, &from_id, &to_id));
-        if let Err(error) = moved.await {
-            return log!("hub: could not pass on what it held for space {id}: {error:#}");
-        }
-        match self.own_member().await {
-            Ok(own) if &own == to => self.deliver_held_here(daemon).await,
-            _ => self.wake_delivery(to),
         }
     }
 }

@@ -51,6 +51,32 @@ fn has_field(fields: &[(Value, Value)], name: &str) -> bool {
     (fields.iter()).any(|(key, _)| key.as_str() == Some(name))
 }
 
+/// A call held before calls followed their spaces waits for its machine,
+/// or goes to it while delivering.
+pub(super) fn held_call_bound(record: &mut Value) -> Result<()> {
+    let Value::Map(fields) = record else {
+        bail!("a held call is no map");
+    };
+    if has_field(fields, "to") {
+        return Ok(());
+    }
+    let mut take = |name: &str| {
+        let at = (fields.iter()).position(|(field, _)| field.as_str() == Some(name));
+        at.map(|at| fields.remove(at).1)
+    };
+    let Some(machine) = take("member_id") else {
+        bail!("a held call names no machine");
+    };
+    let delivering = take("delivering").and_then(|delivering| delivering.as_bool());
+    let bound = if delivering == Some(true) {
+        "delivering"
+    } else {
+        "machine"
+    };
+    fields.push(("to".into(), Value::Map(vec![(bound.into(), machine)])));
+    Ok(())
+}
+
 pub(super) fn known_parents(tree: &mut Value) -> Result<()> {
     let Value::Array(spaces) = field(tree, "spaces")? else {
         bail!("expected an array of spaces in the saved hub tree");
