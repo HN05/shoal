@@ -5,6 +5,7 @@ use std::{ffi::OsString, future::Future, process::Stdio, sync::Arc, time::Durati
 use anyhow::{Context as _, Result};
 use shoal_agents::daemon::Runners;
 use shoal_agents::handed_runs::{Runner, RunnerStart};
+use shoal_core::backoff::Backoff;
 use shoal_ids::run_ids::RunId;
 
 use crate::daemon::Manager;
@@ -39,10 +40,7 @@ impl Runners for Manager {
             .flatten()
             .context("the runner cannot be identified")?;
         let exit = Box::pin(async move {
-            match child.wait().await {
-                Ok(status) => shoal_core::execution::exit_code(status),
-                Err(_) => 1,
-            }
+            let _ = child.wait().await;
         });
         Ok(Runner { process, exit })
     }
@@ -52,21 +50,26 @@ impl Runners for Manager {
 /// still runs.
 const EARLIER_RUNNER_CHECK: Duration = Duration::from_secs(5);
 
+/// The waits between attempts to end a run whose runner exited, while the
+/// end cannot be recorded.
+const END_RETRY: Backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
+
 impl Manager {
-    /// End `run` as failed once its runner exits without reporting its end,
-    /// with the exit code `exit` gives.
+    /// End `run` once `exit` completes as its runner exits, unless the
+    /// runner reported the end, trying again until it is recorded.
     pub(crate) fn watch_runner(
         self: &Arc<Self>,
         run: RunId,
-        exit: impl Future<Output = i32> + Send + 'static,
+        exit: impl Future<Output = ()> + Send + 'static,
     ) {
         let manager = self.clone();
         tokio::spawn(async move {
-            let code = exit.await;
-            let exited = manager.agents.runner_exited(&*manager, run, code);
-            if let Err(error) = exited.await {
-                crate::daemon::log!("record a runner's exit: {error:#}");
-            }
+            exit.await;
+            let attempt = || manager.agents.runner_exited(&*manager, run.clone());
+            let failed = |error: anyhow::Error| {
+                crate::daemon::log!("end run {run}, whose runner exited: {error:#}");
+            };
+            END_RETRY.until_ok(attempt, failed).await;
         });
     }
 
@@ -93,15 +96,13 @@ impl Manager {
 
     /// Watch the runners of the runs an earlier daemon started, which no
     /// process of this one waits on. A run whose runner is gone, or was
-    /// never recorded, ends as failed at once.
+    /// never recorded, ends at once.
     pub(crate) fn watch_earlier_runners(self: &Arc<Self>) {
         for (run, runner) in self.agents.unended_runs() {
             self.watch_runner(run, async move {
                 if let Some(runner) = runner {
                     shoal_core::process::identity::exited(&runner, EARLIER_RUNNER_CHECK).await;
                 }
-                // Only the runner's parent learns its exit code.
-                1
             });
         }
     }
@@ -121,9 +122,11 @@ fn runner_command(manager: &Manager, start: &RunnerStart<'_>) -> Result<tokio::p
         .map(serde_json::to_string)
         .transpose()?;
     let command: Vec<OsString> = handed.command.iter().map(Into::into).collect();
+    let result = start.output.result();
     let worker = Worker::Runner {
         run: start.run,
         workspace: start.workspace,
+        result: &result,
         key: &key,
         configured: configured.as_deref(),
         now: handed.now,

@@ -6,12 +6,13 @@ use std::{path::Path, time::Duration};
 use serde::{Deserialize, Serialize};
 use shoal_core::test_support::replay::{Action, REPLAY_TRACES, Replay, corpus};
 
-use crate::handed_runs::tests::{RESULT, hand_over_carries, observed, running};
+use crate::handed_runs::tests::{RESULT, ended_lost, hand_over_carries, observed, running};
 use crate::handed_runs::{
     Delivery, StoredRun, cancelled_by_leaving, carried, ended_with, kept_for_stop, missed_sent,
     released, uncarried,
 };
 use crate::time::UnixTime;
+use shoal_protocol::handed_runs::RunResult;
 
 /// The spec's variable, a record. A Quint sum type is a `tag` with a
 /// `value`, an empty tuple for each variant here.
@@ -25,6 +26,9 @@ struct Spec {
 struct State {
     running: bool,
     runner: bool,
+    written: bool,
+    reported: bool,
+    lost: bool,
     handing: bool,
     recorded: bool,
     watched: bool,
@@ -59,8 +63,8 @@ enum SpecDelivery {
 }
 
 /// The run's record, and what the replay plays around it: the spec's
-/// state, whose `running`, `kept`, `delivery` and `ended_idle` the record
-/// decides, when the agent's turn ended, and the clock.
+/// state, whose `running`, `lost`, `kept`, `delivery` and `ended_idle` the
+/// record decides, when the agent's turn ended, and the clock.
 #[derive(Clone)]
 struct Code {
     played: State,
@@ -75,6 +79,9 @@ impl Code {
             played: State {
                 running: true,
                 runner: true,
+                written: false,
+                reported: false,
+                lost: false,
                 handing: true,
                 recorded: false,
                 watched: false,
@@ -105,14 +112,21 @@ impl Code {
         self.played.informed |= sent;
     }
 
-    fn end(&mut self) {
+    /// The run ends with `result`, none for a lost run.
+    fn end(&mut self, result: Option<RunResult>) {
         let followed = self.played.followers > 0;
-        if let Some(ended) = ended_with(&self.run, RESULT, (followed, self.now)) {
+        if let Some(ended) = ended_with(&self.run, result, (followed, self.now)) {
             self.run = ended;
             let delivered = observed(&self.run).1.map(|(delivery, _)| delivery);
             self.played.informed = delivered == Some(Delivery::Update)
                 || (self.played.agent == Agent::Working && delivered != Some(Delivery::Carried));
         }
+    }
+
+    /// The daemon ends the run with the result its runner wrote, or as
+    /// lost.
+    fn notice(&mut self) {
+        self.end(self.played.written.then_some(RESULT));
     }
 
     fn observe(&self) -> Spec {
@@ -130,6 +144,7 @@ impl Code {
         Spec {
             s: State {
                 running: ended.is_none(),
+                lost: ended_lost(&self.run),
                 kept,
                 delivery,
                 ended_idle,
@@ -141,7 +156,7 @@ impl Code {
 }
 
 fn replay() -> Replay<Code, Spec> {
-    let actions: [(&str, Action<Code>); 16] = [
+    let actions: [(&str, Action<Code>); 17] = [
         ("init", |code, _| {
             *code = Code::start();
             Ok(())
@@ -216,10 +231,16 @@ fn replay() -> Replay<Code, Spec> {
             code.idle_since = None;
             Ok(())
         }),
+        ("write", |code, _| {
+            tick(code);
+            code.played.written = true;
+            Ok(())
+        }),
         ("report", |code, _| {
             tick(code);
-            code.end();
+            code.end(Some(RESULT));
             code.played.runner = false;
+            code.played.reported = true;
             Ok(())
         }),
         ("die", |code, _| {
@@ -229,14 +250,14 @@ fn replay() -> Replay<Code, Spec> {
         }),
         ("notice", |code, _| {
             tick(code);
-            code.end();
+            code.notice();
             Ok(())
         }),
         ("restart", |code, _| {
             tick(code);
             code.give_back();
             if observed(&code.run).1.is_none() && code.played.handing {
-                code.end();
+                code.notice();
             } else {
                 code.played.watched = code.played.recorded;
             }

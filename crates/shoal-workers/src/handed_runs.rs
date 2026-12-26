@@ -1,5 +1,6 @@
 use std::{
     ffi::OsString,
+    io::Write as _,
     os::unix::process::CommandExt as _,
     path::Path,
     time::{Duration, Instant},
@@ -9,16 +10,22 @@ use anyhow::{Context as _, Result};
 use rustix::fs::FileType;
 use shoal_ids::{run_ids::RunId, space_ids::SpaceId};
 use shoal_protocol::{
-    handed_runs::{HandedRun, Handing, RunOutput, RunResult, StartedRun},
+    handed_runs::{HandedRun, Handing, RunEnd, RunOutput, RunResult, StartedRun},
     runs::AdmitAs,
     space_names::SpaceSelector,
     time::UnixTime,
 };
 use tokio::io::AsyncReadExt as _;
 
+use shoal_core::backoff::Backoff;
+
 use crate::{caller::Caller, client::connection::CommandPaths, env, execution::CommandRun};
 
 const OUTPUT_POLL: Duration = Duration::from_millis(200);
+
+/// The waits between a runner's attempts to record its run's end where both
+/// its result file and the daemon refused it.
+const END_RETRY: Backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Placement {
@@ -118,9 +125,9 @@ pub async fn follow(paths: &CommandPaths, run: RunId, output: RunOutput) -> Resu
     let mut stderr = Tailed::open(&output.stderr, Stream::Stderr).await?;
     let mut ended = std::pin::pin!(crate::client::queue::follow_run(paths, &run));
     let mut poll = tokio::time::interval(OUTPUT_POLL);
-    let result = loop {
+    let end = loop {
         tokio::select! {
-            result = &mut ended => break result?,
+            end = &mut ended => break end?,
             _ = poll.tick() => {
                 stdout.copy_new().await?;
                 stderr.copy_new().await?;
@@ -129,7 +136,10 @@ pub async fn follow(paths: &CommandPaths, run: RunId, output: RunOutput) -> Resu
     };
     stdout.copy_new().await?;
     stderr.copy_new().await?;
-    Ok(result.code)
+    if let RunEnd::Lost { .. } = end {
+        eprintln!("shoal: the command's runner exited without recording its result");
+    }
+    Ok(end.exit_code())
 }
 
 #[derive(Clone, Copy)]
@@ -170,10 +180,12 @@ fn write_all(mut stream: impl std::io::Write, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// The daemon pointed this process's output at the run's output files.
+/// The daemon pointed this process's output at the run's output files, and
+/// reads the run's result from `result` should this runner exit without
+/// reporting it.
 pub async fn serve(
     caller: Caller<'_>,
-    (run, workspace): (RunId, SpaceId),
+    (run, workspace, result_file): (RunId, SpaceId, &Path),
     command: Vec<OsString>,
     (command_run, arrived_at): (CommandRun, Option<UnixTime>),
 ) -> Result<i32> {
@@ -190,8 +202,61 @@ pub async fn serve(
         code,
         seconds: started.elapsed().as_secs(),
     };
-    report_end(caller.paths, &run, result).await?;
+    record_end(caller.paths, (&run, result_file), result).await;
     Ok(code)
+}
+
+/// Write `result` to `file`, then report it, until either takes it.
+async fn record_end(paths: &CommandPaths, (run, file): (&RunId, &Path), result: RunResult) {
+    let attempt = || async move {
+        let written = shoal_core::run_results::write(file, result);
+        let reported = report_end(paths, run, result).await;
+        let next = after_recording(written.is_ok(), reported.is_ok());
+        let errors: Vec<_> = [written.err(), reported.err()]
+            .into_iter()
+            .flatten()
+            .map(|error| format!("{error:#}"))
+            .collect();
+        match next {
+            AfterRecording::Exit => Ok(()),
+            AfterRecording::ExitUnreported => {
+                let errors = errors.join("; ");
+                note(&format!(
+                    "{errors}; Shoal reads the result once this runner exits"
+                ));
+                Ok(())
+            }
+            AfterRecording::Retry => Err(errors.join("; ")),
+        }
+    };
+    let failed = |errors: String| note(&format!("{errors}; trying again"));
+    END_RETRY.until_ok(attempt, failed).await;
+}
+
+/// What a runner does once it tried to write its result and report it.
+#[derive(Debug, PartialEq, Eq)]
+enum AfterRecording {
+    /// The daemon recorded the end.
+    Exit,
+    /// The daemon missed the report, and reads the written result once
+    /// this runner exits.
+    ExitUnreported,
+    /// Nothing holds the result yet.
+    Retry,
+}
+
+fn after_recording(written: bool, reported: bool) -> AfterRecording {
+    match (written, reported) {
+        (_, true) => AfterRecording::Exit,
+        (true, false) => AfterRecording::ExitUnreported,
+        (false, false) => AfterRecording::Retry,
+    }
+}
+
+/// Print `message` to the run's standard error, unless the disk is too full
+/// to take it.
+fn note(message: &str) {
+    let _ = writeln!(std::io::stderr().lock(), "shoal: {message}");
 }
 
 /// Retries while the daemon restarts.

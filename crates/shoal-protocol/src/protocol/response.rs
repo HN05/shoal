@@ -271,7 +271,7 @@ response_bodies! {
     QueueEntry(crate::model::QueueEntry),
     RestoreHere(crate::queue::restore_here::RestoreHere),
     Handing(crate::handed_runs::Handing),
-    RunResult(crate::handed_runs::RunResult),
+    RunEnd(crate::handed_runs::RunEnd),
     StartedLaunch(Option<shoal_ids::space_ids::SpaceId>),
     BlockerDone(super::BlockerDone),
     QueuedPlan(crate::model::QueuedPlan),

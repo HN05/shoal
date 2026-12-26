@@ -65,11 +65,17 @@
           "$ref": "#/$defs/Delivery"
         },
         "result": {
-          "$ref": "#/$defs/RunResult"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
-        "result",
         "at",
         "delivery"
       ],

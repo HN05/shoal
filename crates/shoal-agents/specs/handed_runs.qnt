@@ -1,8 +1,8 @@
 // One `shoal run` command its space's agent handed to a runner, as
 // docs/design/queue.md#who-owns-a-command says: the clients that follow it,
-// the agent's turns and Shoal's stops of it, the runner's end, daemon
-// restarts, and a hand-over that carries it to another machine with its
-// space, as docs/design/hub.md#hand-over says.
+// the agent's turns and Shoal's stops of it, the runner's end and the result
+// it writes, daemon restarts, and a hand-over that carries it to another
+// machine with its space, as docs/design/hub.md#hand-over says.
 module handed_runs {
   type Agent = Working | Idle | Stopping | Stopped
   type Delivery = Pending | ToFollower | ToAgent | Carried
@@ -11,6 +11,12 @@ module handed_runs {
     running: bool,
     // The runner's process runs.
     runner: bool,
+    // The runner wrote its command's result beside the run's output.
+    written: bool,
+    // The runner reported its command's result.
+    reported: bool,
+    // The run ended without a result, its exit code unknown.
+    lost: bool,
     // The daemon that started the runner has yet to record its process.
     handing: bool,
     recorded: bool,
@@ -36,7 +42,9 @@ module handed_runs {
   var s: State
 
   action init = s' = {
-    running: true, runner: true, handing: true, recorded: false, watched: false,
+    running: true, runner: true, written: false, reported: false, lost: false,
+    handing: true,
+    recorded: false, watched: false,
     followers: 0, kept: false, keptByStop: false, cancelled: false,
     stopCancelled: false, delivery: Pending, endedIdle: false, agent: Working,
     informed: false, carried: false,
@@ -45,15 +53,20 @@ module handed_runs {
   // handed_runs::cancelled_by_leaving
   pure def cancelledByLeaving(r: State): bool = r.running and not(r.kept)
 
-  // handed_runs::end, where handed_runs::delivery says. A client's tool
-  // passes a result on in a turn. A carried run's result goes nowhere here.
-  pure def ended(r: State): State =
+  // handed_runs::end, where handed_runs::delivery says, with a result or as
+  // lost. A client's tool passes a result on in a turn. A carried run's result
+  // goes nowhere here.
+  pure def endedAs(r: State, lost: bool): State =
     val delivery = if (r.carried) Carried
       else if (r.followers > 0 and not(r.kept)) ToFollower
       else ToAgent
-    r.with("running", false).with("delivery", delivery)
+    r.with("running", false).with("delivery", delivery).with("lost", lost)
       .with("endedIdle", r.agent != Working)
       .with("informed", delivery == ToAgent or (r.agent == Working and delivery != Carried))
+
+  // The daemon ends a run whose runner exited without reporting: with the
+  // result the runner wrote, or as lost where it wrote none.
+  pure def ended(r: State): State = endedAs(r, not(r.written))
 
   // handed_runs::service::hand_run records the runner it started, and the
   // daemon waits on it.
@@ -116,13 +129,24 @@ module handed_runs {
     s' = s.with("agent", Working).with("endedIdle", false),
   }
 
-  // The runner reports the end of its command.
-  action report = all { s.running, s.runner, s' = ended(s).with("runner", false) }
+  // handed_runs::record_end: the runner's command ended, and the runner
+  // writes the result beside the run's output before it reports it.
+  action write = all { s.runner, not(s.written), s' = s.with("written", true) }
 
-  // The runner exits without reporting, as when it is killed.
+  // The runner reports the end of its command, whether or not the disk took
+  // the result it wrote.
+  action report = all {
+    s.running, s.runner,
+    s' = endedAs(s, false).with("runner", false).with("reported", true),
+  }
+
+  // The runner exits without reporting: it was killed, or the daemon was
+  // away or refused the report.
   action die = all { s.running, s.runner, s' = s.with("runner", false) }
 
-  // Manager::watch_runner ends a run whose runner exited without reporting.
+  // Manager::watch_runner ends a run whose runner exited without reporting,
+  // with the result the runner wrote, trying again while the end cannot be
+  // recorded.
   action notice = all { s.running, not(s.runner), s.watched, s' = ended(s) }
 
   // handed_runs::carried::uncarried: the run is its space's here again, and
@@ -155,7 +179,7 @@ module handed_runs {
 
   action step = any {
     record, follow, leave, turnEnds, turnStarts, stop, stopFails,
-    stopDelivered, restore, report, die, notice, restart, carry, stay,
+    stopDelivered, restore, write, report, die, notice, restart, carry, stay,
   }
 
   // A stopped agent receives every result, as an update where its clients
@@ -166,7 +190,15 @@ module handed_runs {
   val carriedOn = s.delivery == Carried implies s.carried
   // A runner gone without reporting ends its run.
   val runsEnd = (s.running and not(s.runner) and not(s.handing)) implies s.watched
-  val invariants = and { noLostResult, carriedOn, runsEnd, not(s.stopCancelled) }
+  // A run ends with a result only where its runner wrote or reported one.
+  val noInventedResult = (not(s.running) and not(s.lost)) implies (s.written or s.reported)
+  // A recorded runner's result is never lost. Only a restart ends the run
+  // of a runner never recorded, which may write its result after.
+  val writtenResultKept = (s.lost and s.written) implies not(s.recorded)
+  val invariants = and {
+    noLostResult, carriedOn, runsEnd, noInventedResult, writtenResultKept,
+    not(s.stopCancelled),
+  }
 
   run anAsleepAgentIsRestoredByItsRunsEndTest =
     init.then(record).then(follow).then(turnEnds).then(stop).then(stopDelivered)
@@ -194,7 +226,11 @@ module handed_runs {
 
   run aRestartedDaemonEndsARunWhoseRunnerDiedTest =
     init.then(record).then(restart).then(die).then(notice)
-      .expect(not(s.running) and s.delivery == ToAgent)
+      .expect(not(s.running) and s.delivery == ToAgent and s.lost)
+
+  run aResultWrittenBeforeAMissedReportEndsTheRunTest =
+    init.then(record).then(write).then(die).then(restart).then(notice)
+      .expect(not(s.running) and not(s.lost) and s.delivery == ToAgent)
 
   run aCarriedRunEndsWithoutAResultUnlessItsSpaceStaysTest =
     init.then(record).then(turnEnds).then(carry).then(stop).then(stopDelivered)

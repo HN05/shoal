@@ -25,7 +25,7 @@ fn handing() -> StoredRun {
 
 fn ended_as(run: StoredRun, delivery: Delivery) -> StoredRun {
     let ended = Some(Ended {
-        result: RESULT,
+        result: Some(RESULT),
         at: UnixTime::from_seconds(1_797_027_200),
         delivery,
     });
@@ -160,8 +160,10 @@ async fn ends_as_failed(fails: impl FnOnce(&Fixture)) -> bool {
 
     assert!(agents.start_carried_runs(daemon).await.is_empty());
     let runs = crate::handed_runs::of_space(&agents.store.state(), &id);
-    (runs[0].ended)
-        .is_some_and(|ended| (ended.result.code, ended.delivery) == (1, Delivery::Update))
+    (runs[0].ended).is_some_and(|ended| {
+        let code = ended.result.map(|result| result.code);
+        (code, ended.delivery) == (Some(1), Delivery::Update)
+    })
 }
 
 #[tokio::test]

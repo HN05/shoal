@@ -197,6 +197,7 @@ fn runner_round_trips_its_key_configuration_directory_and_literal_command() {
             Worker::Runner {
                 run: &"run-id".into(),
                 workspace: &SpaceId::from("workspace-id"),
+                result: Path::new("/tmp/runs/run-id.end"),
                 key: &key_json,
                 configured: configured_json,
                 now,
@@ -210,6 +211,7 @@ fn runner_round_trips_its_key_configuration_directory_and_literal_command() {
         };
         assert_eq!(args.run.as_str(), "run-id");
         assert_eq!(args.workspace, "workspace-id");
+        assert_eq!(args.result, Path::new("/tmp/runs/run-id.end"));
         assert_eq!(args.key, key);
         let parsed = configured_json.map(|_| configured.clone());
         assert_eq!(args.configured, parsed);

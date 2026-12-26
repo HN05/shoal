@@ -226,5 +226,20 @@
     "space_id": "space",
     "started_at": 1797027000,
     "token": "token"
+  },
+  {
+    "command": "test",
+    "ended": {
+      "at": 1797030600,
+      "delivery": "update"
+    },
+    "output": {
+      "stderr": "/tmp/space/shoal-runs/run.err",
+      "stdout": "/tmp/space/shoal-runs/run.out"
+    },
+    "run_id": "run-10",
+    "space_id": "space",
+    "started_at": 1797027000,
+    "token": "token"
   }
 ]

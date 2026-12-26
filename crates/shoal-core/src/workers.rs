@@ -97,6 +97,9 @@ pub enum Worker<'a> {
     Runner {
         run: &'a RunId,
         workspace: &'a SpaceId,
+        /// The file the runner writes the run's result to before it reports
+        /// it.
+        result: &'a Path,
         /// The JSON of the run's [`CommandKey`](shoal_protocol::runs::CommandKey).
         key: &'a str,
         /// The JSON of what a configured command runs as.
@@ -418,6 +421,7 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
         Worker::Runner {
             run,
             workspace,
+            result,
             key,
             configured,
             now,
@@ -429,6 +433,8 @@ fn arguments(state: &Path, json: bool, worker: Worker<'_>) -> Vec<OsString> {
                 RUNNER.into(),
                 run.as_str().into(),
                 workspace.as_str().into(),
+                "--result".into(),
+                result.as_os_str().to_owned(),
                 "--key".into(),
                 key.into(),
             ]);

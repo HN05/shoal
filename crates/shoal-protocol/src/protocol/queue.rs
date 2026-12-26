@@ -141,7 +141,7 @@ pub enum QueueMethod {
         run: Box<crate::handed_runs::HandedRun>,
     },
     /// Long-lived: follow `run` until it ends, answering then with its
-    /// [`RunResult`](crate::handed_runs::RunResult). Closing the connection
+    /// [`RunEnd`](crate::handed_runs::RunEnd). Closing the connection
     /// first cancels the run, unless Shoal stopped the caller's agent.
     FollowRun {
         run: shoal_ids::run_ids::RunId,

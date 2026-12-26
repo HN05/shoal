@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::{run_ids::RunId, space_ids::SpaceId};
 use shoal_protocol::{
-    handed_runs::{HandedRun, KeptRun, RunOutput, RunResult},
+    handed_runs::{HandedRun, KeptRun, RunEnd, RunOutput, RunResult},
     processes::Identity,
     scope_tokens::ScopeToken,
     target_checks::idle_turn,
@@ -30,7 +30,7 @@ use crate::kind_references::{self, OfSpace};
 use crate::time::UnixTime;
 use crate::{daemon::Records, follow_ups::FollowUps, messages};
 
-pub use service::{Followers, Runner, RunnerStart};
+pub use service::{Followers, Runner, RunnerExit, RunnerStart};
 
 /// How long an ended run stays at least, so its caller can still follow
 /// it.
@@ -106,9 +106,24 @@ impl OfSpace for StoredRun {
 /// How a run ended, and where its result went.
 #[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Ended {
-    result: RunResult,
+    /// What its runner recorded, none where the runner exited without
+    /// recording a result.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    result: Option<RunResult>,
     at: UnixTime,
     delivery: Delivery,
+}
+
+impl Ended {
+    /// How `run`, which ended so, ended.
+    fn end(&self, run: &StoredRun) -> RunEnd {
+        match self.result {
+            Some(result) => RunEnd::Finished(result),
+            None => RunEnd::Lost {
+                seconds: self.at.duration_since(run.started_at).as_secs(),
+            },
+        }
+    }
 }
 
 states!(
@@ -169,11 +184,12 @@ fn expired(run: &StoredRun, now: UnixTime) -> bool {
     run.ended.is_some_and(|ended| ended.at + RETAIN <= now)
 }
 
-/// `run` ended with `result` at `now`, `followed` by a client or not, its
-/// result going where [`delivery`] says, unless it ended already.
+/// `run` ended with `result`, none for a lost run, at `now`, `followed` by
+/// a client or not, its result going where [`delivery`] says, unless it
+/// ended already.
 pub(crate) fn ended_with(
     run: &StoredRun,
-    result: RunResult,
+    result: Option<RunResult>,
     (followed, now): (bool, UnixTime),
 ) -> Option<StoredRun> {
     let ended = Ended {
@@ -215,13 +231,22 @@ pub(crate) fn missed_sent(run: &StoredRun, idle_since: Option<UnixTime>) -> Opti
     })
 }
 
-/// What the agent reads of a run that ended with `result`.
-fn update(run: &StoredRun, result: RunResult) -> String {
-    let took = shoal_daemon_base::log::elapsed(Duration::from_secs(result.seconds));
+/// What the agent reads of `run`, which ended so.
+fn update(run: &StoredRun, ended: &Ended) -> String {
+    let (end, seconds) = match ended.end(run) {
+        RunEnd::Finished(result) => (
+            format!("ended with exit code {}", result.code),
+            result.seconds,
+        ),
+        RunEnd::Lost { seconds } => (
+            "ended without a result: its runner exited before recording the exit code".to_owned(),
+            seconds,
+        ),
+    };
+    let took = shoal_daemon_base::log::elapsed(Duration::from_secs(seconds));
     format!(
-        "Your `shoal run` command `{}` ended with exit code {} after {took}. Its standard output is in {}, its standard error in {}.",
+        "Your `shoal run` command `{}` {end} after {took}. Its standard output is in {}, its standard error in {}.",
         run.command,
-        result.code,
         run.output.stdout.display(),
         run.output.stderr.display()
     )
@@ -249,7 +274,7 @@ fn insert(tx: &Write<'_>, run: StoredRun, now: UnixTime) -> Vec<PathBuf> {
     }
     tx.put(&RunWriter::new(), run);
     (expired.into_iter())
-        .flat_map(|old| [old.output.stdout, old.output.stderr])
+        .flat_map(|old| [old.output.result(), old.output.stdout, old.output.stderr])
         .collect()
 }
 
@@ -270,14 +295,15 @@ fn discard(tx: &Write<'_>, records: &dyn Records, id: &RunId) -> Result<()> {
     Ok(())
 }
 
-/// Record that `id` ended with `result` at `now`, `followed` by a client
-/// or not, revoke its runner's token, and send the result as an update
-/// where [`delivery`] says. A run that ended already stays as it ended.
+/// Record that `id` ended with `result`, none for a lost run, at `now`,
+/// `followed` by a client or not, revoke its runner's token, and send the
+/// result as an update where [`delivery`] says. A run that ended already
+/// stays as it ended.
 fn end(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &RunId,
-    result: RunResult,
+    result: Option<RunResult>,
     (followed, now): (bool, UnixTime),
 ) -> Result<FollowUps> {
     let run = get(&tx.state(), id).with_context(|| format!("no run {id} is recorded"))?;
@@ -285,12 +311,12 @@ fn end(
         return Ok(FollowUps::default());
     };
     records.scope().revoke(tx, &run.space_id, &run.token)?;
-    let as_update = (ended.ended).is_some_and(|ended| ended.delivery == Delivery::Update);
+    let as_update = (ended.ended).filter(|ended| ended.delivery == Delivery::Update);
     tx.put(&RunWriter::new(), ended);
-    if !as_update {
+    let Some(as_update) = as_update else {
         return Ok(FollowUps::default());
-    }
-    let (message, kind) = (update(&run, result), AlertKind::CommandEnded);
+    };
+    let (message, kind) = (update(&run, &as_update), AlertKind::CommandEnded);
     messages::queue_shoal_message(tx, records, &run.space_id, kind, &message)
 }
 
@@ -332,7 +358,7 @@ fn send_missed(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Fo
         let (Some(sent), Some(ended)) = (missed_sent(&run, idle_since), run.ended) else {
             continue;
         };
-        let message = update(&run, ended.result);
+        let message = update(&run, &ended);
         tx.put(&RunWriter::new(), sent);
         let kind = AlertKind::CommandEnded;
         let queued = messages::queue_shoal_message(tx, records, id, kind, &message)?;

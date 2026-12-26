@@ -83,11 +83,16 @@ pub(crate) fn record_kept_run(tx: &shoal_store::Write<'_>, space: &SpaceId) {
 
 fn ended(at: UnixTime, delivery: Delivery) -> StoredRun {
     let ended = Some(Ended {
-        result: RESULT,
+        result: Some(RESULT),
         at,
         delivery,
     });
     StoredRun { ended, ..running() }
+}
+
+/// Whether `run` ended without a result.
+pub(crate) fn ended_lost(run: &StoredRun) -> bool {
+    run.ended.is_some_and(|ended| ended.result.is_none())
 }
 
 /// Whether a stop kept `run`, and when and where its result went once it
@@ -117,6 +122,13 @@ pub(super) fn samples() -> Vec<StoredRun> {
             boot: "boot".into(),
             id: 99,
         }))),
+        ..running()
+    };
+    let lost = StoredRun {
+        ended: Some(Ended {
+            result: None,
+            ..ended(STARTED + RETAIN, Delivery::Update).ended.unwrap()
+        }),
         ..running()
     };
     let handing = StoredRun {
@@ -166,6 +178,7 @@ pub(super) fn samples() -> Vec<StoredRun> {
         carried_in,
         named,
         named_carried_in,
+        lost,
     ];
     // Each sample is a record of its own.
     (samples.into_iter().enumerate())

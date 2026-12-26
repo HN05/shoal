@@ -9,7 +9,7 @@ use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::{execution_ids::ExecutionId, run_ids::RunId, space_ids::SpaceId};
 use shoal_protocol::{
-    handed_runs::{HandedRun, RunOutput, RunResult, StartedRun},
+    handed_runs::{HandedRun, RunEnd, RunOutput, RunResult, StartedRun},
     model::Repository,
     processes::Identity,
     scope_tokens::ScopeToken,
@@ -38,11 +38,14 @@ pub struct RunnerStart<'a> {
     pub arrived_at: Option<UnixTime>,
 }
 
-/// A runner that started: its process, and its exit code once it exits.
+/// A runner that started: its process, and its exit.
 pub struct Runner {
     pub process: Identity,
-    pub exit: BoxFuture<'static, i32>,
+    pub exit: RunnerExit,
 }
+
+/// Completes once a runner exits.
+pub type RunnerExit = BoxFuture<'static, ()>;
 
 /// The clients that follow each run, which a daemon restart disconnects.
 pub struct Followers {
@@ -120,13 +123,13 @@ impl Agents {
     /// no stop of Shoal's ends its process, and for a run in another space
     /// than the agent's, whose result the agent of that space would receive.
     /// Otherwise return the run with the files its output goes to, and the
-    /// runner's exit code once it exits, which [`Self::runner_exited`] takes.
+    /// runner's exit, after which [`Self::runner_exited`] ends the run.
     pub async fn hand_run(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
         (space, handed): (&SpaceSelector, HandedRun),
-    ) -> Result<Option<(StartedRun, BoxFuture<'static, i32>)>> {
+    ) -> Result<Option<(StartedRun, RunnerExit)>> {
         let Some(agent) = self.caller_agent(caller).await else {
             return Ok(None);
         };
@@ -173,20 +176,22 @@ impl Agents {
         Ok(Some((StartedRun { run, output }, runner.exit)))
     }
 
-    /// End `run` as failed with `code`, the exit code of its runner, when
-    /// the runner exited without reporting its end.
-    pub async fn runner_exited(&self, daemon: &dyn Daemon, run: RunId, code: i32) -> Result<()> {
+    /// End `run`, whose runner exited without reporting its end, with the
+    /// result the runner wrote, or as lost where it wrote none. Fails while
+    /// the end cannot be recorded, as when the store or the space's alerts
+    /// refuse it, which a retry records once they take it.
+    pub async fn runner_exited(&self, daemon: &dyn Daemon, run: RunId) -> Result<()> {
         let Some(stored) = get(&self.store.state(), &run) else {
             return Ok(());
         };
         if stored.ended.is_some() {
             return Ok(());
         }
-        log!("the runner of run {run} exited with {code} without reporting its end");
-        let seconds = UnixTime::now().duration_since(stored.started_at).as_secs();
-        let code = if code == 0 { 1 } else { code };
-        self.record_run_end(daemon, run, RunResult { code, seconds })
-            .await
+        let written = written_result(&stored);
+        if written.is_none() {
+            log!("the runner of run {run} exited without recording its result");
+        }
+        self.record_run_end(daemon, run, written).await
     }
 
     /// Record `run` of `handed` in the workspace `workspace`, with a token
@@ -236,14 +241,14 @@ impl Agents {
         &self,
         run: &RunId,
         left: impl Future<Output = ()>,
-    ) -> Result<Option<RunResult>> {
+    ) -> Result<Option<RunEnd>> {
         let following = self.handed_runs.follow(run);
         let mut ended = self.handed_runs.ended.subscribe();
         let mut left = std::pin::pin!(left);
         loop {
             let stored = get(&self.store.state(), run).with_context(|| format!("no run {run}"))?;
             if let Some(ended) = stored.ended {
-                return Ok(Some(ended.result));
+                return Ok(Some(ended.end(&stored)));
             }
             tokio::select! {
                 _ = ended.changed() => {}
@@ -294,15 +299,16 @@ impl Agents {
             "run {run} belongs to space {}; only a process of that space reports its end",
             stored.space_id
         );
-        self.record_run_end(daemon, run, result).await
+        self.record_run_end(daemon, run, Some(result)).await
     }
 
-    /// Record that `run` ended with `result`, and deliver the result.
+    /// Record that `run` ended with `result`, none for a lost run, and
+    /// deliver the result.
     pub(super) async fn record_run_end(
         &self,
         daemon: &dyn Daemon,
         run: RunId,
-        result: RunResult,
+        result: Option<RunResult>,
     ) -> Result<()> {
         let followed = self.handed_runs.followed(&run);
         let records = self.records.clone();
@@ -372,11 +378,21 @@ impl Agents {
     }
 
     /// The runs that have not ended, with their runners where recorded,
-    /// which a daemon that did not start them watches until they exit, as
-    /// [`Self::runner_exited`] takes.
+    /// which a daemon that did not start them watches until they exit,
+    /// then ends with [`Self::runner_exited`].
     pub fn unended_runs(&self) -> Vec<(RunId, Option<Identity>)> {
         super::unended(&self.store.state())
     }
+}
+
+/// The result the runner of `run` wrote, none where it wrote none or the
+/// file cannot be read.
+fn written_result(run: &StoredRun) -> Option<RunResult> {
+    let file = run.output.result();
+    shoal_core::run_results::read(&file).unwrap_or_else(|error| {
+        log!("the result of run {}: {error:#}", run.run_id);
+        None
+    })
 }
 
 /// Stop the runner of `run`, which stops its command as an interrupt would.
@@ -403,11 +419,15 @@ pub(super) fn output_files(
     })
 }
 
-/// Remove the output files of runs that expired.
+/// Remove the output files of runs that expired, of which a lost run's
+/// result is missing.
 pub(super) async fn remove_outputs(expired: Vec<std::path::PathBuf>) {
     for output in expired {
-        if let Err(error) = tokio::fs::remove_file(&output).await {
-            log!("output of an expired run at {}: {error}", output.display());
+        match tokio::fs::remove_file(&output).await {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                log!("output of an expired run at {}: {error}", output.display());
+            }
+            _ => {}
         }
     }
 }

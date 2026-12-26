@@ -96,7 +96,10 @@ prints both streams and returns the exit status.
 
 If Shoal puts the agent to sleep or stops it for pressure, the run can
 continue. An unattended result reaches the agent as an update with the
-exit status and output paths. On [hand-over](network.md#hand-over) the
+exit status and output paths. The result survives a daemon restart or a
+full disk. A runner that is killed before its command ends leaves no
+result. The run then ends without one: the following `shoal run` says so
+and exits with 1. On [hand-over](network.md#hand-over) the
 destination queues the command at its original arrival. A running command
 starts over there.
 

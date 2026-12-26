@@ -424,6 +424,9 @@ pub struct DetachedArgs {
 pub struct RunnerArgs {
     pub run: shoal_ids::run_ids::RunId,
     pub workspace: SpaceId,
+    /// The file to write the run's result to before reporting it.
+    #[arg(long)]
+    pub result: PathBuf,
     /// The run's command key, as JSON.
     #[arg(long, value_parser = command_key)]
     pub key: shoal_protocol::runs::CommandKey,

@@ -127,6 +127,13 @@ the run. Preserve attached execution when input or caller lifetime matters.
 [Run ownership](../reference/run.md#runs-apart-from-their-caller) describes
 the cases. Verify the old process tree is gone before any retry.
 
+A runner reports its end once, and the daemon may be away or refuse the
+write. So the runner first writes the result beside the run's output. Once
+the runner exits, the daemon reads that file. Without one, the run ends
+lost: an exit code guessed for it would send the agent after a failure
+that never happened. The daemon retries a refused end with backoff until
+the store takes it, so a full disk only delays the agent.
+
 On hand-over carry the command, relative directory, first arrival and
 portable caller overrides. Omit machine paths and login state. Mark runs
 as carried before stopping them to avoid delivering a spurious result.

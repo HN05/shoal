@@ -56,12 +56,43 @@ pub struct RunOutput {
     pub stderr: PathBuf,
 }
 
+impl RunOutput {
+    /// The file beside the output where the runner writes the run's
+    /// [`RunResult`] before it reports it, which the daemon reads once the
+    /// runner exits.
+    pub fn result(&self) -> PathBuf {
+        self.stdout.with_extension("end")
+    }
+}
+
 /// How a run ended: its command's exit code and how long the run took,
 /// waits for memory included.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RunResult {
     pub code: i32,
     pub seconds: u64,
+}
+
+/// How a run ended, as its followers learn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunEnd {
+    /// Its runner recorded the result.
+    Finished(RunResult),
+    /// Its runner exited without recording a result, as when it was killed,
+    /// so the command's exit code is unknown.
+    Lost { seconds: u64 },
+}
+
+impl RunEnd {
+    /// The exit code of the client that followed the run. A lost run
+    /// fails, since nothing says that its command succeeded.
+    pub fn exit_code(self) -> i32 {
+        match self {
+            Self::Finished(result) => result.code,
+            Self::Lost { .. } => 1,
+        }
+    }
 }
 
 /// A run that waited or ran in a space whose package carries it, which

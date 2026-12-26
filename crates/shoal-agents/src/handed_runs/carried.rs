@@ -7,7 +7,6 @@ use std::{
 };
 
 use anyhow::{Context as _, Result};
-use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::{run_ids::RunId, space_ids::SpaceId};
 use shoal_protocol::handed_runs::{HandedRun, KeptRun, RunOutput, RunResult};
@@ -15,7 +14,8 @@ use shoal_store::{State, Write};
 
 use super::{
     Delivery, RunKind, RunWriter, StoredRun, get, insert, of_space, record_runner,
-    service::RunnerStart, update,
+    service::{RunnerExit, RunnerStart},
+    update,
 };
 use crate::model::Space;
 use crate::state::WorkspaceState;
@@ -195,7 +195,7 @@ fn uncarry(tx: &Write<'_>, records: &dyn Records, id: &SpaceId) -> Result<Follow
         let sent = (run.ended).filter(|ended| ended.delivery == Delivery::Carried);
         tx.put(&RunWriter::new(), back);
         if let Some(ended) = sent {
-            let (message, kind) = (update(&run, ended.result), AlertKind::CommandEnded);
+            let (message, kind) = (update(&run, &ended), AlertKind::CommandEnded);
             let queued = messages::queue_shoal_message(tx, records, id, kind, &message)?;
             follow_ups = follow_ups.and(queued);
         }
@@ -334,12 +334,9 @@ impl Agents {
 
     /// Start the runners of the runs packages brought here whose
     /// workspaces are prepared, each keeping its first arrival. Returns
-    /// each runner's exit code once it exits, which [`Self::runner_exited`]
-    /// takes. A run whose runner does not start ends as failed.
-    pub async fn start_carried_runs(
-        &self,
-        daemon: &dyn Daemon,
-    ) -> Vec<(RunId, BoxFuture<'static, i32>)> {
+    /// each runner's exit, after which [`Self::runner_exited`] ends its
+    /// run. A run whose runner does not start ends as failed.
+    pub async fn start_carried_runs(&self, daemon: &dyn Daemon) -> Vec<(RunId, RunnerExit)> {
         let mut exits = Vec::new();
         for (id, waiting) in waiting_by_space(&self.store.state()) {
             match daemon.spaces().find_space(&id).await {
@@ -358,7 +355,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &Space,
         waiting: Vec<StoredRun>,
-    ) -> Vec<(RunId, BoxFuture<'static, i32>)> {
+    ) -> Vec<(RunId, RunnerExit)> {
         let id = &workspace.id;
         let shared = match self.shared_variables(daemon, id).await {
             Ok(shared) => shared,
@@ -399,7 +396,7 @@ impl Agents {
             code: 1,
             seconds: 0,
         };
-        if let Err(error) = self.record_run_end(daemon, run, failed).await {
+        if let Err(error) = self.record_run_end(daemon, run, Some(failed)).await {
             log!("end a carried run whose runner did not start: {error:#}");
         }
     }
@@ -411,7 +408,7 @@ impl Agents {
         daemon: &dyn Daemon,
         run: &StoredRun,
         handed: HandedRun,
-    ) -> Result<BoxFuture<'static, i32>> {
+    ) -> Result<RunnerExit> {
         let start = RunnerStart {
             run: &run.run_id,
             workspace: &run.space_id,

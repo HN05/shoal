@@ -27,7 +27,7 @@ pub(super) async fn follow(
         .follow_run(&run, answer::hangup(&mut stream))
         .await;
     let body = match followed {
-        Ok(Some(result)) => Body::RunResult(result),
+        Ok(Some(end)) => Body::RunEnd(end),
         Ok(None) => return Ok(()),
         Err(error) => answer::failure(&error),
     };
