@@ -43,6 +43,7 @@ pub(crate) mod registration;
 mod reports;
 pub(crate) mod reruns;
 mod single_use;
+mod stuck;
 mod superseded;
 mod taken;
 mod untaken;
@@ -53,6 +54,8 @@ pub use claimed::records::forget_of as forget_claim_of;
 pub use claimed::records::spaces as claimed_spaces;
 pub use load::JobLoad;
 pub use overrun::GRACE;
+#[cfg(any(test, feature = "test-support"))]
+pub use passes::pass;
 pub use passes::run;
 pub use pooled::ClaimedHere;
 pub use registration::Registration;
@@ -136,6 +139,7 @@ pub struct Runners {
     permits_busy: Mutex<HashMap<RepositoryId, Instant>>,
     waiting_read: Mutex<Option<Instant>>,
     reported: reports::ReportedJobs,
+    stuck: stuck::StuckJobs,
     images: images::JobImages,
     held_back_told: Mutex<Option<shoal_daemon_base::containers::NoWorkspaceContainers>>,
     runs: Mutex<HashMap<QueueEntryId, RunCheck>>,
@@ -236,6 +240,7 @@ impl Runners {
 
     pub fn keep_claimed(&self, claimed: &HashSet<QueueEntryId>) {
         lock(&self.runs).retain(|entry, _| claimed.contains(entry));
+        self.stuck.keep_claimed(claimed);
     }
 
     #[cfg(any(test, feature = "test-support"))]

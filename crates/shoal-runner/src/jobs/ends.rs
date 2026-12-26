@@ -6,7 +6,7 @@ use shoal_daemon_base::{
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
 use shoal_protocol::alerts::AlertKind;
 
-use super::{ClaimedJob, overrun::ended_job};
+use super::{ClaimedJob, overrun::ended_job, stuck::Failure};
 use crate::{Runner, daemon::Daemon, log};
 
 impl Runner {
@@ -17,24 +17,53 @@ impl Runner {
         let jobs = self.claimed_jobs().await?;
         (self.jobs).keep_claimed(&jobs.iter().map(|job| job.id.clone()).collect());
         for job in jobs {
-            let running = match &job.execution_id {
-                Some(execution) => {
-                    let place = self.job_place(daemon, &job).await?;
-                    (daemon.executions().job_execution_runs(&place, execution)).await?
-                }
-                None if self.claiming(&job.id).await? => true,
-                None => self.adopt_job_execution(daemon, &job).await?,
-            };
-            if running && !self.ended_overrun_job(daemon, &job).await {
-                continue;
+            match self.finish_if_ended(daemon, &job).await {
+                Ok(()) => self.jobs.stuck.passed(&job.id),
+                Err(error) => self.tell_stuck_job(&job, &error).await,
             }
-            if super::lock(&self.jobs.disk_stops).contains_key(&job.id) {
-                continue;
-            }
-            self.finish_job(daemon, &job).await?;
         }
         self.sweep_job_containers(daemon).await;
         self.remove_unclaimed_job_directories().await
+    }
+
+    /// A job that fails here keeps its claim, and the slot it holds, until a
+    /// later pass gets through.
+    async fn finish_if_ended(&self, daemon: &dyn Daemon, job: &ClaimedJob) -> Result<()> {
+        let running = match &job.execution_id {
+            Some(execution) => {
+                let place = self.job_place(daemon, job).await?;
+                (daemon.executions().job_execution_runs(&place, execution)).await?
+            }
+            None if self.claiming(&job.id).await? => true,
+            None => self.adopt_job_execution(daemon, job).await?,
+        };
+        if running && !self.ended_overrun_job(daemon, job).await {
+            return Ok(());
+        }
+        if super::lock(&self.jobs.disk_stops).contains_key(&job.id) {
+            return Ok(());
+        }
+        self.finish_job(daemon, job).await
+    }
+
+    /// The user hears of a job once until it gets through, and the log names
+    /// each new error.
+    async fn tell_stuck_job(&self, job: &ClaimedJob, error: &anyhow::Error) {
+        let name = &job.job.job.name;
+        let failure = self.jobs.stuck.failed(&job.id, format!("{error:#}"));
+        if failure != Failure::Repeated {
+            log!("runner: {name}: {error:#}");
+        }
+        if failure != Failure::New {
+            return;
+        }
+        let message = format!(
+            "The CI job {name} of {} could not be ended: {error:#}. Its space {} keeps its place \
+             on this machine until that error clears and a later pass of the runner ends it.",
+            job.job.run.url, job.space_id
+        );
+        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
+        self.notifications.notify_user(alert).await;
     }
 
     pub async fn wake_runner_for_ended_job(&self, id: &ExecutionId) {

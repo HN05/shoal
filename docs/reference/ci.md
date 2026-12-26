@@ -430,6 +430,12 @@ Shoal stops runners still alive a minute after the forge reports the run
 finished. If the runner disappears during a daemon outage the forge may
 have to time out the job.
 
+A job whose end Shoal cannot settle, such as one whose processes a dead
+mount keeps from stopping, keeps its place on the machine until a later
+pass gets through, and a `runner_failed` alert names it, its space and the
+error once. The place frees once that error clears and a pass ends the job.
+The machine's other jobs end, start and are polled as usual.
+
 ### Stop a job
 
 [Load protection](load.md#stopped-ci-jobs) and critically low disk space
