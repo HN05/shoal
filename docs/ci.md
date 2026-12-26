@@ -42,7 +42,7 @@ which `shoal run doctest` runs, ignores the setting.
 [check_doctests.py](../scripts/check_doctests.py) refuses the setting where it
 would skip a doc test.
 
-Run `shoal run test-affected` to reproduce PR selection. Keep inputs in
+Run `shoal run rust` to reproduce PR selection. Keep inputs in
 the package that uses them or its dependencies so
 [affected_packages.py](../scripts/affected_packages.py) finds consumers.
 The root depends on every crate. Update
