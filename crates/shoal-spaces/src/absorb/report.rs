@@ -8,7 +8,7 @@ use crate::{
     scope::Caller,
 };
 use shoal_protocol::{
-    absorb::Absorbed,
+    absorb::{Absorbed, MovedAccess},
     events::AbsorbEvent,
     model::{LinkedItem, SpaceLinks},
 };
@@ -37,10 +37,10 @@ impl Spaces {
     }
 
     async fn journal_absorb(&self, absorbed: &Absorbed) -> Result<()> {
-        let method = absorbed.merge.as_ref().map(|merge| merge.method);
         let into = AbsorbEvent {
             space: absorbed.into.clone(),
-            method,
+            method: None,
+            worktrees: Vec::new(),
             links: Vec::new(),
             files: Vec::new(),
             threads: Vec::new(),
@@ -49,12 +49,15 @@ impl Spaces {
         };
         let took = AbsorbEvent {
             space: absorbed.space.clone(),
-            method,
+            method: None,
+            worktrees: (absorbed.worktrees.iter())
+                .map(|moved| moved.worktree.clone())
+                .collect(),
             links: link_urls(&absorbed.links),
             files: absorbed.files.clone(),
             threads: absorbed.threads.clone(),
             children: absorbed.children.clone(),
-            carried: absorbed.carried.clone(),
+            carried: Vec::new(),
         };
         let (target, taker) = (absorbed.space.id.clone(), absorbed.into.id.clone());
         (self.store)
@@ -78,23 +81,14 @@ fn taken_over(absorbed: &Absorbed) -> String {
         "Shoal absorbed {} into this space.",
         absorbed.space.name
     )];
-    if let Some(merge) = &absorbed.merge {
-        let commits = match merge.commits.is_empty() {
-            true => String::new(),
-            false => format!(": {}", merge.commits.join("; ")),
-        };
-        sentences.push(format!(
-            "Its branch {} merged into {} by {}{commits}.",
-            merge.branch, merge.into, merge.method
-        ));
-    }
-    if absorbed.discarded {
-        sentences.push("Its code stayed behind on its branch and in its checkpoint.".to_owned());
-    }
     let listed = [
         (
-            "Its uncommitted files are uncommitted changes here, to review and commit",
-            absorbed.carried.clone(),
+            "Its worktree accesses are this space's now",
+            absorbed
+                .worktrees
+                .iter()
+                .map(MovedAccess::described)
+                .collect(),
         ),
         ("Its links are this space's now", link_urls(&absorbed.links)),
         (

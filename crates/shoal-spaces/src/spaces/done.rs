@@ -113,24 +113,6 @@ impl Spaces {
         Ok(recorded(&self.store.state(), id))
     }
 
-    pub async fn record_integrated(
-        &self,
-        daemon: &dyn Daemon,
-        id: &SpaceId,
-        head: CommitId,
-    ) -> Result<()> {
-        let (id, records) = (id.to_owned(), self.records.clone());
-        let follow_ups = self
-            .store
-            .write(move |tx| {
-                let completion = decide::integrated(recorded(&tx.state(), &id), head);
-                let (_, follow_ups) = record_completion(tx, &*records, &id, &completion)?;
-                Ok(follow_ups)
-            })
-            .await?;
-        self.follow_up(daemon, follow_ups).await
-    }
-
     /// Prepare the restore of a stopped agent of the space `id` that a
     /// resume asks for, before it takes the queue gate. Where a completion
     /// is recorded, take the space's item claim, which recording a

@@ -44,6 +44,12 @@
             "$ref": "#/$defs/ItemNumber"
           },
           "type": "array"
+        },
+        "worktrees": {
+          "items": {
+            "$ref": "#/$defs/WorktreeRef"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -3157,6 +3163,44 @@
         "id",
         "name",
         "branch"
+      ],
+      "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
       ],
       "type": "object"
     }

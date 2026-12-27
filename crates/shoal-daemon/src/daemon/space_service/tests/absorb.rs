@@ -12,8 +12,7 @@ use crate::{
         test_support::{chat, manager, repository},
         workspace_files::Attacher,
     },
-    forge::items::action::MergeMethod,
-    model::{LinkedItem, Relation, Workspace},
+    model::{Access as WorktreeAccess, LinkedItem, Relation, Workspace},
     protocol::RemovalMethod,
     state::WorkspaceState,
     test_support::{commit, git},
@@ -77,9 +76,6 @@ fn absorb(space: &Workspace) -> Absorb {
     Absorb {
         space: SpaceSelector::id(&space.id),
         into: None,
-        method: None,
-        message: None,
-        discard_uncommitted: false,
         force: false,
     }
 }
@@ -103,6 +99,22 @@ fn head(path: &Path) -> String {
     git(path, &["rev-parse", "HEAD"]).trim().to_owned()
 }
 
+fn status(path: &Path) -> String {
+    git(path, &["status", "--porcelain"])
+}
+
+/// The space's access to the worktree of `workspace`, and whether it holds it.
+async fn access_to(
+    manager: &Manager,
+    space: &shoal_ids::space_ids::SpaceId,
+    workspace: &Workspace,
+) -> Option<(WorktreeAccess, bool)> {
+    let space = manager.spaces.space_by_id(space).await.unwrap();
+    (space.accesses.iter())
+        .find(|access| access.worktree.id == workspace.repository.worktree.id)
+        .map(|access| (access.access, access.hold.is_some()))
+}
+
 /// The kinds of the events the space `id` recorded, oldest first.
 async fn event_kinds(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> Vec<EventKind> {
     let events = manager.space_events(None, 500).await.unwrap();
@@ -115,7 +127,7 @@ async fn event_kinds(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> V
 }
 
 #[tokio::test]
-async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records() {
+async fn a_done_workspace_moves_its_worktree_and_records_to_its_parent_and_no_code() {
     let Tree {
         _temp,
         manager,
@@ -147,7 +159,7 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
     .unwrap();
     fs::remove_file(&report).unwrap();
     done(&manager, &worker.id).await;
-    let worker_head = head(&worker.path);
+    let heads = (head(&parent.path), head(&worker.path));
 
     let absorbed = manager
         .spaces
@@ -156,15 +168,7 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
         .unwrap();
 
     assert_eq!(absorbed.into.id, parent.id);
-    let merge = absorbed.merge.unwrap();
-    assert_eq!(merge.method, MergeMethod::Merge);
-    assert_eq!(merge.commits.len(), 1, "{:?}", merge.commits);
-    assert_eq!(head(&parent.path), worker_head, "a fast-forward");
-    assert_eq!(absorbed.carried, ["notes"]);
-    assert_eq!(
-        git(&parent.path, &["status", "--porcelain"]),
-        "?? draft\n?? notes\n"
-    );
+    assert_eq!(absorbed.worktrees.len(), 1, "{:?}", absorbed.worktrees);
     assert_eq!(absorbed.files, ["report.md"]);
     let files = manager
         .spaces
@@ -184,15 +188,19 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
         leaf.parent.as_ref().map(|above| &above.id),
         Some(&parent.id)
     );
-    let base = leaf.base_writer().map(|base| &base.id);
-    assert_eq!(
-        base,
-        Some(&parent.id),
-        "built on the branch that took the work"
-    );
-
     drop(manager.gates.quiesce().await);
     assert!(manager.spaces.workspace_by_id(&worker.id).await.is_err());
+    // The worktree outlives the space that worked there.
+    assert_eq!((head(&parent.path), head(&worker.path)), heads);
+    assert_eq!(status(&worker.path), "?? notes\n");
+    assert_eq!(status(&parent.path), "?? draft\n");
+    let access = access_to(&manager, &parent.id, &worker).await;
+    assert_eq!(access, Some((WorktreeAccess::Write, true)));
+    let taker = manager.spaces.workspace_by_id(&parent.id).await.unwrap();
+    assert_eq!(taker.path, parent.path, "it works where it worked");
+    let leaf = manager.spaces.workspace_by_id(&leaf.id).await.unwrap();
+    let base = leaf.base_worktree.as_ref().map(|base| &base.worktree.id);
+    assert_eq!(base, Some(&worker.repository.worktree.id));
     let worker_events = event_kinds(&manager, &worker.id).await;
     assert!(
         worker_events.contains(&EventKind::Absorbed),
@@ -210,7 +218,7 @@ async fn a_done_workspace_folds_into_its_parent_which_takes_its_work_and_records
 }
 
 #[tokio::test]
-async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
+async fn a_forced_absorb_takes_the_open_threads_of_a_space_that_is_not_done() {
     let Tree {
         _temp,
         manager,
@@ -262,7 +270,6 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
     assert_eq!(head(&parent.path), parent_head);
 
     let request = Absorb {
-        method: Some(MergeMethod::Squash),
         force: true,
         ..absorb(&worker)
     };
@@ -306,11 +313,7 @@ async fn a_forced_squash_takes_the_open_threads_of_work_that_is_not_done() {
         .map(|file| file.id)
         .collect();
     assert_eq!(sent, files.iter().map(|file| file.id).collect::<Vec<_>>());
-    let parents = git(&parent.path, &["show", "-s", "--format=%P %s", "HEAD"]);
-    assert_eq!(
-        parents.trim(),
-        format!("{parent_head} Absorb worker from branch 'worker'")
-    );
+    assert_eq!(head(&parent.path), parent_head);
 }
 
 #[tokio::test]
@@ -349,48 +352,9 @@ async fn refusals_fire_before_anything_changes() {
         .await
         .unwrap();
 
-    // The parent's own uncommitted edit to the file the merge brings.
-    fs::write(parent.path.join("feature"), "the parent's own\n").unwrap();
-    let before = (head(&parent.path), head(&worker.path));
-    let touched = manager
-        .spaces
-        .absorb_space(&manager.daemon(), &absorb(&worker), Caller::root())
-        .await
-        .unwrap_err();
-    assert!(format!("{touched:#}").contains("feature"), "{touched:#}");
-    assert_eq!((head(&parent.path), head(&worker.path)), before);
     let leaf = manager.spaces.workspace_by_id(&leaf.id).await.unwrap();
     assert_eq!(leaf.parent.map(|above| above.id), Some(worker.id.clone()));
-
-    let repo = manager
-        .repositories
-        .repository(worker.repository_id())
-        .await
-        .unwrap();
-    let chat = chat(&manager, "coordinator", "chat", Some(&repo), None).await;
-    let code = Absorb {
-        into: Some(SpaceSelector::id(&chat.id)),
-        ..absorb(&worker)
-    };
-    let refused = manager
-        .spaces
-        .absorb_space(&manager.daemon(), &code, Caller::root())
-        .await
-        .unwrap_err();
-    assert!(
-        format!("{refused:#}").contains("shoal worktree add"),
-        "{refused:#}"
-    );
-    let discarded = Absorb {
-        force: true,
-        ..code
-    };
-    let absorbed = manager
-        .spaces
-        .absorb_space(&manager.daemon(), &discarded, Caller::root())
-        .await
-        .unwrap();
-    assert!(absorbed.discarded && absorbed.merge.is_none());
+    assert_eq!(access_to(&manager, &parent.id, &worker).await, None);
 }
 
 #[tokio::test]
@@ -422,85 +386,7 @@ async fn a_scoped_caller_absorbs_only_the_spaces_below_its_own() {
 }
 
 #[tokio::test]
-async fn a_child_the_taking_branch_builds_on_goes_onto_what_the_absorbed_one_built_on() {
-    let Tree {
-        _temp,
-        manager,
-        parent,
-        worker,
-        leaf,
-    } = tree().await;
-    // The workspace taking the work builds on the absorbed one's child.
-    let taker = child(&manager, &parent, "taker", Some("leaf")).await;
-    done(&manager, &worker.id).await;
-    let request = Absorb {
-        into: Some(SpaceSelector::id(&taker.id)),
-        ..absorb(&worker)
-    };
-
-    manager
-        .spaces
-        .absorb_space(&manager.daemon(), &request, Caller::root())
-        .await
-        .unwrap();
-
-    let leaf = manager.spaces.workspace_by_id(&leaf.id).await.unwrap();
-    assert_eq!(leaf.base_worktree, None, "onto the default branch");
-    // The taker builds on it and holds the absorbed work, which it keeps.
-    let told = manager
-        .agents
-        .agent_messages(&*manager, &SpaceSelector::id(&leaf.id))
-        .await
-        .unwrap();
-    assert!(!told.is_empty());
-    let rebases = told
-        .iter()
-        .any(|message| message.message.contains("git rebase"));
-    assert!(!rebases, "{told:?}");
-    let taker = manager.spaces.workspace_by_id(&taker.id).await.unwrap();
-    let base = taker.base_writer().map(|base| &base.id);
-    assert_eq!(base, Some(&leaf.id));
-}
-
-#[tokio::test]
-async fn an_absorber_built_on_the_absorbed_branch_takes_its_base_instead() {
-    let Tree {
-        _temp,
-        manager,
-        parent,
-        worker,
-        ..
-    } = tree().await;
-    let taker = child(&manager, &parent, "taker", Some("worker")).await;
-    done(&manager, &worker.id).await;
-    let request = Absorb {
-        into: Some(SpaceSelector::id(&taker.id)),
-        ..absorb(&worker)
-    };
-
-    manager
-        .spaces
-        .absorb_space(&manager.daemon(), &request, Caller::root())
-        .await
-        .unwrap();
-
-    let taker = manager.spaces.workspace_by_id(&taker.id).await.unwrap();
-    assert_eq!(taker.base_worktree, None, "never its own base");
-    // Its branch has the absorbed work, which a rebase past it would drop.
-    let told = manager
-        .agents
-        .agent_messages(&*manager, &SpaceSelector::id(&taker.id))
-        .await
-        .unwrap();
-    assert!(!told.is_empty());
-    let rebases = told
-        .iter()
-        .any(|message| message.message.contains("git rebase"));
-    assert!(!rebases, "{told:?}");
-}
-
-#[tokio::test]
-async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
+async fn a_chat_of_another_repository_takes_a_worktree_with_its_unsaved_work() {
     let Tree {
         _temp,
         manager,
@@ -520,31 +406,38 @@ async fn a_forced_absorb_leaves_a_detached_workspaces_commits_to_its_removal() {
         .unwrap();
     fs::write(detached.path.join("probe"), "probe\n").unwrap();
     commit(&detached.path, "probe");
-    let repo = manager
-        .repositories
-        .repository(parent.repository_id())
+    fs::write(detached.path.join("notes"), "unsaved\n").unwrap();
+    let before = head(&detached.path);
+    let other = repository(_temp.path(), "other");
+    let other = (manager.repositories)
+        .register(other.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    let chat = chat(&manager, "coordinator", "chat", Some(&repo), None).await;
+    let chat = chat(&manager, "coordinator", "chat", Some(&other), None).await;
     let request = Absorb {
         into: Some(SpaceSelector::id(&chat.id)),
         force: true,
         ..absorb(&detached)
     };
 
-    let absorbed = manager
+    manager
         .spaces
         .absorb_space(&manager.daemon(), &request, Caller::root())
         .await
         .unwrap();
 
-    assert!(absorbed.discarded);
     drop(manager.gates.quiesce().await);
     assert!(manager.spaces.workspace_by_id(&detached.id).await.is_err());
+    let access = access_to(&manager, &chat.id, &detached).await;
+    assert_eq!(access, Some((WorktreeAccess::Write, true)));
+    assert_eq!(head(&detached.path), before);
+    assert_eq!(status(&detached.path), "?? notes\n");
+    let chat = manager.spaces.space_by_id(&chat.id).await.unwrap();
+    assert!(chat.worktree().is_none(), "it does not work there");
 }
 
 #[tokio::test]
-async fn a_reader_of_the_absorbed_worktree_stays_and_stops_reading_it() {
+async fn a_reader_of_the_absorbed_worktree_keeps_reading_it() {
     let Tree {
         _temp,
         manager,
@@ -569,14 +462,12 @@ async fn a_reader_of_the_absorbed_worktree_stays_and_stops_reading_it() {
         .unwrap();
 
     drop(manager.gates.quiesce().await);
-    let reader = manager.spaces.space_by_id(&reader.id).await.unwrap();
-    let reads =
-        (reader.accesses.iter()).filter(|access| access.access == crate::model::Access::Read);
-    assert_eq!(reads.count(), 0, "{:?}", reader.accesses);
+    let access = access_to(&manager, &reader.id, &worker).await;
+    assert_eq!(access.map(|(access, _)| access), Some(WorktreeAccess::Read));
 }
 
 #[tokio::test]
-async fn a_workspace_built_on_the_absorbed_branch_elsewhere_follows_its_work() {
+async fn a_workspace_stacked_on_the_absorbed_branch_stays_there() {
     let Tree {
         _temp,
         manager,
@@ -595,7 +486,10 @@ async fn a_workspace_built_on_the_absorbed_branch_elsewhere_follows_its_work() {
         .unwrap();
 
     let sibling = manager.spaces.workspace_by_id(&sibling.id).await.unwrap();
-    let base = sibling.base_writer().map(|base| &base.id);
-    assert_eq!(base, Some(&parent.id));
-    assert_eq!(sibling.parent.map(|above| above.id), Some(parent.id));
+    let base = sibling.base_worktree.as_ref().map(|base| &base.worktree.id);
+    assert_eq!(base, Some(&worker.repository.worktree.id));
+    assert_eq!(
+        sibling.parent.as_ref().map(|above| &above.id),
+        Some(&parent.id)
+    );
 }

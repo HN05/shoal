@@ -423,6 +423,13 @@ fn work(log: &mut Log) {
         "space": child_workspace(),
         "threads": [{"space_number": 4, "item": 1, "number": "4.1"}],
     }}));
+    log.event(json!({"kind": "absorbed_space", "absorb": {
+        "space": child_workspace(),
+        "worktrees": [
+            {"id": "w12", "number": 12, "path": "/work/fix", "branch": "fix"},
+            {"id": "w13", "number": 13, "path": "/work/detached"},
+        ],
+    }}));
     log.event(json!({
         "kind": "absorbed_space",
         "absorb": {"space": child_workspace(), "method": "merge"},

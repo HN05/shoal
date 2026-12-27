@@ -366,8 +366,9 @@ scoped process's restore list and picker offer only the spaces it may restore.
 
 ## Absorb a space
 
-`shoal absorb <space> [--into <space>]` folds a space into another and removes
-it.
+`shoal absorb <space> [--into <space>]` moves a space's work to another space
+and removes it. It merges no code and changes no branch or file. To combine two
+worktrees' code, [merge one into the other](branches.md#merge-one-worktree-into-another).
 
 - Your own terminal absorbs any space, by default into its parent. A top-level
   space needs `--into`.
@@ -379,49 +380,35 @@ spaces below it.
 ### Done spaces only
 
 Absorb refuses a space whose completion is not recorded at its current HEAD.
-`--force` takes such a space and stops its agent first. A space that reads its
-worktree stays and stops reading it. A done space's running agent stops
-with its removal.
+`--force` takes such a space and stops its agent first. A done space's running
+agent stops with its removal.
 
-### Code
+It also refuses, changing nothing:
 
-Where both spaces are workspaces of one repository, the absorbed space's branch
-merges into the other's branch, in its worktree. The merge uses `-X` and
-`--message` as [a local merge](branches.md#local-merges)
-takes them, else `[merge] method`. A merge commit, or a squash without
-`--message`, gets a message naming the absorbed space and its branch. A squash
-or rebase records the absorbed space's completion as integrated.
-
-The absorbed space's uncommitted and untracked files then carry over into that
-worktree as uncommitted changes, never as a commit. `--discard-uncommitted`
-leaves them behind.
-
-The worktree that takes them need not be clean. Absorb refuses, changing
-nothing:
-
-- when the merge would not apply cleanly,
-- when the merge or the carried files would touch a file with uncommitted
-  changes there,
-- when the carried files would replace a file it ignores,
-- while another lifecycle operation, such as a stop or a removal, runs in
-  either workspace.
-
-Absorb neither fetches nor pushes the default branch. `[merge] enabled`, the
-`merge` permission and review gates do not apply.
-
-A chat has no code to merge. A space without a branch in the absorbed space's
-repository takes no code either. Absorb then refuses a workspace with
-uncommitted files or commits the default branch lacks, naming
-`shoal worktree add`. `--force` absorbs it and leaves its code behind.
+- while a removal holds either space,
+- while another lifecycle operation, such as a stop, runs in a worktree that
+  would move,
+- when a space directly below the absorbed one runs on another machine, which
+  it names. Reparent that space first.
 
 ### What moves
 
-The space that takes the work also takes the absorbed space's:
+The other space takes the absorbed space's:
 
+- access to worktrees, with its holds,
 - links, with their relations and watches,
 - attached files,
 - open threads: those it opened, under the new space's numbers, and those it
   held, now held by the new space.
+
+Where both spaces have access to a worktree, the other space keeps the wider
+access. It holds the worktree when either space held it.
+
+Any space can take the accesses, such as a chat, a workspace of another
+repository or one without a worktree. It goes on working where it worked. The
+worktree the absorbed space worked in stays with its branch and its
+uncommitted files, and other spaces keep their access to it. A workspace
+stacked on its branch stays stacked there.
 
 Absorb withdraws the absorbed space's pending PR proposals and push requests.
 Its issue proposals stay with the repository.
@@ -429,26 +416,15 @@ Its issue proposals stay with the repository.
 The spaces directly below the absorbed space move up one level, below its
 parent, and each logs its parent change.
 
-A workspace built on the absorbed branch then builds on the branch that took
-the merge. It builds instead on what the absorbed branch built on, its base
-workspace's branch or else the default branch, in two cases:
-
-- when no branch took the merge, as when a chat absorbs the space,
-- when the branch that took the merge builds on the absorbed one.
-
-Its PRs are retargeted to the new base, and its agent is told the rebase
-command.
-
 Both spaces' logs record the absorb. When you are not the agent of the space
 that took the work, that agent gets a message saying what it took over.
 
 ### Removal
 
-The absorbed space then goes as `shoal rm` removes it: in the background,
-keeping a checkpoint and its branch. A hold of the user's refuses an agent as
-its `user_holds` permission says. `shoal restore` reopens the space's files,
-without what moved. `--json` reports the merge, the carried files and
-everything that moved.
+The absorbed space then goes in the background, as `shoal rm` removes a space
+whose worktree another space holds. A hold of the user's refuses an agent as
+its `user_holds` permission says. `shoal restore` reopens the space without
+what moved. `--json` reports everything that moved.
 
 ## Holds
 

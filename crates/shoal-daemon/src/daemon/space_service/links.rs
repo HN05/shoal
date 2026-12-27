@@ -27,7 +27,7 @@ use shoal_protocol::protocol::{ItemContext, RepoTarget, RunsOf};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::IssueStatus;
 use shoal_refs::BranchName;
-use shoal_spaces::daemon::{Dropped, Onto, OpenIssue, PushedMerge, Restack};
+use shoal_spaces::daemon::{Dropped, OpenIssue, PushedMerge};
 
 use crate::config::Effective;
 use crate::daemon::{Manager, scope::Caller};
@@ -405,28 +405,6 @@ impl shoal_spaces::daemon::PullRequests for Manager {
         others: &'a [&'a SpaceId],
     ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>> {
         Box::pin(self.links.claim_change_items(id, others))
-    }
-
-    fn restack<'a>(
-        &'a self,
-        stacked: &'a SpaceId,
-        restack: &'a Restack<'_>,
-    ) -> BoxFuture<'a, Result<()>> {
-        let restack = shoal_links::stack::Restack {
-            base: restack.base,
-            head: restack.head,
-            merged_heads: restack.merged_heads,
-            target: restack.target,
-            onto: match restack.onto {
-                Onto::Remote => shoal_links::stack::Onto::Remote,
-                Onto::Local => shoal_links::stack::Onto::Local,
-                Onto::Held => shoal_links::stack::Onto::Held,
-            },
-            new_base: restack.new_base.clone(),
-            cause: restack.cause,
-            account: restack.account,
-        };
-        Box::pin(async move { self.links.restack(self, stacked, &restack).await })
     }
 
     fn set_draft<'a>(

@@ -18717,7 +18717,15 @@
                         "worktree": {
                           "branch": "child"
                         }
-                      }
+                      },
+                      "worktrees": [
+                        {
+                          "branch": "child",
+                          "id": "w12",
+                          "number": 12,
+                          "path": "/src/shoal/child"
+                        }
+                      ]
                     },
                     "cause": null,
                     "created_at": 1795900238,

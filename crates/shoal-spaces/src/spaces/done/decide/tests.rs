@@ -4,7 +4,7 @@ use shoal_coordination::follow_ups::FollowUps as CoordinationFollowUps;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::{assignments::Done, test_support};
 
-use super::{Recorded, Request, completion, done, integrated, undone};
+use super::{Recorded, Request, completion, done, undone};
 use crate::{
     follow_ups::{FollowUp, FollowUps},
     model::{Completion, Space},
@@ -123,34 +123,6 @@ fn completion_requests_cleanup_when_the_settings_do() {
     let by_default = completion(Done::default(), "abc".to_owned().into(), Vec::new(), true);
 
     assert!(by_default.cleanup);
-}
-
-#[test]
-fn integrated_keeps_what_the_recorded_completion_says() {
-    let recorded = Completion {
-        cleanup: true,
-        summary: Some("Fixed".to_owned()),
-        ..finished()
-    };
-
-    let completion = integrated(Some(recorded.clone()), "def".to_owned().into());
-
-    let expected = Completion {
-        head: "def".to_owned().into(),
-        integrated: true,
-        ..recorded
-    };
-    assert_eq!(completion, expected);
-}
-
-#[test]
-fn integrated_without_a_completion_requests_no_cleanup() {
-    let completion = integrated(None, "def".to_owned().into());
-
-    assert!(
-        completion.integrated && !completion.cleanup,
-        "{completion:?}"
-    );
 }
 
 #[test]

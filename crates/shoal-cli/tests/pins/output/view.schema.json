@@ -44,6 +44,12 @@
             "$ref": "#/$defs/ItemNumber"
           },
           "type": "array"
+        },
+        "worktrees": {
+          "items": {
+            "$ref": "#/$defs/WorktreeRef"
+          },
+          "type": "array"
         }
       },
       "required": [

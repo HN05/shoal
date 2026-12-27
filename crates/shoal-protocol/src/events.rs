@@ -408,8 +408,11 @@ pub struct HandoffEvent {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct AbsorbEvent {
     pub space: crate::model::SpaceRef,
+    /// Only in stored events of absorbs that still merged code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub method: Option<crate::forge::items::action::MergeMethod>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worktrees: Vec<crate::model::WorktreeRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub links: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -418,6 +421,7 @@ pub struct AbsorbEvent {
     pub threads: Vec<crate::item_numbers::ItemNumber>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<crate::model::SpaceRef>,
+    /// Only in stored events, as `method`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub carried: Vec<String>,
 }

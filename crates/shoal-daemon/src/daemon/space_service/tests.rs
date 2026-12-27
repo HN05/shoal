@@ -54,7 +54,6 @@ mod starts_waiting;
 mod sub_issue_edits;
 mod tmp_dirs;
 mod tree;
-mod tree_move_up;
 mod workspace_branches;
 mod workspace_checkpoints;
 mod workspace_converted;

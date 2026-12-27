@@ -1,37 +1,11 @@
 {
   "$defs": {
-    "AbsorbedCode": {
-      "properties": {
-        "branch": {
-          "$ref": "#/$defs/BranchName"
-        },
-        "commit": {
-          "$ref": "#/$defs/CommitId"
-        },
-        "commits": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "into": {
-          "$ref": "#/$defs/BranchName"
-        },
-        "method": {
-          "$ref": "#/$defs/MergeMethod"
-        },
-        "updated": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "branch",
-        "into",
-        "method",
-        "commit",
-        "updated"
+    "Access": {
+      "enum": [
+        "read",
+        "write"
       ],
-      "type": "object"
+      "type": "string"
     },
     "Actor": {
       "enum": [
@@ -41,9 +15,6 @@
       "type": "string"
     },
     "BranchName": {
-      "type": "string"
-    },
-    "CommitId": {
       "type": "string"
     },
     "IssueAssignee": {
@@ -118,13 +89,30 @@
       ],
       "type": "object"
     },
-    "MergeMethod": {
-      "enum": [
-        "merge",
-        "rebase",
-        "squash"
+    "MovedAccess": {
+      "properties": {
+        "access": {
+          "$ref": "#/$defs/Access"
+        },
+        "hold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeHold"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "worktree": {
+          "$ref": "#/$defs/WorktreeRef"
+        }
+      },
+      "required": [
+        "worktree",
+        "access"
       ],
-      "type": "string"
+      "type": "object"
     },
     "RefWorktree": {
       "properties": {
@@ -227,24 +215,64 @@
         "name"
       ],
       "type": "object"
+    },
+    "WorktreeHold": {
+      "properties": {
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "carried": {
-      "items": {
-        "type": "string"
-      },
-      "type": "array"
-    },
     "children": {
       "items": {
         "$ref": "#/$defs/SpaceRef"
       },
       "type": "array"
-    },
-    "discarded": {
-      "type": "boolean"
     },
     "files": {
       "items": {
@@ -257,16 +285,6 @@
     },
     "links": {
       "$ref": "#/$defs/SpaceLinks"
-    },
-    "merge": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/AbsorbedCode"
-        },
-        {
-          "type": "null"
-        }
-      ]
     },
     "space": {
       "$ref": "#/$defs/SpaceRef"
@@ -286,6 +304,12 @@
     "withdrawn": {
       "items": {
         "$ref": "#/$defs/ItemNumber"
+      },
+      "type": "array"
+    },
+    "worktrees": {
+      "items": {
+        "$ref": "#/$defs/MovedAccess"
       },
       "type": "array"
     }

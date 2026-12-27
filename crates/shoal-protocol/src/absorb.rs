@@ -1,11 +1,9 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_refs::{BranchName, CommitId};
 
 use crate::{
-    forge::items::action::MergeMethod,
     item_numbers::ItemNumber,
-    model::{SpaceLinks, SpaceRef},
+    model::{Access, SpaceLinks, SpaceRef, WorktreeHold, WorktreeRef},
     space_names::SpaceSelector,
 };
 
@@ -14,12 +12,6 @@ pub struct Absorb {
     pub space: SpaceSelector,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub into: Option<SpaceSelector>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub method: Option<MergeMethod>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub discard_uncommitted: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub force: bool,
 }
@@ -28,12 +20,8 @@ pub struct Absorb {
 pub struct Absorbed {
     pub space: SpaceRef,
     pub into: SpaceRef,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub merge: Option<AbsorbedCode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub carried: Vec<String>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub discarded: bool,
+    pub worktrees: Vec<MovedAccess>,
     pub links: SpaceLinks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
@@ -47,13 +35,21 @@ pub struct Absorbed {
     pub warnings: Vec<String>,
 }
 
+/// An access that moved, as the space that took it has it now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct AbsorbedCode {
-    pub branch: BranchName,
-    pub into: BranchName,
-    pub method: MergeMethod,
-    pub commit: CommitId,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub commits: Vec<String>,
-    pub updated: bool,
+pub struct MovedAccess {
+    pub worktree: WorktreeRef,
+    pub access: Access,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<WorktreeHold>,
+}
+
+impl MovedAccess {
+    /// `w12 on fix-login (write, held)`.
+    pub fn described(&self) -> String {
+        let WorktreeRef { number, branch, .. } = &self.worktree;
+        let on = (branch.as_ref()).map_or_else(String::new, |branch| format!(" on {branch}"));
+        let held = if self.hold.is_some() { ", held" } else { "" };
+        format!("w{number}{on} ({}{held})", self.access)
+    }
 }

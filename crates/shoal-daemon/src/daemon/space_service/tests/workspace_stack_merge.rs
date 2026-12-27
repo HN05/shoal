@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use shoal_core::test_support::{commit_as, git, git_with_identity};
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_links::stack::{Onto, Restack};
+use shoal_links::stack::Restack;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::test_support::seeds;
 
@@ -128,12 +128,7 @@ fn rebase(merged: &Merged, onto: &str) {
     git_with_identity(&merged.upper.path, &rebase);
 }
 
-async fn restack(
-    manager: &Manager,
-    merged: &Merged,
-    (target, onto): (&str, Onto),
-    new_base: Option<&Workspace>,
-) {
+async fn restack(manager: &Manager, merged: &Merged, target: &str, new_base: Option<&Workspace>) {
     let lower = workspace(manager, &merged.lower).await;
     let target = BranchName::from(target);
     let restack = Restack {
@@ -141,7 +136,6 @@ async fn restack(
         head: &merged.merged,
         merged_heads: &[BranchName::from("lower")],
         target: &target,
-        onto,
         new_base: new_base.map(|base| base.id.clone()),
         cause: EventCause::Pr,
         account: &manager.forges.user_account(),
@@ -155,7 +149,6 @@ async fn restack(
 struct Case {
     target: &'static str,
     own: &'static [&'static str],
-    onto: Onto,
     /// Whether Git has the remote branch the rebase command names.
     fetched: bool,
     compared: &'static str,
@@ -165,16 +158,8 @@ struct Case {
 async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_own_work() {
     let cases = [
         Case {
-            target: "main",
-            own: &["upper-one"],
-            onto: Onto::Local,
-            fetched: false,
-            compared: "refs/heads/main",
-        },
-        Case {
             target: "release",
             own: &["upper-one", "upper-two"],
-            onto: Onto::Remote,
             fetched: true,
             compared: "refs/remotes/origin/release",
         },
@@ -182,7 +167,6 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
         Case {
             target: "main",
             own: &["upper-one"],
-            onto: Onto::Remote,
             fetched: false,
             compared: "refs/heads/main",
         },
@@ -190,7 +174,6 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
     for Case {
         target,
         own,
-        onto,
         fetched,
         compared,
     } in cases
@@ -214,7 +197,7 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
         let unrebased = head(&merged.upper.path);
 
         // The restack comes before the agent rebases.
-        restack(&manager, &merged, (target, onto), None).await;
+        restack(&manager, &merged, target, None).await;
 
         let upper = workspace(&manager, &merged.upper).await;
         assert_eq!(upper.base_worktree, None);
@@ -265,7 +248,7 @@ async fn a_merge_into_a_remaining_base_stacks_on_it_and_compares_with_its_branch
     let merged = merged(&manager, &repo, ("below", &below.path), &["upper-one"]).await;
 
     // As the PR sweep restacks: onto the remote branch the PR merged into.
-    restack(&manager, &merged, ("below", Onto::Remote), Some(&below)).await;
+    restack(&manager, &merged, "below", Some(&below)).await;
 
     let upper = workspace(&manager, &merged.upper).await;
     assert_eq!(upper.base_writer().map(|base| &base.id), Some(&below.id));

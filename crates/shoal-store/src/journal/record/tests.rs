@@ -89,6 +89,12 @@ fn space_events() -> Vec<Value> {
         }})),
         workspace(json!({"kind": "absorbed", "absorb": {"space": chat_child}})),
         workspace(
+            json!({"kind": "absorbed_space", "absorb": {"space": chat_child, "worktrees": [
+                {"id": "w12", "number": 12, "path": "/work/fix", "branch": "fix"},
+                {"id": "w13", "number": 13, "path": "/work/detached"},
+            ]}}),
+        ),
+        workspace(
             json!({"kind": "absorbed_space", "absorb": {"space": workspace_child,
             "carried": ["notes.md"], "children": [chat_child], "files": ["report.md"],
             "links": ["https://forge.example/team/repo/issues/3"], "method": "squash",

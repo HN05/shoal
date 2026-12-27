@@ -1762,10 +1762,10 @@ method = "squash" # "merge", "rebase" or "squash"; no default
 ```
 
 - `enabled = false` turns local merges off. It leaves PR merges and
-  `shoal absorb` alone.
-- `method` sets how a local merge, a PR merge and `shoal absorb` merge, unless
-  `-X` says otherwise. Without it, a PR merges by the forge's default, and the
-  others fast-forward or create a merge commit.
+  `shoal merge --into` alone.
+- `method` sets how a local merge, a PR merge and `shoal merge --into` merge,
+  unless `-X` says otherwise. Without it, a PR merges by the forge's default,
+  and the others fast-forward or create a merge commit.
 
 See [local merges](../../../../../../docs/reference/branches.md#local-merges).
 

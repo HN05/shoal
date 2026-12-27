@@ -61,24 +61,33 @@
       ],
       "subject": "https://forge.example/team/repo/issues/12"
     },
-    "merge": {
-      "branch": "fix-login",
-      "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-      "into": "into 0",
-      "method": "merge",
-      "updated": true
-    },
     "space": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
       "name": "fix-login",
       "worktree": {}
-    }
+    },
+    "worktrees": [
+      {
+        "access": "write",
+        "hold": {},
+        "worktree": {
+          "branch": "fix-login",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f12",
+          "number": 12,
+          "path": "/work/fix-login"
+        }
+      },
+      {
+        "access": "read",
+        "worktree": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f13",
+          "number": 13,
+          "path": "/work/detached"
+        }
+      }
+    ]
   },
   {
-    "carried": [
-      "carried 1"
-    ],
-    "discarded": true,
     "files": [
       "files 1"
     ],
@@ -126,21 +135,25 @@
       "prs": [],
       "related": []
     },
-    "merge": {
-      "branch": "fix-login",
-      "commit": "4083579493ce993013b9bfcee66789b25d020efb",
-      "commits": [
-        "commits 2"
-      ],
-      "into": "into 2",
-      "method": "rebase",
-      "updated": true
-    },
     "space": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
       "name": "Plan",
       "worktree": {}
-    }
+    },
+    "worktrees": [
+      {
+        "access": "read",
+        "hold": {
+          "reason": "reviews it"
+        },
+        "worktree": {
+          "branch": "main",
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f14",
+          "number": 14,
+          "path": "/work/main"
+        }
+      }
+    ]
   },
   {
     "into": {
@@ -152,13 +165,6 @@
       "opened": [],
       "prs": [],
       "related": []
-    },
-    "merge": {
-      "branch": "main",
-      "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
-      "into": "into 3",
-      "method": "squash",
-      "updated": false
     },
     "space": {
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",

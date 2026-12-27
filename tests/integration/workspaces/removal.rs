@@ -492,7 +492,7 @@ fn removal_goes_on_in_the_background_once_its_checks_pass() {
 }
 
 #[test]
-fn absorb_merges_a_done_workspace_into_another_and_removes_it() {
+fn a_worktree_merges_into_another_and_outlives_the_absorb_of_its_space() {
     let fixture = Fixture::new();
     let taker = fixture.add("taker");
     let worker = fixture.add("worker");
@@ -501,28 +501,34 @@ fn absorb_merges_a_done_workspace_into_another_and_removes_it() {
     commit_file(&worker_path, "feature", "feature\n");
     fs::write(worker_path.join("notes"), "unsaved\n").unwrap();
     let (worker_id, taker_id) = (fixture.id("worker"), fixture.id("taker"));
-    assert!(
-        !fixture
-            .run(&["absorb", &worker_id, "--force"])
-            .status
-            .success()
-    );
-    let not_done = fixture.run(&["absorb", &worker_id, "--into", &taker_id]);
+    let number = |id: &str| {
+        let number = &fixture.space(id)["accesses"][0]["worktree"]["number"];
+        format!("w{number}")
+    };
+    let (from, into) = (number(&worker_id), number(&taker_id));
+
+    let merged = fixture.ok(&["merge", &from, "--into", &into]);
+
+    assert_eq!(merged["carried"], serde_json::json!(["notes"]));
+    let feature = git(&worker_path, &["rev-parse", "HEAD"]);
+    assert_eq!(git(&taker_path, &["rev-parse", "HEAD"]), feature);
+    let notes = fs::read_to_string(taker_path.join("notes")).unwrap();
+    assert_eq!(notes, "unsaved\n");
+
+    let absorb = |arguments: &[&str]| {
+        let command = [&["absorb", &worker_id], arguments].concat();
+        fixture.run(&command)
+    };
+    let top_level = absorb(&["--force"]);
+    assert!(!top_level.status.success());
+    let not_done = absorb(&["--into", &taker_id]);
     assert!(!not_done.status.success());
 
+    commit_file(&worker_path, "later", "later\n");
     fixture.ok(&["done", &worker_id]);
-    let absorbed = fixture.ok(&["absorb", &worker_id, "--into", &taker_id, "-X", "squash"]);
+    let absorbed = fixture.ok(&["absorb", &worker_id, "--into", &taker_id]);
 
-    assert_eq!(absorbed["merge"]["method"], "squash");
-    assert_eq!(absorbed["carried"], serde_json::json!(["notes"]));
-    assert_eq!(
-        git(&taker_path, &["log", "-1", "--format=%s"]).trim(),
-        "Absorb worker from branch 'worker'"
-    );
-    assert_eq!(
-        fs::read_to_string(taker_path.join("notes")).unwrap(),
-        "unsaved\n"
-    );
+    assert_eq!(absorbed["worktrees"][0]["access"], "write");
     let log = fixture.run(&["log", &taker_id, "--json"]);
     let printed = String::from_utf8_lossy(&log.stdout);
     assert!(
@@ -530,6 +536,10 @@ fn absorb_merges_a_done_workspace_into_another_and_removes_it() {
         "{printed}"
     );
     wait_removed(&fixture, "worker");
+    assert_eq!(git(&taker_path, &["rev-parse", "HEAD"]), feature);
+    assert!(worker_path.join("later").exists(), "its worktree stays");
+    let accesses = &fixture.space(&taker_id)["accesses"];
+    assert_eq!(accesses.as_array().map(Vec::len), Some(2), "{accesses}");
 }
 
 #[test]

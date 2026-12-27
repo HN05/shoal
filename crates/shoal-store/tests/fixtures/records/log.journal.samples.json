@@ -250,6 +250,37 @@
   },
   {
     "absorb": {
+      "space": {
+        "id": "chat",
+        "name": "talk"
+      },
+      "worktrees": [
+        {
+          "branch": "fix",
+          "id": "w12",
+          "number": 12,
+          "path": "/work/fix"
+        },
+        {
+          "id": "w13",
+          "number": 13,
+          "path": "/work/detached"
+        }
+      ]
+    },
+    "cause": "manual",
+    "error": null,
+    "kind": "absorbed_space",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "absorb": {
       "carried": [
         "notes.md"
       ],

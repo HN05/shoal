@@ -7,7 +7,7 @@ use crate::cli::{
     output::{Palette, Style},
     ui,
 };
-use shoal_protocol::absorb::{Absorb, Absorbed};
+use shoal_protocol::absorb::{Absorb, Absorbed, MovedAccess};
 
 impl LeafCommand for AbsorbArgs {
     const PATH: &'static [&'static str] = &["absorb"];
@@ -28,9 +28,6 @@ pub(super) async fn run(ctx: &CommandContext<AbsorbArgs>, args: AbsorbArgs) -> R
     let request = Absorb {
         space: space.selected(ctx).await?,
         into: ui::LookedUp::maybe_selected(into, ctx).await?,
-        method: args.method,
-        message: args.message,
-        discard_uncommitted: args.discard_uncommitted,
         force: args.force,
     };
     let absorbed = crate::client::removal::absorb(&ctx.paths, request).await?;
@@ -47,26 +44,18 @@ fn report(absorbed: &Absorbed, palette: &Palette) -> String {
         palette.paint(Style::Heading, space),
         palette.paint(Style::Heading, into),
     )];
-    if let Some(merge) = &absorbed.merge {
-        let commits = match merge.commits.len() {
-            1 => "1 commit".to_owned(),
-            count => format!("{count} commits"),
-        };
-        lines.push(format!(
-            "Merged {} ({commits}) into {} by {}",
-            merge.branch, merge.into, merge.method
-        ));
-    }
-    if absorbed.discarded {
-        lines.push("Shoal skipped the code transfer. The original branch and checkpoint still contain the code".to_owned());
-    }
     let links = (absorbed.links.issues.iter())
         .chain(&absorbed.links.prs)
         .chain(&absorbed.links.opened)
         .chain(&absorbed.links.related)
         .map(|item| item.url.to_string());
     let listed = [
-        ("Uncommitted files carried over", absorbed.carried.clone()),
+        (
+            "Worktrees moved",
+            (absorbed.worktrees.iter())
+                .map(MovedAccess::described)
+                .collect(),
+        ),
         ("Links moved", links.collect()),
         ("Files moved", absorbed.files.clone()),
         (

@@ -90,7 +90,6 @@ impl Links {
             head: &head,
             merged_heads: &merged_heads,
             target: &target,
-            onto: Onto::Remote,
             new_base: (base.base_worktree.as_ref())
                 .and_then(WrittenWorktree::writer)
                 .map(|writer| writer.id.clone()),
@@ -189,7 +188,7 @@ impl Links {
     /// A remote branch the repository never fetched, such as `origin`'s in a
     /// repository without that remote, leaves the local one to compare with.
     async fn comparison_ref(&self, workspace: &Workspace, restack: &Restack<'_>) -> Result<String> {
-        let named = comparison(restack.onto, restack.target);
+        let named = shoal_git::remote_ref(REMOTE, restack.target.as_str());
         let fetched = shoal_git::ref_exists(&workspace.path, &named);
         let fetched = (self.file_access)
             .checked(&self.notifications, &workspace.path, fetched)
@@ -287,31 +286,14 @@ pub struct Restack<'a> {
     pub head: &'a CommitId,
     pub merged_heads: &'a [BranchName],
     pub target: &'a BranchName,
-    pub onto: Onto,
     pub new_base: Option<SpaceId>,
     pub cause: EventCause,
     pub account: &'a Account,
 }
 
-/// The ref a restack's rebase names, which the stacked workspace's diff and
-/// reviews compare with from then on.
-fn comparison(onto: Onto, target: &BranchName) -> String {
-    match onto {
-        Onto::Remote => shoal_git::remote_ref(REMOTE, target.as_str()),
-        Onto::Local | Onto::Held => shoal_git::local_ref(target),
-    }
-}
-
 /// The remote whose branch a stacked workspace rebases onto after its base's
 /// PR merged.
 const REMOTE: &str = "origin";
-
-#[derive(Clone, Copy)]
-pub enum Onto {
-    Remote,
-    Local,
-    Held,
-}
 
 struct Tell {
     updates: Vec<Update>,
@@ -365,17 +347,7 @@ fn base_merged_update(
 fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
     let (target, head) = (restack.target, restack.head);
     let base = &restack.base.name;
-    let rebase = match restack.onto {
-        Onto::Remote => {
-            format!("git fetch {REMOTE} && git rebase --onto {REMOTE}/{target} {head}")
-        }
-        Onto::Local => format!("git rebase --onto {target} {head}"),
-        Onto::Held => {
-            return format!(
-                "Base workspace {base} was absorbed; this workspace now builds on {target}{retargeted}. Its branch keeps that work, so it needs no rebase."
-            );
-        }
-    };
+    let rebase = format!("git fetch {REMOTE} && git rebase --onto {REMOTE}/{target} {head}");
     format!("Base workspace {base} merged into {target}{retargeted}. Rebase onto it: {rebase}")
 }
 

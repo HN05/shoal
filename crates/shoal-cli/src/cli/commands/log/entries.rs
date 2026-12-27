@@ -272,6 +272,7 @@ fn took_over(absorb: &AbsorbEvent) -> String {
     }
     let counted = [
         (absorb.carried.len(), "uncommitted files"),
+        (absorb.worktrees.len(), "worktrees"),
         (absorb.links.len(), "links"),
         (absorb.files.len(), "files"),
         (absorb.threads.len(), "threads"),

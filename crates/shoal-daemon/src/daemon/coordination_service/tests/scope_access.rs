@@ -981,9 +981,6 @@ async fn absorbing_refuses_an_outside_space_and_target_together() {
         crate::protocol::RemovalMethod::AbsorbSpace(Box::new(shoal_protocol::absorb::Absorb {
             space: SpaceSelector::id(&outside[0]),
             into: Some(SpaceSelector::id(&outside[1])),
-            method: None,
-            message: None,
-            discard_uncommitted: false,
             force: false,
         }));
     let refused = scope::authorize(&manager, Some(&"scope".into()), &mut absorb).await;

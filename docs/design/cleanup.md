@@ -43,8 +43,7 @@ other machines, the forgotten last sessions, the cancelled restores and
 restarts of the space's stopped agents, and the notice. A crash after the
 commit then loses no notice and runs no cancelled restore. Write while no
 admission holds the [queue's gate](queue.md#limits), so no restore it cancels
-starts meanwhile. An integration that `shoal absorb` records changes only the
-completion.
+starts meanwhile.
 
 Unless `--keep-demos` applies, the completion's transaction also records a
 [stop of each demo](demos.md#stopping-for-completion) the workspace runs and
@@ -116,11 +115,17 @@ it stops still alerts.
 
 ## Absorbing
 
-[Absorb](../reference/removal.md#absorb-a-space) transfers work before
-removing the source. Check all destinations first. Merge committed code
-through the local merge path and leave uncommitted edits unstaged for review.
-Withdraw branch-specific proposals and push requests. Move children up one
-level before removal so they survive.
+[Absorb](../reference/removal.md#absorb-a-space) hands a space's work over
+before it removes the space. It merges no code, since a worktree outlives the
+spaces that use it: the space that takes the work gets the worktree itself, and
+`shoal merge --into` combines worktrees on their own.
+
+One transaction checks both spaces, grants the accesses and moves the children
+up a level, so a refusal changes nothing. The absorbed space keeps its accesses
+until its removal ends them, so each worktree always has a space that keeps it.
+The removal is then confirmed to take no unsaved work and no children, and
+refuses rather than delete either. Pending PR proposals and push requests are
+withdrawn, since they belong to the space that goes.
 
 ## Removal
 

@@ -44,13 +44,13 @@ async fn fold_side(repo: &Path, side: &Path) -> anyhow::Result<super::Folded> {
     let (source, head) = (rev(side, "HEAD"), rev(repo, "HEAD"));
     fold(Fold {
         repo,
-        source: Some(Source {
+        source: Source {
             branch: &side_branch,
             commit: &source,
             method: MergeMethod::Merge,
-            message: Some("Absorb side"),
-        }),
-        carry_from: Some(side),
+            message: Some("Take side"),
+        },
+        carry_from: side,
         into: Target {
             branch: &main,
             commit: &head,
@@ -72,7 +72,7 @@ async fn a_fold_merges_the_branch_and_carries_its_unsaved_files_as_unsaved_chang
 
     let folded = fold_side(&repo, &side).await.unwrap();
 
-    assert!(folded.merged.unwrap().updated);
+    assert!(folded.merged.updated);
     assert_eq!(folded.commits.len(), 1);
     assert_eq!(folded.carried, ["deleted", "edited", "untracked"]);
     assert_eq!(rev(&repo, "main"), rev(&side, "HEAD"));

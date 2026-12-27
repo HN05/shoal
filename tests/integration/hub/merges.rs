@@ -101,3 +101,27 @@ fn a_coordinator_merges_its_child_on_another_machine_once_approved() {
     // worktree shares.
     assert_eq!(git(&path, &["rev-parse", "main"]), head);
 }
+
+#[test]
+fn an_absorb_names_a_child_on_another_machine_and_changes_nothing() {
+    let Tree {
+        hub,
+        laptop: _laptop,
+        coordinator,
+        ..
+    } = tree_across_machines();
+    let taker = workspace(&hub, "taker");
+    let before = hub.space(&coordinator);
+
+    let refused = hub.run(&["absorb", &coordinator, "--into", &taker, "--force"]);
+
+    let printed = printed(&refused).to_string();
+    assert!(!refused.status.success(), "{printed}");
+    assert!(printed.contains("on other machines"), "{printed}");
+    assert!(printed.contains(": child;"), "{printed}");
+    let after = hub.space(&coordinator);
+    assert_eq!(after["accesses"], before["accesses"]);
+    assert_eq!(after["state"], before["state"]);
+    let accesses = &hub.space(&taker)["accesses"];
+    assert_eq!(accesses.as_array().map(Vec::len), Some(1), "{accesses}");
+}

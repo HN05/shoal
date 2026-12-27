@@ -417,7 +417,7 @@ shoal restart <child>               # Its agent, a workspace's or a chat's
 shoal resume <child>                # Bring back its agent, a workspace's or a chat's
 shoal restore --discard-agent <child>  # Discard its stopped agent instead
 shoal files <child>
-shoal absorb <child> [--into <space>] [-X squash] [--force]
+shoal absorb <child> [--into <space>] [--force]
 ```
 
 These commands act on the agent of a workspace or a chat alike:
@@ -440,20 +440,18 @@ and `--machine <number>` on those of another joined machine. `stop --yes`
 confirms that an execution Shoal cannot prove ended did end. A space outside your scope is
 refused.
 
-`absorb` takes a done child's work into your space, or into the space in your
+`absorb` moves a done child's work into your space, or into the space in your
 scope that `--into` names, then removes the child:
 
-- The child's branch merges into that workspace's branch.
-- Its uncommitted files arrive as uncommitted changes, for you to review and
-  commit.
+- Your space gets its access to worktrees, with its holds. Where both have
+  access to one, you keep the wider access, and hold it when either did.
 - Its links, attached files, open threads and children move over. Its
   children move up one level.
 
-`absorb` refuses a child that is not done, and changes nothing.
-`--force` stops the child's agent and takes its work as it is. `absorb` also
-refuses a merge that conflicts or touches your uncommitted files. A chat, or a
-space of another repository, takes no code. It refuses a child whose code it
-would lose, unless `--force` leaves that code behind.
+It merges no code and changes no branch or file. To combine its branch with
+yours, run `shoal merge <its worktree> --into <your worktree>`, before or
+after. `absorb` refuses a child that is not done, and changes nothing.
+`--force` stops the child's agent and absorbs it as it is.
 
 ### Decide the requests of spaces below
 

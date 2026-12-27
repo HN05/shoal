@@ -348,12 +348,6 @@ pub trait PullRequests: Send + Sync {
         others: &'a [&'a SpaceId],
     ) -> BoxFuture<'a, Result<shoal_daemon_base::claims::Claim>>;
 
-    fn restack<'a>(
-        &'a self,
-        stacked: &'a SpaceId,
-        restack: &'a Restack<'_>,
-    ) -> BoxFuture<'a, Result<()>>;
-
     /// The caller holds the claim [`Self::claim_change_items`] takes for the
     /// space.
     fn set_draft<'a>(
@@ -1375,24 +1369,6 @@ pub struct BelowElsewhere<'a> {
     /// Shoal announces the removal, so the ends of the agents it stops need
     /// no alert.
     pub announced: bool,
-}
-
-pub struct Restack<'a> {
-    pub base: &'a Workspace,
-    pub head: &'a CommitId,
-    pub merged_heads: &'a [BranchName],
-    pub target: &'a BranchName,
-    pub onto: Onto,
-    pub new_base: Option<SpaceId>,
-    pub cause: EventCause,
-    pub account: &'a Account,
-}
-
-#[derive(Clone, Copy)]
-pub enum Onto {
-    Remote,
-    Local,
-    Held,
 }
 
 pub struct PushedMerge {

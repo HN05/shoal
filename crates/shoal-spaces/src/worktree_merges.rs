@@ -54,13 +54,13 @@ impl Merge {
         } = self;
         let folded = fold::fold(Fold {
             repo,
-            source: Some(Source {
+            source: Source {
                 branch: &source.branch,
                 commit: &source.head,
                 method,
                 message: message.as_deref(),
-            }),
-            carry_from: Some(&source.path),
+            },
+            carry_from: &source.path,
             into: Target {
                 branch: &into.branch,
                 commit: &into.head,
@@ -68,7 +68,7 @@ impl Merge {
             },
         });
         let folded = folded.await?;
-        let merged = folded.merged.context("the merge reported no commit")?;
+        let merged = folded.merged;
         Ok(MergedWorktree {
             worktree: source.worktree,
             into: into.worktree,

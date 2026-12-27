@@ -19,14 +19,14 @@ use super::{
 
 pub struct Fold<'a> {
     pub repo: &'a Path,
-    pub source: Option<Source<'a>>,
-    pub carry_from: Option<&'a Path>,
+    pub source: Source<'a>,
+    pub carry_from: &'a Path,
     pub into: Target<'a>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Folded {
-    pub merged: Option<merge_into::Merged>,
+    pub merged: merge_into::Merged,
     pub commits: Vec<String>,
     pub carried: Vec<String>,
 }
@@ -39,17 +39,18 @@ struct Unsaved {
 }
 
 struct Planned {
-    merge: Option<(Applied, CommitId)>,
+    merge: (Applied, CommitId),
     carried: Option<(String, Vec<String>)>,
 }
 
 pub async fn fold(fold: Fold<'_>) -> Result<Folded> {
     let planned = plan(&fold).await?;
-    let mut folded = Folded::default();
-    if let (Some(source), Some((applied, onto))) = (&fold.source, planned.merge) {
-        folded.commits = commits(fold.repo, fold.into.commit, source.commit).await?;
-        folded.merged = Some(apply(fold.repo, source, &fold.into, applied, onto).await?);
-    }
+    let (applied, onto) = planned.merge;
+    let mut folded = Folded {
+        commits: commits(fold.repo, fold.into.commit, fold.source.commit).await?,
+        merged: apply(fold.repo, &fold.source, &fold.into, applied, onto).await?,
+        carried: Vec::new(),
+    };
     if let (Some(worktree), Some((tree, paths))) = (fold.into.worktree, planned.carried) {
         write_files(worktree, &tree, &paths).await?;
         folded.carried = paths;
@@ -57,22 +58,11 @@ pub async fn fold(fold: Fold<'_>) -> Result<Folded> {
     Ok(folded)
 }
 
-pub async fn check(fold: Fold<'_>) -> Result<()> {
-    plan(&fold).await.map(drop)
-}
-
 async fn plan(fold: &Fold<'_>) -> Result<Planned> {
     let worktree = (fold.into.worktree).context("the work folds into a worktree")?;
     let own = unsaved(worktree).await?;
-    let merge = match &fold.source {
-        Some(source) => Some(merge_onto(fold.repo, source, &fold.into, &own).await?),
-        None => None,
-    };
-    let onto = merge.as_ref().map_or(fold.into.commit, |(_, onto)| onto);
-    let carried = match fold.carry_from {
-        Some(from) => carried_tree(fold.repo, from, (worktree, &own), onto).await?,
-        None => None,
-    };
+    let merge = merge_onto(fold.repo, &fold.source, &fold.into, &own).await?;
+    let carried = carried_tree(fold.repo, fold.carry_from, (worktree, &own), &merge.1).await?;
     Ok(Planned { merge, carried })
 }
 

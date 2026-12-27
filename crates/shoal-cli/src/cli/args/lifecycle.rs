@@ -1,10 +1,7 @@
 use clap::{Args, Subcommand};
 
 use crate::cli::args::space_arg::SpaceArg;
-use crate::{
-    cli::args::{ConfirmationArgs, SpaceTargetArgs, transfer::MoveArgs},
-    forge::items::action::MergeMethod,
-};
+use crate::cli::args::{ConfirmationArgs, SpaceTargetArgs, transfer::MoveArgs};
 
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
@@ -40,12 +37,10 @@ pub enum LifecycleCommand {
     Rm(RmArgs),
     /// Take over a descendant's work and remove the original space.
     ///
-    /// Its branch merges into the branch of the workspace that takes it, by `-X` or [merge]
-    /// method, and its uncommitted files carry over there as uncommitted changes. Its links,
-    /// attached files and open threads go with the work, and the spaces below it move up one
-    /// level. A space whose work is not done at its HEAD, or that a chat in its worktree has not
-    /// finished, needs `--force`, which stops their agents first. Its removal keeps a
-    /// checkpoint, from which `shoal restore` reopens its files.
+    /// The space that takes over gets its access to worktrees, with its holds, and its links,
+    /// attached files and open threads. The spaces below it move up one level. No branch or file
+    /// changes; `shoal merge <worktree> --into <worktree>` merges the code. A space whose work is
+    /// not done at its HEAD needs `--force`, which stops its agent first.
     Absorb(AbsorbArgs),
     /// Clean up eligible spaces, retained branches, build outputs and caches.
     ///
@@ -187,19 +182,7 @@ pub struct AbsorbArgs {
     /// terminal to the absorbed space's parent.
     #[arg(long, value_name = "SPACE")]
     pub into: Option<SpaceArg>,
-    /// How its branch merges, by [merge] method when left out, and else by a fast-forward or
-    /// merge commit.
-    #[arg(short = 'X', long, value_enum)]
-    pub method: Option<MergeMethod>,
-    /// The commit message of a squash.
-    #[arg(long)]
-    pub message: Option<String>,
-    /// Leave its uncommitted files behind instead of carrying them over; its checkpoint keeps
-    /// them.
-    #[arg(long)]
-    pub discard_uncommitted: bool,
-    /// Absorb work that is not done, stopping its agents first, or leave behind code that the
-    /// space taking it has no branch for.
+    /// Absorb a space that is not done, stopping its agent first.
     #[arg(long)]
     pub force: bool,
 }

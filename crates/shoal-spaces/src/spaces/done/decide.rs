@@ -41,24 +41,6 @@ pub(super) fn completion(
     }
 }
 
-pub(super) fn integrated(recorded: Option<Completion>, head: CommitId) -> Completion {
-    match recorded {
-        Some(recorded) => Completion {
-            head,
-            integrated: true,
-            ..recorded
-        },
-        None => Completion {
-            head,
-            cleanup: false,
-            integrated: true,
-            results: Vec::new(),
-            summary: None,
-            error: None,
-        },
-    }
-}
-
 /// What a mark that changed something, or reruns the hook, records with
 /// its completion besides the follow-ups after the commit: the notice to
 /// the coordinator, the end of what the space's agents left and, unless it

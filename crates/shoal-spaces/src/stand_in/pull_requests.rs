@@ -9,7 +9,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::{ReviewMark, Space};
 
 use crate::config::Effective;
-use crate::daemon::{PullRequests, Restack};
+use crate::daemon::PullRequests;
 use crate::stand_in::Recorded;
 
 impl PullRequests for Recorded {
@@ -44,14 +44,6 @@ impl PullRequests for Recorded {
             let ids = subtree.iter().chain(others.iter().copied());
             self.claims.space_items(ids).await
         })
-    }
-
-    fn restack<'a>(
-        &'a self,
-        stacked: &'a SpaceId,
-        restack: &'a Restack<'_>,
-    ) -> BoxFuture<'a, Result<()>> {
-        PullRequests::restack(&Absent, stacked, restack)
     }
 
     fn set_draft<'a>(
@@ -102,9 +94,5 @@ impl PullRequests for Unopened {
         _: &'a mut [ReviewMark],
     ) -> BoxFuture<'a, ()> {
         Box::pin(async {})
-    }
-
-    fn restack<'a>(&'a self, _: &'a SpaceId, _: &'a Restack<'_>) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
     }
 }

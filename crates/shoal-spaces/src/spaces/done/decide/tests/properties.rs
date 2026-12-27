@@ -12,10 +12,9 @@ use shoal_protocol::{
     item_numbers::ItemNumber,
     test_support::generators::{completion, item_number},
 };
-use shoal_refs::test_support::commit;
 
 use super::{
-    super::{Marked, Recorded, Request, done, integrated, undone},
+    super::{Marked, Recorded, Request, done, undone},
     space, written,
 };
 use crate::{
@@ -64,15 +63,6 @@ proptest! {
     #[test]
     fn done_refuses_exactly_a_repeat_that_changes_nothing(input in repeats()) {
         done_refuses_only_what_changes_nothing(done, input)?;
-    }
-
-    #[test]
-    fn integrated_over_its_own_completion_changes_nothing(
-        recorded in option::of(completion()),
-        head in commit(),
-    ) {
-        let once = integrated(recorded, head.clone());
-        prop_assert_eq!(integrated(Some(once.clone()), head), once);
     }
 
     #[test]
