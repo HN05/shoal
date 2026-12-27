@@ -8,6 +8,7 @@ use std::{
 
 use anyhow::{Context as _, Result, bail};
 use backon::ExponentialBuilder;
+use shoal_core::process::control_group::CpuTime;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::{
     byte_counts::ByteCount,
@@ -66,7 +67,7 @@ struct Shared {
     swapped: watch::Sender<u64>,
     /// Active page cache outlasts the command.
     cached: watch::Sender<u64>,
-    cpu_time: watch::Sender<Option<Duration>>,
+    cpu_time: watch::Sender<Option<CpuTime>>,
     peaks: Arc<ReadPeaks>,
     recording: SharedRecording,
     reports: watch::Sender<Option<PauseReport>>,
@@ -457,7 +458,7 @@ struct Reads {
     using: watch::Receiver<u64>,
     swapped: watch::Receiver<u64>,
     cached: watch::Receiver<u64>,
-    cpu_time: watch::Receiver<Option<Duration>>,
+    cpu_time: watch::Receiver<Option<CpuTime>>,
     peaks: Arc<ReadPeaks>,
     reported: watch::Receiver<Option<PauseReport>>,
     cut: watch::Receiver<Option<Freed>>,
@@ -714,7 +715,8 @@ impl Holding {
                             memory: ByteCount(memory),
                             swapped: ByteCount(swapped),
                             cached: ByteCount(cached),
-                            cpu_ms: cpu_time.map(millis),
+                            cpu_ms: cpu_time.map(|cpu| millis(cpu.total)),
+                            user_ms: cpu_time.and_then(|cpu| cpu.user).map(millis),
                             peak: ByteCount(peak),
                             jobs,
                         };

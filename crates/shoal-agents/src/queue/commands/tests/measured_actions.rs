@@ -45,6 +45,7 @@ async fn running(fixture: &Fixture, workspace: &Workspace, memory: u64) -> (Wrap
         swapped: ByteCount(0),
         cached: ByteCount(0),
         cpu_ms: None,
+        user_ms: None,
         peak: ByteCount(memory),
         jobs: None,
     };

@@ -66,6 +66,7 @@ fn using(memory: u64) -> RunReport {
         swapped: ByteCount(0),
         cached: ByteCount(0),
         cpu_ms: None,
+        user_ms: None,
         peak: ByteCount(memory),
         jobs: None,
     }

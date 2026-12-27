@@ -4,6 +4,7 @@ use std::sync::{
 };
 use std::time::Duration;
 
+use shoal_core::process::control_group::CpuTime;
 use shoal_curves::{CpuCounter, Curve, Programs, READ_STEP, Reading, Recording};
 use shoal_protocol::protocol::ScopeMemory;
 use tokio::sync::watch;
@@ -27,7 +28,7 @@ pub(super) struct CurveReads {
 
 #[derive(Clone)]
 pub(super) struct ReadReports {
-    pub(super) cpu_time: watch::Sender<Option<Duration>>,
+    pub(super) cpu_time: watch::Sender<Option<CpuTime>>,
     pub(super) peaks: Arc<ReadPeaks>,
 }
 
@@ -108,17 +109,17 @@ impl CurveReads {
         &mut self,
         at: Duration,
         memory: u64,
-        cpu_time: Option<Duration>,
+        cpu_time: Option<CpuTime>,
         programs: Programs,
     ) {
         let (concurrency, fifo) = self.concurrent.read();
         if let Some(reports) = &self.reports {
             reports.peaks.note(memory, concurrency);
-            if let Some(total) = cpu_time {
-                reports.cpu_time.send_replace(Some(total));
+            if cpu_time.is_some() {
+                reports.cpu_time.send_replace(cpu_time);
             }
         }
-        let cpu = cpu_time.and_then(|total| self.cpu.used(at, total));
+        let cpu = cpu_time.and_then(|cpu| self.cpu.used(at, cpu.total));
         let reading = Reading {
             at,
             memory,
@@ -131,9 +132,9 @@ impl CurveReads {
     }
 
     /// What it used between its previous read and its pause.
-    pub(super) fn skip(&mut self, at: Duration, cpu_time: Option<Duration>) {
-        if let Some(total) = cpu_time {
-            self.cpu.skip(at, total);
+    pub(super) fn skip(&mut self, at: Duration, cpu_time: Option<CpuTime>) {
+        if let Some(cpu) = cpu_time {
+            self.cpu.skip(at, cpu.total);
         }
         self.recording.skip(at);
     }

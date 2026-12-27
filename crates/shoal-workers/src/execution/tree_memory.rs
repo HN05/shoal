@@ -11,7 +11,8 @@ use rustix::process::Signal;
 use shoal_core::{
     build_tools::MemoryOutside,
     process::{
-        control_group, oom,
+        control_group::{self, CpuTime},
+        oom,
         usage::{TreeUsage, tree_usage},
     },
 };
@@ -157,6 +158,12 @@ impl Watch {
     }
 }
 
+/// A tree's sum does not tell user mode apart. Only machines whose kernel
+/// counts what it evicts read that, and those run commands in scopes.
+fn in_all(total: Duration) -> CpuTime {
+    CpuTime { total, user: None }
+}
+
 impl Read {
     /// A running tree shows none of it in RAM. A paused one holds what its
     /// pages left in RAM, the rest is out of it, and its curve holds no reading
@@ -170,11 +177,11 @@ impl Read {
             if let Some(progress) = &mut self.progress {
                 progress.read(usage.resident);
             }
-            self.curve.skip(at, Some(usage.cpu));
+            self.curve.skip(at, Some(in_all(usage.cpu)));
             return self.paused_hold(&usage);
         }
         self.peak = self.peak.max(memory);
-        (self.curve).read(at, memory, Some(usage.cpu), usage.programs);
+        (self.curve).read(at, memory, Some(in_all(usage.cpu)), usage.programs);
         (memory, memory)
     }
 

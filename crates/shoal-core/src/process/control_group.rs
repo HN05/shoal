@@ -101,13 +101,25 @@ pub fn oom_kills(group: &Path) -> Result<Option<u64>> {
     field(&events, "oom_kill").map(Some)
 }
 
+/// The CPU time a run used since it started.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CpuTime {
+    pub total: Duration,
+    /// What of it was spent in user mode, none where nothing tells that apart.
+    pub user: Option<Duration>,
+}
+
 /// The CPU time the processes of the control group `group`, and of the
 /// groups below it, used since it was made.
-pub fn cpu_time(group: &Path) -> Result<Option<Duration>> {
+pub fn cpu_time(group: &Path) -> Result<Option<CpuTime>> {
     let Some(stat) = read(group, "cpu.stat")? else {
         return Ok(None);
     };
-    field(&stat, "usage_usec").map(|micros| Some(Duration::from_micros(micros)))
+    let micros = |name| field(&stat, name).map(Duration::from_micros);
+    Ok(Some(CpuTime {
+        total: micros("usage_usec")?,
+        user: micros("user_usec").ok(),
+    }))
 }
 
 /// The memory above which the kernel throttles the control group `group`

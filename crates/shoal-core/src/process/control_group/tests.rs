@@ -104,7 +104,10 @@ fn a_group_reads_its_cpu_time_until_it_is_gone() {
     std::fs::write(group.path().join("cpu.stat"), stat).unwrap();
     assert_eq!(
         cpu_time(group.path()).unwrap(),
-        Some(Duration::from_millis(2500))
+        Some(CpuTime {
+            total: Duration::from_millis(2500),
+            user: Some(Duration::from_secs(2)),
+        })
     );
     assert_eq!(cpu_time(&group.path().join("gone.scope")).unwrap(), None);
 }

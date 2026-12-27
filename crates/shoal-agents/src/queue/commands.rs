@@ -378,7 +378,7 @@ impl Link {
                     protocol::write(&mut self.writer, &AdmissionFrame::Grant { tokens }).await?;
                 }
                 report = self.reports.recv() => match report {
-                    Some(Ok(RunReport::Using { memory, swapped, cached, cpu_ms, peak, jobs })) => {
+                    Some(Ok(RunReport::Using { memory, swapped, cached, cpu_ms, user_ms: _, peak, jobs })) => {
                         admission.using(memory.0, swapped.0);
                         admission.caching(cached.0);
                         let used = cpu.used(cpu_ms, admission.paused());

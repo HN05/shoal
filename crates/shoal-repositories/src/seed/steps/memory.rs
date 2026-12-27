@@ -252,7 +252,7 @@ fn sample(pid: u32, scope: Option<&Path>) -> Result<Sample> {
         let usage = TreeUsage {
             memory,
             resident,
-            cpu: control_group::cpu_time(path)?.unwrap_or_default(),
+            cpu: control_group::cpu_time(path)?.unwrap_or_default().total,
             programs: programs(processes),
         };
         return Ok(Sample {

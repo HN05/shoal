@@ -256,7 +256,9 @@ pub enum RunReport {
     /// The memory the running command holds now, what of it is in swap,
     /// and what of it is active page cache, which outlasts the command. A
     /// paused command's `memory` leaves its swap out. `cpu_ms` is the CPU
-    /// time it used since it started, none where that does not read.
+    /// time it used since it started, none where that does not read, and
+    /// `user_ms` what of it was in user mode, none where nothing tells that
+    /// apart.
     /// `peak` and `jobs` are the most memory and jobs a read found since
     /// its previous report, as a curve's step keeps them; `jobs` is none
     /// where Shoal gives the command no concurrency.
@@ -268,6 +270,8 @@ pub enum RunReport {
         cached: ByteCount,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cpu_ms: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        user_ms: Option<u64>,
         #[serde(default, skip_serializing_if = "is_zero")]
         peak: ByteCount,
         #[serde(default, skip_serializing_if = "Option::is_none")]
