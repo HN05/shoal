@@ -119,18 +119,28 @@ impl AgentQueue {
     }
 }
 
-fn admitted_command(id: QueueEntryId, run: &OneShot) -> Option<AdmittedCommand> {
+/// The command or seed build `run` as ranking names it.
+pub(super) fn command_ref(id: QueueEntryId, run: &OneShot) -> Option<CommandRef> {
     let OneShotWork::Measured(measured) = &run.work else {
         return None;
     };
-    run.admitted.borrow().as_ref()?;
     let label = match &measured.kind {
         MeasuredKind::Command(command) => format!("shoal run {command}"),
         MeasuredKind::SeedBuild { cache, .. } => format!("warming {cache}"),
     };
-    Some(AdmittedCommand {
+    Some(CommandRef {
         id,
         space: run.serving.as_ref().map(|serving| serving.space.clone()),
+        label,
+    })
+}
+
+fn admitted_command(id: QueueEntryId, run: &OneShot) -> Option<AdmittedCommand> {
+    run.admitted.borrow().as_ref()?;
+    let CommandRef { id, space, label } = command_ref(id, run)?;
+    Some(AdmittedCommand {
+        id,
+        space,
         label,
         run: match run.pause_state.paused() {
             true => Run::Paused,

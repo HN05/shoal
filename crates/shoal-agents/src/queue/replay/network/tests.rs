@@ -76,6 +76,7 @@ fn pooled(kind: WaitKind, seconds: i64, runs_for: Option<Duration>) -> PooledArr
             pooled: true,
             follows: None,
             needs: Vec::new(),
+            exclusive: Vec::new(),
         },
         origin: ORIGIN.to_owned(),
         from_current_seed: runs_for.filter(|_| job),

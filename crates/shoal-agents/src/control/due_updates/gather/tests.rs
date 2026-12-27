@@ -113,6 +113,7 @@ fn waiting_command(id: &str, space: &str, resume: bool) -> WaitingOneShot {
             estimate: None,
             per_job: None,
             needs: Default::default(),
+            exclusive: Vec::new(),
         }),
         weight: None,
         footprint: None,

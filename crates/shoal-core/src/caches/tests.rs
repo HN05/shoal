@@ -226,3 +226,85 @@ fn each_worktree_keeps_its_own_copies_until_it_is_removed() {
         "another repository's directory"
     );
 }
+
+#[test]
+fn work_that_claimed_no_exclusive_cache_finds_none() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let exclusive = |access| Cache {
+        access,
+        ..Cache::default()
+    };
+    let caches = BTreeMap::from([
+        ("release".to_owned(), exclusive(CacheAccess::Wait)),
+        ("scratch".to_owned(), exclusive(CacheAccess::None)),
+    ]);
+    let private = layout.private(&"one".into());
+    let directories = layout.prepare(&caches, Some(&private)).unwrap();
+    assert_eq!(directories.unavailable(), ["release", "scratch"]);
+    assert!(directories.located().is_empty());
+}
+
+#[test]
+fn work_finds_the_directories_its_claim_gives_it() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let exclusive = |access| Cache {
+        access,
+        ..Cache::default()
+    };
+    let caches = BTreeMap::from([
+        ("docs".to_owned(), exclusive(CacheAccess::Wait)),
+        ("other".to_owned(), exclusive(CacheAccess::Wait)),
+        ("release".to_owned(), exclusive(CacheAccess::None)),
+    ]);
+    let claim = Claim {
+        id: "claim".to_owned().into(),
+        caches: BTreeMap::from([
+            ("docs".into(), Directory::Held),
+            ("release".into(), Directory::Temporary),
+        ]),
+    };
+    let located = layout.locate(&caches, None).with(layout.claimed(&claim));
+    let directories = layout.create(located).unwrap();
+    assert_eq!(
+        directories["docs"],
+        root.path().join(".caches/exclusive/docs")
+    );
+    let temporary = root.path().join(".caches/temporary/claim/release");
+    assert_eq!(directories["release"], temporary);
+    assert!(directories["docs"].is_dir() && temporary.is_dir());
+    assert!(directories.located().get("other").is_none(), "unclaimed");
+
+    assert_eq!(
+        layout.temporary_claims().unwrap(),
+        std::slice::from_ref(&claim.id)
+    );
+    layout.remove_temporary(&claim.id).unwrap();
+    assert!(!temporary.exists());
+    assert!(directories["docs"].is_dir());
+}
+
+#[test]
+fn a_worktree_that_still_shares_an_exclusive_cache_writes_elsewhere() {
+    let root = tempfile::tempdir().unwrap();
+    let layout = Layout::new(root.path(), &"repo".into());
+    let earlier = layout.prepare(&configured(&["docs"]), None).unwrap();
+    let exclusive = Cache {
+        access: CacheAccess::Wait,
+        ..Cache::default()
+    };
+    let caches = BTreeMap::from([("docs".to_owned(), exclusive)]);
+    let held = (layout.locate(&caches, None)).with(layout.held([&"docs".to_owned()]));
+    let held = layout.create(held).unwrap();
+    assert_ne!(earlier["docs"], held["docs"]);
+
+    assert_eq!(layout.list().unwrap(), ["docs"]);
+    let plan = layout.plan().unwrap().unwrap();
+    assert_eq!(Layout::names(&plan), ["docs"]);
+    assert_eq!(plan.inodes.len(), 2, "{plan:?}");
+    let purge = layout.move_aside(&plan).unwrap();
+    assert!(!earlier["docs"].exists() && !held["docs"].exists());
+    purge.remove().unwrap();
+    assert!(layout.plan().unwrap().is_none());
+}

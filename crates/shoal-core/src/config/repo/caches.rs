@@ -18,6 +18,11 @@ states!(
         /// Every worktree works in a private clone of the latest warmed
         /// outputs.
         Copy => "copy",
+        /// One consumer at a time uses the one directory. Others wait.
+        Wait => "wait",
+        /// One consumer at a time uses the one directory. Others get an empty
+        /// one of their own until they end.
+        None => "none",
     }
 );
 
@@ -110,6 +115,14 @@ impl Cache {
         self.access == CacheAccess::Copy
     }
 
+    /// Whether one consumer at a time has its directory.
+    pub fn is_exclusive(&self) -> bool {
+        match self.access {
+            CacheAccess::Wait | CacheAccess::None => true,
+            CacheAccess::Shared | CacheAccess::Copy => false,
+        }
+    }
+
     fn validate(&self) -> Result<()> {
         if let Some(Warm { argv: warm, caches }) = &self.warm {
             ensure!(
@@ -190,6 +203,19 @@ impl super::Settings {
     }
 }
 
+impl super::Settings {
+    /// The exclusive caches the warming of `cache` writes: that cache and
+    /// those its `warm` command needs.
+    pub fn warming_exclusive(&self, cache: &str) -> Vec<String> {
+        let needed = (self.caches.get(cache)).map_or(&[][..], Cache::warm_requirements);
+        let named = (needed.iter().map(|needed| needed.name.as_str())).chain([cache]);
+        let names: std::collections::BTreeSet<&str> = named
+            .filter(|name| self.caches.get(*name).is_some_and(Cache::is_exclusive))
+            .collect();
+        names.into_iter().map(str::to_owned).collect()
+    }
+}
+
 fn needed(requirements: &[CacheRequirement], default: Patience) -> Vec<NeededCache> {
     (requirements.iter())
         .map(|requirement| requirement.or_patience(default))
@@ -217,6 +243,12 @@ pub(crate) fn validate_consumers(
     let setup = config.setup.caches.as_deref().unwrap_or_default();
     ensure_defined(caches, "setup.caches", setup)?;
     for CacheRequirement { name, .. } in setup {
+        ensure!(
+            !caches.get(name).is_some_and(Cache::is_exclusive),
+            "setup.caches names {name}, whose access is exclusive: a workspace's agent and \
+             terminals would keep it for as long as the workspace lasts; name it in the caches \
+             of the commands that need it, or give it access = \"copy\""
+        );
         ensure!(
             (caches.get(name).and_then(|cache| cache.warming(name))).is_some(),
             "setup.caches names {name}, which warms nothing: give [caches.{name}] a warm command"

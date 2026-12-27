@@ -48,6 +48,7 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
                 tools: Vec::new(),
                 jobs_at_start: None,
                 cpu_quota: false,
+                cache_claim: None,
             },
         )
         .await?;

@@ -44,6 +44,8 @@ pub enum WaitReason {
     UpstreamLimit,
     /// The seed build of its build inputs.
     SeedBuild,
+    /// An exclusive cache that others held or took first.
+    Cache,
     /// A build ranked above it, booked to start before this one would
     /// end.
     Booking,
@@ -78,6 +80,7 @@ impl WaitReason {
             HeldBy::Moving => Self::Moving,
             HeldBy::Hub => Self::Hub,
             HeldBy::Warming { .. } => Self::SeedBuild,
+            HeldBy::CachesBusy { .. } => Self::Cache,
             HeldBy::Recovery => Self::Recovery,
             // Its restore waits for its backoff as for an update.
             HeldBy::OomBackoff { .. } => Self::Update,

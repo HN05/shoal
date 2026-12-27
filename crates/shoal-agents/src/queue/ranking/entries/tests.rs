@@ -90,6 +90,7 @@ fn a_seed_build_is_marked_as_one_of_its_repository_and_takes_no_priority() {
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     }));
     let (_, entry) = oneshot(&seed);
     assert!(

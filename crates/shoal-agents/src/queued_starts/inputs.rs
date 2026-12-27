@@ -13,6 +13,7 @@ use shoal_store::{Key, RecordedExecutionKind, State};
 
 use crate::Agents;
 use crate::agent_operations::AgentOperations;
+use crate::cache_claims::ClaimedKind;
 use crate::control::stops::StopKind;
 use crate::daemon::Preparations;
 use crate::executions::registrations::RegistrationKind;
@@ -61,6 +62,8 @@ fn admission_interests(agents: &Agents) -> Vec<Interest> {
         Interest::all::<RecordedExecutionKind>(),
         Interest::all::<RegistrationKind>(),
         Interest::all::<SavedWorkKind>(),
+        // What holds the exclusive caches.
+        Interest::all::<ClaimedKind>(),
         // What holds a restore back or lets it go.
         Interest::all::<StopKind>(),
         Interest::all::<KillKind>(),

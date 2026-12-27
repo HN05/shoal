@@ -9,7 +9,7 @@ use std::{
 use anyhow::{Context as _, Result, bail};
 use backon::ExponentialBuilder;
 use shoal_core::process::control_group::CpuTime;
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{cache_claim_ids::CacheClaimId, execution_ids::ExecutionId};
 use shoal_protocol::{
     byte_counts::ByteCount,
     runs::{
@@ -94,6 +94,7 @@ struct Shared {
     tools: Vec<BuildToolName>,
     jobs_at_start: Option<u32>,
     cpu_quota: bool,
+    cache_claim: Option<CacheClaimId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +171,7 @@ impl Admission {
             tools: admitted.tools,
             jobs_at_start: admitted.jobs_at_start,
             cpu_quota: admitted.cpu_quota,
+            cache_claim: admitted.cache_claim,
         });
         let holding = Holding {
             paths: paths.clone(),
@@ -220,6 +222,10 @@ impl Admission {
     /// The CPU quota takes one core for each job granted at the run's start.
     pub(super) fn cpu_quota(&self) -> Option<u32> {
         self.jobs_at_start().filter(|_| self.0.cpu_quota)
+    }
+
+    pub(super) fn cache_claim(&self) -> Option<CacheClaimId> {
+        self.0.cache_claim.clone()
     }
 
     pub(super) fn concurrent(&self) -> Concurrent {
@@ -570,6 +576,7 @@ struct AdmittedJobs {
     tools: Vec<BuildToolName>,
     jobs_at_start: Option<u32>,
     cpu_quota: bool,
+    cache_claim: Option<CacheClaimId>,
 }
 
 enum Waited {
@@ -603,12 +610,14 @@ async fn admitted(link: &mut CommandAdmission, key: Option<&CommandKey>) -> Resu
                 tools,
                 jobs_at_start,
                 cpu_quota,
+                cache_claim,
             } => {
                 let jobs = AdmittedJobs {
                     jobserver,
                     tools,
                     jobs_at_start,
                     cpu_quota,
+                    cache_claim,
                 };
                 return Ok(Waited::Admitted(jobs));
             }

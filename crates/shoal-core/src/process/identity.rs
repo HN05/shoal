@@ -582,6 +582,11 @@ fn descendants_of(
     Ok(found)
 }
 
+/// Kill `targets` without waiting for their ends.
+pub fn kill_verified(targets: &[Identity]) -> Result<()> {
+    (targets.iter()).try_for_each(|identity| signal(identity, Signal::KILL))
+}
+
 pub async fn stop_verified(targets: &[Identity]) -> Result<()> {
     for identity in targets {
         signal(identity, Signal::TERM)?;

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{byte_counts::ByteCount, model::HeldBy};
 use shoal_curves::{Curve, FifoUse, Recording};
-use shoal_ids::{execution_ids::ExecutionId, report_ids::ReportId};
+use shoal_ids::{cache_claim_ids::CacheClaimId, execution_ids::ExecutionId, report_ids::ReportId};
 
 /// What a run of a configured command runs: the command's definition as
 /// the wrapper read it, before placeholders expand, and whether arguments
@@ -203,6 +203,10 @@ pub enum AdmissionFrame {
         jobs_at_start: Option<u32>,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cpu_quota: bool,
+        /// What holds the exclusive caches the command named, which its
+        /// execution takes over as it registers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cache_claim: Option<CacheClaimId>,
     },
     Grant {
         tokens: u32,

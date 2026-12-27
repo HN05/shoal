@@ -11,6 +11,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
+use super::AgentQueue;
 use super::concurrency::{Build, Controlled, JobsOfBuilds};
 use super::displacers::{Taker, takers};
 use super::givers::Ranked;
@@ -367,6 +368,7 @@ impl Agents {
     /// the waiting entries that fit. A pass with nothing to settle or admit
     /// claims nothing.
     pub async fn dispatch_queue(&self, daemon: &dyn Daemon) -> Result<()> {
+        self.release_ended_claims().await?;
         if !self.dispatch_pending(daemon).await? {
             self.agent_queue.forget_entry_waits();
             return Ok(());
@@ -415,6 +417,7 @@ impl Agents {
         let awaited = work.awaited_warmings.values().flatten();
         (self.agent_queue).wake_at_patience_end(warmth::next_expiry(awaited));
         hold_back_for_warmings(&mut work);
+        self.hold_back_for_caches(&mut work);
         let published = self.overload_recovery.published();
         let admission = self
             .fitting_entries(daemon, &work, published.is_some(), clock())
@@ -516,6 +519,21 @@ impl Agents {
                 (restores.get(&entry.id)).is_some_and(|restore| restore.carrier == Carrier::Wrapper)
             });
         }
+    }
+
+    /// Hold the runs of `work` whose exclusive caches others hold, or work
+    /// ranked above them takes first, out of admission, so that they claim
+    /// no memory.
+    fn hold_back_for_caches(&self, work: &mut WaitingWork) {
+        let requests: Vec<_> = (work.entries.iter())
+            .filter_map(|entry| Some((entry.id.clone(), self.agent_queue.claims_of(&entry.id)?)))
+            .collect();
+        if requests.is_empty() {
+            return;
+        }
+        let held = super::exclusive::holds(&self.store.state(), &requests);
+        (work.entries).retain(|entry| !held.iter().any(|(id, _)| *id == entry.id));
+        work.held_out.extend(held);
     }
 
     /// Record what the entries of `work` that `admission` passed over
@@ -827,7 +845,12 @@ impl Agents {
         self.agent_queue.grant_at_start(at_start);
         let mut granted = Granted::default();
         for id in admitted {
-            match self.agent_queue.admit_oneshot(&id) {
+            let admitted = self.admit_claiming(&id, AgentQueue::admit_oneshot).await;
+            let admitted = admitted.unwrap_or_else(|error| {
+                crate::log!("{id} could not claim its caches: {error:#}");
+                Some(false)
+            });
+            match admitted {
                 None => granted.entries.push(id),
                 Some(true) => granted.oneshots.push(id),
                 Some(false) => {}

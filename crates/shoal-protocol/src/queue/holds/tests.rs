@@ -45,6 +45,34 @@ fn an_upstream_limit_names_the_machine_that_reported_it_and_its_next_probe() {
 }
 
 #[test]
+fn a_busy_cache_names_what_holds_it() {
+    let busy = |cache: &str, holder| BusyCache {
+        cache: cache.into(),
+        holder,
+    };
+    let caches = vec![
+        busy(
+            "release",
+            CacheHolder::Space {
+                number: Some(12.into()),
+            },
+        ),
+        busy(
+            "docs",
+            CacheHolder::Warming {
+                cache: "site".into(),
+            },
+        ),
+    ];
+    let label = held_by_label(&HeldBy::CachesBusy { caches });
+    assert!(label.contains("cache release, which s12 uses"), "{label}");
+    assert!(
+        label.contains("cache docs, which the warming of site uses"),
+        "{label}"
+    );
+}
+
+#[test]
 fn an_oom_backoff_names_its_kills_and_when_it_ends() {
     let until = UnixTime::from_seconds(1_700_000_000);
     let backoff = HeldBy::OomBackoff { kills: 3, until };

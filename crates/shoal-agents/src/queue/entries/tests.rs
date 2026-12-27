@@ -15,6 +15,7 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repository = space.repository_id().clone();
     let queue = fixture.agents.agent_queue();

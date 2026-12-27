@@ -113,6 +113,7 @@ pub fn command_run(space: SpaceSelector) -> Prepared<std::convert::Infallible> {
         job: false,
         jobserver: false,
         shoal_run: false,
+        cache_claim: None,
         publish: false,
         reattach: false,
         queue_entry: None,

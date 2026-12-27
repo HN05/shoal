@@ -741,6 +741,7 @@ fn command_beside_a_costly_repository_job(queue: &AgentQueue) -> OneShotAdmissio
         estimate: Some(estimate),
         per_job: Some(PerJob::of(&estimate, jobs, 16)),
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     queue.request_measured(&"repo".into(), None, measured, false, |_| {})
 }

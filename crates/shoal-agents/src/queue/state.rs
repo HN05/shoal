@@ -1,4 +1,5 @@
 //! What the daemon keeps in memory about the agent queue.
+use shoal_ids::cache_claim_ids::CacheClaimId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use std::{
@@ -28,7 +29,7 @@ use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
-use shoal_schedule::{overlap::Spent, overrun::PAUSE_LIMIT};
+use shoal_schedule::{exclusive::Need, overlap::Spent, overrun::PAUSE_LIMIT};
 
 /// How long a waiting chat launch stays out of admission for the caller
 /// that records its chat, should the caller never attach it.
@@ -109,6 +110,10 @@ pub struct AgentQueue {
     pause_yields: StdMutex<pause_yields::PauseYields>,
     /// The waits the detectors found between admitted commands.
     command_waits: StdMutex<shoal_schedule::dependencies::Graph>,
+    /// Held from the claim of a run's exclusive caches to its admission.
+    pub(super) claiming: tokio::sync::Mutex<()>,
+    /// The claims of ended runs, which the next pass releases.
+    ended_claims: StdMutex<Vec<CacheClaimId>>,
 }
 
 /// A forge blocker of the pooled start that the hub offers as an entry.
@@ -202,6 +207,8 @@ struct OneShot {
     configured_to_pause: bool,
     /// Whether its space's agent heard that it runs long.
     long_run_reported: bool,
+    /// What it holds exclusive caches by, once admission claimed them.
+    claim: Option<CacheClaimId>,
 }
 
 /// What admission kept of a one-shot run, which the run's record keeps.
@@ -463,6 +470,8 @@ pub struct Measured {
     pub estimate: Option<Estimate>,
     pub per_job: Option<PerJob>,
     pub needs: CacheNeeds,
+    /// The exclusive caches it claims as it is admitted.
+    pub exclusive: Vec<Need<String>>,
 }
 
 impl Measured {
@@ -1050,6 +1059,7 @@ impl AgentQueue {
                 configured_to_pause: true,
                 least_predicted: None,
                 long_run_reported: false,
+                claim: None,
             },
         );
         drop(oneshots);
@@ -1623,8 +1633,10 @@ impl OneShotAdmission<'_> {
         (oneshots.runs.get(&self.number)).map_or_else(Admitted::default, OneShot::kept)
     }
 
-    /// Admit it now, whatever the limits, as `--now` starts work.
-    pub fn admit_now(&self) {
+    /// Admit it now, whatever the limits, for a run that needs no exclusive
+    /// cache.
+    #[cfg(test)]
+    pub(crate) fn admit_now(&self) {
         self.queue.start_oneshot(&self.id());
     }
 
@@ -1716,10 +1728,12 @@ impl OneShotAdmission<'_> {
 impl Drop for OneShotAdmission<'_> {
     fn drop(&mut self) {
         let mut oneshots = self.queue.oneshots.lock().unwrap();
-        if let Some(run) = oneshots.runs.remove(&self.number) {
-            oneshots.arrivals.keep(&run, Instant::now());
+        let ended = oneshots.runs.remove(&self.number);
+        if let Some(run) = &ended {
+            oneshots.arrivals.keep(run, Instant::now());
         }
         drop(oneshots);
+        self.queue.end_claims(ended.and_then(|run| run.claim));
         (self.queue).forget_command_waits(&oneshot_id(self.number));
         self.queue.commands_changed();
         // A freed slot may let another entry start.
@@ -1756,6 +1770,7 @@ impl Drop for RestoreLink<'_> {
 }
 
 mod arrivals;
+mod claims;
 mod command_waits;
 mod forecasts;
 mod jobs;

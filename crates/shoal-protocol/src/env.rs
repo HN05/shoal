@@ -86,6 +86,9 @@ pub const REVIEW_MARKS: &str = "SHOAL_REVIEW_MARKS";
 /// with the run's directory, so the daemon stops only them after it was
 /// killed.
 pub const ONESHOT_RUN: &str = "SHOAL_ONESHOT_RUN";
+/// Marks the steps of a warming with its claim of exclusive caches, so a
+/// daemon that starts after a crash releases them only once the steps are gone.
+pub const CACHE_CLAIM: &str = "SHOAL_CACHE_CLAIM";
 pub const AGENT: &str = "SHOAL_AGENT";
 /// Reported exit code, empty when the agent disconnected without reporting.
 pub const AGENT_EXIT_CODE: &str = "SHOAL_AGENT_EXIT_CODE";

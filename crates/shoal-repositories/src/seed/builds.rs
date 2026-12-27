@@ -66,6 +66,8 @@ pub(super) struct Plan {
     pub(super) branch: BranchName,
     pub(super) settings: Settings,
     caches: BTreeMap<String, shoal_core::config::repo::Cache>,
+    /// The exclusive caches the build holds.
+    exclusive: Vec<String>,
     pub(super) image: Option<SeedImage>,
 }
 
@@ -116,12 +118,16 @@ impl Plan {
         }
         // Builds see the workspaces' [env], so their outputs stay reusable.
         let caches = shoal_core::caches::Layout::of(repo);
+        let exclusive = settings.warming_exclusive(name);
+        let directories = caches
+            .locate(&settings.caches, Some(&layout.private()))
+            .with(caches.held(&exclusive));
         let environment = shoal_core::env::render_seed_environment(
             &values,
             &layout.worktree(),
             branch.as_str(),
             repo.display_name(),
-            &caches.locate(&settings.caches, Some(&layout.private())),
+            &directories,
         );
         Ok(Some(Self {
             cache: name.to_owned(),
@@ -133,9 +139,26 @@ impl Plan {
                 image: image.as_ref().map(|image| image.id.clone()),
             },
             caches: settings.caches.clone(),
+            exclusive,
             branch,
             image,
         }))
+    }
+}
+
+/// What a build asks of the queue before it is admitted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Asks {
+    jobs: SeedJobs,
+    exclusive: Vec<String>,
+}
+
+impl Asks {
+    fn of(plan: &Plan) -> Self {
+        Self {
+            jobs: plan.jobs(),
+            exclusive: plan.exclusive.clone(),
+        }
     }
 }
 
@@ -242,6 +265,7 @@ impl Repositories {
     /// other caches, and the one seed of releases that warmed no named cache,
     /// go.
     async fn refresh_repository(&self, daemon: &dyn Daemon, repo: &Repository) -> Vec<String> {
+        self.end_left_warmings(daemon, repo).await;
         let caches = match self.repository_settings(&repo.id).await {
             Ok(settings) => (warmed_caches(&settings))
                 .map(|(name, ..)| name.to_owned())
@@ -258,6 +282,19 @@ impl Repositories {
                 .await;
         }
         caches
+    }
+
+    /// Release the exclusive caches of the warmings an earlier daemon ran,
+    /// whether or not their caches still warm, once their containers are gone.
+    async fn end_left_warmings(&self, daemon: &dyn Daemon, repo: &Repository) {
+        for cache in daemon.queue().left_warmings(&repo.id) {
+            let layout = Layout::of(repo, &cache);
+            if self.seeds.first_refresh(&SeedKey::new(&repo.id, &cache)) {
+                self.remove_earlier_daemons_container(daemon, repo, &layout)
+                    .await;
+            }
+            daemon.queue().end_left_warmings(&repo.id, &cache);
+        }
     }
 
     pub(super) async fn refresh_one(&self, daemon: &dyn Daemon, repo: &Repository, cache: &str) {
@@ -300,8 +337,8 @@ impl Repositories {
         // the tip again.
         match self.wanted_build(daemon, repo, &layout, &plan).await? {
             Some(queued) => {
-                let queued = (queued, plan.jobs());
-                self.build_when_admitted(daemon, repo, &layout, queued)
+                let asks = Asks::of(&plan);
+                self.build_when_admitted(daemon, repo, &layout, (queued, asks))
                     .await
             }
             None => Ok(()),
@@ -362,7 +399,7 @@ impl Repositories {
         daemon: &dyn Daemon,
         repo: &Repository,
         layout: &Layout,
-        (queued, jobs): (SeedBuild, SeedJobs),
+        (queued, asks): (SeedBuild, Asks),
     ) -> Result<()> {
         let slot = self.seed_slot(repo, layout);
         let _build = slot.lock_build().await;
@@ -372,7 +409,7 @@ impl Repositories {
         let key = SeedKey::new(&repo.id, layout.cache().unwrap_or_default());
         let needed = self.needed_by_warming(&repo.id, &key.cache).await?;
         self.expect_builds(daemon, repo, &needed).await;
-        let asked = (&key, jobs, demands_of(&needed));
+        let asked = (&key, asks.clone(), demands_of(&needed));
         let admission = match self.admitted_build(daemon, asked, &slot).await {
             Ok(admission) => admission,
             Err(error) => {
@@ -383,14 +420,14 @@ impl Repositories {
             }
         };
         // A repository that no longer configures a seed loses it at the
-        // next refresh, and a seed whose jobs changed meanwhile asks again
-        // for the memory they take.
+        // next refresh, and a seed whose jobs or exclusive caches changed
+        // meanwhile asks again for what they take.
         let SeedPlan::Build(plan) = (self.seed_plan(daemon, repo, layout, Fetch::Refresh)).await?
         else {
             return Ok(());
         };
         let plan = *plan;
-        if plan.jobs() != jobs {
+        if Asks::of(&plan) != asks {
             return Ok(());
         }
         let Some(build) = self.wanted_build(daemon, repo, layout, &plan).await? else {
@@ -591,7 +628,12 @@ impl Repositories {
         };
         // Under the build lock, which keeps cache emptying out until the
         // build ends.
-        let caches = shoal_core::caches::directories_in(repo, &plan.caches, &layout.private())?;
+        let caches = shoal_core::caches::directories_in(
+            repo,
+            &plan.caches,
+            &layout.private(),
+            &plan.exclusive,
+        )?;
         let previous = match from_copies {
             true => None,
             false => previous_build(layout, tip).await?,
@@ -609,8 +651,7 @@ impl Repositories {
                 repo.path.display()
             ),
         }
-        let identity =
-            StepIdentity::prepare(&self.paths, admission.scope_token(), &layout.worktree()).await?;
+        let identity = StepIdentity::prepare(&self.paths, admission, &layout.worktree()).await?;
         let container = match &plan.image {
             Some(image) => {
                 let mounts = caches.into_values();
@@ -641,7 +682,7 @@ impl Repositories {
     async fn admitted_build<'a>(
         &self,
         daemon: &'a dyn Daemon,
-        (seed, jobs, demands): (&'a SeedKey, SeedJobs, Vec<Demand>),
+        (seed, asks, demands): (&'a SeedKey, Asks, Vec<Demand>),
         slot: &SeedSlot,
     ) -> Result<Box<dyn SeedAdmission + 'a>> {
         let after_stop = self.seeds.stopped_last(seed);
@@ -650,9 +691,10 @@ impl Repositories {
             .admit_seed_build(SeedRequest {
                 repository: &seed.repository,
                 cache: &seed.cache,
-                jobs,
+                jobs: asks.jobs,
                 after_stop,
                 demands,
+                exclusive: asks.exclusive,
             })
             .await?;
         let (mut cancel, mut stopped) = (slot.cancelled(), admission.stopped());

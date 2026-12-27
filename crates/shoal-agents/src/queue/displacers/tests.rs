@@ -47,6 +47,7 @@ fn measured(kind: MeasuredKind) -> OneShotWork {
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     })
 }
 

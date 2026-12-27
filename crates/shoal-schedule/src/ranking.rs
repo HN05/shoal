@@ -89,8 +89,12 @@ type Standing = HashMap<Node, QueueRank>;
 
 fn standing(snapshot: &Snapshot) -> Standing {
     let mut standing = own_standing(snapshot);
-    commands::seed(&mut standing, snapshot);
-    inherit(&mut standing, snapshot);
+    inherit(&mut standing, snapshot, &[]);
+    let waits = commands::waits(snapshot);
+    if !waits.is_empty() {
+        commands::seed(&mut standing, snapshot, &waits);
+        inherit(&mut standing, snapshot, &commands::edges(&waits));
+    }
     standing
 }
 
@@ -138,14 +142,13 @@ fn has_priority(node: &Node, snapshot: &Snapshot) -> bool {
     (snapshot.spaces.get(id)).is_some_and(|space| space.priority.is_some())
 }
 
-fn inherit(standing: &mut Standing, snapshot: &Snapshot) {
-    let waits = commands::edges(snapshot);
+fn inherit(standing: &mut Standing, snapshot: &Snapshot, waits: &[Edge]) {
     let mut changed = true;
     // Each pass raises some node, and nothing falls, so the passes end,
     // a cycle of waits included.
     while changed {
         changed = false;
-        for edge in snapshot.edges.iter().chain(&waits) {
+        for edge in snapshot.edges.iter().chain(waits) {
             let Some(carried) = carried(edge, standing, snapshot) else {
                 continue;
             };

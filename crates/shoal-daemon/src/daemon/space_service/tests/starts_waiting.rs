@@ -1015,6 +1015,7 @@ fn waiting_command<'a>(
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let admission = manager.agents.agent_queue().request_measured(
         &repository.id,

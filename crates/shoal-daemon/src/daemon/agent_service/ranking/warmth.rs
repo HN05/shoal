@@ -29,6 +29,7 @@ pub(super) struct Consumer {
     pub(super) repository: RepositoryId,
     since: UnixTime,
     needs: Needs,
+    behind: Vec<AwaitedWarming>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +74,7 @@ pub(super) fn consumers(
             repository: consumer.repository,
             since: consumer.since,
             needs,
+            behind: consumer.behind,
         });
     }
     Ok(consumers)
@@ -99,7 +101,7 @@ pub(super) fn place(
             since: consumer.since,
             now,
         };
-        **awaits = match demanded(&consumer, settings) {
+        let awaited = match demanded(&consumer, settings) {
             Demanded::Awaited(awaited) => awaited,
             Demanded::Open(caches, revision, place) => {
                 let work = (revision.as_deref(), place);
@@ -109,7 +111,19 @@ pub(super) fn place(
                 repositories.awaited_by_warming(&consumer.repository, &open(&caches))
             }
         };
+        **awaits = with_holders(awaited, consumer.behind);
     }
+}
+
+/// The warmings `awaited` for their outputs with those `behind` which the
+/// work waits for an exclusive cache, which no patience ends.
+fn with_holders(
+    mut awaited: Vec<AwaitedWarming>,
+    behind: Vec<AwaitedWarming>,
+) -> Vec<AwaitedWarming> {
+    awaited.retain(|warming| !behind.iter().any(|holder| holder.cache == warming.cache));
+    awaited.extend(behind);
+    awaited
 }
 
 /// What a consumer asks of its repository's warmings.

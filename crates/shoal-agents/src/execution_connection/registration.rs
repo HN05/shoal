@@ -70,6 +70,7 @@ pub async fn register(
         job,
         jobserver,
         shoal_run,
+        cache_claim,
         publish,
         queue_entry,
         demo,
@@ -131,6 +132,7 @@ pub async fn register(
         job,
         publish,
         shoal_run,
+        cache_claim,
         stops_with_daemon: !reattach,
         worktree,
     };

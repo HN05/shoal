@@ -6,6 +6,13 @@ use crate::{
     stand_in::Fixture,
 };
 
+/// A state without records.
+fn bare() -> State {
+    let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
+    let tx = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
+    tx.state().clone()
+}
+
 fn needs() -> CacheNeeds {
     CacheNeeds::Command {
         demands: vec![Demand {
@@ -38,6 +45,7 @@ fn command(needs: CacheNeeds) -> OneShotWork {
         estimate: None,
         per_job: None,
         needs,
+        exclusive: Vec::new(),
     })
 }
 
@@ -45,12 +53,13 @@ fn command(needs: CacheNeeds) -> OneShotWork {
 fn a_run_that_needs_caches_is_a_consumer_since_its_request() {
     let run = waiting(command(needs()), false);
     assert_eq!(
-        super::run(&run),
+        super::run(&bare(), &run),
         Some(Consumer {
             entry: String::from("oneshot:0").into(),
             repository: "repo".into(),
             since: UnixTime::from_seconds(10),
             work: ConsumerWork::Run(needs()),
+            behind: Vec::new(),
         })
     );
 }
@@ -61,7 +70,7 @@ fn work_that_started_or_needs_no_cache_is_no_consumer() {
     let without = waiting(command(CacheNeeds::default()), false);
     let review = waiting(OneShotWork::Review, false);
     for work in [resume, without, review] {
-        assert_eq!(super::run(&work), None);
+        assert_eq!(super::run(&bare(), &work), None);
     }
 }
 
@@ -93,6 +102,7 @@ async fn a_queued_launch_of_a_space_is_a_consumer_since_it_was_queued() {
             repository: repo.id,
             since: UnixTime::from_seconds(10),
             work: ConsumerWork::Launch("launched".into()),
+            behind: Vec::new(),
         }]
     );
 }

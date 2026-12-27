@@ -30,6 +30,7 @@ pub mod agent_settings;
 pub mod alerting;
 pub mod away;
 pub mod busy_cpu;
+pub mod cache_claims;
 pub mod caffeine;
 pub mod capacity;
 pub mod command_waits;

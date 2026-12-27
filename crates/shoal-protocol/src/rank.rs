@@ -109,6 +109,7 @@ pub enum Dependency {
     Lease,
     Serves,
     Lock,
+    Cache,
     Probe,
 }
 

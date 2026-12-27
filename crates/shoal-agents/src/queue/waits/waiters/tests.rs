@@ -45,6 +45,7 @@ fn measured(id: &str, kind: MeasuredKind) -> WaitingOneShot {
             estimate: None,
             per_job: None,
             needs: Default::default(),
+            exclusive: Vec::new(),
         }),
         weight: None,
         footprint: None,

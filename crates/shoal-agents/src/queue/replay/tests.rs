@@ -3,6 +3,7 @@ use crate::queue::waits::{Hold, QueueWait, Started, WaitRank};
 use proptest::prelude::*;
 use shoal_daemon_base::run_usage::RunUsage;
 use shoal_protocol::runs::CommandKey;
+use shoal_schedule::exclusive::WhenBusy;
 use std::collections::BTreeMap;
 
 mod feedback;
@@ -45,6 +46,7 @@ fn launch(name: &str, seconds: i64) -> Arrival {
         pooled: false,
         follows: None,
         needs: Vec::new(),
+        exclusive: Vec::new(),
     }
 }
 
@@ -273,6 +275,104 @@ fn nested_warmings_replay_one_after_another_without_a_deadlock() {
     let waits = longest_waits(vec![ci, site, warming("base")]);
     assert_eq!(waits[&WaitKind::SeedBuild], 10);
     assert_eq!(waits[&WaitKind::Job], 20);
+}
+
+/// `arrival` in the repository `repo`, claiming the exclusive `caches`.
+fn claiming(caches: &[&str], when_busy: WhenBusy, arrival: Arrival) -> Arrival {
+    let exclusive = caches.iter().map(|&cache| Need {
+        cache: cache.to_owned(),
+        when_busy,
+    });
+    Arrival {
+        exclusive: exclusive.collect(),
+        ..needing(&[], arrival)
+    }
+}
+
+/// The CI job `name`, small enough to run beside any other here.
+fn small(name: &str) -> Arrival {
+    Arrival {
+        estimate: Some(GIB),
+        ..job(name, 0, 1)
+    }
+}
+
+#[test]
+fn competing_claims_replay_one_after_another_without_a_deadlock() {
+    use WhenBusy::{Temporary, Wait};
+    let longest = |arrivals| longest_waits(arrivals)[&WaitKind::Job];
+    let crossing = || {
+        vec![
+            claiming(&["docs", "release"], Wait, small("one")),
+            claiming(&["release", "docs"], Wait, small("other")),
+        ]
+    };
+    assert_eq!(longest(crossing()), 30);
+    let apart = vec![
+        claiming(&["docs"], Wait, small("one")),
+        claiming(&["release"], Wait, small("other")),
+    ];
+    assert_eq!(longest(apart), 0);
+    let temporary = vec![
+        claiming(&["release"], Wait, small("one")),
+        claiming(&["release"], Temporary, small("other")),
+    ];
+    assert_eq!(longest(temporary), 0);
+}
+
+#[test]
+fn a_release_replays_ahead_of_a_waiting_warming_and_behind_a_running_one() {
+    let warm = || {
+        let warming = claiming(&["release"], WhenBusy::Wait, warming("release"));
+        Arrival {
+            estimate: Some(GIB),
+            peak: GIB,
+            ..warming
+        }
+    };
+    let release = |seconds| Arrival {
+        at: at(seconds),
+        ..claiming(&["release"], WhenBusy::Wait, small("release"))
+    };
+    let ahead = longest_waits(vec![warm(), release(0)]);
+    assert_eq!(
+        (ahead[&WaitKind::Job], ahead[&WaitKind::SeedBuild]),
+        (0, 30)
+    );
+    let behind = longest_waits(vec![warm(), release(60)]);
+    assert_eq!(
+        (behind[&WaitKind::Job], behind[&WaitKind::SeedBuild]),
+        (9, 0)
+    );
+}
+
+/// A finishing build pauses the holder of a cache, which another finishing
+/// command then waits for as work of a tier between them arrives.
+#[test]
+fn a_paused_holder_of_a_cache_replays_ahead_of_work_below_the_one_it_holds_up() {
+    let holder = Arrival {
+        tier: Tier::New,
+        ..build("holder", 0, 12, minutes(30))
+    };
+    let between = Arrival {
+        tier: Tier::Started,
+        ..build("between", 120, 12, minutes(60))
+    };
+    let arrivals = vec![
+        claiming(&["release"], WhenBusy::Wait, holder),
+        build("displacing", 60, 12, minutes(8)),
+        claiming(
+            &["release"],
+            WhenBusy::Wait,
+            build("release", 90, 1, minutes(1)),
+        ),
+        between,
+    ];
+    let report = replay(&recording(20, arrivals), HORIZON, Estimates::Recorded);
+
+    assert_eq!((report.pauses, report.stops), (1, 0), "{}", report.render());
+    let held_up = report.waits.by_tier[&Tier::Finishing].max / 60;
+    assert!((30..45).contains(&held_up), "{}", report.render());
 }
 
 /// What 2026-12-07 and 2026-12-08 showed: a job that needs more than its
@@ -1510,6 +1610,7 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
                 pooled: false,
                 follows: None,
                 needs: Vec::new(),
+                exclusive: Vec::new(),
             }
         },
     );

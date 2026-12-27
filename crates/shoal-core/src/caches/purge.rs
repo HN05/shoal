@@ -1,4 +1,4 @@
-use super::{Layout, SHARED, TRASH};
+use super::{COMMON, Layout, TRASH};
 use crate::shoal_dirs::remove_dir;
 use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeMap, fs, io::ErrorKind, os::unix::fs::MetadataExt, path::Path};
@@ -10,16 +10,19 @@ pub struct Purge {
 }
 
 impl Purge {
-    pub(super) fn stage(&mut self, names: Vec<&str>) -> Result<()> {
+    /// Move the caches at `paths`, each its kind and name, into a new batch.
+    pub(super) fn stage(&mut self, paths: Vec<&str>) -> Result<()> {
         let root = self.layout.root();
         let name = format!("{TRASH}/{}", uuid::Uuid::new_v4());
         let batch = root.join(&name);
-        fs::create_dir_all(&batch)?;
+        for kind in COMMON {
+            fs::create_dir_all(batch.join(kind))?;
+        }
         self.batches
             .insert(name, directory_inode(&batch, self.device)?);
-        for name in names {
-            let cache = root.join(SHARED).join(name);
-            fs::rename(&cache, batch.join(name))
+        for path in paths {
+            let cache = root.join(path);
+            fs::rename(&cache, batch.join(path))
                 .with_context(|| format!("move {} aside", cache.display()))?;
         }
         Ok(())

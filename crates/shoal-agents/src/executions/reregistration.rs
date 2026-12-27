@@ -88,5 +88,7 @@ fn register_again(
     if let Some(place) = &place {
         crate::places::record_execution_place(tx, id, home.id(), place)?;
     }
-    Ok((scope_token, home.provide(&tx.state(), records, caches)?))
+    let claim = crate::cache_claims::of_execution(&tx.state(), id);
+    let provisions = home.provide(&tx.state(), records, (caches, claim.as_ref()))?;
+    Ok((scope_token, provisions))
 }

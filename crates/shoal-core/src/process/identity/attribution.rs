@@ -5,7 +5,7 @@ use super::{
 };
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{cache_claim_ids::CacheClaimId, execution_ids::ExecutionId};
 use std::{
     collections::{HashMap, HashSet},
     time::Duration,
@@ -73,6 +73,13 @@ impl Inventories {
     /// what they started.
     pub async fn scan_oneshot_runs(&self, runs: HashSet<String>) -> Result<Vec<Identity>> {
         let scan = self.scan_marked(Marker::OneShot, runs).await?;
+        Ok(scan.processes.into_iter().map(|p| p.identity).collect())
+    }
+
+    /// Live same-user processes of the steps of warmings that hold `claims`,
+    /// with what they started.
+    pub async fn scan_cache_claims(&self, claims: HashSet<CacheClaimId>) -> Result<Vec<Identity>> {
+        let scan = self.scan_marked(Marker::CacheClaim, claims).await?;
         Ok(scan.processes.into_iter().map(|p| p.identity).collect())
     }
 

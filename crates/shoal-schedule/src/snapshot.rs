@@ -19,12 +19,13 @@ pub struct Snapshot {
     pub edges: Vec<Edge>,
     pub occupied: HashMap<RepositoryId, Occupied>,
     pub running: Running,
-    /// The waits between admitted commands that carry rank, as
-    /// [`crate::dependencies::Effects::carried`] lists them.
+    /// The waits for admitted commands that carry rank: those between
+    /// admitted commands, as [`crate::dependencies::Effects::carried`] lists
+    /// them, and those of waiting work for the exclusive caches they hold.
     pub command_waits: Vec<CommandWait>,
 }
 
-/// A command that waits for another, which so ranks at least as high.
+/// Work that waits for a command, which so ranks at least as high.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandWait {
     pub waiter: CommandRef,
@@ -32,8 +33,8 @@ pub struct CommandWait {
     pub dependency: Dependency,
 }
 
-/// An admitted command, running or paused, which ranks with its space
-/// unless it takes rank from a command that waits for it.
+/// A command, which ranks with its space unless it takes rank from work that
+/// waits for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandRef {
     pub id: QueueEntryId,

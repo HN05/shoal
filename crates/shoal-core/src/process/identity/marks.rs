@@ -20,6 +20,7 @@ pub(super) struct Marks {
     pub(super) execution: Option<ExecutionId>,
     pub(super) space: Option<String>,
     pub(super) oneshot: Option<String>,
+    pub(super) cache_claim: Option<String>,
     pub(super) hook: bool,
 }
 
@@ -30,6 +31,7 @@ pub(super) enum Marker {
     Execution,
     Space,
     OneShot,
+    CacheClaim,
 }
 
 impl Marks {
@@ -50,6 +52,7 @@ impl Marks {
             execution: value(crate::env::EXECUTION_ID).map(ExecutionId::from),
             space: value(crate::env::SPACE),
             oneshot: value(crate::env::ONESHOT_RUN),
+            cache_claim: value(crate::env::CACHE_CLAIM),
             hook: value(crate::env::HOOK).is_some(),
         }
     }
@@ -59,11 +62,19 @@ impl Marks {
             Marker::Execution => self.execution.as_ref().map(ExecutionId::as_str),
             Marker::Space => self.space.as_deref(),
             Marker::OneShot => self.oneshot.as_deref(),
+            Marker::CacheClaim => self.cache_claim.as_deref(),
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.execution.is_none() && self.space.is_none() && self.oneshot.is_none()
+        let Self {
+            execution,
+            space,
+            oneshot,
+            cache_claim,
+            hook: _,
+        } = self;
+        execution.is_none() && space.is_none() && oneshot.is_none() && cache_claim.is_none()
     }
 }
 

@@ -28,6 +28,7 @@ fn command(state: State) -> Work {
         pooled: false,
         follows: None,
         needs: Vec::new(),
+        exclusive: Vec::new(),
     };
     Work {
         arrival,
@@ -38,6 +39,7 @@ fn command(state: State) -> Work {
         followed: None,
         outlook: None,
         may_use: None,
+        claimed: Vec::new(),
         after_stop: false,
         claim: None,
         pooled: false,

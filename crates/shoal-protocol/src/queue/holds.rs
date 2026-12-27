@@ -1,6 +1,6 @@
 use crate::{
     executions::ServiceLimit,
-    model::{HeldBy, MissingReading},
+    model::{BusyCache, CacheHolder, HeldBy, MissingReading},
     time::UnixTime,
 };
 
@@ -56,6 +56,10 @@ pub fn held_by_label(held: &HeldBy) -> String {
                 until.unwrap_or_default()
             )
         }
+        HeldBy::CachesBusy { ref caches } => {
+            let caches: Vec<String> = caches.iter().map(busy_cache_label).collect();
+            caches.join(" and ")
+        }
         HeldBy::Recovery => "healthy readings after its stop".into(),
         HeldBy::OomBackoff { kills, until } => format!(
             "a backoff after {kills} OOM kills, until {}",
@@ -86,6 +90,24 @@ pub fn held_by_label(held: &HeldBy) -> String {
                 probe.unwrap_or_default()
             )
         }
+    }
+}
+
+fn busy_cache_label(BusyCache { cache, holder }: &BusyCache) -> String {
+    match holder {
+        CacheHolder::Space {
+            number: Some(number),
+        } => format!(
+            "cache {cache}, which {} uses",
+            shoal_selectors::Selector::Space(*number)
+        ),
+        CacheHolder::Space { number: None } => {
+            format!("cache {cache}, which work of a removed space uses")
+        }
+        CacheHolder::Warming { cache: warming } => {
+            format!("cache {cache}, which the warming of {warming} uses")
+        }
+        CacheHolder::WorkAhead => format!("cache {cache}, which work ranked above it takes first"),
     }
 }
 

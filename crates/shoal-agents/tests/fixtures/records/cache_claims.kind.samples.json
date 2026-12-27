@@ -1,0 +1,47 @@
+[
+  {
+    "caches": {
+      "release": "held"
+    },
+    "holder": {
+      "kind": "admission"
+    },
+    "id": "admitted",
+    "repository": "repository",
+    "space": "space"
+  },
+  {
+    "caches": {
+      "release": "temporary"
+    },
+    "holder": {
+      "execution": "command",
+      "kind": "execution"
+    },
+    "id": "running",
+    "repository": "repository",
+    "space": "space"
+  },
+  {
+    "caches": {
+      "docs": "held"
+    },
+    "holder": {
+      "cache": "docs",
+      "kind": "warming"
+    },
+    "id": "warming",
+    "repository": "repository"
+  },
+  {
+    "caches": {
+      "site": "held"
+    },
+    "holder": {
+      "cache": "site",
+      "kind": "left_warming"
+    },
+    "id": "left",
+    "repository": "repository"
+  }
+]

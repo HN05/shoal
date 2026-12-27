@@ -21,6 +21,7 @@ fn consumer(repository: &str, needs: Needs) -> Consumer {
         repository: repository.into(),
         since: UnixTime::from_seconds(10),
         needs,
+        behind: Vec::new(),
     }
 }
 
@@ -55,6 +56,20 @@ fn a_launch_in_preparation_awaits_what_its_preparation_does() {
     assert_eq!(
         demanded(&preparing, &settings()),
         Demanded::Awaited(awaited)
+    );
+}
+
+#[test]
+fn work_awaits_the_warming_that_holds_its_cache_without_a_limit() {
+    let warming = |cache: &str, until| AwaitedWarming {
+        cache: cache.into(),
+        until,
+    };
+    let until = Some(UnixTime::from_seconds(40));
+    let awaited = vec![warming("target", until), warming("release", until)];
+    assert_eq!(
+        with_holders(awaited, vec![warming("release", None)]),
+        [warming("target", until), warming("release", None)]
     );
 }
 

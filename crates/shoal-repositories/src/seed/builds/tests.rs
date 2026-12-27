@@ -703,6 +703,46 @@ async fn a_build_s_steps_act_with_its_task_space_s_token_at_this_daemon() {
     );
 }
 
+#[tokio::test]
+async fn a_build_holds_the_exclusive_caches_it_writes_and_marks_its_steps_with_the_claim() {
+    let fixture = Fixture::new().await;
+    let checkout = repository(fixture.root.path(), "repo");
+    let script = "#!/bin/sh\necho \"claim=$SHOAL_CACHE_CLAIM release=$RELEASE\"\necho built > \"$RELEASE/output\"\n";
+    install_test_script(checkout.join("seed.sh"), script);
+    let config = "[caches.release]\naccess = 'wait'\nwarm = ['./seed.sh']\n\
+        [env]\nRELEASE = '{cache.release}'\n";
+    fs::write(checkout.join(".shoal.toml"), config).unwrap();
+    for file in ["seed.sh", ".shoal.toml"] {
+        commit(&checkout, file);
+    }
+    let repo = fixture.register(checkout.display()).await;
+    let builds = fixture.recorded.seed_builds.clone();
+    *builds.cache_claim.lock().unwrap() = Some("held".to_owned().into());
+    refresh(&fixture).await;
+    refresh(&fixture).await;
+
+    let asked = builds.exclusive.lock().unwrap().clone();
+    assert!(
+        !asked.is_empty() && asked.iter().all(|asked| asked == &["release"]),
+        "{asked:?}"
+    );
+    let log = fs::read_to_string(Layout::of(&repo, "release").log()).unwrap();
+    assert!(log.contains("claim=held release="), "{log}");
+    let directories = shoal_core::caches::Layout::of(&repo).held(&["release".to_owned()]);
+    let output = directories["release"].join("output");
+    assert_eq!(fs::read_to_string(&output).unwrap(), "built\n", "{log}");
+}
+
+#[tokio::test]
+async fn a_refresh_ends_an_earlier_daemon_s_warmings_even_of_a_dropped_cache() {
+    let fixture = Fixture::new().await;
+    seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let earlier = fixture.recorded.left_warmings.clone();
+    *earlier.lock().unwrap() = vec!["dropped".into(), "out".into()];
+    refresh(&fixture).await;
+    assert_eq!(*earlier.lock().unwrap(), Vec::<String>::new());
+}
+
 /// A step that blocks reading a token from the descriptor `MAKEFLAGS`
 /// names, then gives it back.
 const TAKES_A_TOKEN: &str = r#"#!/bin/sh

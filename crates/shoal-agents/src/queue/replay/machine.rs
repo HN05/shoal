@@ -42,6 +42,7 @@ use pool::Claim;
 pub(super) use pool::{Bidding, PooledEvent};
 use reacting::{Leaving, TokensDue};
 
+mod claims;
 mod command_outlook;
 mod cpu;
 mod feedback;
@@ -120,6 +121,9 @@ struct Work {
     /// The bytes an idle machine let it use as its margin gave way, none
     /// where its whole estimate fit.
     may_use: Option<u64>,
+    /// The exclusive caches it holds from its start until it stops or ends,
+    /// none of those it has a temporary directory for.
+    claimed: Vec<String>,
     /// Whether protection stopped it since it last ran, so it waits for
     /// healthy readings.
     after_stop: bool,
@@ -787,6 +791,7 @@ impl Machine {
             followed: None,
             outlook: None,
             may_use: None,
+            claimed: Vec::new(),
             arrival,
             state: State::queued(since),
             started: false,
@@ -937,16 +942,19 @@ impl Machine {
             .filter(|work| self.awaited(&work.arrival).is_empty())
             .map(|work| (&work.arrival.id, work))
             .collect();
-        let waiting: Vec<Waiting> = (order.iter())
-            .filter_map(|id| {
-                let work = by_id.get(id)?;
-                Some(Waiting {
+        let ready: Vec<&Work> = (order.iter())
+            .filter_map(|id| by_id.get(id).copied())
+            .collect();
+        let waiting: Vec<Waiting> = (self.claimable(ready).into_iter())
+            .map(|work| {
+                let id = &work.arrival.id;
+                Waiting {
                     id: id.clone(),
                     repository: None,
                     work: work.weighed(),
                     light: work.arrival.light,
                     band: band(ranks.get(id)),
-                })
+                }
             })
             .collect();
         let limits = Limits {
@@ -978,6 +986,7 @@ impl Machine {
             }),
             spaces: self.spaces.clone(),
             running: self.running(),
+            command_waits: self.cache_waits(),
             ..Snapshot::default()
         }
     }
@@ -1017,9 +1026,12 @@ impl Machine {
                 && work.warmed() == Some(cache)
                 && !matches!(work.state, State::Done { .. } | State::TooLarge)
         };
+        let behind = self.warmings_ahead(arrival);
         (arrival.needs.iter())
             .filter(|need| self.work.iter().any(|work| warms(work, &need.cache)))
             .filter_map(|need| need.awaited(arrival.at, self.now))
+            .filter(|awaited| !behind.iter().any(|holder| holder.cache == awaited.cache))
+            .chain(behind.iter().cloned())
             .collect()
     }
 
@@ -1311,6 +1323,7 @@ impl Machine {
         let forecast = (self.work.iter().find(|work| work.arrival.id == *id))
             .and_then(|work| self.estimator.forecast(&work.arrival));
         let foreseen = self.estimates_pass_the_limit(id);
+        let claimed = self.claim_for(id);
         let Some(work) = self.find(id) else {
             return;
         };
@@ -1334,6 +1347,7 @@ impl Machine {
             }
         };
         work.state = State::Running { since: now, left };
+        work.claimed = claimed;
         work.after_stop = false;
         work.claim = None;
         work.to_swap = 0;

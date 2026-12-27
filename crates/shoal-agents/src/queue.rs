@@ -15,6 +15,7 @@ pub mod dispatch;
 mod displacers;
 pub mod entries;
 pub mod entry_waits;
+mod exclusive;
 pub mod expiry;
 pub mod failures;
 pub(crate) mod firings;

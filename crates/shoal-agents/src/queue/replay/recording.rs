@@ -327,6 +327,7 @@ fn recording_from(
             pooled: wait.pooled,
             follows: None,
             needs: Vec::new(),
+            exclusive: Vec::new(),
         });
     }
     let arrived = start.or_else(|| arrivals.iter().map(|arrival| arrival.at).min());

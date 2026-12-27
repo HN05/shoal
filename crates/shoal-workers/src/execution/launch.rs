@@ -680,6 +680,7 @@ async fn open_execution(
         job: mode.runs_job(),
         jobserver: mode.job_jobserver().is_some(),
         shoal_run: mode.shoal_run(),
+        cache_claim: (mode.admission()).and_then(super::admission::Admission::cache_claim),
         publish: mode.publishes(),
         merge: match mode {
             Mode::Merge { options, .. } => Some(Box::new(options.clone())),

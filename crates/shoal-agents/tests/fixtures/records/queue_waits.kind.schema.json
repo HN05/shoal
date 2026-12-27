@@ -204,6 +204,10 @@
           "type": "string"
         },
         {
+          "const": "cache",
+          "type": "string"
+        },
+        {
           "const": "booking",
           "type": "string"
         },

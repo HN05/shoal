@@ -60,6 +60,8 @@ pub struct ExecutionContext {
     /// The job runs under a jobserver its wrapper holds.
     pub jobserver: bool,
     pub shoal_run: bool,
+    /// What holds the exclusive caches its command named.
+    pub cache_claim: Option<shoal_ids::cache_claim_ids::CacheClaimId>,
     /// It pushes for the workspace, as Shoal's own Git operation.
     pub publish: bool,
     /// The starting queue entry whose slot this agent takes over.

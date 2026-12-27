@@ -128,7 +128,7 @@ async fn machine_cleanup_previews_and_retries_an_interrupted_cache_deletion() ->
     let preview = run(&manager, Caller::root(), caches(None)).await?;
     let recovery = preview.recovery.unwrap();
     let batch = recovery.plan.caches[&repo.id].inodes.keys().next().unwrap();
-    let file = layout.root().join(batch).join("go/file");
+    let file = layout.root().join(batch).join("shared/go/file");
     assert!(file.is_file());
     let result = run(&manager, Caller::root(), caches(Some(recovery.plan))).await?;
     assert!(

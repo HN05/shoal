@@ -211,8 +211,10 @@ as its [patience](setup.md#cache-requirements) allows. A warming nothing
 waits for runs after all priorities and displaces nothing.
 
 `shoal queue` names the caches an entry waits for, and when its patience
-ends. `shoal queue start` on a launch starts the warmings it waits
-for. On a command or warming, it starts that entry at once without them.
+ends. For an [exclusive cache](setup.md#exclusive-caches) it names the space or
+warming that holds it. `shoal queue start` on a launch starts the warmings it
+waits for. On a command or warming, it starts that entry at once without them,
+but fails while another holds an exclusive cache the entry waits for.
 
 ## Restores
 
@@ -308,7 +310,9 @@ thread holder, base workspace or lease holder can inherit rank from the
 work it delays. Chats pass children only an applicable priority.
 
 A command takes the rank of each command blocked on a file lock it holds,
-shown as `blocked on a lock it holds`. Its space keeps its own rank. While a
+shown as `blocked on a lock it holds`, and of the work waiting for an
+[exclusive cache](setup.md#exclusive-caches) it holds, shown as `waiting for a
+cache it holds`. Its space keeps its own rank. While a
 probe tests whether a stalled command waits for a paused one, the paused
 one ranks with it as `probing whether it waits on this`. See
 [waits between commands](run.md#waits-between-commands).

@@ -121,3 +121,98 @@ fn a_running_holder_stops_in_the_band_of_the_command_waiting_for_it() {
     ];
     assert_eq!(rest, expected.into_iter().collect());
 }
+
+/// `waiter` waits for an exclusive cache that `holder` holds.
+fn waits_for_cache(snapshot: &mut Snapshot, waiter: CommandRef, holder: CommandRef) {
+    snapshot.command_waits.push(CommandWait {
+        waiter,
+        holder,
+        dependency: Dependency::Cache,
+    });
+}
+
+#[test]
+fn a_paused_command_goes_ahead_of_work_ranked_below_the_one_its_cache_holds_up() {
+    let mut snapshot = Snapshot::default();
+    for (id, created) in [("low", 1), ("between", 2), ("high", 3)] {
+        space(&mut snapshot, id, Tier::New, created);
+    }
+    prioritize(&mut snapshot, "low", Priority::LOW);
+    prioritize(&mut snapshot, "high", Priority::URGENT);
+    resume(&mut snapshot, "holder", "low");
+    resume(&mut snapshot, "test", "between");
+    resume(&mut snapshot, "release", "high");
+    waits_for_cache(
+        &mut snapshot,
+        command("release", "high"),
+        command("holder", "low"),
+    );
+    assert_eq!(order(&snapshot), ["holder", "release", "test"]);
+    assert_eq!(
+        rank_of(&snapshot, "holder").priority_from,
+        inherited("release", Dependency::Cache)
+    );
+}
+
+#[test]
+fn a_wait_raises_no_command_above_the_work_waiting() {
+    let mut snapshot = Snapshot::default();
+    space(&mut snapshot, "low", Tier::New, 1);
+    space(&mut snapshot, "lower", Tier::New, 2);
+    prioritize(&mut snapshot, "low", Priority::LOW);
+    prioritize(&mut snapshot, "lower", Priority::LOW);
+    resume(&mut snapshot, "release", "low");
+    resume(&mut snapshot, "holder", "lower");
+    waits_for_cache(
+        &mut snapshot,
+        command("release", "low"),
+        command("holder", "lower"),
+    );
+    for entry in ["release", "holder"] {
+        assert_eq!(rank_of(&snapshot, entry).priority, Priority::LOW, "{entry}");
+    }
+}
+
+/// A paused command of a low space holds a cache that the warming of
+/// `target`, which the warming of `generated` builds on, waits for.
+fn held_from_a_warming() -> Snapshot {
+    let mut snapshot = Snapshot::default();
+    space(&mut snapshot, "low", Tier::New, 1);
+    prioritize(&mut snapshot, "low", Priority::LOW);
+    resume(&mut snapshot, "holder", "low");
+    entry(&mut snapshot, "target", warming("target"));
+    entry(&mut snapshot, "generated", warming("generated"));
+    snapshot.entries[2].awaits = awaiting(&["target"]);
+    let warming = CommandRef {
+        id: "target".into(),
+        space: None,
+        label: "warming target".into(),
+    };
+    waits_for_cache(&mut snapshot, warming, command("holder", "low"));
+    snapshot
+}
+
+fn all_in_one_repository(snapshot: &mut Snapshot) {
+    for entry in &mut snapshot.entries {
+        entry.repository = Some("a".into());
+    }
+}
+
+#[test]
+fn a_warming_passes_on_the_rank_of_the_work_that_needs_it() {
+    let mut snapshot = held_from_a_warming();
+    entry(&mut snapshot, "job", spaceless_job(Tier::Checking));
+    snapshot.entries[3].awaits = awaiting(&["generated"]);
+    all_in_one_repository(&mut snapshot);
+    let rank = rank_of(&snapshot, "holder");
+    assert_eq!(rank.priority, Priority::NORMAL);
+    assert_eq!(rank.tier, Tier::Checking);
+    assert_eq!(rank.priority_from, inherited("job", Dependency::Cache));
+}
+
+#[test]
+fn a_speculative_warming_raises_no_holder_of_its_cache() {
+    let mut snapshot = held_from_a_warming();
+    all_in_one_repository(&mut snapshot);
+    assert_eq!(rank_of(&snapshot, "holder").priority, Priority::LOW);
+}

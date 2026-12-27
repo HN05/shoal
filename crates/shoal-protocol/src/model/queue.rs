@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
 use crate::progress::Blocker;
 
@@ -150,6 +150,28 @@ pub struct OpenLevels {
     pub full_stall_percent: u8,
 }
 
+/// An exclusive cache that waiting work cannot take yet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct BusyCache {
+    pub cache: String,
+    pub holder: CacheHolder,
+}
+
+/// What keeps an exclusive cache from waiting work.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CacheHolder {
+    /// Work of a space, without a number once the space is gone.
+    Space {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        number: Option<SpaceNumber>,
+    },
+    /// The warming of `cache`.
+    Warming { cache: String },
+    /// Waiting work ranked above it, which takes the cache first.
+    WorkAhead,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum HeldBy {
@@ -219,6 +241,11 @@ pub enum HeldBy {
         caches: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<crate::time::UnixTime>,
+    },
+    /// Work that needs exclusive caches others hold, or that work ranked
+    /// above it takes first.
+    CachesBusy {
+        caches: Vec<BusyCache>,
     },
     /// A restore of an agent, or a run, that load or disk space stopped,
     /// which waits for the recovery interval's healthy readings.

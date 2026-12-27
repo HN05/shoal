@@ -51,6 +51,7 @@ fn admitted<'a>(
         estimate: Some(estimate),
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let serving = space.map(|space| Serving {
         space: space.into(),

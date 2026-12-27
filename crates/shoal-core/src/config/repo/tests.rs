@@ -163,6 +163,10 @@ fn setup_names_only_caches_that_warm() {
             "setup.caches names go, which warms nothing",
         ),
         (
+            "setup.caches = ['release']\n[caches.release]\naccess = 'wait'\nwarm = ['make']\n",
+            "setup.caches names release, whose access is exclusive",
+        ),
+        (
             "setup.caches = ['a', 'b']\n\
              [caches.a]\naccess = 'copy'\nwarm = ['a']\npaths = ['out']\n\
              [caches.b]\naccess = 'copy'\nwarm = ['b']\npaths = ['out/b']\n",

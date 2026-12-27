@@ -640,6 +640,7 @@ async fn restore_unqueued(
             job: false,
             jobserver: false,
             shoal_run: false,
+            cache_claim: None,
             publish: false,
             caller: Caller::root().clone(),
             queue_entry: None,

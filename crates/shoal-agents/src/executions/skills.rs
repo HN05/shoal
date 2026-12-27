@@ -80,7 +80,7 @@ impl Agents {
         let caches = home.caches();
         let (state, records) = (self.store.state(), self.records.clone());
         let (home, provisions) = off_runtime::run(move || {
-            let provisions = home.provide(&state, &*records, &caches)?;
+            let provisions = home.provide(&state, &*records, (&caches, None))?;
             Ok((home, provisions))
         })
         .await?;

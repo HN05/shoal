@@ -64,6 +64,7 @@ fn measured(per_job: Option<PerJob>) -> Measured {
         }),
         per_job,
         needs: Default::default(),
+        exclusive: Vec::new(),
     }
 }
 

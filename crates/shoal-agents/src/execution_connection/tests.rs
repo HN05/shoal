@@ -22,6 +22,7 @@ pub(super) fn context(space: &SpaceId, agent: Option<&str>) -> ExecutionContext 
         job: false,
         jobserver: false,
         shoal_run: false,
+        cache_claim: None,
         publish: false,
         queue_entry: None,
         demo: None,

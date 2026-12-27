@@ -434,6 +434,7 @@ fn inherited_label(inherited: Option<&InheritedRank>) -> String {
         Dependency::Lease => "waiting for its lease",
         Dependency::Serves => "which it serves",
         Dependency::Lock => "blocked on a lock it holds",
+        Dependency::Cache => "waiting for a cache it holds",
         Dependency::Probe => "probing whether it waits on this",
     };
     format!(" (from {}, {why})", inherited.from)

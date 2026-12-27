@@ -262,6 +262,51 @@ Wait before admission only. Admitted work holds the memory its seed
 build may need, so waiting then would block both. A build can become pending
 after the admission, or the lookup before it can fail.
 
+### Exclusive caches
+
+An [exclusive cache](../reference/setup.md#exclusive-caches) has one directory,
+which one consumer writes at a time. Claim all of a consumer's exclusive
+caches in one transaction as the queue admits it, or none. Waiting work then
+holds nothing, so two consumers that need each other's caches cannot block one
+another, and work held for a cache reserves no memory.
+
+A cache that waiting work needs goes to no work ranked below it, or a stream
+of small consumers could keep one of its caches busy forever. Work held back
+for another reason, such as a warming it awaits, claims no place, so that
+warming can take the cache it fills. Queued work that awaits no warming
+therefore goes ahead of a speculative one, while patient work lets its warming
+go first.
+
+Never stop a warming that holds a cache. Let it finish at the rank of the
+first consumer it holds up, whatever that consumer's patience, since patience
+says how long to wait for useful outputs and not whether to respect a writer.
+A start that skips the queue's limits skips no holder either.
+
+A command that holds a cache ranks at least as high as the work waiting for
+it, as with [other waits between commands](#waits-between-commands). A command
+paused for higher-ranked work keeps its cache, so at its own rank it would
+hold up an urgent consumer behind all work ranked between them. A warming that
+waits passes on the rank of the work that needs it, and a speculative one
+passes on none.
+
+Store claims, since writers outlive the daemon. A claim names its holder, and
+goes only once that holder's processes are proven gone:
+
+| Holder | Released |
+|---|---|
+| Admitted work that registered no execution | when its admission ends, and at the daemon's start; it runs nothing before it registers, and registering without its claim fails |
+| An execution | with its record, which stays until its processes are proven gone |
+| A warming | once its build ended and removed its container, and no process marked with the claim is left. The dispatcher kills any that is. A later daemon does both for an earlier one's warmings |
+
+New worktrees may not name one. The agents and terminals of a workspace keep
+their environment for as long as they run, so a claim would last as long as
+the workspace or end under its writers.
+
+A sweep deletes the empty directories that `access = "none"` gave to ended
+claims. [`exclusive_caches.qnt`](../../crates/shoal-agents/specs/exclusive_caches.qnt)
+models competing claims, awaited and speculative warmings, manual starts,
+cancellation and restarts.
+
 ## Upstream limits
 
 Hold matching accounts, upstreams and models so a rate limit does not
@@ -551,8 +596,8 @@ What the simulated machine cannot show limits what a result means:
   prints how many, so both are compared on the same runs. Feedback could
   finish some of them in swap, which the comparison then does not show.
 - A store records no locks, so the [model](#feedback) covers those.
-- A store records no cache requirements, so recorded work awaits no warming
-  and every recorded warming goes last. The replay's tests give work some.
+- A store records no cache requirements, so recorded work awaits no warming,
+  claims no exclusive cache, and every recorded warming goes last. The replay's tests give work some.
 
 A stop counts as foreseen when the estimates of the running work, without
 margins, already passed the machine's memory as the stopped run started.

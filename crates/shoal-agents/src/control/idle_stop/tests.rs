@@ -79,6 +79,7 @@ fn running_command<'a>(
         estimate: Some(estimate),
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let serving = Serving {
         space: space.clone(),

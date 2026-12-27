@@ -1,6 +1,6 @@
 //! The seed builds that `shoal queue start` starts in place of work that
 //! waits for them.
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 
 use shoal_schedule::{scheduler::Ranked, warmth::AwaitedWarming};
@@ -30,11 +30,8 @@ impl Agents {
         };
         let oneshots = self.agent_queue.waiting_oneshots();
         for seed in waiting_seed_builds(&oneshots, &ranked, repository, awaited) {
-            ensure!(
-                self.agent_queue.admit_oneshot(&seed) == Some(true),
-                "the seed build {} waits for is no longer waiting",
-                entry.name
-            );
+            let name = format!("the warming {} waits for", entry.name);
+            self.start_oneshot_now(&seed, &name).await?;
         }
         let mut entry = entry.clone();
         entry.wait = Some(EntryWait::Held {

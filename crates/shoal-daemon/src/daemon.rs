@@ -647,6 +647,10 @@ async fn start(
     startup
         .step("releasing earlier runs' claims", claims)
         .await?;
+    let caches = manager.agents.take_over_cache_claims();
+    startup
+        .step("taking over earlier work's caches", caches)
+        .await?;
     startup
         .step(
             "quarantining interrupted operations",

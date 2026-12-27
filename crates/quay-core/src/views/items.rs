@@ -183,6 +183,7 @@ fn hold_text(held: &HeldBy) -> String {
         HeldBy::Hub => "held until the hub is in reach".to_owned(),
         HeldBy::RestoringPlace => "held while its terminal restores its place".to_owned(),
         HeldBy::Warming { .. } => "held for the warming of its caches".to_owned(),
+        HeldBy::CachesBusy { .. } => "held for a cache others use".to_owned(),
         HeldBy::OomBackoff { .. } => "held after repeated OOM kills".to_owned(),
         HeldBy::UpstreamLimit { .. } => "held by its agent's rate limit".to_owned(),
     }

@@ -1,6 +1,7 @@
 //! Each interface is `Absent` unless the fixture's records stand in for it or
 //! a test supplies it.
 use std::{
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, atomic::AtomicBool},
 };
@@ -239,6 +240,10 @@ pub(crate) struct Recorded {
     strained: Arc<AtomicBool>,
     container_jobs: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) seed_builds: SeedBuilds,
+    /// The live claims of exclusive caches.
+    pub(crate) cache_claims: Arc<Mutex<HashSet<shoal_ids::cache_claim_ids::CacheClaimId>>>,
+    /// The caches whose warmings of an earlier daemon hold exclusive caches.
+    pub(crate) left_warmings: Arc<Mutex<Vec<String>>>,
     pub(crate) asked_at_once: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) on_reserve: worktrees::OnReserve,
 }

@@ -1646,6 +1646,77 @@
         ],
         "type": "object"
       },
+      "BusyCache": {
+        "description": "An exclusive cache that waiting work cannot take yet.",
+        "properties": {
+          "cache": {
+            "type": "string"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/CacheHolder"
+          }
+        },
+        "required": [
+          "cache",
+          "holder"
+        ],
+        "type": "object"
+      },
+      "CacheHolder": {
+        "description": "What keeps an exclusive cache from waiting work.",
+        "oneOf": [
+          {
+            "description": "Work of a space, without a number once the space is gone.",
+            "properties": {
+              "kind": {
+                "const": "space",
+                "type": "string"
+              },
+              "number": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/SpaceNumber"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The warming of `cache`.",
+            "properties": {
+              "cache": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "warming",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "cache"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Waiting work ranked above it, which takes the cache first.",
+            "properties": {
+              "kind": {
+                "const": "work_ahead",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Caffeine": {
         "properties": {
           "ends": {
@@ -4025,6 +4096,7 @@
           "lease",
           "serves",
           "lock",
+          "cache",
           "probe"
         ],
         "type": "string"
@@ -6784,6 +6856,26 @@
                     "$ref": "#/components/schemas/UnixTime"
                   }
                 ]
+              }
+            },
+            "required": [
+              "reason",
+              "caches"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Work that needs exclusive caches others hold, or that work ranked\nabove it takes first.",
+            "properties": {
+              "caches": {
+                "items": {
+                  "$ref": "#/components/schemas/BusyCache"
+                },
+                "type": "array"
+              },
+              "reason": {
+                "const": "caches_busy",
+                "type": "string"
               }
             },
             "required": [
@@ -20602,7 +20694,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.38"
+    "version": "0.39"
   },
   "methods": [
     {

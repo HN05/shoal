@@ -29,9 +29,11 @@ differ. Give expensive variants separate names. Shoal keeps whether a
 configured run had arguments, not what they were. Arbitrary runs use their
 exact arguments. New commands can borrow estimates from similar commands
 or the repository. The wait message identifies the prediction and margin.
-A run inside an admitted command shares that admission.
+A run inside an admitted command shares that admission and its [exclusive
+caches](setup.md#exclusive-caches).
 
-`--now` bypasses the first wait subject to [skip_queue](modes.md#permitted-actions).
+`--now` bypasses the first wait subject to [skip_queue](modes.md#permitted-actions),
+but fails while another command holds an exclusive cache it needs.
 Higher-ranked work cannot displace that run, but [protection](load.md)
 can still stop it. A retry waits for room.
 
@@ -43,7 +45,8 @@ can still stop it. A retry waits for room.
 
 A command whose entry [names caches](setup.md#cache-requirements) may first
 wait for them to warm. Before it starts, its worktree takes the warmed
-outputs of each copy cache it has none of.
+outputs of each copy cache it has none of. It also waits for its turn at an
+[exclusive cache](setup.md#exclusive-caches).
 
 Retries keep the original queue position. If Shoal cannot verify the old
 processes ended, the command exits nonzero. Inspect the reported processes

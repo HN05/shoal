@@ -34,6 +34,7 @@ pub mod spotlight;
 #[cfg(test)]
 mod stand_in;
 pub mod sync;
+mod temporary_caches;
 #[cfg(feature = "test-support")]
 mod test_support;
 mod uses;

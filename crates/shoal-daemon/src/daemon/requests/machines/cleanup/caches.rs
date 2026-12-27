@@ -73,7 +73,7 @@ async fn clean_repository(
     if let Some(confirmed) = &request.confirmed {
         ensure!(
             plan.as_ref() == confirmed.caches.get(&repo.id),
-            "shared caches changed since preview. Preview cleanup again"
+            "caches changed since preview. Preview cleanup again"
         );
     }
     let Some(plan) = plan else {

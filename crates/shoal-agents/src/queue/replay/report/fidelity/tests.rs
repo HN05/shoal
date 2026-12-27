@@ -35,6 +35,7 @@ fn command(name: &str, seconds: i64, waited: i64) -> Arrival {
         pooled: false,
         follows: None,
         needs: Vec::new(),
+        exclusive: Vec::new(),
     }
 }
 

@@ -1,0 +1,128 @@
+{
+  "$defs": {
+    "CacheClaimId": {
+      "type": "string"
+    },
+    "Directory": {
+      "oneOf": [
+        {
+          "const": "held",
+          "type": "string"
+        },
+        {
+          "const": "temporary",
+          "type": "string"
+        }
+      ]
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "Holder": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "admission",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "execution": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "execution",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "execution"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cache": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "warming",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "cache"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cache": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "left_warming",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "cache"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "caches": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Directory"
+      },
+      "type": "object"
+    },
+    "holder": {
+      "$ref": "#/$defs/Holder"
+    },
+    "id": {
+      "$ref": "#/$defs/CacheClaimId"
+    },
+    "repository": {
+      "$ref": "#/$defs/RepositoryId"
+    },
+    "space": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SpaceId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "repository",
+    "holder",
+    "caches"
+  ],
+  "title": "StoredClaim",
+  "type": "object"
+}

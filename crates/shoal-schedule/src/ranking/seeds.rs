@@ -121,13 +121,24 @@ fn prerequisites_first(seed_builds: &[(&Entry, Placed)]) -> Vec<usize> {
     order
 }
 
+/// Whether the waiting `entry` waits for the warming `seed`.
+pub(super) fn awaits(entry: &Entry, seed: &Entry, snapshot: &Snapshot) -> bool {
+    warmed_by(entry, &awaited(entry, snapshot), seed)
+}
+
 fn waits_for((entry, placed): &(&Entry, Placed), seed: &Entry) -> bool {
+    warmed_by(entry, &placed.awaits, seed)
+}
+
+/// Whether `seed` is one of the warmings of its repository that `entry`
+/// `awaits`.
+fn warmed_by(entry: &Entry, awaits: &[AwaitedWarming], seed: &Entry) -> bool {
     let Work::SeedBuild { cache } = &seed.work else {
         return false;
     };
     let repository = entry.repository.as_ref();
     let same = repository.is_some_and(|id| seed.repository.as_ref() == Some(id));
-    same && placed.awaits.iter().any(|awaited| awaited.cache == *cache)
+    same && awaits.iter().any(|awaited| awaited.cache == *cache)
 }
 
 /// The warmings the waiting `entry` waits for: those of a command or another

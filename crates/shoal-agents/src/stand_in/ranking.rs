@@ -27,8 +27,10 @@ impl Ranking for Recorded {
             let state = agents.store.state();
             let mut entries = waiting(&state, &HashMap::new(), &|_| Ok(false), &oneshots)?;
             for consumer in consumers(&state, &oneshots) {
-                let ConsumerWork::Run(CacheNeeds::Command { demands, .. }) = &consumer.work else {
-                    continue;
+                let demands = match &consumer.work {
+                    ConsumerWork::Run(CacheNeeds::Command { demands, .. }) => &demands[..],
+                    ConsumerWork::Run(CacheNeeds::Warming(_)) => &[],
+                    ConsumerWork::Job(_) | ConsumerWork::Launch(_) => continue,
                 };
                 let entry = entries.iter_mut().find(|entry| entry.id == consumer.entry);
                 if let Some(entry) = entry {
@@ -36,7 +38,7 @@ impl Ranking for Recorded {
                     let awaited = demands
                         .iter()
                         .map(|demand| demand.awaited(consumer.since, now));
-                    entry.awaits = awaited.flatten().collect();
+                    entry.awaits = awaited.flatten().chain(consumer.behind).collect();
                 }
             }
             let offers = self.pool_offers.lock().unwrap().clone();
@@ -47,7 +49,7 @@ impl Ranking for Recorded {
             let entries = entries.into_iter().chain(pooled).collect();
             Ok(Snapshot {
                 entries,
-                command_waits: agents.agent_queue.command_waits(),
+                command_waits: agents.command_waits(),
                 ..Snapshot::default()
             })
         })

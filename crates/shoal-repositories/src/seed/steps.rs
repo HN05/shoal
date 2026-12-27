@@ -15,6 +15,7 @@ use rustix::{
 };
 use shoal_core::{env::Environment, jobserver::Jobserver, paths::Paths};
 use shoal_daemon_base::log;
+use shoal_ids::cache_claim_ids::CacheClaimId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use tokio::{process::Command, sync::watch};
 
@@ -23,6 +24,8 @@ use super::{
     builds::Plan,
     container::StepContainer,
 };
+use crate::daemon::SeedAdmission;
+
 mod memory;
 mod scope;
 pub(super) use memory::BuildMemory;
@@ -105,6 +108,8 @@ async fn identify_toolchains(steps: &mut Steps<'_>, build: &Build) -> Result<Too
 /// above it denies.
 pub(super) struct StepIdentity<'a> {
     token: &'a ScopeToken,
+    /// Marks the steps that write exclusive caches.
+    cache_claim: Option<CacheClaimId>,
     state_dir: &'a Path,
     gate: shoal_git::push_gates::Launch,
 }
@@ -112,11 +117,12 @@ pub(super) struct StepIdentity<'a> {
 impl<'a> StepIdentity<'a> {
     pub(super) async fn prepare(
         paths: &'a Paths,
-        token: &'a ScopeToken,
+        admission: &'a dyn SeedAdmission,
         worktree: &Path,
     ) -> Result<Self> {
         Ok(Self {
-            token,
+            token: admission.scope_token(),
+            cache_claim: admission.cache_claim(),
             state_dir: &paths.state,
             gate: shoal_git::push_gates::Launch::prepare(paths, worktree).await?,
         })
@@ -126,6 +132,9 @@ impl<'a> StepIdentity<'a> {
         command
             .env(shoal_core::env::SCOPE_TOKEN, self.token.expose())
             .env(shoal_core::env::STATE_DIR, self.state_dir);
+        if let Some(claim) = &self.cache_claim {
+            command.env(shoal_core::env::CACHE_CLAIM, claim.as_str());
+        }
         self.gate.apply(command, inherited)
     }
 }

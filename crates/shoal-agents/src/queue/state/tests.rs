@@ -41,6 +41,7 @@ fn waiting_command(queue: &AgentQueue, expected: u64) -> OneShotAdmission<'_> {
         estimate: Some(estimate),
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let serving = Serving {
         space: "space".into(),
@@ -127,6 +128,7 @@ fn a_run_that_cannot_pause_is_not_paused() {
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
@@ -348,6 +350,7 @@ fn disk_emergency_stops_running_seeds_and_holds_waiting_seeds() {
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repo = "repo".into();
     let (sent, received) = std::sync::mpsc::channel();

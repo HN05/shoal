@@ -31,7 +31,7 @@ impl Manager {
         let jobs = self.runner.waiting_job_spaces(self).await?;
         let pooled = self.pooled_offers().await?;
         let oneshots = self.agents.agent_queue().waiting_oneshots();
-        let command_waits = self.agents.agent_queue().command_waits();
+        let command_waits = self.agents.command_waits();
         let leases = self.leases.waiters();
         let repositories = self.repositories.clone();
         let (mut snapshot, labelled, areas, consumers) = (self.store)

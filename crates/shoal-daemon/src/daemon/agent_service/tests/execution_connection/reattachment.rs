@@ -65,6 +65,7 @@ async fn running_command(manager: &Arc<Manager>, root: &std::path::Path) -> Comm
             publish: false,
             caller: Caller::root().clone(),
             queue_entry: None,
+            cache_claim: None,
             demo: None,
             origin: None,
             merge: None,

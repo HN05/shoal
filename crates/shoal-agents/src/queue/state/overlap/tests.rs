@@ -50,6 +50,7 @@ fn admitted(queue: &AgentQueue) -> OneShotAdmission<'_> {
         estimate: None,
         per_job: None,
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
     admission.admit_now();

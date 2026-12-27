@@ -1546,7 +1546,7 @@
       },
       "tier": "new",
       "tier_from": {
-        "dependency": "parent",
+        "dependency": "cache",
         "from": "from 0"
       }
     },
@@ -1671,6 +1671,85 @@
         ],
         "reason": "warming",
         "until": 1795900720
+      },
+      "state": "held"
+    }
+  },
+  {
+    "agent": "agent 2",
+    "created_at": 1795900120,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+    "issue_title": "issue_title 2",
+    "job": {
+      "default_branch": true,
+      "job": {
+        "handle": "handle 2",
+        "id": 5,
+        "labels": [],
+        "name": "Plan",
+        "run": 5
+      },
+      "run": {
+        "commit": "4083579493ce993013b9bfcee66789b25d020efb",
+        "reference": "reference 2",
+        "trigger": "other",
+        "url": "https://git.example.com/owner/repo/actions/runs/2767",
+        "workflow": "workflow 2"
+      },
+      "space_ids": [
+        "space_ids 2"
+      ]
+    },
+    "kind": "job",
+    "name": "Plan",
+    "narrowing": {
+      "admin": "direct"
+    },
+    "position": 5,
+    "rank": {
+      "priority": 5,
+      "shared_areas": [
+        {
+          "area": "area 2",
+          "spaces": []
+        }
+      ],
+      "tier": "started"
+    },
+    "repository_id": null,
+    "space_id": null,
+    "state": "failed",
+    "wait": {
+      "held_by": {
+        "caches": [
+          {
+            "cache": "release",
+            "holder": {
+              "kind": "space",
+              "number": 12
+            }
+          },
+          {
+            "cache": "docs",
+            "holder": {
+              "kind": "space"
+            }
+          },
+          {
+            "cache": "site",
+            "holder": {
+              "cache": "site",
+              "kind": "warming"
+            }
+          },
+          {
+            "cache": "target",
+            "holder": {
+              "kind": "work_ahead"
+            }
+          }
+        ],
+        "reason": "caches_busy"
       },
       "state": "held"
     }

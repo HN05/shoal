@@ -36,12 +36,14 @@ use crate::refusal::{Reason, Refusal};
 use crate::state::ExecutionState;
 use anyhow::{Context, Result, bail, ensure};
 use shoal_daemon_base::callers::Caller;
-use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::claims::Claim as ResourceClaim;
 use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::signals::Wake;
+use shoal_ids::cache_claim_ids::CacheClaimId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::cache_claims::Claim;
 use shoal_protocol::demos::Launch;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -164,6 +166,8 @@ pub struct ExecutionRequest {
     /// exits.
     pub stops_with_daemon: bool,
     pub shoal_run: bool,
+    /// What holds the exclusive caches its command named.
+    pub cache_claim: Option<CacheClaimId>,
     pub worktree: Option<WorktreeId>,
 }
 
@@ -175,7 +179,7 @@ struct PreparedExecution {
     registration_guard: Option<Gate>,
     lifetime_guard: Option<Gate>,
     merge: Option<Box<MergePlan>>,
-    resources: Option<Claim>,
+    resources: Option<ResourceClaim>,
 }
 
 /// The record a new execution persists at registration.
@@ -194,6 +198,7 @@ struct ExecutionRecord {
     /// Its wrapper stops instead of reattaching when the daemon exits.
     stops_with_daemon: bool,
     shoal_run: bool,
+    cache_claim: Option<CacheClaimId>,
     worktree: Option<WorktreeId>,
 }
 
@@ -215,15 +220,15 @@ pub struct ProcessDirectories {
 
 impl ProcessDirectories {
     /// The directories of `workspace`'s processes, its private copies of
-    /// the copy caches among them, created when missing.
+    /// the copy caches and those of `claim` among them, created when missing.
     fn prepare(
         repository: &Repository,
-        caches: &BTreeMap<String, Cache>,
+        (caches, claim): (&BTreeMap<String, Cache>, Option<&Claim>),
         workspace: &Workspace,
     ) -> Result<Self> {
         let worktree = &workspace.repository.worktree.id;
         Ok(Self {
-            caches: crate::caches::directories(repository, caches, Some(worktree))?,
+            caches: cache_directories(repository, (caches, claim), Some(worktree))?,
             tmp_dir: Some(crate::tmp_dirs::directory(repository, &workspace.id)?),
         })
     }
@@ -233,14 +238,25 @@ impl ProcessDirectories {
     /// chat has no worktree to keep private copies for.
     fn of_chat(
         repository: Option<&Repository>,
-        caches: &BTreeMap<String, Cache>,
+        caches: (&BTreeMap<String, Cache>, Option<&Claim>),
         tmp_dir: Option<PathBuf>,
     ) -> Result<Self> {
         let caches = match repository {
-            Some(repository) => crate::caches::directories(repository, caches, None)?,
+            Some(repository) => cache_directories(repository, caches, None)?,
             None => CacheDirectories::default(),
         };
         Ok(Self { caches, tmp_dir })
+    }
+}
+
+fn cache_directories(
+    repository: &Repository,
+    (caches, claim): (&BTreeMap<String, Cache>, Option<&Claim>),
+    worktree: Option<&WorktreeId>,
+) -> Result<CacheDirectories> {
+    match claim {
+        Some(claim) => crate::caches::claimed_directories(repository, caches, worktree, claim),
+        None => crate::caches::directories(repository, caches, worktree),
     }
 }
 
@@ -440,6 +456,7 @@ impl Agents {
             job,
             publish,
             shoal_run,
+            cache_claim,
             stops_with_daemon,
             worktree,
         } = request;
@@ -466,6 +483,7 @@ impl Agents {
             demo,
             place,
             shoal_run,
+            cache_claim,
             stops_with_daemon,
             worktree,
         };
@@ -696,6 +714,7 @@ impl Agents {
             demo,
             place,
             shoal_run,
+            cache_claim,
             stops_with_daemon,
             worktree: _,
         } = record;
@@ -706,9 +725,6 @@ impl Agents {
             .write_unclaimed(unclosed, move |tx| {
                 let space_id = home.id();
                 home.reserve(tx, &*records, kind, agent, parent_execution.as_ref())?;
-                // Under the write lock emptying caches takes, and undone with the
-                // execution's record when the directories cannot be prepared.
-                let provisions = home.provide(&tx.state(), &*records, &caches)?;
                 let scope_token = home.scope_token(&tx.state())?;
                 // Only commands may reattach: setup and merge hold daemon
                 // gates that a restart releases.
@@ -720,6 +736,12 @@ impl Agents {
                     ..StoredExecution::default()
                 };
                 records::insert(tx, (&id, space_id), record);
+                let claim = (cache_claim.as_ref())
+                    .map(|claim| crate::cache_claims::give_to_execution(tx, claim, &id))
+                    .transpose()?;
+                // Under the write lock emptying caches takes, and undone with the
+                // execution's record when the directories cannot be prepared.
+                let provisions = home.provide(&tx.state(), &*records, (&caches, claim.as_ref()))?;
                 let registration = registrations::Registration {
                     scope_token: reattach_token.cloned(),
                     agent_execution: agent_execution.clone(),

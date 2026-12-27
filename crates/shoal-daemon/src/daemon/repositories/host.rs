@@ -1,6 +1,6 @@
 //! The host the daemon runs on, whose headroom seeds' spares wait for, and
 //! the agent queue that admits seed builds by their memory.
-use std::path::Path;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -13,9 +13,10 @@ use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::{
     Asked, RunKey, RunStop, RunUsage, expected_memory, interruptions, record_run, with_lesson,
 };
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{cache_claim_ids::CacheClaimId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{model::SpaceTask, runs::Tokens, scope_tokens::ScopeToken};
 use shoal_repositories::daemon::{Host, Queue, SeedAdmission, SeedJobs, SeedRequest};
+use shoal_schedule::exclusive::{Need, WhenBusy};
 use shoal_spaces::tasks::TaskSpace;
 use tokio::sync::watch;
 
@@ -60,6 +61,7 @@ impl Queue for Manager {
                 jobs,
                 after_stop,
                 demands,
+                exclusive,
             } = request;
             let state = self.store.state();
             let key = RunKey::SeedBuild {
@@ -85,6 +87,12 @@ impl Queue for Manager {
                 estimate,
                 per_job,
                 needs: CacheNeeds::Warming(demands),
+                exclusive: (exclusive.into_iter())
+                    .map(|cache| Need {
+                        cache,
+                        when_busy: WhenBusy::Wait,
+                    })
+                    .collect(),
             };
             let (stop, stopped) = watch::channel(false);
             let admission = self.agents.agent_queue().request_measured(
@@ -118,6 +126,18 @@ impl Queue for Manager {
             };
             Ok(Box::new(admission) as Box<dyn SeedAdmission>)
         })
+    }
+
+    fn left_warmings(&self, repository: &RepositoryId) -> Vec<String> {
+        self.agents.left_warmings(repository)
+    }
+
+    fn end_left_warmings(&self, repository: &RepositoryId, cache: &str) {
+        self.agents.end_left_warmings(repository, cache);
+    }
+
+    fn cache_claims(&self, repository: &RepositoryId) -> HashSet<CacheClaimId> {
+        self.agents.cache_claims_in(repository)
     }
 
     fn seed_waits_changed(&self) {
@@ -165,6 +185,10 @@ impl SeedAdmission for QueuedSeedBuild<'_> {
 
     fn scope_token(&self) -> &ScopeToken {
         self.space.scope_token()
+    }
+
+    fn cache_claim(&self) -> Option<CacheClaimId> {
+        self.admission.claim()
     }
 
     fn jobserver_grants(&self) -> Option<watch::Receiver<u32>> {

@@ -19,6 +19,7 @@ fn controlled_command(
         estimate: None,
         per_job: Some(PerJob::flat(GIB, 0, 0)),
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
@@ -57,6 +58,7 @@ fn a_running_command_counts_whole_until_its_wrapper_reports_a_jobserver() {
         estimate: None,
         per_job: Some(PerJob::flat(GIB, 0, 0)),
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
@@ -214,6 +216,7 @@ fn a_command_without_a_jobserver_runs_at_the_jobs_granted_as_it_started() {
         estimate: None,
         per_job: Some(PerJob::flat(GIB, 0, 0)),
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
@@ -266,6 +269,7 @@ fn fitted_command(queue: &AgentQueue) -> (OneShotAdmission<'_>, Arc<Mutex<Vec<u3
         estimate: Some(estimate),
         per_job: Some(PerJob::of(&estimate, jobs, 16)),
         needs: Default::default(),
+        exclusive: Vec::new(),
     };
     let repository: RepositoryId = "repo".into();
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});

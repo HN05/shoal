@@ -1,6 +1,6 @@
 use shoal_store::{Read, State, Write};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
 };
 
@@ -13,7 +13,7 @@ use shoal_daemon_base::containers::{JobRuntime, RuntimeAnswer, WorkspaceContaine
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{cache_claim_ids::CacheClaimId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_interface_derive::interface;
 use shoal_protocol::runs::Tokens;
 use shoal_protocol::{
@@ -260,6 +260,18 @@ pub trait Queue: Send + Sync {
         request: SeedRequest<'a>,
     ) -> BoxFuture<'a, Result<Box<dyn SeedAdmission + 'a>>>;
 
+    /// The caches of `repository` whose warmings an earlier daemon ran and
+    /// that still hold exclusive caches.
+    fn left_warmings(&self, repository: &RepositoryId) -> Vec<String>;
+
+    /// Release what the earlier warmings of `cache` hold, once their steps
+    /// outside containers are gone too.
+    fn end_left_warmings(&self, repository: &RepositoryId, cache: &str);
+
+    /// The claims of exclusive caches in `repository`, whose temporary
+    /// directories stay.
+    fn cache_claims(&self, repository: &RepositoryId) -> HashSet<CacheClaimId>;
+
     fn seed_waits_changed(&self);
 
     /// Whether the user asked the agent that waits for the preparation of
@@ -279,6 +291,8 @@ pub struct SeedRequest<'a> {
     pub after_stop: bool,
     /// The warmings of other caches it may wait for.
     pub demands: Vec<Demand>,
+    /// The exclusive caches it writes, which it claims as it is admitted.
+    pub exclusive: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,6 +327,10 @@ pub trait SeedAdmission: Send + Sync {
     /// The token the build's steps act with: that of its task space, below
     /// the system space.
     fn scope_token(&self) -> &ScopeToken;
+
+    /// What holds the build's exclusive caches once it is admitted, with
+    /// which its steps are marked.
+    fn cache_claim(&self) -> Option<CacheClaimId>;
 
     /// None where the daemon leaves the build's jobs to its tools.
     fn jobserver_grants(&self) -> Option<watch::Receiver<u32>>;

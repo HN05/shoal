@@ -203,6 +203,7 @@ async fn three_admissions(
                     tools,
                     jobs_at_start,
                     cpu_quota,
+                    ..
                 } => {
                     let started = jobs_at_start.is_some_and(|jobs| jobs >= 1);
                     break (jobserver, tools, started, cpu_quota);
@@ -1029,4 +1030,5 @@ fn a_daemon_that_missed_a_command_s_start_counts_its_cpu_from_its_first_report()
 
 mod cache_needs;
 mod command_waits;
+mod exclusive_caches;
 mod measured_actions;

@@ -55,6 +55,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
             job: false,
             jobserver: false,
             shoal_run: false,
+            cache_claim: None,
             publish: false,
             queue_entry: None,
             demo: None,

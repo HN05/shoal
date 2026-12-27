@@ -154,11 +154,8 @@ impl Agents {
         here: bool,
     ) -> Result<QueueEntry> {
         if matches!(entry.kind, QueueKind::Command | QueueKind::SeedBuild) {
-            ensure!(
-                self.agent_queue.start_oneshot(&entry.id) == Some(true),
-                "{} is no longer waiting",
-                entry.name
-            );
+            self.start_oneshot_now(&entry.id, entry.name.as_str())
+                .await?;
             entry.state = QueueState::Starting;
             return Ok(entry);
         }

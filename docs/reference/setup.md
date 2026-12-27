@@ -576,6 +576,45 @@ Each [`[caches.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/ref
 in `[env]`, so every process Shoal starts in a workspace uses it, and so does
 each warming.
 
+### Exclusive caches
+
+Give a cache `access = "wait"` or `access = "none"` when its tool neither
+locks its directory nor shares it. One command or warming at a time holds the
+cache, and `{cache.NAME}` is unset for all work that does not name it in
+`caches`:
+
+```toml
+[env]
+RELEASE_DIR = "{cache.release}"
+
+[caches.release]
+access = "wait"
+
+[commands]
+release = { cmd = ["./release.sh"], caches = ["release"] }
+```
+
+| `access` | While another holds the cache, a command |
+|---|---|
+| `"wait"` | waits in the [queue](queue.md) until the holder ends, whatever its `patience` and with `--now` too |
+| `"none"` | runs at once in an empty directory of its own, which Shoal deletes once the command ended |
+
+The cache is a directory in the repository directory's `.caches/exclusive`. A
+workspace whose config still shares the cache keeps to `.caches/shared`, so it
+never writes the directory a command holds.
+
+A command takes every exclusive cache it needs as it starts, and holds none
+while it waits. It keeps them until all its processes are gone, also when it
+is cancelled or the daemon restarts. Commands of higher rank go first, and
+ahead of a warming that nothing waits for. A running warming of the cache
+finishes first, at the rank of the command that waits for it. Warmings always
+wait for the caches they need.
+
+A `shoal run` inside another shares the caches of the outer one, so name them
+there. New worktrees and CI jobs cannot name an exclusive cache: a workspace's
+agent and terminals would hold it for as long as the workspace lasts. Name it
+in the entry of the command that needs it instead.
+
 ### Shared caches
 
 A cache with `access = "shared"`, the default, is a directory in the
@@ -586,7 +625,7 @@ The [CI cache](ci.md#cache) keeps its entries in the shared cache
 `runner.actions`.
 
 `shoal cleanup caches` and [disk space](load.md#disk-cleanup) cleanup empty a
-repository's shared caches, configured or not. They do so only while none of
+repository's shared and exclusive caches, configured or not. They do so only while none of
 its tracked executions and no warming of it runs. They keep `preset.cargo` and
 `preset.xcode-files`, which hold only the [presets'](#build-tool-presets) own
 files. Disk space cleanup records a `caches_emptied` alert. Processes started

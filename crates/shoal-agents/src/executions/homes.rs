@@ -78,7 +78,7 @@ impl Agents {
         let (home, provisions) = self
             .store
             .write(move |tx| {
-                let provisions = home.provide(&tx.state(), &*records, &caches)?;
+                let provisions = home.provide(&tx.state(), &*records, (&caches, None))?;
                 Ok((home, provisions))
             })
             .await?;
@@ -339,12 +339,16 @@ impl Home {
 
     /// What an execution's plan reads from the space in the transaction
     /// that records it: the workspace's ports, and the directories its
-    /// processes use, created when missing; a chat reserves no ports.
+    /// processes use, those `claim` gives it among them, created when missing;
+    /// a chat reserves no ports.
     pub fn provide(
         &self,
         state: &State,
         records: &dyn Records,
-        caches: &BTreeMap<String, crate::config::repo::Cache>,
+        (caches, claim): (
+            &BTreeMap<String, crate::config::repo::Cache>,
+            Option<&shoal_protocol::cache_claims::Claim>,
+        ),
     ) -> Result<Provisions> {
         match self {
             Self::Workspace {
@@ -353,7 +357,7 @@ impl Home {
                 ..
             } => Ok(Provisions {
                 ports: records.leases().workspace_ports(state, &workspace.id),
-                directories: ProcessDirectories::prepare(repository, caches, workspace)?,
+                directories: ProcessDirectories::prepare(repository, (caches, claim), workspace)?,
             }),
             Self::Chat {
                 repository,
@@ -368,7 +372,7 @@ impl Home {
                 ports: Vec::new(),
                 directories: ProcessDirectories::of_chat(
                     repository.as_ref(),
-                    caches,
+                    (caches, claim),
                     tmp_dir.clone(),
                 )?,
             }),

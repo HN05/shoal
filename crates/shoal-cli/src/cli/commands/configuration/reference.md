@@ -1522,6 +1522,13 @@ in `[env]`. Names are lowercase, like port names.
   keep until the worktree goes. With `warm`, each new worktree starts with a
   clone of the last completed warming, its private directory and `paths`
   both; what the worktree writes stays its own.
+- `access = "wait"` and `access = "none"` give one command or warming at a time
+  the one directory, for tools that neither lock nor share it. Only work that
+  names the cache in its `caches` gets it. The rest waits its turn under
+  `"wait"`, and gets an empty directory of its own under `"none"`, deleted once
+  that work ends. `setup.caches` may not name such a cache, since the
+  workspace's agent and terminals would keep it for as long as the workspace
+  lasts.
 - `warm` is the command and arguments that fill the cache, run in a worktree
   of the default branch without shell parsing. A first word with a `/` is a
   path relative to that worktree. It may be a table instead, with the command

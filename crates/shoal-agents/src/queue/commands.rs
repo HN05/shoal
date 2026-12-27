@@ -13,7 +13,10 @@ use std::{
 use anyhow::{Context, Result, ensure};
 use shoal_core::{
     build_tools,
-    config::{Effective, repo::NeededCache},
+    config::{
+        Effective,
+        repo::{CacheAccess, NeededCache},
+    },
 };
 use shoal_curves::{Cpu, CpuCounter, Forecast};
 use shoal_daemon_base::{
@@ -38,6 +41,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
     time::UnixTime,
 };
+use shoal_schedule::exclusive::{Need, WhenBusy};
 use shoal_schedule::relief::Action;
 use shoal_store::applied_reports::apply_once;
 use tokio::{
@@ -97,6 +101,7 @@ struct Admitting {
     /// The caches the command names, and the warmings it may wait for.
     caches: Vec<NeededCache>,
     needs: CacheNeeds,
+    exclusive: Vec<Need<String>>,
 }
 
 impl Admitting {
@@ -278,6 +283,24 @@ fn named_caches(settings: Option<&Effective>, request: &CommandRequest) -> Vec<N
     }
 }
 
+/// Which of `caches` it claims as it is admitted.
+fn exclusive_needs(settings: Option<&Effective>, caches: &[NeededCache]) -> Vec<Need<String>> {
+    let access = |name: &str| Some(settings?.caches.get(name)?.access);
+    (caches.iter())
+        .filter_map(|NeededCache { name, .. }| {
+            let when_busy = match access(name)? {
+                CacheAccess::Wait => WhenBusy::Wait,
+                CacheAccess::None => WhenBusy::Temporary,
+                CacheAccess::Shared | CacheAccess::Copy => return None,
+            };
+            Some(Need {
+                cache: name.clone(),
+                when_busy,
+            })
+        })
+        .collect()
+}
+
 /// The words the run `request` names runs, as its build tools read them: a
 /// configured command's definition, before its placeholders expand.
 fn command_words(request: &CommandRequest) -> &[String] {
@@ -351,6 +374,7 @@ impl Link {
             tools: self.tools.clone(),
             jobs_at_start: admission.jobs_at_start(),
             cpu_quota: self.cpu_quota,
+            cache_claim: admission.claim(),
         };
         protocol::write(&mut self.writer, &admitted).await?;
         let mut cpu = ReportedCpu::new(self.missed_start);
@@ -582,6 +606,7 @@ impl Agents {
         let tools = build_tools_of(settings.as_ref(), request);
         let pauses = configured_to_pause(settings.as_ref(), request);
         let caches = named_caches(settings.as_ref(), request);
+        let exclusive = exclusive_needs(settings.as_ref(), &caches);
         let needs = self.command_needs(daemon, &space, &caches).await;
         let state = self.store.state();
         let admitted = (&request.command, &request.admit_as);
@@ -607,6 +632,7 @@ impl Agents {
             pauses,
             caches,
             needs,
+            exclusive,
         })
     }
 
@@ -665,6 +691,7 @@ impl Agents {
             estimate: admitting.estimate,
             per_job: admitting.per_job,
             needs: admitting.needs.clone(),
+            exclusive: admitting.exclusive.clone(),
         };
         let stop = move |reason: &str| drop(stops.send(reason.to_owned()));
         let queue = &self.agent_queue;
@@ -712,7 +739,11 @@ impl Agents {
         if self.space_removed(&admitting.space) {
             self.cancel_removed_commands(&admitting.space);
         } else if request.now {
-            admission.admit_now();
+            let name = request.command.to_string();
+            if let Err(refused) = self.start_oneshot_now(&admission.id(), &name).await {
+                self.agent_queue
+                    .cancel_waiting(&admission.id(), &format!("{refused:#}"));
+            }
         }
         Ok(admission)
     }

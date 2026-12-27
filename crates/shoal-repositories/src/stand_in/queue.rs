@@ -7,7 +7,7 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_curves::Cpu;
 use shoal_daemon_base::run_usage::RunUsage;
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{cache_claim_ids::CacheClaimId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_schedule::warmth::Demand;
 
@@ -30,6 +30,10 @@ pub(crate) struct SeedBuilds {
     pub(crate) jobs: Arc<Mutex<Vec<SeedJobs>>>,
     /// What each build asked for demanded of other caches.
     pub(crate) demands: Arc<Mutex<Vec<CacheDemands>>>,
+    /// The exclusive caches each build asked for claims.
+    pub(crate) exclusive: Arc<Mutex<Vec<Vec<String>>>>,
+    /// What the builds admitted next hold their caches by.
+    pub(crate) cache_claim: Arc<Mutex<Option<CacheClaimId>>>,
 }
 
 impl Default for SeedBuilds {
@@ -45,6 +49,8 @@ impl Default for SeedBuilds {
             jobserver_holds: Default::default(),
             jobs: Default::default(),
             demands: Default::default(),
+            exclusive: Default::default(),
+            cache_claim: Default::default(),
         }
     }
 }
@@ -110,6 +116,10 @@ impl SeedAdmission for Admission {
         &self.builds.scope_token
     }
 
+    fn cache_claim(&self) -> Option<CacheClaimId> {
+        self.builds.cache_claim.lock().unwrap().clone()
+    }
+
     fn jobserver_grants(&self) -> Option<tokio::sync::watch::Receiver<u32>> {
         let grants = self.builds.jobserver_grants.lock().unwrap();
         grants.as_ref().map(|grants| grants.subscribe())
@@ -129,9 +139,23 @@ impl Queue for Recorded {
         builds.jobs.lock().unwrap().push(request.jobs);
         let demanded = (request.cache.to_owned(), request.demands);
         builds.demands.lock().unwrap().push(demanded);
+        builds.exclusive.lock().unwrap().push(request.exclusive);
         let admission: Box<dyn SeedAdmission> = Box::new(builds.admission(request.repository));
         self.seed_builds.asked.send_modify(|asked| *asked += 1);
         Box::pin(async { Ok(admission) })
+    }
+
+    fn left_warmings(&self, _: &RepositoryId) -> Vec<String> {
+        self.left_warmings.lock().unwrap().clone()
+    }
+
+    fn end_left_warmings(&self, _: &RepositoryId, cache: &str) {
+        let mut earlier = self.left_warmings.lock().unwrap();
+        earlier.retain(|warming| warming != cache);
+    }
+
+    fn cache_claims(&self, _: &RepositoryId) -> std::collections::HashSet<CacheClaimId> {
+        self.cache_claims.lock().unwrap().clone()
     }
 
     fn seed_waits_changed(&self) {}

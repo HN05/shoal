@@ -18,6 +18,75 @@
       ],
       "type": "string"
     },
+    "BusyCache": {
+      "properties": {
+        "cache": {
+          "type": "string"
+        },
+        "holder": {
+          "$ref": "#/$defs/CacheHolder"
+        }
+      },
+      "required": [
+        "cache",
+        "holder"
+      ],
+      "type": "object"
+    },
+    "CacheHolder": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "space",
+              "type": "string"
+            },
+            "number": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpaceNumber"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "cache": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "warming",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "cache"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "work_ahead",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "CommitId": {
       "type": "string"
     },
@@ -30,6 +99,7 @@
         "lease",
         "serves",
         "lock",
+        "cache",
         "probe"
       ],
       "type": "string"
@@ -504,6 +574,25 @@
                   "type": "null"
                 }
               ]
+            }
+          },
+          "required": [
+            "reason",
+            "caches"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "caches": {
+              "items": {
+                "$ref": "#/$defs/BusyCache"
+              },
+              "type": "array"
+            },
+            "reason": {
+              "const": "caches_busy",
+              "type": "string"
             }
           },
           "required": [
@@ -1235,6 +1324,11 @@
     },
     "SpaceName": {
       "type": "string"
+    },
+    "SpaceNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     },
     "Tier": {
       "enum": [
