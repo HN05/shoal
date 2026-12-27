@@ -232,7 +232,7 @@ impl History {
 
 impl Flow {
     /// None where a count fell.
-    fn since(self, earlier: Self) -> Option<Self> {
+    pub(crate) fn since(self, earlier: Self) -> Option<Self> {
         Some(Self {
             evictions: self.evictions.checked_sub(earlier.evictions)?,
             reclaimed: self.reclaimed.checked_sub(earlier.reclaimed)?,
@@ -246,7 +246,7 @@ impl Flow {
     /// back, even if all that was evicted for other reasons came back too:
     /// what thrashes at its own cap does. How much reads available says
     /// nothing here, as it counts page cache that tasks may be using.
-    fn comes_back(self) -> bool {
+    pub(crate) fn comes_back(self) -> bool {
         let otherwise = self.reclaimed_in_all.saturating_sub(self.reclaimed);
         let returned = self.returned.saturating_sub(otherwise);
         self.evictions > 0 && returned > 0 && returned >= self.reclaimed / 2

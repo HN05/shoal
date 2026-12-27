@@ -179,6 +179,38 @@ is unsafe, compare eligible runs at the same point in stop order. Prefer
 the least lost work that frees enough. If none suffices, free the most.
 Resample after acting because predicted savings can be wrong.
 
+### Overlap
+
+Runs that share memory through swap may get more done together than in turn, or
+less. While memory is short, the
+[overlap judge](../../crates/shoal-schedule/src/overlap.rs) measures which,
+over the last ten seconds:
+
+| Pace | Evicted memory | Overlap |
+| --- | --- | --- |
+| kept | stays out | helps |
+| lost | comes back | hurts |
+| otherwise, or one is unread | | unknown |
+
+Pace is the user CPU time the runs spend, against what they would spend with
+memory to spare. System time is left out, since reclaim, page faults and zram's
+compression raise it as work slows. With `n` runs, the pace is kept while
+`pace × n > n − 1`: they then get more done than one run fewer at full pace,
+which is what stopping one would leave. Paging uses the rule for
+[shortage](#stall-and-shortage), and tells of the machine whatever runs come and
+go, while pace starts anew with each.
+
+Either alone misleads. A build that starts to link uses less CPU without being
+slowed, and one that reads its input again pages without being harmed.
+
+What the runs would spend comes from the forecasts of earlier runs, which
+follow a run into its next phase. The share of it spent in user mode is what
+each run showed while memory was to spare, and together the runs get no more
+than the cores. A forecast that rests mostly on the run's own readings does not
+count, since swap may have slowed those already. The runs' own speed while
+memory was last to spare then serves, for as long as it was measured over and
+while the same runs run.
+
 ## Stop order
 
 ### Rank

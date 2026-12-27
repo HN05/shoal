@@ -5,6 +5,7 @@
 pub mod dependencies;
 pub mod feedback;
 pub mod headroom;
+pub mod overlap;
 pub mod overrun;
 pub mod placement;
 pub mod pressure;
