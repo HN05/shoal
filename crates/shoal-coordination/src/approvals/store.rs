@@ -199,9 +199,8 @@ pub fn check(tx: &Write<'_>, mut request: ApprovalRequest) -> Result<Option<Appr
 
 /// The machine's own work runs with no permissions and asks no one for any.
 pub(super) fn ensure_asks(db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
-    let above = shoal_store::tree::ancestors(db.state(), id);
     ensure!(
-        !above.iter().any(|space| space.id.is_system()),
+        !shoal_store::tree::is_machine_work(db.state(), id),
         "the machine's own work asks no one for approval: space {id} is below the system space"
     );
     Ok(())

@@ -54,6 +54,7 @@ impl Spaces {
         selection: Selection,
         caller: &Caller,
     ) -> Result<ReadyMarks> {
+        crate::alerts::ensure_tells(&self.store.state(), &caller.space_id)?;
         let id = self.select_space_id(selector).await?;
         let _claim = daemon.pull_requests().claim_change_items(&id, &[]).await?;
         let space = self.space(&SpaceSelector::id(&id)).await?;

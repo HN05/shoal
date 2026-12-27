@@ -49,7 +49,8 @@ Each machine puts its own work under a hidden, unnumbered child of space 0.
 The fixed [system mode](permissions.md#the-machines-own-work) denies permissions
 and approvals. Jobs and seed builds run with their space's token and cannot
 start children, hooks or demos. Otherwise a PR could supply a command for
-the daemon to run as the user. Alerts pass through to space 0.
+the daemon to run as the user. They [tell no
+one](permissions.md#the-machines-own-work) either.
 
 ### Task spaces
 

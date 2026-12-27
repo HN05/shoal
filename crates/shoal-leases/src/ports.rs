@@ -139,7 +139,7 @@ impl Leases {
         let space = (&workspace.name, &workspace.id);
         if let Some(conflict) = conflict {
             let kind = AlertKind::PortConflict;
-            self.notify(daemon, space, kind, conflict).await;
+            self.notify_unmet(daemon, space, kind, conflict).await;
         }
         if let Acquisition::Allocation(allocation) = &outcome {
             self.notify_allocation(daemon, space, allocation, "").await;

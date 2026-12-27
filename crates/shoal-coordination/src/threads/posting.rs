@@ -188,6 +188,9 @@ pub fn record_post(
 ) -> Result<(Thread, FollowUps)> {
     let thread = records::reread(tx, id)?;
     ensure_open(&thread)?;
+    if let Some(space) = &poster.space {
+        crate::alerts::ensure_tells(&tx.state(), &space.id)?;
+    }
     if let (Some(side), Some(answer)) = (poster.side, &post.answer) {
         let answered = (answer.post).context("an answer names the post it answers")?;
         let offer = rechecks::offer(tx, id, side, answered)?;

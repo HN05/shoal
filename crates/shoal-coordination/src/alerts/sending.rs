@@ -88,6 +88,7 @@ impl Coordination {
         to: AlertTarget,
         outgoing: Outgoing,
     ) -> Result<Sent> {
+        super::ensure_tells(&self.store.state(), &caller.space_id)?;
         let Outgoing {
             message,
             written_in,

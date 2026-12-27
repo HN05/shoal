@@ -422,6 +422,11 @@ Find the space number in `shoal queue`. Use it with `shoal log`,
 number. `shoal list` groups it with a linked workspace when possible.
 Use `--hidden` to see its actual parent, the system space.
 
+A job's steps can't notify anyone. Shoal refuses `shoal send`, `thread open`,
+`done`, `ready`, `progress --add-blocker` and assigning an issue from them. A
+port or resource they find taken is reported to the step alone. Shoal reports
+a job's failures itself.
+
 ### How a job ends
 
 Shoal stops leftover processes and removes containers, volumes, networks,

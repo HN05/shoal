@@ -7,6 +7,7 @@ use anyhow::{Result, bail, ensure};
 
 use super::super::{
     Manager,
+    alerts::ensure_tells,
     answer::Answer,
     scope::{Caller, Need, Reading, Scoped, confine_target},
     target_checks::{AgentEvent, Checked, TargetCheck},
@@ -109,12 +110,15 @@ pub(super) async fn handle(
                     .await?,
             )
         }
-        AgentMethod::SetProgress { space, change } => Body::Progress(
-            manager
-                .spaces
-                .report_progress(&**manager, &caller.space_id, &space, change)
-                .await?,
-        ),
+        AgentMethod::SetProgress { space, change } => {
+            if let ProgressChange::AddBlocker { .. } = change {
+                // Its notice that it is blocked reaches the coordinator.
+                ensure_tells(&manager.store.state(), &caller.space_id)?;
+            }
+            let reported =
+                (manager.spaces).report_progress(&**manager, &caller.space_id, &space, change);
+            Body::Progress(reported.await?)
+        }
         AgentMethod::Progress { space } => Body::Progress(manager.visible_progress(&space).await?),
         AgentMethod::Sleep {
             space,

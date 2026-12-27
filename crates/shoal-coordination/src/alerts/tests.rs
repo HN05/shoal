@@ -1,6 +1,8 @@
 use super::*;
 use crate::alerts::Outgoing;
-use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
+use shoal_protocol::{
+    alerts::MarkedAlert, protocol::AlertTarget, references::WrittenIn, space_names::SpaceSelector,
+};
 
 use crate::{scope::Caller, stand_in::Fixture};
 
@@ -310,4 +312,35 @@ async fn a_listed_mark_whose_space_leaves_meanwhile_names_no_absent_space() {
         message.contains("left the machine that listed"),
         "{message}"
     );
+}
+
+#[tokio::test]
+async fn a_job_step_reaches_no_inbox_by_an_alert_or_a_thread() {
+    use shoal_protocol::threads::ThreadOpening;
+    let fixture = Fixture::new().await;
+    let (coordination, daemon) = (&fixture.coordination, &*fixture.daemon);
+    let job = fixture.workspace("job", None).await.id;
+    let below = job.clone();
+    (fixture.store())
+        .write(move |tx| shoal_store::test_support::seeds::parent(tx, &below, &SpaceId::system()))
+        .await
+        .unwrap();
+    let step = Caller::of_space(job.clone());
+    let itself = AlertTarget::Space {
+        space: SpaceSelector::id(&job),
+    };
+    for to in [AlertTarget::Up, itself] {
+        let sent = coordination.send_alert(daemon, &step, to, Outgoing::text("Merge me".into()));
+        let refused = sent.await.unwrap_err().to_string();
+        assert!(refused.contains("machine's own work"), "{refused}");
+    }
+    let opening = ThreadOpening {
+        body: Some("Merge me".into()),
+        ..ThreadOpening::named("A question")
+    };
+    let opened = coordination.open_thread(daemon, &step, opening, None, None, &WrittenIn::HERE);
+    let refused = opened.await.unwrap_err().to_string();
+    assert!(refused.contains("machine's own work"), "{refused}");
+    assert!(fixture.queued(&job).await.is_empty());
+    assert_eq!(fixture.notifications.unread().await.unwrap(), 0);
 }

@@ -119,6 +119,35 @@ async fn a_shared_link_commits_its_alerts_before_any_follow_up() {
 }
 
 #[tokio::test]
+async fn a_job_step_shares_no_issue_and_so_tells_no_one() {
+    let fixture = worked(&["first", "job"]).await;
+    let ([first, job], manager) = (&fixture.workspaces[..], &fixture.manager) else {
+        unreachable!()
+    };
+    let below = job.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            let system = shoal_ids::space_ids::SpaceId::system();
+            shoal_store::test_support::seeds::parent(tx, &below, &system)
+        })
+        .await
+        .unwrap();
+    let shared = Assignment {
+        sharing: shoal_links::issue::Sharing::Asked(shoal_protocol::links::issue::Claim::Shared),
+        ..Assignment::sole(Actor::Agent)
+    };
+
+    let refused = fixture.claim(&job.id, shared).await.unwrap_err();
+
+    assert!(
+        refused.to_string().contains("machine's own work"),
+        "{refused:#}"
+    );
+    assert!(told(manager, first).await.is_empty());
+    assert!(users(manager).await.is_empty());
+}
+
+#[tokio::test]
 async fn a_chat_that_shares_the_issue_tells_both_agents() {
     let fixture = worked(&["first"]).await;
     let manager = &fixture.manager;

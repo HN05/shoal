@@ -247,9 +247,8 @@ pub(crate) fn ensure_child_allowed(
 /// The machine's own work starts no spaces of its own, so none escapes its
 /// restrictions, here or on another machine.
 fn ensure_not_machine_work(state: &State, parent: &SpaceId, name: &str) -> Result<()> {
-    let above = shoal_store::tree::ancestors(state, parent);
     ensure!(
-        !above.iter().any(|space| space.id.is_system()),
+        !shoal_store::tree::is_machine_work(state, parent),
         "{name} is the machine's own work, below the system space, which starts no spaces"
     );
     Ok(())

@@ -167,6 +167,27 @@ async fn a_taken_preferred_port_is_only_suggested_and_the_conflict_notified() {
 }
 
 #[tokio::test]
+async fn a_job_step_hears_alone_that_its_port_or_resource_is_taken() {
+    let listener = std::net::TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let fixture = fixture(port, false).await;
+    let (leases, job) = (&fixture.leases, &fixture.workspace);
+    let below = job.id.clone();
+    (leases.store)
+        .write(move |tx| shoal_store::test_support::seeds::parent(tx, &below, &SpaceId::system()))
+        .await
+        .unwrap();
+
+    let step = Caller::of_space(job.id.clone());
+    let acquisition = acquire(&fixture, &step).await;
+    let busy = Allocation::<()>::Busy("devices is busy".into());
+    (leases.notify_allocation(&fixture.daemon, (&job.name, &job.id), &busy, "")).await;
+
+    assert!(matches!(acquisition, Acquisition::Suggested(_)));
+    assert!(fixture.notified().await.is_empty());
+}
+
+#[tokio::test]
 async fn a_scoped_reservation_waits_for_its_approval_and_the_user_needs_none() {
     let port = free_port();
     let fixture = fixture(port, true).await;

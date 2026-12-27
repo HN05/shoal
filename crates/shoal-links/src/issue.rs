@@ -292,6 +292,8 @@ impl Links {
         (agents, tracked): (&OwnAgents, &TrackedAgents),
     ) -> Result<(bool, FollowUps)> {
         self.records.spaces().ensure_accepts_links(&db.read(), id)?;
+        // Sharing the issue tells its other workers and their coordinators.
+        shoal_daemon_base::alerts::ensure_tells(&db.state(), id)?;
         let new = !crate::linked::assigned_urls(&db.state(), id)?.contains(issue);
         let shared = match new {
             true => {

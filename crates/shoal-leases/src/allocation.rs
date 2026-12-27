@@ -17,9 +17,23 @@ impl Leases {
             Allocation::Granted(_) => {}
             Allocation::Busy(message) => {
                 let message = format!("{busy_prefix}{message}");
-                (self.notify(daemon, space, AlertKind::ResourceBusy, message)).await;
+                (self.notify_unmet(daemon, space, AlertKind::ResourceBusy, message)).await;
             }
             Allocation::Approval(request) => daemon.approvals().announce(request).await,
+        }
+    }
+
+    /// Tell of a request of `space` that found its lease taken, except one of
+    /// the machine's own work, whose process alone hears it.
+    pub(crate) async fn notify_unmet(
+        &self,
+        daemon: &dyn Daemon,
+        space: (&SpaceName, &SpaceId),
+        kind: AlertKind,
+        message: String,
+    ) {
+        if !shoal_store::tree::is_machine_work(&self.store.state(), space.1) {
+            self.notify(daemon, space, kind, message).await;
         }
     }
 }

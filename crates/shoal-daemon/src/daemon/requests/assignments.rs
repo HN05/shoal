@@ -7,6 +7,7 @@ use anyhow::Result;
 
 use super::super::{
     Manager,
+    alerts::ensure_tells,
     answer::Answer,
     scope::{Caller, Scoped, confine_target},
     stopped_work::PermissionTargets,
@@ -64,6 +65,8 @@ pub(super) async fn handle(
                 .await?,
         ),
         AssignmentMethod::MarkDone { space, done } => {
+            // Its notice reaches the coordinator.
+            ensure_tells(&manager.store.state(), &caller.space_id)?;
             let attacher = manager.spaces.attacher(&**manager, caller).await;
             Body::Completion(
                 manager

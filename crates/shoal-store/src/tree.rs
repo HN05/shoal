@@ -100,6 +100,12 @@ pub fn above(state: &State, id: &SpaceId) -> Vec<SpaceId> {
     })
 }
 
+/// Whether the space `id` is the machine's own work, such as a CI job, which
+/// runs below the system space without any permission.
+pub fn is_machine_work(state: &State, id: &SpaceId) -> bool {
+    above(state, id).iter().any(SpaceId::is_system)
+}
+
 /// `id`'s own first, nearest first and those of one depth by ID. The walk
 /// enters a space only while `enter` holds for it.
 pub fn below(

@@ -108,8 +108,7 @@ fn placement(
 ) -> Result<Placement> {
     let wanted_exists =
         wanted.elsewhere.is_some() || shoal_store::spaces::exists(db.state(), &wanted.id);
-    let above = shoal_store::tree::ancestors(db.state(), id);
-    let machine_work = above.iter().any(|space| space.id.is_system());
+    let machine_work = shoal_store::tree::is_machine_work(db.state(), id);
     let current = super::parent_id(db.state(), id)?;
     let involved = [id, &current, &wanted.id];
     let mut holds = Vec::new();

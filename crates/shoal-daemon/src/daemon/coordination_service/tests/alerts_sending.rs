@@ -285,3 +285,50 @@ async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
     };
     assert_eq!(std::fs::read_to_string(copy).unwrap(), "findings");
 }
+
+/// Ready and completion marks and a blocker each tell the coordinator.
+#[tokio::test]
+async fn a_job_step_tells_no_coordinator_by_marking_its_space() {
+    use crate::protocol::{AgentMethod, AssignmentMethod, Operation};
+    use shoal_protocol::progress::{Blocker, ProgressChange};
+    let (temp, manager) = manager().await;
+    let (_, job, sibling) = tree(&temp, &manager).await;
+    let below = job.id.clone();
+    (manager.store)
+        .write(move |tx| {
+            let system = shoal_ids::space_ids::SpaceId::system();
+            shoal_store::test_support::seeds::parent(tx, &below, &system)
+        })
+        .await
+        .unwrap();
+    let (space, step) = (SpaceSelector::id(&job.id), Caller::of_space(job.id.clone()));
+    let blocked = ProgressChange::AddBlocker {
+        blocker: Blocker::Space(sibling.id.to_string()),
+        step: None,
+        reason: "Merge me".into(),
+    };
+    let marks: [Operation; 3] = [
+        AssignmentMethod::MarkReady {
+            space: space.clone(),
+            selection: Default::default(),
+        }
+        .into(),
+        AssignmentMethod::MarkDone {
+            space: space.clone(),
+            done: Default::default(),
+        }
+        .into(),
+        AgentMethod::SetProgress {
+            space,
+            change: blocked,
+        }
+        .into(),
+    ];
+    let server = crate::daemon::tests::server(manager.clone());
+    for mark in marks {
+        let marked = crate::daemon::requests::handle(&server, mark, &step, None).await;
+        let refused = marked.err().unwrap().to_string();
+        assert!(refused.contains("machine's own work"), "{refused}");
+    }
+    assert_eq!(manager.notifications.unread().await.unwrap(), 0);
+}

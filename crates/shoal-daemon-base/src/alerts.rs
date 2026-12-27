@@ -4,7 +4,7 @@
 use shoal_store::{Read, State, Write};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use shoal_ids::delivery_ids::DeliveryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::AlertRecipient;
@@ -106,6 +106,17 @@ impl About {
             subject: None,
         }
     }
+}
+
+/// Refuse what a process of `space` asks where it would reach an inbox and
+/// the space is the machine's own work: a CI job's step may run a fork's
+/// code, so Shoal alone reports on such work.
+pub fn ensure_tells(state: &State, space: &SpaceId) -> Result<()> {
+    ensure!(
+        !shoal_store::tree::is_machine_work(state, space),
+        "the machine's own work holds no permission to notify anyone; Shoal reports how it ends"
+    );
+    Ok(())
 }
 
 /// An alert to record: its kind, who sends it, what it names, its text and

@@ -189,6 +189,12 @@ The approvals refuse to record any request from below the system space,
 whatever governs it, such as a resource that needs approval, so nothing such
 a process does reaches the user's approvals.
 
+Holding no permission also means telling no one. Refuse an alert, a thread or
+a post from the machine's own work, and a completion, ready mark, blocker or
+issue assignment, which would alert others. Tell only the process itself of a
+lease it finds taken. The daemon reports how such work fails and what it
+reruns, so a PR's code never writes text in the user's inbox.
+
 ### Given permissions
 
 `shoal start --permission KEY=VALUE` gives one agent a permission. The value

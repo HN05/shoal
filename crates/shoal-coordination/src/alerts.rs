@@ -4,7 +4,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 pub use shoal_daemon_base::alerts::{
-    About, Alert, AlertKind, NewAlert, Sender, Sent, rebase_attachments, shown,
+    About, Alert, AlertKind, NewAlert, Sender, Sent, ensure_tells, rebase_attachments, shown,
 };
 
 use shoal_protocol::files::SentFile;

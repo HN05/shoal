@@ -174,6 +174,9 @@ impl Coordination {
                 outside
                     .spaces()
                     .require_taking_work(&tx.read(), &opened.space_id)?;
+                if let Some(opener) = &opened.opener {
+                    crate::alerts::ensure_tells(&tx.state(), &opener.id)?;
+                }
                 let review = opened.joined_review(tx, &*outside, severity.is_some())?;
                 if review.is_none() && opened.only_comment {
                     return Ok(None);
