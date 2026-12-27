@@ -173,6 +173,7 @@ fn job(name: &str, seconds: i64, peak: u64) -> Arrival {
             key: RunKey::CiJob {
                 workflow: "ci.yml".into(),
                 name: name.into(),
+                labels: vec!["shoal".into()].into(),
             },
             arguments: None,
         }),
@@ -384,6 +385,7 @@ fn overrunning_job() -> Recording {
         let key = RunKey::CiJob {
             workflow: "ci.yml".into(),
             name: name.into(),
+            labels: vec!["shoal".into()].into(),
         };
         for run in 0..3 {
             history.record(&key, &whole(run, 4 * GIB));
@@ -399,13 +401,13 @@ fn overrunning_job() -> Recording {
 fn a_job_past_its_recorded_estimate_is_stopped_again_at_that_estimate() {
     let report = replay(&overrunning_job(), HORIZON, Estimates::Recorded);
 
-    let rust = report.protection.runs["repo: ci.yml rust"];
+    let rust = report.protection.runs["repo: ci.yml rust on shoal"];
     assert!(rust.repeated >= 1, "{}", report.render());
     assert_eq!(rust.repeated, rust.stops - 1, "{}", report.render());
     assert_eq!(report.finished, 2);
     let text = report.render();
     let line = format!(
-        "repo: ci.yml rust: {} ({} repeated)",
+        "repo: ci.yml rust on shoal: {} ({} repeated)",
         rust.stops, rust.repeated
     );
     assert!(text.contains(&line), "{text}");
@@ -415,7 +417,7 @@ fn a_job_past_its_recorded_estimate_is_stopped_again_at_that_estimate() {
 fn a_calibrated_job_is_stopped_once_and_runs_once_its_raised_estimate_fits() {
     let report = replay(&overrunning_job(), HORIZON, Estimates::Calibrated);
 
-    let rust = report.protection.runs["repo: ci.yml rust"];
+    let rust = report.protection.runs["repo: ci.yml rust on shoal"];
     assert_eq!((rust.stops, rust.repeated), (1, 0), "{}", report.render());
     assert_eq!(report.finished, 2);
 }
@@ -710,6 +712,7 @@ fn noisy_job_on_a_desktop(peak: u64) -> Recording {
     let key = RunKey::CiJob {
         workflow: "ci.yml".into(),
         name: "rust".into(),
+        labels: vec!["shoal".into()].into(),
     };
     let mut history = RunHistory::default();
     for run in 0..20 {
@@ -749,7 +752,7 @@ fn a_job_stopped_past_the_room_its_margin_gave_way_to_waits_rather_than_rerun() 
         Estimates::Calibrated,
     );
 
-    let rust = report.protection.runs["repo: ci.yml rust"];
+    let rust = report.protection.runs["repo: ci.yml rust on shoal"];
     assert_eq!((rust.stops, rust.repeated), (1, 0), "{}", report.render());
     assert_eq!(report.finished, 0, "{}", report.render());
 }
@@ -1637,6 +1640,7 @@ fn keyed() -> impl Strategy<Value = (HashMap<RepositoryId, RunHistory>, Vec<Arri
             true => RunKey::CiJob {
                 workflow: "ci.yml".into(),
                 name: format!("key {index}"),
+                labels: vec!["shoal".into()].into(),
             },
             false => RunKey::Command(CommandKey::Named(format!("key {index}"))),
         };

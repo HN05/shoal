@@ -73,7 +73,7 @@ impl RunHistory {
             let runs = (self.followed.iter().rev()).filter(|(kept, _)| *kept == other);
             OfKey::of(asked, &other, runs.map(|(_, run)| run.usage.kept()))
         };
-        let keys: Vec<OfKey<'_>> = self.keys().into_iter().map(of_key).collect();
+        let keys: Vec<OfKey<'_>> = self.keys().into_iter().filter_map(of_key).collect();
         outlooks::follower(&keys)
     }
 

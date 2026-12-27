@@ -284,7 +284,8 @@ runs behind it. Check these limits before forcing a start.
   also requires a free pool permit.
 - [Memory admission](queue.md#memory-admission) reserves estimated usage
   beyond what the job already holds. Estimates use recent peak memory by
-  repository, workflow and job plus a margin for prediction errors.
+  repository, workflow, job and `runs-on` labels plus a margin for
+  prediction errors.
   Cutting a job short above its estimate raises the next prediction.
   See [expected memory](../design/queue.md#expected-memory).
 - Without other jobs, commands or seed builds, a job can start with less

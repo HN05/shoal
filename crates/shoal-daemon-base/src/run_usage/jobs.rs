@@ -91,6 +91,7 @@ pub(super) fn jobs_from<R: Runs + ?Sized>(
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve))
         .collect();
     let repository = (state.find::<RunsKind>(&BY_REPOSITORY, &Key::new(repository_id.as_str())))
+        .filter(|runs| key.borrows_from(&runs.key))
         .flat_map(|runs| runs.runs.iter().map(|run| &run.curve));
     Jobs {
         model: job_model(runs, key, rerun_of),
@@ -98,8 +99,8 @@ pub(super) fn jobs_from<R: Runs + ?Sized>(
     }
 }
 
-/// A job costs the most a job of the key's runs held, else of its
-/// repository's.
+/// A job costs the most a job of the key's runs held, else of
+/// `repository`'s.
 fn jobs_of<'a>(own: &[&Curve], repository: impl Iterator<Item = &'a Curve>) -> Jobs {
     let most = |curves: &mut dyn Iterator<Item = &Curve>| {
         curves.filter_map(|curve| curve.most_per_job()).max()

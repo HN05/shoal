@@ -296,6 +296,7 @@ fn a_protection_stop_raises_the_estimate_to_what_the_run_held_not_its_peak() {
             key: RunKey::CiJob {
                 workflow: "ci.yml".into(),
                 name: "rust".into(),
+                labels: vec!["shoal".into()].into(),
             },
             arguments: None,
         }),

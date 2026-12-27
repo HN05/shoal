@@ -39,6 +39,7 @@ use crate::turn_retry::unretried::UnretriedKind;
 use crate::turn_state::store::{StateKind, TurnKind};
 use crate::wake_timers::TimerKind;
 
+mod ci_labels;
 mod records;
 mod seed_waits;
 mod setup_mode;
@@ -47,7 +48,7 @@ mod setup_mode;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 39,
+    version: 40,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -223,6 +224,14 @@ const MIGRATIONS: &[Migration] = &[
             kind: "execution_stop_requests",
             path: &["handovers_held"],
             change: FieldChange::Drop,
+        }])),
+    ),
+    (
+        40,
+        include_str!("migrations/0040_ci_wait_labels.sql"),
+        Some(Step::Records(&[RecordEdit::Rewrite {
+            kind: "queue_waits",
+            rewrite: ci_labels::forget_unlabelled_run,
         }])),
     ),
 ];

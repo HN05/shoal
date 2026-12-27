@@ -95,7 +95,7 @@ pub(super) fn job_model<R: Runs + ?Sized>(
     let fit = Fit::of(&own)?;
     let (errors, source) = match errors(&own) {
         own if own.len() >= enough_errors(COVERED_PER_JOB) => (own, EstimateSource::Own),
-        _ => (repository_errors(runs), EstimateSource::Repository),
+        _ => (repository_errors(runs, key), EstimateSource::Repository),
     };
     let margin = (!errors.is_empty()).then(|| quantile(errors, COVERED_PER_JOB).max(0.0))?;
     Some(JobModel {
@@ -239,10 +239,11 @@ pub(super) fn errors(runs: &[AtJobs]) -> Vec<f64> {
     once_per_request(misses)
 }
 
-/// The errors of every key of the repository, each against its own runs.
-fn repository_errors<R: Runs + ?Sized>(runs: &R) -> Vec<f64> {
+/// The errors of every key of the repository `key` borrows from, each
+/// against its own runs.
+fn repository_errors<R: Runs + ?Sized>(runs: &R, key: &RunKey) -> Vec<f64> {
     let mut keys: BTreeMap<(String, String), Vec<Observed>> = BTreeMap::new();
-    for run in runs.observed(Scope::Repository, Measure::Memory) {
+    for run in runs.observed(Scope::Fallback(key), Measure::Memory) {
         keys.entry(run.key.clone()).or_default().push(run);
     }
     (keys.into_values())

@@ -175,14 +175,20 @@
     "StoredKey": {
       "anyOf": [
         {
-          "maxItems": 2,
-          "minItems": 2,
+          "maxItems": 3,
+          "minItems": 3,
           "prefixItems": [
             {
               "type": "string"
             },
             {
               "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
           ],
           "type": "array"

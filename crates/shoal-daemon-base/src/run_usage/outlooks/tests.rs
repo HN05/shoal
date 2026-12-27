@@ -339,6 +339,7 @@ fn runs_from_seconds_to_a_quarter_hour_are_told_apart_as_they_run() {
 #[test]
 fn a_command_s_family_is_similar_and_the_rest_of_the_repository_is_not() {
     let nextest = argv("cargo nextest run -E one");
+    let relation = |key: &RunKey, other: &RunKey| relation(key, other).unwrap();
 
     assert_eq!(relation(&nextest, &nextest), Relation::Same);
     let filtered = argv("cargo nextest run -E other");
@@ -353,6 +354,38 @@ fn a_command_s_family_is_similar_and_the_rest_of_the_repository_is_not() {
             }
         ),
         Relation::Repository
+    );
+}
+
+#[test]
+fn a_ci_job_s_other_labels_tell_its_forecast_nothing() {
+    let job = |name: &str, label: &str| RunKey::CiJob {
+        workflow: "ci.yml".to_owned(),
+        name: name.to_owned(),
+        labels: vec![label.to_owned()].into(),
+    };
+    let full = job("rust", "shoal");
+
+    assert_eq!(relation(&full, &job("rust", "docker")), None);
+    assert_eq!(relation(&full, &full), Some(Relation::Same));
+    let unrelated = job("docs", "docker");
+    assert_eq!(relation(&full, &unrelated), Some(Relation::Repository));
+
+    let follow = |other: &RunKey| {
+        let mut history = RunHistory::default();
+        for at in 0..4 {
+            record(&mut history, other, lasting(at, 60, 3.0));
+        }
+        record(&mut history, &full, lasting(4, 60, 8.0));
+        let forecast = expected(&history.forecast(Asked::by_key(&full)));
+        forecast.demand(1).memory.high.at(0)
+    };
+    let mut alone = RunHistory::default();
+    record(&mut alone, &full, lasting(4, 60, 8.0));
+    let alone = expected(&alone.forecast(Asked::by_key(&full)));
+    assert_eq!(
+        follow(&job("rust", "docker")),
+        alone.demand(1).memory.high.at(0)
     );
 }
 
@@ -415,11 +448,8 @@ fn similar_runs_fill_the_room_a_run_s_own_leave() {
     };
     let read_with = |own: i64| {
         let kept: Vec<RunUsage> = runs(true, own).chain(runs(false, 30)).collect();
-        let keys = [OfKey::of(
-            asked(&test, true),
-            &test,
-            kept.iter().map(RunUsage::kept),
-        )];
+        let of_key = OfKey::of(asked(&test, true), &test, kept.iter().map(RunUsage::kept));
+        let keys = [of_key.unwrap()];
         let (same, similar): (Vec<_>, Vec<_>) =
             read(&keys).partition(|(relation, _)| *relation == Relation::Same);
         (same.len(), similar.len())
@@ -509,7 +539,7 @@ fn a_request_teaches_once_however_often_it_reran() {
     let key = test_command();
     let of_key = OfKey::of(Asked::by_key(&key), &key, runs.iter().map(RunUsage::kept));
 
-    assert_eq!(lessons(&[of_key]).len(), 2);
+    assert_eq!(lessons(&[of_key.unwrap()]).len(), 2);
 }
 
 /// #6440: today's estimate counts each of these requests after the runaway

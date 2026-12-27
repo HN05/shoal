@@ -12,6 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_curves::{Curve, Lesson};
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId};
+use shoal_protocol::forge::ci::runner::JobLabels;
 use shoal_protocol::model::QueuedJob;
 use shoal_protocol::placement::snapshot::DEMAND_WINDOW;
 use shoal_protocol::runs::{CommandKey, CommandStop};
@@ -178,8 +179,13 @@ impl StoredRun {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunKey {
-    /// A CI job, by its workflow and job name.
-    CiJob { workflow: String, name: String },
+    /// A CI job, by its workflow, its job name and the labels it asked its
+    /// runner for: one job may do other work on other runners.
+    CiJob {
+        workflow: String,
+        name: String,
+        labels: JobLabels,
+    },
     /// A `shoal run` command.
     Command(CommandKey),
     /// The warming of one of the repository's caches.
@@ -187,20 +193,22 @@ pub enum RunKey {
 }
 
 impl RunKey {
-    /// The key of the runs of `job`: its workflow and job name.
+    /// The key of the runs of `job`.
     pub fn ci_job(job: &QueuedJob) -> Self {
         Self::CiJob {
             workflow: job.run.workflow.clone().unwrap_or_default(),
             name: job.job.name.clone(),
+            labels: job.job.labels.clone(),
         }
     }
 
     /// The key a record of `kind` keeps as `stored`.
     fn of(kind: RunKind, stored: &StoredKey) -> Result<Self> {
         Ok(match (kind, stored) {
-            (RunKind::CiJob, StoredKey::CiJob(workflow, name)) => Self::CiJob {
+            (RunKind::CiJob, StoredKey::CiJob(workflow, name, labels)) => Self::CiJob {
                 workflow: workflow.clone(),
                 name: name.clone(),
+                labels: labels.clone(),
             },
             (RunKind::Command, StoredKey::Command(key)) => Self::Command(key.clone()),
             (RunKind::SeedBuild, StoredKey::SeedBuild(seed)) => Self::SeedBuild {
@@ -221,11 +229,32 @@ impl RunKey {
     /// The key as its record keeps it, within its kind.
     fn stored(&self) -> StoredKey {
         match self {
-            Self::CiJob { workflow, name } => StoredKey::CiJob(workflow.clone(), name.clone()),
+            Self::CiJob {
+                workflow,
+                name,
+                labels,
+            } => StoredKey::CiJob(workflow.clone(), name.clone(), labels.clone()),
             Self::Command(key) => StoredKey::Command(key.clone()),
             Self::SeedBuild { cache } => StoredKey::SeedBuild(Seed {
                 cache: cache.clone(),
             }),
+        }
+    }
+
+    /// Whether a margin, job cost or forecast of this key may read the runs
+    /// `kept` keeps where its own say too little: those of any key but this CI
+    /// job's under other labels, whose work may differ far from its own.
+    fn borrows_from(&self, kept: &StoredKey) -> bool {
+        match (self, kept) {
+            (
+                Self::CiJob {
+                    workflow,
+                    name,
+                    labels,
+                },
+                StoredKey::CiJob(kept_workflow, kept_name, kept_labels),
+            ) => (workflow, name) != (kept_workflow, kept_name) || labels == kept_labels,
+            _ => true,
         }
     }
 
@@ -248,8 +277,8 @@ impl RunKey {
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 enum StoredKey {
-    /// A CI job's workflow and name.
-    CiJob(String, String),
+    /// A CI job's workflow, name and labels.
+    CiJob(String, String, JobLabels),
     Command(CommandKey),
     SeedBuild(Seed),
 }

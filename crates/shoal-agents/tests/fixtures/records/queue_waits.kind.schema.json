@@ -67,6 +67,12 @@
           "properties": {
             "ci_job": {
               "properties": {
+                "labels": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
                 "name": {
                   "type": "string"
                 },
@@ -76,7 +82,8 @@
               },
               "required": [
                 "workflow",
-                "name"
+                "name",
+                "labels"
               ],
               "type": "object"
             }

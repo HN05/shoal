@@ -65,12 +65,7 @@
       "tier": "checking"
     },
     "repository": "repo",
-    "run": {
-      "ci_job": {
-        "name": "rust",
-        "workflow": "ci.yml"
-      }
-    },
+    "run": null,
     "space": "work",
     "started_at": 102
   },
@@ -322,13 +317,40 @@
       "tier": "merging"
     },
     "repository": "repo",
+    "run": null,
+    "space": "work",
+    "started_at": 109
+  },
+  {
+    "entry": "entry-10",
+    "holds": [
+      {
+        "reason": "memory",
+        "seconds": 60
+      }
+    ],
+    "kind": "job",
+    "light": false,
+    "memory": 1073741824,
+    "number": 11,
+    "queued_at": 10,
+    "rank": {
+      "base": "new",
+      "priority": 50,
+      "tier": "finishing"
+    },
+    "repository": "repo",
     "run": {
       "ci_job": {
+        "labels": [
+          "linux",
+          "shoal"
+        ],
         "name": "rust",
         "workflow": "ci.yml"
       }
     },
     "space": "work",
-    "started_at": 109
+    "started_at": 110
   }
 ]

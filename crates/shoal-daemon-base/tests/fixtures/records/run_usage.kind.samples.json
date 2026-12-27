@@ -2,7 +2,11 @@
   {
     "key": [
       "ci.yml",
-      "rust"
+      "rust",
+      [
+        "linux",
+        "shoal"
+      ]
     ],
     "kind": "ci_job",
     "repository_id": "repo",

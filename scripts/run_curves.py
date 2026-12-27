@@ -9,7 +9,7 @@ machine upgraded.
 
   python3 scripts/run_curves.py ~/.local/state/shoal/state.db --repository shoal --command test
   python3 scripts/run_curves.py copy.db --repository shoal \\
-      --ci-job ci.yml 'rust (fmt, clippy, test)' --output rust.json
+      --ci-job ci.yml 'rust (fmt, clippy, test)' shoal,linux --output rust.json
   python3 scripts/run_curves.py copy.db --repository shoal --argv cargo nextest run"""
 import argparse
 import subprocess
@@ -43,7 +43,9 @@ def parse(argv):
     parser.add_argument("--repository", required=True, help="its ID, path or name")
     key = parser.add_mutually_exclusive_group(required=True)
     key.add_argument("--command", metavar="NAME", help="a configured command")
-    key.add_argument("--ci-job", nargs=2, metavar=("WORKFLOW", "NAME"), help="a CI job")
+    key.add_argument("--ci-job", nargs=3, metavar=("WORKFLOW", "NAME", "LABELS"),
+                     help="a CI job, with the runs-on labels it asked for, separated by commas; "
+                          "in lower case on GitHub")
     key.add_argument("--seed-build", metavar="CACHE", help="the warming of a cache")
     key.add_argument("--argv", nargs=argparse.REMAINDER, metavar="WORD",
                      help="the arguments of `shoal run -- …`, last")

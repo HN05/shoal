@@ -25,12 +25,15 @@ fn argv(words: &str) -> RunKey {
 
 /// The keys the runs are of, and those that have none, which borrow.
 fn keys() -> Vec<RunKey> {
-    let job = |name: &str| RunKey::CiJob {
+    let on = |name: &str, label: &str| RunKey::CiJob {
         workflow: "ci.yml".into(),
         name: name.into(),
+        labels: vec![label.to_owned()].into(),
     };
+    let job = |name: &str| on(name, "shoal");
     vec![
         job("rust"),
+        on("rust", "docker"),
         job("lint"),
         RunKey::SeedBuild {
             cache: "target".into(),
@@ -40,6 +43,7 @@ fn keys() -> Vec<RunKey> {
         argv("cargo nextest run -p b"),
         argv("cargo build"),
         job("new"),
+        on("rust", "new"),
         argv("cargo nextest run -p new"),
         argv("make"),
     ]
@@ -109,7 +113,7 @@ fn runs() -> impl Strategy<Value = Vec<(RunKey, RunUsage)>> {
     ];
     let request = proptest::option::of(0..4u8);
     let generated = (
-        0..7usize,
+        0..8usize,
         0..64u64,
         ended,
         proptest::option::of(0..64u64),

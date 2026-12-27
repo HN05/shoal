@@ -96,8 +96,8 @@ fn repository(state: &State, named: &str) -> Result<RepositoryId> {
 }
 
 /// The options `args` give: `--store`, `--repository` and one key, as
-/// `--command NAME`, `--ci-job WORKFLOW NAME`, `--seed-build CACHE` or, last,
-/// `--argv WORD…`.
+/// `--command NAME`, `--ci-job WORKFLOW NAME LABELS`, its labels separated by
+/// commas, `--seed-build CACHE` or, last, `--argv WORD…`.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let (mut store, mut repository, mut key) = (None, None, None);
     while let Some(arg) = args.next() {
@@ -107,10 +107,11 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
             "--repository" => repository = Some(value()?),
             "--command" => key = Some(RunKey::Command(CommandKey::Named(value()?))),
             "--ci-job" => {
-                let workflow = value()?;
+                let (workflow, name, labels) = (value()?, value()?, value()?);
                 key = Some(RunKey::CiJob {
                     workflow,
-                    name: value()?,
+                    name,
+                    labels: labels.split(',').map(str::to_owned).collect(),
                 });
             }
             "--seed-build" => key = Some(RunKey::SeedBuild { cache: value()? }),

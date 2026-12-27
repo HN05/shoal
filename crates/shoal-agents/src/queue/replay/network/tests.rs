@@ -65,6 +65,7 @@ fn pooled(kind: WaitKind, seconds: i64, runs_for: Option<Duration>) -> PooledArr
                 key: RunKey::CiJob {
                     workflow: "ci.yml".into(),
                     name: "test".into(),
+                    labels: vec!["shoal".into()].into(),
                 },
                 arguments: None,
             }),

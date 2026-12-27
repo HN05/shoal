@@ -26,7 +26,9 @@ impl Runs for Stored<'_> {
             Scope::Commands => of_repository()
                 .filter(|runs| runs.kind == RunKind::Command)
                 .collect(),
-            Scope::Repository => of_repository().collect(),
+            Scope::Fallback(key) => of_repository()
+                .filter(|runs| key.borrows_from(&runs.key))
+                .collect(),
         };
         let mut observed: Vec<(UnixTime, Observed)> = Vec::new();
         for runs in keys {

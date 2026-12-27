@@ -55,8 +55,8 @@ pub(super) enum Scope<'a> {
     Family(Vec<String>),
     /// Its commands.
     Commands,
-    /// All of them.
-    Repository,
+    /// All of those the key [borrows from](RunKey::borrows_from).
+    Fallback(&'a RunKey),
 }
 
 impl Scope<'_> {
@@ -66,7 +66,7 @@ impl Scope<'_> {
             Self::Key(own) => *own == key,
             Self::Family(family) => key.family().as_ref() == Some(family),
             Self::Commands => matches!(key, RunKey::Command(_)),
-            Self::Repository => true,
+            Self::Fallback(own) => own.borrows_from(&key.stored()),
         }
     }
 }
@@ -129,8 +129,8 @@ fn calibrated<R: Runs + ?Sized>(
 
 /// The prediction errors that set the margin of `key`'s `measure`, whose
 /// own runs tell `own`: its own once it has [enough](enough_errors) for
-/// its margin's quantile, else its family's, else its repository's; none
-/// while its repository has none.
+/// its margin's quantile, else its family's, else those of the repository's
+/// keys it [borrows from](RunKey::borrows_from); none while they have none.
 fn errors<R: Runs + ?Sized>(
     runs: &R,
     key: &RunKey,
@@ -154,7 +154,7 @@ fn errors<R: Runs + ?Sized>(
             });
         }
     }
-    let errors = pooled_errors(&runs.observed(Scope::Repository, measure), measure);
+    let errors = pooled_errors(&runs.observed(Scope::Fallback(key), measure), measure);
     (!errors.is_empty()).then_some(Errors {
         errors,
         source: EstimateSource::Repository,

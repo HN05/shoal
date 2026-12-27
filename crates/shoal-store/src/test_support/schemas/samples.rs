@@ -15,6 +15,7 @@ use crate::state::load::{self, Unknown};
 use crate::test_support::records::{
     Column, KIND, MIGRATION_SAMPLE, SAMPLES_FILE, columns_with, kinds_with, records_dir,
 };
+use crate::{State, snapshots};
 
 /// What begins the line of a migration sample after which its rows wait
 /// for a later migration, whose schema and version follow, as
@@ -224,6 +225,19 @@ fn holding(schemas: &[&Schema], table: &str) -> Result<Connection> {
 /// tables hold.
 pub fn quiet_floor(schema: &'static Schema) -> Result<Connection> {
     quiet(at_floor(schema)?)
+}
+
+/// Makes the store at `path` that the floor release left, whose log holds
+/// `rows`.
+pub fn floor_store(schema: &'static Schema, rows: &str, path: &Path) -> Result<()> {
+    let db = quiet_floor(schema)?;
+    let snapshot = snapshots::build(&State::empty(schema.kinds))?;
+    snapshots::insert(&db, &snapshot)?;
+    db.execute("UPDATE snapshots SET version=?1", [schema.floor])?;
+    db.execute_batch(rows).context("insert the rows")?;
+    let path = path.to_str().context("a path that is no text")?;
+    db.execute("VACUUM INTO ?1", [path])?;
+    Ok(())
 }
 
 fn quiet(db: Connection) -> Result<Connection> {

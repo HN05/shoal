@@ -62,11 +62,13 @@ fn waits() -> Vec<QueueWait> {
     let job = RunKey::CiJob {
         workflow: "ci.yml".into(),
         name: "rust".into(),
+        labels: vec!["linux".into(), "shoal".into()].into(),
     };
     let mut waits = vec![
         wait(0, WaitKind::Launch, None),
         wait(1, WaitKind::Restore, None),
-        wait(2, WaitKind::Job, Some(job.clone())),
+        // As an upgrade leaves a wait whose CI run it discarded.
+        wait(2, WaitKind::Job, None),
         wait(3, WaitKind::Review, None),
         wait(4, WaitKind::Command, Some(command)),
         wait(5, WaitKind::SeedBuild, None),
@@ -98,13 +100,14 @@ fn waits() -> Vec<QueueWait> {
         cache: "target".into(),
     };
     waits.push(wait(8, WaitKind::SeedBuild, Some(warming)));
-    let mut candidate = wait(9, WaitKind::Job, Some(job));
+    let mut candidate = wait(9, WaitKind::Job, None);
     candidate.rank = Some(WaitRank {
         priority: Priority::NORMAL,
         tier: Tier::Merging,
         base: Tier::Merging,
     });
     waits.push(candidate);
+    waits.push(wait(10, WaitKind::Job, Some(job)));
     waits
 }
 

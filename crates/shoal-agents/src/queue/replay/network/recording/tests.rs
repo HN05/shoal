@@ -26,6 +26,7 @@ fn ci_job() -> RunKey {
     RunKey::CiJob {
         workflow: "ci.yml".into(),
         name: "test".into(),
+        labels: vec!["shoal".into()].into(),
     }
 }
 

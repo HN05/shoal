@@ -117,6 +117,25 @@ or their repository's misses instead. A repository with too few misses in
 all can still let one runaway request hold its later runs high until more
 runs arrive.
 
+Keep a CI job's runs by its repository, workflow, job name and the full set
+of `runs-on` labels it asked for. One job may build in full on one set and
+only acknowledge an attested result on another, and enough tiny runs would
+otherwise pull the full build's median down. The set is spelled as the forge
+matches labels, in lower case on GitHub, and ignores order and repetition.
+Different sets stay apart even where one runner takes both, since the labels
+are all that is known of a job before it runs. Estimates, job models, floors,
+curves, recorded waits and replay all read this key.
+
+A job that borrows its repository's misses, job cost or forecasts leaves out
+the runs of its own workflow and name on other labels. Those are the runs
+most likely to do other work under the same name. Every other job, command
+and seed build still counts. Without any left, the job stays unknown.
+
+The upgrade that added the labels discarded the CI runs kept before it. Their
+keys may mix several sets, and guessing one would carry the mixture on. Each
+set learns from its own runs, and the recorded waits of the discarded runs
+stay without naming a run, so a replay leaves them out.
+
 ## Commands and seed builds
 
 ### Who owns a command
@@ -429,7 +448,8 @@ still counts by the [estimate](#expected-memory) and the
   arguments, or a configured command that had arguments both times or
   neither time. Similar runs are those of the command's family, or of the
   configured command otherwise. A record says whether a configured command had
-  arguments, never which. One kept before that counts as similar. The store
+  arguments, never which. One kept before that counts as similar. A CI job
+  never reads its own workflow and name on [other labels](#ci-jobs). The store
   keeps the latest 20 of each kind, however many of the other came since.
 - **Size and timing.** Each step ahead has a likely amount and a high one
   that nine in ten runs stay within, those that have ended by then included.

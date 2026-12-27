@@ -66,31 +66,32 @@ pub(super) struct OfKey<'a> {
 impl<'a> OfKey<'a> {
     /// The `runs` of `key`, the latest first, for the run `asked`. Its own
     /// key's runs are the same work only where both ran with arguments or
-    /// both without: a filtered test tells little of the full suite.
+    /// both without: a filtered test tells little of the full suite. None
+    /// for a key the asked one [borrows nothing from](RunKey::borrows_from).
     pub(super) fn of(
         asked: Asked<'_>,
         key: &RunKey,
         runs: impl IntoIterator<Item = Kept<'a>>,
-    ) -> Self {
-        let of_key = relation(asked.key, key);
+    ) -> Option<Self> {
+        let of_key = relation(asked.key, key)?;
         let relation = |run: &Kept<'_>| match of_key {
             Relation::Same if run.arguments != asked.arguments => Relation::Similar,
             of_key => of_key,
         };
         let runs = runs.into_iter().map(|run| (relation(&run), run)).collect();
-        Self { runs }
+        Some(Self { runs })
     }
 }
 
 /// How the runs of `other` relate to a run of `key`, whatever their
-/// arguments.
-fn relation(key: &RunKey, other: &RunKey) -> Relation {
+/// arguments; none where they tell it nothing.
+fn relation(key: &RunKey, other: &RunKey) -> Option<Relation> {
     if key == other {
-        return Relation::Same;
+        return Some(Relation::Same);
     }
     match (key.family(), other.family()) {
-        (Some(family), Some(of_other)) if family == of_other => Relation::Similar,
-        _ => Relation::Repository,
+        (Some(family), Some(of_other)) if family == of_other => Some(Relation::Similar),
+        _ => (key.borrows_from(&other.stored())).then_some(Relation::Repository),
     }
 }
 
@@ -205,7 +206,7 @@ fn outlook_follower(state: &State, repository: &RepositoryId, asked: Asked<'_>) 
             // A record of another kind's key tells nothing.
             let other = RunKey::of(runs.kind, &runs.key).ok()?;
             let kept = runs.runs.iter().map(StoredRun::kept);
-            Some(OfKey::of(asked, &other, kept))
+            OfKey::of(asked, &other, kept)
         })
         .collect();
     follower(&keys)

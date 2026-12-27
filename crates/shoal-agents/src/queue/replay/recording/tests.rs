@@ -332,6 +332,7 @@ fn runs_stand_in_for_the_waits_before_the_first_wait_the_store_keeps() {
     let job = RunKey::CiJob {
         workflow: "ci".into(),
         name: "rust".into(),
+        labels: vec!["shoal".into()].into(),
     };
     let runs = [
         run_of(

@@ -31,9 +31,15 @@ fn warming(cache: &str) -> RunKey {
 }
 
 fn job(name: &str) -> RunKey {
+    job_on(name, &["shoal"])
+}
+
+/// The CI job `name` that asks its runner for `labels`.
+fn job_on(name: &str, labels: &[&str]) -> RunKey {
     RunKey::CiJob {
         workflow: "ci.yml".into(),
         name: name.into(),
+        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
     }
 }
 
@@ -402,7 +408,7 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
     assert_eq!(
         medians,
         [
-            (r#"ci_job ["ci.yml","rust"]"#, 250),
+            (r#"ci_job ["ci.yml","rust",["shoal"]]"#, 250),
             (r#"seed_build {"cache":"target"}"#, 90)
         ]
     );
@@ -446,7 +452,7 @@ fn placement_reads_every_run_of_its_window_beside_the_estimate_s() {
 pub(super) fn runs() -> Vec<StoredRuns> {
     let runs = serde_json::json!([
         {
-            "repository_id": "repo", "kind": "ci_job", "key": ["ci.yml", "rust"],
+            "repository_id": "repo", "kind": "ci_job", "key": ["ci.yml", "rust", ["linux", "shoal"]],
             "runs": [
                 {"ended_at": 2, "peak_memory": 900, "duration": null, "whole": true, "oom_killed": false, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
                 {"ended_at": 1, "peak_memory": 100, "duration": 10, "whole": false, "oom_killed": true, "estimate": null, "pauses": [], "stop": null, "curve": {"step_seconds": 0, "programs": [], "steps": []}, "after_stop": false, "failed": false, "shortfall": null, "request": null},
@@ -700,3 +706,5 @@ fn a_request_s_reruns_miss_once_by_the_most_of_them() {
         "ten requests that missed by 10, one by 500"
     );
 }
+
+mod labels;

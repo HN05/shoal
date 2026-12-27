@@ -17,6 +17,7 @@ use crate::forge_access::hosts::HostKind;
 use crate::run_usage::RunsKind;
 
 mod alert_receipts;
+mod ci_labels;
 mod curve_fifo;
 mod records;
 mod seed_builds;
@@ -25,7 +26,7 @@ mod seed_builds;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 23,
+    version: 24,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -151,6 +152,14 @@ const MIGRATIONS: &[Migration] = &[
                 derive: alert_receipts::alerts_without_recipients,
             },
         ])),
+    ),
+    (
+        24,
+        include_str!("migrations/0024_ci_run_labels.sql"),
+        Some(Step::Records(&[RecordEdit::Discard {
+            kind: "run_usage",
+            discards: ci_labels::lacks_labels,
+        }])),
     ),
 ];
 

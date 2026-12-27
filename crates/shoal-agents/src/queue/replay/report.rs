@@ -518,7 +518,11 @@ pub(super) fn duration(seconds: u64) -> String {
 /// The name a report gives the runs of `run`.
 fn label(run: &RunOf) -> String {
     let key = match &run.key {
-        RunKey::CiJob { workflow, name } => format!("{workflow} {name}"),
+        RunKey::CiJob {
+            workflow,
+            name,
+            labels,
+        } => format!("{workflow} {name} on {}", labels.join(", ")),
         RunKey::Command(command) => command.to_string(),
         RunKey::SeedBuild { cache } => format!("warming {cache}"),
     };
