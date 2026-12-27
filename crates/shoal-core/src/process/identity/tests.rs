@@ -1018,16 +1018,27 @@ fn a_tree_lists_each_process_after_its_parent() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_process_counts_as_a_terminal_server_by_the_program_it_runs() {
+    use std::io::BufRead as _;
+
     let dir = tempfile::tempdir().unwrap();
     let server = dir.path().join("zmx");
-    std::fs::copy("/bin/sleep", &server).unwrap();
-    let mut spawned = [server.as_path(), std::path::Path::new("/bin/sleep")].map(|program| {
+    std::fs::copy("/bin/sh", &server).unwrap();
+    let mut spawned = [server.as_path(), std::path::Path::new("/bin/sh")].map(|program| {
         std::process::Command::new(program)
-            .arg("30")
+            .args(["-c", "echo running; read line"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
             .spawn()
             .unwrap()
     });
-    let served = spawned.each_ref().map(|child| {
+    let served = spawned.each_mut().map(|child| {
+        // Linux lets `spawn` return just before the child stops showing this
+        // test's program as its own. Only the new program writes the line.
+        let mut said = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut said)
+            .unwrap();
+        assert_eq!(said, "running\n");
         let process = capture(child.id()).unwrap().unwrap();
         runs_terminal_server(&process)
     });
