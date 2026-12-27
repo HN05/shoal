@@ -39,7 +39,7 @@ impl Runner {
         taken: &TakenJob,
         cause: &JobStop,
     ) {
-        let (name, run, machine) = (&taken.name, &taken.run, hostname());
+        let (name, run, machine) = (&taken.job.name, &taken.run, hostname());
         let message = format!(
             "Shoal stopped CI job {name} of {run} on {machine} for {cause}. It runs again, on any runner that takes it, once its forge lets Shoal rerun it, at the latest when its run ends."
         );
@@ -49,20 +49,25 @@ impl Runner {
             .await;
     }
 
-    /// None where `job`'s runner took another job than the claimed one, whose
-    /// run may be for anything.
+    /// None where `job`'s runner took a job of another run than the claimed
+    /// one's, which may be for anything.
     pub(super) async fn source_of(
         &self,
         daemon: &dyn Daemon,
         job: &ClaimedJob,
         taken: &TakenJob,
     ) -> Option<JobSource> {
-        if !taken.is(&job.job) {
+        if taken.job.run != job.job.job.run {
             return None;
         }
         let repositories = daemon.repositories().repositories().await;
         let repositories = repositories
-            .inspect_err(|error| log!("runner: {} runs for unknown spaces: {error:#}", taken.name))
+            .inspect_err(|error| {
+                log!(
+                    "runner: {} runs for unknown spaces: {error:#}",
+                    taken.job.name
+                )
+            })
             .ok()?;
         let repository = (repositories.iter()).find(|repo| repo.id == job.repository_id)?;
         Some(JobSource {

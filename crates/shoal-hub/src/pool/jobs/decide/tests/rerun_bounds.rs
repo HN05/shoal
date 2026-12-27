@@ -5,18 +5,25 @@ use shoal_core::test_support::properties::config;
 
 use super::*;
 
-fn job_of() -> impl Strategy<Value = (u64, &'static str)> {
-    (1..4_u64, prop_oneof![Just("rust"), Just("docs")])
+/// A job by its run, its name and the label it asks for.
+type JobOf = (u64, &'static str, &'static str);
+
+fn job_of() -> impl Strategy<Value = JobOf> {
+    (
+        1..4_u64,
+        prop_oneof![Just("rust"), Just("docs")],
+        prop_oneof![Just("shoal"), Just("docker")],
+    )
 }
 
-fn listing(jobs: &[(u64, &str)]) -> JobReport {
+fn listing(jobs: &[JobOf]) -> JobReport {
     let mut listing = report(1, &["shoal"], &[]);
-    for (place, (run, name)) in jobs.iter().enumerate() {
+    for (place, (run, name, label)) in jobs.iter().enumerate() {
         let handle = format!("h{place}");
         listing.listed.push(handle.clone());
         listing.jobs.push(ReportedJob {
             job: serde_json::from_value(json!({
-                "job": {"handle": handle, "id": 1, "run": run, "name": name, "labels": ["shoal"]},
+                "job": {"handle": handle, "id": 1, "run": run, "name": name, "labels": [label]},
                 "run": {"url": format!("https://forge.example/team/repo/actions/runs/{run}"), "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
             }))
             .unwrap(),
@@ -26,13 +33,14 @@ fn listing(jobs: &[(u64, &str)]) -> JobReport {
     listing
 }
 
-fn kept_bound(bounds: &BTreeMap<(u64, &'static str), u64>) -> Vec<Bound> {
+fn kept_bound(bounds: &BTreeMap<JobOf, u64>) -> Vec<Bound> {
     (bounds.iter())
-        .map(|((run, name), bytes)| Bound {
+        .map(|((run, name, label), bytes)| Bound {
             run: format!("https://forge.example/team/repo/actions/runs/{run}")
                 .parse()
                 .unwrap(),
             name: (*name).to_owned(),
+            labels: labels(&[label]).into(),
             bytes: *bytes,
         })
         .collect()

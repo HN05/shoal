@@ -383,14 +383,19 @@ fn bound(name: &str, bytes: u64) -> Bound {
             .parse()
             .unwrap(),
         name: name.to_owned(),
+        labels: labels(&["shoal"]).into(),
         bytes,
     }
 }
 
 #[test]
-fn a_listed_job_of_a_stopped_jobs_run_and_name_takes_its_bound() {
+fn a_listed_job_of_a_stopped_jobs_run_name_and_labels_takes_its_bound() {
     let report = report(1, &["shoal"], &["h1"]);
-    let bounds = [bound("docs", 4), bound("rust", 12)];
+    let docker = Bound {
+        labels: labels(&["docker"]).into(),
+        ..bound("rust", 16)
+    };
+    let bounds = [bound("docs", 4), docker, bound("rust", 12)];
 
     let bounded = rerun_bounds(&report, &bounds, |_| None);
 

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use shoal_forge_types::ci::runner::Trigger;
+use shoal_forge_types::ci::runner::{Trigger, WaitingJob};
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_forge_types::numbers::{JobId, RunId};
 use shoal_protocol::{
@@ -10,7 +10,10 @@ use shoal_protocol::{
 };
 
 use super::*;
-use crate::stand_in::Fixture;
+use crate::{
+    jobs::reruns::tests::{another, claimed, taken},
+    stand_in::Fixture,
+};
 
 const REPOSITORY: &str = "https://forge.example/team/repo";
 
@@ -86,10 +89,13 @@ async fn a_job_cut_off_tells_the_machine_which_job_stopped_and_why() {
     let fixture = Fixture::new("").await;
     let taken = TakenJob {
         run: item("actions/runs/7"),
-        run_id: RunId::new(7),
-        id: JobId::new(3),
-        handle: "h".into(),
-        name: "rust".into(),
+        job: WaitingJob {
+            handle: "h".into(),
+            id: JobId::new(3),
+            run: RunId::new(7),
+            name: "rust".into(),
+            labels: vec!["shoal".into()].into(),
+        },
     };
     (fixture.runner)
         .tell_cut_off(&*fixture.daemon, &taken, &JobStop::Sleep)
@@ -109,6 +115,27 @@ async fn a_job_cut_off_tells_the_machine_which_job_stopped_and_why() {
         "{}",
         alert.message
     );
+}
+
+#[tokio::test]
+async fn any_job_of_the_claimed_run_has_the_source_of_that_run() {
+    let fixture = following().await;
+    let source = async |taken: TakenJob| {
+        (fixture.runner)
+            .source_of(&*fixture.daemon, &claimed(None), &taken)
+            .await
+    };
+    let expected = Some(JobSource {
+        origin: OriginKey::of(REPOSITORY),
+        trigger: Trigger::Other,
+    });
+    assert_eq!(source(taken()).await, expected);
+    let relabelled = another(|job| job.labels = vec!["docker".into()].into());
+    assert_eq!(source(relabelled).await, expected);
+    let renamed = another(|job| job.name = "docs".into());
+    assert_eq!(source(renamed).await, expected);
+    let of_another_run = another(|job| job.run = RunId::new(8));
+    assert_eq!(source(of_another_run).await, None);
 }
 
 #[tokio::test]

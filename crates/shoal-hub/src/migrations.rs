@@ -44,7 +44,7 @@ mod kinds;
 pub static SCHEMA: Schema = Schema {
     name: "hub",
     package: "crates/shoal-hub",
-    version: 54,
+    version: 55,
     floor: 47,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -180,6 +180,14 @@ const MIGRATIONS: &[Migration] = &[
             kind: "hub_ci_job_reruns",
             path: &["source"],
             change: FieldChange::Insert("null"),
+        }])),
+    ),
+    (
+        55,
+        include_str!("migrations/0055_job_bound_labels.sql"),
+        Some(Step::Records(&[RecordEdit::Discard {
+            kind: "hub_pool_job_bounds",
+            discards: kinds::lacks_labels,
         }])),
     ),
 ];

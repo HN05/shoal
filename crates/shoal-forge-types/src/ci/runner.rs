@@ -23,6 +23,14 @@ pub struct WaitingJob {
     pub labels: JobLabels,
 }
 
+impl WaitingJob {
+    /// Whether `other` is this job or an attempt of it. A run may hold two
+    /// jobs of one name that ask for different labels.
+    pub fn reruns(&self, other: &Self) -> bool {
+        self.run == other.run && self.name == other.name && self.labels == other.labels
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Trigger {

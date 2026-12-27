@@ -90,6 +90,11 @@ pub(super) fn known_parents(tree: &mut Value) -> Result<()> {
     Ok(())
 }
 
+/// Whether a stopped job's bound does not say which labels it belongs to.
+pub(super) fn lacks_labels(bound: &Value) -> bool {
+    bound["labels"].is_nil()
+}
+
 fn field<'a>(record: &'a mut Value, name: &str) -> Result<&'a mut Value> {
     let Value::Map(fields) = record else {
         bail!("expected a map containing {name} in the saved hub tree");
@@ -100,3 +105,6 @@ fn field<'a>(record: &'a mut Value, name: &str) -> Result<&'a mut Value> {
         .map(|(_, value)| value)
         .ok_or_else(|| anyhow::anyhow!("missing {name} in the saved hub tree"))
 }
+
+#[cfg(test)]
+mod tests;

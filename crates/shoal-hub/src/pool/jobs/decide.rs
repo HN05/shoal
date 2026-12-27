@@ -202,10 +202,12 @@ fn own_copy(sender: &MemberId, space: &SpaceId, kept: Option<&Kept>, gone: bool)
 pub(crate) struct Bound {
     pub(crate) run: ItemRef,
     pub(crate) name: String,
+    pub(crate) labels: JobLabels,
     pub(crate) bytes: u64,
 }
 
-/// A job of a stopped job's run and name is that job again, as its rerun.
+/// A job of a stopped job's run, name and labels is that job again, as its
+/// rerun.
 /// A pooled job that `kept` names takes only a bound above its own, so a
 /// report that lists it again changes nothing.
 pub(crate) fn rerun_bounds<'a>(
@@ -217,7 +219,9 @@ pub(crate) fn rerun_bounds<'a>(
     for reported in &report.jobs {
         let job = &reported.job;
         let handle = job.job.handle.as_str();
-        let of_job = |bound: &&Bound| bound.run == job.run.url && bound.name == job.job.name;
+        let of_job = |bound: &&Bound| {
+            bound.run == job.run.url && bound.name == job.job.name && bound.labels == job.job.labels
+        };
         let Some(bound) = bounds.iter().find(of_job) else {
             continue;
         };

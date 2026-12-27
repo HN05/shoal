@@ -394,7 +394,15 @@ fn bound(name: &str, bytes: u64) -> JobLowerBound {
             .parse()
             .unwrap(),
         name: name.to_owned(),
+        labels: vec!["shoal".to_owned()].into(),
         bytes,
+    }
+}
+
+fn on(labels: &[&str], bytes: u64) -> JobLowerBound {
+    JobLowerBound {
+        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
+        ..bound("rust", bytes)
     }
 }
 
@@ -472,6 +480,45 @@ fn the_hub_forgets_a_bound_after_a_day() {
         day_later,
     )
     .unwrap();
+
+    assert_eq!(lower_bound(&tx, "rerun"), None);
+}
+
+#[test]
+fn a_rerun_another_machine_reports_takes_the_bound_of_its_labels_alone() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    let rerun = |handle: &str, labels: &[&str]| {
+        let mut rerun = job(handle);
+        rerun.job.job.labels = labels.iter().map(|label| (*label).to_owned()).collect();
+        rerun
+    };
+    bounds::keep(&tx, &on(&["shoal", "linux"], 12 * GIB), at(10));
+    bounds::keep(&tx, &on(&["docker"], GIB), at(11));
+    bounds::keep(&tx, &on(&["linux", "shoal"], 8 * GIB), at(12));
+
+    let reruns = vec![
+        rerun("full", &["linux", "shoal"]),
+        rerun("tiny", &["docker"]),
+        rerun("other", &["shoal"]),
+    ];
+    merge_report(&tx, &member("laptop"), &report(0, reruns), at(13)).unwrap();
+
+    assert_eq!(lower_bound(&tx, "full"), Some(12 * GIB));
+    assert_eq!(lower_bound(&tx, "tiny"), Some(GIB));
+    assert_eq!(lower_bound(&tx, "other"), None);
+}
+
+#[test]
+fn a_later_stop_on_other_labels_leaves_a_bound_to_expire_on_its_own() {
+    let mut db = database();
+    let tx = crate::test_support::write(&mut db).unwrap();
+    bounds::keep(&tx, &bound("rust", 12 * GIB), at(10));
+    bounds::keep(&tx, &on(&["docker"], GIB), at(20));
+
+    let day_later = at(15 + 24 * 60 * 60);
+    let reruns = report(0, vec![job("rerun")]);
+    merge_report(&tx, &member("laptop"), &reruns, day_later).unwrap();
 
     assert_eq!(lower_bound(&tx, "rerun"), None);
 }

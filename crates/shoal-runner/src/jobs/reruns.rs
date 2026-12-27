@@ -4,10 +4,7 @@ use anyhow::{Context, Result, bail};
 use futures_util::{FutureExt as _, future::join_all};
 use shoal_daemon_base::{events::record_job_ended, jobs::JobStop};
 use shoal_forge::ci::runner::{RunnerRequests, reported_run};
-use shoal_forge_types::{
-    items::reference::ItemRef,
-    numbers::{JobId, RunId},
-};
+use shoal_forge_types::{ci::runner::WaitingJob, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     agent_ends::EndCause, hub::pool::JobLowerBound, model::QueuedJob, time::UnixTime,
@@ -32,17 +29,14 @@ const TELL_LIMIT: Duration = Duration::from_secs(10);
 
 struct TakenJob {
     run: ItemRef,
-    run_id: RunId,
-    id: JobId,
-    handle: String,
-    name: String,
+    job: WaitingJob,
 }
 
 impl TakenJob {
     /// The run is the one the forge listed `job` in, which a claim that could
     /// not read the run its runner took keeps.
     fn is(&self, job: &QueuedJob) -> bool {
-        self.run_id == job.job.run && self.name == job.job.name
+        self.job.reruns(&job.job)
     }
 }
 
@@ -70,7 +64,7 @@ impl Runner {
         (daemon.stops().stop_job_runner(&job.space_id, end)).await?;
         self.remove_stopped_job_containers(daemon, &job).await;
         let (name, run) = match &taken {
-            Ok(Some(taken)) => (taken.name.clone(), taken.run.to_string()),
+            Ok(Some(taken)) => (taken.job.name.clone(), taken.run.to_string()),
             Ok(None) | Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
         };
         self.log_job_stop(&job, cause.clone(), rerun_outcome(&taken, cancelled));
@@ -101,7 +95,8 @@ impl Runner {
             };
             let bound = JobLowerBound {
                 run: taken.run.clone(),
-                name: taken.name.clone(),
+                name: taken.job.name.clone(),
+                labels: taken.job.labels.clone(),
                 bytes,
             };
             daemon.hub().tell_job_stopped(bound).await
@@ -112,7 +107,7 @@ impl Runner {
         if let Err(error) = told {
             log!(
                 "runner: the hub did not hear the lower bound of {} of run {}: {error:#}",
-                taken.name,
+                taken.job.name,
                 taken.run
             );
         }
@@ -230,7 +225,8 @@ impl Runner {
             let forge = self.forges.item_forge(&taken.run).await?;
             let registration = self.runner_registration(&job.repository_id).await?;
             let runner = registration.and_then(|registration| registration.runner);
-            (forge.cancel_runner_job(&self.forges.user_account(), runner.as_ref(), taken.id)).await
+            (forge.cancel_runner_job(&self.forges.user_account(), runner.as_ref(), taken.job.id))
+                .await
         };
         let cancelled = tokio::time::timeout(CANCEL_LIMIT, cancel)
             .await
@@ -238,7 +234,7 @@ impl Runner {
         cancelled.unwrap_or_else(|error| {
             log!(
                 "runner: cancel of {} of run {}: {error:#}",
-                taken.name,
+                taken.job.name,
                 taken.run
             );
             false
@@ -279,25 +275,17 @@ impl Runner {
                 Take::NotOurs => return Ok(None),
                 Take::Unnamed => bail!("the forge names no runner of the task its job runs as yet"),
             }
-            return Ok(Some(TakenJob {
-                run,
-                run_id,
-                id: job.job.job.id,
-                handle: job.job.job.handle.clone(),
-                name: job.job.job.name.clone(),
-            }));
+            let claimed = WaitingJob {
+                run: run_id,
+                ..job.job.job.clone()
+            };
+            return Ok(Some(TakenJob { run, job: claimed }));
         };
         let taken = (forge
             .runner_job(&self.forges.user_account(), run_id, runner)
             .await)?
             .context("the forge names no job its runner took")?;
-        Ok(Some(TakenJob {
-            run,
-            run_id,
-            id: taken.id,
-            handle: taken.handle,
-            name: taken.name,
-        }))
+        Ok(Some(TakenJob { run, job: taken }))
     }
 
     async fn record_job_rerun(
@@ -309,9 +297,9 @@ impl Runner {
     ) -> Result<()> {
         let stopped = StoppedJob {
             run: taken.run.clone(),
-            id: taken.id,
-            handle: Some(taken.handle.clone()),
-            name: taken.name.clone(),
+            id: taken.job.id,
+            handle: Some(taken.job.handle.clone()),
+            name: taken.job.name.clone(),
             repository_id: job.repository_id.clone(),
             stopped_at: UnixTime::now(),
             cut_off_by: cut_off_by(cause),

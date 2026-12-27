@@ -15,6 +15,12 @@
       "minimum": 0,
       "type": "integer"
     },
+    "labels": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "name": {
       "type": "string"
     },
@@ -28,6 +34,7 @@
   "required": [
     "run",
     "name",
+    "labels",
     "bytes",
     "stopped_at"
   ],

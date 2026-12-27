@@ -16,7 +16,7 @@ use super::{
     routing::Vouched,
 };
 use crate::{
-    forge::items::reference::ItemRef,
+    forge::{ci::runner::JobLabels, items::reference::ItemRef},
     launches::Launch,
     list_status::ListStatus,
     model::{QueuedJob, SpaceTask},
@@ -279,12 +279,14 @@ pub struct JobKey {
 }
 
 /// What a CI job needs at least, as protection stopping a run of it on a
-/// machine of the hub showed: the run it belongs to, its name, and the
-/// bytes its rerun's estimate starts from on every machine.
+/// machine of the hub showed: the run it belongs to, its name, the labels
+/// it asked for, and the bytes its rerun's estimate starts from on every
+/// machine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobLowerBound {
     pub run: ItemRef,
     pub name: String,
+    pub labels: JobLabels,
     pub bytes: u64,
 }
 

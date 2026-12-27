@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_protocol::forge::items::reference::ItemRef;
+use shoal_protocol::forge::{ci::runner::JobLabels, items::reference::ItemRef};
 use shoal_protocol::hub::pool::JobLowerBound;
 use shoal_store::{Key, Write};
 
@@ -16,7 +16,7 @@ const KEPT_FOR: Duration = Duration::from_secs(24 * 60 * 60);
 shoal_store::stored_record! {
     pub(crate) JobBoundKind(StoredBound) kind hub_pool_job_bounds {
         fn key(stored: &StoredBound) -> Key {
-            bound_key(&stored.run, &stored.name)
+            bound_key(&stored.run, &stored.name, &stored.labels)
         }
     }
     schema = crate::SCHEMA;
@@ -28,20 +28,23 @@ shoal_store::stored_record! {
 pub(crate) struct StoredBound {
     run: ItemRef,
     name: String,
+    labels: JobLabels,
     bytes: u64,
     stopped_at: UnixTime,
 }
 
-fn bound_key(run: &ItemRef, name: &str) -> Key {
-    Key::of(&[run.url(), name])
+fn bound_key(run: &ItemRef, name: &str, labels: &JobLabels) -> Key {
+    let labels = serde_json::to_string(labels).expect("strings serialize");
+    Key::of(&[run.url(), name, &labels])
 }
 
 pub(super) fn keep(tx: &Write<'_>, bound: &JobLowerBound, now: UnixTime) {
-    let key = bound_key(&bound.run, &bound.name);
+    let key = bound_key(&bound.run, &bound.name, &bound.labels);
     let kept = tx.state().get::<JobBoundKind>(&key).map(|kept| kept.bytes);
     let stored = StoredBound {
         run: bound.run.clone(),
         name: bound.name.clone(),
+        labels: bound.labels.clone(),
         bytes: kept.map_or(bound.bytes, |kept| kept.max(bound.bytes)),
         stopped_at: now,
     };
@@ -55,13 +58,14 @@ pub(super) fn current(tx: &Write<'_>, now: UnixTime) -> Vec<Bound> {
         if now.duration_since(stored.stopped_at) >= KEPT_FOR {
             tx.remove(
                 &JobBoundWriter::new(),
-                &bound_key(&stored.run, &stored.name),
+                &bound_key(&stored.run, &stored.name, &stored.labels),
             );
             continue;
         }
         bounds.push(Bound {
             run: stored.run.clone(),
             name: stored.name.clone(),
+            labels: stored.labels.clone(),
             bytes: stored.bytes,
         });
     }

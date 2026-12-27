@@ -2169,11 +2169,17 @@ the lower bound the job carried, whichever is higher. A stop that tells
 nothing, as one within the job's estimate or the less room an idle machine
 let it use, sends nothing new.
 
-The hub keeps that lower bound by the job's run and name for a day, as long
-as the stopping machine waits for the run to allow the rerun. A later stop of
-the same job only raises it. Each report that lists a job of that run and
-name, waiting ungranted, gives the job the bound, which the offers then
-carry. Every machine's admission counts the bound as the latest run of the
+The hub keeps that lower bound by the job's run, name and set of `runs-on`
+labels for a day, as long as the stopping machine waits for the run to allow
+the rerun. A later stop of the same job only raises it. Each report that lists
+a job of that run, name and labels, waiting ungranted, gives the job the
+bound, which the offers then carry. A job of the same name on other labels may
+do other work, so it neither takes the bound nor clears it. A machine whose
+runner took another job than the one it claimed drops the claimed job's bound
+by the same comparison, and tells the hub nothing of a stop before it knows
+the job. The [bound model](../../crates/shoal-hub/specs/job_bounds.qnt)
+checks this across machines. An upgrade discarded the bounds kept without
+labels. Every machine's admission counts the bound as the latest run of the
 job's key, as such a stop there would count, so a machine bids for the rerun
 only where the raised estimate fits, the stopping machine included. A machine
 whose runs make up no margin yet counts the job at the higher of the bound

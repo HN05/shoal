@@ -35,3 +35,19 @@ fn another_job_takes_no_bound() {
         None
     );
 }
+
+#[test]
+fn a_job_of_the_same_name_on_other_labels_takes_no_bound() {
+    let on = |labels: &[&str], lower_bound| {
+        let mut job = job(7, "rust", lower_bound);
+        job.job.labels = labels.iter().map(|label| (*label).to_owned()).collect();
+        job
+    };
+    let carried = on(&["shoal", "linux"], Some(12));
+
+    let bound = |labels: &[&str]| with_bound_of(on(labels, Some(4)), &carried).lower_bound;
+
+    assert_eq!(bound(&["linux", "shoal"]), Some(12));
+    assert_eq!(bound(&["shoal"]), None);
+    assert_eq!(bound(&["docker"]), None);
+}
