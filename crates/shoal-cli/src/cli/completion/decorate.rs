@@ -369,7 +369,12 @@ fn selectors_of(id: &str, parent: &str, name: &str) -> Option<Accepts> {
             members: false,
             owned: true,
         },
-        ("item", "", "watch") => one(&[Issue, Pr, Ci, Review]),
+        ("item" | "more", "", "watch" | "unwatch") => Accepts {
+            kinds: &Kind::ALL,
+            sets: true,
+            members: true,
+            owned: true,
+        },
         ("item", "", "ready") => one(&[Issue, Pr, Ci]),
         ("blockers", "issue", "open") | ("add_blocker" | "remove_blocker", "issue", "edit") => {
             bare(&[Issue, Pr])

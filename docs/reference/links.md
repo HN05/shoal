@@ -307,6 +307,75 @@ A forge's [rate limit](issues.md#rate-limits-and-retries) makes polls wait
 instead of reporting lookup failures. So does a branch check whose files
 stall, which the daemon reports to the user instead.
 
+## Saved watches
+
+```sh
+shoal watch pr42 --save
+shoal watch s21/pr --save
+shoal watch s12/progress,blockers --save
+shoal watch m:offline --save --on added
+shoal watch 'm[memory/free<10GiB]' --save --on added,removed
+shoal view watches
+shoal unwatch s21/pr
+```
+
+With `--save`, `watch` takes [selectors](workspaces.md#choose-what-a-view-shows),
+saves a watch of each and returns. Shoal then sends an [alert](alerts.md)
+when something changes. `--save` goes away once `shoal wait` replaces waiting
+with `watch`, which then always saves (#5656).
+
+Inside a space, a watch belongs to that space, and a kind alone, such as
+`pr`, is the space's linked items. `--space` names another space you control.
+Outside any space, the watch is yours and its alerts come to you. A space
+watches only what it may read.
+
+A set, such as `s21/pr`, follows whatever is in it at the time, and may be
+empty at first. A path that starts from one entity, such as `s21`, follows
+that entity to its next number. The watch ends once the entity is gone.
+
+### What a saved watch reports
+
+Saving a watch reports nothing by itself. From then on it reports:
+
+| `--on` | When |
+| --- | --- |
+| `added` | an entity comes to the set |
+| `removed` | an entity leaves the set, is gone, or can no longer be read |
+| `changed` | a field you selected changes, or the entity's state, or something happens to it |
+
+Without `--on`, it reports all three. Watching a space whole reports what its
+work comes to, such as links, threads, approvals, blockers and completion.
+`s12/log` reports every entry of its log. It includes what your own space did
+to an entity.
+
+An alert starts a turn of the agent, so a space's watches leave out what those
+turns change:
+
+- your own space, and the alerts that watches send;
+- in a path that follows what agents do right now, such as `s:idle` or
+  `s/state`, every space that has saved watches itself.
+
+`watch --save` refuses a path that every turn changes, such as
+`m1/memory/free`. Watch a condition instead, such as `m[memory/free<10GiB]`.
+Your own watches outside any space follow all of these, except the alerts that
+watches send.
+
+One alert covers everything that changed since the space read the last one.
+An entity on a machine that does not answer stays in its set until the
+machine does. `view watches` says what it could not read.
+
+`view watches` lists each watch with how many entities it follows and how
+many changes wait. Saving a path again replaces its `--on`. `unwatch` ends
+a watch and drops what waits for it.
+
+### Watches of a done space
+
+`shoal done` suspends the space's watches, so nothing wakes it.
+`shoal done --undo` resumes them. One alert then reports what the space had
+not read and what it missed meanwhile. A watch that Shoal cannot read then
+reports once it can. Where Shoal cannot tell everything that happened, the
+alert says so and gives the current state.
+
 ## Unlink items
 
 ```sh

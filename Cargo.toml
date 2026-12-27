@@ -93,6 +93,7 @@ shoal-terminal = { path = "crates/shoal-terminal" }
 shoal-text = { path = "crates/shoal-text" }
 shoal-time = { path = "crates/shoal-time" }
 shoal-usage = { path = "crates/shoal-usage" }
+shoal-watches = { path = "crates/shoal-watches" }
 shoal-workers = { path = "crates/shoal-workers" }
 tempfile = "3"
 tokio = "1"

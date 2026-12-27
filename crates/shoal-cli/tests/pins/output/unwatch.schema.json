@@ -1,0 +1,101 @@
+{
+  "$defs": {
+    "Path": {
+      "type": "string"
+    },
+    "SavedWatch": {
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "id": {
+          "$ref": "#/$defs/WatchId"
+        },
+        "members": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "on": {
+          "$ref": "#/$defs/WatchedChanges"
+        },
+        "path": {
+          "$ref": "#/$defs/Path"
+        },
+        "pending": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Selector"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/WatchState"
+        },
+        "unread": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "on",
+        "state",
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "Selector": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WatchId": {
+      "type": "string"
+    },
+    "WatchState": {
+      "enum": [
+        "active",
+        "suspended"
+      ],
+      "type": "string"
+    },
+    "WatchedChange": {
+      "enum": [
+        "added",
+        "removed",
+        "changed"
+      ],
+      "type": "string"
+    },
+    "WatchedChanges": {
+      "items": {
+        "$ref": "#/$defs/WatchedChange"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "items": {
+    "$ref": "#/$defs/SavedWatch"
+  },
+  "title": "Array_of_SavedWatch",
+  "type": "array"
+}

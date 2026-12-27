@@ -108,6 +108,7 @@ mod usage_service;
 mod view;
 mod viewer_terminals;
 mod walked_away;
+mod watching;
 mod work_memory;
 mod workspace_usage;
 
@@ -178,6 +179,7 @@ pub struct Manager {
     pub demos: shoal_demos::Demos,
     pub skills: Arc<shoal_skills::Skills>,
     pub usage: Arc<shoal_usage::Meter>,
+    pub(crate) watches: Arc<shoal_watches::Watches>,
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
     /// The open items of the repositories subscriptions follow.
     pub(crate) open_items: Arc<shoal_daemon_base::open_items::OpenItemLists>,
@@ -308,6 +310,7 @@ pub async fn run(
         devices_service::expire,
     );
     spawn_supervised(&mut background, &manager, "gateway", gateway_process::run);
+    spawn_supervised(&mut background, &manager, "saved watches", watching::run);
     spawn_supervised(&mut background, &manager, "command waits", |manager| {
         shoal_agents::command_waits::run(manager.agents.clone())
     });

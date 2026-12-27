@@ -2,10 +2,10 @@ use anyhow::{Result, ensure};
 
 use crate::cli::{
     args::{
-        items::{ItemsCommand, ViewArgs, WatchArgs},
+        items::{ItemWord, ItemsCommand, ViewArgs, WatchArgs},
         space_arg::SpaceArg,
     },
-    commands::{links, review, threads, view},
+    commands::{links, review, threads, view, watches},
     context::{CommandContext, Context},
     ui,
 };
@@ -42,6 +42,10 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: ItemsCommand) -
             view::show(&ctx, args).await
         }
         ItemsCommand::Watch(args) => watch(ctx, args).await,
+        ItemsCommand::Unwatch(args) => {
+            let ctx = ctx.typed(&args);
+            watches::end(&ctx, args.items, args.more).await
+        }
         ItemsCommand::Ready(args) => {
             let ctx = ctx.typed(&args);
             if args.undo {
@@ -61,7 +65,13 @@ async fn watch(ctx: Context, args: WatchArgs) -> Result<i32> {
         timeout,
         handed_over,
         resume,
+        save,
+        on,
+        more,
     } = args;
+    if save {
+        return watches::save(&ctx, items, more, on).await;
+    }
     if let Some(review) = items.review() {
         ensure!(
             timeout.is_none(),
@@ -80,6 +90,10 @@ async fn watch(ctx: Context, args: WatchArgs) -> Result<i32> {
     ensure!(
         handed_over.is_none() || resume,
         "watch takes the space to watch with --space"
+    );
+    ensure!(
+        !matches!(items.item, Some(ItemWord::Paths(_))),
+        "watch waits for issues, PRs, CI runs and local reviews; --save saves a watch of any path"
     );
     items.space = items.space.or(handed_over.map(SpaceArg::from));
     links::watch(&ctx, items, repo, timeout, resume).await

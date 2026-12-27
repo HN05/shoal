@@ -146,6 +146,20 @@ pub(super) async fn handle(
     }))
 }
 
+/// The section `section` of the entity `selector` names whole, as `caller`
+/// reads it: at most `limit` entries of a log.
+pub(in crate::daemon) async fn section(
+    manager: &Arc<Manager>,
+    caller: &Caller,
+    selector: Selector,
+    section: Section,
+    limit: Option<u32>,
+) -> Result<Content> {
+    let reads = Reads::of(manager, caller, None, selector).await?;
+    let page = SectionPage { limit, after: None };
+    reads.section(section, &page).await
+}
+
 /// How many entries a refusal of a missing one names.
 const NAMED_ENTRIES: usize = 20;
 

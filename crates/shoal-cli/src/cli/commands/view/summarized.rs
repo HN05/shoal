@@ -3,9 +3,9 @@ use shoal_protocol::threads::ThreadNumber;
 use shoal_selectors::{Entities, Path, Query, Selector, Set, SpaceItem};
 
 use crate::cli::{
-    args::items::{ItemArgs, ItemWord, ViewArgs},
+    args::items::{ItemArgs, ItemWord},
     commands::review,
-    context::CommandContext,
+    context::Context,
     ui::{self, Fallback},
 };
 use crate::forge::items::link::LinkKind;
@@ -13,8 +13,8 @@ use crate::forge::items::link::LinkKind;
 /// The paths whose status lines sum up what `items` selects: an item, a
 /// thread or a review by its selector, and a space's linked items as the
 /// sets one step from it. A refusal names `flag`, which asked for them.
-pub(super) async fn paths(
-    ctx: &CommandContext<ViewArgs>,
+pub(in crate::cli::commands) async fn paths(
+    ctx: &Context,
     items: &ItemArgs,
     flag: &str,
 ) -> Result<Vec<Path>> {
@@ -46,14 +46,11 @@ pub(super) async fn paths(
         }]),
         Some(ItemWord::Paths(paths)) => Ok(paths.clone()),
         Some(ItemWord::Labels(_)) => bail!("view labels does not take {flag}"),
+        Some(ItemWord::Watches) => bail!("view watches does not take {flag}"),
     }
 }
 
-async fn linked(
-    ctx: &CommandContext<ViewArgs>,
-    items: &ItemArgs,
-    kinds: &[LinkKind],
-) -> Result<Vec<Path>> {
+async fn linked(ctx: &Context, items: &ItemArgs, kinds: &[LinkKind]) -> Result<Vec<Path>> {
     let given = ui::maybe_space_of(ctx, items.space.clone()).await?;
     let reading = ui::Acting::request(|space| {
         crate::client::connection::Prepared::<shoal_protocol::model::Located>::new(

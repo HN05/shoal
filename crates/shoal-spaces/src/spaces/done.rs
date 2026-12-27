@@ -347,6 +347,7 @@ fn apply_completion(
     // Finished work leaves its failed turn alone, and has nothing left for
     // a timer to wake it for.
     records.wakes().cancel_wake(tx, id)?;
+    records.saved_watches().suspend_watches(tx, id, now);
     Ok(Recorded {
         replaced,
         progressed: summarized | unblocked,

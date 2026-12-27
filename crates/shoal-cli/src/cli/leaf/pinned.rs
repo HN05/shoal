@@ -188,6 +188,7 @@ macro_rules! with_pinned_commands {
             unlink: items::UnlinkArgs,
             unmerge: changes::UnmergeArgs,
             unpause: sessions::UnpauseArgs,
+            unwatch: items::UnwatchArgs,
             update: service::UpdateArgs,
             view: items::ViewArgs,
             watch: items::WatchArgs,

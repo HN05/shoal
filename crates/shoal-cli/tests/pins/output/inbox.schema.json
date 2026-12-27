@@ -3960,6 +3960,9 @@
             }
           ]
         },
+        "watches": {
+          "type": "boolean"
+        },
         "works": {
           "type": "boolean"
         },

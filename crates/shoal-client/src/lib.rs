@@ -69,6 +69,7 @@ pub mod transcripts;
 pub mod transfer;
 pub mod triggers;
 pub mod views;
+pub mod watches;
 pub mod workspaces;
 
 pub use shoal_forge_types as forge;

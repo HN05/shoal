@@ -9948,6 +9948,10 @@
             ],
             "description": "On an intermittent machine, which keeps its spaces' packages on the\nhub: since when it has changes the hub's package of it lacks; none\nwhile that package is current."
           },
+          "watches": {
+            "description": "Whether it has saved watches, whose alerts start turns of its agent.",
+            "type": "boolean"
+          },
           "works": {
             "description": "Whether its agent can still report on its own to the space above:\nit runs, its execution is recorded, or it waits in the agent queue.",
             "type": "boolean"

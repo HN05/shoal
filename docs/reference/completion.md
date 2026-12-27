@@ -132,6 +132,8 @@ that of a space below it.
 The results stay among the attached files. The summary goes with the
 completion, but the status line stays. Linked issues and watched PRs stay.
 `--undo` does not keep the space: cleanup goes on as if `done` had not run.
+Its [saved watches](links.md#watches-of-a-done-space) resume with one alert of
+what the space missed.
 
 With `--json`, it returns `{"withdrawn": <completion>}`.
 

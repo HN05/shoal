@@ -12,6 +12,7 @@ use crate::{
 };
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::view_rows::Layout;
+use shoal_protocol::watches::WatchedChange;
 use shoal_protocol::{space_names::SpaceSelector, threads::ThreadNumber};
 use shoal_selectors::{
     Current, Entities, Kind, Path, Position, Property, Query, Refusal, Selector,
@@ -31,13 +32,21 @@ pub enum ItemsCommand {
     /// `unlink assigned`, `unlink pr43 related`, `unlink s3/t2`.
     Unlink(UnlinkArgs),
     /// Wait for activity on linked items, one kind, such as `watch pr`, or one item; `watch review` waits for a local review to end.
+    ///
+    /// With --save, `watch s21/pr` instead saves a watch of the paths and
+    /// returns. Shoal alerts the space, or you outside any, when entities
+    /// come to the paths, leave them or change, until `unwatch` ends the
+    /// watch.
     #[command(group(clap::ArgGroup::new("watching_space").args(["space", "handed_over"])))]
     Watch(WatchArgs),
+    /// End saved watches, such as `unwatch s21/pr`, which `view watches` lists.
+    Unwatch(UnwatchArgs),
     /// Show linked items, one kind, or a selected issue, PR, CI run, review or thread: `view ci2765`.
     ///
     /// Issues and PRs show their status and discussion, CI runs their jobs,
     /// `view review` the workspace's latest local review with its findings,
-    /// and `view s3/t2` a thread's posts.
+    /// and `view s3/t2` a thread's posts. `view watches` lists the saved
+    /// watches.
     View(ViewArgs),
     /// Mark linked items, or the space when none are linked, ready for review.
     Ready(ReadyArgs),
@@ -79,6 +88,28 @@ pub struct WatchArgs {
     /// does after an upgrade restarted the daemon.
     #[arg(long, hide = true, requires = "watching_space")]
     pub resume: bool,
+    /// Save a watch of the paths, such as pr42, s21/pr, s12/progress or
+    /// 'm[memory/free<10GiB]', and return. A later release saves without this
+    /// flag, once `wait` replaces the waiting that `watch` does without it.
+    // i5656 removes the flag.
+    #[arg(long, requires = "item", conflicts_with_all = ["timeout", "repo", "handed_over", "resume"])]
+    pub save: bool,
+    /// What the saved watch tells of; all of them by default.
+    #[arg(long, value_delimiter = ',', value_name = "CHANGES", requires = "save")]
+    pub on: Vec<WatchedChange>,
+    /// More paths to save watches of.
+    #[arg(index = 2, value_name = "PATH", value_parser = more_paths, requires = "save")]
+    pub more: Vec<MorePaths>,
+}
+
+#[derive(Debug, Args)]
+#[command(mut_arg("item", |arg| arg.value_parser(ItemWords::watched()).required(true)))]
+pub struct UnwatchArgs {
+    #[command(flatten)]
+    pub items: ItemArgs,
+    /// More paths whose watches to end.
+    #[arg(index = 2, value_name = "PATH", value_parser = more_paths)]
+    pub more: Vec<MorePaths>,
 }
 
 #[derive(Debug, Args)]
@@ -229,6 +260,8 @@ impl RelationArgs {
 #[derive(Debug, Clone, PartialEq)]
 pub enum ItemWord {
     Labels(Option<String>),
+    /// The saved watches.
+    Watches,
     /// The linked items of one kind: its prefix alone, such as `pr`.
     Kind(LinkKind),
     /// The space's latest local review, `review`, or a workspace's review
@@ -312,6 +345,8 @@ pub(in crate::cli::args) struct ItemWords {
     position: Position,
     review: bool,
     paths: bool,
+    /// Whether it takes `labels` and `watches`, which no path names.
+    listings: bool,
 }
 
 const ITEMS: &[LinkKind] = &[LinkKind::Issue, LinkKind::Pr, LinkKind::Ci];
@@ -324,6 +359,7 @@ impl ItemWords {
             position: Position::of(&[Kind::Issue, Kind::Pr, Kind::Ci]),
             review: false,
             paths: false,
+            listings: false,
         }
     }
 
@@ -335,11 +371,13 @@ impl ItemWords {
         }
     }
 
-    /// The items and local reviews, which `watch` takes.
+    /// The items and local reviews, which `watch` waits for, and the
+    /// paths it saves.
     fn watched() -> Self {
         Self {
             review: true,
-            ..Self::items()
+            paths: true,
+            ..Self::linked()
         }
     }
 
@@ -349,6 +387,7 @@ impl ItemWords {
         Self {
             review: true,
             paths: true,
+            listings: true,
             ..Self::linked()
         }
     }
@@ -361,6 +400,7 @@ impl ItemWords {
             position: Position::of(&[Kind::Pr]),
             review: false,
             paths: false,
+            listings: false,
         }
     }
 
@@ -383,10 +423,13 @@ impl ItemWords {
             }
             return Ok(url.into());
         }
-        if self.paths && word == "labels" {
+        if self.listings && word == "labels" {
             return Ok(ItemWord::Labels(None));
         }
-        if self.paths
+        if self.listings && word == "watches" {
+            return Ok(ItemWord::Watches);
+        }
+        if self.listings
             && let Some(target) = word.strip_suffix("/labels").filter(|s| !s.is_empty())
             && names_entities(target)
         {

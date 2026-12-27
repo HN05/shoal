@@ -69,6 +69,7 @@ fn named(item: Option<ItemWord>) -> Result<Named> {
             )
         }
         Some(ItemWord::Labels(_)) => bail!("labels are no path; describe what holds them instead"),
+        Some(ItemWord::Watches) => bail!("watches are no path; describe what they watch instead"),
         Some(ItemWord::Paths(paths)) => Named::Paths(paths),
         Some(ItemWord::Current(current)) => Named::Paths(vec![Path {
             entities: Entities::Current(current),

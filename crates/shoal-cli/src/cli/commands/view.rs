@@ -81,6 +81,21 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
         ctx.show(report, super::entity_labels::render)?;
         return Ok(0);
     }
+    if matches!(args.items.item, Some(ItemWord::Watches)) {
+        ensure!(
+            args.check.is_none()
+                && args.job.is_none()
+                && !args.web
+                && !args.no_comments
+                && args.limit.is_none()
+                && args.after.is_none()
+                && args.repo.name.is_none()
+                && args.more.is_empty()
+                && !args.layout.full,
+            "view watches takes only --space"
+        );
+        return super::watches::list(ctx, args.items.space).await;
+    }
     if let Some(ItemWord::Paths(paths)) = &args.items.item {
         let mut paths = paths.clone();
         ensure!(
@@ -326,7 +341,7 @@ fn worker_lines(workers: &[Worker]) -> Vec<String> {
         .collect()
 }
 
-mod summarized;
+pub(super) mod summarized;
 
 #[cfg(test)]
 mod tests;

@@ -1619,6 +1619,8 @@ fn a_selector_position_completes_each_kind_its_parser_takes() {
     for (path, flag) in [
         (&["view"][..], "item"),
         (&["watch"], "item"),
+        (&["watch"], "more"),
+        (&["unwatch"], "item"),
         (&["ready"], "item"),
         (&["merge"], "pr"),
         (&["pr", "edit"], "item"),

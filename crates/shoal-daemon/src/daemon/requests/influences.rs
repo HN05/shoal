@@ -94,6 +94,7 @@ impl Influencing for Operation {
             | Self::Container(_)
             | Self::Subscription(_)
             | Self::Trigger(_)
+            | Self::Watch(_)
             | Self::Hub(_)
             | Self::App(_)
             | Self::Machine(_)

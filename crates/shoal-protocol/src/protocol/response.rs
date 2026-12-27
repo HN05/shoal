@@ -303,6 +303,7 @@ response_bodies! {
     Triggers(Vec<crate::triggers::TriggerStatus>),
     Trigger(crate::triggers::TriggerStatus),
     TriggerFired(Vec<crate::triggers::Fired>),
+    SavedWatches(Vec<crate::watches::SavedWatch>),
     Pairing(crate::hub::pairing::Pairing),
     Membership(crate::hub::Membership),
     LeftHub(crate::hub::Left),

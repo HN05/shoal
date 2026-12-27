@@ -6,7 +6,7 @@ use shoal_selectors::{Entities, Path, Query, Selector};
 
 use crate::cli::{
     args::{PageArgs, items::ViewArgs, space_arg::SpaceArg},
-    context::CommandContext,
+    context::{CommandContext, Context},
     ui,
 };
 use crate::client::entity_views::{self, ViewRequest};
@@ -98,11 +98,7 @@ async fn request(
 
 /// `path` with its current entity resolved where the command runs, and an
 /// item that names no repository in the directory's where `in_directory`.
-async fn without_current(
-    ctx: &CommandContext<ViewArgs>,
-    path: Path,
-    in_directory: bool,
-) -> Result<Path> {
+pub(super) async fn without_current(ctx: &Context, path: Path, in_directory: bool) -> Result<Path> {
     let selector = match path.entities {
         Entities::Current(current) => ui::current_selector(ctx, current).await?,
         Entities::Query(Query::One(selector)) => selector,

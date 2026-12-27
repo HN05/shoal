@@ -44,6 +44,7 @@ impl Operation {
             Self::Container(method) => method.repeatable(),
             Self::Subscription(method) => method.repeatable(),
             Self::Trigger(method) => method.repeatable(),
+            Self::Watch(method) => method.repeatable(),
             Self::Hub(method) => method.repeatable(),
             Self::App(method) => method.repeatable(),
             Self::Machine(method) => method.repeatable(),

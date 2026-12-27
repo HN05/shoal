@@ -195,3 +195,61 @@ fn a_view_is_summarized_or_full_but_not_both() {
     assert_eq!(layout(&["--full"]).unwrap(), Layout::Full);
     assert!(layout(&["--summary", "--full"]).is_err());
 }
+
+#[derive(Parser)]
+struct Items {
+    #[command(subcommand)]
+    command: ItemsCommand,
+}
+
+fn watching(args: &[&str]) -> Result<ItemsCommand, clap::Error> {
+    Items::try_parse_from(std::iter::once("shoal").chain(args.iter().copied()))
+        .map(|items| items.command)
+}
+
+#[test]
+fn watch_saves_the_paths_it_is_given_with_the_changes_to_tell() {
+    let save = ["watch", "m:offline", "s12/progress,blockers", "--save"];
+    let ItemsCommand::Watch(watch) = watching(&save).unwrap() else {
+        panic!("a watch");
+    };
+    assert!(watch.save && watch.on.is_empty());
+    assert!(matches!(watch.items.item, Some(ItemWord::Paths(paths)) if paths.len() == 1));
+    let more: Vec<String> = (watch.more.iter())
+        .flat_map(|more| more.0.iter().map(ToString::to_string))
+        .collect();
+    assert_eq!(more, ["s12/progress", "s12/blockers"]);
+
+    let ItemsCommand::Watch(watch) =
+        watching(&["watch", "pr42", "--save", "--on", "added,removed"]).unwrap()
+    else {
+        panic!("a watch");
+    };
+    assert_eq!(watch.on, [WatchedChange::Added, WatchedChange::Removed]);
+}
+
+#[test]
+fn only_a_saved_watch_takes_changes_or_several_paths() {
+    for refused in [
+        &["watch", "pr42", "--on", "added"][..],
+        &["watch", "pr42", "s3"],
+        &["watch", "--save"],
+        &["watch", "pr42", "--save", "--on", "moved"],
+        &["watch", "pr42", "--save", "--timeout", "60"],
+        &["unwatch"],
+    ] {
+        assert!(watching(refused).is_err(), "{refused:?}");
+    }
+}
+
+#[test]
+fn unwatch_takes_any_path_and_view_lists_the_watches() {
+    let ItemsCommand::Unwatch(unwatch) = watching(&["unwatch", "s21/pr", "pr42"]).unwrap() else {
+        panic!("an unwatch");
+    };
+    assert!(matches!(unwatch.items.item, Some(ItemWord::Paths(_))));
+    assert_eq!(unwatch.more.len(), 1);
+    let word = ItemWords::viewed().word("watches");
+    assert_eq!(word.unwrap(), ItemWord::Watches);
+    assert!(ItemWords::watched().word("watches").is_err());
+}

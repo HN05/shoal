@@ -17,6 +17,8 @@ pub(super) fn acting(command: &ItemsCommand) -> Option<Acting> {
             None
         }
         ItemsCommand::Watch(WatchArgs { items, .. }) if items.review().is_some() => None,
+        // Outside a space, they are the user's.
+        ItemsCommand::Watch(WatchArgs { save: true, .. }) | ItemsCommand::Unwatch(_) => None,
         ItemsCommand::Link(LinkArgs { items, .. }) => Some(links::linking(items.relation().ok()?)),
         ItemsCommand::Unlink(UnlinkArgs { items }) => {
             Some(links::unlinking(items.relation().ok()?))

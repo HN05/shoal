@@ -14,6 +14,7 @@ use shoal_selectors::{Current, Entities, Member, Path, Property, Query, Reader, 
 
 use crate::daemon::Daemon;
 use crate::lines::{self, Describing};
+use crate::resolution::Context;
 use crate::sets::{self, Candidate, Finding, Shared};
 
 const CONCURRENT_READS: usize = 8;
@@ -197,6 +198,24 @@ impl Shown<'_> {
             sections: self.named.sections,
         }
     }
+}
+
+/// `paths` in full, with the owners that a reader in the space `context`
+/// leaves out, so that they reach the same whoever reads them.
+pub async fn whole_paths(
+    daemon: &dyn Daemon,
+    context: Option<&SpaceId>,
+    paths: &[Path],
+) -> Result<Vec<Path>> {
+    let context = Context::of(daemon, context).await?;
+    (paths.iter())
+        .map(|path| {
+            Ok(Path {
+                entities: Entities::Query(query(path)?.whole_for(&context.reader)),
+                member: path.member.clone(),
+            })
+        })
+        .collect()
 }
 
 /// The entities `path` starts from. The client resolves a current entity

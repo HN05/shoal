@@ -85,6 +85,7 @@ crate::output::one_of! {
         Urls(Vec<String>),
         Schemas(crate::output::schemas::PathSchemas),
         Labels(shoal_protocol::labels::Report),
+        Watches(Vec<shoal_protocol::watches::SavedWatch>),
         Log(crate::forge::ci::checks::CheckLog),
         Live(crate::output::view::LiveChange),
         Views(crate::output::view::Views),
@@ -125,6 +126,7 @@ crate::output::one_of! {
     pub enum Watched {
         Updates(shoal_protocol::links::Updates),
         Review(shoal_protocol::reviews::Review),
+        Saved(Vec<shoal_protocol::watches::SavedWatch>),
     }
 }
 

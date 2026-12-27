@@ -53,6 +53,7 @@ mod threads;
 pub mod timing;
 mod triggers;
 mod version;
+mod watches;
 mod workspaces;
 mod wrapper;
 
@@ -109,6 +110,7 @@ pub use subscriptions::SubscriptionMethod;
 pub use threads::ThreadMethod;
 pub use triggers::TriggerMethod;
 pub use version::VERSION;
+pub use watches::WatchMethod;
 pub use workspaces::{
     CommitStart, CopyOrigin, CopySource, CreationOptions, NewBranch, PullHead, WorkspaceMethod,
     WorktreeStart,

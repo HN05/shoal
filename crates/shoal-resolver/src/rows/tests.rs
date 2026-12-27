@@ -212,3 +212,15 @@ async fn the_machine_alone_shows_what_it_measures_as_m_dot() {
         );
     }
 }
+
+#[tokio::test]
+async fn whole_paths_name_the_owner_that_a_reader_leaves_out() {
+    let daemon = stand_in();
+    let id = daemon.spaces[0].id.clone();
+    let paths: Vec<Path> = (["t2/state", "pr:open"].into_iter())
+        .flat_map(|text| Path::parse_all(text).unwrap())
+        .collect();
+    let whole = whole_paths(&daemon, Some(&id), &paths).await.unwrap();
+    let texts: Vec<String> = whole.iter().map(ToString::to_string).collect();
+    assert_eq!(texts, ["s3/t2/state", "r12/pr:open"]);
+}

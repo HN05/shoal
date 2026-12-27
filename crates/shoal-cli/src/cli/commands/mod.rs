@@ -107,6 +107,7 @@ mod unmerge;
 mod update;
 mod view;
 mod viewer;
+mod watches;
 mod worktree_access;
 mod worktree_add;
 mod worktree_rm;

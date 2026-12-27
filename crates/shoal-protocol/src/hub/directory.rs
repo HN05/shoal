@@ -72,6 +72,9 @@ pub struct SpaceSummary {
     /// whose activity reaches the agent it passes its activity up to.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub awaits_activity: bool,
+    /// Whether it has saved watches, whose alerts start turns of its agent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watches: bool,
     /// Whether it has an agent of its own, running or not, which keeps the
     /// activity of the spaces below it from passing further up.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -386,6 +389,7 @@ impl Listed {
                 stoppable: space.stoppable,
                 works: space.works,
                 awaits_activity: space.awaits_activity,
+                watches: space.watches,
                 own_agent: space.own_agent,
                 resumable: space.resumable,
                 permissions: space.permissions,

@@ -20,5 +20,5 @@ pub use lines::status_lines;
 pub use references::mention;
 pub use relations::relation_counts;
 pub use resolution::resolve;
-pub use rows::{Viewing, view_rows};
+pub use rows::{Viewing, view_rows, whole_paths};
 pub use sets::{resolve_set, states, whole_selectors};

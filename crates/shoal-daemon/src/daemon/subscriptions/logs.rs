@@ -66,12 +66,7 @@ impl Manager {
                 .context("reading Shoal's log reads space 0");
         };
         let id = self.log_space(selector).await?;
-        // A removed space's log is read through the nearest space above it
-        // that remains, else space 0.
-        let reached = self
-            .nearest_existing(&id)
-            .await?
-            .unwrap_or_else(SpaceId::root);
+        let reached = self.nearest_existing(&id).await?;
         (self.coordination)
             .ensure_meets(self, caller, &reached, need, selector)
             .await?;
@@ -92,22 +87,22 @@ impl Manager {
         })
     }
 
-    /// The space `id` when it exists, else the nearest one that existed
-    /// above it when it was removed, through the spaces removed above it;
-    /// none once that walk leaves the tree.
-    async fn nearest_existing(&self, id: &SpaceId) -> Result<Option<SpaceId>> {
+    /// The space through which the space `id` is read: itself while it
+    /// exists, else the nearest one that existed above it when it was
+    /// removed, through the spaces removed above it, else space 0.
+    pub(in crate::daemon) async fn nearest_existing(&self, id: &SpaceId) -> Result<SpaceId> {
         let mut space = id.clone();
         for _ in 0..REMOVED_ANCESTORS {
             if self.spaces.space_by_id(&space).await.is_ok() {
-                return Ok(Some(space));
+                return Ok(space);
             }
             let removed = space.clone();
             match space_log::parent_at_removal(&self.store, removed).await? {
                 Some(parent) => space = parent,
-                None => return Ok(None),
+                None => break,
             }
         }
-        Ok(None)
+        Ok(SpaceId::root())
     }
 
     /// The ID of the space `selector` names: one that exists, else a

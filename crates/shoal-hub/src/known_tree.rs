@@ -133,6 +133,7 @@ fn listed(space: KnownSpace) -> Listed {
             stoppable: false,
             works: false,
             awaits_activity: false,
+            watches: false,
             own_agent: false,
             resumable: None,
             permissions: None,

@@ -70,6 +70,7 @@ fn facts(space: Space) -> SpaceFacts {
         stoppable: false,
         works: false,
         awaits_activity: false,
+        watches: false,
         own_agent: false,
         agent: false,
         queued: Vec::new(),

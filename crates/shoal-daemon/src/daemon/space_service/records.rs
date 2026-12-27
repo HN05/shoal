@@ -27,7 +27,8 @@ use shoal_protocol::state::{BlockerKind, ExecutionState};
 use shoal_spaces::daemon::{
     AgentRecord, AgentSettingsRecords, AgentTurn, AlertRecords, DemoRecords, Dropped,
     ExecutionRecords, JobRecords, LeaseRecords, LinkRecords, NumberRecords, PoolRecords,
-    QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, TurnRecords, WakeRecords,
+    QueueRecords, RepositoryRecords, ReviewRecords, SavedRecords, SavedWatchRecords, TurnRecords,
+    WakeRecords,
 };
 use shoal_spaces::moves::{SpaceWait, WaitedFor};
 use shoal_store::among::Among;
@@ -98,6 +99,10 @@ impl shoal_spaces::daemon::Records for SpaceRecords {
     }
 
     fn wakes(&self) -> &dyn WakeRecords {
+        self
+    }
+
+    fn saved_watches(&self) -> &dyn SavedWatchRecords {
         self
     }
 
@@ -264,6 +269,12 @@ impl WakeRecords for SpaceRecords {
 
     fn turn_retry(&self, state: &State, id: &SpaceId) -> Option<TurnRetry> {
         turn_retry::get(state, id)
+    }
+}
+
+impl SavedWatchRecords for SpaceRecords {
+    fn suspend_watches(&self, tx: &Write<'_>, id: &SpaceId, now: UnixTime) {
+        shoal_watches::suspend(tx, id, now);
     }
 }
 

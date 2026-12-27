@@ -952,7 +952,9 @@ Comparison
   units      TiB, GiB, MiB, KiB, TB, GB, MB, kB, KB, B
   condition  'm[memory/free<10GiB]'
 Supported commands (permission is checked when one runs)
-  shoal view  read
+  shoal unwatch  action
+  shoal view     read
+  shoal watch    read
 ```
 
 Append a listed path to go on, as in `shoal view m1/memory/free`, or use the

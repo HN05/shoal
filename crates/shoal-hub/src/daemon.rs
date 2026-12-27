@@ -347,6 +347,8 @@ pub struct SpaceFacts {
     pub stoppable: bool,
     pub works: bool,
     pub awaits_activity: bool,
+    /// Whether it has saved watches.
+    pub watches: bool,
     pub own_agent: bool,
     pub agent: bool,
     /// Its entries in the agent queue.

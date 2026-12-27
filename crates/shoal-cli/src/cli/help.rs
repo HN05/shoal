@@ -76,6 +76,7 @@ const GROUPS: &[(&str, &[&str])] = &[
             "unlink",
             "view",
             "watch",
+            "unwatch",
             "ready",
         ],
     ),

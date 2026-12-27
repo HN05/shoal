@@ -1124,6 +1124,7 @@ pub trait Records: Send + Sync {
     fn links(&self) -> &dyn LinkRecords;
     fn turns(&self) -> &dyn TurnRecords;
     fn wakes(&self) -> &dyn WakeRecords;
+    fn saved_watches(&self) -> &dyn SavedWatchRecords;
     fn executions(&self) -> &dyn ExecutionRecords;
     fn queue(&self) -> &dyn QueueRecords;
     fn saved(&self) -> &dyn SavedRecords;
@@ -1187,6 +1188,13 @@ pub trait WakeRecords: Send + Sync {
     fn cancel_wake(&self, tx: &Write<'_>, id: &SpaceId) -> Result<()>;
 
     fn turn_retry(&self, state: &State, id: &SpaceId) -> Option<TurnRetry>;
+}
+
+#[interface]
+pub trait SavedWatchRecords: Send + Sync {
+    /// Stop the watches of the space `id`, which is done, until its
+    /// completion is undone.
+    fn suspend_watches(&self, tx: &Write<'_>, id: &SpaceId, now: UnixTime);
 }
 
 #[interface]

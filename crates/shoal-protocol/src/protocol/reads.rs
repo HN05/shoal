@@ -43,6 +43,7 @@ impl Operation {
             Self::Container(method) => method.reads_only(),
             Self::Subscription(method) => method.reads_only(),
             Self::Trigger(method) => method.reads_only(),
+            Self::Watch(method) => method.reads_only(),
             Self::Hub(method) => method.reads_only(),
             Self::App(method) => method.reads_only(),
             Self::Machine(method) => method.reads_only(),

@@ -33,6 +33,8 @@ fn a_command_is_listed_for_the_paths_its_argument_takes() {
         ("s3/ap4", "approvals"),
         ("r2", "repo config"),
         ("m1/memory/free", "view"),
+        ("m1/memory/free", "watch"),
+        ("m1/memory/free", "unwatch"),
         ("m1", "network revoke"),
         ("m1", "network rename"),
         ("s12/files/notes.md", "view"),
@@ -45,7 +47,6 @@ fn a_command_is_listed_for_the_paths_its_argument_takes() {
     }
     for (text, command) in [
         ("m1", "rm"),
-        ("m1/memory/free", "watch"),
         ("s12/progress", "rm"),
         ("r12/pr", "merge"),
         ("r12/pr", "send"),

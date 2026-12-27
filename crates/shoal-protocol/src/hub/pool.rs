@@ -191,6 +191,7 @@ impl PooledTask {
             stoppable: false,
             works: true,
             awaits_activity: false,
+            watches: false,
             own_agent: false,
             resumable: None,
             permissions: None,

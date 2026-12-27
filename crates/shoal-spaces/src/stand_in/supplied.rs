@@ -4,7 +4,8 @@ use super::{
     Recorded, agent_settings_records, agents, alert_records, assignees, claims, config_rejections,
     coordination, demos, hub, job_records, lease_records, leases, link_records, links, machines,
     merges, number_records, pool_records, queue, queue_records, relay, repository_records,
-    review_records, reviews, runner, saved_records, seeds, stops, syncs, usage, wake_records,
+    review_records, reviews, runner, saved_records, saved_watch_records, seeds, stops, syncs,
+    usage, wake_records,
 };
 use crate::daemon::*;
 
@@ -43,6 +44,7 @@ pub(crate) struct Supplied {
     pub(crate) link_records: Box<dyn LinkRecords>,
     pub(crate) turn_records: Box<dyn TurnRecords>,
     pub(crate) wake_records: Box<dyn WakeRecords>,
+    pub(crate) saved_watch_records: Box<dyn SavedWatchRecords>,
     pub(crate) execution_records: Box<dyn ExecutionRecords>,
     pub(crate) queue_records: Box<dyn QueueRecords>,
     pub(crate) saved_records: Box<dyn SavedRecords>,
@@ -112,6 +114,7 @@ impl Supplied {
             link_records: Box::new(Absent),
             turn_records: Box::new(recorded.clone()),
             wake_records: Box::new(Absent),
+            saved_watch_records: Box::new(Absent),
             execution_records: Box::new(recorded.clone()),
             queue_records: Box::new(Absent),
             saved_records: Box::new(Absent),
@@ -166,6 +169,7 @@ impl Supplied {
         self.lease_records = Box::new(lease_records::Unleased);
         self.job_records = Box::new(job_records::Unclaimed);
         self.wake_records = Box::new(wake_records::Unscheduled);
+        self.saved_watch_records = Box::new(saved_watch_records::Unwatched);
         self.queue_records = Box::new(queue_records::Unqueued);
         self.saved_records = Box::new(saved_records::Unsaved(self.recorded.clone()));
         self.agent_settings_records = Box::new(agent_settings_records::Kept(self.recorded.clone()));
@@ -243,6 +247,10 @@ impl Records for Supplied {
 
     fn wakes(&self) -> &dyn WakeRecords {
         &*self.wake_records
+    }
+
+    fn saved_watches(&self) -> &dyn SavedWatchRecords {
+        &*self.saved_watch_records
     }
 
     fn executions(&self) -> &dyn ExecutionRecords {

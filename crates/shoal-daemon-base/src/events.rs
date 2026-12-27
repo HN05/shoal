@@ -158,6 +158,56 @@ fn events_after(db: &Connection, cursor: EventCursor, limit: u32) -> Result<Vec<
     read_events(db, &journal_query(None, None, after))
 }
 
+/// The events of one space that a watch of it has yet to read.
+#[derive(Debug)]
+pub struct Unwatched {
+    /// The oldest first.
+    pub events: Vec<shoal_protocol::log::LogEntry>,
+    /// Whether retention may have deleted others.
+    pub deleted: bool,
+}
+
+/// The first `limit` events of the space `id`, of `kinds`, after `cursor`.
+pub async fn of_space_after(
+    store: &Store,
+    id: SpaceId,
+    kinds: Vec<EventKind>,
+    cursor: EventCursor,
+    limit: u32,
+) -> Result<Unwatched> {
+    let space = id.clone();
+    let (events, forgotten, kept) = store
+        .read_log(move |db| {
+            let after = Query::after(Sequence::new(cursor.id()), limit);
+            let events = log_entries(db, &journal_query(Some(&space), Some(&kinds), after))?;
+            let forgotten = change_log::forgotten(db, EntryClass::Journal)?;
+            let at = Query::after(Sequence::new(cursor.before().id()), 1);
+            let next = log_entries(db, &journal_query(Some(&space), None, at))?;
+            let kept = next.first().is_some_and(|entry| entry.id() == cursor);
+            anyhow::Ok((events, forgotten, kept))
+        })
+        .await?;
+    // Retention deletes the oldest of a space first, so nothing went after
+    // an event it kept. Only the bound drops the oldest of one kind.
+    let oldest_first = !journal::bound::reached(&store.state(), &id);
+    Ok(Unwatched {
+        events,
+        deleted: forgotten.get() > cursor.id() && !(kept && oldest_first),
+    })
+}
+
+fn log_entries(db: &Connection, query: &Query) -> Result<Vec<shoal_protocol::log::LogEntry>> {
+    let events = read_events(db, query)?;
+    Ok(events.into_iter().filter_map(log_entry).collect())
+}
+
+/// The newest event of any space, after which a new watch reads on.
+pub async fn latest(store: &Store) -> Result<EventCursor> {
+    store
+        .read_log(|db| Ok(EventCursor::new(change_log::last_sequence(db)?.get())))
+        .await
+}
+
 /// Append in the transaction that owns the transition, before deleting ownership.
 pub fn record(
     db: &Write<'_>,

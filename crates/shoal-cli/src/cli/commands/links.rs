@@ -47,6 +47,7 @@ pub(super) async fn selection(ctx: &Context, items: &ItemArgs) -> Result<Selecti
         Some(ItemWord::Review(_)) => bail!("a review is not an issue, PR or CI run"),
         Some(ItemWord::Thread(_)) => bail!("a thread is not an issue, PR or CI run"),
         Some(ItemWord::Labels(_)) => bail!("labels do not name a forge item"),
+        Some(ItemWord::Watches) => bail!("watches do not name a forge item"),
         Some(ItemWord::Paths(paths)) => {
             let named: Vec<String> = paths.iter().map(ToString::to_string).collect();
             bail!("{} is not an issue, PR or CI run", named.join(", "))

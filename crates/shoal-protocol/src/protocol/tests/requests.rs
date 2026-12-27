@@ -236,6 +236,9 @@ const REQUESTS: &[&str] = &[
     r#"{"list_triggers":{"context":{"checkout":"r1"}}}"#,
     r#"{"pause_trigger":{"context":null,"name":"triage","paused":true}}"#,
     r#"{"run_trigger":{"context":null,"name":"labelled","request":{"headers":[["X-Forgejo-Event","issues"]],"body":"{}"}}}"#,
+    r#"{"save_watches":{"space":"12","paths":["r1/pr42","s21/pr:open"],"on":["added","removed"]}}"#,
+    r#"{"end_watches":{"paths":["m:offline"]}}"#,
+    r#"{"list_watches":{"space":"12"}}"#,
     r#""pair_hub""#,
     r#"{"join_hub":{"via":{"command":["ssh","desk","shoal","daemon","connect"]},"name":"laptop"}}"#,
     r#""leave_hub""#,
@@ -500,6 +503,7 @@ fn every_request_has_its_json_above() {
         variants::<ContainerMethod>(),
         variants::<SubscriptionMethod>(),
         variants::<TriggerMethod>(),
+        variants::<WatchMethod>(),
         variants::<HubMethod>(),
     ]
     .concat()

@@ -9,7 +9,7 @@ use shoal_protocol::protocol::{
     ItemMethod, LaunchMethod, MachineMethod, MergingMethod, Method, Operation, OperationMethod,
     OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod, RecoveryMethod,
     RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod, SimulatorMethod,
-    SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, WorkspaceMethod,
+    SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, WatchMethod, WorkspaceMethod,
 };
 
 use Coverage::{Excluded, Exposed, Planned};
@@ -567,6 +567,11 @@ coverage! {
         ListTriggers => Exposed(&["shoal/triggers/list"]),
         PauseTrigger => Exposed(&["shoal/triggers/pause", "shoal/triggers/resume"]),
         RunTrigger => Exposed(&["shoal/triggers/run"]),
+    }
+    Watch(WatchMethod) {
+        SaveWatches => Planned,
+        EndWatches => Planned,
+        ListWatches => Planned,
     }
     Hub(HubMethod) {
         PairHub => Exposed(&["shoal/network/pair"]),

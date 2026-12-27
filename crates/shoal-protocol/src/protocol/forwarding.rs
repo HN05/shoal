@@ -161,6 +161,7 @@ impl Operation {
             | Self::Container(_)
             | Self::Subscription(_)
             | Self::Trigger(_)
+            | Self::Watch(_)
             | Self::Hub(_)
             | Self::App(_)
             | Self::Machine(_)
@@ -214,6 +215,7 @@ impl Operation {
             | Self::Container(_)
             | Self::Subscription(_)
             | Self::Trigger(_)
+            | Self::Watch(_)
             | Self::Hub(_)
             | Self::App(_)
             | Self::Machine(_)
@@ -272,6 +274,7 @@ impl Operation {
             | Self::Container(_)
             | Self::Subscription(_)
             | Self::Trigger(_)
+            | Self::Watch(_)
             | Self::Hub(_)
             | Self::App(_)
             | Self::Machine(_)
@@ -329,6 +332,7 @@ impl Operation {
             Self::Container(method) => method.forwarding(),
             Self::Subscription(method) => method.forwarding(),
             Self::Trigger(method) => method.forwarding(),
+            Self::Watch(method) => method.forwarding(),
             Self::Hub(method) => method.forwarding(),
             Self::App(method) => method.forwarding(),
             Self::Machine(method) => method.forwarding(),
@@ -389,6 +393,7 @@ impl Operation {
             Self::Container(method) => method.target(),
             Self::Subscription(method) => method.target(),
             Self::Trigger(method) => method.target(),
+            Self::Watch(method) => method.target(),
             Self::Hub(method) => method.target(),
             Self::App(method) => method.target(),
             Self::Machine(method) => method.target(),
@@ -443,6 +448,7 @@ impl Operation {
                 | Self::Container(_)
                 | Self::Subscription(_)
                 | Self::Trigger(_)
+                | Self::Watch(_)
                 | Self::Hub(_)
                 | Self::App(_)
                 | Self::Machine(_)

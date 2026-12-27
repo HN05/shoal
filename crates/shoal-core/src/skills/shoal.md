@@ -945,6 +945,27 @@ space. A `lookup_failed` entry names a lookup that
 failed. A `base_merged` update means the base workspace merged. It says
 whether Shoal retargeted the PR and gives the rebase command.
 
+### Saved watches
+
+```sh
+shoal watch pr42 --save                # Or a set, such as s21/pr or s:blocked
+shoal watch s12/progress,blockers --save
+shoal watch m:offline --save --on added   # added, removed, changed; all by default
+shoal view watches
+shoal unwatch pr42
+```
+
+`watch --save` saves a watch of each path and returns. Shoal then alerts your
+space when an entity comes to the path, leaves it or changes, whether or not
+your agent runs. Use it to hear of something you neither link nor want to
+wait for. A set is read anew each time, so it may be empty now. Everything
+that changed since you read the last such alert arrives in one.
+`--space` saves a watch for a space below you. A watch reports only what its
+space may read, and gives no control of it.
+
+`shoal done` suspends the watches, and `done --undo` resumes them with one
+alert of what you missed. A later release saves without `--save`.
+
 ## CI
 
 ```sh

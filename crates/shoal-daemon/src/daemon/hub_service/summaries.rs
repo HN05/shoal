@@ -115,6 +115,7 @@ impl Around {
             stoppable: self.stops.stops(state, &space),
             works: self.working.contains(&id),
             awaits_activity: shoal_links::wait::followed::awaits_activity(state, &id)?,
+            watches: shoal_watches::turns::woken(state, &id),
             own_agent: self.own.has(&id),
             agent: with_agents.has(read, &id)?,
             queued: (self.queue.iter())

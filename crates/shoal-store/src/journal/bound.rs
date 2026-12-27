@@ -136,6 +136,11 @@ pub fn unalerted(state: &State) -> Vec<Reached> {
         .collect()
 }
 
+/// Whether the bound ever dropped events of the space `id`.
+pub fn reached(state: &State, id: &SpaceId) -> bool {
+    (state.get::<ReachedKind>(&Key::new(id.as_str()))).is_some()
+}
+
 pub fn mark_alerted(tx: &Write<'_>, id: &SpaceId) {
     let state = tx.state();
     if let Some(reached) = state.get::<ReachedKind>(&Key::new(id.as_str())) {

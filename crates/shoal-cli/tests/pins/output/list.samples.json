@@ -1506,6 +1506,7 @@
       },
       "status": "process-running",
       "stoppable": true,
+      "watches": true,
       "works": true
     },
     {
@@ -12404,6 +12405,7 @@
       },
       "status": "process-running",
       "stoppable": true,
+      "watches": true,
       "works": true
     },
     {

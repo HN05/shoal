@@ -2,7 +2,9 @@ use super::*;
 use futures_util::future::BoxFuture;
 use rusqlite::Connection;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::events::{ShoalEventDetails, ShoalEventKind, SpaceEvent};
+use shoal_protocol::events::{
+    EventCursor, EventKind, ShoalEventDetails, ShoalEventKind, SpaceEvent,
+};
 use shoal_protocol::test_support;
 use shoal_store::{
     journal,
@@ -159,6 +161,88 @@ async fn expiry_resumes_after_a_snapshot_and_restart() -> Result<()> {
     );
     assert!(journal::retention::deletion(&reopened.state(), &"gone".into()).is_none());
     assert!(!started());
+    Ok(())
+}
+
+/// The events of `space` after `cursor`, and whether others may be deleted.
+async fn unwatched(store: &Store, space: &str, cursor: i64) -> Result<(Vec<i64>, bool)> {
+    let kinds = vec![EventKind::Renamed];
+    let cursor = EventCursor::new(cursor);
+    let read = super::super::of_space_after(store, space.into(), kinds, cursor, u32::MAX).await?;
+    let ids = read.events.iter().map(|entry| entry.id().id()).collect();
+    Ok((ids, read.deleted))
+}
+
+#[tokio::test]
+async fn a_watch_may_lack_events_only_where_retention_deleted_some_after_its_cursor() -> Result<()>
+{
+    let (_temp, store) = store().await;
+    let batch = journal::BATCH as usize;
+    store
+        .write(move |tx| {
+            seeds::bare_space(tx, &"live".into())?;
+            record_deletion(tx, "gone", None, UnixTime::EPOCH);
+            event(tx, "live")?;
+            for _ in 0..batch + 2 {
+                event(tx, "gone")?;
+            }
+            event(tx, "live")
+        })
+        .await?;
+    let (gone, _) = unwatched(&store, "gone", 0).await?;
+    let (live, _) = unwatched(&store, "live", 0).await?;
+    assert!(!unwatched(&store, "gone", gone[0]).await?.1);
+
+    let mut expired = plan(store.state(), &Settings::new(30), UnixTime::now()).await;
+    forget_batch(&store, &expired.spaces.pop().unwrap()).await?;
+    for (at, may_lack) in [(batch - 2, true), (batch - 1, false), (batch, false)] {
+        let (left, deleted) = unwatched(&store, "gone", gone[at]).await?;
+        assert_eq!(
+            (left.len(), deleted),
+            (gone.len() - batch.max(at + 1), may_lack),
+            "{at}"
+        );
+    }
+    // It kept the event at the first cursor. Nothing tells of the second,
+    // where the space has none.
+    assert_eq!(
+        unwatched(&store, "live", live[0]).await?,
+        (vec![live[1]], false)
+    );
+    assert_eq!(
+        unwatched(&store, "live", gone[0]).await?,
+        (vec![live[1]], true)
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_watch_may_lack_events_that_the_bound_dropped_after_one_it_kept() -> Result<()> {
+    let (_temp, store) = store().await;
+    store
+        .write(|tx| {
+            seeds::bare_space(tx, &"live".into())?;
+            for _ in 0..3 {
+                event(tx, "live")?;
+            }
+            Ok(())
+        })
+        .await?;
+    let (live, _) = unwatched(&store, "live", 0).await?;
+    let past = bound::PastBound {
+        space: "live".into(),
+        kind: bound::BoundedKind::ProgressChanged,
+        dropped: vec![shoal_store::log::Sequence::new(live[1])],
+    };
+    store.write(move |tx| bound::drop_past(tx, &past)).await?;
+    assert_eq!(
+        unwatched(&store, "live", live[0]).await?,
+        (vec![live[2]], true)
+    );
+    assert_eq!(
+        unwatched(&store, "live", live[1]).await?,
+        (vec![live[2]], false)
+    );
     Ok(())
 }
 

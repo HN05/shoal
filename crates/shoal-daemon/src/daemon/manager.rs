@@ -270,6 +270,12 @@ impl Manager {
             config_state.inherited().clone(),
             notifications.clone(),
         ));
+        let watches = Arc::new(shoal_watches::Watches::new(
+            store.clone(),
+            gates.clone(),
+            slow_record.clone(),
+            Arc::new(super::watching::WatchRecords),
+        ));
         let spaces = shoal_spaces::Spaces::new(
             store.clone(),
             gates.clone(),
@@ -316,6 +322,7 @@ impl Manager {
             demos,
             skills,
             usage,
+            watches,
             forges,
             open_items: Default::default(),
             inventories,

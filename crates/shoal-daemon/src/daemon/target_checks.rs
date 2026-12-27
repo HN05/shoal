@@ -52,6 +52,7 @@ impl Checked for Operation {
             Self::Container(method) => method.target_check(),
             Self::Subscription(method) => method.target_check(),
             Self::Trigger(method) => method.target_check(),
+            Self::Watch(method) => method.target_check(),
             Self::Hub(method) => method.target_check(),
             Self::App(method) => method.target_check(),
             Self::Machine(method) => method.target_check(),

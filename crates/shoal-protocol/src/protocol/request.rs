@@ -6,7 +6,7 @@ use super::{
     OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod, Reattach,
     RecoveryMethod, RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod,
     SimulatorMethod, SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, VERSION,
-    WorkspaceMethod,
+    WatchMethod, WorkspaceMethod,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -112,6 +112,7 @@ pub enum Operation {
     Container(ContainerMethod),
     Subscription(SubscriptionMethod),
     Trigger(TriggerMethod),
+    Watch(WatchMethod),
     Hub(HubMethod),
     App(AppMethod),
     Machine(MachineMethod),
@@ -214,6 +215,7 @@ impl Operation {
             | Self::Container(_)
             | Self::Subscription(_)
             | Self::Trigger(_)
+            | Self::Watch(_)
             | Self::Hub(_)
             | Self::App(_)
             | Self::Machine(_)
@@ -262,6 +264,7 @@ impl Operation {
             | Self::Simulator(_)
             | Self::Container(_)
             | Self::Trigger(_)
+            | Self::Watch(_)
             | Self::Machine(_)
             | Self::Device(_) => Lifetime::Reply,
         }
@@ -334,6 +337,7 @@ from_domains!(
     Container(ContainerMethod),
     Subscription(SubscriptionMethod),
     Trigger(TriggerMethod),
+    Watch(WatchMethod),
     Hub(HubMethod),
     App(AppMethod),
     Machine(MachineMethod),

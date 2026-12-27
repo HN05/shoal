@@ -6166,6 +6166,7 @@
         },
         "status": "parent-working",
         "stoppable": true,
+        "watches": true,
         "works": true
       }
     },

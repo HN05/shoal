@@ -30,7 +30,7 @@ mod launches;
 mod machines;
 mod merging;
 pub(in crate::daemon) mod operations;
-mod overviews;
+pub(in crate::daemon) mod overviews;
 mod permissions;
 mod places;
 mod ports;
@@ -47,6 +47,7 @@ pub(super) mod spaces;
 mod subscriptions;
 mod threads;
 mod triggers;
+pub(in crate::daemon) mod watches;
 mod workspaces;
 use anyhow::Result;
 use shoal_protocol::scope_tokens::ScopeToken;
@@ -155,6 +156,7 @@ pub(super) async fn handle(
             subscriptions::handle(&server.manager, method, caller, scope).await
         }
         Operation::Trigger(method) => triggers::handle(&server.manager, method, caller).await,
+        Operation::Watch(method) => watches::handle(&server.manager, method, caller).await,
         Operation::Hub(method) => hub::handle(&server.manager, method, caller).await,
         Operation::App(method) => apps::handle(&server.manager, method, caller, scope).await,
         Operation::Machine(method) => machines::handle(&server.manager, method, caller).await,
