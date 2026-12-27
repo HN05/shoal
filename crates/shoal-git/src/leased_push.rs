@@ -9,6 +9,7 @@ use std::{
     os::unix::fs::PermissionsExt as _,
     path::{Path, PathBuf},
     process::Output,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail, ensure};
@@ -17,6 +18,13 @@ use shoal_refs::{BranchName, CommitId};
 use tokio::process::Command;
 
 use crate::{fsutil::off_runtime, subprocess};
+
+/// For the commands that only touch the scratch directory, which take
+/// milliseconds.
+const LOCAL_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How long the cache gets to stop before it is asked again.
+const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A change to a remote ref, a full name such as `refs/heads/main`, where
 /// `None` stands for an absent ref: an `expected` of `None` creates the ref,
@@ -136,7 +144,7 @@ impl Scratch {
         let repository = repository.to_string_lossy();
         let mut init = self.unconfigured(self.directory.path());
         init.args(["init", "--quiet", "--bare", &format, &repository]);
-        crate::bounded(init).output().await?;
+        local(init).output().await?;
         Ok(())
     }
 
@@ -211,7 +219,7 @@ impl Scratch {
             "protocol={}\nhost={}\nusername={}\npassword={}\n\n",
             self.scheme, self.host, login.username, login.password
         );
-        let approved = (crate::bounded(approve).input(request).checked().await)
+        let approved = (local(approve).input(request).checked().await)
             .context("hand the login to Git's credential cache")?;
         // Git reports a cache that failed to start without failing.
         ensure!(
@@ -244,6 +252,17 @@ impl Scratch {
     }
 
     async fn close(self) -> Result<()> {
+        // macOS can lose the end of the request, as `git` explains. The cache
+        // then sees it once the client that sent it is killed.
+        let stopped = match self.stop_cache(STOP_TIMEOUT).await {
+            Ok(()) => Ok(()),
+            Err(_) => self.stop_cache(LOCAL_TIMEOUT).await,
+        };
+        off_runtime::run(move || Ok(self.directory.close()?)).await?;
+        stopped
+    }
+
+    async fn stop_cache(&self, limit: Duration) -> Result<()> {
         let socket = self.socket();
         let mut exit = self.unconfigured(&self.repository());
         exit.arg("credential-cache").args([
@@ -251,16 +270,19 @@ impl Scratch {
             socket.as_os_str(),
             "exit".as_ref(),
         ]);
-        let stopped = crate::bounded(exit).output().await;
-        off_runtime::run(move || Ok(self.directory.close()?)).await?;
-        stopped.map(drop)
+        local(exit).timeout(limit).output().await.map(drop)
     }
 
+    /// The cache reads a request up to a blank line or the end of the stream.
+    /// Git sends no blank line, and macOS can lose the end when the client
+    /// shuts its side down while the cache accepts the connection, which leaves
+    /// both waiting. The helper therefore adds the blank line.
     fn git(&self) -> Command {
         let socket = self.socket();
         let socket = crate::shell::quote(&[socket.to_string_lossy()]);
         let helper = format!(
-            "credential.{}://{}.helper=cache --timeout 900 --socket {socket}",
+            "credential.{}://{}.helper=!f() {{ {{ cat; echo; }} | \
+             git credential-cache --timeout 900 --socket {socket} \"$1\"; }}; f",
             self.scheme, self.host
         );
         let mut command = self.unconfigured(&self.repository());
@@ -297,6 +319,10 @@ impl Scratch {
     fn socket(&self) -> PathBuf {
         self.directory.path().join("credentials")
     }
+}
+
+fn local(command: Command) -> subprocess::Run {
+    crate::bounded(command).timeout(LOCAL_TIMEOUT)
 }
 
 /// A commit, or the empty name that stands for an absent ref in a refspec

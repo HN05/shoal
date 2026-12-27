@@ -1,3 +1,5 @@
+use std::os::unix::net::{UnixListener, UnixStream};
+
 use super::*;
 use crate::test_support::{git, git_with_identity};
 
@@ -73,6 +75,123 @@ async fn git_leaves_out_the_git_variables_the_process_inherits() {
         !removed.iter().any(|removed| removed == "LANG"),
         "{removed:?}"
     );
+}
+
+/// A push whose credential cache the test plays.
+async fn with_a_played_cache() -> (Scratch, UnixListener) {
+    let scratch = Scratch::create("file:///remote.git", "sha1", &Default::default())
+        .await
+        .unwrap();
+    let cache = UnixListener::bind(scratch.socket()).unwrap();
+    (scratch, cache)
+}
+
+/// The next client of `cache`, which waits for its answer. A paused clock
+/// stands still until it connects, as it does during any blocking task.
+async fn next_client(cache: &UnixListener) -> UnixStream {
+    let cache = cache.try_clone().unwrap();
+    let accepted = tokio::task::spawn_blocking(move || cache.accept());
+    accepted.await.unwrap().unwrap().0
+}
+
+/// Reads the request of `client` through the line `last`, then closes the
+/// connection. Closing sooner would kill a client that is still writing, and
+/// macOS can lose the end of the stream.
+async fn answer_after(last: &'static str, client: UnixStream) -> Vec<String> {
+    let read = tokio::task::spawn_blocking(move || {
+        let mut request = Vec::new();
+        for line in io::BufRead::lines(io::BufReader::new(client)) {
+            request.push(line?);
+            if request.last().is_some_and(|line| line == last) {
+                break;
+            }
+        }
+        io::Result::Ok(request)
+    });
+    let request = read.await.unwrap().unwrap();
+    assert_eq!(request.last().map(String::as_str), Some(last));
+    request
+}
+
+#[tokio::test]
+async fn a_cache_that_never_takes_the_login_fails_the_push_and_is_named() {
+    let (scratch, cache) = with_a_played_cache().await;
+    tokio::time::pause();
+    let login = GitLogin {
+        username: "token",
+        password: "secret".into(),
+    };
+    let started = tokio::time::Instant::now();
+    let (cached, _client) = tokio::join!(scratch.cache(&login), next_client(&cache));
+    let error = format!("{:#}", cached.unwrap_err());
+    assert!(
+        started.elapsed() < crate::TIMEOUT,
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(
+        error.contains("credential approve` did not finish"),
+        "{error}"
+    );
+    assert!(!error.contains("secret"), "{error}");
+}
+
+#[tokio::test]
+async fn a_cache_that_never_stops_fails_the_push_and_is_named() {
+    let (scratch, cache) = with_a_played_cache().await;
+    tokio::time::pause();
+    let directory = scratch.directory.path().to_owned();
+    let started = tokio::time::Instant::now();
+    let (closed, _clients) = tokio::join!(scratch.close(), async {
+        let first = next_client(&cache).await;
+        tokio::time::advance(2 * STOP_TIMEOUT).await;
+        (first, next_client(&cache).await)
+    });
+    let error = format!("{:#}", closed.unwrap_err());
+    assert!(
+        started.elapsed() < crate::TIMEOUT,
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(error.contains("credential-cache --socket"), "{error}");
+    assert!(error.contains("did not finish"), "{error}");
+    assert!(!directory.exists(), "{}", directory.display());
+}
+
+#[tokio::test]
+async fn the_cache_learns_where_a_request_ends_without_the_end_of_the_stream() {
+    let scratch = Scratch::create(
+        "https://forge.example/remote.git",
+        "sha1",
+        &Default::default(),
+    )
+    .await
+    .unwrap();
+    let cache = UnixListener::bind(scratch.socket()).unwrap();
+    let login = GitLogin {
+        username: "token",
+        password: "secret".into(),
+    };
+    let (cached, request) = tokio::join!(scratch.cache(&login), async {
+        answer_after("", next_client(&cache).await).await
+    });
+    cached.unwrap();
+    assert_eq!(request[0], "action=store");
+    assert!(request.iter().any(|line| line == "password=secret"));
+}
+
+#[tokio::test]
+async fn a_cache_that_missed_the_request_to_stop_is_asked_again() {
+    let (scratch, cache) = with_a_played_cache().await;
+    tokio::time::pause();
+    let (closed, _missed) = tokio::join!(scratch.close(), async {
+        let missed = next_client(&cache).await;
+        tokio::time::advance(2 * STOP_TIMEOUT).await;
+        tokio::time::resume();
+        answer_after("action=exit", next_client(&cache).await).await;
+        missed
+    });
+    closed.unwrap();
 }
 
 struct Remote {

@@ -176,6 +176,15 @@ repository. The token reaches Git on standard input and stays in Git's
 credential cache for that host alone, never in a file, the environment or
 argv.
 
+On macOS, a Unix socket can lose the end of a stream that its sender shuts
+down while the other side accepts the connection. Git and its cache then wait
+for each other. Each login request therefore ends with a blank line, where the
+cache stops reading, and a cache that does not stop is asked again.
+
+Starting and stopping that cache and creating the repository take
+milliseconds, so each fails after one minute with an error that names the
+command.
+
 Branch deletion uses this operation. The [planned queue driver](links.md#the-merge-queue)
 would use it to publish a batch.
 
