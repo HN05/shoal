@@ -792,7 +792,8 @@
           "review_cancelled",
           "agent_switched",
           "agent_limited",
-          "worktree_merged"
+          "worktree_merged",
+          "watch_changed"
         ],
         "type": "string"
       },
@@ -20593,7 +20594,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.39"
+    "version": "0.40"
   },
   "methods": [
     {

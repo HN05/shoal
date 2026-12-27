@@ -71,7 +71,7 @@ impl rusqlite::types::FromSql for EventCursor {
     }
 }
 
-states!(EventKind {
+states!(EventKind: Variants {
     Created => "created",
     Ready => "ready",
     SetupFailed => "setup_failed",

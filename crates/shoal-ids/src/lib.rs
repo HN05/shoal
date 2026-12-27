@@ -17,4 +17,5 @@ pub mod report_ids;
 pub mod repository_ids;
 pub mod run_ids;
 pub mod space_ids;
+pub mod watch_ids;
 pub mod worktree_ids;

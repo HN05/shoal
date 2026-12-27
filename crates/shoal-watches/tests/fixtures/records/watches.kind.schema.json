@@ -1,0 +1,339 @@
+{
+  "$defs": {
+    "Identity": {
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "kind": {
+              "const": "space",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/MemberId"
+            },
+            "kind": {
+              "const": "machine",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            "kind": {
+              "const": "repository",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "alert",
+              "type": "string"
+            },
+            "seq": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "seq"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item",
+              "type": "string"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "approval",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_post",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "thread": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "space",
+            "thread",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item_post",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "workspace": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "pr_review",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "number"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "Path": {
+      "type": "string"
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "Suspension": {
+      "properties": {
+        "completions": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "since",
+        "completions"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "WatchId": {
+      "type": "string"
+    },
+    "WatchedChange": {
+      "enum": [
+        "added",
+        "removed",
+        "changed"
+      ],
+      "type": "string"
+    },
+    "WatchedChanges": {
+      "items": {
+        "$ref": "#/$defs/WatchedChange"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "begun": {
+      "default": false,
+      "type": "boolean"
+    },
+    "created_at": {
+      "$ref": "#/$defs/UnixTime"
+    },
+    "id": {
+      "$ref": "#/$defs/WatchId"
+    },
+    "on": {
+      "$ref": "#/$defs/WatchedChanges"
+    },
+    "owner": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "path": {
+      "$ref": "#/$defs/Path"
+    },
+    "root": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Identity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "suspended": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Suspension"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "unread": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "id",
+    "owner",
+    "path",
+    "on",
+    "created_at",
+    "begun"
+  ],
+  "title": "StoredWatch",
+  "type": "object"
+}

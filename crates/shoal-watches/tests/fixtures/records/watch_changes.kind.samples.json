@@ -1,0 +1,215 @@
+[
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "id": "space",
+        "kind": "space"
+      },
+      "selector": "m1",
+      "what": {
+        "kind": "added",
+        "state": "state online"
+      }
+    },
+    "number": 1,
+    "owner": "space",
+    "path": "m1"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "id": "machine",
+        "kind": "machine"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "removed"
+      }
+    },
+    "number": 2,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "id": "repository",
+        "kind": "repository"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "access_lost"
+      }
+    },
+    "number": 3,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "alert",
+        "seq": 4
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "fact": "state",
+        "from": "online",
+        "kind": "fact",
+        "to": "offline"
+      }
+    },
+    "number": 4,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "item",
+        "url": "https://forge.example/a/b/pulls/1"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "event",
+        "text": "linked: pr1"
+      }
+    },
+    "number": 5,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "thread",
+        "number": 2,
+        "space": "space"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "gap",
+        "now": "state online"
+      }
+    },
+    "number": 6,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "approval",
+        "number": 3,
+        "space": "space"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "fact": "agent",
+        "kind": "fact",
+        "to": "working"
+      }
+    },
+    "number": 7,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "thread_post",
+        "number": 5,
+        "space": "space",
+        "thread": 2
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "fact": "agent",
+        "from": "working",
+        "kind": "fact"
+      }
+    },
+    "number": 8,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "item_post",
+        "number": 6,
+        "url": "https://forge.example/a/b/pulls/1"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "removed"
+      }
+    },
+    "number": 9,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "review",
+        "number": 7,
+        "workspace": "space"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "removed"
+      }
+    },
+    "number": 10,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  },
+  {
+    "heard": {
+      "at": 4,
+      "identity": {
+        "kind": "pr_review",
+        "number": 8,
+        "url": "https://forge.example/a/b/pulls/1"
+      },
+      "name": "desk",
+      "selector": "m1",
+      "what": {
+        "kind": "removed"
+      }
+    },
+    "number": 11,
+    "owner": "space",
+    "path": "m1",
+    "watch": "watch"
+  }
+]

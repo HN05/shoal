@@ -110,6 +110,7 @@ states!(AlertKind: Variants {
     AgentSwitched => "agent_switched",
     AgentLimited => "agent_limited",
     WorktreeMerged => "worktree_merged",
+    WatchChanged => "watch_changed",
 });
 
 states!(Sender {

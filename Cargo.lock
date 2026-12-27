@@ -6037,6 +6037,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-watches"
+version = "0.28.13"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "proptest",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "shoal-core",
+ "shoal-daemon-base",
+ "shoal-forge",
+ "shoal-forge-types",
+ "shoal-ids",
+ "shoal-interface-derive",
+ "shoal-protocol",
+ "shoal-selectors",
+ "shoal-store",
+ "shoal-text",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "shoal-workers"
 version = "0.28.13"
 dependencies = [

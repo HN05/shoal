@@ -1,0 +1,41 @@
+[package]
+name = "shoal-watches"
+version.workspace = true
+description = "The watches spaces save, what each last saw and the changes they have yet to hear of"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+test-support = []
+
+[dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+shoal-core.workspace = true
+shoal-daemon-base.workspace = true
+shoal-forge.workspace = true
+shoal-forge-types.workspace = true
+shoal-ids = { workspace = true, features = ["rusqlite"] }
+shoal-interface-derive.workspace = true
+shoal-protocol = { workspace = true, features = ["rusqlite"] }
+shoal-selectors.workspace = true
+shoal-store.workspace = true
+shoal-text.workspace = true
+tokio = { workspace = true, features = ["sync", "time"] }
+
+[dev-dependencies]
+proptest.workspace = true
+shoal-core = { workspace = true, features = ["test-support"] }
+shoal-forge = { workspace = true, features = ["test-support"] }
+shoal-protocol = { workspace = true, features = ["test-support"] }
+shoal-store = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }

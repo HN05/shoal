@@ -98,6 +98,7 @@ pub mod usage;
 pub mod validate;
 pub mod view_rows;
 pub mod views;
+pub mod watches;
 pub mod written_schema;
 
 pub use shoal_forge_types as forge;

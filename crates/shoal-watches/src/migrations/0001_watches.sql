@@ -1,0 +1,2 @@
+-- The watches schema keeps only records: the watches, what each last saw
+-- and the changes their spaces have yet to hear of.

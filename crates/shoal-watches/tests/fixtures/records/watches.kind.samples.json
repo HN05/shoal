@@ -1,0 +1,295 @@
+[
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "watch",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "id": "machine",
+      "kind": "machine"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": false,
+    "created_at": 3,
+    "id": "new",
+    "on": [
+      "added"
+    ],
+    "owner": "00000000-0000-0000-0000-000000000000",
+    "path": "m:offline"
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 0",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "id": "space",
+      "kind": "space"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 1",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "id": "machine",
+      "kind": "machine"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 2",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "id": "repository",
+      "kind": "repository"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 3",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "alert",
+      "seq": 4
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 4",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "item",
+      "url": "https://forge.example/a/b/pulls/1"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 5",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "thread",
+      "number": 2,
+      "space": "space"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 6",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "approval",
+      "number": 3,
+      "space": "space"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 7",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "thread_post",
+      "number": 5,
+      "space": "space",
+      "thread": 2
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 8",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "item_post",
+      "number": 6,
+      "url": "https://forge.example/a/b/pulls/1"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 9",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "review",
+      "number": 7,
+      "workspace": "space"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  },
+  {
+    "begun": true,
+    "created_at": 1,
+    "id": "rooted 10",
+    "on": [
+      "added",
+      "removed",
+      "changed"
+    ],
+    "owner": "space",
+    "path": "m1/s:-done",
+    "root": {
+      "kind": "pr_review",
+      "number": 8,
+      "url": "https://forge.example/a/b/pulls/1"
+    },
+    "suspended": {
+      "completions": 1,
+      "since": 2
+    },
+    "unread": [
+      "machine 2"
+    ]
+  }
+]

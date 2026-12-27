@@ -71,6 +71,14 @@ impl Set {
         self.from
     }
 
+    /// The same steps from `from`, an entity of the kind it starts from.
+    pub(crate) fn starting(&self, from: Selector) -> Self {
+        Self {
+            from: Some(from),
+            steps: self.steps.clone(),
+        }
+    }
+
     pub fn kind(&self) -> Kind {
         let last = self.walk().pop();
         last.expect("a set takes at least one step").kind

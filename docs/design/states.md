@@ -100,6 +100,8 @@ you are changing.
 - For coordination see [assignment delivery](../../crates/shoal-links/specs/assignment.qnt),
   [review requests](../../crates/shoal-reviews/specs/requests.qnt) and
   [attestation](../../crates/shoal-reviews/specs/attestation.qnt).
+- For what a space hears of its [saved watches](watches.md) see
+  [suspension and catch-up](../../crates/shoal-watches/specs/saved_watches.qnt).
 - For concurrent installers see [Rex installation](../../crates/shoal-terminal/specs/rex_install.qnt).
 
 Put each model in the owning crate's `specs/` directory. Use `shoal-daemon`

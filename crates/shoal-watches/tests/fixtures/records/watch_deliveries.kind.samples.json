@@ -1,0 +1,24 @@
+[
+  {
+    "alert": {
+      "alert": {
+        "id": 5,
+        "seq": 9
+      },
+      "changes": [
+        1,
+        2
+      ]
+    },
+    "catching_up": true,
+    "dropped": 3,
+    "next": 12,
+    "owner": "space"
+  },
+  {
+    "catching_up": false,
+    "dropped": 0,
+    "next": 1,
+    "owner": "00000000-0000-0000-0000-000000000000"
+  }
+]

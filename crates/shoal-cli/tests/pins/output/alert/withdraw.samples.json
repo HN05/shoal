@@ -1031,5 +1031,14 @@
     "read": false,
     "sender": "shoal",
     "seq": 1032
+  },
+  {
+    "created_at": 1795901740,
+    "id": 1004,
+    "kind": "watch_changed",
+    "message": "message 29",
+    "read": false,
+    "sender": "shoal",
+    "seq": 1032
   }
 ]

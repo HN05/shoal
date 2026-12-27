@@ -534,6 +534,15 @@
       "read": true,
       "sender": "shoal",
       "seq": 1011
+    },
+    {
+      "created_at": 1795900780,
+      "id": 21,
+      "kind": "watch_changed",
+      "message": "message 13",
+      "read": false,
+      "sender": "shoal",
+      "seq": 1016
     }
   ],
   {

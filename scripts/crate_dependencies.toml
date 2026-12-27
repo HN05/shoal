@@ -535,6 +535,20 @@ dependencies = [
 ]
 dev-dependencies = ["shoal-core"]
 
+[shoal-watches]
+dependencies = [
+    "shoal-core",
+    "shoal-daemon-base",
+    "shoal-forge",
+    "shoal-forge-types",
+    "shoal-ids",
+    "shoal-interface-derive",
+    "shoal-protocol",
+    "shoal-selectors",
+    "shoal-store",
+    "shoal-text",
+]
+
 [shoal-workers]
 dependencies = [
     "shoal-acp",
