@@ -990,6 +990,42 @@ async fn absorbing_refuses_an_outside_space_and_target_together() {
     assert_eq!(outside_set(refused.map(drop)), Some(sorted(outside)));
 }
 
+/// A merge between two worktrees outside the lead's scope asks to read the
+/// source and to control the one that takes the work.
+#[tokio::test]
+async fn merging_worktrees_asks_to_read_the_source_and_control_the_target_together() {
+    let (_temp, manager, outside) = outside_of_lead(proposing_both()).await;
+    let mut worktrees = Vec::new();
+    for id in &outside[..2] {
+        let workspace = manager.spaces.workspace_by_id(id).await.unwrap();
+        worktrees.push(workspace.repository.worktree.id.clone());
+    }
+    let selector = |index: usize| {
+        let id: shoal_ids::worktree_ids::WorktreeId = worktrees[index].clone();
+        shoal_protocol::model::WorktreeSelector::Id(id)
+    };
+    let mut merge = crate::protocol::MergingMethod::MergeWorktrees(Box::new(
+        shoal_protocol::model::WorktreeMerge {
+            worktree: selector(0),
+            into: selector(1),
+            method: None,
+            message: None,
+        },
+    ));
+
+    let refused = scope::authorize(&manager, Some(&"scope".into()), &mut merge).await;
+
+    let asked = refused.map(drop).unwrap_err().downcast::<OutsideReach>();
+    let asking = |question, index: usize| Asking {
+        question,
+        reached: worktrees[index].clone().into(),
+    };
+    assert_eq!(
+        asked.unwrap().asking,
+        [asking(Question::Read, 0), asking(Question::Control, 1)]
+    );
+}
+
 /// A reparent of an outside space into an outside parent asks to reach
 /// both at once.
 #[tokio::test]

@@ -19,6 +19,7 @@ use crate::{
 
 mod local;
 mod pull;
+mod worktree;
 
 impl LeafCommand for MergeArgs {
     const PATH: &'static [&'static str] = &["merge"];
@@ -34,16 +35,18 @@ pub(super) async fn run(ctx: &CommandContext<MergeArgs>, args: MergeArgs) -> Res
             merge_named(ctx, &args, Some(ItemInput::Url(url))).await
         }
         Merged::Work => merge_work(ctx, &args).await,
+        Merged::Worktree { worktree, into } => worktree::merge(ctx, (worktree, into), &args).await,
     }
 }
 
 /// `None` where the arguments conflict, which the merge refuses before any
-/// picker.
+/// picker, or name worktrees, which no space picker offers.
 pub(super) fn acting(args: &MergeArgs) -> Option<Acting> {
     Some(match args.merged().ok()? {
         Merged::Pr(item) => merging_pr(item, args),
         Merged::CurrentPr => merging_pr(None, args),
         Merged::Work => merging_work(),
+        Merged::Worktree { .. } => return None,
     })
 }
 

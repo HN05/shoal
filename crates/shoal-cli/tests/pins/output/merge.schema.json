@@ -85,6 +85,57 @@
       ],
       "type": "object"
     },
+    "MergedWorktree": {
+      "properties": {
+        "branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "carried": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "commit": {
+          "$ref": "#/$defs/CommitId"
+        },
+        "commits": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "fast_forward": {
+          "type": "boolean"
+        },
+        "into": {
+          "$ref": "#/$defs/WorktreeRef"
+        },
+        "into_branch": {
+          "$ref": "#/$defs/BranchName"
+        },
+        "method": {
+          "$ref": "#/$defs/MergeMethod"
+        },
+        "updated": {
+          "type": "boolean"
+        },
+        "worktree": {
+          "$ref": "#/$defs/WorktreeRef"
+        }
+      },
+      "required": [
+        "worktree",
+        "into",
+        "branch",
+        "into_branch",
+        "method",
+        "commit",
+        "updated",
+        "fast_forward"
+      ],
+      "type": "object"
+    },
     "PrSummary": {
       "properties": {
         "base": {
@@ -236,6 +287,44 @@
     },
     "SpaceId": {
       "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeRef": {
+      "properties": {
+        "branch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/WorktreeId"
+        },
+        "number": {
+          "$ref": "#/$defs/WorktreeNumber",
+          "default": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "path"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -245,6 +334,9 @@
     },
     {
       "$ref": "#/$defs/MergedBranch"
+    },
+    {
+      "$ref": "#/$defs/MergedWorktree"
     }
   ],
   "title": "Merged"

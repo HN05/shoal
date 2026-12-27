@@ -123,3 +123,45 @@ fn flags_of_both_paths_are_refused_before_a_space_is_chosen() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn into_merges_a_worktree_by_its_selector_or_bare_number() -> Result<()> {
+    let into = |worktree: Option<&str>| -> Result<Merged> {
+        Ok(Merged::Worktree {
+            worktree: worktree.map(str::parse).transpose()?,
+            into: "w3".parse()?,
+        })
+    };
+    assert_eq!(merged(&["w12", "--into", "w3"])?, into(Some("w12"))?);
+    assert_eq!(merged(&["12", "--into", "3"])?, into(Some("w12"))?);
+    assert_eq!(merged(&["--into", "w3"])?, into(None)?);
+    assert!(merged(&["w12", "--into", "w3", "-X", "squash", "--message", "Fix"]).is_ok());
+    Ok(())
+}
+
+#[test]
+fn a_worktree_and_into_need_each_other() {
+    for args in [
+        &["w12"][..],
+        &["pr", "--into", "w3"],
+        &[PULL, "--into", "w3"],
+        &["r2/pr12", "--into", "w3"],
+    ] {
+        assert!(merged(args).is_err(), "{args:?} merged");
+    }
+}
+
+#[test]
+fn into_refuses_the_flags_of_the_other_merges() {
+    for flags in [
+        &["-s", "3"][..],
+        &["--push"],
+        &["--no-push"],
+        &["--auto"],
+        &["--delete-branch"],
+        &["--repo", "team/app"],
+    ] {
+        let args = [&["w12", "--into", "w3"][..], flags].concat();
+        assert!(parsed(&args).is_err(), "{flags:?} parsed");
+    }
+}

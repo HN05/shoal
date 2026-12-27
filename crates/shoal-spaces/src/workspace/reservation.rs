@@ -151,9 +151,20 @@ impl Spaces {
         workspace: &crate::model::Workspace,
         rules: RemovalRules,
     ) -> Result<Reservation> {
+        self.reserve_worktree_lifecycle(workspace, WorkspaceState::Removing, rules)
+            .await
+    }
+
+    /// Reserves the worktree `workspace` shows, which its space may only have
+    /// access to rather than work in.
+    pub(crate) async fn reserve_worktree_lifecycle(
+        &self,
+        workspace: &crate::model::Workspace,
+        state: WorkspaceState,
+        rules: RemovalRules,
+    ) -> Result<Reservation> {
         let worktree = Some(workspace.repository.worktree.id.clone());
-        let removing = WorkspaceState::Removing;
-        (self.reserve_held(&workspace.id, worktree, removing, rules, |_| Ok(()))).await
+        (self.reserve_held(&workspace.id, worktree, state, rules, |_| Ok(()))).await
     }
 
     async fn reserve_lifecycle_with(

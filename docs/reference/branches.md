@@ -2,7 +2,8 @@
 
 Use [diff](#diff) to inspect work, [refresh](#refresh) to bring an
 unchanged workspace up to date and [conflicts](#conflicts) to check a
-merge. For branch creation and renaming see [workspaces](workspaces.md#branches).
+merge. [Merge one worktree into another](#merge-one-worktree-into-another) to
+combine work before it lands. For branch creation and renaming see [workspaces](workspaces.md#branches).
 
 ## Merge into the default branch
 
@@ -115,6 +116,44 @@ still need `--yes` for sensitive files.
 `[merge] enabled = false` turns local merges off for a repository that merges
 only through PRs. It refuses a local merge and an agent's request for one, and
 points to `shoal pr open` and `shoal merge`.
+
+## Merge one worktree into another
+
+```sh
+shoal merge w12 --into w3                  # Worktree 12's work into worktree 3
+shoal merge w12 --into w3 -X squash --message "Take the fix"
+shoal merge --into w3                      # The worktree you are in
+```
+
+`shoal merge <worktree> --into <worktree>` merges the committed branch of one
+worktree into the branch of another, in that worktree. The uncommitted and
+untracked files of the first then arrive there as uncommitted changes, never as
+a commit. The first worktree keeps its branch and its files. Without a
+worktree to merge, Shoal takes the one containing the current directory, which
+a terminal confirms, else offers a picker.
+
+`-X` and `--message` work as for [a local merge](#local-merges), and without
+`-X` the taking worktree's `[merge] method` applies. The merge neither fetches
+nor pushes. `[merge] enabled`, the `merge` permission and review gates do not
+apply.
+
+The taking worktree need not be clean. Shoal refuses, changing nothing:
+
+- when the merge would not apply cleanly,
+- when the merge or the uncommitted files would touch a file with uncommitted
+  changes there,
+- when the uncommitted files would replace a file it ignores,
+- when either worktree has no branch, or they are of different repositories,
+- while either worktree is not ready, as during a removal.
+
+An agent needs write access to the worktree that takes the work and read access
+to the other, through a space it controls or reads. The agent that works in the
+taking worktree gets a message naming the merged branch and the files that
+arrived, unless it ran the merge.
+
+A squash or a rebase makes new commits, so the merged worktree's own still
+count as unpushed. `shoal done --integrated <workspace>` records that the other
+branch has them.
 
 ## Undo a merge
 

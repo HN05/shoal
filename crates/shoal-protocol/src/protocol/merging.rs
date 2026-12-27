@@ -23,19 +23,24 @@ pub enum MergingMethod {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
     },
+    /// Merge a worktree's branch into another's, in that worktree, and bring
+    /// its uncommitted files along, answered with
+    /// [`super::Body::MergedWorktree`].
+    MergeWorktrees(Box<crate::model::WorktreeMerge>),
 }
 
 impl MergingMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
             Self::MergePath { .. } => true,
-            Self::PreviewMerge { .. } => false,
+            Self::PreviewMerge { .. } | Self::MergeWorktrees(_) => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
             Self::MergePath { .. } | Self::PreviewMerge { .. } => true,
+            Self::MergeWorktrees(_) => false,
         }
     }
 }
@@ -44,6 +49,7 @@ impl MergingMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
             Self::MergePath { .. } | Self::PreviewMerge { .. } => Forwarding::Online,
+            Self::MergeWorktrees(_) => Forwarding::Never,
         }
     }
 
@@ -51,6 +57,8 @@ impl MergingMethod {
         match self {
             Self::MergePath { space } => Some(Target::Space(space)),
             Self::PreviewMerge { workspace, .. } => Some(Target::Space(workspace)),
+            // The worktrees lie on this machine, outside every space.
+            Self::MergeWorktrees(_) => None,
         }
     }
 }

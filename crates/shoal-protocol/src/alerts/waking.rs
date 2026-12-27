@@ -103,6 +103,7 @@ impl AlertKind {
             | Self::CommandEnded
             | Self::SeedImageDiffers
             | Self::WorktreeRemoved
+            | Self::WorktreeMerged
             | Self::CommandRunsLong => true,
         }
     }

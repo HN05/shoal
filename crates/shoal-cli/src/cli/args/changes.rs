@@ -219,6 +219,9 @@ pub enum ChangesCommand {
     /// If several qualify, specify a PR by number or URL. Without an open PR,
     /// Shoal merges the workspace branch into the local default branch.
     ///
+    /// With --into, Shoal merges a worktree's branch and uncommitted files
+    /// into another worktree instead.
+    ///
     /// You merge a PR with your own login; a workspace process merges as
     /// the agent account, as its `merge` permission allows, and pushes a
     /// local merge as its `push` permission allows.

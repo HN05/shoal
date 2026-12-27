@@ -221,6 +221,7 @@ coverage! {
     Merging(MergingMethod) {
         MergePath => Planned,
         PreviewMerge => Planned,
+        MergeWorktrees => Planned,
     }
     Removal(RemovalMethod) {
         StopTargets => Exposed(&["shoal/spaces/stop_targets"]),

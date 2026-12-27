@@ -109,6 +109,7 @@ states!(AlertKind: Variants {
     ReviewCancelled => "review_cancelled",
     AgentSwitched => "agent_switched",
     AgentLimited => "agent_limited",
+    WorktreeMerged => "worktree_merged",
 });
 
 states!(Sender {

@@ -205,6 +205,15 @@
         "read": true,
         "sender": "space",
         "seq": 1007
+      },
+      {
+        "created_at": 1795900240,
+        "id": 1100,
+        "kind": "worktree_merged",
+        "message": "message 4",
+        "read": true,
+        "sender": "space",
+        "seq": 2100
       }
     ],
     "leftovers": [

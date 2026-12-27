@@ -131,6 +131,7 @@ crate::output::one_of! {
     pub enum Merged {
         Pr(shoal_protocol::links::pull_merge::PullMerge),
         Branch(shoal_protocol::model::MergedBranch),
+        Worktree(Box<shoal_protocol::model::MergedWorktree>),
     }
 }
 

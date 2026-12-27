@@ -36,7 +36,7 @@
   {
     "created_at": 0,
     "for_user": false,
-    "id": 100,
+    "id": 101,
     "kind": "message",
     "message": "Rebase onto main",
     "read": false,
@@ -130,7 +130,7 @@
       }
     ],
     "sender": "user",
-    "seq": 100,
+    "seq": 101,
     "wakes": false
   },
   {
@@ -1307,6 +1307,18 @@
     "recipient_id": "00000000-0000-0000-0000-000000000000",
     "sender": "shoal",
     "seq": 99,
+    "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 100,
+    "kind": "worktree_merged",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 100,
     "wakes": false
   }
 ]

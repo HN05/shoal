@@ -47,7 +47,7 @@ pub use links::{
 };
 pub use merges::{
     MergeConfirmation, MergeOptions, MergePath, MergePlan, MergePreview, MergePush, MergedBranch,
-    PulledBranch, UnmergePlan, Unmerged, message_subject,
+    MergedWorktree, PulledBranch, UnmergePlan, Unmerged, WorktreeMerge, message_subject,
 };
 pub use ports::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSuggestion};
 pub use queue::{

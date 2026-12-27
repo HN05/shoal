@@ -1,4 +1,4 @@
-use super::{MergeWarning, Repository, Workspace};
+use super::{MergeWarning, Repository, Workspace, WorktreeRef, WorktreeSelector};
 use crate::forge::items::action::MergeMethod;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -279,3 +279,35 @@ fn count_commits(count: u64) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// A merge of one worktree's work into another of its repository.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct WorktreeMerge {
+    pub worktree: WorktreeSelector,
+    pub into: WorktreeSelector,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub method: Option<MergeMethod>,
+    /// A squash merge's commit message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MergedWorktree {
+    pub worktree: WorktreeRef,
+    pub into: WorktreeRef,
+    pub branch: BranchName,
+    pub into_branch: BranchName,
+    pub method: MergeMethod,
+    /// The commit `into` is at after the merge.
+    pub commit: CommitId,
+    /// The merged commits, each as its short ID and subject.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub commits: Vec<String>,
+    /// Whether the merge moved the branch, which may hold the work already.
+    pub updated: bool,
+    pub fast_forward: bool,
+    /// The uncommitted files that came over as uncommitted changes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carried: Vec<String>,
+}

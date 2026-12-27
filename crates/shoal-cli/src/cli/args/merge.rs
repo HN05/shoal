@@ -1,12 +1,16 @@
 use anyhow::{Result, bail, ensure};
-use clap::Args;
+use clap::{
+    Args,
+    builder::{PossibleValue, TypedValueParser},
+};
+use shoal_protocol::model::WorktreeSelector;
 
 use crate::cli::args::space_arg::SpaceArg;
 use crate::{
     cli::args::{
         ConfirmationArgs,
         changes::TargetRepo,
-        items::{ItemWord, ItemWords},
+        items::{ItemWord, ItemWords, NamedItem},
     },
     forge::items::{action::MergeMethod, link::LinkKind, reference::ItemInput},
 };
@@ -14,9 +18,19 @@ use crate::{
 #[derive(Debug, Args)]
 pub struct MergeArgs {
     /// A PR, such as pr12 or 12, or its URL; pr alone for the assigned
-    /// one. Omit to merge the space's work.
-    #[arg(value_parser = ItemWords::prs(), value_name = "pr|PR|URL")]
-    pub pr: Option<ItemWord>,
+    /// one. Omit to merge the space's work. With --into, the worktree to
+    /// merge, such as w12 or 12; omit for the one containing the current
+    /// directory.
+    #[arg(value_parser = MergeWords(ItemWords::prs()), value_name = "pr|PR|URL|WORKTREE")]
+    pub pr: Option<MergeWord>,
+    /// Merge a worktree's branch into this worktree's, in it, and bring its
+    /// uncommitted files as uncommitted changes.
+    #[arg(
+        long,
+        value_name = "WORKTREE",
+        conflicts_with_all = ["space", "repo", "delete_branch", "auto", "cancel_auto", "push", "no_push"]
+    )]
+    pub into: Option<WorktreeSelector>,
     /// Merge this space's work or use its repository for a PR number.
     /// With no PR or space, merge the worktree containing the current directory.
     #[arg(short = 's', long, conflicts_with = "repo")]
@@ -60,12 +74,80 @@ pub enum Merged {
     Pr(Option<ItemInput>),
     /// The current space's PR, `pr.`, which the daemon resolves.
     CurrentPr,
+    /// A worktree, else the one containing the current directory, into
+    /// another.
+    Worktree {
+        worktree: Option<WorktreeSelector>,
+        into: WorktreeSelector,
+    },
+}
+
+/// What the argument of `merge` names. A bare number is a PR's, or with
+/// `--into` a worktree's.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MergeWord {
+    Worktree(WorktreeSelector),
+    Item(ItemWord),
+}
+
+#[derive(Clone)]
+struct MergeWords(ItemWords);
+
+impl TypedValueParser for MergeWords {
+    type Value = MergeWord;
+
+    fn parse_ref(
+        &self,
+        command: &clap::Command,
+        arg: Option<&clap::Arg>,
+        value: &std::ffi::OsStr,
+    ) -> Result<MergeWord, clap::Error> {
+        let worktree = (value.to_str())
+            .filter(|word| word.starts_with('w'))
+            .and_then(|word| word.parse().ok())
+            .filter(|worktree| matches!(worktree, WorktreeSelector::Number(_)));
+        match worktree {
+            Some(worktree) => Ok(MergeWord::Worktree(worktree)),
+            None => (self.0.parse_ref(command, arg, value)).map(MergeWord::Item),
+        }
+    }
+
+    fn possible_values(&self) -> Option<Box<dyn Iterator<Item = PossibleValue> + '_>> {
+        self.0.possible_values()
+    }
+}
+
+impl MergeWord {
+    fn worktree(&self) -> Result<WorktreeSelector> {
+        match self {
+            Self::Worktree(worktree) => Ok(worktree.clone()),
+            Self::Item(ItemWord::Item(NamedItem {
+                input: ItemInput::Number(number),
+                repository: None,
+                ..
+            })) => number.to_string().parse(),
+            Self::Item(_) => bail!("--into takes a worktree to merge, such as w12"),
+        }
+    }
 }
 
 impl MergeArgs {
     pub fn merged(&self) -> Result<Merged> {
         self.ensure_one_path()?;
-        match &self.pr {
+        if let Some(into) = &self.into {
+            return Ok(Merged::Worktree {
+                worktree: self.pr.as_ref().map(MergeWord::worktree).transpose()?,
+                into: into.clone(),
+            });
+        }
+        let item = match &self.pr {
+            Some(MergeWord::Worktree(worktree)) => {
+                bail!("{worktree} merges into another worktree; name that one with --into")
+            }
+            Some(MergeWord::Item(item)) => Some(item),
+            None => None,
+        };
+        match item {
             None => {
                 ensure!(
                     self.repo.name.is_none(),

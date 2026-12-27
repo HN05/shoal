@@ -2,7 +2,7 @@ use anyhow::Result;
 
 use crate::connection::{Daemon, Prepared, request};
 use shoal_protocol::{
-    model::{MergeOptions, MergePath, MergePreview},
+    model::{MergeOptions, MergePath, MergePreview, MergedWorktree, WorktreeMerge},
     protocol::MergingMethod,
     space_names::SpaceSelector,
 };
@@ -25,4 +25,9 @@ pub async fn preview_merge(
         message: options.message.clone(),
     };
     request(daemon, preview).await
+}
+
+/// Merge a worktree's branch and uncommitted files into another worktree.
+pub fn merge_worktrees(merge: WorktreeMerge) -> Prepared<Box<MergedWorktree>> {
+    Prepared::new(MergingMethod::MergeWorktrees(Box::new(merge)))
 }

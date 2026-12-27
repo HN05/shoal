@@ -1416,6 +1416,7 @@ shoal branch delete --merged [--yes] [-r REPO | -s SPACE]
 shoal refresh [<workspace>]
 shoal merge [-s <space>]
 shoal merge [pr | pr12 | <url>] [-X merge|squash|rebase] [--message M] [--auto] [--delete-branch]
+shoal merge <worktree> --into <worktree> [-X merge|squash|rebase] [--message M]
 shoal unmerge [-s <workspace>]
 ```
 
@@ -1492,6 +1493,12 @@ default branch, and `--push` or `--no-push`. A flag of the other path is
 refused. A local merge goes on after a daemon restart, and an alert then
 reports its end. `unmerge` undoes a workspace's latest local merge while the default
 branch is unpushed.
+
+`merge w12 --into w3` merges worktree 12's committed branch into worktree 3's,
+in worktree 3, and brings worktree 12's uncommitted files there as uncommitted
+changes. It takes `-X` and `--message`, and needs write access to worktree 3
+and read access to worktree 12. It changes nothing when it conflicts or
+touches worktree 3's uncommitted files.
 
 Where the repository's committed config turns on `[merge.queue]`, `merge` of a
 PR, and `--auto`, add the queue's label with the user's login instead of

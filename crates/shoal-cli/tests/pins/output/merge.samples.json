@@ -127,5 +127,49 @@
     "state": "open",
     "title": "title 2",
     "url": "https://git.example.com/owner/repo/pulls/21"
+  },
+  {
+    "branch": "fix",
+    "carried": [
+      "notes.md"
+    ],
+    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+    "commits": [
+      "d023b98 Fix the lock"
+    ],
+    "fast_forward": false,
+    "into": {
+      "branch": "release",
+      "id": "0b7c1f0e-3d55-4c0c-9d0b-6a2d5a1f9b11",
+      "number": 3,
+      "path": "/work/release"
+    },
+    "into_branch": "release",
+    "method": "squash",
+    "updated": true,
+    "worktree": {
+      "branch": "fix",
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "number": 12,
+      "path": "/work/fix"
+    }
+  },
+  {
+    "branch": "fix",
+    "commit": "d023b987c29aee113b7b41b57045b1afe248c43f",
+    "fast_forward": false,
+    "into": {
+      "id": "0b7c1f0e-3d55-4c0c-9d0b-6a2d5a1f9b11",
+      "number": 3,
+      "path": "/work/detached"
+    },
+    "into_branch": "release",
+    "method": "merge",
+    "updated": false,
+    "worktree": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+      "number": 12,
+      "path": "/work/detached"
+    }
   }
 ]

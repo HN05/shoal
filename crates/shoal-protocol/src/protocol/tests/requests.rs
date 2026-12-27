@@ -271,6 +271,7 @@ const REQUESTS: &[&str] = &[
     r#"{"edit_sub_issues":{"space":{"space":"fix"},"item":"42","changes":{"add":["12","https://forge.example/o/r/issues/13"],"remove":["14"]}}}"#,
     r#"{"merge_warning":{"space":{"space":"fix"},"item":"7"}}"#,
     r#"{"merge_path":{"space":"fix"}}"#,
+    r#"{"merge_worktrees":{"worktree":{"number":12},"into":{"id":"w3"},"method":"squash","message":"Fix"}}"#,
     r#"{"item_action":{"space":{"space":"fix"},"kind":"pr","item":"7","action":{"action":"merge","method":"squash","delete_branch":false},"confirmed":{"warning":{"subject":"pr7","target":"main","files":["version"]}}}}"#,
     r#"{"list_items":{"repository":"https://forge.example/team/tool","kind":"issue","search":{"state":"open","labels":[],"author":null,"text":"crash","matching":"both","limit":30}}}"#,
     r#"{"labels":{"space":{"space":"fix"},"repository":"team/tool"}}"#,

@@ -28,7 +28,7 @@ pub struct Target<'a> {
 pub struct Merged {
     pub commit: CommitId,
     pub updated: bool,
-    pub(crate) fast_forward: bool,
+    pub fast_forward: bool,
 }
 
 pub(crate) async fn merge(repo: &Path, source: &Source<'_>, target: &Target<'_>) -> Result<Merged> {

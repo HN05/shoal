@@ -461,6 +461,7 @@ response_bodies! {
     MergeWarning(Option<crate::model::MergeWarning>),
     MergePreview(crate::model::MergePreview),
     MergePath(crate::model::MergePath),
+    MergedWorktree(Box<crate::model::MergedWorktree>),
     Hook(Option<std::path::PathBuf>),
     LayeredConfig(super::RepositoryLayers),
     SyncedRepository(SyncedRepository),
