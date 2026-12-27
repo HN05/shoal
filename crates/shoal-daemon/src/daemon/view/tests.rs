@@ -374,6 +374,54 @@ async fn absorbing_a_space_that_unlinked_a_thread_derives_the_absorber_s_number_
 }
 
 #[tokio::test]
+async fn a_worktree_s_new_writer_shows_in_the_records_stacked_below_and_on_it() {
+    use crate::model::{Access, WrittenWorktree};
+    use shoal_ids::space_ids::SpaceId;
+
+    let (temp, manager) = test_support::manager().await;
+    let checkout = test_support::repository(temp.path(), "repo");
+    let repo = (manager.repositories)
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let mut stack = Vec::new();
+    for (name, base) in [("lower", None), ("upper", Some("lower".to_owned()))] {
+        let created = manager.create_workspace(&repo.id, name.into(), base, None, None);
+        stack.push(created.await.unwrap());
+    }
+    let writer = test_support::chat(&manager, "writer", "chat", Some(&repo), None).await;
+    manager.view.current().await.unwrap();
+    for workspace in &stack {
+        let worktree = &workspace.repository.worktree.id;
+        (manager.spaces)
+            .set_worktree_access(&*manager, &writer.id, worktree, Access::Write, None)
+            .await
+            .unwrap();
+    }
+
+    let current = manager.view.current().await.unwrap();
+
+    let shown = |id: &SpaceId| -> Vec<WrittenWorktree> {
+        let space = (current.records.members()).find_map(|member| match &member.record {
+            Record::Space(record) if record.space.id == *id => Some(&record.space),
+            _ => None,
+        });
+        let worktree = space.unwrap().worktree().unwrap();
+        (worktree.base_worktree.iter())
+            .chain(&worktree.stacked_worktrees)
+            .cloned()
+            .collect()
+    };
+    for workspace in &stack {
+        let [other] = &shown(&workspace.id)[..] else {
+            panic!("{} shows the other of the stack", workspace.name)
+        };
+        let writes = other.writers.iter().any(|shown| shown.id == writer.id);
+        assert!(writes, "{other:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_running_agent_s_record_names_its_turn_and_the_thread_it_works_for_as_numbered() {
     use shoal_ids::space_ids::SpaceNumber;
     use shoal_protocol::threads::{ThreadKind, ThreadNumber, ThreadOpening};

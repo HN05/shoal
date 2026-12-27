@@ -204,15 +204,20 @@ impl Deriving<'_> {
     }
 }
 
-/// The worktrees the record of `space` shows: the one it works in and
-/// those it may.
+/// The worktrees the record of `space` shows: the one it works in, the ones
+/// stacked below and on it, whose writers it names, and those it may work in.
 fn shown_worktrees(space: &Space) -> Vec<WorktreeId> {
     let own = space.workdir.worktree().map(|worktree| worktree.id.clone());
     let accessed = space
         .accesses
         .iter()
         .map(|access| access.worktree.id.clone());
-    own.into_iter().chain(accessed).collect()
+    let stack = space.worktree().into_iter().flat_map(|worktree| {
+        (worktree.base_worktree.iter())
+            .chain(&worktree.stacked_worktrees)
+            .map(|stacked| stacked.worktree.id.clone())
+    });
+    own.into_iter().chain(accessed).chain(stack).collect()
 }
 
 /// The threads whose resolution the latest review of `space` counts, the
