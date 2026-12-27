@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use shoal_client::{alerts, connection::Daemon};
 use shoal_protocol::{
-    alerts::{Alert, Cleared, Sent},
+    alerts::{Alert, Cleared, Sent, Withdrawn},
     files::NewFile,
     protocol::{AlertTarget, AlertsFor, ErrorCode},
     space_names::SpaceSelector,
@@ -90,8 +90,8 @@ pub enum Recipients {
     Up {},
     /// The agent of a space below the caller.
     Space { space: SpaceSelector },
-    /// The agents of these spaces, one alert to each but the sender's
-    /// own, such as the members of a set `spaces/resolve_set` gave.
+    /// The agents of these spaces but the sender's own, one alert that
+    /// each receives, such as the members of a set `spaces/resolve_set` gave.
     Spaces { spaces: Vec<SpaceSelector> },
 }
 
@@ -192,8 +192,9 @@ impl Method for Clear {
     }
 }
 
-/// Withdraw an alert the caller sent, until its recipient reads it. The
-/// space it went to finds it on that space's machine.
+/// Withdraw an alert the caller sent from each recipient that has not read
+/// it, on every machine, or from `space` alone, which finds it on that
+/// space's machine.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Withdraw {
@@ -212,14 +213,14 @@ impl Declaration for Withdraw {
     const EFFECT: Effect = Effect::Write;
     const TARGET: Option<&'static str> = Some("alert");
     const ERRORS: &'static [ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
-    type Result = Alert;
+    type Result = Withdrawn;
 }
 
 impl Method for Withdraw {
     async fn call<D: Daemon + Clone + Send + Sync + 'static>(
         self,
         context: &Context<D>,
-    ) -> anyhow::Result<Alert> {
+    ) -> anyhow::Result<Withdrawn> {
         let space = current::optional_space(context, self.space).await?;
         let from = match self.from {
             Some(from) => Some(current::space(context, from).await?),

@@ -39,7 +39,7 @@ fn waiting(tx: &Write<'_>) -> Vec<i64> {
 /// The alerts left.
 fn left(tx: &Write<'_>) -> Vec<i64> {
     let state = tx.state();
-    record::every(&state).iter().map(|kept| kept.id).collect()
+    record::records(&state).iter().map(|kept| kept.id).collect()
 }
 
 #[tokio::test]

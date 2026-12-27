@@ -24,7 +24,7 @@ fn ids(tx: &Write<'_>) -> Vec<i64> {
 fn withdrawn(tx: &Write<'_>) {
     let alert = NewAlert::shoal(AlertKind::Message, About::default(), "hi".into());
     let id = shoal_daemon_base::alerts::insert(tx, None, &alert, false).unwrap();
-    shoal_daemon_base::alerts::delete(tx, [id]);
+    shoal_daemon_base::alerts::delete_for(tx, None, [id]);
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn a_spare_used_while_a_report_was_on_its_way_is_not_taken_again() {
     numbers_here::seed(&tx, 0, 0, &[5, 6]);
     let reported = reported(&tx.state());
     let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
-    shoal_daemon_base::alerts::delete(&tx, [5]);
+    shoal_daemon_base::alerts::delete_for(&tx, None, [5]);
     let answer = AlertNumbering {
         spares: vec![5, 6, 7],
         ..AlertNumbering::default()
@@ -88,7 +88,7 @@ fn a_number_taken_on_its_own_while_a_report_was_on_its_way_is_not_taken_again() 
     numbers_here::seed(&tx, 20, 0, &[]);
     let reported = reported(&tx.state());
     let used = shoal_daemon_base::alerts::numbering::next(&tx).unwrap();
-    shoal_daemon_base::alerts::delete(&tx, [21]);
+    shoal_daemon_base::alerts::delete_for(&tx, None, [21]);
     let answer = AlertNumbering {
         spares: vec![21, 22],
         ..AlertNumbering::default()

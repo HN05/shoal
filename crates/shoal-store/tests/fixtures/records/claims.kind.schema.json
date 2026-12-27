@@ -36,7 +36,8 @@
         "package_upload",
         "operation_step",
         "saved_work",
-        "job_containers"
+        "job_containers",
+        "alert_copies"
       ],
       "type": "string"
     },

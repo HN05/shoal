@@ -41,7 +41,7 @@ fn sequence(state: &State) -> Sequence {
 /// alert here took. Returns its number and its place.
 pub(super) fn next(tx: &Write<'_>, number: Option<i64>) -> (i64, i64) {
     let Sequence { last, highest } = sequence(&tx.state());
-    let held = (super::record::every(&tx.state()).iter())
+    let held = (super::record::records(&tx.state()).iter())
         .map(|kept| kept.id)
         .max()
         .unwrap_or(0);

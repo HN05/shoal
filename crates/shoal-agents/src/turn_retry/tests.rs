@@ -297,7 +297,7 @@ async fn turn_failures(fixture: &Fixture) -> Vec<String> {
                 .map(|kept| (kept.id, kept.message().to_owned()))
                 .collect();
             drop(state);
-            shoal_daemon_base::alerts::delete(tx, told.iter().map(|(id, _)| *id));
+            shoal_daemon_base::alerts::delete_for(tx, None, told.iter().map(|(id, _)| *id));
             Ok(told.into_iter().map(|(_, message)| message).collect())
         })
         .await
@@ -528,7 +528,11 @@ async fn usage_limits_keep_retrying_beyond_a_week_and_survive_reopen() -> Result
                 assert_eq!(delivered, FollowUps::wake(Wake::Messages));
                 let state = tx.state();
                 let held = shoal_daemon_base::alerts::of_recipient(&state, Some(&id));
-                shoal_daemon_base::alerts::delete(tx, held.into_iter().map(|kept| kept.id));
+                shoal_daemon_base::alerts::delete_for(
+                    tx,
+                    Some(&id),
+                    held.into_iter().map(|kept| kept.id),
+                );
                 now = pending.due_at;
             }
             let _retrying = record_failure(

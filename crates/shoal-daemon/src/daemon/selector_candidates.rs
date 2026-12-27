@@ -187,7 +187,7 @@ fn of_kind(
                 candidate(Selector::Repository(repository.number), name)
             })
             .collect(),
-        Kind::Alert if alone => (held.alerts.iter())
+        Kind::Alert if alone => (once_each(&held.alerts).into_iter())
             .map(|alert| candidate(Selector::Alert(alert.id.unsigned_abs()), alert_line(alert)))
             .collect(),
         Kind::Issue | Kind::Pr | Kind::Ci => match &numbering.repository {
@@ -205,6 +205,13 @@ fn of_kind(
 
 fn candidate(selector: Selector, name: String) -> Candidate {
     Candidate { selector, name }
+}
+
+/// `alerts` without the repeats of one that several recipients have.
+fn once_each(alerts: &[Alert]) -> Vec<&Alert> {
+    let mut seen = std::collections::HashSet::new();
+    let once = alerts.iter().filter(|alert| seen.insert(alert.id));
+    once.collect()
 }
 
 fn alert_line(alert: &Alert) -> String {

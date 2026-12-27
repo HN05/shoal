@@ -125,7 +125,7 @@ async fn changed_alerts_and_their_inputs_match_a_full_report() -> Result<()> {
     );
     store
         .write(|tx| {
-            alerts::delete(tx, [2]);
+            alerts::delete_for(tx, None, [2]);
             for id in 4..520 {
                 Kept::seeded(id, SpaceId::ROOT, "more").seed(tx);
             }

@@ -449,6 +449,9 @@ coverage! {
         WatchAlerts => Planned,
         SendAlert => Exposed(&["shoal/alerts/send"]),
         AlertInChat => Excluded(HOOKS),
+        SendCopy => Excluded(DAEMONS),
+        WithdrawCopy => Excluded(DAEMONS),
+        ReturnCopy => Excluded(DAEMONS),
         WithdrawAlert => Exposed(&["shoal/alerts/withdraw"]),
     }
     Operations(OperationMethod) {

@@ -480,6 +480,8 @@ response_bodies! {
     ReviewNumber(u32),
     Alert(Alert),
     Sent(crate::alerts::Sent),
+    Withdrawn(crate::alerts::Withdrawn),
+    TakenBack(crate::alerts::TakenBack),
     EventItem(EventItem),
     PrUpdates(crate::links::Updates),
     Port(PortReservation),

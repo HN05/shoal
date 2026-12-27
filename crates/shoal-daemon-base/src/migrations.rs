@@ -8,12 +8,15 @@ use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step
 use crate::alerts::deliveries::DeliveryKind;
 use crate::alerts::numbering::{NumberingKind, UnconfirmedKind};
 use crate::alerts::places::SequenceKind;
+use crate::alerts::receipts::ReceiptKind;
 use crate::alerts::record::KeptKind;
+use crate::alerts::withdrawn_copies::WithdrawnCopyKind;
 use crate::conditions::OngoingKind;
 use crate::events::started::StartedKind;
 use crate::forge_access::hosts::HostKind;
 use crate::run_usage::RunsKind;
 
+mod alert_receipts;
 mod curve_fifo;
 mod records;
 mod seed_builds;
@@ -22,7 +25,7 @@ mod seed_builds;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 22,
+    version: 23,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -31,8 +34,12 @@ pub static SCHEMA: Schema = Schema {
         HostKind::INFO,
         StartedKind::INFO,
         RunsKind::INFO,
+        // Before the alerts, whose migration drops what the receipts are
+        // derived from.
+        ReceiptKind::INFO,
         KeptKind::INFO,
         DeliveryKind::INFO,
+        WithdrawnCopyKind::INFO,
         SequenceKind::INFO,
         NumberingKind::INFO,
         UnconfirmedKind::INFO,
@@ -130,6 +137,20 @@ const MIGRATIONS: &[Migration] = &[
         22,
         include_str!("migrations/0022_machine_conditions.sql"),
         None,
+    ),
+    (
+        23,
+        include_str!("migrations/0023_alert_receipts.sql"),
+        Some(Step::Records(&[
+            RecordEdit::Derive {
+                kind: "alert_receipts",
+                derive: alert_receipts::receipts,
+            },
+            RecordEdit::Derive {
+                kind: "alerts",
+                derive: alert_receipts::alerts_without_recipients,
+            },
+        ])),
     ),
 ];
 

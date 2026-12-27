@@ -1,0 +1,20 @@
+[
+  {
+    "alert_id": 1,
+    "attachments": [
+      "/state/files/5"
+    ],
+    "for_user": true,
+    "in_chat": true,
+    "read": true,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "wakes": true
+  },
+  {
+    "alert_id": 2,
+    "for_user": false,
+    "read": false,
+    "recipient_id": "work",
+    "wakes": false
+  }
+]

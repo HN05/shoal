@@ -378,7 +378,10 @@
           "type": "boolean"
         },
         "to": {
-          "$ref": "#/$defs/Party"
+          "items": {
+            "$ref": "#/$defs/Party"
+          },
+          "type": "array"
         }
       },
       "required": [

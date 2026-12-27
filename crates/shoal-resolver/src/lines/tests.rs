@@ -224,7 +224,30 @@ async fn an_alert_line_carries_its_first_line() {
             name: String::new()
         }
     );
-    assert_eq!(alert.to, Party::User);
+    assert_eq!(alert.to, [Party::User]);
+}
+
+#[tokio::test]
+async fn an_alert_to_a_set_is_one_line_that_names_each_recipient() {
+    let daemon = StandIn {
+        alerts: crate::stand_in::alert_to_set(20, "three", &[("five", 5, true), ("six", 6, false)]),
+        ..stand_in()
+    };
+    let lines = lines_of(&daemon, None, &["a20"]).await;
+    let [
+        StatusLine {
+            line: Line::Alert(alert),
+            ..
+        },
+    ] = &lines[..]
+    else {
+        panic!("{lines:?}");
+    };
+    let to = ["s5", "s6"].map(|space| Party::Space {
+        selector: space.parse().unwrap(),
+    });
+    assert_eq!(alert.to, to);
+    assert!(!alert.read);
 }
 
 #[tokio::test]

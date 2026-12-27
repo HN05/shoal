@@ -290,6 +290,27 @@ async fn a_machine_holds_the_alerts_recorded_on_it() {
 }
 
 #[tokio::test]
+async fn an_alert_to_a_set_is_one_member_unread_until_each_recipient_read_it() {
+    let named_with = async |selector: &str, read: [bool; 2]| {
+        let to = [("five", 5, read[0]), ("six", 6, read[1])];
+        let daemon = crate::stand_in::StandIn {
+            alerts: crate::stand_in::alert_to_set(20, "three", &to),
+            ..stand_in()
+        };
+        let selectors = [selector.parse().unwrap()];
+        let page = Page::default();
+        let resolved = resolve_set(&daemon, Caller::root(), None, &selectors, &page).await;
+        shown(&resolved.unwrap())
+    };
+    for from in ["m1/a", "s3/a", "s5/a", "s6/a"] {
+        assert_eq!(named_with(from, [true, false]).await, "a20", "{from}");
+    }
+    assert_eq!(named_with("m1/a:unread", [true, false]).await, "a20");
+    assert_eq!(named_with("m1/a:unread", [true, true]).await, "");
+    assert_eq!(named_with("a20/s", [true, false]).await, "s6 s5 s3");
+}
+
+#[tokio::test]
 async fn an_item_of_a_repository_only_another_machine_registers_steps_on() {
     assert_eq!(named(&["r9/i7/s"]).await, "s7");
 }

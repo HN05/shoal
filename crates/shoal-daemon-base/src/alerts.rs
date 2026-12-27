@@ -20,20 +20,26 @@ pub(crate) mod deliveries;
 mod marks;
 pub mod numbering;
 pub(crate) mod places;
+pub(crate) mod receipts;
 pub(crate) mod record;
 mod relayed;
 pub mod reporting;
 mod retraction;
+pub mod sharing;
+pub(crate) mod withdrawn_copies;
 
 pub use marks::{mark_in_chat, mark_read, mark_read_in_chat, mark_waking};
-pub use record::{Kept, delete, every, forget_space, get, of_recipient, unread_of};
-pub use retraction::{kept_unread, retract_unread, retract_unread_about};
+pub use receipts::{
+    Received, delete_for, every, forget_space, of_recipient, receipts, received, unread, unread_of,
+};
+pub use record::{Kept, at_place, get, records};
+pub use retraction::{kept_unread, retract_unread, retract_unread_about, retract_unread_of};
 
 /// Route each change to an alert to what `D` finds depending on the space
 /// the alert goes to.
 pub fn space_dependents<D: shoal_store::watches::SpaceDependents>() -> shoal_store::watches::Interest
 {
-    shoal_store::watches::Interest::space_dependents::<record::KeptKind, D>()
+    shoal_store::watches::Interest::space_dependents::<receipts::ReceiptKind, D>()
 }
 
 /// A space's unread alerts.
@@ -137,6 +143,9 @@ pub struct NewAlert {
     /// The delivery from another machine it stands for, which queues it
     /// once however often that machine sends it.
     pub delivery: Option<DeliveryId>,
+    /// The place of the alert already recorded here that its recipient
+    /// receives, one of a set's members; none records one of its own.
+    pub joins: Option<i64>,
     /// Whether it starts an idle agent's next turn, rather than waiting
     /// for the agent's next activity.
     pub wakes: bool,
@@ -175,6 +184,7 @@ impl NewAlert {
             ongoing: None,
             also_of: None,
             owner_step: None,
+            joins: None,
         }
     }
 
@@ -235,19 +245,22 @@ impl NewAlert {
     }
 }
 
-/// The alerts `kept`, as a listing shows them, each with its files.
-pub fn shown<'k>(db: &Read<'_>, kept: impl IntoIterator<Item = &'k Kept>) -> Result<Vec<Alert>> {
-    Ok(kept
+/// The alerts `received`, as a listing shows them, each with its files.
+pub fn shown<'k>(
+    db: &Read<'_>,
+    received: impl IntoIterator<Item = Received<'k>>,
+) -> Result<Vec<Alert>> {
+    Ok(received
         .into_iter()
-        .map(|kept| shown_alert(db.state(), kept))
+        .map(|received| shown_alert(db.state(), &received))
         .collect())
 }
 
-/// The alert `kept`, with the spaces it names as the store records them
+/// The alert `received`, with the spaces it names as the store records them
 /// now, the entities it references in its recipient's numbering, and its
 /// files.
-pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
-    let recipient = kept.recipient().map(|id| {
+pub fn shown_alert(state: &State, received: &Received<'_>) -> Alert {
+    let recipient = received.recipient().map(|id| {
         let named = shoal_store::spaces::named(state, id);
         AlertRecipient {
             number: named.as_ref().and_then(|named| named.number),
@@ -256,25 +269,25 @@ pub fn shown_alert(state: &State, kept: &Kept) -> Alert {
         }
     });
     let number =
-        (kept.space_id.as_ref()).and_then(|id| shoal_store::spaces::named(state, id)?.number);
-    let reader = crate::readers::reader_of(state, kept.recipient());
-    let mut files = kept_files(state, kept.attachments());
-    files.extend(relayed::sent(kept.relayed_files()));
+        (received.space_id.as_ref()).and_then(|id| shoal_store::spaces::named(state, id)?.number);
+    let reader = crate::readers::reader_of(state, received.recipient());
+    let mut files = kept_files(state, received.attachments());
+    files.extend(relayed::sent(received.relayed_files()));
     Alert {
-        id: kept.id,
-        seq: kept.seq,
-        created_at: kept.created_at,
-        kind: kept.kind(),
-        sender: kept.sender,
+        id: received.id,
+        seq: received.seq,
+        created_at: received.created_at,
+        kind: received.kind(),
+        sender: received.sender,
         recipient,
-        space: kept.space_name().cloned(),
-        space_id: kept.space_id.clone(),
+        space: received.space_name().cloned(),
+        space_id: received.space_id.clone(),
         number,
-        message: kept.message().to_owned(),
-        references: (kept.references().iter().cloned())
+        message: received.message().to_owned(),
+        references: (received.references().iter().cloned())
             .map(|mention| mention.read_by(&reader))
             .collect(),
-        read: kept.read,
+        read: received.read,
         files,
         machine: None,
     }
@@ -289,21 +302,6 @@ fn kept_files(state: &State, paths: &[PathBuf]) -> Vec<SentFile> {
         .collect()
 }
 
-/// The paths of Shoal's copies the alert `id` attaches, in its order.
-pub fn attachments(state: &State, id: i64) -> Vec<PathBuf> {
-    get(state, id).map_or_else(Vec::new, |kept| kept.attachments().to_vec())
-}
-
-/// The first of `candidates`, by its alert's ID, whose alert attaches the
-/// same copies as `alert`.
-pub fn attaching_same<T>(
-    state: &State,
-    alert: &NewAlert,
-    candidates: Vec<(i64, T)>,
-) -> Option<(i64, T)> {
-    (candidates.into_iter()).find(|(id, _)| attachments(state, *id) == alert.attachments)
-}
-
 /// `alert` as its agent would receive it once [`insert`] records it for
 /// the space `recipient`, numbered and placed as far as either goes, so its
 /// size bounds that of the recorded one.
@@ -311,47 +309,39 @@ pub fn shown_once_inserted(state: &State, recipient: &SpaceId, alert: &NewAlert)
     let placed = record::Placed {
         id: i64::MAX,
         seq: i64::MAX,
-        recipient: Some(recipient),
-        for_user: false,
     };
-    shown_alert(state, &Kept::of(alert, placed))
+    let kept = Kept::of(alert, placed);
+    let receipt = receipts::Receipt::of(alert, placed.id, Some(recipient), false);
+    shown_alert(state, &Received::new(&kept, &receipt))
 }
 
 /// Record `alert` for the space `recipient`, or for the user, space 0,
-/// without one, in the caller's transaction, under the next number of the
-/// hub's sequence while this machine takes part in one, and prune the
-/// oldest read alerts beyond those kept. Returns its ID.
+/// without one, in the caller's transaction: as another recipient of the
+/// alert it joins, or under the next number of the hub's sequence while
+/// this machine takes part in one, pruning the oldest read alerts beyond
+/// those kept. Returns its ID.
 pub fn insert(
     tx: &Write<'_>,
     recipient: Option<&SpaceId>,
     alert: &NewAlert,
     for_user: bool,
 ) -> Result<i64> {
-    let number = numbering::next(tx)?;
-    let (id, seq) = places::next(tx, number);
-    let placed = record::Placed {
-        id,
-        seq,
-        recipient,
-        for_user,
+    let place = match alert.joins {
+        Some(place) => place,
+        None => sharing::open(tx, alert)?,
     };
-    record::put(tx, Kept::of(alert, placed));
+    let id = sharing::join(tx, place, recipient, alert, for_user)?;
     prune_read(tx);
     Ok(id)
 }
 
-/// Delete the oldest read alerts beyond the [`RETAINED`] newest.
+/// Delete the oldest alerts beyond the [`RETAINED`] newest that each
+/// recipient read, here and on other machines.
 fn prune_read(tx: &Write<'_>) {
     let state = tx.state();
-    let every = record::every(&state);
-    let Some(oldest_kept) = every
-        .len()
-        .checked_sub(RETAINED + 1)
-        .map(|at| every[at].seq)
-    else {
-        return;
-    };
-    let pruned = (every.iter()).filter(|kept| kept.read && kept.seq <= oldest_kept);
+    let kept = record::records(&state);
+    let beyond = kept.len().saturating_sub(RETAINED);
+    let pruned = (kept[..beyond].iter()).filter(|kept| !sharing::holds_number(&state, kept));
     record::delete(tx, pruned.map(|kept| kept.id));
 }
 
@@ -369,21 +359,10 @@ pub fn record_delivery(tx: &Write<'_>, alert: &NewAlert, id: i64) {
     }
 }
 
-/// Whether this machine keeps the alert `id`.
-pub fn exists(state: &State, id: i64) -> bool {
-    get(state, id).is_some()
-}
-
 /// The alert `id` this machine keeps, as a request names it.
 pub fn marked(state: &State, id: i64) -> Result<MarkedAlert> {
     let kept = get(state, id).with_context(|| format!("no alert {id}"))?;
     Ok(MarkedAlert { id, seq: kept.seq })
-}
-
-/// Whether this machine keeps the alert `id` unread, as the one alert that
-/// holds the number.
-pub fn unread(state: &State, id: i64) -> bool {
-    get(state, id).is_some_and(|kept| !kept.read)
 }
 
 /// Point the attached paths of every alert from `source` to
@@ -392,15 +371,17 @@ pub fn unread(state: &State, id: i64) -> bool {
 /// such as one to a chat of another repository.
 pub fn rebase_attachments(tx: &Write<'_>, source: &Path, destination: &Path) {
     let state = tx.state();
-    for kept in record::every(&state) {
-        let moved: Vec<PathBuf> = (kept.attachments().iter())
+    for received in receipts::every(&state) {
+        let moved: Vec<PathBuf> = (received.attachments().iter())
             .map(|path| match path.strip_prefix(source) {
                 Ok(inside) => destination.join(inside),
                 Err(_) => path.clone(),
             })
             .collect();
-        if moved != kept.attachments() {
-            record::change(tx, kept.id, |kept| kept.attach(moved));
+        if moved != received.attachments() {
+            receipts::change(tx, received.id, received.recipient(), |receipt| {
+                receipt.attach(moved);
+            });
         }
     }
 }

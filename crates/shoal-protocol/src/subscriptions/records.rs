@@ -80,7 +80,7 @@ impl Record {
             Self::Sessions(record) => (RecordKind::Sessions, record.space_id.to_string()),
             Self::Thread(record) => (RecordKind::Thread, record.number.thread().to_string()),
             Self::Approval(record) => (RecordKind::Approval, record.key.clone()),
-            Self::Alert(record) => (RecordKind::Alert, record.id.to_string()),
+            Self::Alert(record) => (RecordKind::Alert, alert_key(record)),
             // Padded, so keys sort as the log does.
             Self::LogEntry(record) => (RecordKind::LogEntry, format!("{:020}", record.id())),
             Self::OpenItems(record) => (RecordKind::OpenItems, record.repository_id.to_string()),
@@ -90,6 +90,14 @@ impl Record {
             ),
         };
         RecordKey { kind, id }
+    }
+}
+
+/// The user has at most one record of an alert, and so does each space.
+fn alert_key(alert: &Alert) -> String {
+    match &alert.recipient {
+        None => alert.id.to_string(),
+        Some(space) => format!("{}/{}", alert.id, space.id),
     }
 }
 

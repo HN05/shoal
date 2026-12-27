@@ -1,112 +1,5 @@
 {
   "$defs": {
-    "AlertKind": {
-      "enum": [
-        "approval_requested",
-        "approval_withdrawn",
-        "push_failed",
-        "thread_posted",
-        "thread_forwarded",
-        "thread_resolved",
-        "resource_busy",
-        "port_conflict",
-        "agent_exited",
-        "agent_stopped",
-        "agent_resumed",
-        "recovery_blocked",
-        "move_finished",
-        "space_moved",
-        "workspace_removed",
-        "read_ended",
-        "workspace_done",
-        "space_blocked",
-        "cleanup_failed",
-        "removal_failed",
-        "stop_failed",
-        "hook_failed",
-        "gate_unavailable",
-        "message",
-        "approval_decided",
-        "review_finished",
-        "ready_marked",
-        "pr_ended",
-        "gate_decided",
-        "idle_wake",
-        "wake_timer",
-        "turn_retried",
-        "chat_message_unsent",
-        "load_warning",
-        "journal_bounded",
-        "blockers_changed",
-        "space_absorbed",
-        "space_reparented",
-        "base_changed",
-        "branches_conflict",
-        "item_activity",
-        "queue_started",
-        "queue_failed",
-        "start_warned",
-        "issue_shared",
-        "start_failed",
-        "preparation_failed",
-        "outputs_reset",
-        "disk_outputs_reset",
-        "seed_failed",
-        "caches_emptied",
-        "results_deleted",
-        "forge_limited",
-        "system_shutdown",
-        "daemon_stopped",
-        "handed_over",
-        "keep_awake_failed",
-        "repository_removed",
-        "trust_left",
-        "turn_failed",
-        "state_report_failed",
-        "environment_problem",
-        "sync_failed",
-        "update_failed",
-        "access_stalled",
-        "runner_failed",
-        "jobs_rerun",
-        "config_ignored",
-        "unassign_failed",
-        "release_failed",
-        "lease_taken",
-        "hub_refused",
-        "space_conflict",
-        "space_renumbered",
-        "alert_renumbered",
-        "hub_expired",
-        "hub_package_refused",
-        "space_diverged",
-        "machine_unreachable",
-        "handover_failed",
-        "spaces_taken_over",
-        "shared_file_kept",
-        "shared_repository_failed",
-        "rollout",
-        "revert_ended",
-        "thread_invited",
-        "pull_opening_ended",
-        "command_ended",
-        "seed_image_differs",
-        "worktree_removed",
-        "command_runs_long",
-        "unmerge_ended",
-        "merge_ended",
-        "merge_queue_stopped",
-        "review_requested",
-        "review_cancelled",
-        "agent_switched",
-        "agent_limited",
-        "worktree_merged",
-        "watch_changed",
-        "work_stopped",
-        "job_cut_off"
-      ],
-      "type": "string"
-    },
     "AlertRecipient": {
       "properties": {
         "id": {
@@ -138,22 +31,6 @@
       ],
       "type": "object"
     },
-    "Kind": {
-      "enum": [
-        "space",
-        "machine",
-        "repository",
-        "alert",
-        "issue",
-        "pr",
-        "ci",
-        "thread",
-        "approval",
-        "post",
-        "review"
-      ],
-      "type": "string"
-    },
     "Machine": {
       "properties": {
         "id": {
@@ -172,136 +49,6 @@
     "MemberId": {
       "type": "string"
     },
-    "Mention": {
-      "properties": {
-        "entities": {
-          "items": {
-            "$ref": "#/$defs/Mentioned"
-          },
-          "type": "array"
-        },
-        "selector": {
-          "$ref": "#/$defs/Query"
-        },
-        "total": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "written": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "written",
-        "selector",
-        "total"
-      ],
-      "type": "object"
-    },
-    "Mentioned": {
-      "properties": {
-        "kind": {
-          "$ref": "#/$defs/Kind"
-        },
-        "name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "numbers": {
-          "items": {
-            "$ref": "#/$defs/Selector"
-          },
-          "type": "array"
-        },
-        "selector": {
-          "$ref": "#/$defs/Selector"
-        },
-        "state": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "url": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "selector",
-        "kind"
-      ],
-      "type": "object"
-    },
-    "Query": {
-      "type": "string"
-    },
-    "Selector": {
-      "type": "string"
-    },
-    "Sender": {
-      "enum": [
-        "user",
-        "space",
-        "shoal"
-      ],
-      "type": "string"
-    },
-    "SentFile": {
-      "anyOf": [
-        {
-          "properties": {
-            "path": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "path"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "machine": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "machine"
-          ],
-          "type": "object"
-        }
-      ],
-      "properties": {
-        "id": {
-          "format": "int64",
-          "type": "integer"
-        },
-        "name": {
-          "type": "string"
-        },
-        "space": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "title": {
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "id",
-        "space",
-        "name"
-      ],
-      "type": "object"
-    },
     "SpaceId": {
       "type": "string"
     },
@@ -313,108 +60,63 @@
       "minimum": 0,
       "type": "integer"
     },
-    "UnixTime": {
-      "format": "int64",
-      "type": "integer"
+    "UnreachedMachine": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "machine": {
+          "$ref": "#/$defs/Machine"
+        }
+      },
+      "required": [
+        "machine",
+        "error"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "created_at": {
-      "$ref": "#/$defs/UnixTime"
-    },
-    "files": {
-      "items": {
-        "$ref": "#/$defs/SentFile"
-      },
-      "type": "array"
-    },
     "id": {
       "format": "int64",
       "type": "integer"
     },
-    "kind": {
-      "$ref": "#/$defs/AlertKind"
-    },
-    "machine": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Machine"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "message": {
       "type": "string"
     },
-    "number": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceNumber"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "read": {
-      "type": "boolean"
-    },
-    "recipient": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/AlertRecipient"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "references": {
+    "read_by": {
       "items": {
-        "$ref": "#/$defs/Mention"
+        "$ref": "#/$defs/AlertRecipient"
       },
       "type": "array"
     },
-    "sender": {
-      "$ref": "#/$defs/Sender"
+    "spaces": {
+      "items": {
+        "$ref": "#/$defs/AlertRecipient"
+      },
+      "type": "array"
     },
-    "seq": {
-      "format": "int64",
-      "type": "integer"
+    "unreached": {
+      "items": {
+        "$ref": "#/$defs/UnreachedMachine"
+      },
+      "type": "array"
     },
-    "space": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceName"
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "user": {
+      "type": "boolean"
     },
-    "space_id": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/SpaceId"
-        },
-        {
-          "type": "null"
-        }
-      ]
+    "waiting": {
+      "items": {
+        "$ref": "#/$defs/Machine"
+      },
+      "type": "array"
     }
   },
   "required": [
     "id",
-    "seq",
-    "created_at",
-    "kind",
-    "sender",
-    "message",
-    "read"
+    "message"
   ],
-  "title": "Alert",
+  "title": "Withdrawn",
   "type": "object"
 }

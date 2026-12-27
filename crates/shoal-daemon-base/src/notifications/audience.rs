@@ -3,7 +3,7 @@
 use shoal_protocol::alerts::AlertKind;
 
 use super::Source;
-use crate::alerts::{Kept, NewAlert, Sender};
+use crate::alerts::{NewAlert, Received, Sender};
 
 /// Whom one of Shoal's alerts tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,13 +30,13 @@ impl Audience {
     }
 }
 
-/// Whether `kept` is news of this machine that starts no turn, which gives
+/// Whether `received` is news of this machine that starts no turn, which gives
 /// way in an agent's full inbox, as the machine's log keeps it.
-pub fn gives_way(kept: &Kept) -> bool {
-    kept.sender == Sender::Shoal
-        && !kept.wakes
-        && kept.space_id.is_none()
-        && of_kind(kept.kind()) == Audience::Machine
+pub fn gives_way(received: &Received<'_>) -> bool {
+    received.sender == Sender::Shoal
+        && !received.wakes
+        && received.space_id.is_none()
+        && of_kind(received.kind()) == Audience::Machine
 }
 
 /// A kind that only ever goes to an agent it is addressed to counts as the

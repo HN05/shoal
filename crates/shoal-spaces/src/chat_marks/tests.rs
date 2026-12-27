@@ -155,7 +155,8 @@ async fn a_prompt_that_drops_an_alert_mark_tells_the_agent_with_its_reply() {
     .await
     .unwrap();
 
-    let told = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&chat.id));
+    let state = manager.store.state();
+    let told = shoal_daemon_base::alerts::unread_of(&state, Some(&chat.id));
     let told: Vec<_> = told.into_iter().map(|alert| alert.resent()).collect();
     let [unsent] = told.as_slice() else {
         panic!("the agent was told {told:?}");

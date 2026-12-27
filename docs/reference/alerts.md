@@ -61,10 +61,13 @@ next run. A space without an agent keeps the alert for a future agent.
 Offline machines receive messages on reconnect. See [wake behavior](#wake-the-recipient)
 for when Shoal can start a turn.
 
-Each recipient gets a separate alert number. If a member refuses
-delivery or disappears, the command exits 1 and lists the affected
-spaces under `refused` or `missing`. Check those lists before retrying.
-Other members still receive the message.
+A set receives one alert with one number. Its recipients are the set's
+members when you send it, and each reads it on its own. Files attached to it
+reach only the members on this machine.
+
+If a member refuses delivery or disappears, the command exits 1 and lists the
+affected spaces under `refused` or `missing`. Check those lists before
+retrying. Other members still receive the message.
 
 ## Reference entities
 
@@ -89,7 +92,7 @@ sender's space, and the coordinating agent receives it with the alert.
 
 ## Output
 
-The command prints each alert's number and where the alert went: to the user,
+The command prints the alert's number and where the alert went: to the user,
 to the coordinating agent, or to the spaces it reached. It groups those spaces
 by when their agents receive the alert:
 
@@ -110,13 +113,23 @@ each with its `number`, `id`, `name`, `worktree` and `error`.
 ## Withdraw an alert
 
 The sender withdraws an alert by its number until it is read:
-`shoal alert withdraw <number>`. `--space` names the space the alert went to,
-which finds it on the joined machine that has that space. On a terminal,
-Ctrl-W in the `alert list` picker withdraws an alert you sent.
+`shoal alert withdraw <number>`. An alert to a set is withdrawn for every
+member that has not read it, on every machine. The command lists the spaces it
+took the alert back from and those that had read it. It fails once every
+recipient has read the alert.
+
+`--space` withdraws the alert only for that space, on the joined machine that
+has it. On a terminal, Ctrl-W in the `alert list` picker withdraws an alert you
+sent for the recipient of its row.
+
+A machine that is offline withdraws its members' alert once it connects, and
+the command names it. If a machine fails to withdraw the alert, the command
+says so and exits 1. Run it again to retry. A machine that left the network
+keeps its copy, and the alert no longer waits for it.
 
 On the machines of a [network](network.md), alert numbers come from one sequence.
-Once an alert is read or withdrawn, its number is given again seven days
-later, the smallest free number first. An alert numbered while its
+Once every recipient has read an alert, or it is withdrawn, its number is
+given again seven days later, the smallest free number first. An alert numbered while its
 machine could not reach the hub may take a new number once it can. The sending
 space's agent hears of the new number while the alert is unread.
 
@@ -313,8 +326,9 @@ the listing; list its alerts again.
 
 ## Limits and retention
 
-Identical unread alerts collapse into one: conflicts, cleanup failures and
-messages, until read. Every agent exit is listed.
+Identical unread alerts to one recipient collapse into one: conflicts, cleanup
+failures and messages, until read. An alert to a set replaces an identical
+unread one that a member has. Every agent exit is listed.
 
 A space holds at most 50 unread alerts. They take at most 40 KiB as its agent
 receives them, with their files' names and titles. The oldest unread

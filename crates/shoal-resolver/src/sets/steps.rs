@@ -173,7 +173,7 @@ async fn machine_alerts(at: &Stepping<'_>, id: &MemberId) -> Result<Vec<Candidat
         Some(machine) => &machine.id == id,
         None => &at.graph.here == id,
     };
-    Ok(alerts.iter().filter(from_machine).map(alert).collect())
+    Ok(numbered_alerts(alerts.iter().filter(from_machine)))
 }
 
 async fn space_alerts(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>> {
@@ -182,7 +182,7 @@ async fn space_alerts(at: &Stepping<'_>, id: &SpaceId) -> Result<Vec<Candidate>>
         alert.space_id.as_ref() == Some(id)
             || alert.recipient.as_ref().is_some_and(|to| &to.id == id)
     };
-    Ok(alerts.iter().filter(about).map(alert).collect())
+    Ok(numbered_alerts(alerts.iter().filter(about)))
 }
 
 async fn threads_of(at: &Stepping<'_>, spaces: &[&SpaceFacts]) -> Result<Vec<Candidate>> {
@@ -195,17 +195,19 @@ async fn threads_of(at: &Stepping<'_>, spaces: &[&SpaceFacts]) -> Result<Vec<Can
 
 async fn from_alert(at: &Stepping<'_>, number: u64) -> Result<Vec<Candidate>> {
     let alerts = at.daemon.alerts().held(at.caller).await?;
-    let Some(found) = alerts
+    let mut parties = Vec::new();
+    for alert in alerts
         .iter()
-        .find(|alert| alert.id.unsigned_abs() == number)
-    else {
-        return Ok(Vec::new());
-    };
-    let parties = [
-        found.space_id.as_ref(),
-        found.recipient.as_ref().map(|to| &to.id),
-    ];
-    let spaces = (parties.into_iter().flatten()).filter_map(|id| at.graph.space(id));
+        .filter(|alert| alert.id.unsigned_abs() == number)
+    {
+        let recipient = alert.recipient.as_ref().map(|to| &to.id);
+        for party in [alert.space_id.as_ref(), recipient].into_iter().flatten() {
+            if !parties.contains(&party) {
+                parties.push(party);
+            }
+        }
+    }
+    let spaces = parties.into_iter().filter_map(|id| at.graph.space(id));
     Ok(graph::spaces(spaces.collect()))
 }
 
@@ -560,15 +562,28 @@ fn numbered(kind: ItemKind, number: ItemNumber) -> Candidate {
     }
 }
 
-pub(crate) fn alert(alert: &Alert) -> Candidate {
-    let number = alert.id.unsigned_abs();
-    Candidate {
-        selector: Selector::Alert(number),
-        entity: Entity::Alert { number },
-        holds: vec![states::of_alert(alert.read)],
-        shared: None,
-        queue_position: None,
+/// Each number `alerts` have, once however many recipients have the alert,
+/// which is read once each of them read it.
+pub(crate) fn numbered_alerts<'a>(alerts: impl Iterator<Item = &'a Alert>) -> Vec<Candidate> {
+    let mut numbered: Vec<(u64, bool)> = Vec::new();
+    let mut places = std::collections::HashMap::new();
+    for alert in alerts {
+        let number = alert.id.unsigned_abs();
+        let place = *places.entry(number).or_insert(numbered.len());
+        match numbered.get_mut(place) {
+            Some((_, read)) => *read &= alert.read,
+            None => numbered.push((number, alert.read)),
+        }
     }
+    (numbered.into_iter())
+        .map(|(number, read)| Candidate {
+            selector: Selector::Alert(number),
+            entity: Entity::Alert { number },
+            holds: vec![states::of_alert(read)],
+            shared: None,
+            queue_position: None,
+        })
+        .collect()
 }
 
 async fn forge_items(

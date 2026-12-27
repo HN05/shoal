@@ -704,7 +704,11 @@ async fn read_alerts(fixture: &Fixture, holder: &Workspace, pruned: bool) {
                 shoal_daemon_base::alerts::mark_read(tx, Some(&holder), *mark);
             }
             if pruned {
-                shoal_daemon_base::alerts::delete(tx, marks.iter().map(|mark| mark.id));
+                shoal_daemon_base::alerts::delete_for(
+                    tx,
+                    Some(&holder),
+                    marks.iter().map(|mark| mark.id),
+                );
             }
             Ok(())
         })

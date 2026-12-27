@@ -1,6 +1,6 @@
+use super::super::{Kept, Received};
 use super::*;
 use anyhow::Result;
-use record::Kept;
 use shoal_store::test_support::{migrated_with, write_with};
 
 const USER: &str = SpaceId::ROOT;
@@ -19,9 +19,9 @@ fn alerts(tx: &Write<'_>) {
 }
 
 /// The alerts `marked` picks.
-fn marked(tx: &Write<'_>, marked: impl Fn(&Kept) -> bool) -> Vec<i64> {
+fn marked(tx: &Write<'_>, marked: impl Fn(&Received<'_>) -> bool) -> Vec<i64> {
     let state = tx.state();
-    let picked = record::every(&state)
+    let picked = receipts::every(&state)
         .into_iter()
         .filter(|kept| marked(kept));
     picked.map(|kept| kept.id).collect()
@@ -45,10 +45,10 @@ fn waking_and_in_chat_marks_set_only_the_alerts_named() -> Result<()> {
     let mut db = migrated_with(crate::migrations::TESTED)?;
     let tx = write_with(&mut db, crate::migrations::TESTED)?;
     alerts(&tx);
-    mark_waking(&tx, 2);
+    mark_waking(&tx, 2, &"a".into());
     mark_in_chat(&tx, &[1, 3]);
     assert_eq!(marked(&tx, |kept| kept.wakes), [2]);
-    assert_eq!(marked(&tx, record::Kept::in_chat), [1, 3, 4, 6]);
+    assert_eq!(marked(&tx, |kept| kept.in_chat()), [1, 3, 4, 6]);
     Ok(())
 }
 

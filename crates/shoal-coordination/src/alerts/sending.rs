@@ -1,19 +1,18 @@
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::reach::Need;
-use shoal_store::Write;
 
-use super::{About, Alert, NewAlert, Reader, Sender, Sent};
+use super::{About, NewAlert, Reader, Sender, Sent};
 use crate::{
     model::Space,
     scope::{Caller, Requester},
 };
-use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::files::{FileSource, NewFile, SentFile};
 use shoal_protocol::references::{Mention, WrittenIn};
 use shoal_protocol::{
-    alerts::{AlertKind, MissingSpace, Reached, ReachedSpace, Recipient, RefusedSpace, ShownAlert},
-    hub::{Member, routing::Queued},
+    alerts::{AlertKind, Reached, ReachedSpace, Recipient, RefusedSpace},
+    hub::Member,
     model::Located,
     protocol::{AlertMethod, AlertTarget, Operation},
     space_names::SpaceSelector,
@@ -41,17 +40,25 @@ impl Outgoing {
     }
 }
 
-#[derive(Clone)]
-struct Said {
+pub(super) struct Said {
     message: String,
     mentions: Vec<Mention>,
     wake: bool,
 }
 
 impl Said {
+    /// `message` alone, which references nothing here.
+    pub(super) fn plain(message: String, wake: bool) -> Self {
+        Self {
+            message,
+            mentions: Vec::new(),
+            wake,
+        }
+    }
+
     /// The message with each reference in plain text by whole selectors,
     /// for a machine that cannot resolve them where they were written.
-    fn whole_text(&self) -> String {
+    pub(super) fn whole_text(&self) -> String {
         shoal_protocol::references::rendered_mentions(&self.message, &self.mentions)
     }
 }
@@ -113,64 +120,6 @@ impl Coordination {
                 (self.send_to_members(daemon, caller, &spaces, said.await?, attachments)).await
             }
         }
-    }
-
-    /// Send what `said` says from `caller` to the agent of each space
-    /// `members` names but the caller's own. A member it cannot send to
-    /// leaves the others their alert, and one being removed takes none,
-    /// since its removal decides from the alerts it has.
-    async fn send_to_members(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        members: &[SpaceSelector],
-        said: Said,
-        attachments: Vec<NewFile>,
-    ) -> Result<Sent> {
-        let mut sent = Sent::default();
-        for member in members {
-            let space = match daemon.spaces().space_anywhere(member).await {
-                Ok(space) if *space.id() == caller.space_id => continue,
-                Ok(space) => space,
-                Err(error) => {
-                    let missing = MissingSpace {
-                        space: member.clone(),
-                        error: format!("{error:#}"),
-                    };
-                    sent.reached.missing.push(missing);
-                    continue;
-                }
-            };
-            let member = SpaceSelector::id(space.id());
-            let one = async {
-                (self.reached_space(daemon, caller, &member, Need::Below)).await?;
-                if let Located::Here(space) = &space {
-                    ensure!(
-                        !daemon.spaces().being_removed(space),
-                        "{} is being removed and takes no alert",
-                        space.label()
-                    );
-                }
-                let (said, files) = (said.clone(), attachments.clone());
-                self.send_space_said(daemon, caller, &member, said, files)
-                    .await
-            };
-            match one.await {
-                Ok(one) => sent.add(one),
-                Err(error) if error.is::<Queued>() => {
-                    let held = ReachedSpace {
-                        wakes: said.wake,
-                        ..reached_of(&space)
-                    };
-                    sent.reached.on_start.push(held)
-                }
-                Err(error) => {
-                    let refused = refusal(reached_of(&space), format!("{error:#}"));
-                    sent.reached.refused.push(refused);
-                }
-            }
-        }
-        Ok(sent)
     }
 
     /// A message to the user is one line, since it may show as a terminal
@@ -294,53 +243,60 @@ impl Coordination {
         attachments: Vec<NewFile>,
     ) -> Result<Sent> {
         let space = daemon.spaces().space(selector).await?;
-        let reader = Self::reader(&daemon.agents().own_agents().await?, &space.id);
-        let said = waking_first_turn(daemon, &space.id, reader, said).await;
         let sender = self.sender(daemon, caller).await?;
-        let (message, wakes) = (said.message.clone(), said.wake);
-        let alert =
-            (self.send_to(daemon, space.clone(), &sender, said, attachments, caller)).await?;
-        let mut sent = Sent {
-            alerts: vec![alert],
-            ..Sent::default()
-        };
-        let reached = ReachedSpace {
-            wakes,
-            ..reached(&space)
-        };
-        read_by(&mut sent.reached, reader).push(reached);
+        let alert = alert_down(&sender, said, &attachments)?;
+        let message = alert.message.clone();
+        let mut sent = Sent::default();
+        let number = self
+            .queue_down(daemon, caller, space, alert, attachments, &mut sent.reached)
+            .await?;
+        sent.alerts.push(number);
         if let Some(id) = caller.space_id.clone().unless_root() {
-            crate::events::record_alert(&self.store, &id, message, vec![alert]).await;
+            crate::events::record_alert(&self.store, &id, message, vec![number]).await;
         }
         Ok(sent)
     }
 
-    async fn send_to(
+    /// Queue `alert` with `attachments` for the agent of `space`, which it
+    /// adds to `reached`. Returns the alert's number.
+    pub(super) async fn queue_down(
         &self,
         daemon: &dyn Daemon,
-        space: Space,
-        sender: &(Sender, About),
-        said: Said,
-        attachments: Vec<NewFile>,
         caller: &Caller,
+        space: Space,
+        alert: NewAlert,
+        attachments: Vec<NewFile>,
+        reached: &mut Reached,
     ) -> Result<i64> {
-        if !said.message.is_empty() || attachments.is_empty() {
-            crate::validate::agent_message(&said.message)?;
-        }
-        let id = space.id.clone();
-        let alert = NewAlert {
-            sender: sender.0,
-            references: said.mentions,
-            wakes: said.wake,
-            ..NewAlert::shoal(AlertKind::Message, sender.1.clone(), said.message)
+        let (reader, alert) = self.read_in(daemon, &space.id, alert).await?;
+        let received = ReachedSpace {
+            wakes: alert.wakes,
+            ..self::reached(&space)
         };
-        if attachments.is_empty() {
-            return daemon.messages().queue_alert(&id, alert, false).await;
-        }
-        (daemon
-            .files()
-            .queue_with_files(space, alert, attachments, caller))
-        .await
+        let number = if attachments.is_empty() {
+            (daemon.messages())
+                .queue_alert(&space.id, alert, false)
+                .await?
+        } else {
+            (daemon.files())
+                .queue_with_files(space, alert, attachments, caller)
+                .await?
+        };
+        read_by(reached, reader).push(received);
+        Ok(number)
+    }
+
+    /// When the agent of the space `id` reads `alert`, and the alert as it
+    /// wakes that agent.
+    pub(super) async fn read_in(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        alert: NewAlert,
+    ) -> Result<(Reader, NewAlert)> {
+        let reader = Self::reader(&daemon.agents().own_agents().await?, id);
+        let alert = waking_first_turn(daemon, id, reader, alert).await;
+        Ok((reader, alert))
     }
 
     pub async fn scope_alert_target(
@@ -375,96 +331,24 @@ impl Coordination {
         };
         Ok((Sender::Space, about))
     }
-
-    /// A read alert stays; a correction follows it.
-    pub async fn withdraw_alert(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        recipient: Option<&SpaceSelector>,
-        id: i64,
-        shown: Option<ShownAlert>,
-    ) -> Result<Alert> {
-        match shown {
-            Some(shown) => self.withdraw_shown(daemon, caller, id, shown).await,
-            None => self.withdraw_numbered(daemon, caller, recipient, id).await,
-        }
-    }
-
-    async fn withdraw_shown(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        id: i64,
-        shown: ShownAlert,
-    ) -> Result<Alert> {
-        if let Some(machine) = shown.machine.clone() {
-            let shown = ShownAlert {
-                machine: None,
-                ..shown
-            };
-            return withdraw_elsewhere(daemon, &machine, id, Some(shown), caller).await;
-        }
-        if let Some(space) = &shown.space {
-            super::listed_here(daemon, space).await?;
-        }
-        let withdrawn = Withdrawn {
-            id,
-            seq: Some(shown.seq),
-            sender: caller.space_id.clone().unless_root(),
-            recipient: shown.space,
-        };
-        self.store.write(move |tx| withdrawn.delete(tx)).await
-    }
-
-    /// A recipient another machine has refuses it here, which sends the
-    /// request on to that machine, where the alert is.
-    async fn withdraw_numbered(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        recipient: Option<&SpaceSelector>,
-        id: i64,
-    ) -> Result<Alert> {
-        let recipient = match recipient {
-            Some(recipient) => Some(daemon.spaces().select_space_id(recipient).await?),
-            None => None,
-        };
-        if recipient.is_none()
-            && let Some(withdrawn) = self.withdraw_kept_elsewhere(daemon, caller, id).await?
-        {
-            return Ok(withdrawn);
-        }
-        let withdrawn = Withdrawn {
-            id,
-            seq: None,
-            sender: caller.space_id.clone().unless_root(),
-            recipient,
-        };
-        self.store.write(move |tx| withdrawn.delete(tx)).await
-    }
 }
 
-async fn withdraw_elsewhere(
-    daemon: &dyn Daemon,
-    machine: &MemberId,
-    id: i64,
-    shown: Option<ShownAlert>,
-    caller: &Caller,
-) -> Result<Alert> {
-    let withdraw = AlertMethod::WithdrawAlert {
-        id,
-        shown,
-        space: None,
-        from: None,
-    };
-    let operation = Operation::Alert(withdraw);
-    Alert::try_from(
-        daemon
-            .relay()
-            .ask_member(machine, operation, caller)
-            .await?,
-    )
+/// The alert that says what `said` does to a space's agent, from `sender`,
+/// with `attachments` to follow.
+pub(super) fn alert_down(
+    sender: &(Sender, About),
+    said: Said,
+    attachments: &[NewFile],
+) -> Result<NewAlert> {
+    if !said.message.is_empty() || attachments.is_empty() {
+        crate::validate::agent_message(&said.message)?;
+    }
+    Ok(NewAlert {
+        sender: sender.0,
+        references: said.mentions,
+        wakes: said.wake,
+        ..NewAlert::shoal(AlertKind::Message, sender.1.clone(), said.message)
+    })
 }
 
 pub fn sent_alert(about: About, message: String, files: &[SentFile]) -> NewAlert {
@@ -475,97 +359,22 @@ pub fn sent_alert(about: About, message: String, files: &[SentFile]) -> NewAlert
     alert.with_files(files)
 }
 
-impl Coordination {
-    async fn withdraw_kept_elsewhere(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        id: i64,
-    ) -> Result<Option<Alert>> {
-        if shoal_daemon_base::alerts::unread(&self.store.state(), id) {
-            return Ok(None);
-        }
-        let Some(alert) = self.notifications.copy(id) else {
-            return Ok(None);
-        };
-        let here = shoal_daemon_base::alerts::exists(&self.store.state(), id);
-        if here && alert.read {
-            return Ok(None);
-        }
-        let Some(machine) = &alert.machine else {
-            return Ok(None);
-        };
-        ensure!(
-            !alert.read,
-            "alert {} was already read; send a correction with shoal send",
-            shoal_protocol::alerts::selector(id)
-        );
-        withdraw_elsewhere(daemon, &machine.id, id, None, caller)
-            .await
-            .map(Some)
-    }
-}
-
-struct Withdrawn {
-    id: i64,
-    seq: Option<i64>,
-    /// None for the user.
-    sender: Option<SpaceId>,
-    /// None for the user.
-    recipient: Option<SpaceId>,
-}
-
-impl Withdrawn {
-    fn delete(self, tx: &Write<'_>) -> Result<Alert> {
-        let Self {
-            id,
-            seq,
-            sender: space,
-            recipient,
-        } = self;
-        let sender = match space {
-            Some(_) => Sender::Space,
-            None => Sender::User,
-        };
-        let state = tx.state();
-        let kept = shoal_daemon_base::alerts::get(&state, id).filter(|kept| {
-            kept.sender == sender
-                && kept.space_id == space
-                && recipient.as_ref().is_none_or(|to| kept.recipient_id == *to)
-                && seq.is_none_or(|seq| kept.seq == seq)
-        });
-        let kept = kept.with_context(|| {
-            format!("you sent no alert {}", shoal_protocol::alerts::selector(id))
-        })?;
-        ensure!(
-            !kept.read,
-            "alert {} was already read; send a correction with shoal send",
-            shoal_protocol::alerts::selector(id)
-        );
-        let [alert] = super::shown(&tx.read(), [kept])?
-            .try_into()
-            .expect("one alert shows as one");
-        shoal_daemon_base::alerts::retract_unread(
-            tx,
-            shoal_protocol::alerts::MarkedAlert::of(&alert),
-        );
-        Ok(alert)
-    }
-}
-
-/// What `said` says to the space `id`, whose agent `reader` names, waking
-/// an agent that has taken no turn: no later activity of its own would carry
-/// the alert, so it starts the agent's first turn.
-async fn waking_first_turn(daemon: &dyn Daemon, id: &SpaceId, reader: Reader, said: Said) -> Said {
+/// `alert` to the space `id`, whose agent `reader` names, waking an agent
+/// that has taken no turn: no later activity of its own would carry the
+/// alert, so it starts the agent's first turn.
+async fn waking_first_turn(
+    daemon: &dyn Daemon,
+    id: &SpaceId,
+    reader: Reader,
+    alert: NewAlert,
+) -> NewAlert {
     let first_turn = reader != Reader::Nobody && daemon.agents().takes_first_turn(id).await;
-    Said {
-        wake: said.wake || first_turn,
-        ..said
-    }
+    let wakes = alert.wakes || first_turn;
+    alert.waking(wakes)
 }
 
 /// The spaces of `reached` whose agents read an alert as `reader` does.
-fn read_by(reached: &mut Reached, reader: Reader) -> &mut Vec<ReachedSpace> {
+pub(super) fn read_by(reached: &mut Reached, reader: Reader) -> &mut Vec<ReachedSpace> {
     match reader {
         Reader::Now => &mut reached.now,
         Reader::OnStart => &mut reached.on_start,
@@ -573,7 +382,7 @@ fn read_by(reached: &mut Reached, reader: Reader) -> &mut Vec<ReachedSpace> {
     }
 }
 
-fn reached(space: &Space) -> ReachedSpace {
+pub(super) fn reached(space: &Space) -> ReachedSpace {
     ReachedSpace {
         space: recipient(space),
         worktree: space.worktree().is_some(),
@@ -582,7 +391,7 @@ fn reached(space: &Space) -> ReachedSpace {
 }
 
 /// A space of this machine or another, as an alert's outcome names it.
-fn reached_of(space: &Located) -> ReachedSpace {
+pub(super) fn reached_of(space: &Located) -> ReachedSpace {
     match space {
         Located::Here(space) => reached(space),
         Located::Elsewhere { space, .. } => ReachedSpace {
@@ -605,7 +414,7 @@ pub fn recipient(space: &Space) -> Recipient {
     }
 }
 
-fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
+pub(super) fn refusal(space: ReachedSpace, error: String) -> RefusedSpace {
     crate::log!("alert to a set refused by {}: {error}", space.space.id);
     let ReachedSpace {
         space, worktree, ..

@@ -1,7 +1,7 @@
 use crate::cli::args::coordination::{AlertClearArgs, AlertWithdrawArgs};
 use crate::cli::{
     context::CommandContext,
-    leaf::{Effect, LeafCommand, Prints},
+    leaf::{Effect, LeafCommand},
 };
 use crate::client::output::alerts::AlertListing;
 use std::io::{IsTerminal, Write};
@@ -20,7 +20,7 @@ use crate::{
     installed::{self, arguments::arguments_with},
 };
 use shoal_protocol::{
-    alerts::{Alert, AlertCursor, Sender, ShownAlert},
+    alerts::{Alert, AlertCursor, AlertRecipient, Sender, ShownAlert, Withdrawn},
     hub::SelectedMachine,
     protocol::AlertsFor,
     space_names::SpaceSelector,
@@ -50,7 +50,7 @@ impl LeafCommand for AlertClearArgs {
 impl LeafCommand for AlertWithdrawArgs {
     const PATH: &'static [&'static str] = &["alert", "withdraw"];
     const EFFECT: Effect = Effect::Action;
-    type Output = shoal_protocol::alerts::Alert;
+    type Output = Withdrawn;
 }
 
 pub(super) async fn list(ctx: &CommandContext<AlertListArgs>, args: AlertListArgs) -> Result<i32> {
@@ -198,25 +198,81 @@ pub(super) fn refuse_workspace_processes(ctx: &Context) -> Result<()> {
     Ok(())
 }
 
-/// Withdraw the alert `id`, or the one a list `shown` it as, which a hub may
-/// since have given a newer alert's number.
-pub(super) async fn withdraw<C: Prints<Alert>>(
-    ctx: &CommandContext<C>,
+pub(super) async fn withdraw(
+    ctx: &CommandContext<AlertWithdrawArgs>,
+    id: i64,
+    space: Option<SpaceSelector>,
+) -> Result<i32> {
+    let withdrawn = take_back(ctx, id, None, space).await?;
+    let code = exit_code(&withdrawn);
+    ctx.show(withdrawn, print_withdrawal)?;
+    Ok(code)
+}
+
+/// Withdraw the alert `id` from each recipient that has not read it, or the
+/// one a list `shown` it as, whose number a hub may since have given to a
+/// newer alert.
+async fn take_back(
+    ctx: &Context,
     id: i64,
     shown: Option<ShownAlert>,
     space: Option<SpaceSelector>,
-) -> Result<i32> {
+) -> Result<Withdrawn> {
     let from = sending_space(ctx).await?;
-    let withdrawn = alerts::withdraw(&ctx.paths, id, shown, space, from).await?;
-    ctx.emit(
-        &format!(
-            "Withdrew alert {}: {}",
-            shoal_protocol::alerts::selector(id),
-            withdrawn.message
-        ),
-        withdrawn,
-    )?;
-    Ok(0)
+    alerts::withdraw(&ctx.paths, id, shown, space, from).await
+}
+
+fn exit_code(withdrawn: &Withdrawn) -> i32 {
+    i32::from(!withdrawn.unreached.is_empty())
+}
+
+fn print_withdrawal(withdrawn: &Withdrawn) {
+    for line in withdrawal(withdrawn) {
+        outln!("{line}");
+    }
+}
+
+/// What a withdrawal did, naming the spaces of an alert that went to
+/// several, and what it could not take back.
+fn withdrawal(withdrawn: &Withdrawn) -> Vec<String> {
+    let Withdrawn {
+        id,
+        message,
+        taken,
+        waiting,
+        unreached,
+    } = withdrawn;
+    let alert = shoal_protocol::alerts::selector(*id);
+    let mut lines = vec![match taken.any() || !waiting.is_empty() {
+        true => format!("Withdrew alert {alert}: {message}"),
+        false => format!("Alert {alert} not withdrawn: {message}"),
+    }];
+    let several = taken.spaces.len() + taken.read_by.len() > 1;
+    if several && !taken.spaces.is_empty() {
+        lines.push("Taken back from:".to_owned());
+        lines.extend(spaces(&taken.spaces));
+    }
+    if !taken.read_by.is_empty() {
+        lines.push("Already read in:".to_owned());
+        lines.extend(spaces(&taken.read_by));
+    }
+    for machine in waiting {
+        lines.push(format!(
+            "{} is offline and withdraws it once it connects.",
+            machine.name
+        ));
+    }
+    for failed in unreached {
+        lines.push(format!(
+            "Not withdrawn on {}: {}",
+            failed.machine.name, failed.error
+        ));
+    }
+    lines
+}
+
+fn spaces(spaces: &[AlertRecipient]) -> impl Iterator<Item = String> + '_ {
+    spaces.iter().map(|space| format!("  {}", space.label()))
 }
 
 /// The daemon marks each alert read as it delivers it unless `keep_unread`. On

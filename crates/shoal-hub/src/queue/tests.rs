@@ -134,6 +134,54 @@ fn a_held_request_the_machine_answered_with_an_error_was_refused() {
     assert_eq!(refusal(&answered(Body::Ok)), None);
 }
 
+#[test]
+fn the_sender_hears_of_each_member_that_a_held_alert_did_not_reach() {
+    use shoal_protocol::alerts::{
+        MissingSpace, Reached, ReachedSpace, Recipient, RefusedSpace, Sent,
+    };
+    use shoal_protocol::protocol::{Body, Response};
+    let answered = |reached: Reached| {
+        let sent = Sent {
+            alerts: vec![70],
+            reached,
+            ..Sent::default()
+        };
+        let frames = vec![serde_json::to_value(Response::new(1, Body::Sent(sent))).unwrap()];
+        Reply::Answered(shoal_protocol::hub::routing::Answered { frames })
+    };
+    let recipient = |id: &str, number: u32| Recipient {
+        number: number.into(),
+        id: SpaceId::from(id),
+        name: id.into(),
+    };
+    let taken = Reached {
+        now: vec![ReachedSpace {
+            space: recipient("docs", 4),
+            worktree: true,
+            wakes: false,
+        }],
+        ..Reached::default()
+    };
+    assert_eq!(refusal(&answered(taken.clone())), None);
+    let partly = Reached {
+        refused: vec![RefusedSpace {
+            space: recipient("full", 5),
+            worktree: true,
+            error: "it has too many".into(),
+        }],
+        missing: vec![MissingSpace {
+            space: shoal_protocol::space_names::SpaceSelector::Number(6.into()),
+            error: "it was removed".into(),
+        }],
+        ..taken
+    };
+    let reason = refusal(&answered(partly)).unwrap();
+    for part in ["a70", "s5", "it has too many", "s6", "it was removed"] {
+        assert!(reason.contains(part), "{reason}");
+    }
+    assert!(!reason.contains("s4"), "{reason}");
+}
+
 fn request(summary: &str, space: Option<&str>) -> Held {
     let request = Forwarded {
         caller: Vouched::User,

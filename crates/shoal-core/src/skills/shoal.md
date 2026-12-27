@@ -1113,7 +1113,7 @@ shoal send <child> "<text>"           # Down: to the agent of a space below
 shoal send s3/s:-done "<text>" --yes  # Down: to each member of a set
 shoal send [S] --in-chat [--attach FILE]  # Your turn's final message
 shoal alert list [--unread]           # Your space's alerts
-shoal alert withdraw a7               # Take back one you sent, until it is read
+shoal alert withdraw a7               # Take back one you sent from whoever has not read it
 ```
 
 An alert is a one-way notice. It tells someone something without asking, and
@@ -1133,9 +1133,10 @@ Without a space first, `shoal send` goes up to your coordinator, as one line.
 A space's selector first sends it down to that space's agent, and a set of
 spaces, such as `s.//s` or `r12/s`, to each member's in your scope after
 listing them, which needs `--yes` without a terminal. A member that refuses it
-is listed as refused. `shoal send` prints each alert's number. Its sender
-withdraws it by that number until it is read. `shoal alert withdraw --space`
-names the space it went to, which may be on another machine.
+is listed as refused. `shoal send` prints the alert's number, one for a whole
+set. Its sender withdraws it by that number from each recipient that has not
+read it, on every machine. `shoal alert withdraw --space` withdraws it from one
+space, which may be on another machine.
 
 The user, Shoal and your coordinator send your space alerts, such as a request
 to free memory or disk space. Hooks deliver them with PR activity. A new alert

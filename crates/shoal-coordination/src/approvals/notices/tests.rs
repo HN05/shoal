@@ -238,7 +238,8 @@ fn a_decision_tells_its_requester_unless_its_command_awaits_it() -> Result<()> {
     let request = pending_port(&tx, "web")?;
     let decided = decide(&tx, &Bare::default(), &request.key, true)?;
     assert_eq!(decided.follow_ups, FollowUps::wake(Wake::Messages));
-    let told = unread_of(&tx.state(), Some(&request.space_id));
+    let state = tx.state();
+    let told = unread_of(&state, Some(&request.space_id));
     let [told] = told.as_slice() else {
         panic!("the requester's alerts: {told:?}");
     };
@@ -284,7 +285,8 @@ fn a_withdrawal_tells_the_decider_here_elsewhere_or_else_the_user() -> Result<()
     let here = pending_port(&tx, "here")?;
     let _ = route(&tx, &records, &here.key, &space("other"), None, None)?;
     let (withdrawn, _) = record_withdrawal(&tx, &records, &here)?;
-    let decider_has = unread_of(&tx.state(), Some(&space("other")));
+    let state = tx.state();
+    let decider_has = unread_of(&state, Some(&space("other")));
     let told = format!("worker: {}", withdrawn.withdrawal_notification());
     assert!(
         decider_has.iter().any(|kept| kept.message() == told),
@@ -305,7 +307,8 @@ fn a_withdrawal_tells_the_decider_here_elsewhere_or_else_the_user() -> Result<()
     row::write(&tx, &held)?;
     let (withdrawn, follow_ups) = record_withdrawal(&tx, &refusing, &refused)?;
     assert_eq!(follow_ups, user_alerted());
-    let users = unread_of(&tx.state(), None);
+    let state = tx.state();
+    let users = unread_of(&state, None);
     let message = withdrawn.withdrawal_notification();
     assert!(
         users.iter().any(|kept| kept.message() == message),

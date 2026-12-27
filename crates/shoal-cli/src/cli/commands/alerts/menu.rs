@@ -1,7 +1,7 @@
 use crate::cli::{args::coordination::AlertListArgs, context::CommandContext};
 use anyhow::{Context as _, Result};
 
-use super::{cells, withdraw};
+use super::{cells, exit_code, print_withdrawal, take_back};
 use crate::{
     cli::{
         output::Palette,
@@ -36,7 +36,12 @@ pub(super) async fn choose(ctx: &CommandContext<AlertListArgs>, alerts: &[Alert]
             outln!("{}", shown(alert));
             Ok(0)
         }
-        AlertAction::Withdraw => withdraw(ctx, alert.id, Some(ShownAlert::of(alert)), None).await,
+        AlertAction::Withdraw => {
+            let shown = Some(ShownAlert::of(alert));
+            let withdrawn = take_back(ctx, alert.id, shown, None).await?;
+            print_withdrawal(&withdrawn);
+            Ok(exit_code(&withdrawn))
+        }
     }
 }
 

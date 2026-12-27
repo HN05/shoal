@@ -83,7 +83,8 @@ async fn a_space_moves_below_another_with_the_spaces_below_it() {
 }
 
 fn told(manager: &Fixture, recipient: Option<&SpaceId>) -> Vec<(AlertKind, Option<SpaceId>)> {
-    let kept = shoal_daemon_base::alerts::unread_of(&manager.store.state(), recipient);
+    let state = manager.store.state();
+    let kept = shoal_daemon_base::alerts::unread_of(&state, recipient);
     let resent = kept.into_iter().map(|alert| alert.resent());
     resent.map(|alert| (alert.kind, alert.about.id)).collect()
 }

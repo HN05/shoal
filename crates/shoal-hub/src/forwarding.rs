@@ -400,6 +400,7 @@ impl Hub {
         caller: &Caller,
     ) -> Result<Forwarded> {
         operation.leave_caller_machine();
+        let unheard = operation.unheard();
         let method = serde_json::to_value(operation)?;
         refuse_attached(&method, &format!("machine {}", machine.name))?;
         let name = shoal_protocol::protocol::name_of(Ok(method.clone()));
@@ -408,7 +409,7 @@ impl Hub {
             method,
             summary: format!("{name} on machine {}", machine.name),
             space: None,
-            unheard: false,
+            unheard,
         })
     }
 

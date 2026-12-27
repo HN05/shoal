@@ -1,0 +1,3 @@
+-- Each alert's record keeps what it says, and a record of its own keeps each
+-- recipient's receipt of it, which the migration's record edits derive from
+-- the recipient that each alert had.

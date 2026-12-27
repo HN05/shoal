@@ -258,6 +258,16 @@ impl Claims {
             .await
     }
 
+    /// Claim the copies of the alert at `place` for sending them to other
+    /// machines or for withdrawing them.
+    pub async fn alert_copies(&self, place: i64) -> Result<Claim> {
+        self.take(Wanted::exclusive(
+            ClaimKind::AlertCopies,
+            [place.to_string()],
+        ))
+        .await
+    }
+
     /// Claim the admission of agents to the space `id`: an agent's until
     /// it is tracked, or a conversion's while it is recorded, so no agent
     /// starts in a workspace that becomes a chat.

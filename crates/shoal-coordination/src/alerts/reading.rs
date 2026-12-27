@@ -98,17 +98,18 @@ impl Coordination {
         on: Option<MarkedOn>,
     ) -> Result<()> {
         match on {
-            None => self.mark_here(daemon, caller, alerts, elsewhere).await,
+            None => (self.mark_here(daemon, caller, alerts, elsewhere, None)).await,
             Some(MarkedOn::Space(space)) => {
                 drop(daemon.spaces().space(&space).await?);
-                self.mark_here(daemon, caller, alerts, elsewhere).await
+                (self.mark_here(daemon, caller, alerts, elsewhere, None)).await
             }
             Some(MarkedOn::Listed(ListedOn {
                 space,
                 machine: None,
             })) => {
                 super::listed_here(daemon, &space).await?;
-                let marked = self.mark_here(daemon, caller, alerts, elsewhere).await;
+                let marked = self.mark_here(daemon, caller, alerts, elsewhere, Some(&space));
+                let marked = marked.await;
                 super::still_listed_here(marked, &space)
             }
             Some(MarkedOn::Listed(ListedOn {
@@ -116,7 +117,7 @@ impl Coordination {
                 machine: Some(machine),
             })) => {
                 mark_listed_elsewhere(daemon, caller, &machine, space, alerts).await?;
-                self.mark_here(daemon, caller, Vec::new(), elsewhere).await
+                (self.mark_here(daemon, caller, Vec::new(), elsewhere, None)).await
             }
         }
     }
@@ -127,8 +128,9 @@ impl Coordination {
         caller: &Caller,
         alerts: Vec<MarkedAlert>,
         elsewhere: BTreeMap<MemberId, Vec<MarkedAlert>>,
+        on: Option<&SpaceId>,
     ) -> Result<()> {
-        let recipients = recipients(&self.store.state(), &alerts);
+        let recipients = recipients(&self.store.state(), &alerts, on);
         let mut users = Vec::new();
         let mut spaces: BTreeMap<SpaceId, Vec<MarkedAlert>> = BTreeMap::new();
         for (marked, recipient) in recipients {
@@ -243,18 +245,29 @@ async fn mark_listed_elsewhere(
 /// Each alert with the space it is for, none for the user's.
 fn kept_alerts(db: &Read<'_>) -> Result<Vec<(Option<SpaceId>, Alert)>> {
     let every = shoal_daemon_base::alerts::every(db.state());
-    let recipients = every.iter().map(|kept| kept.recipient().cloned());
+    let recipients = every.iter().map(|received| received.recipient().cloned());
     let recipients: Vec<Option<SpaceId>> = recipients.collect();
     let shown = super::shown(db, every)?;
     Ok(recipients.into_iter().zip(shown).collect())
 }
 
-/// The space each alert is for, none for the user. An alert that is gone,
-/// or whose number a newer alert took since, is left out.
-fn recipients(state: &State, alerts: &[MarkedAlert]) -> Vec<(MarkedAlert, Option<SpaceId>)> {
+/// The recipient each alert is marked for, none for the user: the space `on`,
+/// or without one the user, or else the one space that has it. An alert that
+/// is gone, or whose number a newer alert took since, is left out.
+fn recipients(
+    state: &State,
+    alerts: &[MarkedAlert],
+    on: Option<&SpaceId>,
+) -> Vec<(MarkedAlert, Option<SpaceId>)> {
     let found = alerts.iter().filter_map(|marked| {
-        let kept = shoal_daemon_base::alerts::get(state, marked.id)?;
-        (kept.seq == marked.seq).then(|| (*marked, kept.recipient().cloned()))
+        let received = match on {
+            Some(space) => shoal_daemon_base::alerts::received(state, marked.id, Some(space)),
+            None => shoal_daemon_base::alerts::received(state, marked.id, None).or_else(|| {
+                let receipts = shoal_daemon_base::alerts::receipts(state, marked.id);
+                <[_; 1]>::try_from(receipts).ok().map(|[only]| only)
+            }),
+        }?;
+        (received.seq == marked.seq).then(|| (*marked, received.recipient().cloned()))
     });
     found.collect()
 }

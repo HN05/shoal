@@ -375,9 +375,11 @@
           "kind": "alert",
           "message": "Network is back",
           "read": false,
-          "to": {
-            "party": "user"
-          }
+          "to": [
+            {
+              "party": "user"
+            }
+          ]
         },
         "selector": "a7"
       },
@@ -440,10 +442,12 @@
           "kind": "alert",
           "message": "Space s3 stopped",
           "read": true,
-          "to": {
-            "party": "space",
-            "selector": "s3"
-          }
+          "to": [
+            {
+              "party": "space",
+              "selector": "s3"
+            }
+          ]
         },
         "selector": "a8"
       },
@@ -455,9 +459,11 @@
           "kind": "alert",
           "message": "Look at pr14",
           "read": true,
-          "to": {
-            "party": "user"
-          }
+          "to": [
+            {
+              "party": "user"
+            }
+          ]
         },
         "selector": "a9"
       },
@@ -760,10 +766,12 @@
           "kind": "alert",
           "message": "Network is back",
           "read": false,
-          "to": {
-            "party": "space",
-            "selector": "s3"
-          }
+          "to": [
+            {
+              "party": "space",
+              "selector": "s3"
+            }
+          ]
         },
         "selector": "a7"
       },
@@ -819,9 +827,11 @@
           "kind": "alert",
           "message": "Space s3 stopped",
           "read": true,
-          "to": {
-            "party": "user"
-          }
+          "to": [
+            {
+              "party": "user"
+            }
+          ]
         },
         "selector": "a8"
       },
@@ -833,10 +843,12 @@
           "kind": "alert",
           "message": "Look at pr14",
           "read": true,
-          "to": {
-            "party": "space",
-            "selector": "s3"
-          }
+          "to": [
+            {
+              "party": "space",
+              "selector": "s3"
+            }
+          ]
         },
         "selector": "a9"
       },
@@ -1397,10 +1409,12 @@
           "kind": "alert",
           "message": "Space s3 stopped",
           "read": true,
-          "to": {
-            "party": "space",
-            "selector": "s3"
-          }
+          "to": [
+            {
+              "party": "space",
+              "selector": "s3"
+            }
+          ]
         },
         "selector": "a8"
       },
@@ -1412,9 +1426,11 @@
           "kind": "alert",
           "message": "Look at pr14",
           "read": true,
-          "to": {
-            "party": "user"
-          }
+          "to": [
+            {
+              "party": "user"
+            }
+          ]
         },
         "selector": "a9"
       },
