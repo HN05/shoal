@@ -67,13 +67,15 @@ fn path_asks_forge(path: &Path) -> bool {
     let entities = match &path.entities {
         Entities::Query(Query::One(selector)) => on_forge(selector.kind()),
         Entities::Query(Query::Set(set)) => set_asks_forge(set),
-        Entities::Current(_) => false,
+        Entities::Current(_) | Entities::Acting => false,
     };
     let member = match &path.member {
         Some(Member::Section(section) | Member::Entry { section, .. }) => {
             *section == Section::Branches
         }
-        Some(Member::Property(_)) | None => false,
+        Some(Member::Property(_) | Member::Lease { .. } | Member::LeaseValue { .. }) | None => {
+            false
+        }
     };
     entities || member
 }

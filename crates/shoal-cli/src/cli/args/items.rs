@@ -504,6 +504,8 @@ fn paths(word: &str) -> Result<Option<Vec<Path>>> {
             | Refusal::Member { .. }
             | Refusal::Beyond { .. }
             | Refusal::Entry { .. }
+            | Refusal::Lease { .. }
+            | Refusal::MachineLeaseValue { .. }
             | Refusal::Predicate { .. }
             | Refusal::Condition { .. }
             | Refusal::Mixed { .. }),
@@ -518,7 +520,7 @@ fn paths(word: &str) -> Result<Option<Vec<Path>>> {
                     Kind::Issue | Kind::Pr | Kind::Ci | Kind::Thread
                 ),
                 Entities::Current(current) => *current == Current::Pr,
-                Entities::Query(Query::Set(_)) => false,
+                Entities::Query(Query::Set(_)) | Entities::Acting => false,
             }
     };
     Ok(match paths.as_slice() {

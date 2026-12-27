@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::{Kind, Property, Section};
+use crate::{Kind, LeaseKind, LeaseNaming, Property, Section};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
@@ -69,6 +69,8 @@ pub enum Refusal {
     },
     /// A member a path names after no entity, such as `name` alone.
     Memberless(String),
+    /// A path to a lease where no space supplies the one it leaves out.
+    Spaceless(String),
     /// A word after an entity that names none of its members, for a kind
     /// known before the entity resolves.
     Member {
@@ -89,6 +91,19 @@ pub enum Refusal {
         text: String,
         section: Section,
         word: String,
+    },
+    /// A word after a kind of lease that names neither a lease nor a value
+    /// of one.
+    Lease {
+        text: String,
+        kind: LeaseKind,
+        word: String,
+    },
+    /// A value of a lease on a machine, where several spaces may hold a
+    /// lease of that name.
+    MachineLeaseValue {
+        text: String,
+        lease: String,
     },
     /// A condition in brackets that does not read as one.
     Predicate {
@@ -128,6 +143,9 @@ impl fmt::Display for Refusal {
                 f,
                 "`{text}` names a member of no entity: name the entity first, as in ./{text} or s12/{text}"
             ),
+            Self::Spaceless(text) => {
+                write!(f, "`{text}` names no space; name one, as in s12/{text}")
+            }
             Self::Member { text, kind, word } => match kind {
                 None => write!(
                     f,
@@ -167,6 +185,13 @@ impl fmt::Display for Refusal {
             } => write!(
                 f,
                 "`{text}`: a path names no entry `{word}` of `{section}`, whose entries have no names; view `{section}` whole"
+            ),
+            Self::Lease { text, kind, word } => {
+                write!(f, "`{text}`: `{word}` does not fit; {}", lease_forms(*kind))
+            }
+            Self::MachineLeaseValue { text, lease } => write!(
+                f,
+                "`{text}`: several spaces of a machine may hold `{lease}`; name the space, as in s12/{lease}"
             ),
             Self::Predicate { text, problem } => write!(f, "`{text}`: {problem}"),
             Self::Condition { text, kind, word } => {
@@ -327,13 +352,29 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
+/// How a path names a lease of `kind` and its values.
+fn lease_forms(kind: LeaseKind) -> String {
+    let lease = match kind.naming() {
+        LeaseNaming::Alone => return format!("view `{kind}` whole"),
+        LeaseNaming::Name => format!("{kind}/NAME"),
+        LeaseNaming::PoolAndName => format!("{kind}/POOL/NAME"),
+    };
+    let values: Vec<String> = (kind.fields().iter())
+        .map(|field| format!("{lease}/{field}"))
+        .collect();
+    format!(
+        "a lease is {lease}, of letters, digits, - and _, and its values are {}",
+        alternatives(&values)
+    )
+}
+
 /// What a path may name after an entity of `kind`.
 fn members(kind: Kind) -> String {
     let mut held: Vec<String> = (Property::of(kind).iter())
         .map(|property| property.path())
         .collect();
     held.extend(
-        Section::of(kind)
+        Section::named(kind)
             .iter()
             .map(|section| section.word().to_owned()),
     );

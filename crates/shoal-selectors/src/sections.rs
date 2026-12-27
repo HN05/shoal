@@ -3,7 +3,7 @@ use std::fmt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::Kind;
+use crate::{Kind, LeaseKind};
 
 /// Content an entity holds that `view` only shows. One name means the
 /// same on every kind that has it.
@@ -21,6 +21,12 @@ pub enum Section {
     Checkpoints,
     Files,
     Leases,
+    Ports,
+    Sims,
+    Containers,
+    Resources,
+    Repos,
+    Secrets,
     Sessions,
     Usage,
     Permissions,
@@ -34,7 +40,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 25] = [
         Self::Progress,
         Self::Blockers,
         Self::Log,
@@ -44,6 +50,12 @@ impl Section {
         Self::Checkpoints,
         Self::Files,
         Self::Leases,
+        Self::Ports,
+        Self::Sims,
+        Self::Containers,
+        Self::Resources,
+        Self::Repos,
+        Self::Secrets,
         Self::Sessions,
         Self::Usage,
         Self::Permissions,
@@ -67,6 +79,12 @@ impl Section {
             Self::Checkpoints => "checkpoints",
             Self::Files => "files",
             Self::Leases => "leases",
+            Self::Ports => "ports",
+            Self::Sims => "sims",
+            Self::Containers => "containers",
+            Self::Resources => "resources",
+            Self::Repos => "repos",
+            Self::Secrets => "secrets",
             Self::Sessions => "sessions",
             Self::Usage => "usage",
             Self::Permissions => "permissions",
@@ -81,7 +99,8 @@ impl Section {
     }
 
     /// What names each of its entries, as `files/notes.md` or
-    /// `checkpoints/3` do; none for a section without named entries.
+    /// `checkpoints/3` do, where the rest of a path is one entry's name;
+    /// none for a section without such entries.
     pub const fn entries(self) -> Option<&'static str> {
         match self {
             Self::Files | Self::Branches | Self::Jobs => Some("name"),
@@ -93,15 +112,25 @@ impl Section {
     /// Whether Shoal's own records hold its named entries, so naming them
     /// asks neither the forge nor Git.
     pub const fn entries_recorded(self) -> bool {
-        matches!(self, Self::Files | Self::Checkpoints | Self::Edits)
+        matches!(
+            self,
+            Self::Files
+                | Self::Checkpoints
+                | Self::Edits
+                | Self::Ports
+                | Self::Sims
+                | Self::Resources
+                | Self::Repos
+                | Self::Secrets
+        )
     }
 
     pub fn of_word(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|section| section.word() == word)
     }
 
-    /// The sections an entity of `kind` holds, in the order its overview
-    /// lists them.
+    /// The sections an overview of an entity of `kind` lists, in their
+    /// order. `leases` stands for the section of each kind of lease.
     pub const fn of(kind: Kind) -> &'static [Self] {
         match kind {
             Kind::Space => &[
@@ -134,6 +163,22 @@ impl Section {
             Kind::Alert => &[Self::Files],
             Kind::Issue | Kind::Approval | Kind::Post | Kind::Review => &[],
         }
+    }
+}
+
+impl Section {
+    /// Every section a path names after an entity of `kind`: those its
+    /// overview lists, then the parts of `leases`.
+    pub fn named(kind: Kind) -> Vec<Self> {
+        let listed = Self::of(kind);
+        let parts = (LeaseKind::ALL.into_iter())
+            .filter(|_| listed.contains(&Self::Leases))
+            .map(LeaseKind::section);
+        listed.iter().copied().chain(parts).collect()
+    }
+
+    pub fn held_by(self, kind: Kind) -> bool {
+        Self::named(kind).contains(&self)
     }
 }
 

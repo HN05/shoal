@@ -358,14 +358,17 @@ than the entries `shoal log` shows. Following a log stays in the CLI.
 `shoal/views/rows` reads what [paths](../design/cli.md#paths) such as `s3`,
 `s3/progress` or `s.` reach, a row per entity, as `shoal view` shows
 them. A current selector resolves where the client runs, and the row
-names the entity it resolved to. `page` limits the rows and `layout`
+names the entity it resolved to. A path that names no space, such as
+`ports/web`, is of the space `space`, else of the one the client runs in. `page` limits the rows and `layout`
 decides which rows request details. For a `detailed` row, read
 [issues and PRs](#issues-and-pull-requests) with `shoal/items/view`,
 [CI runs](#ci-runs) with `shoal/ci/run`, threads with `shoal/threads/show`,
 local reviews with `shoal/reviews/show` and other entities with
 `shoal/views/overview`. Read each listed section with
 `shoal/views/read_section`. Both `overview` and `read_section` take the
-resolved selector the row gives.
+resolved selector the row gives. A listed section's `entry` names one of
+its entries, and its `field` one value of the lease that
+`read_section` returns.
 
 `shoal/views/labels` accepts current selectors in `target` and lists each
 entity's labels by the layer that sets them. Omit `target` to count how

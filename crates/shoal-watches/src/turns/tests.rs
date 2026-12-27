@@ -57,6 +57,8 @@ fn a_space_saves_no_watch_that_its_own_alerts_would_wake() {
         "s3",
         "s3/progress",
         "ci12/usage",
+        "s3/ports/web/number",
+        "m/leases",
     ] {
         assert_eq!(refusal(&path(text), false), None, "{text}");
     }
@@ -64,7 +66,14 @@ fn a_space_saves_no_watch_that_its_own_alerts_would_wake() {
 
 #[test]
 fn a_space_watches_what_it_reaches_but_not_itself() {
-    for text in ["s3", "s3/progress", "s3/log", "s3:working", "s3[done]"] {
+    for text in [
+        "s3",
+        "s3/progress",
+        "s3/log",
+        "s3/ports/web",
+        "s3:working",
+        "s3[done]",
+    ] {
         assert!(refusal(&path(text), true).is_some(), "{text}");
     }
     for text in ["s3/pr", "s3/s", "s3/t2", "s3:-done/pr"] {

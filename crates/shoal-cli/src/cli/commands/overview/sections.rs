@@ -2,19 +2,19 @@ use shoal_protocol::forge::activity::view::ListedCommits;
 use shoal_protocol::forge::ci::run_view::RunJob;
 use shoal_protocol::links::pr::{Registration, RegistrationKind};
 use shoal_protocol::model::Completion;
-use shoal_protocol::sections::{
-    Cleanup, Content, DiffPage, Leases, MachineUsage, SpaceUsage, StepBlocker,
-};
+use shoal_protocol::sections::{Cleanup, Content, DiffPage, MachineUsage, SpaceUsage, StepBlocker};
 use shoal_protocol::time::UnixTime;
+use shoal_selectors::Selector;
 
 use crate::cli::output::{Palette, Style};
 use crate::cli::ui;
 
 /// The lines a section shows, or a line saying it holds nothing. `own` is
 /// the path that names the section where it does not show alone, as only a
-/// view of it alone pages it.
+/// view of it alone pages it. `entity` starts the path of each lease.
 pub(in crate::cli::commands) fn lines(
     content: &Content,
+    entity: Option<Selector>,
     own: Option<&str>,
     palette: Palette,
 ) -> Vec<String> {
@@ -41,7 +41,7 @@ pub(in crate::cli::commands) fn lines(
             .map(|file| format!("{}  {}  {} bytes", file.id, file.name, file.bytes))
             .collect(),
         Content::AlertFiles { files } => files.iter().map(|file| file.name.clone()).collect(),
-        Content::Leases(leases) => lease_lines(leases),
+        Content::Leases(leases) => leases::lines(leases, entity, palette),
         Content::Sessions(sessions) => (sessions.sessions.sessions.iter())
             .map(|session| {
                 let current = if session.current { "  current" } else { "" };
@@ -90,9 +90,7 @@ pub(in crate::cli::commands) fn lines(
                 )
             })
             .collect(),
-        Content::MachineLeases(leases) => (leases.simulators.iter())
-            .map(|sim| format!("simulator {} {}", sim.device, sim.runtime))
-            .collect(),
+        Content::MachineLeases(leases) => leases::machine_lines(leases, palette),
         Content::Branches { branches } => (branches.iter())
             .map(|listed| {
                 let protected = if listed.branch.protected {
@@ -230,22 +228,6 @@ fn conflict_lines(check: &shoal_protocol::model::ConflictCheck, palette: Palette
     conflicting.chain(both).collect()
 }
 
-fn lease_lines(leases: &Leases) -> Vec<String> {
-    let ports = (leases.ports.iter())
-        .map(|port| format!("port {} {} as {}", port.name, port.port, port.env_var));
-    let resources = (leases.resources.iter()).map(|lease| {
-        let repository = super::super::resources::repository_path(lease);
-        format!(
-            "resource {} {} ({}){repository}",
-            lease.pool, lease.name, lease.mode
-        )
-    });
-    let simulators =
-        (leases.simulators.iter()).map(|sim| format!("simulator {} {}", sim.device, sim.runtime));
-    let containers = leases.containers.iter().map(|_| "containers".to_owned());
-    (ports.chain(resources).chain(simulators).chain(containers)).collect()
-}
-
 fn usage_lines(usage: &SpaceUsage) -> Vec<String> {
     let executions = (usage.executions.iter()).map(|execution| {
         let agent =
@@ -366,6 +348,8 @@ fn pr_watch_lines(watch: &Registration, palette: Palette) -> Vec<String> {
     }
     lines
 }
+
+mod leases;
 
 #[cfg(test)]
 mod tests;

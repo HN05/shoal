@@ -77,3 +77,28 @@ fn a_space_that_watches_shows_no_state_that_one_of_its_turns_left() {
         assert_ne!(shown(status), turning, "{status:?}");
     }
 }
+
+/// A space's port `web` on `number`, and its request for the secret `deploy`.
+fn leases(number: u16) -> Leases {
+    serde_json::from_value(serde_json::json!({
+        "ports": [{"workspace_id": "w1", "name": "web", "port": number, "env_var": "WEB_PORT", "reason": null}],
+        "requests": [{"kind": "secrets", "name": "deploy", "request": "s12/ap1", "status": "pending", "reason": "release"}],
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_section_of_leases_tells_of_each_lease() {
+    let content = Content::Leases(Box::new(leases(3001)));
+    let expected = facts(&[("ports/web", "held"), ("secrets/deploy", "pending")]);
+    assert_eq!(Facts::of_content(&content), expected);
+}
+
+#[test]
+fn a_path_to_a_lease_s_value_tells_of_that_value() {
+    let told = |number| Facts::of_lease_value(&leases(number), LeaseField::Number);
+    assert_eq!(told(3001), facts(&[("number", "3001")]));
+    assert_ne!(told(3001), told(3002));
+    let none = Facts::of_lease_value(&Leases::default(), LeaseField::Number);
+    assert_eq!(none, Facts::default());
+}

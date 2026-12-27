@@ -13,7 +13,7 @@ use shoal_protocol::{
     threads::Thread,
     view_rows::Field,
 };
-use shoal_selectors::{Property, Section, Selector};
+use shoal_selectors::{LeaseField, Property, Section, Selector, Value};
 
 /// What `view` shows of the entities its paths reach, one entry each,
 /// whether they reach none, one or many.
@@ -68,12 +68,15 @@ pub enum Details {
     Unread { error: String },
 }
 
-/// A section of an entity, or with `entry` only that entry of it.
+/// A section of an entity, or with `entry` only that entry of it, or with
+/// `field` only that value of the lease `entry` names.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SectionView {
     pub section: Section,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<LeaseField>,
     pub shown: SectionShown,
 }
 
@@ -83,6 +86,8 @@ pub enum SectionShown {
     Content(Box<Content>),
     /// A space's sessions, with what this machine finds of them.
     Sessions(Box<SessionView>),
+    /// The value of a lease; none where it records none.
+    Value(Option<Value>),
     /// What it holds in one line; none for a section without content.
     Summary(Option<Summary>),
     Unread {
@@ -194,7 +199,9 @@ pub fn paths_from(selector: Selector) -> Vec<String> {
         .steps()
         .into_iter()
         .map(|step| step.prefix().to_owned());
-    let sections = Section::of(kind).iter().map(ToString::to_string);
+    let sections = Section::named(kind)
+        .into_iter()
+        .map(|section| section.to_string());
     let properties = Property::of(kind).iter().map(|property| property.path());
     (steps.chain(sections).chain(properties))
         .map(|path| format!("/{path}"))

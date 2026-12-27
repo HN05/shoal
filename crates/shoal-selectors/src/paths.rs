@@ -4,10 +4,11 @@ use std::fmt;
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::{Current, Kind, Property, Query, Refusal, Section};
+use crate::{Current, Kind, LeaseField, LeaseKind, Property, Query, Refusal, Section};
 
 /// What a path selects: entities, or a member of each, such as
-/// `s:blocked/name`, `m1/memory/free` or `s12/progress`.
+/// `s:blocked/name`, `m1/memory/free` or `s12/progress`. A lease's path may
+/// leave out the space, as `ports/web` does.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Path {
     pub entities: Entities,
@@ -20,6 +21,8 @@ pub struct Path {
 pub enum Entities {
     Query(Query),
     Current(Current),
+    /// The space the command acts on, which a lease's path leaves out.
+    Acting,
 }
 
 /// What an entity holds that a path names after it.
@@ -32,6 +35,18 @@ pub enum Member {
     Entry {
         section: Section,
         name: String,
+    },
+    /// One lease by its name, as in `s12/ports/web`, or each lease of a
+    /// pool, as in `s12/resources/devices`.
+    Lease {
+        kind: LeaseKind,
+        name: String,
+    },
+    /// A value of one lease, as in `s12/ports/web/number`.
+    LeaseValue {
+        kind: LeaseKind,
+        name: String,
+        field: LeaseField,
     },
 }
 
@@ -50,15 +65,14 @@ impl Path {
     fn route(text: &str, segments: &[&str]) -> Result<Vec<Self>, Refusal> {
         let at =
             (segments.iter().position(|segment| names_member(segment))).unwrap_or(segments.len());
-        if at == 0 {
-            return Err(Refusal::Memberless(text.to_owned()));
-        }
         let head = segments[..at].join("/");
         // Only a word alone is a current entity: `s3/..` steps up from one.
         let current = (at == 1).then(|| Current::parse(&head)).flatten();
-        let entities = match current {
-            Some(current) => Entities::Current(current?),
-            None => Entities::Query(Query::parse(&head)?),
+        let entities = match (segments.first(), current) {
+            (Some(first), _) if at == 0 && names_leases(first) => Entities::Acting,
+            _ if at == 0 => return Err(Refusal::Memberless(text.to_owned())),
+            (_, Some(current)) => Entities::Current(current?),
+            (_, None) => Entities::Query(Query::parse(&head)?),
         };
         let words = &segments[at..];
         if words.is_empty() {
@@ -98,6 +112,7 @@ impl Entities {
         match self {
             Self::Query(query) => Some(query.kind()),
             Self::Current(current) => current.kind(),
+            Self::Acting => Some(Kind::Space),
         }
     }
 }
@@ -120,6 +135,21 @@ impl Member {
             return Ok(Vec::new());
         };
         if let Some(section) = Section::of_word(first) {
+            if let (Some(lease), [_, ..]) = (LeaseKind::of(section), entry) {
+                let member = Self::lease(text, lease, entry)?;
+                return match kind.is_none_or(|kind| member.held_by(kind)) {
+                    true => Ok(vec![member]),
+                    false => Err(match (kind, member) {
+                        (Some(Kind::Machine), Self::LeaseValue { kind, name, .. }) => {
+                            Refusal::MachineLeaseValue {
+                                text: text.to_owned(),
+                                lease: format!("{kind}/{name}"),
+                            }
+                        }
+                        _ => refused(first),
+                    }),
+                };
+            }
             let member = match (entry, section.entries()) {
                 ([], _) => Self::Section(section),
                 (entry, Some(_)) => Self::Entry {
@@ -170,11 +200,38 @@ impl Member {
         })
     }
 
+    /// The lease of `kind` that `words` name, or the value of it that a word
+    /// after its name names.
+    fn lease(text: &str, kind: LeaseKind, words: &[&str]) -> Result<Self, Refusal> {
+        let named = kind.naming().words();
+        let (name, rest) = words.split_at(named.min(words.len()));
+        let refused = |word: &str| Refusal::Lease {
+            text: text.to_owned(),
+            kind,
+            word: word.to_owned(),
+        };
+        if let Some(word) = name.iter().find(|word| !names_lease(word)) {
+            return Err(refused(word));
+        }
+        let name = name.join("/");
+        match rest {
+            [] => Ok(Self::Lease { kind, name }),
+            [word] => {
+                let field = (kind.fields().iter()).find(|field| field.word() == *word);
+                let field = *field.ok_or_else(|| refused(word))?;
+                Ok(Self::LeaseValue { kind, name, field })
+            }
+            [_, word, ..] => Err(refused(word)),
+        }
+    }
+
     pub fn held_by(&self, kind: Kind) -> bool {
         match self {
             Self::Property(property) => Property::of(kind).contains(property),
-            Self::Section(section) | Self::Entry { section, .. } => {
-                Section::of(kind).contains(section)
+            Self::Section(section) | Self::Entry { section, .. } => section.held_by(kind),
+            Self::Lease { kind: lease, .. } => lease.section().held_by(kind),
+            Self::LeaseValue { kind: lease, .. } => {
+                kind == Kind::Space && lease.section().held_by(kind)
             }
         }
     }
@@ -184,6 +241,7 @@ impl Member {
         match self {
             Self::Property(property) => property.path(),
             Self::Section(section) | Self::Entry { section, .. } => section.word().to_owned(),
+            Self::Lease { kind, .. } | Self::LeaseValue { kind, .. } => kind.to_string(),
         }
     }
 }
@@ -194,6 +252,20 @@ pub(crate) fn names_member(segment: &str) -> bool {
     !segment.is_empty()
         && segment.bytes().all(|byte| byte.is_ascii_lowercase())
         && Kind::of_prefix(segment).is_none()
+}
+
+/// Whether `segment` names leases, whose paths may leave out the space that
+/// holds them.
+fn names_leases(segment: &str) -> bool {
+    Section::of_word(segment)
+        .is_some_and(|section| section == Section::Leases || LeaseKind::of(section).is_some())
+}
+
+/// Whether `word` may be a lease's or a pool's name, which has only
+/// letters, digits, `-` and `_`, so a path never needs to quote it.
+fn names_lease(word: &str) -> bool {
+    let held = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_';
+    !word.is_empty() && word.bytes().all(held)
 }
 
 /// The segments of each path `text` spells, one per combination of the
@@ -284,6 +356,8 @@ impl fmt::Display for Member {
             Self::Property(property) => property.fmt(f),
             Self::Section(section) => section.fmt(f),
             Self::Entry { section, name } => write!(f, "{section}/{name}"),
+            Self::Lease { kind, name } => write!(f, "{kind}/{name}"),
+            Self::LeaseValue { kind, name, field } => write!(f, "{kind}/{name}/{field}"),
         }
     }
 }
@@ -293,16 +367,17 @@ impl fmt::Display for Entities {
         match self {
             Self::Query(query) => query.fmt(f),
             Self::Current(current) => current.fmt(f),
+            Self::Acting => Ok(()),
         }
     }
 }
 
 impl fmt::Display for Path {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.entities.fmt(f)?;
-        match &self.member {
-            Some(member) => write!(f, "/{member}"),
-            None => Ok(()),
+        match (&self.entities, &self.member) {
+            (Entities::Acting, Some(member)) => member.fmt(f),
+            (entities, Some(member)) => write!(f, "{entities}/{member}"),
+            (entities, None) => entities.fmt(f),
         }
     }
 }

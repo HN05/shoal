@@ -119,3 +119,44 @@ fn the_machine_that_runs_a_space_refuses_its_sections_to_a_scope_that_cannot_rea
         assert_eq!(refused["type"], "error", "{read}: {refused}");
     }
 }
+
+#[test]
+fn another_machine_lists_the_leases_of_the_spaces_the_caller_reads() {
+    let (hub, laptop, there, space, laptop_selector) = laptop_space();
+    laptop.ok(&["acquire", "port", "web", "--space", &there]);
+    let own = workspace(&hub, "own");
+    let issued = hub.request(json!({"issue_scope": {"space": own}}));
+    let token = issued["data"].as_str().unwrap();
+    let path = format!("{laptop_selector}/ports");
+    let holders = || {
+        let mut command = hub.command();
+        let views = hub.ok_from(command.env("SHOAL_SCOPE_TOKEN", token), &["view", &path]);
+        let holders = shown_section(&views)["spaces"].clone();
+        (holders.as_array().unwrap().iter())
+            .map(|held| {
+                let port = &held["leases"]["ports"][0]["name"];
+                format!(
+                    "{}/{}",
+                    held["space"].as_str().unwrap(),
+                    port.as_str().unwrap()
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(holders(), [format!("{space}/web")]);
+    hub.ok(&["config", "set", "permissions.read_any_space", "deny"]);
+    assert_eq!(holders(), Vec::<String>::new());
+}
+
+#[test]
+fn an_offline_machine_s_leases_say_that_it_is_unreachable() {
+    let (hub, laptop, _, _, laptop_selector) = laptop_space();
+    offline(&hub, &laptop);
+    let path = format!("{laptop_selector}/leases");
+    let refused = hub.output(hub.command().args(["--json", "view", &path]));
+    assert!(!refused.status.success(), "{}", printed(&refused));
+    let error: Value = serde_json::from_slice(&refused.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "machine_unreachable", "{error}");
+    let notice = format!("{laptop_selector} is offline");
+    assert_eq!(error["error"]["message"], notice.as_str(), "{error}");
+}

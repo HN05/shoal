@@ -1,27 +1,27 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_selectors::{Kind, Section};
+use shoal_selectors::{Kind, LeaseKind, Section};
 
 use crate::edits::Edit;
 use crate::files::{AttachedFile, SentFile};
 use crate::log::LogEntry;
-use crate::model::{
-    Checkpoint, CleanupReason, Completion, ConflictCheck, Execution, PortReservation,
-};
+use crate::model::{Checkpoint, CleanupReason, Completion, ConflictCheck, Execution};
 use crate::processes::Leftover;
 use crate::progress::{Progress, RecordedBlocker};
 use crate::protocol::ErrorCode;
-use crate::resources::ResourceLease;
-use crate::sim::Simulator;
 use crate::status_lines::StatusLine;
 use crate::time::UnixTime;
 use crate::transcripts::SpaceSessions;
 
 pub use diffs::{DiffPage, FilePatch};
+pub use leases::{
+    Lease, LeaseRequest, LeasedContainers, Leases, MachineLeases, Services, SpaceLeases,
+};
 pub use space_fields::{Setup, SpaceFields, WorktreeFields};
 
 mod diffs;
 mod entries;
+mod leases;
 mod space_fields;
 mod space_status;
 mod summaries;
@@ -117,14 +117,6 @@ pub struct MachineUsage {
     pub capacity: Option<crate::placement::snapshot::Capacity>,
 }
 
-/// What the machine lends out: its simulators, each with the space that
-/// leases it.
-#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct MachineLeases {
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub simulators: Vec<Simulator>,
-}
-
 /// A blocker of the space, or with its step's name, of one step.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StepBlocker {
@@ -132,18 +124,6 @@ pub struct StepBlocker {
     pub step: Option<String>,
     #[serde(flatten)]
     pub blocker: RecordedBlocker,
-}
-
-#[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
-pub struct Leases {
-    #[serde(default)]
-    pub ports: Vec<PortReservation>,
-    #[serde(default)]
-    pub resources: Vec<ResourceLease>,
-    #[serde(default)]
-    pub simulators: Vec<Simulator>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub containers: Option<crate::containers::ContainerProject>,
 }
 
 /// A space's agent, how it runs now, and the sessions its agents
@@ -303,6 +283,11 @@ pub struct SpaceSections {
     pub sections: Vec<SectionSummary>,
 }
 
+/// The section that holds the leases of the kind `only`, or of every kind.
+fn lease_section(only: Option<LeaseKind>) -> Section {
+    only.map_or(Section::Leases, LeaseKind::section)
+}
+
 fn is_zero(count: &usize) -> bool {
     *count == 0
 }
@@ -317,7 +302,7 @@ impl Content {
             Self::Edits { .. } => Section::Edits,
             Self::Checkpoints { .. } => Section::Checkpoints,
             Self::Files { .. } | Self::AlertFiles { .. } => Section::Files,
-            Self::Leases(_) => Section::Leases,
+            Self::Leases(leases) => lease_section(leases.only),
             Self::Sessions(_) => Section::Sessions,
             Self::Usage(_) => Section::Usage,
             Self::Permissions { .. } => Section::Permissions,
@@ -327,7 +312,7 @@ impl Content {
             Self::Config { .. } => Section::Config,
             Self::MachineUsage(_) | Self::RunUsage { .. } => Section::Usage,
             Self::Queue { .. } => Section::Queue,
-            Self::MachineLeases(_) => Section::Leases,
+            Self::MachineLeases(leases) => lease_section(leases.only),
             Self::Branches { .. } => Section::Branches,
             Self::Commits(_) => Section::Commits,
             Self::Jobs { .. } => Section::Jobs,

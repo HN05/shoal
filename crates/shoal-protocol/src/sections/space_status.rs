@@ -3,12 +3,12 @@ use crate::model::{Execution, RepositoryPart, Space};
 use crate::status::{SpaceDetail, SpaceStatus};
 use crate::transcripts::SpaceSessions;
 
-use super::{Cleanup, Content, Leases, RunningJob, Sessions, SpaceUsage, StepBlocker};
+use super::{Cleanup, Content, RunningJob, Sessions, SpaceUsage, StepBlocker};
 
 impl Content {
     /// The sections a space's status holds, with its agents' and commands'
     /// `executions` and the `sessions` its agents reported: its progress,
-    /// blockers, leases, sessions, usage, permissions and cleanup.
+    /// blockers, sessions, usage, permissions and cleanup.
     pub fn of_status(
         status: SpaceStatus,
         executions: Vec<Execution>,
@@ -35,7 +35,6 @@ impl Content {
                 blocker: blocker.clone(),
             })
             .collect();
-        let mut leases = Leases::default();
         let mut usage = SpaceUsage {
             executions,
             tokens: status.tokens,
@@ -51,17 +50,12 @@ impl Content {
         };
         if let SpaceDetail::Workspace(worktree) = status.space {
             let worktree = *worktree;
-            leases.ports = worktree.ports;
-            leases.resources = worktree.resources;
-            leases.simulators = worktree.simulators;
-            leases.containers = worktree.containers;
             usage.leftovers = worktree.leftovers;
             usage.leftover_count = worktree.leftover_count;
         }
         vec![
             Self::Progress { progress },
             Self::Blockers { blockers },
-            Self::Leases(Box::new(leases)),
             Self::Sessions(Box::new(agent)),
             Self::Usage(Box::new(usage)),
             Self::Permissions {

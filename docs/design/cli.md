@@ -243,6 +243,32 @@ entries by their names, and `checkpoints` and `edits` by their
 numbers. A missing entry is refused, naming the entries the section
 holds. A word after another section is refused.
 
+`leases` holds every lease of a space, and each kind of lease has a section
+of its own: `ports`, `sims`, `containers`, `resources`, `repos` and
+`secrets`. An overview sums up only `leases`, so no lease counts twice, and
+names the kinds among its other paths. The words after a kind name one lease,
+then a value of it:
+
+| Path | Names |
+|---|---|
+| `s12/ports/web` | the port `web` |
+| `s12/ports/web/number` | its number |
+| `s12/resources/devices` | each lease in the pool `devices` |
+| `s12/resources/devices/tests` | the lease `tests` in it |
+| `s12/resources/devices/tests/member` | the member it leases |
+
+The words have fixed places, so a pool, a lease in it and a value never
+stand for each other, whatever their names. Lease names hold only letters,
+digits, `-` and `_`, so a path needs no quoting. A lease path without
+entities, such as `ports/web`, is the current space's, so it copies between
+spaces. Outside a space, a terminal picks one. A machine's `ports/web` is the
+lease of that name in each space the caller reads. A value of it is refused,
+since several spaces may hold one.
+
+A lease that waits for approval shows as its request, which leaves out the
+definition the request is bound to. That definition can name where a secret
+is kept.
+
 A `,` between two `/`s names siblings, each a path of its own:
 `s:blocked,waiting/name,priority` is `s:blocked,waiting/name` and
 `s:blocked,waiting/priority`, and `s3/pr,i` is `s3/pr` and `s3/i`. A `,`
@@ -313,7 +339,8 @@ appears in all of them. It holds:
 - for an entity or a set, the filters and the condition it still takes, and
   for a set the filters it has by default;
 - for a property, its type, units, operators and condition; for a section,
-  how a path names one of its entries.
+  how a path names one of its entries; for a lease, the values a path
+  names.
 
 A step whose records Shoal does not keep yet is left out. The description
 reads no entity. It is the same for an empty set, and does not say

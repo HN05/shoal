@@ -12,8 +12,12 @@ use tokio::task::JoinHandle;
 
 use super::*;
 use crate::daemon::answer::Answer;
+use crate::daemon::scope::Caller;
 use crate::daemon::scope::Scoped as _;
-use crate::daemon::test_support::{caller_in, configure, manager, recorded_chat, reopen};
+use crate::daemon::test_support::{
+    caller_in, configure, manager, readers::workspace_beside_readers, recorded_chat, reopen,
+};
+use crate::model::PortRequest;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 
 async fn space(manager: &Arc<Manager>, name: &str, parent: Option<&SpaceId>) -> Space {
@@ -384,4 +388,39 @@ async fn a_machine_reports_which_of_its_spaces_watch() {
         .collect();
     watching.sort();
     assert_eq!(watching, [("lead".into(), true), ("work".into(), false)]);
+}
+
+#[tokio::test]
+async fn a_watch_of_a_lease_path_reads_the_lease_and_its_value() {
+    let (root, manager) = manager().await;
+    let workspace = workspace_beside_readers(&manager, root.path()).await;
+    let watcher = space(&manager, "lead", None).await;
+    let held = manager.spaces.space_by_id(&workspace.id).await.unwrap();
+    let shown = shoal_selectors::Selector::Space(held.number);
+    let selector = SpaceSelector::id(&workspace.id);
+    let told = async |path: &str| {
+        let path = format!("{shown}/{path}");
+        let found = found(&manager, &watcher.id, &path).await;
+        let [found] = <[Found; 1]>::try_from(found).ok().unwrap();
+        found.facts.unwrap().summary()
+    };
+    assert_eq!(told("ports/web").await, "");
+    assert_eq!(told("ports/web/number").await, "");
+
+    let (request, root) = (PortRequest::default(), Caller::root());
+    let acquired = (manager.leases)
+        .acquire_port(&*manager, &selector, "web".into(), request, root)
+        .await;
+    acquired.unwrap();
+    let reserved = manager.leases.reserved_ports(Some(&workspace.id));
+    assert_eq!(told("ports/web").await, "ports/web held");
+    let expected = format!("number {}", reserved[0].port);
+    assert_eq!(told("ports/web/number").await, expected);
+
+    (manager.leases)
+        .release_port(&*manager, &selector, "web".into())
+        .await
+        .unwrap();
+    assert_eq!(told("ports/web").await, "");
+    assert_eq!(told("ports/web/number").await, "");
 }

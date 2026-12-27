@@ -1,13 +1,17 @@
 use anyhow::{Context as _, Result, bail};
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::hub::Member;
 use shoal_protocol::log::LogFilter;
 use shoal_protocol::protocol::{
-    ConfigMethod, ConfigTarget, HubMethod, QueueMethod, SimulatorMethod, SpaceMethod,
+    Body, ConfigMethod, ConfigTarget, HubMethod, OverviewMethod, QueueMethod, SpaceMethod,
 };
-use shoal_protocol::sections::{Content, MachineLeases, MachineUsage};
-use shoal_selectors::Section;
+use shoal_protocol::refusal::{Reason, Refusal};
+use shoal_protocol::sections::{Content, MachineLeases, MachineUsage, Services};
+use shoal_selectors::{LeaseKind, Section};
 
 use super::super::super::{Manager, scope::Caller};
+use super::lease_sections::LeaseReads;
+use super::space_elsewhere::shown_machine;
 use super::{SectionPage, config_files, confined};
 use crate::protocol::Operation;
 
@@ -45,21 +49,15 @@ impl<'a> MachineReads<'a> {
                     entries: manager.coordination.listed_queue(manager).await?,
                 })
             }
-            Section::Leases => {
-                self.ensure_here(section).await?;
-                let method = SimulatorMethod::SimOverview { workspace: None };
-                // A scoped caller sees only its own workspace's simulators.
-                let Operation::Simulator(SimulatorMethod::SimOverview { workspace }) =
-                    confined(manager, self.caller, method).await?
-                else {
-                    bail!("the simulators' read changed its kind");
-                };
-                let simulators = manager
-                    .leases
-                    .simulator_overview(manager, workspace.as_ref());
-                Ok(Content::MachineLeases(Box::new(MachineLeases {
-                    simulators: simulators.await?.simulators,
-                })))
+            Section::Leases
+            | Section::Ports
+            | Section::Sims
+            | Section::Containers
+            | Section::Resources
+            | Section::Repos
+            | Section::Secrets => {
+                let leases = self.leases(LeaseKind::of(section), page.services).await?;
+                Ok(Content::MachineLeases(Box::new(leases)))
             }
             Section::Log => {
                 self.ensure_here(section).await?;
@@ -99,6 +97,39 @@ impl<'a> MachineReads<'a> {
         }
     }
 
+    /// What the machine's spaces hold, which another machine reads itself.
+    async fn leases(&self, only: Option<LeaseKind>, services: Services) -> Result<MachineLeases> {
+        if shoal_resolver::daemon::Machines::here(self.manager).await? == self.id {
+            return LeaseReads::new(self.manager, self.caller)
+                .machine(only, services)
+                .await;
+        }
+        let machine = self.member().await?;
+        if !machine.connected {
+            let offline = format!("{} is offline", shown_machine(&machine));
+            return Err(Refusal::new(Reason::MachineUnreachable, offline).into());
+        }
+        let method = Operation::Overview(OverviewMethod::ReadMachineLeases { only, services });
+        let asked = (self.manager.hub).ask_machine(self.manager, &machine, method, self.caller);
+        let answer = (asked.await)
+            .with_context(|| format!("{} could not read its leases", shown_machine(&machine)))?;
+        let Body::Section(content) = answer else {
+            bail!("the read of leases answered without a section");
+        };
+        let section = content.section();
+        let Content::MachineLeases(leases) = *content else {
+            bail!("the read of leases answered with {section}");
+        };
+        Ok(*leases)
+    }
+
+    async fn member(&self) -> Result<Member> {
+        let machines = self.manager.hub.selectable_machines(self.manager).await?;
+        (machines.into_iter())
+            .find(|machine| machine.id == self.id)
+            .with_context(|| format!("machine {} is gone", self.id))
+    }
+
     /// Refuses a section of another machine, whose records this machine
     /// does not keep.
     async fn ensure_here(&self, section: Section) -> Result<()> {
@@ -110,10 +141,7 @@ impl<'a> MachineReads<'a> {
     }
 
     async fn usage(&self) -> Result<Content> {
-        let machines = self.manager.hub.selectable_machines(self.manager).await?;
-        let machine = (machines.into_iter())
-            .find(|machine| machine.id == self.id)
-            .with_context(|| format!("machine {} is gone", self.id))?;
+        let machine = self.member().await?;
         let capacity = match machine.is_alone() {
             true => Some(self.manager.agents.queue_room(self.manager).await?),
             false => machine.capacity,

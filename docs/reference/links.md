@@ -348,6 +348,10 @@ work comes to, such as links, threads, approvals, blockers and completion.
 `s12/log` reports every entry of its log. It includes what your own space did
 to an entity.
 
+`s12/ports` reports each port the space reserves or releases, and
+`s12/ports/web/number` when that number changes. Every
+[path to a lease](resources.md#view-leases) works this way.
+
 An alert starts a turn of the agent, so a space's watches leave out what those
 turns change:
 

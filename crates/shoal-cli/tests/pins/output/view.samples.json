@@ -36137,7 +36137,8 @@
             "shown": {
               "content": {
                 "section": "machine_leases",
-                "simulators": [
+                "spaces": [],
+                "unleased_simulators": [
                   {
                     "acquirer": {
                       "kind": "user"
@@ -36234,7 +36235,8 @@
             "section": "leases",
             "shown": {
               "content": {
-                "section": "machine_leases"
+                "section": "machine_leases",
+                "spaces": []
               }
             }
           },
@@ -43574,6 +43576,57 @@
             "effect": "read"
           }
         ],
+        "kind": "space",
+        "names": {
+          "entry": "/<pool>/<name>",
+          "path": "/resources",
+          "type": "section"
+        },
+        "path": "s12/resources"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "name": "web",
+          "section": "ports",
+          "type": "entry",
+          "values": [
+            "/number",
+            "/env",
+            "/reason"
+          ]
+        },
+        "path": "s12/ports/web"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
+        "kind": "space",
+        "names": {
+          "kind": "ports",
+          "name": "web",
+          "type": "lease_value",
+          "value": "number"
+        },
+        "path": "s12/ports/web/number"
+      },
+      {
+        "commands": [
+          {
+            "command": "view",
+            "effect": "read"
+          }
+        ],
         "kind": "post",
         "names": {
           "operators": [
@@ -43812,6 +43865,414 @@
           "/name"
         ],
         "selector": "m1"
+      }
+    ]
+  },
+  {
+    "total": 1,
+    "views": [
+      {
+        "entity": {
+          "id": "space-3",
+          "kind": "space",
+          "name": "space-3"
+        },
+        "sections": [
+          {
+            "section": "leases",
+            "shown": {
+              "content": {
+                "containers": {
+                  "acquirer": {
+                    "kind": "user"
+                  },
+                  "compose": "compose.yaml",
+                  "error": null,
+                  "project": "fix-login",
+                  "reason": null,
+                  "runtime": "docker",
+                  "services": [
+                    {
+                      "ports": [
+                        {
+                          "protocol": "tcp",
+                          "published": 54321,
+                          "target": 5432
+                        }
+                      ],
+                      "service": "db",
+                      "state": "running"
+                    }
+                  ],
+                  "services_error": "the runtime stopped",
+                  "state": "running",
+                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                },
+                "ports": [],
+                "requests": [
+                  {
+                    "kind": "ports",
+                    "name": "web",
+                    "reason": "Run the tests",
+                    "request": "s3/ap2",
+                    "status": "approved"
+                  },
+                  {
+                    "kind": "sims",
+                    "name": "default",
+                    "reason": "Run the tests",
+                    "request": "s3/ap3",
+                    "status": "denied"
+                  },
+                  {
+                    "kind": "resources",
+                    "name": "devices/tests",
+                    "reason": "Run the tests",
+                    "request": "s3/ap4",
+                    "status": "outdated"
+                  },
+                  {
+                    "kind": "repos",
+                    "name": "docs/default",
+                    "reason": "Run the tests",
+                    "request": "s3/ap5",
+                    "status": "withdrawn"
+                  },
+                  {
+                    "kind": "secrets",
+                    "name": "npm-token",
+                    "reason": "Run the tests",
+                    "request": "s3/ap6",
+                    "status": "pending"
+                  }
+                ],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "leases",
+            "shown": {
+              "content": {
+                "containers": {
+                  "acquirer": {
+                    "kind": "user"
+                  },
+                  "compose": "compose.yaml",
+                  "error": null,
+                  "project": "fix-login",
+                  "reason": null,
+                  "runtime": "docker",
+                  "state": "running",
+                  "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+                },
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "ports",
+            "shown": {
+              "content": {
+                "only": "ports",
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "ports",
+            "shown": {
+              "content": {
+                "only": "ports",
+                "section": "machine_leases",
+                "spaces": []
+              }
+            }
+          },
+          {
+            "section": "sims",
+            "shown": {
+              "content": {
+                "only": "sims",
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "sims",
+            "shown": {
+              "content": {
+                "only": "sims",
+                "section": "machine_leases",
+                "spaces": []
+              }
+            }
+          },
+          {
+            "section": "containers",
+            "shown": {
+              "content": {
+                "only": "containers",
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "containers",
+            "shown": {
+              "content": {
+                "only": "containers",
+                "section": "machine_leases",
+                "spaces": []
+              }
+            }
+          },
+          {
+            "section": "resources",
+            "shown": {
+              "content": {
+                "only": "resources",
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "resources",
+            "shown": {
+              "content": {
+                "only": "resources",
+                "section": "machine_leases",
+                "spaces": []
+              }
+            }
+          },
+          {
+            "section": "repos",
+            "shown": {
+              "content": {
+                "only": "repos",
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "repos",
+            "shown": {
+              "content": {
+                "only": "repos",
+                "section": "machine_leases",
+                "spaces": []
+              }
+            }
+          },
+          {
+            "section": "secrets",
+            "shown": {
+              "content": {
+                "only": "secrets",
+                "ports": [],
+                "resources": [],
+                "section": "leases",
+                "simulators": []
+              }
+            }
+          },
+          {
+            "section": "secrets",
+            "shown": {
+              "content": {
+                "only": "secrets",
+                "section": "machine_leases",
+                "spaces": []
+              }
+            }
+          },
+          {
+            "section": "leases",
+            "shown": {
+              "content": {
+                "section": "machine_leases",
+                "spaces": [
+                  {
+                    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                    "leases": {
+                      "ports": [],
+                      "requests": [
+                        {
+                          "kind": "ports",
+                          "name": "web",
+                          "reason": "Run the tests",
+                          "request": "s3/ap2",
+                          "status": "approved"
+                        },
+                        {
+                          "kind": "sims",
+                          "name": "default",
+                          "reason": "Run the tests",
+                          "request": "s3/ap3",
+                          "status": "denied"
+                        },
+                        {
+                          "kind": "resources",
+                          "name": "devices/tests",
+                          "reason": "Run the tests",
+                          "request": "s3/ap4",
+                          "status": "outdated"
+                        },
+                        {
+                          "kind": "repos",
+                          "name": "docs/default",
+                          "reason": "Run the tests",
+                          "request": "s3/ap5",
+                          "status": "withdrawn"
+                        },
+                        {
+                          "kind": "secrets",
+                          "name": "npm-token",
+                          "reason": "Run the tests",
+                          "request": "s3/ap6",
+                          "status": "pending"
+                        }
+                      ],
+                      "resources": [],
+                      "simulators": []
+                    },
+                    "name": "Fix login",
+                    "space": "s3"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "entry": "web",
+            "field": "number",
+            "section": "ports",
+            "shown": {
+              "value": {
+                "type": "number",
+                "value": 3000
+              }
+            }
+          },
+          {
+            "entry": "web",
+            "field": "env",
+            "section": "ports",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "env 0"
+              }
+            }
+          },
+          {
+            "entry": "default",
+            "field": "device",
+            "section": "sims",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "device 0"
+              }
+            }
+          },
+          {
+            "entry": "default",
+            "field": "runtime",
+            "section": "sims",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "runtime 0"
+              }
+            }
+          },
+          {
+            "entry": "default",
+            "field": "udid",
+            "section": "sims",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "udid 0"
+              }
+            }
+          },
+          {
+            "entry": "default",
+            "field": "state",
+            "section": "sims",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "state 0"
+              }
+            }
+          },
+          {
+            "entry": "devices/tests",
+            "field": "member",
+            "section": "resources",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "member 0"
+              }
+            }
+          },
+          {
+            "entry": "devices/tests",
+            "field": "mode",
+            "section": "resources",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "mode 0"
+              }
+            }
+          },
+          {
+            "entry": "devices/tests",
+            "field": "reason",
+            "section": "resources",
+            "shown": {
+              "value": null
+            }
+          },
+          {
+            "entry": "docs/default",
+            "field": "path",
+            "section": "repos",
+            "shown": {
+              "value": {
+                "type": "text",
+                "value": "path 0"
+              }
+            }
+          }
+        ],
+        "selector": "s3"
       }
     ]
   }

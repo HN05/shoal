@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::list_status::ListStatus;
-use shoal_protocol::sections::{Content, StepBlocker, Summary};
+use shoal_protocol::sections::{Content, Lease, Leases, StepBlocker, Summary};
 use shoal_protocol::status_lines::{Blocking, Checks, Line, Party, PrState, SpaceLine};
 use shoal_protocol::view_rows::Field;
-use shoal_selectors::Value;
+use shoal_selectors::{LeaseField, Value};
 
 const IN_PROGRESS: &str = "in progress";
 
@@ -164,12 +164,17 @@ impl Facts {
     pub fn of_fields(fields: &[Field]) -> Self {
         let mut facts = Self::default();
         for field in fields {
-            let value = field.value.as_ref().map(|value| match value {
-                Value::Text(text) => text.clone(),
-                value => value.to_string(),
-            });
+            let value = field.value.as_ref().map(in_words);
             facts.set_some(&field.property.path(), value);
         }
+        facts
+    }
+
+    /// The one fact of a path to a lease's value.
+    pub fn of_lease_value(leases: &Leases, field: LeaseField) -> Self {
+        let mut facts = Self::default();
+        let value = leases.value(field).as_ref().map(in_words);
+        facts.set_some(field.word(), value);
         facts
     }
 
@@ -216,6 +221,18 @@ impl Facts {
                     facts.names("changed on both sides", &check.changed_on_both_sides);
                 }
             }
+            Content::Leases(leases) => {
+                for lease in leases.each() {
+                    facts.set(lease.path(), standing(lease));
+                }
+            }
+            Content::MachineLeases(leases) => {
+                for space in &leases.spaces {
+                    for lease in space.leases.each() {
+                        facts.set(format!("{}/{}", space.space, lease.path()), standing(lease));
+                    }
+                }
+            }
             _ => match content.summary() {
                 Some(Summary::Count { count, .. }) => {
                     facts.set(section.word(), count.to_string());
@@ -225,6 +242,22 @@ impl Facts {
             },
         }
         facts
+    }
+}
+
+fn in_words(value: &Value) -> String {
+    match value {
+        Value::Text(text) => text.clone(),
+        value => value.to_string(),
+    }
+}
+
+fn standing(lease: Lease<'_>) -> String {
+    match lease {
+        Lease::Request(asked) => asked.status.to_string(),
+        Lease::Port(_) | Lease::Simulator(_) | Lease::Containers(_) | Lease::Resource(_) => {
+            "held".to_owned()
+        }
     }
 }
 

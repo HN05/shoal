@@ -113,13 +113,30 @@ impl Leases {
         selector: Option<&SpaceSelector>,
     ) -> Result<ContainerOverview> {
         let owner = self.workspace_filter(daemon, selector).await?;
-        let recorded = records::list(&self.store.state(), owner.as_ref());
-        let projects = stream::iter(recorded)
-            .map(|recorded| self.describe_containers(daemon, recorded.project))
+        let projects = self.described_projects(daemon, owner.as_ref()).await;
+        Ok(ContainerOverview { projects })
+    }
+
+    /// The recorded projects of `owner`, or of every workspace, each with
+    /// the services its runtime lists.
+    pub async fn described_projects(
+        &self,
+        daemon: &dyn Daemon,
+        owner: Option<&SpaceId>,
+    ) -> Vec<Containers> {
+        stream::iter(self.container_projects(owner))
+            .map(|project| self.describe_containers(daemon, project))
             .buffered(PROJECTS_LISTED_AT_ONCE)
             .collect()
-            .await;
-        Ok(ContainerOverview { projects })
+            .await
+    }
+
+    pub fn container_projects(&self, owner: Option<&SpaceId>) -> Vec<ContainerProject> {
+        let recorded = records::list(&self.store.state(), owner);
+        recorded
+            .into_iter()
+            .map(|recorded| recorded.project)
+            .collect()
     }
 
     pub fn container_project(&self, id: &SpaceId) -> Option<Recorded> {

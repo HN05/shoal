@@ -1,6 +1,8 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_selectors::{Entities, Member, Path, Property, Query, Section, Selector, Value};
+use shoal_selectors::{
+    Entities, LeaseField, Member, Path, Property, Query, Section, Selector, Value,
+};
 
 use crate::entities::Entity;
 use crate::status_lines::Line;
@@ -37,8 +39,13 @@ pub fn names_one_section(paths: &[Path]) -> bool {
     matches!(
         paths,
         [Path {
-            entities: Entities::Query(Query::One(_)) | Entities::Current(_),
-            member: Some(Member::Section(_) | Member::Entry { .. }),
+            entities: Entities::Query(Query::One(_)) | Entities::Current(_) | Entities::Acting,
+            member: Some(
+                Member::Section(_)
+                    | Member::Entry { .. }
+                    | Member::Lease { .. }
+                    | Member::LeaseValue { .. },
+            ),
         }]
     )
 }
@@ -87,10 +94,13 @@ pub struct Field {
     pub value: Option<Value>,
 }
 
-/// A section of an entity, or with `entry` only that entry of it.
+/// A section of an entity, or with `entry` only that entry of it, or with
+/// `field` only that value of the lease `entry` names.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NamedSection {
     pub section: Section,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<LeaseField>,
 }

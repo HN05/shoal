@@ -13,6 +13,8 @@ impl Content {
                 names(checkpoints, |checkpoint| checkpoint.number.to_string())
             }
             Self::Edits { edits } => names(edits, |edit| edit.number.to_string()),
+            Self::Leases(leases) => leases.names(),
+            Self::MachineLeases(leases) => leases.names(),
             _ => Vec::new(),
         }
     }
@@ -21,6 +23,25 @@ impl Content {
     /// where it holds none of that name, or holds no named entries.
     pub fn entry(self, name: &str) -> Result<Self, Vec<String>> {
         let names = self.entry_names();
+        // The name of a pool stands for each lease in it.
+        match self {
+            Self::Leases(leases) => {
+                let named = leases.named(name);
+                let found = named.each().next().is_some();
+                return match found {
+                    true => Ok(Self::Leases(Box::new(named))),
+                    false => Err(names),
+                };
+            }
+            Self::MachineLeases(leases) => {
+                let named = leases.named(name);
+                return match named.spaces.is_empty() {
+                    true => Err(names),
+                    false => Ok(Self::MachineLeases(Box::new(named))),
+                };
+            }
+            _ => {}
+        }
         let Some(at) = names.iter().position(|each| each == name) else {
             return Err(names);
         };

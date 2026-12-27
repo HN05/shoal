@@ -146,8 +146,12 @@ impl Named {
     }
 
     fn add(&mut self, member: Option<&Member>) {
-        let mut section = |section, entry| {
-            let named = NamedSection { section, entry };
+        let mut section = |section, entry, field| {
+            let named = NamedSection {
+                section,
+                entry,
+                field,
+            };
             if !self.sections.contains(&named) {
                 self.sections.push(named);
             }
@@ -156,11 +160,15 @@ impl Named {
             None => self.whole = true,
             Some(Member::Property(property)) if self.properties.contains(property) => {}
             Some(Member::Property(property)) => self.properties.push(*property),
-            Some(Member::Section(named)) => section(*named, None),
+            Some(Member::Section(named)) => section(*named, None, None),
             Some(Member::Entry {
                 section: named,
                 name,
-            }) => section(*named, Some(name.clone())),
+            }) => section(*named, Some(name.clone()), None),
+            Some(Member::Lease { kind, name }) => section(kind.section(), Some(name.clone()), None),
+            Some(Member::LeaseValue { kind, name, field }) => {
+                section(kind.section(), Some(name.clone()), Some(*field));
+            }
         }
     }
 }
@@ -225,6 +233,7 @@ fn query(path: &Path) -> Result<Cow<'_, Query>> {
     match &path.entities {
         Entities::Query(query) => Ok(Cow::Borrowed(query)),
         Entities::Current(Current::Machine) => Ok(Cow::Owned(Query::One(Selector::ThisMachine))),
+        Entities::Acting => bail!("`{path}` names no space, which the client resolves"),
         Entities::Current(_) => bail!("`{path}` names a current entity, which the client resolves"),
     }
 }

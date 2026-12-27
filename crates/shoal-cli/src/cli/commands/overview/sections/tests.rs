@@ -143,7 +143,7 @@ fn a_thread_diff_cut_to_its_page_says_so() {
     let content = Content::ThreadDiff {
         diffs: vec![serde_json::from_value(diff).unwrap()],
     };
-    let lines = lines(&content, None, Palette::stdout(true));
+    let lines = lines(&content, None, None, Palette::stdout(true));
     assert_eq!(lines.last().map(String::as_str), Some("…"), "{lines:?}");
 }
 
@@ -156,7 +156,7 @@ fn a_log_tail_says_it_shows_the_end_of_the_log() {
     let content = Content::RunLog {
         logs: vec![serde_json::from_value(log).unwrap()],
     };
-    let lines = lines(&content, None, Palette::stdout(true));
+    let lines = lines(&content, None, None, Palette::stdout(true));
     assert!(
         lines.iter().any(|line| line.contains("end of the log")),
         "{lines:?}"
@@ -168,7 +168,7 @@ fn commits_the_forge_cut_at_its_limit_say_the_pr_may_have_more() {
     let commit = serde_json::json!({"id": "a".repeat(40), "subject": "Fix", "author": "agent"});
     let listed = serde_json::json!({"commits": [commit], "limit": 1});
     let content = Content::Commits(serde_json::from_value(listed).unwrap());
-    let lines = lines(&content, None, Palette::stdout(true));
+    let lines = lines(&content, None, None, Palette::stdout(true));
     assert!(
         lines
             .last()

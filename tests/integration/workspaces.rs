@@ -20,6 +20,7 @@ mod herdr_default;
 mod hooks;
 mod interrupt;
 mod launch;
+mod lease_paths;
 mod live_views;
 mod master;
 mod names;

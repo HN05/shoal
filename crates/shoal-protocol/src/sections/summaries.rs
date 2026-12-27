@@ -1,7 +1,7 @@
 use crate::edits::EditAuthor;
 use crate::forge::ci::JobState;
 
-use super::{Content, SectionSummary, Sessions, Summary, UnreadSections};
+use super::{Content, Leases, SectionSummary, Sessions, Summary, UnreadSections};
 
 impl Content {
     /// What an overview says of the section; none when it holds nothing.
@@ -36,13 +36,7 @@ impl Content {
             Self::Checkpoints { checkpoints } => count(checkpoints.len(), 0),
             Self::Files { files } => count(files.len(), 0),
             Self::AlertFiles { files } => count(files.len(), 0),
-            Self::Leases(leases) => {
-                let held = leases.ports.len()
-                    + leases.resources.len()
-                    + leases.simulators.len()
-                    + usize::from(leases.containers.is_some());
-                count(held, 0)
-            }
+            Self::Leases(leases) => held(leases.held(), leases.pending()),
             Self::Sessions(sessions) => sessions.summary(),
             // Left-running processes or a recorded turn are usage too, once
             // every execution has exited.
@@ -68,7 +62,13 @@ impl Content {
             Self::ThreadDiff { diffs } => count(diffs.len(), 0),
             Self::Code { references } => count(references.len(), 0),
             Self::Queue { entries } => count(entries.len(), 0),
-            Self::MachineLeases(leases) => count(leases.simulators.len(), 0),
+            Self::MachineLeases(leases) => {
+                let each = || leases.spaces.iter().map(|space| &space.leases);
+                held(
+                    each().map(Leases::held).sum(),
+                    each().map(Leases::pending).sum(),
+                )
+            }
             Self::Branches { branches } => count(branches.len(), 0),
             Self::Commits(listed) => match listed.limit {
                 Some(limit) => Some(Summary::Text {
@@ -163,4 +163,12 @@ impl Sessions {
 /// `count` items, `noted` of them needing attention; none when empty.
 fn count(count: usize, noted: usize) -> Option<Summary> {
     (count > 0).then_some(Summary::Count { count, noted })
+}
+
+/// `leases` held and `pending` requests for others; none without either.
+fn held(leases: usize, pending: usize) -> Option<Summary> {
+    (leases + pending > 0).then_some(Summary::Count {
+        count: leases,
+        noted: pending,
+    })
 }

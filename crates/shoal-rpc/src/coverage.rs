@@ -366,6 +366,7 @@ coverage! {
         ViewSection => Exposed(&["shoal/views/read_section"]),
         ReadSpaceSections => Excluded(DAEMONS),
         ReadSpaceSection => Excluded(DAEMONS),
+        ReadMachineLeases => Excluded(DAEMONS),
         AwaitCommit => Planned,
     }
     Demo(DemoMethod) {

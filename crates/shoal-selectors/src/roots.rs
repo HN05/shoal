@@ -88,7 +88,7 @@ impl Path {
         match &self.entities {
             Entities::Query(Query::One(selector)) => selector.root(),
             Entities::Query(Query::Set(set)) => set.from()?.root(),
-            Entities::Current(_) => None,
+            Entities::Current(_) | Entities::Acting => None,
         }
     }
 
@@ -98,7 +98,7 @@ impl Path {
         let query = match &self.entities {
             Entities::Query(Query::One(selector)) => Query::One(selector.rooted(root)?),
             Entities::Query(Query::Set(set)) => Query::Set(set.starting(set.from()?.rooted(root)?)),
-            Entities::Current(_) => return None,
+            Entities::Current(_) | Entities::Acting => return None,
         };
         Some(Self {
             entities: Entities::Query(query),

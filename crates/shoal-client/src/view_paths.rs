@@ -1,13 +1,13 @@
-//! Resolve a view's current selectors where the client runs.
+//! Resolve what a view's paths leave to where the client runs.
 use std::path::{Path as Directory, PathBuf};
 
 use anyhow::Result;
 use shoal_protocol::{labels, repository, space_names::SpaceSelector};
-use shoal_selectors::{Current, Entities, Path, Query, Selector};
+use shoal_selectors::{Current, Entities, Path, Query, Refusal, Selector};
 
 use crate::{
     connection::{Daemon, not_found},
-    spaces::resolve_current,
+    spaces::{locate, resolve_current},
 };
 
 pub struct ViewPlace {
@@ -23,6 +23,10 @@ impl ViewPlace {
                 Entities::Current(current) => {
                     current_selector(daemon, current, self.directory.as_deref()).await?
                 }
+                Entities::Acting => match &self.space {
+                    Some(space) => Selector::Space(locate(daemon, space.clone()).await?.number()),
+                    None => return Err(Refusal::Spaceless(path.to_string()).into()),
+                },
                 Entities::Query(Query::One(selector)) => self.selector(daemon, selector).await?,
                 Entities::Query(Query::Set(ref set)) => {
                     if let Some(from) = set.from() {

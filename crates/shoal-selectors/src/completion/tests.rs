@@ -272,6 +272,22 @@ fn a_named_entry_completes_only_in_a_section_its_owner_holds() {
 }
 
 #[test]
+fn a_lease_completes_after_its_kind_and_its_pool() {
+    let entry = |section| Typing::Entry {
+        owner: selector("s12"),
+        section,
+    };
+    assert_eq!(Typing::of("s12/ports/"), entry(Section::Ports));
+    assert_eq!(Typing::of("s12/secrets/to"), entry(Section::Secrets));
+    assert_eq!(Typing::of("s12/resources/"), entry(Section::Resources));
+    assert_eq!(
+        Typing::of("s12/resources/devices/te"),
+        entry(Section::Resources)
+    );
+    assert_eq!(Typing::of("i42/ports/"), Typing::Nothing);
+}
+
+#[test]
 fn a_filter_offers_the_states_of_its_sets_kind() {
     let negated = texts(SPACES, "m1/s:-do");
     assert_eq!(negated.len(), Kind::Space.filters().len());

@@ -186,6 +186,12 @@ impl<'a> ForgeReads<'a> {
             | Section::Checkpoints
             | Section::Files
             | Section::Leases
+            | Section::Ports
+            | Section::Sims
+            | Section::Containers
+            | Section::Resources
+            | Section::Repos
+            | Section::Secrets
             | Section::Sessions
             | Section::Usage
             | Section::Permissions

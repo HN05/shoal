@@ -1,5 +1,5 @@
 use crate::paths::{names_member, opens_entry, segments};
-use crate::{Filter, Kind, Path, Property, Query, Section, Selector};
+use crate::{Filter, Kind, LeaseKind, Path, Property, Query, Section, Selector};
 
 mod conditions;
 pub use conditions::Condition;
@@ -78,6 +78,20 @@ pub enum Names {
     Literal,
 }
 
+/// The owner and the section of the segments `before` a name that a path
+/// goes on with, such as `s12/files/` or `s12/resources/devices/`.
+fn entered<'a>(before: &'a [&'a str]) -> Option<(&'a [&'a str], &'a str)> {
+    let leases = |word: &&str| {
+        let kind = Section::of_word(word).and_then(LeaseKind::of);
+        kind.map_or(0, |kind| kind.naming().words())
+    };
+    let at = (before.iter())
+        .position(|word| opens_entry(word) || leases(word) > 0)
+        .filter(|at| *at > 0)?;
+    let named = before.len() - at - 1;
+    (named == 0 || named < leases(&before[at])).then(|| (&before[..at], before[at]))
+}
+
 impl Typing {
     pub fn of(word: &str) -> Self {
         if let Some(open) = conditions::unclosed(word) {
@@ -89,13 +103,10 @@ impl Typing {
         let Some((last, before)) = segments.split_last() else {
             return Self::Nothing;
         };
-        if let [owner @ .., section] = before
-            && !owner.is_empty()
-            && opens_entry(section)
-        {
+        if let Some((owner, section)) = entered(before) {
             let owner = Selector::parse(&owner.join("/")).ok();
             return match (owner, Section::of_word(section)) {
-                (Some(owner), Some(section)) if Section::of(owner.kind()).contains(&section) => {
+                (Some(owner), Some(section)) if section.held_by(owner.kind()) => {
                     Self::Entry { owner, section }
                 }
                 _ => Self::Nothing,
@@ -262,11 +273,11 @@ impl Accepts {
         let Some((first, others)) = kinds.split_first().filter(|_| self.members) else {
             return Vec::new();
         };
-        (Section::of(*first).iter())
-            .filter(|section| (others.iter()).all(|kind| Section::of(*kind).contains(section)))
+        (Section::named(*first).into_iter())
+            .filter(|section| others.iter().all(|kind| section.held_by(*kind)))
             .map(|section| Word {
                 text: format!("{head}{section}"),
-                names: Names::Section(*section),
+                names: Names::Section(section),
             })
             .collect()
     }

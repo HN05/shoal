@@ -186,3 +186,28 @@ async fn invalid_current_members_and_label_steps_are_invalid_targets() {
         assert_eq!(error_code(&refused).1, Some("invalid_target"), "{refused}");
     }
 }
+
+#[tokio::test]
+async fn a_lease_path_without_a_space_is_of_the_one_named_or_run_in() {
+    let fixture = Fixture::start().await;
+    let other = fixture.daemon.workspace("second").await;
+    let mut agent = fixture.client(fixture.agent(&other).await).await;
+    let mut user = fixture.client(fixture.user()).await;
+    let own = SpaceSelector::Number(other.number).to_string();
+
+    let bare = json!({"paths": ["ports"]});
+    let run_in = agent.result("shoal/views/rows", bare.clone()).await;
+    let named = json!({"paths": ["ports"], "space": own});
+    let named = user.result("shoal/views/rows", named).await;
+    let refused = user.call("shoal/views/rows", bare).await;
+    let section = json!({"selector": own, "section": "ports"});
+    let section = user.result("shoal/views/read_section", section).await;
+
+    for rows in [run_in, named] {
+        conforms(&rows, "shoal/views/rows");
+        assert_eq!(rows["rows"][0]["selector"], own, "{rows}");
+        assert_eq!(rows["rows"][0]["sections"][0]["section"], "ports", "{rows}");
+    }
+    assert_eq!(error_code(&refused).1, Some("invalid_target"), "{refused}");
+    conforms(&section, "shoal/views/read_section");
+}

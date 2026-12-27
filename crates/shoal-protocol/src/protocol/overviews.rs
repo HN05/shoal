@@ -4,6 +4,7 @@ use shoal_selectors::{Section, Selector};
 
 use super::{Forwarding, Lifetime, Target};
 use crate::change_log::Sequence;
+use crate::sections::Services;
 use crate::space_names::SpaceSelector;
 use shoal_ids::space_ids::SpaceId;
 
@@ -74,6 +75,17 @@ pub enum OverviewMethod {
         limit: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<String>,
+        #[serde(default, skip_serializing_if = "Services::is_listed")]
+        services: Services,
+    },
+    /// What the spaces of this machine that the caller reads hold, of the
+    /// kind `only` or of every kind, for another machine's read of it.
+    /// Answers with [`super::Body::Section`].
+    ReadMachineLeases {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        only: Option<shoal_selectors::LeaseKind>,
+        #[serde(default, skip_serializing_if = "Services::is_listed")]
+        services: Services,
     },
     /// Wait for a commit other than `after`, the last one the caller read
     /// from, any of which may change what a view shows; without it, answer
@@ -93,7 +105,8 @@ impl OverviewMethod {
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
-            | Self::ReadSpaceSection { .. } => Lifetime::Reply,
+            | Self::ReadSpaceSection { .. }
+            | Self::ReadMachineLeases { .. } => Lifetime::Reply,
         }
     }
 
@@ -105,6 +118,7 @@ impl OverviewMethod {
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
             | Self::ReadSpaceSection { .. }
+            | Self::ReadMachineLeases { .. }
             | Self::AwaitCommit { .. } => true,
         }
     }
@@ -117,6 +131,7 @@ impl OverviewMethod {
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
             | Self::ReadSpaceSection { .. }
+            | Self::ReadMachineLeases { .. }
             | Self::AwaitCommit { .. } => true,
         }
     }
@@ -130,7 +145,9 @@ impl OverviewMethod {
             | Self::ViewSection { .. }
             | Self::ViewLabels { .. }
             | Self::AwaitCommit { .. } => Forwarding::Never,
-            Self::ReadSpaceSections { .. } | Self::ReadSpaceSection { .. } => Forwarding::Online,
+            Self::ReadSpaceSections { .. }
+            | Self::ReadSpaceSection { .. }
+            | Self::ReadMachineLeases { .. } => Forwarding::Online,
         }
     }
 
@@ -144,6 +161,7 @@ impl OverviewMethod {
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
             | Self::ReadSpaceSection { .. }
+            | Self::ReadMachineLeases { .. }
             | Self::AwaitCommit { .. } => None,
         }
     }

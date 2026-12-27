@@ -48,6 +48,7 @@ impl<'a> SpaceElsewhere<'a> {
             section,
             limit: page.limit,
             after: page.after.clone(),
+            services: page.services,
         };
         let shown = format!("{}/{section}", self.shown);
         let Body::Section(content) = self.ask(machine, method, &shown).await? else {
@@ -144,7 +145,7 @@ fn reached(listed: Result<Option<Member>>) -> Result<Box<Member>, Unreached> {
 
 /// A machine by its selector, such as `m3`, or by its name where the hub
 /// gave it no number.
-fn shown_machine(machine: &Member) -> String {
+pub(super) fn shown_machine(machine: &Member) -> String {
     match machine.number.get() {
         0 => format!("machine {}", machine.name),
         _ => Selector::Machine(machine.number).to_string(),

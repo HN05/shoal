@@ -5,6 +5,38 @@ the workspace holds. Add a kind to narrow either listing. Use
 `shoal leases --all` across workspaces or [select a machine](network.md#inspect-one-machine)
 with `shoal leases --machine m2`.
 
+## View leases
+
+`shoal view s12/leases` lists what space 12 holds, one lease per line. Each
+line starts with the lease's path, which you can copy to show it alone:
+
+```sh
+shoal view s12/ports               # The space's ports
+shoal view s12/ports/web           # One port
+shoal view s12/ports/web/number    # Its number alone
+shoal view resources/devices       # This space's leases in the pool devices
+shoal view resources/devices/tests # The lease named tests in that pool
+shoal view m/ports                 # Each machine's ports, by space
+```
+
+The kinds are `ports`, `sims`, `containers`, `resources`, `repos` and
+`secrets`. A path that starts with a kind is your current space's. Outside a
+space, a terminal picks one.
+
+| Kind | Values |
+| --- | --- |
+| `ports` | `number`, `env`, `reason` |
+| `sims` | `device`, `runtime`, `udid`, `state`, `reason` |
+| `resources` | `member`, `mode`, `reason` |
+| `repos` | `path`, `reason` |
+| `secrets` | `state`, `reason` |
+
+A lease that waits for approval shows its request and status. `secrets` shows
+the secrets the space asked for, never their values or where they are kept.
+Both show only for the spaces you control, as in `shoal approvals`.
+A machine lists the spaces you read, and the simulators no space leases when
+you control every space.
+
 ## Acquire
 
 Use `shoal acquire` with [port](#ports), [sim](#simulators),

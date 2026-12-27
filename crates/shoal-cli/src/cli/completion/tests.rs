@@ -1723,6 +1723,7 @@ fn an_owner_goes_on_with_its_steps_and_sections_without_a_daemon() {
         completed(&["view"], "item", "s:blocked/name,p"),
         [
             "s:blocked/name,permissions",
+            "s:blocked/name,ports",
             "s:blocked/name,priority",
             "s:blocked/name,progress"
         ]

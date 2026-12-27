@@ -524,7 +524,11 @@ shoal alert list      # Your alerts; --unread, --space S, --all
 - `/sessions` names its agent, mode, turn, sleep, restart, queued launch and
   retries, with its terminal sessions and transcripts;
 - `/usage` lists its executions, leftover processes, latest turn and CI jobs;
-- `/leases` its ports, resources, simulators and containers;
+- `/leases` its leases and requests for them, each after its path. `/ports`,
+  `/sims`, `/containers`, `/resources`, `/repos` and `/secrets` show one kind,
+  `/ports/web` one port, `/resources/devices/tests` one lease of a pool and
+  `/ports/web/number` one value. Without a space, as in
+  `shoal view ports/web`, it is your own space's; `m/ports` is a machine's;
 - `/cleanup` why cleanup keeps it, its completion and the PR watch that keeps
   it, in `pr_watch`;
 - `/permissions`, `/diff`, `/conflicts`, `/progress` and `/files` the rest.

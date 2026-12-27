@@ -29,7 +29,7 @@ pub fn follows(path: &Path) -> bool {
                     | Section::Cleanup
                     | Section::Checkpoints
             ),
-            None => false,
+            Some(Member::Lease { .. } | Member::LeaseValue { .. }) | None => false,
         };
     shows || steps(path).last().is_some_and(picks_by_turns)
 }
@@ -71,14 +71,14 @@ fn names_its_root(path: &Path) -> bool {
             matches!(set.from(), Some(Selector::Space(_)))
                 && set.walk().iter().all(|step| step.way == Way::Itself)
         }
-        Entities::Current(_) => false,
+        Entities::Current(_) | Entities::Acting => false,
     }
 }
 
 fn steps(path: &Path) -> Vec<Walk> {
     match &path.entities {
         Entities::Query(Query::Set(set)) => set.walk(),
-        Entities::Query(Query::One(_)) | Entities::Current(_) => Vec::new(),
+        Entities::Query(Query::One(_)) | Entities::Current(_) | Entities::Acting => Vec::new(),
     }
 }
 
@@ -92,7 +92,7 @@ fn always_changes(path: &Path) -> bool {
             Section::Queue => true,
             _ => false,
         },
-        None => false,
+        Some(Member::Lease { .. } | Member::LeaseValue { .. }) | None => false,
     }
 }
 

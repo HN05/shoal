@@ -9,7 +9,7 @@ use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::protocol::{ErrorCode, RemoteError};
 use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_protocol::sections::{
-    Content, Overview, SectionSummary, SpaceFields, SpaceSections, Summary,
+    Content, Overview, SectionSummary, Services, SpaceFields, SpaceSections, Summary,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::{
@@ -27,12 +27,14 @@ use crate::protocol::{Body, Operation, OverviewMethod};
 
 mod forge_sections;
 pub(super) mod labels;
+mod lease_sections;
 mod machine_sections;
 mod space_elsewhere;
 mod space_sections;
 mod thread_sections;
 
 use forge_sections::ForgeReads;
+use lease_sections::LeaseReads;
 use machine_sections::MachineReads;
 use space_elsewhere::SpaceElsewhere;
 use space_sections::SpaceReads;
@@ -108,7 +110,11 @@ pub(super) async fn handle(
             let context = super::spaces::resolution_context(manager, caller, space.as_ref());
             let context = context.await?;
             let reads = Reads::of(manager, caller, context.as_ref(), selector).await?;
-            let page = SectionPage { limit, after };
+            let page = SectionPage {
+                limit,
+                after,
+                services: Services::Listed,
+            };
             let content = reads.section(section, &page).await?;
             let content = match entry {
                 Some(name) => (content.entry(&name))
@@ -131,10 +137,20 @@ pub(super) async fn handle(
             section,
             limit,
             after,
+            services,
         } => {
             let reads = SpaceReads::new(manager, caller, &space);
-            let page = SectionPage { limit, after };
+            let page = SectionPage {
+                limit,
+                after,
+                services,
+            };
             Body::Section(Box::new(reads.section(section, &page).await?))
+        }
+        OverviewMethod::ReadMachineLeases { only, services } => {
+            let reads = LeaseReads::new(manager, caller);
+            let leases = reads.machine(only, services).await?;
+            Body::Section(Box::new(Content::MachineLeases(Box::new(leases))))
         }
         OverviewMethod::AwaitCommit { after } => {
             let mut last = manager.store.watch_log();
@@ -147,7 +163,8 @@ pub(super) async fn handle(
 }
 
 /// The section `section` of the entity `selector` names whole, as `caller`
-/// reads it: at most `limit` entries of a log.
+/// reads it: at most `limit` entries of a log, and containers without their
+/// services.
 pub(in crate::daemon) async fn section(
     manager: &Arc<Manager>,
     caller: &Caller,
@@ -156,7 +173,11 @@ pub(in crate::daemon) async fn section(
     limit: Option<u32>,
 ) -> Result<Content> {
     let reads = Reads::of(manager, caller, None, selector).await?;
-    let page = SectionPage { limit, after: None };
+    let page = SectionPage {
+        limit,
+        after: None,
+        services: Services::Skipped,
+    };
     reads.section(section, &page).await
 }
 
@@ -223,7 +244,7 @@ fn path_in(path: Path, number: RepositoryNumber) -> Result<Path> {
             }
             Entities::Query(whole)
         }
-        current @ Entities::Current(_) => current,
+        other @ (Entities::Current(_) | Entities::Acting) => other,
     };
     Ok(Path { entities, ..path })
 }
@@ -283,11 +304,13 @@ fn qualified(selector: Selector, number: RepositoryNumber) -> Result<Selector> {
 }
 
 /// Which part of a long section a read shows: at most `limit` entries or
-/// files, those of a diff after the path `after`.
+/// files, those of a diff after the path `after`, and whether containers
+/// come with their services.
 #[derive(Default)]
 pub(super) struct SectionPage {
     pub limit: Option<u32>,
     pub after: Option<String>,
+    pub services: Services,
 }
 
 async fn overview(
@@ -499,6 +522,7 @@ impl Checked for OverviewMethod {
             | Self::ViewLabels { .. }
             | Self::ReadSpaceSections { .. }
             | Self::ReadSpaceSection { .. }
+            | Self::ReadMachineLeases { .. }
             | Self::AwaitCommit { .. } => None,
         }
     }

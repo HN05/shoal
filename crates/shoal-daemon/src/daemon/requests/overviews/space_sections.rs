@@ -5,21 +5,21 @@ use shoal_protocol::log::LogFilter;
 use shoal_protocol::model::{Checkpoint, Execution};
 use shoal_protocol::protocol::EditFilter;
 use shoal_protocol::protocol::{ConfigMethod, ConfigTarget, SpaceMethod};
-use shoal_protocol::sections::{Content, DiffPage, SectionSummary, SpaceFields};
+use shoal_protocol::sections::{Content, DiffPage, SectionSummary, Services, SpaceFields};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status::SpaceStatus;
 use shoal_protocol::transcripts::SpaceSessions;
-use shoal_selectors::{Kind, Section};
+use shoal_selectors::{Kind, LeaseKind, Section};
 
 use super::super::super::{Manager, scope::Caller};
+use super::lease_sections::LeaseReads;
 use super::{SectionPage, config_files, confined, summarized, unread};
 use crate::protocol::Operation;
 
 /// The sections a space's status holds.
-const STATUS_SECTIONS: [Section; 7] = [
+const STATUS_SECTIONS: [Section; 6] = [
     Section::Progress,
     Section::Blockers,
-    Section::Leases,
     Section::Sessions,
     Section::Usage,
     Section::Permissions,
@@ -57,7 +57,6 @@ impl<'a> SpaceReads<'a> {
         match section {
             Section::Progress
             | Section::Blockers
-            | Section::Leases
             | Section::Sessions
             | Section::Usage
             | Section::Permissions
@@ -68,6 +67,13 @@ impl<'a> SpaceReads<'a> {
                     (held.next()).ok_or_else(|| anyhow::anyhow!("no {section} in the status"))?;
                 content
             }
+            Section::Leases
+            | Section::Ports
+            | Section::Sims
+            | Section::Containers
+            | Section::Resources
+            | Section::Repos
+            | Section::Secrets => self.leases(LeaseKind::of(section), page.services).await,
             Section::Log => self.log(page.limit.unwrap_or(LOG_ENTRIES)).await,
             Section::Conflicts => self.conflict().await,
             Section::Edits => self.edits().await,
@@ -127,8 +133,11 @@ impl<'a> SpaceReads<'a> {
             if STATUS_SECTIONS.contains(section) {
                 continue;
             }
-            let page = SectionPage::default();
-            let content = self.section(*section, &page).await;
+            let content = if *section == Section::Leases {
+                self.leases(None, Services::Skipped).await
+            } else {
+                self.section(*section, &SectionPage::default()).await
+            };
             summaries.extend(summarized((*section, content)));
         }
         let order = |summary: &SectionSummary| {
@@ -172,6 +181,14 @@ impl<'a> SpaceReads<'a> {
         let executions = places.await?.executions;
         let fields = SpaceFields::of(&status);
         Ok((fields, held_sections(status, executions, sessions.await)))
+    }
+
+    async fn leases(&self, only: Option<LeaseKind>, services: Services) -> Result<Content> {
+        let space = self.manager.spaces.space(&self.space).await?;
+        let leases = LeaseReads::new(self.manager, self.caller)
+            .space(&space, only, services)
+            .await?;
+        Ok(Content::Leases(Box::new(leases)))
     }
 
     async fn log(&self, limit: u32) -> Result<Content> {

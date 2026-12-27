@@ -121,6 +121,7 @@ fn member_lines(view: &EntityView, palette: Palette) -> Vec<String> {
                 };
                 rows.push((name, text));
             }
+            SectionShown::Value(value) => rows.push((name, table::shown(value.as_ref()))),
             SectionShown::Unread { error } => rows.push((name, unread(error, palette))),
             SectionShown::Content(_) | SectionShown::Sessions(_) => {
                 contents.push(format!("  {name}"));
@@ -139,9 +140,13 @@ fn member_lines(view: &EntityView, palette: Palette) -> Vec<String> {
 }
 
 fn section_name(section: &SectionView) -> String {
-    match &section.entry {
-        Some(entry) => format!("/{}/{entry}", section.section),
-        None => format!("/{}", section.section),
+    let mut name = format!("/{}", section.section);
+    if let Some(entry) = &section.entry {
+        name = format!("{name}/{entry}");
+    }
+    match section.field {
+        Some(field) => format!("{name}/{field}"),
+        None => name,
     }
 }
 
@@ -154,11 +159,14 @@ fn section_lines(
     palette: Palette,
 ) -> Vec<String> {
     match (&section.shown, selector) {
-        (SectionShown::Content(content), _) => overview::sections::lines(content, own, palette),
+        (SectionShown::Content(content), _) => {
+            overview::sections::lines(content, selector, own, palette)
+        }
         (SectionShown::Sessions(sessions), Some(Selector::Space(number))) => {
             overview::sessions::lines(sessions, number, palette, UnixTime::now())
         }
         (SectionShown::Sessions(_), _) => Vec::new(),
+        (SectionShown::Value(value), _) => vec![table::shown(value.as_ref())],
         (SectionShown::Summary(Some(summary)), _) => {
             vec![overview::summary_text(section.section, summary, palette)]
         }

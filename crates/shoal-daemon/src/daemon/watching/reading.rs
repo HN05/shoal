@@ -367,13 +367,32 @@ impl<'a> Reader<'a> {
                 Some(Facts::of_content(&content))
             }
             Some(Named::Entry { section, name }) => {
-                let content = self.section(row.selector, *section).await.ok()?;
-                Some(match content.entry(name) {
-                    Ok(entry) => Facts::of_content(&entry),
-                    Err(_) => Facts::default(),
+                let entry = self.entry(row.selector, *section, name).await.ok()?;
+                Some(entry.as_ref().map(Facts::of_content).unwrap_or_default())
+            }
+            Some(Named::Lease { kind, name }) => {
+                let lease = self.entry(row.selector, kind.section(), name).await.ok()?;
+                Some(lease.as_ref().map(Facts::of_content).unwrap_or_default())
+            }
+            Some(Named::LeaseValue { kind, name, field }) => {
+                let lease = self.entry(row.selector, kind.section(), name).await.ok()?;
+                Some(match lease {
+                    Some(Content::Leases(leases)) => Facts::of_lease_value(&leases, *field),
+                    Some(_) | None => Facts::default(),
                 })
             }
         }
+    }
+
+    /// The entry `name` of a section; none where it holds none of that name.
+    async fn entry(
+        &self,
+        selector: Selector,
+        section: Section,
+        name: &str,
+    ) -> Result<Option<Content>> {
+        let content = self.section(selector, section).await?;
+        Ok(content.entry(name).ok())
     }
 
     async fn section(&self, selector: Selector, section: Section) -> Result<Content> {

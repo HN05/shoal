@@ -10705,12 +10705,125 @@
           }
         ]
       },
+      "LeaseField": {
+        "description": "A value of one lease, such as the `number` of `ports/web`.",
+        "enum": [
+          "number",
+          "env",
+          "device",
+          "runtime",
+          "udid",
+          "member",
+          "mode",
+          "path",
+          "state",
+          "reason"
+        ],
+        "type": "string"
+      },
+      "LeaseKind": {
+        "description": "A kind of lease, which `leases` holds with the others and its own\nsection alone, such as `ports`.",
+        "enum": [
+          "ports",
+          "sims",
+          "containers",
+          "resources",
+          "repos",
+          "secrets"
+        ],
+        "type": "string"
+      },
+      "LeaseRequest": {
+        "description": "A request to approve a lease. It holds no part of the definition it is\nbound to, which may name a secret's source.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LeaseKind"
+          },
+          "name": {
+            "description": "Its lease's name as a path spells it, such as `devices/tests`.",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/Selector"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "request",
+          "status",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "LeasedContainers": {
+        "properties": {
+          "acquirer": {
+            "$ref": "#/components/schemas/Acquirer"
+          },
+          "compose": {
+            "description": "The Compose file it started from, relative to the worktree.",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/ContainerRuntime"
+          },
+          "services": {
+            "description": "None where only its record was read.",
+            "items": {
+              "$ref": "#/components/schemas/ContainerService"
+            },
+            "type": "array"
+          },
+          "services_error": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ContainerState"
+          },
+          "workspace_id": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        "required": [
+          "workspace_id",
+          "project",
+          "runtime",
+          "compose",
+          "state",
+          "acquirer"
+        ],
+        "type": "object"
+      },
       "Leases": {
+        "description": "What a space holds, with its requests for more: every kind of lease, or\nof the kind `only` alone.",
         "properties": {
           "containers": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/ContainerProject"
+                "$ref": "#/components/schemas/LeasedContainers"
+              }
+            ]
+          },
+          "only": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeaseKind"
               }
             ]
           },
@@ -10721,8 +10834,16 @@
             },
             "type": "array"
           },
+          "requests": {
+            "description": "Requests for approval of a lease it does not hold yet, and the\nsecrets it asked for, whose grants are approved requests.",
+            "items": {
+              "$ref": "#/components/schemas/LeaseRequest"
+            },
+            "type": "array"
+          },
           "resources": {
             "default": [],
+            "description": "The permits it holds, those of related repositories among them.",
             "items": {
               "$ref": "#/components/schemas/ResourceLease"
             },
@@ -10738,8 +10859,8 @@
         },
         "required": [
           "ports",
-          "resources",
-          "simulators"
+          "simulators",
+          "resources"
         ],
         "type": "object"
       },
@@ -11714,15 +11835,32 @@
         "type": "object"
       },
       "MachineLeases": {
-        "description": "What the machine lends out: its simulators, each with the space that\nleases it.",
+        "description": "What the spaces of a machine that the caller reads hold, and the\nsimulators no space leases.",
         "properties": {
-          "simulators": {
+          "only": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeaseKind"
+              }
+            ]
+          },
+          "spaces": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SpaceLeases"
+            },
+            "type": "array"
+          },
+          "unleased_simulators": {
             "items": {
               "$ref": "#/components/schemas/Simulator"
             },
             "type": "array"
           }
         },
+        "required": [
+          "spaces"
+        ],
         "type": "object"
       },
       "MachineLine": {
@@ -12438,10 +12576,17 @@
         ]
       },
       "NamedSection": {
-        "description": "A section of an entity, or with `entry` only that entry of it.",
+        "description": "A section of an entity, or with `entry` only that entry of it, or with\n`field` only that value of the lease `entry` names.",
         "properties": {
           "entry": {
             "type": "string"
+          },
+          "field": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeaseField"
+              }
+            ]
           },
           "section": {
             "$ref": "#/components/schemas/Section"
@@ -18766,6 +18911,12 @@
           "checkpoints",
           "files",
           "leases",
+          "ports",
+          "sims",
+          "containers",
+          "resources",
+          "repos",
+          "secrets",
           "sessions",
           "usage",
           "permissions",
@@ -20618,6 +20769,29 @@
       },
       "SpaceId": {
         "type": "string"
+      },
+      "SpaceLeases": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SpaceId"
+          },
+          "leases": {
+            "$ref": "#/components/schemas/Leases"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "space": {
+            "$ref": "#/components/schemas/Selector"
+          }
+        },
+        "required": [
+          "space",
+          "id",
+          "name",
+          "leases"
+        ],
+        "type": "object"
       },
       "SpaceLine": {
         "properties": {
@@ -24020,7 +24194,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.47"
+    "version": "0.48"
   },
   "methods": [
     {

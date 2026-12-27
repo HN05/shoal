@@ -2,12 +2,12 @@ use anyhow::Result;
 use shoal_protocol::entities::Page;
 use shoal_protocol::sections::Content;
 use shoal_protocol::view_rows::{Layout, names_one_section};
-use shoal_selectors::{Path, Selector};
+use shoal_selectors::{Entities, Path, Selector};
 
 use crate::cli::{
     args::{PageArgs, items::ViewArgs, space_arg::SpaceArg},
     context::CommandContext,
-    ui,
+    ui::{self, Fallback},
 };
 use crate::client::entity_views::{self, ViewRequest};
 use crate::client::output::view::{Details, EntityView, SectionShown};
@@ -57,9 +57,16 @@ async fn request(
     paths: Vec<Path>,
     asked: Asked,
 ) -> Result<ViewRequest> {
+    let relative = |path: &Path| path.entities == Entities::Acting;
     let space = match asked.space {
         Some(space) => Some(ui::space_of(ctx, space).await?),
-        None => ui::space_here(ctx).await?,
+        None => match ui::space_here(ctx).await? {
+            None if paths.iter().any(relative) => {
+                let reading = ui::Acting::request(crate::client::spaces::status);
+                Some(ui::select_space(ctx, None, Fallback::Picker(&reading)).await?)
+            }
+            here => here,
+        },
     };
     let repository = match asked.repository {
         Some(repository) => Some(ui::named_repository(ctx, repository).await?),

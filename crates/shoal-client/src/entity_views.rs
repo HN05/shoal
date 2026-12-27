@@ -195,6 +195,7 @@ impl<D: Daemon> Reading<'_, D> {
             sections.push(SectionView {
                 section: named.section,
                 entry: named.entry,
+                field: named.field,
                 shown,
             });
         }
@@ -275,6 +276,9 @@ impl<D: Daemon> Reading<'_, D> {
             },
         );
         let content: Content = content.await?;
+        if let (Some(field), Content::Leases(leases)) = (named.field, &content) {
+            return Ok(SectionShown::Value(leases.value(field)));
+        }
         Ok(match self.view.layout {
             Layout::Summary => SectionShown::Summary(content.summary()),
             Layout::Fitting | Layout::Full => SectionShown::Content(Box::new(content)),

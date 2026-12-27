@@ -116,7 +116,10 @@ fn with_commands(schema: Schema, text: &str) -> PathSchema {
     let (set, member) = match &schema.names {
         Described::Entity { .. } => (false, false),
         Described::Set { .. } => (true, false),
-        Described::Property(_) | Described::Section(_) | Described::Entry { .. } => (false, true),
+        Described::Property(_)
+        | Described::Section(_)
+        | Described::Entry { .. }
+        | Described::LeaseValue { .. } => (false, true),
     };
     let commands = (commands_taking(text, schema.kind, set, member).into_iter())
         .filter_map(|path| {
@@ -150,6 +153,9 @@ fn schema_lines(shown: &PathSchema, palette: Palette) -> Vec<String> {
         }
         Described::Section(_) => format!("{} section", kind.noun()),
         Described::Entry { section, .. } => format!("entry of {} section {section}", kind.noun()),
+        Described::LeaseValue { kind: lease, .. } => {
+            format!("value of a lease in {} section {lease}", kind.noun())
+        }
     };
     let mut sections: Vec<(&str, Vec<(String, String)>)> = Vec::new();
     match names {
@@ -178,7 +184,11 @@ fn schema_lines(shown: &PathSchema, palette: Palette) -> Vec<String> {
             let rows = entry.map(|entry| (entry.clone(), "one entry".to_owned()));
             sections.push(("Entries", rows.collect()));
         }
-        Described::Entry { .. } => {}
+        Described::Entry { values, .. } => {
+            let rows = values.iter().map(|value| (value.clone(), String::new()));
+            sections.push(("Values", rows.collect()));
+        }
+        Described::LeaseValue { .. } => {}
     }
     let commands = shown.commands.iter().map(|command| {
         let effect = match command.effect {

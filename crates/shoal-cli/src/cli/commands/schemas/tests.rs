@@ -38,6 +38,8 @@ fn a_command_is_listed_for_the_paths_its_argument_takes() {
         ("m1", "network revoke"),
         ("m1", "network rename"),
         ("s12/files/notes.md", "view"),
+        ("s12/resources/devices/tests", "view"),
+        ("s12/ports/web/number", "view"),
     ] {
         assert!(
             takes(text, command),

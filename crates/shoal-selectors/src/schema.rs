@@ -1,7 +1,10 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Entities, Kind, Member, Op, Path, Property, Query, Section, Selector, Set, Type};
+use crate::{
+    Entities, Kind, LeaseField, LeaseKind, LeaseNaming, Member, Op, Path, Property, Query, Section,
+    Selector, Set, Type,
+};
 
 /// What a path names and what may follow it, from the closed tables that
 /// parse and complete paths. It reads no entity, so it is the same for an
@@ -36,10 +39,20 @@ pub enum Described {
     },
     Property(PropertySchema),
     Section(SectionSchema),
-    /// One entry of a section, which nothing follows.
+    /// One entry of a section.
     Entry {
         section: Section,
         name: String,
+        /// What to append to it to name each of its values; none but for a
+        /// lease.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        values: Vec<String>,
+    },
+    /// A value of one lease, which nothing follows.
+    LeaseValue {
+        kind: LeaseKind,
+        name: String,
+        value: LeaseField,
     },
 }
 
@@ -102,13 +115,27 @@ impl Schema {
             (Some(Member::Entry { section, name }), _) => Described::Entry {
                 section: *section,
                 name: name.clone(),
+                values: Vec::new(),
+            },
+            (Some(Member::Lease { kind: lease, name }), _) => Described::lease(*lease, name, kind),
+            (
+                Some(Member::LeaseValue {
+                    kind: lease,
+                    name,
+                    field,
+                }),
+                _,
+            ) => Described::LeaseValue {
+                kind: *lease,
+                name: name.clone(),
+                value: *field,
             },
             (None, Entities::Query(Query::Set(set))) => Described::Set {
                 members: Members::of(kind),
                 narrowing: Narrowing::of(set),
                 default: set.default_filters().map(|filters| filters.to_string()),
             },
-            (None, Entities::Current(_)) => Described::Entity {
+            (None, Entities::Current(_) | Entities::Acting) => Described::Entity {
                 members: Members {
                     steps: Vec::new(),
                     ..Members::of(kind)
@@ -145,6 +172,27 @@ impl Schema {
 }
 
 impl Described {
+    /// The lease or the pool `name` of an entity of `holder`, which names a
+    /// value only where one space holds the lease.
+    fn lease(kind: LeaseKind, name: &str, holder: Kind) -> Self {
+        let pool = name.split('/').count() < kind.naming().words();
+        if pool {
+            return Self::Section(SectionSchema {
+                path: format!("/{kind}/{name}"),
+                entry: Some("/<name>".to_owned()),
+            });
+        }
+        let values = (kind.fields().iter())
+            .filter(|_| holder == Kind::Space)
+            .map(|field| format!("/{field}"))
+            .collect();
+        Self::Entry {
+            section: kind.section(),
+            name: name.to_owned(),
+            values,
+        }
+    }
+
     fn entity(entity: Selector) -> Self {
         let kind = entity.kind();
         let numbered = |item: &Kind| item.owner() == Some(kind) || item.within().contains(&kind);
@@ -169,7 +217,7 @@ impl Described {
 impl Members {
     fn of(kind: Kind) -> Self {
         let properties = Property::of(kind).iter();
-        let sections = Section::of(kind).iter().copied();
+        let sections = Section::named(kind).into_iter();
         Self {
             properties: properties
                 .map(|property| PropertySchema::of(*property, kind))
@@ -203,7 +251,12 @@ impl SectionSchema {
     fn of(section: Section) -> Self {
         Self {
             path: format!("/{section}"),
-            entry: (section.entries()).map(|named_by| format!("/<{named_by}>")),
+            entry: match LeaseKind::of(section).map(LeaseKind::naming) {
+                Some(LeaseNaming::Name) => Some("/<name>".to_owned()),
+                Some(LeaseNaming::PoolAndName) => Some("/<pool>/<name>".to_owned()),
+                Some(LeaseNaming::Alone) => None,
+                None => (section.entries()).map(|named_by| format!("/<{named_by}>")),
+            },
         }
     }
 }

@@ -128,7 +128,13 @@ fn count_text(section: Section, count: usize, noted: usize) -> String {
         Section::Edits => ("edit", "edits", "mixed"),
         Section::Checkpoints => ("checkpoint", "checkpoints", ""),
         Section::Files => ("attached file", "attached files", ""),
-        Section::Leases => ("lease", "leases", ""),
+        Section::Leases
+        | Section::Ports
+        | Section::Sims
+        | Section::Containers
+        | Section::Resources
+        | Section::Repos
+        | Section::Secrets => ("lease", "leases", "awaiting approval"),
         Section::Sessions => ("session", "sessions", ""),
         Section::Usage => ("execution", "executions", "leftover processes"),
         Section::Config => ("config file", "config files", ""),

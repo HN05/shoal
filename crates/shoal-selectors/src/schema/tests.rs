@@ -151,3 +151,30 @@ fn a_step_without_records_is_left_out() {
         .collect();
     assert_eq!(steps, ["/s", "//s", "/r", "/pr", "//pr"]);
 }
+
+#[test]
+fn a_kind_of_lease_says_how_a_path_names_one() {
+    let entry = |text: &str| match schema(text).names {
+        Described::Section(section) => section.entry,
+        other => panic!("{text}: {other:?}"),
+    };
+    assert_eq!(entry("s3/ports").as_deref(), Some("/<name>"));
+    assert_eq!(entry("s3/resources").as_deref(), Some("/<pool>/<name>"));
+    assert_eq!(entry("s3/resources/devices").as_deref(), Some("/<name>"));
+}
+
+#[test]
+fn a_lease_offers_its_values_only_where_a_space_holds_it() {
+    let values = |text: &str| match schema(text).names {
+        Described::Entry { values, .. } => values,
+        other => panic!("{text}: {other:?}"),
+    };
+    let port = values("s3/ports/web");
+    assert!(port.contains(&"/number".to_owned()), "{port:?}");
+    assert_eq!(values("ports/web"), values("s3/ports/web"));
+    assert!(values("m1/ports/web").is_empty());
+    assert!(matches!(
+        schema("s3/ports/web/number").names,
+        Described::LeaseValue { .. }
+    ));
+}

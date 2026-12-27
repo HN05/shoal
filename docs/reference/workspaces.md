@@ -739,7 +739,7 @@ of a space is read in one place:
 | Files [changed on both sides](branches.md#files-changed-on-both-sides) | `/conflicts` |
 | Agent, mode, turn and prompt cache, sleep, restart, queued launch, retries, terminal sessions and their places, transcripts | `/sessions` |
 | Executions, processes left running, the latest turn's [tokens](#tokens-of-a-turn), CI jobs for its PRs and branch | `/usage` |
-| Ports, resources, simulators, containers | `/leases` |
+| Ports, simulators, containers, resources, related repositories, requests for them and for secrets | [`/leases`](resources.md#view-leases), or one kind such as `/ports` |
 | Permissions, each with where its value comes from | `/permissions` |
 | What keeps it from cleanup, grace period, completion, PR watch, cleanup errors | `/cleanup` |
 | Attached files | `/files` |
@@ -829,8 +829,9 @@ such as a hub that is offline. Each view has:
   `thread` or `review`. One section or properties alone have neither;
 - `paths`, with details, the paths from it that show more;
 - `fields`, the properties the paths name;
-- `sections`, each with its `section`, its `entry` where a path names one, and
-  `shown`: the `content`, a space's `sessions`, or a `summary`.
+- `sections`, each with its `section`, its `entry` and `field` where a path
+  names them, and `shown`: the `content`, a space's `sessions`, the `value` of
+  a lease's `field`, or a `summary`.
 
 What cannot be read says why under `unread`, or for properties in `error`. The
 others stay, and the command exits 1. A view that names one thing alone fails
@@ -857,8 +858,8 @@ those it holds:
 
 | Entity | Sections |
 |---|---|
-| space | `progress`, `blockers`, `conflicts`, `edits`, `diff`, `checkpoints`, `files`, `leases`, `sessions`, `usage`, `permissions`, `cleanup`, `config`, `log` |
-| machine | `usage`, `queue`, `leases`, `config`, `log` |
+| space | `progress`, `blockers`, `conflicts`, `edits`, `diff`, `checkpoints`, `files`, `leases` and [each kind of lease](resources.md#view-leases), `sessions`, `usage`, `permissions`, `cleanup`, `config`, `log` |
+| machine | `usage`, `queue`, `leases` and each kind of lease, `config`, `log` |
 | repository | `config`, `branches` |
 | PR | `diff`, `commits` |
 | CI run | `jobs`, `log`, `usage` |
