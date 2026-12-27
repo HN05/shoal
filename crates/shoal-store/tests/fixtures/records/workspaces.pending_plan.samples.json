@@ -76,5 +76,11 @@
       "kind": "commit"
     },
     "without_outputs": true
+  },
+  {
+    "source": {
+      "head": "dddddddddddddddddddddddddddddddddddddddd",
+      "kind": "moved"
+    }
   }
 ]

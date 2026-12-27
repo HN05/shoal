@@ -86,5 +86,12 @@
     },
     "without_outputs": true,
     "worktree_id": "workspace-9"
+  },
+  {
+    "source": {
+      "head": "dddddddddddddddddddddddddddddddddddddddd",
+      "kind": "moved"
+    },
+    "worktree_id": "workspace-10"
   }
 ]

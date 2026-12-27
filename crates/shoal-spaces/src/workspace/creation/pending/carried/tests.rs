@@ -56,6 +56,9 @@ fn a_preparation_from_what_only_this_machine_has_stays() {
             head: "0123abcd".into(),
             files: None,
         },
+        PendingSource::Moved {
+            head: "0123abcd".into(),
+        },
         PendingSource::Copy {
             workspace: "s1".into(),
             checkpoint: None,

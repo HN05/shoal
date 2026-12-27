@@ -52,6 +52,10 @@ fn a_pending_worktree_names_the_revision_it_starts_from_the_seed_at() {
             Some(SeededRevision::Named(head.to_string())),
         ),
         (
+            PendingSource::Moved { head: head.clone() },
+            Some(SeededRevision::Named(head.to_string())),
+        ),
+        (
             PendingSource::Restore {
                 checkpoint: CheckpointNumber::from(3),
                 base: None,

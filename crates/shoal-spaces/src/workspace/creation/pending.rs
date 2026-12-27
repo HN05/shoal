@@ -49,6 +49,11 @@ enum PendingSource {
         /// A snapshot of files to write over `head`, such as a replica's.
         files: Option<CommitId>,
     },
+    /// The worktree starts at `head` instead of the commit it was recorded
+    /// with, which an earlier try may have checked out already.
+    Moved {
+        head: CommitId,
+    },
     Copy {
         workspace: SpaceId,
         checkpoint: Option<CheckpointNumber>,
@@ -91,6 +96,7 @@ pub(in crate::workspace) enum PendingMove {
 enum Creation {
     Branch(WorkspaceSource, Option<RestoredFiles>),
     Commit(CommitId, Option<RestoredFiles>),
+    Moved(CommitId),
     Copy(CopySource),
     Outside(PathBuf),
 }
@@ -211,6 +217,7 @@ impl PendingWorktree {
                 let files = files.as_ref().map(CommitId::as_str);
                 std::iter::once(head.as_str()).chain(files).collect()
             }
+            PendingSource::Moved { head } => vec![head.as_str()],
             PendingSource::Copy { .. } | PendingSource::Outside { .. } => Vec::new(),
         }
     }
@@ -334,6 +341,9 @@ impl Spaces {
             {
                 (self.reconfigure_worktree(daemon, workspace, files.as_ref(), git_profile)).await
             }
+            Creation::Moved(head) if workspace.checkout.git_dir().is_some() => {
+                (self.move_created_worktree(daemon, workspace, &head, git_profile)).await
+            }
             Creation::Branch(source, files) => {
                 (self.materialize_worktree(
                     daemon,
@@ -353,6 +363,17 @@ impl Spaces {
                     workspace,
                     &head,
                     files,
+                    git_profile,
+                ))
+                .await
+            }
+            Creation::Moved(head) => {
+                (self.materialize_commit_worktree(
+                    daemon,
+                    repo,
+                    workspace,
+                    &head,
+                    None,
                     git_profile,
                 ))
                 .await
@@ -431,6 +452,7 @@ impl Spaces {
                 let files = carried_files(Some(head.as_str()), files)?;
                 Creation::Commit(head, files)
             }
+            PendingSource::Moved { head } => Creation::Moved(head),
             PendingSource::Copy {
                 workspace,
                 checkpoint,
@@ -502,6 +524,21 @@ impl Spaces {
             .await
     }
 
+    /// The checkout moves before its configuration, which reads the settings
+    /// committed at `head`.
+    async fn move_created_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+        head: &CommitId,
+        git_profile: Option<&str>,
+    ) -> Result<Configured> {
+        self.verify_checkout(daemon, workspace, None).await?;
+        crate::git::detached::move_to(&workspace.path, head.as_str()).await?;
+        self.configure_worktree(daemon, workspace, None, git_profile)
+            .await
+    }
+
     pub(in crate::workspace) async fn keep_before_retry(
         &self,
         daemon: &dyn Daemon,
@@ -536,6 +573,8 @@ impl Spaces {
     /// It reads the creation claim in the transaction that writes the plan,
     /// so a creation that takes the claim later reads the new commit, and
     /// none is refused for a claim the move held.
+    ///
+    /// The next creation moves a checkout that a failed one left.
     pub(in crate::workspace) async fn move_pending_commit(
         &self,
         workspace: &Workspace,
@@ -555,14 +594,16 @@ impl Spaces {
                 let Some(plan) = rows::read_worktree(&tx.state(), &worktree)? else {
                     return Ok(PendingMove::Created);
                 };
-                let PendingSource::Commit { files, .. } = &plan.source else {
-                    bail!("{name} does not start at a commit");
-                };
-                // The files are a snapshot over the commit it starts at.
-                ensure!(files.is_none(), "{name} starts with a snapshot's files");
-                let source = PendingSource::Commit {
+                match &plan.source {
+                    PendingSource::Commit { files: None, .. } | PendingSource::Moved { .. } => {}
+                    // The files are a snapshot over the commit it starts at.
+                    PendingSource::Commit { files: Some(_), .. } => {
+                        bail!("{name} starts with a snapshot's files")
+                    }
+                    _ => bail!("{name} does not start at a commit"),
+                }
+                let source = PendingSource::Moved {
                     head: commit.clone(),
-                    files: None,
                 };
                 rows::put(tx, &worktree, &PendingWorktree { source, ..plan });
                 super::super::commits::set_starting_commit(tx, &id, commit);
@@ -659,7 +700,9 @@ impl PendingSource {
                 base: Some(PendingBase::Ref(base)),
                 ..
             } => Some(SeededRevision::Named(base)),
-            Self::Commit { head, .. } => Some(SeededRevision::Named(head.to_string())),
+            Self::Commit { head, .. } | Self::Moved { head } => {
+                Some(SeededRevision::Named(head.to_string()))
+            }
             Self::New { .. }
             | Self::Existing { .. }
             | Self::Restore { .. }

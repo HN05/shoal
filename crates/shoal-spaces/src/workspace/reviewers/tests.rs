@@ -2,6 +2,7 @@ use shoal_core::test_support::{commit, git};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_refs::CommitId;
+use shoal_store::workspace_records::StoredCheckout;
 
 use super::ReviewerMove;
 use crate::model::Access;
@@ -83,6 +84,64 @@ async fn a_reviewer_reads_its_worktree_with_a_hold_and_still_moves_to_a_new_head
         .await
         .unwrap();
     assert_eq!(head(&created.path), last);
+}
+
+/// A shared `core.worktree` refuses the settings' git profile, which applies
+/// once Git has created the worktree.
+#[tokio::test]
+async fn a_checkout_a_failed_creation_left_moves_to_the_new_head() {
+    for recorded in [true, false] {
+        let manager = Fixture::with_config(
+            "git_profile = 'work'\n[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n",
+        )
+        .await;
+        let repository = manager.repository("repo").await;
+        let checkout = repository.path.to_str().unwrap();
+        let reviewed = head(&repository.path);
+        let name = SpaceName::derive("Review", "review");
+        let reviewer = (manager.spaces)
+            .create_reviewer_workspace(&*manager, &repository.id, SpaceId::root(), &reviewed, name)
+            .await
+            .unwrap();
+        let selector = SpaceSelector::id(&reviewer.id);
+        let create = || (manager.spaces).create_pending_worktree(&*manager, &selector, None);
+        git(&repository.path, &["config", "core.worktree", checkout]);
+        let failed = create().await.unwrap_err();
+        git(&repository.path, &["config", "--unset", "core.worktree"]);
+        assert_eq!(head(&reviewer.path), reviewed, "{failed:#}");
+        if !recorded {
+            forget_git_dir(&manager, &reviewer.id).await;
+        }
+
+        let later = new_commit(&repository.path, "later");
+        let moved = (manager.spaces)
+            .move_reviewer_workspace(&*manager, &reviewer.id, &later)
+            .await
+            .unwrap();
+        assert_eq!(moved, ReviewerMove::Moved);
+        let created = create().await.unwrap();
+
+        assert_eq!(head(&created.path), later, "recorded: {recorded}");
+        assert!(created.path.join("later").exists());
+        assert_eq!(created.at().map(|at| &at.commit), Some(&later));
+    }
+}
+
+/// As a crash between Git's add and the record of it leaves the workspace.
+async fn forget_git_dir(manager: &Fixture, id: &SpaceId) {
+    let id = id.clone();
+    (manager.store)
+        .write(move |tx| {
+            crate::spaces::records::update_workspace(tx, &id, |row| {
+                row.checkout = StoredCheckout::Pending {
+                    base: None,
+                    git_dir: None,
+                };
+            });
+            Ok(())
+        })
+        .await
+        .unwrap();
 }
 
 fn new_commit(path: &std::path::Path, name: &str) -> CommitId {

@@ -26,8 +26,10 @@ reviewed commits from the repository's checkout, and leaves creation to the
 preparation its reviewer's launch begins, as for any new workspace. A wake
 before the worktree exists rewrites its creation plan in a transaction that
 finds the creation claim free, so a later creation reads the new commit. A
-creation under way already read the old one and may wait as long as a seed
-build, so a request then starts a new reviewer instead of waiting for it.
+retry moves a checkout that a failed creation left at the old commit before
+configuring it. A creation under way already read the old one and may wait as
+long as a seed build, so a request then starts a new reviewer instead of
+waiting for it.
 
 The [queue](agents.md#agent-tiers) chooses a new reviewer's profile after the
 request returns. A pending review therefore shows the agent its reviewer has

@@ -32,6 +32,7 @@ impl PendingWorktree {
             PendingSource::New { .. }
             | PendingSource::Existing { .. }
             | PendingSource::Commit { .. }
+            | PendingSource::Moved { .. }
             | PendingSource::Copy { .. }
             | PendingSource::Restore { .. }
             | PendingSource::Outside { .. } => None,

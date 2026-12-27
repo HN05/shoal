@@ -50,6 +50,7 @@ shoal_states::states!(
         New => "new",
         Existing => "existing",
         Commit => "commit",
+        Moved => "moved",
         Copy => "copy",
         Restore => "restore",
         Outside => "outside",
@@ -203,6 +204,10 @@ impl StoredSource {
                 files,
                 ..none(SourceKind::Commit)
             },
+            PendingSource::Moved { head } => Self {
+                head: Some(head),
+                ..none(SourceKind::Moved)
+            },
             PendingSource::Copy {
                 workspace,
                 checkpoint,
@@ -247,6 +252,9 @@ impl StoredSource {
             SourceKind::Commit => PendingSource::Commit {
                 head: head.with_context(|| missing("head"))?,
                 files,
+            },
+            SourceKind::Moved => PendingSource::Moved {
+                head: head.with_context(|| missing("head"))?,
             },
             SourceKind::Copy => PendingSource::Copy {
                 workspace: workspace.with_context(|| missing("workspace"))?,
