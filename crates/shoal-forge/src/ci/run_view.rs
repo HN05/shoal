@@ -180,6 +180,18 @@ impl ForgeRepo {
             .collect()
     }
 
+    /// The newest runs on `branch`. One the forge lists as cancelled reads as
+    /// failed, since only its jobs tell the two apart.
+    pub async fn newest_runs(&self, account: &Account, branch: &str) -> Result<Vec<Run>> {
+        let filter = RunFilter {
+            branch: Some(branch.to_owned()),
+            workflow: None,
+            commit: None,
+            limit: MAX_RUNS,
+        };
+        self.read_runs(account, &filter).await
+    }
+
     pub async fn newest_finished_run(
         &self,
         account: &Account,

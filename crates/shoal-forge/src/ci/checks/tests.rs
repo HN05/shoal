@@ -1,5 +1,8 @@
 use super::*;
-use shoal_forge_types::{ci::job_failure::FailedTests, numbers::JobId};
+use shoal_forge_types::{
+    ci::{JobState, job_failure::FailedTests},
+    numbers::JobId,
+};
 
 #[test]
 fn logs_come_from_the_failed_job_a_check_links_where_the_forge_serves_them() {

@@ -8,7 +8,7 @@ use shoal_forge_types::{
     backends::ForgeKind,
     capability::{Capability, Supports},
     ci::{
-        CiAction, JobState,
+        CiAction,
         checks::{CheckLog, CommitCheck},
         job_failure::{JobEnding, JobFailure, TEST_NAME_BYTES},
     },
@@ -312,7 +312,7 @@ impl ForgeRepo {
             name,
         )?;
         let (_, _, target) = (checks.iter())
-            .find(|check| check.0 == name && check.1 == JobState::Failed)
+            .find(|check| check.0 == name && check.1.rerunnable())
             .with_context(|| format!("check {name} has not failed"))?;
         let location = self
             .locate(target)
