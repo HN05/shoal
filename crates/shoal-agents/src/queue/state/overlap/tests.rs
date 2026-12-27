@@ -49,6 +49,7 @@ fn admitted(queue: &AgentQueue) -> OneShotAdmission<'_> {
         kind: MeasuredKind::Command(CommandKey::Named("build".into())),
         estimate: None,
         per_job: None,
+        needs: Default::default(),
     };
     let admission = queue.request_measured(&repository, None, measured, false, |_| {});
     admission.admit_now();

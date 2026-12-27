@@ -41,6 +41,7 @@ impl Shared {
             run: Some(RunOf {
                 repository: "repo".into(),
                 key: key.clone(),
+                arguments: None,
             }),
             curve: Some(curve.clone()),
             peak: memory.iter().copied().max().unwrap_or(0),
