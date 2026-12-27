@@ -307,6 +307,13 @@
         }
       ]
     },
+    "stalled_turn": {
+      "format": "int64",
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "state": {
       "$ref": "#/$defs/ReviewState"
     },

@@ -4547,5 +4547,12 @@
       "kind": "job_cut_off",
       "message": "Memory use is high on desk"
     }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "review_stalled",
+      "message": "Memory use is high on desk"
+    }
   }
 ]

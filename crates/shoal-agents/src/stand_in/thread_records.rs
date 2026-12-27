@@ -13,6 +13,10 @@ impl ThreadRecords for Recorded {
         Ok(self.waiting_threads.lock().unwrap().contains(id))
     }
 
+    fn awaits_answer(&self, _: &Read<'_>, id: &SpaceId) -> Result<bool> {
+        Ok(self.asked_threads.lock().unwrap().contains(id))
+    }
+
     fn current_thread(&self, _: &State, id: &SpaceId) -> Option<ItemNumber> {
         self.current_threads.lock().unwrap().get(id).copied()
     }

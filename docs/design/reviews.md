@@ -67,6 +67,12 @@ transaction. A restart queues it once the old agent stopped, so that agent
 cannot take it. Leave out a review whose request never reached the reviewer,
 since its checkout may still be at another commit.
 
+Report a reviewer that stays idle with its review pending to the review's
+requester rather than only waking it, since whatever ended its last turn can
+end the next. A PR it follows and the fixes of its findings do not count as
+something to wait for: neither continues the review. Record the reported turn
+on the review, so a daemon restart repeats nothing.
+
 ### Findings and submission
 
 Route requests by workspace and review number. Only the owning machine

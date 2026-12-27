@@ -296,6 +296,26 @@ pub fn continue_message(state: &State, reviewer: &SpaceId) -> Option<String> {
     ))
 }
 
+/// The review each reviewer writes now, where it was requested at `before`
+/// or earlier.
+pub(crate) fn reviewing_since(state: &State, before: UnixTime) -> Vec<(ReviewId, SpaceId)> {
+    let pending = (state.all::<ReviewKind>()).filter(|review| {
+        review.opener == OpenerKind::Reviewer && review.state == ReviewState::Pending
+    });
+    let old = pending.filter(|review| review.created_at <= before);
+    old.filter(|review| reviewing(state, &review.opener_id) == Some(review.id))
+        .map(|review| (review.id, review.opener_id.clone()))
+        .collect()
+}
+
+pub(crate) fn stalled_turn(state: &State, id: ReviewId) -> Option<i64> {
+    stored(state, id).and_then(|review| review.stalled_turn)
+}
+
+pub(crate) fn set_stalled_turn(tx: &Write<'_>, id: ReviewId, turn: i64) {
+    change_record(tx, id, |review| review.stalled_turn = Some(turn));
+}
+
 pub(crate) fn all_reviewing(state: &State, reviewer: &SpaceId) -> Vec<ReviewId> {
     let pending = written_by(state, OpenerKind::Reviewer, reviewer)
         .filter(|review| review.state == ReviewState::Pending);

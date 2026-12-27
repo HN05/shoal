@@ -209,6 +209,8 @@ pub(crate) struct State {
     pub(crate) moved_past_done: Mutex<HashSet<SpaceId>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
+    /// The spaces with a question or request that waits for its holder.
+    pub(crate) asked_threads: Mutex<HashSet<SpaceId>>,
     /// What each space's agent is told of the pending review it writes.
     pub(crate) pending_reviews: Mutex<HashMap<SpaceId, String>>,
     /// The canonical number of the thread each space's agent works for.

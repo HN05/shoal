@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::threads::ThreadKind;
 use shoal_protocol::{
     space_names::SpaceSelector,
     threads::{Listing, MAX_THREAD_BYTES, Post, Sender, Thread, ThreadNumber, ThreadState},
@@ -247,6 +248,14 @@ pub fn waiting_count(read: &Read<'_>, id: &SpaceId) -> Result<usize> {
         .filter(|thread| thread.is_open());
     let opened = records::turns(read, opened)?;
     Ok(opened.iter().filter(|thread| thread.is_waiting()).count())
+}
+
+/// Whether a question or request the space `id` opened waits for its holder.
+/// A review's finding waits for a fix, which its reviewer needs no turn for.
+pub fn awaits_answer(read: &Read<'_>, id: &SpaceId) -> Result<bool> {
+    let asked = stored::find(read.state(), &stored::BY_OPENER, &records::space_key(id))
+        .filter(|thread| thread.is_open() && thread.kind != ThreadKind::Review);
+    Ok(records::turns(read, asked)?.iter().any(Thread::is_waiting))
 }
 
 pub fn waiting_openers(read: &Read<'_>, among: &Among) -> Result<HashSet<SpaceId>> {

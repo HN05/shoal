@@ -77,6 +77,13 @@ the next request wakes it.
 `shoal resume` and `shoal restart` tell a reviewer with a pending review to
 continue it.
 
+When a reviewer has been idle or asleep for 10 minutes with its review
+unfinished and nothing left to wait for, Shoal alerts the workspace the
+review is of, once for each turn the reviewer ends that way. For a top-level
+reviewer, you get the alert. It names the command that has the reviewer
+continue, or `shoal review request` when the request never reached it. A
+reviewer under [manual sleep](sleep.md#shoal-sleep) is left alone.
+
 ### How the reviewer writes a review
 
 The reviewer writes its review with Shoal's commands, which reach the review

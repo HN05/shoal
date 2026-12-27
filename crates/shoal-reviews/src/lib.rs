@@ -29,6 +29,7 @@ mod publish;
 pub mod request;
 pub mod required;
 mod series;
+pub mod stalls;
 #[cfg(test)]
 mod stand_in;
 pub mod store;

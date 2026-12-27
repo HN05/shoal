@@ -1342,6 +1342,10 @@ pub trait ThreadRecords: Send + Sync {
     /// Whether a thread the space `id` opened waits for its holder.
     fn waits_for_holder(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool>;
 
+    /// [`Self::waits_for_holder`] for the threads that ask something,
+    /// leaving out the findings of a review.
+    fn awaits_answer(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool>;
+
     /// The canonical number of the thread the agent of the space `id` works
     /// for, here or on another machine.
     fn current_thread(

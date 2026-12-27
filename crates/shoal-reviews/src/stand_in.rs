@@ -25,15 +25,16 @@ use crate::{
     Reviews,
     config::{Config, Effective, repo::ConfigLayers},
     daemon::{
-        Alerts, Daemon, FindingCode, FindingThread, Forge, ForgeCommentThread, ForgeThreads,
-        Machines, Messages, Notices, Pulls, Records, Repositories, ReviewerSpaces, Scope, Settings,
-        SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
+        Agents, Alerts, Daemon, FindingCode, FindingThread, Forge, ForgeCommentThread,
+        ForgeThreads, Machines, Messages, Notices, Pulls, Records, Repositories, ReviewerSpaces,
+        Scope, Settings, SpaceRecords, Spaces, ThreadRecords, Threads, Worktrees,
     },
     forge::items::{action::ThreadChange, reference::ItemRef, review::NewReview},
     model::{Space, Workspace},
     shoal_dirs, test_support,
 };
 
+mod agents;
 mod alerts;
 pub(crate) mod forge;
 mod messages;
@@ -91,6 +92,7 @@ impl Fixture {
             config: Mutex::new(test_support::global_config(config)),
             workspace: workspace.clone(),
             messages: Mutex::default(),
+            stalled: Mutex::default(),
             notices: Mutex::default(),
             threads_changed: Default::default(),
             in_chat: Default::default(),
@@ -176,6 +178,7 @@ pub(crate) struct State {
     config: Mutex<Config>,
     workspace: Workspace,
     pub(crate) messages: Mutex<Vec<String>>,
+    pub(crate) stalled: Mutex<Option<crate::daemon::Stalled>>,
     pub(crate) notices: Mutex<Vec<String>>,
     pub(crate) threads_changed: std::sync::atomic::AtomicUsize,
     pub(crate) in_chat: std::sync::atomic::AtomicBool,
@@ -224,6 +227,7 @@ pub(crate) struct Supplied {
     settings: Box<dyn Settings>,
     threads: Box<dyn Threads>,
     messages: Box<dyn Messages>,
+    agents: Box<dyn Agents>,
     alerts: Box<dyn Alerts>,
     forge: Box<dyn Forge>,
     machines: Box<dyn Machines>,
@@ -242,6 +246,7 @@ impl Supplied {
             settings: Box::new(recorded.clone()),
             threads: Box::new(recorded.clone()),
             messages: Box::new(recorded.clone()),
+            agents: Box::new(recorded.clone()),
             alerts: Box::new(recorded.clone()),
             forge: Box::new(recorded.clone()),
             machines: Box::new(Absent),
@@ -288,6 +293,10 @@ impl Daemon for Supplied {
 
     fn messages(&self) -> &dyn Messages {
         &*self.messages
+    }
+
+    fn agents(&self) -> &dyn Agents {
+        &*self.agents
     }
 
     fn alerts(&self) -> &dyn Alerts {

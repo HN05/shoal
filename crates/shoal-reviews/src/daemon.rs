@@ -17,6 +17,7 @@ use shoal_protocol::repository::Selector;
 use shoal_protocol::reviews::{ReviewId, Severity};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::threads::{Thread, ThreadSpace};
+use shoal_protocol::time::UnixTime;
 use shoal_refs::CommitId;
 
 use shoal_protocol::forge::items::reference::ItemInput;
@@ -42,6 +43,7 @@ pub trait Daemon: Send + Sync {
     fn settings(&self) -> &dyn Settings;
     fn threads(&self) -> &dyn Threads;
     fn messages(&self) -> &dyn Messages;
+    fn agents(&self) -> &dyn Agents;
     fn alerts(&self) -> &dyn Alerts;
     fn forge(&self) -> &dyn Forge;
     fn machines(&self) -> &dyn Machines;
@@ -164,6 +166,26 @@ pub trait Messages: Send + Sync {
         kind: AlertKind,
         message: String,
     ) -> BoxFuture<'a, Result<()>>;
+}
+
+#[interface]
+pub trait Agents: Send + Sync {
+    /// The agent of the space `id` if it has been idle since `before` or
+    /// earlier with nothing left to wait for.
+    fn stalled<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        before: UnixTime,
+    ) -> BoxFuture<'a, Result<Option<Stalled>>>;
+}
+
+/// An idle agent that nothing is about to wake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stalled {
+    /// The turn it is idle after.
+    pub turn: i64,
+    /// Whether Shoal stopped it, for a resume to bring back.
+    pub asleep: bool,
 }
 
 #[interface]

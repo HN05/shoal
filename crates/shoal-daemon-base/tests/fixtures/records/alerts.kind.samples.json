@@ -27,7 +27,7 @@
   },
   {
     "created_at": 0,
-    "id": 104,
+    "id": 105,
     "kind": "message",
     "message": "Rebase onto main",
     "references": [
@@ -119,7 +119,7 @@
       }
     ],
     "sender": "user",
-    "seq": 104
+    "seq": 105
   },
   {
     "created_at": 0,
@@ -936,6 +936,14 @@
     "message": "Seen",
     "sender": "shoal",
     "seq": 103
+  },
+  {
+    "created_at": 0,
+    "id": 104,
+    "kind": "review_stalled",
+    "message": "Seen",
+    "sender": "shoal",
+    "seq": 104
   },
   {
     "created_at": 0,

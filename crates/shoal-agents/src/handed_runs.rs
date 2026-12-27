@@ -169,6 +169,11 @@ pub(crate) fn awaited_by_stopped_agent(state: &State, id: &SpaceId) -> bool {
     of_space(state, id).iter().any(restores_stopped_agent)
 }
 
+/// Whether a run of the space `id` has not ended.
+pub(crate) fn unfinished(state: &State, id: &SpaceId) -> bool {
+    of_space(state, id).iter().any(|run| run.ended.is_none())
+}
+
 /// Whether the agent of `run`'s space, idle since `idle_since`, missed its
 /// result: a client following the run received it after the agent's turn
 /// ended, and no turn started since that could have read it.

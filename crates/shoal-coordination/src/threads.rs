@@ -57,7 +57,9 @@ pub(crate) use holds::ThreadHoldKind;
 pub(crate) use location::{LocatedThread, ThreadLocation};
 pub(crate) use party_numbers::PartyNumberKind;
 pub(crate) use post_files::PostFileKind;
-pub use reading::{newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers};
+pub use reading::{
+    awaits_answer, newest_waiting_for_user, waiting_count, waiting_on_spaces, waiting_openers,
+};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use records::delete as delete_threads;
 #[cfg(test)]

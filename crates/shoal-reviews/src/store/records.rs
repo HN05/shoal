@@ -118,6 +118,10 @@ pub(crate) struct StoredReview {
     /// Who wrote it on the forge, for a review Shoal imported from there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forge: Option<StoredForge>,
+    /// The turn of its reviewer that ended with nothing left to continue the
+    /// review, once its requester was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stalled_turn: Option<i64>,
 }
 
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
@@ -192,6 +196,7 @@ impl StoredReview {
             vouched: 0,
             part: None,
             forge: None,
+            stalled_turn: None,
         }
     }
 }

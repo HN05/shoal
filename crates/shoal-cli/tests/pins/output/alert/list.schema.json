@@ -202,7 +202,8 @@
         "worktree_merged",
         "watch_changed",
         "work_stopped",
-        "job_cut_off"
+        "job_cut_off",
+        "review_stalled"
       ],
       "type": "string"
     },

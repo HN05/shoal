@@ -195,5 +195,19 @@
     },
     "verdict": "request_changes",
     "workspace_id": "work"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1,
+    "id": 11,
+    "number": 11,
+    "opener": "reviewer",
+    "opener_id": "stalled",
+    "stalled_turn": 4,
+    "state": "pending",
+    "target": {
+      "kind": "workspace"
+    },
+    "workspace_id": "work"
   }
 ]

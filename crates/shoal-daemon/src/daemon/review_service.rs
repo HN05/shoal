@@ -7,7 +7,7 @@ use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::references::WrittenIn;
-use shoal_reviews::daemon::{Alerts, Daemon, Machines, Notices};
+use shoal_reviews::daemon::{Agents, Alerts, Daemon, Machines, Notices, Stalled};
 use shoal_reviews::request::ReviewerStart;
 use shoal_store::{Read, State, Write};
 use std::sync::Arc;
@@ -18,6 +18,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::repository::Selector;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
+use shoal_protocol::time::UnixTime;
 use shoal_protocol::{
     item_numbers::ItemNumber,
     reviews::ReviewId,
@@ -87,6 +88,10 @@ impl Daemon for Manager {
     }
 
     fn messages(&self) -> &dyn Messages {
+        self
+    }
+
+    fn agents(&self) -> &dyn Agents {
         self
     }
 
@@ -238,6 +243,22 @@ impl Messages for Manager {
         message: String,
     ) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.agents.queue_agent_message(self, id, kind, message))
+    }
+}
+
+impl Agents for Manager {
+    fn stalled<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        before: UnixTime,
+    ) -> BoxFuture<'a, Result<Option<Stalled>>> {
+        Box::pin(async move {
+            let stalled = self.agents.stalled_agent(self, id, before).await?;
+            Ok(stalled.map(|stalled| Stalled {
+                turn: stalled.turn,
+                asleep: stalled.asleep,
+            }))
+        })
     }
 }
 

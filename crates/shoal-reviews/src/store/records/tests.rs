@@ -71,6 +71,11 @@ pub(super) fn reviews() -> Vec<StoredReview> {
             "base": "f0e1d2c", "ended_at": 3, "summary": "Two points.",
             "forge": {"login": "bob", "key": "bob 2026-12-16T11:00:00Z"},
         },
+        {
+            "id": 11, "workspace_id": "work", "number": 11, "target": workspace,
+            "opener": "reviewer", "opener_id": "stalled", "agent": "claude",
+            "state": "pending", "created_at": 1, "stalled_turn": 4,
+        },
     ]);
     serde_json::from_value(reviews).unwrap()
 }

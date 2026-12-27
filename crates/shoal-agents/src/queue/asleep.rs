@@ -120,4 +120,4 @@ pub fn wake(db: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

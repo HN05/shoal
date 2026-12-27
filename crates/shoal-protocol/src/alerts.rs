@@ -113,6 +113,7 @@ states!(AlertKind: Variants {
     WatchChanged => "watch_changed",
     WorkStopped => "work_stopped",
     JobCutOff => "job_cut_off",
+    ReviewStalled => "review_stalled",
 });
 
 states!(Sender {

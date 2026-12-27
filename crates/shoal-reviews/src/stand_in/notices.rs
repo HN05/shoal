@@ -6,7 +6,8 @@ use super::Recorded;
 use crate::daemon::Notices;
 
 impl Notices for Recorded {
-    fn notify(&self, _about: About, _kind: AlertKind, _message: String) -> BoxFuture<'_, ()> {
+    fn notify(&self, _about: About, _kind: AlertKind, message: String) -> BoxFuture<'_, ()> {
+        self.notices.lock().unwrap().push(message);
         Box::pin(async {})
     }
 }

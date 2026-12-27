@@ -1460,3 +1460,35 @@ async fn a_held_thread_reaches_its_space_s_log_only_once_released() {
         .await
         .unwrap();
 }
+
+/// Whether [`super::awaits_answer`] and, for every kind of thread, a waiting
+/// thread hold for the threads `workspace` opened.
+async fn awaited(fixture: &Fixture, workspace: &Workspace) -> (bool, bool) {
+    let id = workspace.id.clone();
+    (fixture.store())
+        .read(move |db| {
+            Ok((
+                super::awaits_answer(db, &id)?,
+                super::waiting_count(db, &id)? > 0,
+            ))
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_question_awaits_its_answer_until_the_holder_posts_and_a_finding_awaits_none() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let parent = caller(&tree.parent);
+    let thread = open(fixture, &parent, Some(&tree.child)).await;
+    assert_eq!(awaited(fixture, &tree.parent).await, (false, false));
+    send(fixture, &parent, &thread, "Which port?").await;
+    assert_eq!(awaited(fixture, &tree.parent).await, (true, true));
+
+    send(fixture, &caller(&tree.child), &thread, "8080").await;
+    assert_eq!(awaited(fixture, &tree.parent).await, (false, false));
+
+    finding(fixture, &tree.child, &tree.parent).await;
+    assert_eq!(awaited(fixture, &tree.parent).await, (false, true));
+}

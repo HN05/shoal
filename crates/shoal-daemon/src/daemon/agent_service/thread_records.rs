@@ -13,6 +13,10 @@ impl ThreadRecords for AgentRecords {
         Ok(threads::waiting_count(read, id)? > 0)
     }
 
+    fn awaits_answer(&self, read: &Read<'_>, id: &SpaceId) -> Result<bool> {
+        threads::awaits_answer(read, id)
+    }
+
     fn current_thread(&self, state: &State, id: &SpaceId) -> Option<ItemNumber> {
         shoal_coordination::edits::current_thread_number(state, id)
     }

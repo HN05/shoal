@@ -11,6 +11,16 @@ use crate::Agents;
 use crate::daemon::{Daemon, Records};
 use crate::handed_runs;
 
+/// Which of the things a space waits on count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Counted {
+    /// Each that restores an asleep agent.
+    Restoring,
+    /// Those its own work asked for, leaving out the activity of the items it
+    /// follows and its reviews' findings.
+    OwnWork,
+}
+
 impl Agents {
     /// Whether the space `id` waits on something that restores its asleep
     /// agent: a `shoal sleep` timer, a turn retry, a `shoal run` command
@@ -20,6 +30,17 @@ impl Agents {
     /// can still report on its own. Below it on another machine, a space
     /// whose items' activity reaches its agent counts too.
     pub async fn space_waits(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
+        self.waits(daemon, id, Counted::Restoring).await
+    }
+
+    /// [`Self::space_waits`] for what the space's own work asked for: what
+    /// its agent may have ended its turn to wait for. Counts every unfinished
+    /// `shoal run` command.
+    pub(crate) async fn own_work_waits(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
+        self.waits(daemon, id, Counted::OwnWork).await
+    }
+
+    async fn waits(&self, daemon: &dyn Daemon, id: &SpaceId, counted: Counted) -> Result<bool> {
         if self.wake_timer_set(id) || self.waiting_turn_retry(id).await?.is_some() {
             return Ok(true);
         }
@@ -37,7 +58,7 @@ impl Agents {
                     reached: &reached,
                     working: &working,
                 };
-                recorded_waits(db, &*records, &id, &own, below)
+                recorded_waits((db, &*records), &id, &own, below, counted)
             })
             .await
     }
@@ -52,19 +73,27 @@ struct Below<'a> {
 }
 
 /// Whether what the store records keeps the space `id` waiting, the spaces
-/// `own` having agents of their own.
+/// `own` having agents of their own, by what is `counted`.
 fn recorded_waits(
-    db: &Read<'_>,
-    records: &dyn Records,
+    (db, records): (&Read<'_>, &dyn Records),
     id: &SpaceId,
     own: &OwnAgents,
     below: Below<'_>,
+    counted: Counted,
 ) -> Result<bool> {
-    Ok(works_below(db, id, below)?
-        || handed_runs::awaited_by_stopped_agent(db.state(), id)
-        || records.links().awaits_item_activity(db, id, own)?
-        || records.threads().waits_for_holder(db, id)?
-        || records.approvals().waits_for_decision(db, id)?)
+    if works_below(db, id, below)? || records.approvals().waits_for_decision(db, id)? {
+        return Ok(true);
+    }
+    Ok(match counted {
+        Counted::Restoring => {
+            handed_runs::awaited_by_stopped_agent(db.state(), id)
+                || records.links().awaits_item_activity(db, id, own)?
+                || records.threads().waits_for_holder(db, id)?
+        }
+        Counted::OwnWork => {
+            handed_runs::unfinished(db.state(), id) || records.threads().awaits_answer(db, id)?
+        }
+    })
 }
 
 /// Whether a space of this machine below the space `id`, directly or

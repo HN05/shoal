@@ -48,6 +48,7 @@ impl AlertKind {
             | Self::ApprovalDecided
             | Self::ReviewRequested
             | Self::ReviewCancelled
+            | Self::ReviewStalled
             | Self::ReviewFinished
             | Self::ReadyMarked
             | Self::PrEnded

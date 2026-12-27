@@ -102,6 +102,7 @@ fn of_kind(kind: AlertKind) -> Audience {
         | AlertKind::ReviewRequested
         | AlertKind::ReviewCancelled
         | AlertKind::ReviewFinished
+        | AlertKind::ReviewStalled
         | AlertKind::ReadyMarked
         | AlertKind::PrEnded
         | AlertKind::GateDecided
