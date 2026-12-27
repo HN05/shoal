@@ -11,5 +11,26 @@
     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "home": "desktop",
     "worktree_id": "detached"
+  },
+  {
+    "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": "desktop",
+    "home_gone": "told_it_stays",
+    "worktree_id": "gone"
+  },
+  {
+    "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": "desktop",
+    "home_gone": "untold",
+    "worktree_id": "going"
+  },
+  {
+    "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": "desktop",
+    "home_gone": "asked_to_leave",
+    "worktree_id": "leaving"
   }
 ]

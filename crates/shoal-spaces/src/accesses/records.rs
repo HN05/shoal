@@ -341,6 +341,25 @@ pub fn tell_of_removal(
     tell_readers(tx, records, told)
 }
 
+/// Tell each space with access to the replica `worktree` that its home lost
+/// the worktree, and `why` the replica stays.
+pub(crate) fn tell_of_kept_replica(
+    tx: &Write<'_>,
+    records: &dyn Records,
+    worktree: &WorktreeId,
+    why: &str,
+) -> Result<FollowUps> {
+    let state = tx.state();
+    let label = label(&state, worktree);
+    let message = format!(
+        "{label} went from its home machine. This machine's replica of it could not be removed: {why}. Once that is settled, Shoal removes the replica."
+    );
+    let told = (accessors(&state, worktree).into_iter())
+        .map(|access| (access.space, message.clone()))
+        .collect();
+    tell_readers(tx, records, told)
+}
+
 fn tell_readers(
     tx: &Write<'_>,
     records: &dyn Records,

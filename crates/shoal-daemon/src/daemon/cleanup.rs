@@ -46,6 +46,10 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
         "started removals",
         spaces.retry_started_removals(manager).await,
     );
+    step(
+        "replicas without a home",
+        spaces.end_homeless_replicas(manager).await,
+    );
     // Every step that asks which processes use a worktree reads one listing.
     let users = DirectoryUsers::default();
     step("idle cleanup", sweep_idle(manager, timers, &users).await);

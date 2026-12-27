@@ -106,6 +106,7 @@ impl Spaces {
             head: snapshot.head.clone(),
             branch: snapshot.branch.clone(),
             files: snapshot.files.clone(),
+            home_gone: None,
         };
         let holder = Holder {
             space: space.clone(),

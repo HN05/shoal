@@ -6,6 +6,7 @@ use shoal_protocol::model::Access;
 
 mod access;
 mod home;
+pub(crate) mod homeless;
 pub mod locating;
 pub(crate) mod making;
 pub mod records;

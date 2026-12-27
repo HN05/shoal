@@ -10,6 +10,27 @@ pub(super) fn replicas() -> Vec<StoredReplica> {
             "files": "b".repeat(40),
         },
         {"worktree_id": "detached", "home": "desktop", "head": "a".repeat(40), "files": "a".repeat(40)},
+        {
+            "worktree_id": "gone",
+            "home": "desktop",
+            "head": "a".repeat(40),
+            "files": "a".repeat(40),
+            "home_gone": "told_it_stays",
+        },
+        {
+            "worktree_id": "going",
+            "home": "desktop",
+            "head": "a".repeat(40),
+            "files": "a".repeat(40),
+            "home_gone": "untold",
+        },
+        {
+            "worktree_id": "leaving",
+            "home": "desktop",
+            "head": "a".repeat(40),
+            "files": "a".repeat(40),
+            "home_gone": "asked_to_leave",
+        },
     ]);
     serde_json::from_value(replicas).unwrap()
 }

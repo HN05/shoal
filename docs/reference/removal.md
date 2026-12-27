@@ -173,7 +173,8 @@ workspace stacked on its branch blocks removal.
 The workspace becomes a chat. A running agent moves to the checkout after
 its turn. A stopped agent stays stopped. Shoal releases the worker's demos,
 ports, resources, simulators and secrets. Other spaces lose access and
-receive a `read_ended` alert.
+receive a `read_ended` alert, also those with access to a
+[replica](workspaces.md#give-a-space-access-to-a-worktree) on another machine.
 
 ### Restore a removed worktree
 

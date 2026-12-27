@@ -6,6 +6,24 @@
     "CommitId": {
       "type": "string"
     },
+    "HomeGone": {
+      "oneOf": [
+        {
+          "enum": [
+            "untold"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "told_it_stays",
+          "type": "string"
+        },
+        {
+          "const": "asked_to_leave",
+          "type": "string"
+        }
+      ]
+    },
     "MemberId": {
       "type": "string"
     },
@@ -33,6 +51,16 @@
     },
     "home": {
       "$ref": "#/$defs/MemberId"
+    },
+    "home_gone": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HomeGone"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "worktree_id": {
       "$ref": "#/$defs/WorktreeId"

@@ -2972,6 +2972,7 @@ async fn replica_kept_by(manager: &Fixture, workspace: &Workspace) -> Workspace 
         head: snapshot.head,
         branch: None,
         files: snapshot.commit,
+        home_gone: None,
     };
     (manager.store)
         .write(move |tx| {
@@ -3082,4 +3083,136 @@ async fn a_worktree_stays_until_its_removal_record_is_on_the_disk() {
     let error = removed.expect_err("the removal is refused");
     assert!(format!("{error:#}").contains("fails syncs"), "{error:#}");
     assert_eq!(fs::read_to_string(&scratch).unwrap(), "notes\n");
+}
+
+/// The hub's answer lists the worktree of `workspace` without a home.
+async fn lose_home(manager: &Fixture, workspace: &Workspace) {
+    let numbering = shoal_protocol::hub::worktrees::WorktreeNumbering {
+        homeless: vec![workspace.repository.worktree.id.clone()],
+        ..Default::default()
+    };
+    (manager.store)
+        .write(move |tx| {
+            crate::replicas::homeless::mark(tx, &numbering);
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+fn told(manager: &Fixture, space: &Workspace) -> Vec<String> {
+    let state = manager.store.state();
+    let unread = shoal_daemon_base::alerts::unread_of(&state, Some(&space.id));
+    (unread.into_iter())
+        .map(|alert| alert.resent())
+        .filter(|alert| alert.kind == crate::notifications::AlertKind::ReadEnded)
+        .map(|alert| alert.message.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_replica_whose_home_lost_the_worktree_goes_and_its_spaces_hear() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    let worktree = &workspace.repository.worktree.id;
+    let end = || manager.spaces.end_homeless_replicas(&*manager);
+
+    end().await.unwrap();
+    assert!(workspace.path.exists());
+    lose_home(&manager, &workspace).await;
+    end().await.unwrap();
+
+    let state = manager.store.state();
+    assert!(!workspace.path.exists());
+    assert!(crate::accesses::records::accessors(&state, worktree).is_empty());
+    let told = told(&manager, &keeper);
+    assert_eq!(told.len(), 1, "{told:?}");
+}
+
+#[tokio::test]
+async fn a_changed_replica_whose_home_lost_the_worktree_stays_until_its_change_goes() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    std::fs::write(workspace.path.join("home.txt"), "changed here\n").unwrap();
+    let end = || manager.spaces.end_homeless_replicas(&*manager);
+    lose_home(&manager, &workspace).await;
+
+    end().await.unwrap();
+    end().await.unwrap();
+
+    let stays = told(&manager, &keeper);
+    let path = workspace.path.display().to_string();
+    assert!(
+        matches!(&stays[..], [stays] if stays.contains(&path)),
+        "{stays:?}"
+    );
+    assert!(workspace.path.join("home.txt").exists());
+    std::fs::write(workspace.path.join("home.txt"), "from the home\n").unwrap();
+    end().await.unwrap();
+    assert!(!workspace.path.exists());
+}
+
+/// `keeper` comes to work in the replica of `workspace`, with an agent.
+async fn work_with_agent(manager: &Fixture, keeper: &Workspace, workspace: &Workspace) {
+    let (space, worktree) = (keeper.id.clone(), workspace.repository.worktree.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let write = crate::model::Access::Write;
+            crate::accesses::records::grant(tx, &space, &worktree, write, None);
+            crate::spaces::records::work_in(tx, &space, Some(&worktree));
+            Ok(())
+        })
+        .await
+        .unwrap();
+    manager.run_agent(&keeper.id).await;
+}
+
+fn leaves(manager: &Fixture, space: &Workspace) -> bool {
+    crate::conversions::pending::conversion(&manager.store.state(), &space.id)
+        .unwrap()
+        .is_some()
+}
+
+#[tokio::test]
+async fn an_agent_works_on_in_a_changed_replica_whose_home_lost_the_worktree() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    work_with_agent(&manager, &keeper, &workspace).await;
+    std::fs::write(workspace.path.join("home.txt"), "changed here\n").unwrap();
+    let end = || manager.spaces.end_homeless_replicas(&*manager);
+    lose_home(&manager, &workspace).await;
+
+    end().await.unwrap();
+    end().await.unwrap();
+
+    assert!(!leaves(&manager, &keeper));
+    let stays = told(&manager, &keeper);
+    assert!(
+        matches!(&stays[..], [stays] if stays.contains("which its home lacks")),
+        "{stays:?}"
+    );
+    std::fs::write(workspace.path.join("home.txt"), "from the home\n").unwrap();
+    end().await.unwrap();
+    assert!(leaves(&manager, &keeper));
+}
+
+#[tokio::test]
+async fn a_space_that_failed_to_leave_a_replica_without_a_home_is_not_asked_again() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    work_with_agent(&manager, &keeper, &workspace).await;
+    let end = || manager.spaces.end_homeless_replicas(&*manager);
+    lose_home(&manager, &workspace).await;
+    end().await.unwrap();
+    assert!(leaves(&manager, &keeper));
+
+    let space = keeper.id.clone();
+    (manager.store)
+        .write(move |tx| crate::conversions::pending::forget(tx, &space))
+        .await
+        .unwrap();
+    end().await.unwrap();
+
+    assert!(!leaves(&manager, &keeper));
+    assert!(workspace.path.exists());
 }

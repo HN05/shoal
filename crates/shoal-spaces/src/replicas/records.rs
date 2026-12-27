@@ -9,7 +9,7 @@ use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::workspace_records::WorkspaceKind;
 use shoal_store::{Key, State, Write};
 
-use super::WorktreeCopy;
+use super::{WorktreeCopy, homeless::HomeGone};
 
 shoal_store::stored_record! {
     /// This machine's replica of a worktree whose home is another machine.
@@ -67,6 +67,9 @@ pub struct StoredReplica {
     pub branch: Option<BranchName>,
     /// A commit on `head` of the home's uncommitted and untracked files.
     pub files: CommitId,
+    /// Set once the home no longer has the worktree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_gone: Option<HomeGone>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -95,6 +98,10 @@ pub fn replica(state: &State, worktree: &WorktreeId) -> Option<StoredReplica> {
     state
         .get::<ReplicaKind>(&Key::new(worktree.as_str()))
         .cloned()
+}
+
+pub fn all(state: &State) -> Vec<StoredReplica> {
+    state.all::<ReplicaKind>().cloned().collect()
 }
 
 /// The worktrees this machine has replicas of whose home is `home`.

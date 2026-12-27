@@ -15,6 +15,24 @@ use crate::state::WorkspaceState;
 const FOR_ALL: Removal<'static> = Removal::ForAll;
 
 impl Spaces {
+    /// Refuses the removal of a replica that holds work its home lacks.
+    pub(crate) async fn ensure_replica_unchanged(
+        &self,
+        daemon: &dyn Daemon,
+        worker: &SpaceId,
+        worktree: &WorktreeId,
+    ) -> Result<()> {
+        let copy = crate::replicas::records::copy_of(&self.store.state(), worktree);
+        let workspace = self.workspace_in(worker, worktree).await?;
+        if copy != WorktreeCopy::Replica || !off_runtime::try_exists(&workspace.path).await? {
+            return Ok(());
+        }
+        let path = workspace.path.clone();
+        let policy = FOR_ALL.inspection();
+        let check = self.check_removal_of(daemon, workspace, policy).await?;
+        FOR_ALL.verify_replica(&check, &path)
+    }
+
     pub async fn remove_unworked_worktree(
         &self,
         daemon: &dyn Daemon,

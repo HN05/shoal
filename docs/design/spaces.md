@@ -581,8 +581,8 @@ directory through the agent tool at its next launch. The grant alone gives
 no authority to change or retain the worktree.
 
 If a worktree disappears between validation and grant, warn and continue
-the launch. Losing a worktree ends access and alerts readers on its
-machine; losing a home does not yet reach its replicas (#6583). Moving or
+the launch. Losing a worktree ends access and alerts the spaces that had
+it, on machines with a [replica](#replicas) too. Moving or
 removing a reader ends its own read grants. Restoring the reader does
 not recreate them.
 
@@ -627,8 +627,16 @@ replica that still holds them goes.
 
 A replica is a snapshot of its home from when it was made. File sync
 (#5265) will keep it current. Until then, a change in a replica never
-reaches its home, and removing, moving or converting the home never
-reaches the replica. #6583 ends replica access when the home goes.
+reaches its home.
+
+When a worktree goes from its home, by a removal, conversion or move, the hub
+tells each machine with a replica that it lost its home. The machine records
+that, and its cleanup removes the replica as a removal for every space does,
+which ends the accesses and alerts their spaces. A replica with work of its
+own stays with its accesses. Its spaces hear once why, and cleanup removes the
+replica when that work is gone. A space that works in one without such work
+becomes a chat. Cleanup asks it only once, since each attempt stops its agent,
+so after a failure the replica stays while a space works there.
 
 ## The crate's boundary
 

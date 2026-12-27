@@ -372,11 +372,12 @@ worktree. A start with `--read` goes to the worktree's home unless
 `--machine`, `--in` or another option sends it elsewhere, where it uses a
 replica.
 
-A replica is a snapshot from when it was made, and its
-changes stay on its machine. Removing, moving or converting the read
-worktree's space does not reach the replica yet. A replica goes with the
-last space there that has access to it. A replica with changes stays until
-you discard them there, even through `shoal rm --yes` of its last reader.
+A replica is a snapshot from when it was made, and its changes stay on its
+machine. It goes with the last space there that has access to it. It also
+goes when the worktree is removed at its home, or moves or converts away. Its
+spaces lose access and receive a `read_ended` alert, on a machine that was
+offline once it reconnects. A replica with changes stays until you discard
+them there, even through `shoal rm --yes` of its last reader.
 
 A scoped caller gives access only to a space it controls, and no wider than
 its own. Read access without a hold needs the caller to read the worktree,

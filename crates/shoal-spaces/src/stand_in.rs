@@ -441,6 +441,10 @@ impl StandIn {
             "started removals",
             spaces.retry_started_removals(self).await,
         );
+        step(
+            "replicas without a home",
+            spaces.end_homeless_replicas(self).await,
+        );
         let users = shoal_core::process::DirectoryUsers::default();
         step("idle cleanup", sweep_idle(self, timers, &users).await);
         step(

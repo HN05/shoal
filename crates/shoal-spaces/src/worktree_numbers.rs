@@ -136,6 +136,7 @@ impl Route for NumberedWorktrees {
 /// Takes the hub's numbers, and returns the worktrees whose number changed.
 pub fn take(tx: &Write<'_>, numbering: &WorktreeNumbering) -> Vec<Renumbered> {
     replace_spares(tx, &numbering.spares);
+    crate::replicas::homeless::mark(tx, numbering);
     let state = tx.state();
     let changed =
         renumbering::renumbering(&holdings(&state), &numbering.numbers, &numbering.spares);

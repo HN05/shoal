@@ -19,7 +19,12 @@ impl Spaces {
         let state = self.store.state();
         let worker = shoal_store::spaces::working_in(&state, worktree).next();
         match worker.map(|worker| worker.id.clone()) {
-            Some(worker) => self.remove_worked_worktree(daemon, &worker).await,
+            Some(worker) => {
+                // Before the conversion stops the space's agent.
+                self.ensure_replica_unchanged(daemon, &worker, worktree)
+                    .await?;
+                self.remove_worked_worktree(daemon, &worker).await
+            }
             None => {
                 (self.remove_unworked_worktree(daemon, worktree, caller)).await?;
                 Ok(WorktreeGoes::Now)

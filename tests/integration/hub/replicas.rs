@@ -226,6 +226,36 @@ fn cd_enters_a_replica_of_a_worktree_whose_home_is_another_machine() {
 }
 
 #[test]
+fn a_space_writes_a_replica_until_its_home_is_removed_while_the_machine_was_offline() {
+    let mut machines = machines();
+    let home = numbered(&machines);
+    let desk = workspace(&machines.laptop, "desk");
+    let write = ["worktree", "write", &home, "-s", &desk];
+    let written = machines.laptop.run(&write);
+    assert!(written.status.success(), "{}", printed(&written));
+    let replica = set_up_replica(&machines, &desk);
+    let path = PathBuf::from(replica["worktree"]["path"].as_str().unwrap());
+
+    let left = home_path(&machines.hub, &machines.home);
+    let Machines {
+        hub,
+        laptop,
+        home: space,
+    } = &mut machines;
+    hub.ok(&["stop", space]);
+    laptop.restart_after(|| {
+        let removed = hub.run(&["worktree", "rm", &home]);
+        assert!(removed.status.success(), "{}", printed(&removed));
+        wait_for("the home's removal", || (!left.exists()).then_some(()));
+    });
+
+    wait_for("the replica's removal", || (!path.exists()).then_some(()));
+    let alerts = machines.laptop.ok(&["alert", "list", "--space", &desk]);
+    let told = (alerts.as_array().unwrap().iter()).any(|alert| alert["kind"] == "read_ended");
+    assert!(told, "{alerts}");
+}
+
+#[test]
 fn setup_finds_a_worktree_on_its_home_machine() {
     let machines = machines();
     let path = home_path(&machines.hub, &machines.home);
