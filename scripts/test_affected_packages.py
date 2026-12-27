@@ -133,6 +133,55 @@ class DoctestTests(unittest.TestCase):
                              ["core"])
 
 
+LOCK = """version = 4
+
+[[package]]
+name = "cli"
+version = "0.1.0"
+dependencies = [{cli}]
+
+[[package]]
+name = "core"
+version = "0.1.0"
+dependencies = [{core}]
+
+[[package]]
+name = "serde"
+version = "{serde}"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00"
+"""
+
+
+def lockfile(cli='"serde"', core="", serde="1.0.0"):
+    return LOCK.format(cli=cli, core=core, serde=serde)
+
+
+class LockfileTests(unittest.TestCase):
+    PATHS = ["Cargo.lock", "crates/cli/Cargo.toml"]
+
+    def without_member_edit(self, before, after):
+        return affected.without_member_lockfile_edit(self.PATHS, before, after)
+
+    def test_an_edit_between_members_drops_the_lockfile(self):
+        for dependencies in ('"core", "serde"', '"core 0.1.0", "serde"'):
+            with self.subTest(dependencies=dependencies):
+                self.assertEqual(self.without_member_edit(lockfile(), lockfile(cli=dependencies)),
+                                 ["crates/cli/Cargo.toml"])
+
+    def test_a_changed_external_package_keeps_it(self):
+        self.assertEqual(self.without_member_edit(lockfile(), lockfile(serde="1.0.1")), self.PATHS)
+
+    def test_a_member_that_starts_or_stops_using_a_locked_package_keeps_it(self):
+        one, both = lockfile(), lockfile(core='"serde"')
+        self.assertEqual(self.without_member_edit(one, both), self.PATHS)
+        self.assertEqual(self.without_member_edit(both, one), self.PATHS)
+
+    def test_a_lockfile_missing_on_either_side_keeps_it(self):
+        self.assertEqual(self.without_member_edit(None, lockfile()), self.PATHS)
+        self.assertEqual(self.without_member_edit(lockfile(), None), self.PATHS)
+
+
 class ChangedPathsTests(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -158,6 +207,9 @@ class ChangedPathsTests(unittest.TestCase):
     def changed_paths(self, base):
         return affected.changed_paths(base, cwd=self.repository, env=self.environment)
 
+    def build_changes(self, base):
+        return affected.build_changes(base, cwd=self.repository, env=self.environment)
+
     def test_lists_the_branch_changes_since_the_merge_base_with_both_names_of_a_rename(self):
         self.commit("crates/cli/data.md")
         self.git("checkout", "-q", "-b", "topic")
@@ -174,6 +226,18 @@ class ChangedPathsTests(unittest.TestCase):
     def test_a_base_without_a_merge_base_reports_none(self):
         self.commit("src/main.rs")
         self.assertIsNone(self.changed_paths("0" * 40))
+        self.assertIsNone(self.build_changes("0" * 40))
+
+    def test_a_lockfile_edit_counts_as_a_build_change_only_beyond_the_members(self):
+        self.commit("Cargo.lock", lockfile())
+        self.git("checkout", "-q", "-b", "topic")
+        self.commit("crates/cli/Cargo.toml")
+        self.commit("Cargo.lock", lockfile(cli='"core", "serde"'))
+        # An uncommitted edit is no part of the branch's commits.
+        (self.repository / "Cargo.lock").write_text(lockfile(serde="1.0.1"))
+        self.assertEqual(self.build_changes("main"), ["crates/cli/Cargo.toml"])
+        self.commit("Cargo.lock", lockfile(serde="1.0.1"))
+        self.assertEqual(self.build_changes("main"), ["Cargo.lock", "crates/cli/Cargo.toml"])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import unittest
 
 from affected_packages import Workspace
-from crates_checks import crate_checks, musl_tests, wasm_packages, without_member_lockfile_edit
+from crates_checks import crate_checks, musl_tests, wasm_packages
 from test_affected_packages import package
 
 
@@ -72,40 +72,6 @@ class MuslTestsTests(unittest.TestCase):
         self.assertEqual(pull_request("src/main.rs"), ["allocator shoal"])
         self.assertEqual(pull_request("crates/quay/src/main.rs"), ["allocator quay"])
         self.assertEqual(push("crates/shoal-daemon-base/src/ownership.rs"), ["ownership"])
-
-
-LOCK = """version = 4
-
-[[package]]
-name = "ids"
-version = "0.1.0"
-{dependencies}
-[[package]]
-name = "serde"
-version = "{serde}"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "00"
-"""
-
-
-def lockfile(serde="1.0.0", dependencies=""):
-    return LOCK.format(serde=serde, dependencies=dependencies)
-
-
-class LockfileTests(unittest.TestCase):
-    PATHS = ["Cargo.lock", "crates/ids/Cargo.toml"]
-
-    def test_an_edit_of_members_alone_drops_the_lockfile(self):
-        after = lockfile(dependencies='dependencies = ["serde"]\n')
-        self.assertEqual(without_member_lockfile_edit(self.PATHS, lockfile(), after),
-                         ["crates/ids/Cargo.toml"])
-
-    def test_a_change_of_external_packages_keeps_it(self):
-        self.assertEqual(without_member_lockfile_edit(self.PATHS, lockfile(), lockfile(serde="1.0.1")),
-                         self.PATHS)
-
-    def test_a_lockfile_missing_on_either_side_keeps_it(self):
-        self.assertEqual(without_member_lockfile_edit(self.PATHS, None, lockfile()), self.PATHS)
 
 
 if __name__ == "__main__":

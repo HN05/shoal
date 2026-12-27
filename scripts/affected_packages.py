@@ -15,11 +15,12 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 ALL = "all"
+LOCKFILE = "Cargo.lock"
 # Paths every package's build, or CI's choice of what to build, reads; one
 # ending in `/` is a directory.
 WORKSPACE_INPUTS = (
     "Cargo.toml",
-    "Cargo.lock",
+    LOCKFILE,
     ".cargo/",
     ".config/",
     "clippy.toml",
@@ -205,18 +206,68 @@ def cargo_metadata():
     return json.loads(metadata)
 
 
+def git(*arguments, cwd=None, env=None):
+    """What Git prints, or None when it fails."""
+    ran = subprocess.run(["git", *arguments], cwd=cwd, env=env, capture_output=True, text=True)
+    return ran.stdout if ran.returncode == 0 else None
+
+
+def merge_base(base, cwd=None, env=None):
+    """HEAD's merge base with *base*, or None when Git has none, as when
+    *base* is missing from a shallow clone."""
+    commit = git("merge-base", base, "HEAD", cwd=cwd, env=env)
+    return None if commit is None else commit.strip()
+
+
 def changed_paths(base, cwd=None, env=None):
     """The paths the commits since HEAD's merge base with *base* change, both
-    names of a renamed file among them, or None when Git has no such merge
-    base, as when *base* is missing from a shallow clone."""
-    merge_base = subprocess.run(["git", "merge-base", base, "HEAD"],
-                                cwd=cwd, env=env, capture_output=True, text=True)
-    if merge_base.returncode != 0:
+    names of a renamed file among them, or None without a merge base."""
+    since = merge_base(base, cwd, env)
+    if since is None:
         return None
     diff = subprocess.run(
-        ["git", "diff", "--name-only", "--no-renames", "-z", merge_base.stdout.strip(), "HEAD"],
+        ["git", "diff", "--name-only", "--no-renames", "-z", since, "HEAD"],
         cwd=cwd, env=env, check=True, capture_output=True, text=True).stdout
     return [path for path in diff.split("\0") if path]
+
+
+def external_dependencies(lockfile):
+    """What the Cargo.lock text *lockfile* records from outside the workspace:
+    its format, the external packages, and those each member names. Members
+    carry no `source`."""
+    # Imported here for the same reason as in `modules_by_crate`.
+    import tomllib
+    lock = tomllib.loads(lockfile)
+    packages = lock.get("package", [])
+    members = [package for package in packages if "source" not in package]
+    # Cargo adds the version where the lockfile holds several packages of the name.
+    member_names = {name for member in members
+                    for name in (member["name"], f"{member['name']} {member['version']}")}
+    named = {member["name"]: external for member in members
+             if (external := sorted(set(member.get("dependencies", [])) - member_names))}
+    return (lock.get("version"),
+            sorted((package for package in packages if "source" in package), key=repr), named)
+
+
+def without_member_lockfile_edit(paths, before, after):
+    """*paths* without Cargo.lock when the lockfile texts *before* and *after*
+    the change differ only in how the workspace's packages depend on each
+    other. A member that starts to use an external package keeps it, even one
+    already locked: the features it enables reach every other user."""
+    if before is None or after is None or external_dependencies(before) != external_dependencies(after):
+        return paths
+    return [path for path in paths if path != LOCKFILE]
+
+
+def build_changes(base, cwd=None, env=None):
+    """`changed_paths` without a Cargo.lock whose edit changes no external
+    dependency."""
+    paths = changed_paths(base, cwd, env)
+    if paths is None or LOCKFILE not in paths:
+        return paths
+    before, after = (git("show", f"{commit}:{LOCKFILE}", cwd=cwd, env=env)
+                     for commit in (merge_base(base, cwd, env), "HEAD"))
+    return without_member_lockfile_edit(paths, before, after)
 
 
 def main():
@@ -227,7 +278,7 @@ def main():
     parser.add_argument("--doctests", action="store_true",
                         help="print only the affected packages that hold a doc test")
     arguments = parser.parse_args()
-    paths = changed_paths(arguments.base)
+    paths = build_changes(arguments.base)
     if paths is None:
         print(f"no merge base with {arguments.base}: every package is affected", file=sys.stderr)
         print(ALL)

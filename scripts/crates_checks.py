@@ -10,13 +10,9 @@ musl-tests job, runs, one per line:
   module and of the allocator of the package's binary, as the commits since
   a base need."""
 import argparse
-import subprocess
-from pathlib import Path
-import tomllib
 
-from affected_packages import Workspace, cargo_metadata, changed_paths, under
+from affected_packages import LOCKFILE, Workspace, build_changes, cargo_metadata, under
 
-LOCKFILE = "Cargo.lock"
 # One ending in `/` is a directory.
 DEPENDENCIES = ("Cargo.toml", LOCKFILE, ".cargo/")
 # A PR that changes the job runs every musl test, so it shows the job still works.
@@ -63,41 +59,6 @@ def musl_tests(paths, pull_request):
     return [test for test, code in MUSL_TESTS.items() if dependencies or touches(paths, code)]
 
 
-def external_packages(lockfile):
-    """The format and the packages from outside the workspace that the
-    Cargo.lock text *lockfile* records: the workspace's own carry no
-    `source`."""
-    lock = tomllib.loads(lockfile)
-    return lock.get("version"), sorted(
-        (package for package in lock.get("package", []) if "source" in package), key=repr)
-
-
-def without_member_lockfile_edit(paths, before, after):
-    """*paths* without Cargo.lock when the lockfile texts *before* and
-    *after* the change record the same external packages."""
-    if before is None or after is None or external_packages(before) != external_packages(after):
-        return paths
-    return [path for path in paths if path != LOCKFILE]
-
-
-def lockfile_at(base):
-    merge_base = subprocess.run(["git", "merge-base", base, "HEAD"],
-                                check=True, capture_output=True, text=True).stdout.strip()
-    shown = subprocess.run(["git", "show", f"{merge_base}:{LOCKFILE}"], capture_output=True, text=True)
-    return shown.stdout if shown.returncode == 0 else None
-
-
-def changes(base):
-    """The paths the commits since *base* change that the steps read, or None
-    when Git finds no merge base with *base*."""
-    paths = changed_paths(base)
-    if paths is None or LOCKFILE not in paths:
-        return paths
-    head = Path(LOCKFILE)
-    return without_member_lockfile_edit(paths, lockfile_at(base),
-                                        head.read_text() if head.is_file() else None)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("base", nargs="?", help="the commit the musl tests' change is compared with")
@@ -109,7 +70,7 @@ def main():
     if not arguments.musl_tests and (arguments.base or arguments.pull_request):
         parser.error("the crate checks cover every package: a base and --pull-request need --musl-tests")
     if arguments.musl_tests:
-        chosen = musl_tests(changes(arguments.base) if arguments.base else None, arguments.pull_request)
+        chosen = musl_tests(build_changes(arguments.base) if arguments.base else None, arguments.pull_request)
     else:
         metadata = cargo_metadata()
         chosen = crate_checks(Workspace.from_metadata(metadata), wasm_packages(metadata))
