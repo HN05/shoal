@@ -91,3 +91,37 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
     assert!(space["error"].is_null(), "{space}");
     fs::write(fixture.root.path().join("hook-continue"), "").unwrap();
 }
+
+#[test]
+fn the_user_s_new_worktree_is_set_up_and_names_its_retry_when_that_fails() {
+    let fixture = Fixture::new();
+    install_test_script(fixture.repo.join("setup.sh"), SETUP);
+    let hook = "#!/bin/sh\nprintf ran > .hook-ran\n";
+    install_test_script(fixture.repo.join("hook.sh"), hook);
+    fs::write(fixture.repo.join(".gitignore"), ".setup-ran\n.hook-ran\n").unwrap();
+    commit_resource_config(
+        &fixture.repo,
+        "setup.command = 'setup.sh'\nhooks.post_setup = 'hook.sh'\n",
+    );
+
+    let repo = fixture.repo.to_str().unwrap();
+    let added = fixture.ok(&["worktree", "add", "fix-login", "--repo", repo]);
+
+    let path = PathBuf::from(added["path"].as_str().unwrap());
+    assert_eq!(fs::read_to_string(path.join(".setup-ran")).unwrap(), "ran");
+    assert_eq!(fs::read_to_string(path.join(".hook-ran")).unwrap(), "ran");
+    let directory = path.file_name().unwrap().to_str().unwrap();
+    fs::write(fixture.root.path().join("fail-setup"), directory).unwrap();
+    let listed = fixture.ok(&["worktree", "ls"]);
+    let number = (listed.as_array().unwrap().iter())
+        .find(|listed| listed["worktree"]["path"] == added["path"])
+        .map(|listed| listed["worktree"]["number"].clone())
+        .unwrap_or_else(|| panic!("{listed}"));
+    let failed = fixture.run(&["--json", "setup", &format!("w{number}")]);
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(!failed.status.success(), "{stderr}");
+    assert!(
+        stderr.contains(&format!("the setup of worktree w{number} failed")),
+        "{stderr}"
+    );
+}

@@ -710,8 +710,7 @@ impl Agents {
             pids(&after.unreadable)
         );
         if !after.launch_recorded {
-            self.ensure_directory_unused(daemon, &execution.space_id)
-                .await?;
+            self.ensure_worktree_unused(&execution.id).await?;
         }
         self.forget_execution(daemon, &execution.id).await
     }
@@ -730,16 +729,14 @@ impl Agents {
         self.inspect_execution(daemon, execution, &scan).await
     }
 
-    /// Fail while processes use the worktree of the space `id`: an
+    /// Fail while processes use the worktree the execution `id` ran in: an
     /// acknowledgement that an unprovable execution ended cannot cover a
     /// visible process. A chat's directory is another's, which it does not
     /// tell apart.
-    async fn ensure_directory_unused(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
-        let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
-        let Some(workspace) = space.worktree() else {
+    async fn ensure_worktree_unused(&self, id: &ExecutionId) -> Result<()> {
+        let Some(path) = self.recorded_worktree_path(id) else {
             return Ok(());
         };
-        let path = workspace.path.clone();
         let users = if off_runtime::is_dir(&path).await? {
             crate::process::in_directory(&path).await?
         } else {

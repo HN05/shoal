@@ -84,12 +84,13 @@ pub async fn register(
             format!("{error:#}"),
         ))
     };
-    let target = daemon.spaces().space(&space).await.map_err(refused)?;
+    let target = agents.space_running(daemon, &space, worktree.as_ref());
+    let target = target.await.map_err(refused)?;
     // A command that cannot reattach would stop with the daemon, so an exit
     // that waits for such commands holds new ones back, except the setup or
     // merge of an operation it already waits for.
     if !reattach
-        && !agents.operations.runs_in(&target.id)
+        && !agents.operations.runs_in(&target)
         && let Err(exiting) = agents.gates.admit()
     {
         return Err(Box::new(Body::error(exiting.code(), &exiting)));

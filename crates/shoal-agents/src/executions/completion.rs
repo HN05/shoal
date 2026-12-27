@@ -254,24 +254,19 @@ fn execution_worktree(state: &State, id: &ExecutionId) -> Option<WorktreeId> {
         .clone()
 }
 
-/// The space execution `id` runs in, while it is recorded.
-fn execution_space(state: &State, id: &ExecutionId) -> Option<SpaceId> {
-    shoal_store::executions::get(state, id).map(|execution| execution.space_id.clone())
-}
-
 /// Why a workspace whose setup never ran is failed.
 const SETUP_NOT_STARTED: &str =
     "setup did not start: its wrapper left before the daemon registered it; retry with shoal setup";
 
 /// Release the requests the space of execution `id` decides when the user
-/// attends that space, a chat, whose one execution is its agent: without
+/// attends that space, a chat, and the execution ran its agent: without
 /// it no one is there to decide them.
 fn release_attended_decisions(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<Released>> {
-    match execution_space(&tx.state(), id) {
+    match agent_execution_space(&tx.state(), id)? {
         Some(space) if shoal_store::spaces::is_chat(&tx.state(), &space) => {
             records.approvals().release_decided_by(tx, &space).map(Some)
         }

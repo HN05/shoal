@@ -26,7 +26,13 @@ pub async fn configured_environment(
     paths: &CommandPaths,
     space: &Space,
 ) -> Result<BTreeMap<String, OsString>> {
-    let settings = of(paths, ConfigTarget::space(space)).await?;
+    // The user, whom no request takes as a space, has the repository's settings
+    // in a worktree of theirs, and no ports.
+    let target = match space.id.is_root() {
+        true => ConfigTarget::chat(space),
+        false => ConfigTarget::space(space),
+    };
+    let settings = of(paths, target).await?;
     let repo = repository(paths, space).await?;
     // Only the daemon creates them; tools create a missing cache, and
     // the daemon gives out hooks with the temporary directory created.
@@ -55,12 +61,12 @@ async fn repository(paths: &CommandPaths, space: &Space) -> Result<Option<Reposi
 
 async fn ports(paths: &CommandPaths, space: &Space) -> Result<Vec<PortReservation>> {
     match space.worktree() {
-        Some(_) => Ok(
-            crate::client::workspaces::inspect(SpaceSelector::id(&space.id))
-                .send(paths)
-                .await?
-                .ports,
-        ),
-        None => Ok(Vec::new()),
+        Some(_) if !space.id.is_root() => Ok(crate::client::workspaces::inspect(
+            SpaceSelector::id(&space.id),
+        )
+        .send(paths)
+        .await?
+        .ports),
+        _ => Ok(Vec::new()),
     }
 }

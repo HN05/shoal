@@ -218,7 +218,7 @@ pub async fn prepare<'d, D: Daemon>(
 ) -> Result<Preparing<'d, D>> {
     let spec = OperationSpec::Prepare {
         workspace: SpaceSelector::id(&workspace.id),
-        worktree,
+        worktree: worktree.clone(),
         steps,
     };
     let operation = crate::operations::start(daemon, spec, Some(env)).await?;
@@ -229,12 +229,18 @@ pub async fn prepare<'d, D: Daemon>(
         entry: None,
         warnings: Vec::new(),
     };
-    Preparing::follow(daemon, started).await
+    let preparing = Preparing::follow(daemon, started).await?;
+    Ok(Preparing {
+        worktree,
+        ..preparing
+    })
 }
 
 pub struct Preparing<'d, D> {
     daemon: &'d D,
     workspace: Box<Workspace>,
+    /// What it prepares in place of the worktree its space works in.
+    worktree: Option<WorktreeId>,
     reused: bool,
     entry: Option<Box<QueueEntry>>,
     warnings: Vec<String>,
@@ -266,6 +272,7 @@ impl<'d, D: Daemon> Preparing<'d, D> {
         Ok(Self {
             daemon,
             workspace,
+            worktree: None,
             reused,
             entry,
             warnings,
@@ -329,7 +336,7 @@ impl<'d, D: Daemon> Preparing<'d, D> {
 
     async fn unprepared(&mut self) -> Result<Unprepared> {
         let selector = SpaceSelector::id(&self.workspace.id);
-        let inspection = crate::workspaces::inspect(selector)
+        let inspection = crate::workspaces::inspect_in(selector, self.worktree.clone())
             .send(self.daemon)
             .await?;
         let failure = self.failed.take().context("the preparation did not fail")?;

@@ -841,9 +841,8 @@ impl Agents {
         selector: &SpaceSelector,
         record: &ExecutionRecord,
     ) -> Result<Result<Workspace, Space>> {
-        let space = daemon.spaces().space(selector).await?;
         let Some(worktree) = &record.worktree else {
-            return Ok(space.into_workspace());
+            return Ok(daemon.spaces().space(selector).await?.into_workspace());
         };
         // Its guards check only a setup's worktree, which need not be the
         // one the space works in.
@@ -852,8 +851,23 @@ impl Agents {
             "a {} runs in the worktree its space works in; only setup names another",
             record.kind
         );
+        let space = self.space_running(daemon, selector, Some(worktree)).await?;
         let spaces = daemon.spaces();
-        spaces.prepared_workspace(&space.id, worktree).await.map(Ok)
+        spaces.prepared_workspace(&space, worktree).await.map(Ok)
+    }
+
+    /// The space `selector` names. The user, whom no selector names as a
+    /// space, runs an execution only in a `worktree` they have access to.
+    pub(crate) async fn space_running(
+        &self,
+        daemon: &dyn Daemon,
+        selector: &SpaceSelector,
+        worktree: Option<&WorktreeId>,
+    ) -> Result<SpaceId> {
+        match worktree.is_some() && selector.selects_root() {
+            true => Ok(SpaceId::root()),
+            false => daemon.spaces().select_space_id(selector).await,
+        }
     }
 
     /// `merge` says how a merge runs, which its review gate may refuse
@@ -1282,11 +1296,13 @@ impl Agents {
         execution: &Execution,
         scan: &process::Scan,
     ) -> Result<Processes> {
-        let space = daemon
-            .spaces()
-            .space(&SpaceSelector::id(&execution.space_id))
-            .await?;
-        let directory = self.space_directory(daemon, &space).await?;
+        let directory = match self.recorded_worktree_path(&execution.id) {
+            Some(path) => path,
+            None => {
+                let space = daemon.spaces().space_by_id(&execution.space_id).await?;
+                self.space_directory(daemon, &space).await?
+            }
+        };
         let agents = self.agent_wrappers().await?;
         Processes::inspect(execution, &directory, scan, &agents).await
     }

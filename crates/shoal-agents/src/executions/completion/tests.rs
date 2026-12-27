@@ -29,6 +29,26 @@ async fn verified_chat_completion_passes_approvals_and_releases_leases_before_di
 }
 
 #[tokio::test]
+async fn a_chat_s_setup_of_a_worktree_leaves_its_agent_s_approvals() {
+    let f = Fixture::new().await;
+    let space = f.chat("attended").await;
+    let running = crate::state::ExecutionState::Running;
+    (f.agents.store)
+        .write(move |tx| {
+            shoal_store::test_support::seeds::bare_execution(tx, "setup", &space, running)
+        })
+        .await
+        .unwrap();
+
+    let completed = (f.agents)
+        .record_execution_completion(&"setup".into(), ExecutionKind::Setup, Some(0), None)
+        .await
+        .unwrap();
+
+    assert_eq!(completed.before_disconnect, FollowUps::default());
+}
+
+#[tokio::test]
 async fn unverified_chat_exit_keeps_approvals_and_leases() {
     let f = Fixture::new().await;
     f.chat("lost").await;

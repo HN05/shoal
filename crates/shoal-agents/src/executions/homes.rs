@@ -184,6 +184,15 @@ impl Agents {
         })
     }
 
+    /// The path of the worktree the execution `id` recorded, which need not
+    /// be the one its space works in. None outside a worktree.
+    pub(super) fn recorded_worktree_path(&self, id: &ExecutionId) -> Option<PathBuf> {
+        let state = self.store.state();
+        let recorded = shoal_store::executions::get(&state, id)?;
+        let worktree = recorded.details.worktree_id.as_ref()?;
+        shoal_store::spaces::worktree_row(&state, worktree).map(|row| row.path.clone())
+    }
+
     /// The directory the executions of `space` run in, which tells their
     /// processes apart: a workspace's worktree, a chat's directory, or the
     /// directory of the CI job a claim runs in a task space.

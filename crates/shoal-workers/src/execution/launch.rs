@@ -845,13 +845,17 @@ async fn gated_launch(caller: Caller<'_>, workspace: &SpaceSelector) -> Result<A
 }
 
 /// The `push` permission at launch decides: the agent's, with its mode and
-/// narrowing, else the workspace's own. None where it pushes directly, or in a
-/// chat, which has no branch of its own for push approvals to bind.
+/// narrowing, else the workspace's own. None where it pushes directly, as the
+/// user does, or in a chat, which has no branch of its own for push approvals to
+/// bind.
 async fn prepare_push_gate(
     paths: &CommandPaths,
     space: &SpaceSelector,
     agent: Option<&shoal_protocol::executions::TrackedAgent>,
 ) -> Result<super::agent_git::push_gate::Launch> {
+    if space.selects_root() {
+        return Ok(Default::default());
+    }
     let records = crate::homes::records(paths, space).await?;
     let crate::agents::AgentHome::Workspace(workspace) = records.home()? else {
         return Ok(Default::default());

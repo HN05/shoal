@@ -208,8 +208,12 @@ impl Spaces {
         let Some(worktree) = worktree else {
             return self.workspace(selector).await;
         };
-        let space = self.space(selector).await?;
-        self.prepared_workspace(&space.id, worktree).await
+        // The user, whom no selector names as a space, has accesses too.
+        let space = match selector.selects_root() {
+            true => SpaceId::root(),
+            false => self.select_space_id(selector).await?,
+        };
+        self.prepared_workspace(&space, worktree).await
     }
 
     pub async fn worktree_setup(

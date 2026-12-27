@@ -166,6 +166,24 @@ async fn a_chat_s_setup_in_a_worktree_it_writes_prepares_that_worktree() {
 }
 
 #[tokio::test]
+async fn the_user_sets_up_and_inspects_a_worktree_they_hold() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+    let write = (&workspace, crate::model::Access::Write);
+    let root = SpaceId::root();
+
+    let started = registered_by(&manager, &root, write, ExecutionKind::Setup).await;
+
+    let started = started.unwrap();
+    assert_eq!(started.plan.space.path, workspace.path);
+    let worktree = &workspace.repository.worktree.id;
+    let inspected = (manager.spaces)
+        .inspect_workspace_at(&*manager, &SpaceSelector::id(&root), Some(worktree))
+        .await
+        .unwrap();
+    assert_eq!(inspected.workspace.state, WorkspaceState::Preparing);
+}
+
+#[tokio::test]
 async fn a_failed_pre_setup_fails_the_worktree_it_ran_in_and_not_its_space_s_own() {
     let (_root, manager, workspace) = fixture("exit 3").await;
 
