@@ -1,5 +1,5 @@
 //! The spaces' records.
-use shoal_agents::daemon::{SpaceRecords, SpaceStatus, Steps, Waiting};
+use shoal_agents::daemon::{Done, Ready, SpaceRecords, SpaceStatus, Steps, Waiting};
 
 use super::AgentRecords;
 use crate::{
@@ -114,9 +114,12 @@ impl SpaceRecords for AgentRecords {
                 number: request.number,
                 about: request.subject(),
             }),
-            done: spaces::done::recorded(db.state(), id).map(|completion| completion.summary),
-            ready: (ready_marks::list(db.state(), id)?.into_iter().next())
-                .map(|mark| mark.url.map(|url| url.url().to_owned())),
+            done: spaces::done::recorded(db.state(), id).map(|completion| Done {
+                summary: completion.summary,
+            }),
+            ready: (ready_marks::list(db.state(), id)?.into_iter().next()).map(|mark| Ready {
+                item_url: mark.url.map(|url| url.url().to_owned()),
+            }),
             progress: progress::current(db.state(), id).map_or_else(Steps::default, |progress| {
                 Steps {
                     done: progress.done(),

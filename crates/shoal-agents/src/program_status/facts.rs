@@ -4,7 +4,7 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_store::Read;
 
 use crate::{
-    daemon::{Records, SpaceStatus, Steps, Waiting},
+    daemon::{Done, Ready, Records, SpaceStatus, Steps, Waiting},
     queue,
     state::{AgentState, TurnFailure},
     turn_retry, turn_state,
@@ -19,10 +19,8 @@ pub struct Facts {
     pub approval: Option<Waiting>,
     /// Why the agent's turn failed, when Shoal does not retry it.
     pub turn_failure: Option<TurnFailure>,
-    /// Its recorded completion, with its summary.
-    pub done: Option<Option<String>>,
-    /// Its first ready mark, with the URL of the item it marks.
-    pub ready: Option<Option<String>>,
+    pub done: Option<Done>,
+    pub ready: Option<Ready>,
     /// Why Shoal stopped its agent, while it brings the agent back.
     pub asleep: Option<String>,
     /// The turn state the agent's hooks last reported.

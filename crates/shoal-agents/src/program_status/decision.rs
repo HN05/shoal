@@ -51,12 +51,12 @@ fn shoals_own(facts: &Facts) -> Option<(ProgramState, Option<String>)> {
         return Some((ProgramState::Error, Some(message)));
     }
     let between_turns = !matches!(facts.turn, Some(AgentState::Working | AgentState::Waiting));
-    if let Some(summary) = facts.done.as_ref().filter(|_| between_turns) {
-        let message = summary.clone().unwrap_or_else(|| "Done".into());
+    if let Some(done) = facts.done.as_ref().filter(|_| between_turns) {
+        let message = done.summary.clone().unwrap_or_else(|| "Done".into());
         return Some((ProgramState::Done, Some(message)));
     }
-    if let Some(item) = facts.ready.as_ref().filter(|_| between_turns) {
-        let message = match item {
+    if let Some(ready) = facts.ready.as_ref().filter(|_| between_turns) {
+        let message = match &ready.item_url {
             Some(url) => format!("Ready for review: {url}"),
             None => "Ready for review".into(),
         };

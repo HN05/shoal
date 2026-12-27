@@ -1342,10 +1342,8 @@ pub struct SpaceStatus {
     pub thread: Option<Waiting>,
     /// The oldest of its approval requests the user decides.
     pub approval: Option<Waiting>,
-    /// Its recorded completion, with its summary.
-    pub done: Option<Option<String>>,
-    /// Its first ready mark, with the URL of the item it marks.
-    pub ready: Option<Option<String>>,
+    pub done: Option<Done>,
+    pub ready: Option<Ready>,
     pub progress: Steps,
 }
 
@@ -1354,6 +1352,16 @@ pub struct Waiting {
     pub number: ItemNumber,
     /// One line saying what it asks.
     pub about: String,
+}
+
+/// A space's recorded completion.
+pub struct Done {
+    pub summary: Option<String>,
+}
+
+/// A space's first ready mark.
+pub struct Ready {
+    pub item_url: Option<String>,
 }
 
 /// Where the agent is in its work.

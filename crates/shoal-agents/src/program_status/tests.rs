@@ -1,7 +1,7 @@
 mod reporting;
 
 use super::{decision, facts::Facts};
-use crate::daemon::{Steps, Waiting};
+use crate::daemon::{Done, Ready, Steps, Waiting};
 use crate::state::{AgentState, TurnFailure};
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_protocol::{
@@ -47,7 +47,7 @@ fn a_thread_waiting_on_the_user_comes_before_everything_else() {
         thread: waiting(1, "Which database?"),
         approval: waiting(2, "push fix-login"),
         turn_failure: Some(TurnFailure::Other),
-        done: Some(None),
+        done: Some(Done { summary: None }),
         turn: Some(AgentState::Working),
         ..facts()
     };
@@ -86,8 +86,10 @@ fn a_thread_waiting_on_the_user_comes_before_everything_else() {
 #[test]
 fn finished_work_shows_between_the_agents_turns() {
     let done = Facts {
-        done: Some(Some("Fixed the login redirect".into())),
-        ready: Some(None),
+        done: Some(Done {
+            summary: Some("Fixed the login redirect".into()),
+        }),
+        ready: Some(Ready { item_url: None }),
         turn: Some(AgentState::Idle),
         ..facts()
     };
@@ -97,7 +99,9 @@ fn finished_work_shows_between_the_agents_turns() {
     );
     let ready = Facts {
         done: None,
-        ready: Some(Some("https://forge.test/owner/repo/pulls/12".into())),
+        ready: Some(Ready {
+            item_url: Some("https://forge.test/owner/repo/pulls/12".into()),
+        }),
         ..done
     };
     let (state, message) = reported(&ready);
