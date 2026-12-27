@@ -471,6 +471,55 @@ these runs. The replay prints how many of their runs passed the high memory
 forecast for them, with and without arguments. Clearly more misses among those
 with arguments would reopen the question.
 
+#### Runs together
+
+`Demand::together` says what several runs hold and use at once. The likely
+amounts add up. The room above them adds up by its squares, as for misses that
+have nothing to do with one another. Reserving every run's high amount would
+keep room for all their peaks to come at once.
+
+Misses were measured to be close to independent. Over 12 days of one machine's
+runs, each run was forecast from those that ended before it started, and
+compared every two minutes with the runs that really ran beside it. The
+correlation of their misses, with 95% intervals over blocks of six hours:
+
+| Pairs of runs | Memory | CPU |
+|---|---|---|
+| Similar commands | 0.07 (0.05 to 0.10) | 0.08 (0.00 to 0.15) |
+| Different commands | −0.01 (−0.02 to 0.00) | 0.02 (0.00 to 0.05) |
+
+Allowing for any correlation forecast worse, on the earlier and the later half
+of the days alike. Of the 25,398 steps in which two or more runs still ran:
+
+| | Every high amount | Room of the largest alone | Together |
+|---|---|---|---|
+| Memory that stays within it | 97% | 93% | 95% |
+| CPU that stays within it | 92% | 90% | 91% |
+| Memory room above the likely amounts | 5.0 GiB | 3.1 GiB | 3.6 GiB |
+| Forecasts passed somewhere ahead, memory | 13% | 25% | 20% |
+| Most memory above it then, median and nine in ten | 0.9 and 3.1 GiB | 1.1 and 3.3 GiB | 1.0 and 3.2 GiB |
+
+Room for the largest alone takes less memory, but it doesn't grow with the
+number of runs, and among similar commands CPU stays within it in only 89% of
+steps.
+
+Nothing is learned here, so a runaway request changes no other runs' room. Of
+the recorded `test-affected` runs, five drawn at random keep a median of 4.5
+GiB of room with the runaway among them and 4.4 GiB without. The most they
+pass it by is 116 GiB with it and 9 GiB without.
+
+Limits:
+
+- The likely amount of runs together is above their median, more so the more
+  there are. They held at most that much memory in 65% of steps for two runs,
+  71% for three or four and 74% for five to eight, against 59% for one. For
+  CPU it was 58%, 66% and 73%, against 53%.
+- A record doesn't name the space a run was for, so runs of the same change
+  were not measured apart. One commit's CI jobs may miss together.
+- Few steps had five to eight runs at once, 1,755 of them, and hardly any
+  had more.
+- Admission had chosen the runs that ran together, and stopped some.
+
 ### Replay
 
 Replay recorded arrivals against a simulated clock and machine using

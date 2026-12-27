@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use shoal_curves::{
-    Cpu, End, Expected, FifoUse, HIGH, Outlook, Programs, READ_STEP, Reading, Recording, Step,
+    Cpu, End, Expected, FifoUse, HIGH, Outlook, PROFILE_STEP, Programs, READ_STEP, Reading,
+    Recording, Step,
 };
 use shoal_protocol::runs::CommandKey;
 
@@ -10,6 +11,8 @@ use crate::run_usage::{
     RunHistory, median,
     recorded::{Fixture, FixtureRun},
 };
+
+mod together;
 
 const GIB: f64 = (1u64 << 30) as f64;
 
@@ -157,7 +160,7 @@ impl Calibration {
             for (ahead, later) in later.iter().enumerate() {
                 let Some(later) = later else { continue };
                 let ahead = run.curve.step() * u32::try_from(ahead).unwrap();
-                let step = ahead.as_secs() / shoal_curves::PROFILE_STEP.as_secs();
+                let step = ahead.as_secs() / PROFILE_STEP.as_secs();
                 let room = high.at(step as usize) as f64 / GIB;
                 let reached = later.memory as f64 / GIB;
                 self.steps.step(weight, room, reached);
