@@ -386,7 +386,7 @@ jobs:
       - name: Toolchain
         run: .forgejo/scripts/check-toolchain.sh
 
-      - name: cargo check, build and nextest run as the change needs
+      - name: cargo check, or a build and its tests, as the change needs
         shell: bash
         run: |
           set -euo pipefail
@@ -399,12 +399,14 @@ jobs:
             printf 'steps:\n%s\n' "$steps"
             while read -r step filter; do
               echo "==> $step $filter"
+              started=$SECONDS
               case "$step" in
                 check) cargo check --locked --all-targets ;;
-                link) cargo build --locked ;;
-                test) cargo nextest run --locked --profile ci -E "$filter" ;;
-                python) cargo nextest run --locked --profile ci -E "$filter" ;;
+                build) cargo nextest run --locked --profile ci --no-run ;;
+                test | python) cargo nextest run --locked --profile ci -E "$filter" ;;
+                *) echo "unknown step: $step" >&2; exit 1 ;;
               esac
+              echo "$step took $((SECONDS - started))s"
             done <<< "$steps"
           }
           check_macos 2>&1 | tee macos.log

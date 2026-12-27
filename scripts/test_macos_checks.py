@@ -74,14 +74,15 @@ class StepsTests(unittest.TestCase):
 
     def test_no_base_runs_every_step(self):
         self.assertEqual(steps(self.workspace, self.macos, None, lambda path: False),
-                         ["check", "link", "test package(=power)", PYTHON_TESTS])
+                         ["build", "test package(=power)", PYTHON_TESTS])
 
     def test_a_change_to_the_python_package_or_what_generates_it_runs_its_tests(self):
         for path in ("crates/shoal-cli/src/cli/python_package/shoal/_runtime.py",
                      "crates/shoal-cli/tests/pins/error.schema.json",
                      "crates/shoal-bindings/openrpc.json"):
             with self.subTest(path):
-                self.assertEqual(self.steps(path), [PYTHON_TESTS])
+                self.assertEqual(self.steps(path), ["build", PYTHON_TESTS])
+                self.assertEqual(self.steps(path, "crates/ids/src/lib.rs"), ["build", PYTHON_TESTS])
 
     def test_a_change_no_macos_package_reaches_runs_nothing(self):
         self.assertEqual(self.steps("crates/text/src/lib.rs", "docs/ci.md"), [])
@@ -89,15 +90,15 @@ class StepsTests(unittest.TestCase):
     def test_a_change_a_macos_package_depends_on_is_checked(self):
         self.assertEqual(self.steps("crates/ids/src/lib.rs"), ["check"])
 
-    def test_a_dependency_change_is_linked(self):
+    def test_a_dependency_change_is_built_rather_than_checked(self):
         for path in ("Cargo.lock", "crates/ids/Cargo.toml", ".cargo/config.toml"):
             with self.subTest(path):
-                self.assertEqual(self.steps(path), ["check", "link"])
+                self.assertEqual(self.steps(path), ["build"])
 
-    def test_changed_macos_code_is_linked_and_its_package_tested(self):
+    def test_changed_macos_code_is_built_and_its_package_tested(self):
         self.assertEqual(self.steps("crates/power/src/sleep/iokit.rs", "crates/ids/src/lib.rs",
                                     macos_code={"crates/power/src/sleep/iokit.rs"}),
-                         ["check", "link", "test package(=power)"])
+                         ["build", "test package(=power)"])
 
 
 if __name__ == "__main__":

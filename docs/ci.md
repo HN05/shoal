@@ -17,7 +17,7 @@ path.
 | scripts | Python tests and source checks run even for changes outside Rust packages. |
 | musl-tests | Ownership and allocator tests execute on Linux. [Selection](../scripts/crates_checks.py) depends on the code under test and, for candidates and main, workspace dependencies. |
 | spec (quint) | [The specs](#the-specs) a change reaches. |
-| macos | Main and manual dispatch only. [Selection](../scripts/macos_checks.py) covers platform builds, linking, tests and Python compatibility. Releases wait for this job too. |
+| macos | Main and manual dispatch only. [Selection](../scripts/macos_checks.py) covers platform builds, linking, tests and Python compatibility. A run either checks or builds, never both, and its log gives each step's time. Releases wait for this job too. |
 
 To select what to check, a PR compares with its base and a push to main
 with main's previous head. A candidate compares with main's head, which it
@@ -27,6 +27,11 @@ musl-tests and spec (quint), as a candidate the queue landed does, so that
 commit runs only macos. A commit that reached main another way, such as
 through the forge's merge button, runs every job, so
 [release.py](../scripts/release.py) finds the statuses it waits for.
+
+The macos job builds with the features the tests' dependencies enable too. A
+release is the first to compile macOS code without them, so code that needs
+such a feature fails there. To find that earlier, dispatch
+[release-build.yml](#other-workflows).
 
 A batch of the queue can hold several PRs, so a macos failure on main opens
 or comments on the `main-broken` issue titled `macos fails on main`.

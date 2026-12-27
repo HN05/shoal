@@ -2,9 +2,12 @@
 per line:
 
 - `check`: `cargo check --all-targets`, which compiles the code only macOS
-  builds, when the commits can affect a package with such code.
-- `link`: `cargo build`, which links against Apple's frameworks, when they
-  change the dependencies, Cargo's configuration or macOS code.
+  builds, when the commits can affect a package with such code and no `build`
+  covers it.
+- `build`: the build of every test, binary the tests run and example, which
+  links against Apple's frameworks, when the commits change the dependencies,
+  Cargo's configuration or macOS code, or a test step follows. The test steps
+  run what it built.
 - `test <filterset>`: the tests of the packages whose macOS code they change.
 - `python <filterset>`: the tests that run the Python package Shoal ships,
   when the commits change its sources or what generates it.
@@ -93,17 +96,18 @@ def steps(workspace, macos, paths, touches):
     """The steps for changes to *paths*, or for everything when *paths* is
     None."""
     if paths is None:
-        return ["check", "link", f"test {filterset(macos)}", PYTHON_TESTS]
+        return ["build", f"test {filterset(macos)}", PYTHON_TESTS]
     python = [PYTHON_TESTS] if any(under(path, prefix) for path in paths
                                    for prefix in PYTHON_INPUTS) else []
     affected = workspace.affected(paths)
     if affected != ALL and not set(affected) & set(macos):
-        return python
+        return ["build"] + python if python else []
     changed = sorted({workspace.owner(path) for path in paths if touches(path)} & set(macos))
     link = changed or any(under(path, prefix) or PurePosixPath(path).name == "Cargo.toml"
                           for path in paths for prefix in LINK_INPUTS)
-    tests = [f"test {filterset(changed)}"] if changed else []
-    return ["check"] + (["link"] if link else []) + tests + python
+    tests = ([f"test {filterset(changed)}"] if changed else []) + python
+    # Never both: cargo reuses nothing of a check in a build.
+    return ["build"] + tests if link or tests else ["check"]
 
 
 def reader(base):
