@@ -25,7 +25,7 @@ use shoal_refs::CommitId;
 use shoal_reviews::store as review_store;
 use shoal_store::transitions::Transition;
 
-use super::forge::{self, AGENT, FailedRun, Pull, Shared, USER, label_event, push_event};
+use super::forge::{self, AGENT, FailedRun, Pull, QueueRun, Shared, USER, label_event, push_event};
 use crate::{
     daemon::{
         Manager,
@@ -1040,4 +1040,121 @@ async fn the_space_of_a_pr_on_another_machine_hears_how_its_candidate_failed() {
             && !message.contains("<!--"),
         "{message}"
     );
+}
+
+impl Queue {
+    /// Starts Actions run `number` on `commit`, as a push of the queue
+    /// branch does.
+    fn start_run(&self, number: u64, commit: &str, status: &'static str) {
+        let run = QueueRun {
+            commit: commit.to_owned(),
+            status,
+        };
+        self.state.lock().unwrap().queue_runs.insert(number, run);
+    }
+
+    fn run_status(&self, number: u64) -> &'static str {
+        self.state.lock().unwrap().queue_runs[&number].status
+    }
+}
+
+#[tokio::test]
+async fn a_deleted_batchs_unfinished_runs_are_cancelled_and_finished_ones_stay() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.drive().await;
+    let tip = queue.queue_tip();
+    for (number, status) in [(7, "success"), (8, "running"), (9, "waiting")] {
+        queue.start_run(number, &tip, status);
+    }
+    queue.drive().await;
+    assert_eq!(queue.run_status(8), "running");
+
+    queue.unlabel_by_user(1);
+    queue.drive().await;
+
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+    let statuses = [7, 8, 9].map(|number| queue.run_status(number));
+    assert_eq!(statuses, ["success", "cancelled", "cancelled"]);
+}
+
+#[tokio::test]
+async fn a_pr_labelled_again_after_its_run_was_cancelled_lands() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.drive().await;
+    let tip = queue.queue_tip();
+    // The PR sits on main's head, so its candidate is its own head commit.
+    assert_eq!(tip, queue.pull(1).head);
+    queue.start_run(7, &tip, "running");
+    queue.unlabel_by_user(1);
+    queue.drive().await;
+    assert_eq!(queue.run_status(7), "cancelled");
+
+    queue.label(1, USER);
+    queue.drive().await;
+    assert_eq!(queue.queue_tip(), tip);
+    assert!(queue.comments_on(1).is_empty());
+
+    queue.start_run(8, &tip, "running");
+    queue.pass(&tip, "success");
+    queue.drive().await;
+    assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip));
+    assert_eq!(queue.run_status(8), "running");
+}
+
+#[tokio::test]
+async fn a_pr_that_left_for_a_cancelled_check_is_tested_anew_once_labelled_again() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.drive().await;
+    let tip = queue.queue_tip();
+    queue.start_run(7, &tip, "cancelled");
+    let job = "/team/repo/actions/runs/7/jobs/0".to_owned();
+    let status = (CHECK.to_owned(), "cancelled".to_owned(), job);
+    (queue.state.lock().unwrap().statuses).insert(tip.clone(), vec![status]);
+    queue.drive().await;
+    assert!(queue.pull(1).labels.is_empty());
+    let [comment] = &queue.comments_on(1)[..] else {
+        panic!("one comment: {:?}", queue.comments_on(1));
+    };
+    assert!(
+        comment.contains("was cancelled. Add the `merge` label again to queue it."),
+        "{comment}"
+    );
+
+    queue.label(1, USER);
+    queue.drive().await;
+    queue.drive().await;
+    assert_eq!(queue.queue_tip(), tip);
+    assert_eq!(queue.pull(1).labels, ["merge"]);
+
+    queue.start_run(8, &tip, "running");
+    queue.pass(&tip, "success");
+    queue.drive().await;
+    assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip));
+}
+
+#[tokio::test]
+async fn a_round_that_cannot_list_the_runs_changes_nothing() {
+    let queue = Queue::new().await;
+    queue.label(1, USER);
+    queue.drive().await;
+    let tip = queue.queue_tip();
+    queue.start_run(7, &tip, "running");
+    queue.unlabel_by_user(1);
+    queue.drive().await;
+    assert_eq!(queue.run_status(7), "cancelled");
+
+    queue.label(1, USER);
+    queue.state.lock().unwrap().refuses_run_lists = true;
+    queue.drive().await;
+    assert_eq!(queue.remote_ref("refs/heads/shoal/queue/main"), None);
+
+    queue.state.lock().unwrap().refuses_run_lists = false;
+    queue.drive().await;
+    queue.drive().await;
+    assert_eq!(queue.queue_tip(), tip);
+    assert!(!queue.pull(1).labels.is_empty());
+    assert!(queue.comments_on(1).is_empty());
 }

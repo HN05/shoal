@@ -17,7 +17,7 @@ pub fn replay() -> Replay<Code, Spec> {
     Replay::new(Code::default, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, Action<Code>); 16] {
+pub fn actions() -> [(&'static str, Action<Code>); 19] {
     [
         ("init", init),
         ("decide", decide),
@@ -31,10 +31,13 @@ pub fn actions() -> [(&'static str, Action<Code>); 16] {
         ("defaultMoved", forge::default_moved),
         ("ciFinishes", forge::ci_finishes),
         ("ciRerunPasses", forge::ci_rerun_passes),
+        ("runEnds", forge::run_ends),
+        ("runCancelled", forge::run_cancelled),
         ("queueForged", forge::queue_forged),
         ("queueBranchMoved", forge::queue_branch_moved),
         ("readFails", forge::read_fails),
         ("readRecovers", forge::read_recovers),
+        ("recordLost", forge::record_lost),
     ]
 }
 
@@ -54,6 +57,8 @@ pub struct Code {
     decisions: BTreeMap<String, Option<(Step, Queue)>>,
     pushed_failed: bool,
     touched_unread: bool,
+    blamed_wrongly: bool,
+    cancelled_batch_run: bool,
 }
 
 impl Default for Code {
@@ -78,6 +83,9 @@ impl Default for Code {
                 passed: Default::default(),
                 failed: Default::default(),
                 unread: Default::default(),
+                runs: Default::default(),
+                newest_run: 0,
+                cancelled: Default::default(),
             },
             decisions: MACHINES
                 .into_iter()
@@ -85,6 +93,8 @@ impl Default for Code {
                 .collect(),
             pushed_failed: false,
             touched_unread: false,
+            blamed_wrongly: false,
+            cancelled_batch_run: false,
         }
     }
 }
@@ -107,6 +117,7 @@ fn decide(code: &mut Code, picks: &Picks) -> Result<()> {
     let step = caller::decided(&code.forge)?;
     let pushes_failed = caller::pushes_failed(&code.forge, &step)?;
     let touches_unread = caller::touches_unread(&code.forge, &step)?;
+    let blames_wrongly = caller::blames_wrongly(&code.forge, &step)?;
     let read = code.forge.queue.clone();
     let decision = code.decision(picks)?;
     if decision.is_some() {
@@ -115,6 +126,7 @@ fn decide(code: &mut Code, picks: &Picks) -> Result<()> {
     *decision = Some((step, read));
     code.pushed_failed |= pushes_failed;
     code.touched_unread |= touches_unread;
+    code.blamed_wrongly |= blames_wrongly;
     Ok(())
 }
 
@@ -123,6 +135,7 @@ fn act(code: &mut Code, picks: &Picks) -> Result<()> {
         .decision(picks)?
         .take()
         .context("the machine decided nothing")?;
+    code.cancelled_batch_run |= forge::cancels_batch_run(&code.forge, &step);
     forge::apply(&mut code.forge, &step, &read)
 }
 
@@ -158,6 +171,8 @@ fn observe(code: &Code) -> Spec {
             .collect(),
         pushed_failed: code.pushed_failed,
         touched_unread: code.touched_unread,
+        blamed_wrongly: code.blamed_wrongly,
+        cancelled_batch_run: code.cancelled_batch_run,
     }
 }
 

@@ -1,3 +1,4 @@
+use shoal_forge_types::numbers::RunNumber;
 use shoal_git::candidate::Unreplayable;
 use shoal_refs::CommitId;
 
@@ -37,6 +38,9 @@ pub enum Step {
     /// Delete the queue branch, expecting the commit the snapshot read, and
     /// its record.
     DeleteQueueBranch,
+    /// Cancel these unfinished runs of candidates that left the queue branch
+    /// without landing. The queue has nothing else to do.
+    CancelRuns(Vec<RunNumber>),
     /// Nothing changes until the forge does.
     Wait,
 }

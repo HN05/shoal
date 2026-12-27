@@ -10,6 +10,8 @@ pub struct Spec {
     pub decisions: BTreeMap<String, Decision>,
     pub pushed_failed: bool,
     pub touched_unread: bool,
+    pub blamed_wrongly: bool,
+    pub cancelled_batch_run: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -25,6 +27,15 @@ pub struct Forge {
     pub passed: BTreeSet<Commit>,
     pub failed: BTreeSet<Commit>,
     pub unread: BTreeSet<i64>,
+    pub runs: BTreeSet<Run>,
+    pub newest_run: i64,
+    pub cancelled: BTreeSet<Run>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Run {
+    pub id: i64,
+    pub tip: Commit,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -93,6 +104,7 @@ pub struct RecordOf {
     pub base: i64,
     pub prs: Vec<PrHead>,
     pub landing: bool,
+    pub after: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +127,7 @@ pub enum Step {
     Land(Landing),
     MarkMerged(Merge),
     DeleteQueueBranch,
+    CancelRuns(BTreeSet<i64>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

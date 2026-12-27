@@ -38,9 +38,13 @@ pub(super) struct State {
     pub(super) comments: Vec<(u64, String)>,
     /// The failed Actions runs by number, each with one job.
     pub(super) runs: BTreeMap<u64, FailedRun>,
+    /// The Actions runs on the queue branch by number, each with one job.
+    pub(super) queue_runs: BTreeMap<u64, QueueRun>,
     /// Whether the repository disallows marking a PR merged by hand, as
     /// its `allow_manual_merge` setting says.
     pub(super) refuses_marks: bool,
+    /// Whether listing the Actions runs of a branch fails.
+    pub(super) refuses_run_lists: bool,
     /// A token whose API requests the forge fails, as a machine's broken
     /// login meets.
     pub(super) failing_token: Option<&'static str>,
@@ -56,6 +60,13 @@ pub(super) struct FailedRun {
     pub(super) commit: String,
     pub(super) step: String,
     pub(super) log: String,
+}
+
+/// An Actions run a push to the queue branch started.
+#[derive(Debug, Clone)]
+pub(super) struct QueueRun {
+    pub(super) commit: String,
+    pub(super) status: &'static str,
 }
 
 pub(super) type Shared = Arc<Mutex<State>>;
@@ -209,6 +220,12 @@ fn api(state: &mut State, request: &Received) -> Option<Reply> {
                 style for this repository"});
             return Some((405, Vec::new(), refusal.to_string().into()));
         }
+        ("GET", "/repos/team/repo/actions/runs")
+            if state.refuses_run_lists && query.contains("ref=") =>
+        {
+            let refusal = json!({"message": "the runs are unavailable"});
+            return Some((403, Vec::new(), refusal.to_string().into()));
+        }
         (method, path) => item(
             state,
             method,
@@ -232,9 +249,7 @@ fn item(
         ("GET", ["commits", _, "statuses"] | ["issues", _, "comments"]) if page > 1 => json!([]),
         ("GET", ["commits", commit, "statuses"]) => {
             let statuses = (state.statuses.get(*commit).into_iter().flatten())
-                .map(|(context, status, target)| {
-                    json!({"context": context, "status": status, "target_url": target})
-                });
+                .map(|(context, status, target)| status_json(context, status, target));
             json!(statuses.collect::<Vec<_>>())
         }
         ("GET", ["issues", number, "comments"]) => {
@@ -246,6 +261,24 @@ fn item(
                         "updated_at": "2026-12-20T11:00:00Z"})
                 });
             json!(comments.collect::<Vec<_>>())
+        }
+        ("GET", ["actions", "runs"])
+            if query.contains("ref=refs%2Fheads%2Fshoal%2Fqueue%2Fmain") =>
+        {
+            let runs = (state.queue_runs.iter().rev()).map(|(number, run)| {
+                json!({"id": number, "index_in_repo": number, "prettyref": "shoal/queue/main",
+                    "workflow_id": "ci.yml", "commit_sha": run.commit, "status": run.status})
+            });
+            json!({"workflow_runs": runs.collect::<Vec<_>>()})
+        }
+        ("POST", ["actions", "runs", number, "cancel"]) => {
+            let number: u64 = number.parse().ok()?;
+            let run = state.queue_runs.get_mut(&number)?;
+            run.status = "cancelled";
+            let target = format!("/team/repo/actions/runs/{number}/jobs/0");
+            let status = ("ci / test".to_owned(), "cancelled".to_owned(), target);
+            state.statuses.insert(run.commit.clone(), vec![status]);
+            json!({})
         }
         ("GET", ["actions", "runs"]) => {
             let number: u64 = (query.split('&'))
@@ -267,9 +300,7 @@ fn item(
         }
         ("GET", ["commits", commit, "status"]) => {
             let statuses: Vec<Value> = (state.statuses.get(*commit).into_iter().flatten())
-                .map(|(context, status, target)| {
-                    json!({"context": context, "status": status, "target_url": target})
-                })
+                .map(|(context, status, target)| status_json(context, status, target))
                 .collect();
             json!({"total_count": statuses.len(), "statuses": statuses})
         }
@@ -316,6 +347,15 @@ fn item(
         }
         _ => return None,
     })
+}
+
+/// Forgejo reports a cancelled job as failed, and only the description tells.
+fn status_json(context: &str, status: &str, target: &str) -> Value {
+    let (status, description) = match status {
+        "cancelled" => ("failure", "Has been cancelled"),
+        status => (status, ""),
+    };
+    json!({"context": context, "status": status, "description": description, "target_url": target})
 }
 
 fn pull_json(number: &str, pull: &Pull) -> Value {

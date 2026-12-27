@@ -5,7 +5,8 @@ use std::path::Path;
 use anyhow::{Result, bail};
 use shoal_forge::ci::checks::CheckRequests;
 use shoal_forge_types::{
-    ci::{JobState, commit_status::StatusState},
+    ForgeRepo,
+    ci::{JobState, checks::CommitCheck},
     items::action::MergeMethod,
 };
 use shoal_git::{
@@ -17,8 +18,8 @@ use shoal_refs::CommitId;
 use crate::merge_queue::{
     committed::sensitive_at,
     decide,
-    driver::{Round, observe::Observed},
-    snapshot::{Candidate, CandidateInputs, Replay},
+    driver::{Round, observe::Observed, runs::run_of},
+    snapshot::{Candidate, CandidateCheck, CandidateInputs, Replay},
     step::Step,
 };
 
@@ -57,13 +58,13 @@ impl Round<'_> {
             Break(left_out) => return Ok(left_out),
         };
         let checks = self.forge.commit_checks(self.account, &built.tip).await?;
-        let statuses = (checks.into_iter())
-            .map(|check| (check.name, status(check.state)))
+        let checks = (checks.into_iter())
+            .map(|check| (check.name.clone(), candidate_check(self.forge, &check)))
             .collect();
         Ok(Replay::Built {
             tip: built.tip,
             lasts,
-            statuses,
+            checks,
         })
     }
 }
@@ -141,11 +142,14 @@ fn batch(inputs: &CandidateInputs) -> Result<Batch> {
     })
 }
 
-fn status(state: JobState) -> StatusState {
-    match state {
-        JobState::Waiting | JobState::Running => StatusState::Pending,
-        JobState::Failed | JobState::Cancelled => StatusState::Failure,
-        JobState::Finished => StatusState::Success,
+fn candidate_check(forge: &ForgeRepo, check: &CommitCheck) -> CandidateCheck {
+    match check.state {
+        JobState::Waiting | JobState::Running => CandidateCheck::Pending,
+        JobState::Finished => CandidateCheck::Passed,
+        JobState::Failed => CandidateCheck::Failed,
+        JobState::Cancelled => CandidateCheck::Cancelled {
+            run: run_of(forge, check),
+        },
     }
 }
 

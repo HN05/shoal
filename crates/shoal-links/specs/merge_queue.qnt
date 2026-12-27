@@ -12,6 +12,9 @@ module merge_queue {
   // it. A commit the user pushes to the default branch replays no PRs.
   type Commit = { base: int, prs: List[PrHead] }
 
+  // A CI run on the queue branch, which a push that moves the branch starts.
+  type Run = { id: int, tip: Commit }
+
   type Label = Unlabelled | Labelled({ at: int, head: int })
 
   type PrState = Open | Merged(Commit)
@@ -21,10 +24,11 @@ module merge_queue {
   type Branch = NoBranch | At(Commit)
 
   // The record names the tip it claims, and a land rewrites it as landing so
-  // that a push that expects it as it was fails.
+  // that a push that expects it as it was fails. `after` is the newest run
+  // before the push that wrote it.
   type Record =
     | NoRecord
-    | Recorded({ tip: Commit, base: int, prs: List[PrHead], landing: bool })
+    | Recorded({ tip: Commit, base: int, prs: List[PrHead], landing: bool, after: int })
 
   type Queue = { branch: Branch, record: Record }
 
@@ -43,6 +47,7 @@ module merge_queue {
     | Land({ base: Commit, tip: Commit })
     | MarkMerged({ pr: int, commit: Commit })
     | DeleteQueueBranch
+    | CancelRuns(Set[int])
 
   // A machine pushes with the queue its snapshot read as the expected value.
   type Decision = Idle | Decided({ step: Step, read: Queue })
@@ -66,6 +71,12 @@ module merge_queue {
     failed: Set[Commit],
     // The PRs whose read fails, such as one deleted on the forge.
     unread: Set[int],
+    // The unfinished runs.
+    runs: Set[Run],
+    newestRun: int,
+    // The run whose cancellation a commit without a result shows. It stays
+    // after another push of the commit, until that push's run reports.
+    cancelled: Set[Run],
   }
 
   pure val PRS = [1, 2, 3]
@@ -82,6 +93,11 @@ module merge_queue {
   var pushedFailed: bool
   // Ghost: a machine decided a step on a PR it could not read.
   var touchedUnread: bool
+  // Ghost: a machine decided to remove a PR for a candidate that neither
+  // failed nor had the newest of its runs cancelled.
+  var blamedWrongly: bool
+  // Ghost: the queue cancelled a run that its batch in flight waits for.
+  var cancelledBatchRun: bool
 
   // Helpers over the forge's state.
 
@@ -102,8 +118,13 @@ module merge_queue {
 
   pure def candidate(base: int, prs: List[PrHead]): Commit = { base: base, prs: prs }
 
-  pure def recordOf(commit: Commit): Record =
-    Recorded({ tip: commit, base: commit.base, prs: commit.prs, landing: false })
+  pure def recordOf(commit: Commit, after: int): Record =
+    Recorded({ tip: commit, base: commit.base, prs: commit.prs, landing: false, after: after })
+
+  pure def recordedAfter(f: Forge): int = match f.queue.record {
+    | NoRecord => 0
+    | Recorded(record) => record.after
+  }
 
   pure def holds(history: List[Commit], commit: Commit): bool =
     history.foldl(false, (found, held) => found or (
@@ -196,13 +217,20 @@ module merge_queue {
       recordedPrs(f).foldl(Current, (sofar, recorded) => worse(sofar, recordedStanding(f, recorded)))
     else Stale
 
+  // Models `decide::verdict`: a cancelled run counts only if it started after
+  // run `after`.
+  pure def fails(f: Forge, commit: Commit, after: int): bool =
+    f.failed.contains(commit)
+      or f.cancelled.exists(r => r.tip == commit and r.id > after)
+
   // Models `decide::pick_batch`: each round halves after a failure, so as
   // many rounds as PRs suffice.
   pure def pick(f: Forge, prs: List[PrHead]): Pick =
     prs.foldl(Trying(length(prs)), (state, _) => match state {
       | Trying(count) => {
         val built = candidate(headVersion(f), prs.slice(0, count))
-        if (not(f.failed.contains(built))) Picked(built)
+        // The push tests the candidate anew, whatever was cancelled before.
+        if (not(fails(f, built, f.newestRun))) Picked(built)
         else if (count == 1)
           Rejects(RemoveLabel({ pr: prs[0].pr, reason: CandidateFailed(built) }))
         else Trying((count + 1) / 2)
@@ -221,7 +249,7 @@ module merge_queue {
   pure def continueBatch(f: Forge): Step = {
     val tip = recordedTip(f)
     if (f.passed.contains(tip)) Land({ base: f.history[tip.base], tip: tip })
-    else if (not(f.failed.contains(tip))) Wait
+    else if (not(fails(f, tip, recordedAfter(f)))) Wait
     else if (length(tip.prs) == 1)
       RemoveLabel({ pr: tip.prs[0].pr, reason: CandidateFailed(tip) })
     else match pick(f, tip.prs.slice(0, (length(tip.prs) + 1) / 2)) {
@@ -256,8 +284,21 @@ module merge_queue {
     }
   }
 
+  // Models `decide::cancel_replaced_runs`.
+  pure def cancelReplacedRuns(f: Forge): Step = {
+    val replaced = f.runs.filter(r =>
+      f.queue.branch != At(r.tip) and not(holds(f.history, r.tip)))
+    if (replaced == Set()) Wait else CancelRuns(replaced.map(r => r.id))
+  }
+
   // Models `decide::decide`.
-  pure def decision(f: Forge): Step =
+  pure def decision(f: Forge): Step = {
+    val found = nextStep(f)
+    if (found == Wait) cancelReplacedRuns(f) else found
+  }
+
+  // Models `decide::next`.
+  pure def nextStep(f: Forge): Step =
     if (landedTip(f)) finishLanding(f)
     else match firstRemoval(f) {
       | Decides(step) => step
@@ -265,7 +306,11 @@ module merge_queue {
         | Current => continueBatch(f)
         | UnreadHeld => Wait
         | Stale => match newBatch(f) {
-          | Picked(batch) => if (f.queue == EMPTY) Start(batch) else Replace(batch)
+          | Picked(batch) =>
+            if (f.queue == EMPTY) Start(batch)
+            // A push that leaves the branch where it is starts no run.
+            else if (f.queue.branch == At(batch)) DeleteQueueBranch
+            else Replace(batch)
           | Rejects(step) => step
           | Trying(_) => if (f.queue == EMPTY) Wait else DeleteQueueBranch
         }
@@ -291,6 +336,24 @@ module merge_queue {
     | Land(land) => holdsUnread(f, land.tip)
     | MarkMerged(merge) => not(readable(f, merge.pr))
     | DeleteQueueBranch => verified(f) and holdsUnread(f, recordedTip(f)) and landedTip(f)
+    | CancelRuns(_) => false
+  }
+
+  pure def blamesWrongly(f: Forge, step: Step): bool = match step {
+    | RemoveLabel(removal) => match removal.reason {
+      | CandidateFailed(tip) =>
+        not(f.failed.contains(tip))
+          and not(f.cancelled.exists(r => r.tip == tip
+            and not(f.runs.exists(later => later.tip == tip and later.id > r.id))))
+      | _ => false
+    }
+    | _ => false
+  }
+
+  pure def cancelsBatchRun(f: Forge, step: Step): bool = match step {
+    | CancelRuns(ids) => f.runs.exists(r =>
+        ids.contains(r.id) and f.queue.branch == At(r.tip) and r.id > recordedAfter(f))
+    | _ => false
   }
 
   pure def landing(record: Record): Record = match record {
@@ -298,8 +361,30 @@ module merge_queue {
     | Recorded(held) => Recorded({ ...held, landing: true })
   }
 
-  pure def pushed(f: Forge, batch: Commit): Forge =
-    { ...f, queue: { branch: At(batch), record: recordOf(batch) } }
+  pure def pushed(f: Forge, batch: Commit): Forge = {
+    val written = { branch: At(batch), record: recordOf(batch, f.newestRun) }
+    if (f.queue.branch == At(batch)) { ...f, queue: written }
+    else {
+      ...f,
+      queue: written,
+      runs: f.runs.union(Set({ id: f.newestRun + 1, tip: batch })),
+      newestRun: f.newestRun + 1,
+    }
+  }
+
+  // A commit that has a result keeps it. Of several cancelled runs of one
+  // commit, it shows the newest.
+  pure def cancelRuns(f: Forge, ids: Set[int]): Forge = {
+    val stopped = f.runs.filter(r => ids.contains(r.id))
+    val shown = stopped.filter(r =>
+      not(f.passed.contains(r.tip)) and not(f.failed.contains(r.tip))
+        and not(stopped.exists(later => later.tip == r.tip and later.id > r.id)))
+    {
+      ...f,
+      runs: f.runs.exclude(stopped),
+      cancelled: f.cancelled.filter(r => not(shown.exists(new => new.tip == r.tip))).union(shown),
+    }
+  }
 
   // What the forge does with a step: a push fails unless each ref it changes
   // is as `read` says.
@@ -320,6 +405,7 @@ module merge_queue {
       if (isOpen(f, merge.pr)) { ...f, prStates: f.prStates.set(merge.pr, Merged(merge.commit)) }
       else f
     | DeleteQueueBranch => if (f.queue == read) { ...f, queue: EMPTY } else f
+    | CancelRuns(ids) => cancelRuns(f, ids)
   }
 
   action init = all {
@@ -334,10 +420,15 @@ module merge_queue {
       passed: Set(),
       failed: Set(),
       unread: Set(),
+      runs: Set(),
+      newestRun: 0,
+      cancelled: Set(),
     },
     decisions' = MACHINES.mapBy(_ => Idle),
     pushedFailed' = false,
     touchedUnread' = false,
+    blamedWrongly' = false,
+    cancelledBatchRun' = false,
   }
 
   action changeForge(f: Forge): bool = all {
@@ -345,6 +436,8 @@ module merge_queue {
     decisions' = decisions,
     pushedFailed' = pushedFailed,
     touchedUnread' = touchedUnread,
+    blamedWrongly' = blamedWrongly,
+    cancelledBatchRun' = cancelledBatchRun,
   }
 
   // A machine reads the forge and decides; Rust builds the candidates the
@@ -354,6 +447,8 @@ module merge_queue {
       decisions' = decisions.set(machine, Decided({ step: decision(forge), read: forge.queue })),
       pushedFailed' = (pushedFailed or pushesFailed(forge, decision(forge))),
       touchedUnread' = (touchedUnread or touchesUnread(forge, decision(forge))),
+      blamedWrongly' = (blamedWrongly or blamesWrongly(forge, decision(forge))),
+      cancelledBatchRun' = cancelledBatchRun,
       forge' = forge,
   }
 
@@ -368,6 +463,9 @@ module merge_queue {
       decisions' = decisions.set(machine, Idle),
       pushedFailed' = pushedFailed,
       touchedUnread' = touchedUnread,
+      blamedWrongly' = blamedWrongly,
+      cancelledBatchRun' =
+        (cancelledBatchRun or cancelsBatchRun(forge, decided(decisions.get(machine)).step)),
   }
 
   action act = {
@@ -382,6 +480,8 @@ module merge_queue {
     forge' = forge,
     pushedFailed' = pushedFailed,
     touchedUnread' = touchedUnread,
+    blamedWrongly' = blamedWrongly,
+    cancelledBatchRun' = cancelledBatchRun,
   }
 
   action restart = {
@@ -399,6 +499,8 @@ module merge_queue {
     forge' = forge,
     pushedFailed' = pushedFailed,
     touchedUnread' = touchedUnread,
+    blamedWrongly' = blamedWrongly,
+    cancelledBatchRun' = cancelledBatchRun,
   }
 
   action refused = {
@@ -471,15 +573,18 @@ module merge_queue {
     | At(commit) => commit
   }
 
-  // CI reports the queue branch's commit; the run of a replaced commit is
-  // cancelled.
+  pure def reported(f: Forge): Forge =
+    { ...f, cancelled: f.cancelled.filter(r => r.tip != branchCommit(f)) }
+
+  // CI reports the gating checks of the queue branch's commit. Its run may go
+  // on with other jobs.
   action ciFinishesWith(passes: bool): bool = all {
     forge.queue.branch != NoBranch,
     not(forge.passed.contains(branchCommit(forge))),
     not(forge.failed.contains(branchCommit(forge))),
     changeForge(
-      if (passes) { ...forge, passed: forge.passed.union(Set(branchCommit(forge))) }
-      else { ...forge, failed: forge.failed.union(Set(branchCommit(forge))) }
+      if (passes) { ...reported(forge), passed: forge.passed.union(Set(branchCommit(forge))) }
+      else { ...reported(forge), failed: forge.failed.union(Set(branchCommit(forge))) }
     ),
   }
 
@@ -496,6 +601,28 @@ module merge_queue {
       passed: forge.passed.union(Set(branchCommit(forge))),
       failed: forge.failed.exclude(Set(branchCommit(forge))),
     }),
+  }
+
+  action runEndsOf(ciRun: Run): bool = all {
+    forge.runs.contains(ciRun),
+    changeForge({ ...forge, runs: forge.runs.exclude(Set(ciRun)) }),
+  }
+
+  action runEnds = {
+    nondet ciRun = oneOf(forge.runs)
+    runEndsOf(ciRun)
+  }
+
+  // The user, the forge's time limit or a newer run of the same concurrency
+  // group cancels a run.
+  action runCancelledOf(ciRun: Run): bool = all {
+    forge.runs.contains(ciRun),
+    changeForge(cancelRuns(forge, Set(ciRun.id))),
+  }
+
+  action runCancelled = {
+    nondet ciRun = oneOf(forge.runs)
+    runCancelledOf(ciRun)
   }
 
   pure def isLanding(f: Forge): bool = match f.queue.record {
@@ -519,6 +646,7 @@ module merge_queue {
           base: headVersion(forge),
           prs: [{ pr: 1, head: forge.heads.get(1) }],
           landing: false,
+          after: 0,
         }),
       },
     }),
@@ -552,6 +680,14 @@ module merge_queue {
     readRecoversFor(pr)
   }
 
+  // Someone deletes the record and leaves the queue branch. One who deletes a
+  // landing record leaves its PRs open, as `queueForged` says.
+  action recordLost = all {
+    not(isLanding(forge)),
+    forge.queue.record != NoRecord,
+    changeForge({ ...forge, queue: { ...forge.queue, record: NoRecord } }),
+  }
+
   action step = any {
     decide,
     act,
@@ -564,10 +700,13 @@ module merge_queue {
     defaultMoved,
     ciFinishes,
     ciRerunPasses,
+    runEnds,
+    runCancelled,
     queueForged,
     queueBranchMoved,
     readFails,
     readRecovers,
+    recordLost,
   }
 
   val defaultMovesOnlyToPassedCandidates =
@@ -585,6 +724,17 @@ module merge_queue {
       ok and (isOpen(forge, pr) or not(labelled(forge, pr))))
 
   val failedCandidatesAreNeverPushedAgain = not(pushedFailed)
+
+  val prsLeaveOnlyForTheirOwnCandidatesFailure = not(blamedWrongly)
+
+  val theBatchKeepsItsRuns = not(cancelledBatchRun)
+
+  // Nothing would report on such a batch, which would hold up the queue. One
+  // that holds an unread PR waits for its read, whatever its runs did.
+  val noBatchWaitsForACancelledRun =
+    (standing(forge) == Current
+      and forge.cancelled.exists(r => r.tip == recordedTip(forge) and r.id == forge.newestRun))
+      implies nextStep(forge) != Wait
 
   pure def replays(commit: Commit, pr: PrHead): bool =
     commit.prs.foldl(false, (found, replayed) => found or replayed == pr)
@@ -608,6 +758,9 @@ module merge_queue {
     failedCandidatesAreNeverPushedAgain,
     landedPrsMergeOrAreLanding,
     unreadPrsAreLeftAlone,
+    prsLeaveOnlyForTheirOwnCandidatesFailure,
+    theBatchKeepsItsRuns,
+    noBatchWaitsForACancelledRun,
   }
 
   action queued(pr: int): bool = labelAddedTo(pr).then(ownChecksFinishFor(pr, true))
@@ -731,4 +884,52 @@ module merge_queue {
       .then(readRecoversFor(1))
       .then(takes("a")).then(takes("a")).then(takes("a"))
       .expect(forge.queue == EMPTY and not(isOpen(forge, 1)) and invariants)
+
+  run aPrLabelledAgainAfterItsRunWasCancelledLandsTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(labelRemovedFrom(1))
+      .then(takes("a"))
+      .expect(forge.queue == EMPTY and size(forge.runs) == 1)
+      .then(takes("a"))
+      .expect(forge.runs == Set() and size(forge.cancelled) == 1)
+      .then(labelAddedTo(1))
+      .then(takes("a"))
+      .expect(length(branchCommit(forge).prs) == 1 and decision(forge) == Wait)
+      .then(ciFinishesWith(true))
+      .then(takes("a"))
+      .expect(landedTip(forge) and invariants)
+
+  run aCancelDecidedBeforeANewPushSparesItsRunTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(labelRemovedFrom(1))
+      .then(takes("a"))
+      .then(decideBy("a"))
+      .then(labelAddedTo(1))
+      .then(takes("b"))
+      .then(actBy("a"))
+      .expect(forge.runs.map(r => r.id) == Set(2) and decision(forge) == Wait and invariants)
+
+  run aBatchWhoseRecordWasLostIsPushedAnewTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(recordLost)
+      .then(takes("a"))
+      .expect(forge.queue == EMPTY)
+      .then(takes("a"))
+      .expect(forge.newestRun == 2 and decision(forge) == Wait)
+      .then(runCancelledOf({ id: 2, tip: branchCommit(forge) }))
+      .expect(decision(forge) != Wait and invariants)
+
+  run aLandedCandidatesRunGoesOnTest =
+    init
+      .then(queued(1))
+      .then(takes("a"))
+      .then(ciFinishesWith(true))
+      .then(takes("a")).then(takes("a")).then(takes("a")).then(takes("a"))
+      .expect(forge.queue == EMPTY and size(forge.runs) == 1 and decision(forge) == Wait)
 }

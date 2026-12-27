@@ -77,10 +77,7 @@ pub fn removal_comment(
     let again = match reason {
         Removal::Closed => String::new(),
         Removal::CandidateFailed { .. } if cancelled => {
-            format!(
-                " Rerun the candidate's cancelled checks, then add the `{label}` label again to \
-                 queue it."
-            )
+            format!(" Add the `{label}` label again to queue it.")
         }
         _ => format!(" {again}"),
     };

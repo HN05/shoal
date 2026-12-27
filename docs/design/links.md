@@ -365,14 +365,32 @@ evidence needed to finish marking PRs merged.
 Keep the record at `refs/shoal/queue/<default branch>`, outside
 `refs/heads`, so no forge lists it as a branch or runs CI on it. It is a
 commit on the candidate's tip whose message names the base, the method,
-whether it is landing, and each PR's number, head, replayed last commit
-and squash message. Take each squash message from the record, not the
-PR's current text, so an edit of its title or description leaves the
-batch and its landing as they were. Treat a record that does not read
-as none: replace or delete the batch, still expecting the record's commit.
+whether it is landing, the newest run before the push, and each PR's
+number, head, replayed last commit and squash message. Take each squash
+message from the record, not the PR's current text, so an edit of its
+title or description leaves the batch and its landing as they were.
+Treat a record that does not read as none: replace or delete the batch,
+still expecting the record's commit. Delete a branch that already holds
+the next candidate before pushing it, since a push that moves no branch
+starts no CI.
 Leave queue branches out of
 `shoal branch ls`, `shoal branch delete` and `shoal cleanup branches`,
 since only the queue changes them.
+
+Deleting the queue branch stops none of its CI, so once nothing else is
+left to do, a round cancels the unfinished runs of candidates that left
+the branch without landing. The step names the runs, which the round lists
+before it fetches the refs, so a batch pushed in between keeps its own.
+Finished runs and those of a landed commit stay as they are. The next
+round lists again and cancels what a crash or a refusal left.
+
+The same PRs on the same base give the same commit, so a PR labelled again
+can bring back a candidate whose checks were cancelled. Such a candidate
+counts as untested and is pushed again. The record names the queue
+branch's newest run before the push, and only a cancellation of a later
+run fails the batch. A PR that sits on the default branch's head can be
+its own candidate, so leave the checks of the queue branch's runs out of
+the PR's own.
 
 After marking a landed PR merged, delete its branch as the repository's
 own merges do, unless an open PR is based on it. Stop the queue on a step

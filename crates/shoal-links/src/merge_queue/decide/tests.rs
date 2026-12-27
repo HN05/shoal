@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 
-use shoal_forge_types::ci::commit_status::StatusState;
 use shoal_forge_types::items::action::MergeMethod;
 use shoal_git::candidate::Unreplayable;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 
 use super::*;
-use crate::merge_queue::snapshot::{Candidate, QueueLabel, UnreadPr};
+use crate::merge_queue::snapshot::{Candidate, QueueLabel, QueueRun, UnreadPr};
 
 const CHECK: &str = "ci / test (push)";
 
@@ -55,6 +54,8 @@ fn snapshot(prs: Vec<QueuePr>) -> Snapshot {
         queue_branch: None,
         record: None,
         record_landed: false,
+        unfinished_runs: Vec::new(),
+        newest_run: None,
         candidates: Vec::new(),
     }
 }
@@ -84,7 +85,7 @@ fn lasts(base: &CommitId, numbers: &[u64]) -> Vec<CommitId> {
         .collect()
 }
 
-fn status(state: Option<StatusState>) -> BTreeMap<String, StatusState> {
+fn check(state: Option<CandidateCheck>) -> BTreeMap<String, CandidateCheck> {
     state
         .map(|state| (CHECK.to_owned(), state))
         .into_iter()
@@ -92,14 +93,14 @@ fn status(state: Option<StatusState>) -> BTreeMap<String, StatusState> {
 }
 
 impl Snapshot {
-    fn built(mut self, numbers: &[u64], state: Option<StatusState>) -> Self {
+    fn built(mut self, numbers: &[u64], state: Option<CandidateCheck>) -> Self {
         let base = self.default_head.clone();
         self.candidates.push(Candidate {
             inputs: inputs(&base, numbers),
             replay: Replay::Built {
                 tip: tip_of(&base, numbers),
                 lasts: lasts(&base, numbers),
-                statuses: status(state),
+                checks: check(state),
             },
         });
         self
@@ -153,6 +154,7 @@ fn batch(base: &CommitId, numbers: &[u64]) -> Batch {
             inputs(base, numbers),
             &tip_of(base, numbers),
             &lasts(base, numbers),
+            None,
         ),
     }
 }
@@ -304,7 +306,7 @@ fn a_pr_the_method_cannot_replay_leaves_the_queue() {
 
 #[test]
 fn a_failed_candidate_is_never_pushed_again_and_its_front_half_is() {
-    let state = snapshot(vec![pr(1), pr(2), pr(3)]).built(&[1, 2, 3], Some(StatusState::Failure));
+    let state = snapshot(vec![pr(1), pr(2), pr(3)]).built(&[1, 2, 3], Some(CandidateCheck::Failed));
     assert_eq!(
         decide(&state, &settings()),
         Step::Build(inputs(&commit("base"), &[1, 2]))
@@ -319,8 +321,8 @@ fn a_failed_candidate_is_never_pushed_again_and_its_front_half_is() {
 #[test]
 fn a_pr_whose_own_candidate_failed_leaves_the_queue() {
     let state = snapshot(vec![pr(1), pr(2)])
-        .built(&[1, 2], Some(StatusState::Failure))
-        .built(&[1], Some(StatusState::Failure));
+        .built(&[1, 2], Some(CandidateCheck::Failed))
+        .built(&[1], Some(CandidateCheck::Failed));
     assert_eq!(
         decide(&state, &settings()),
         Step::RemoveLabel {
@@ -336,7 +338,7 @@ fn a_pr_whose_own_candidate_failed_leaves_the_queue() {
 fn a_pr_labelled_again_is_queued_only_once_its_candidate_s_check_reruns() {
     let relabelled = |check| snapshot(vec![pr(1)]).built(&[1], Some(check));
     assert_eq!(
-        decide(&relabelled(StatusState::Failure), &settings()),
+        decide(&relabelled(CandidateCheck::Failed), &settings()),
         Step::RemoveLabel {
             number: 1,
             reason: Removal::CandidateFailed {
@@ -344,7 +346,7 @@ fn a_pr_labelled_again_is_queued_only_once_its_candidate_s_check_reruns() {
             }
         }
     );
-    for rerun in [StatusState::Pending, StatusState::Success] {
+    for rerun in [CandidateCheck::Pending, CandidateCheck::Passed] {
         assert_eq!(
             decide(&relabelled(rerun), &settings()),
             Step::Start(batch(&commit("base"), &[1])),
@@ -360,7 +362,7 @@ fn a_record_is_trusted_only_once_its_rebuilt_candidate_matches_it() {
         decide(&state, &settings()),
         Step::Build(inputs(&commit("base"), &[1, 2]))
     );
-    let mut forged = state.built(&[1, 2], Some(StatusState::Success));
+    let mut forged = state.built(&[1, 2], Some(CandidateCheck::Passed));
     forged.record.as_mut().unwrap().tip = commit("forged");
     forged.queue_branch = Some(commit("forged"));
     assert_eq!(
@@ -373,11 +375,15 @@ fn a_record_is_trusted_only_once_its_rebuilt_candidate_matches_it() {
 fn a_record_that_claims_other_replayed_commits_is_stale() {
     let mut state = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Success));
+        .built(&[1, 2], Some(CandidateCheck::Passed));
     state.record.as_mut().unwrap().prs[0].last = commit("elsewhere");
+    assert_eq!(decide(&state, &settings()), Step::DeleteQueueBranch);
+
+    state.record = None;
+    state.queue_branch = None;
     assert_eq!(
         decide(&state, &settings()),
-        Step::Replace(batch(&commit("base"), &[1, 2]))
+        Step::Start(batch(&commit("base"), &[1, 2]))
     );
 }
 
@@ -385,7 +391,7 @@ fn a_record_that_claims_other_replayed_commits_is_stale() {
 fn a_queue_branch_moved_away_from_its_record_is_stale() {
     let mut state = snapshot(vec![pr(1)])
         .in_flight(&[1])
-        .built(&[1], Some(StatusState::Success));
+        .built(&[1], Some(CandidateCheck::Passed));
     state.queue_branch = Some(commit("moved"));
     assert_eq!(
         decide(&state, &settings()),
@@ -404,7 +410,7 @@ fn a_record_that_replays_no_pr_is_stale() {
         replay: Replay::Built {
             tip: commit("base"),
             lasts: Vec::new(),
-            statuses: status(Some(StatusState::Failure)),
+            checks: check(Some(CandidateCheck::Failed)),
         },
     });
     assert_eq!(decide(&state, &settings()), Step::DeleteQueueBranch);
@@ -421,11 +427,11 @@ fn a_queue_branch_without_a_record_or_a_queue_is_deleted() {
 fn a_current_batch_waits_for_its_checks_and_lands_once_they_pass() {
     let pending = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Pending));
+        .built(&[1, 2], Some(CandidateCheck::Pending));
     assert_eq!(decide(&pending, &settings()), Step::Wait);
     let passed = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Success));
+        .built(&[1, 2], Some(CandidateCheck::Passed));
     assert_eq!(
         decide(&passed, &settings()),
         Step::Land {
@@ -443,7 +449,7 @@ fn a_candidate_passes_only_once_every_gating_check_succeeded() {
     };
     let state = snapshot(vec![pr(1)])
         .in_flight(&[1])
-        .built(&[1], Some(StatusState::Success));
+        .built(&[1], Some(CandidateCheck::Passed));
     assert_eq!(decide(&state, &settings), Step::Wait);
 }
 
@@ -451,7 +457,7 @@ fn a_candidate_passes_only_once_every_gating_check_succeeded() {
 fn a_pr_admitted_later_leaves_the_running_batch_current() {
     let state = snapshot(vec![pr(1), pr(2), pr(3)])
         .in_flight(&[2, 3])
-        .built(&[2, 3], Some(StatusState::Pending));
+        .built(&[2, 3], Some(CandidateCheck::Pending));
     assert_eq!(decide(&state, &settings()), Step::Wait);
 }
 
@@ -459,7 +465,7 @@ fn a_pr_admitted_later_leaves_the_running_batch_current() {
 fn a_moved_default_branch_or_a_lost_label_makes_the_tip_stale() {
     let mut moved = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Pending));
+        .built(&[1, 2], Some(CandidateCheck::Pending));
     moved.default_head = commit("pushed");
     assert_eq!(
         decide(&moved, &settings()),
@@ -467,7 +473,7 @@ fn a_moved_default_branch_or_a_lost_label_makes_the_tip_stale() {
     );
     let unlabelled = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Pending))
+        .built(&[1, 2], Some(CandidateCheck::Pending))
         .with_pr(2, |pr| pr.label = None)
         .built(&[1], None);
     assert_eq!(
@@ -480,7 +486,7 @@ fn a_moved_default_branch_or_a_lost_label_makes_the_tip_stale() {
 fn a_failed_batch_halves_its_recorded_prs() {
     let state = snapshot(vec![pr(1), pr(2), pr(3)])
         .in_flight(&[1, 2, 3])
-        .built(&[1, 2, 3], Some(StatusState::Failure))
+        .built(&[1, 2, 3], Some(CandidateCheck::Failed))
         .built(&[1, 2], None);
     assert_eq!(
         decide(&state, &settings()),
@@ -492,7 +498,7 @@ fn a_failed_batch_halves_its_recorded_prs() {
 fn a_failed_batch_of_one_removes_its_pr() {
     let state = snapshot(vec![pr(1)])
         .in_flight(&[1])
-        .built(&[1], Some(StatusState::Failure));
+        .built(&[1], Some(CandidateCheck::Failed));
     assert_eq!(
         decide(&state, &settings()),
         Step::RemoveLabel {
@@ -508,7 +514,7 @@ fn a_failed_batch_of_one_removes_its_pr() {
 fn a_landing_finishes_from_the_record_whatever_the_queue_branch_holds() {
     let mut state = snapshot(vec![pr(1)])
         .in_flight(&[1])
-        .built(&[1], Some(StatusState::Success))
+        .built(&[1], Some(CandidateCheck::Passed))
         .landed();
     state.queue_branch = None;
     assert_eq!(
@@ -525,7 +531,7 @@ fn a_landed_tip_marks_its_prs_merged_removes_their_labels_and_then_goes() {
     let base = commit("base");
     let mut state = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Success))
+        .built(&[1, 2], Some(CandidateCheck::Passed))
         .landed();
     let last = lasts(&base, &[1, 2]);
     assert_eq!(
@@ -546,7 +552,7 @@ fn a_landed_tip_marks_its_prs_merged_removes_their_labels_and_then_goes() {
 fn a_head_that_moved_after_the_land_is_unlabelled_without_a_merge() {
     let state = snapshot(vec![pr(1)])
         .in_flight(&[1])
-        .built(&[1], Some(StatusState::Success))
+        .built(&[1], Some(CandidateCheck::Passed))
         .landed()
         .with_pr(1, |pr| pr.head = commit("later"));
     assert_eq!(
@@ -575,7 +581,7 @@ fn an_edited_pr_keeps_its_batch_and_its_landing() {
     let renamed = |pr: &mut QueuePr| pr.message = "Renamed (#1)".to_owned();
     let running = snapshot(vec![pr(1)])
         .in_flight(&[1])
-        .built(&[1], Some(StatusState::Pending))
+        .built(&[1], Some(CandidateCheck::Pending))
         .with_pr(1, renamed);
     assert_eq!(decide(&running, &settings()), Step::Wait);
     let landed = snapshot(vec![pr(1)])
@@ -589,7 +595,7 @@ fn an_edited_pr_keeps_its_batch_and_its_landing() {
             replay: Replay::Built {
                 tip: tip_of(&base, &[1]),
                 lasts: lasts(&base, &[1]),
-                statuses: status(Some(StatusState::Success)),
+                checks: check(Some(CandidateCheck::Passed)),
             },
         }],
         ..landed
@@ -627,7 +633,7 @@ fn a_pr_the_round_could_not_read_keeps_its_label_and_the_queue_goes_on_without_i
 
 #[test]
 fn a_batch_that_holds_a_queued_pr_the_round_could_not_read_waits_whatever_its_checks() {
-    for state in [StatusState::Success, StatusState::Failure] {
+    for state in [CandidateCheck::Passed, CandidateCheck::Failed] {
         let held = snapshot(vec![pr(1), pr(2)])
             .in_flight(&[1, 2])
             .built(&[1, 2], Some(state))
@@ -640,7 +646,7 @@ fn a_batch_that_holds_a_queued_pr_the_round_could_not_read_waits_whatever_its_ch
 fn a_batch_whose_unread_pr_left_the_queued_list_or_that_is_stale_anyway_is_replaced() {
     let unlisted = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Success))
+        .built(&[1, 2], Some(CandidateCheck::Passed))
         .unread_pr(1, false)
         .built(&[2], None);
     assert_eq!(
@@ -649,7 +655,7 @@ fn a_batch_whose_unread_pr_left_the_queued_list_or_that_is_stale_anyway_is_repla
     );
     let mut moved = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Success))
+        .built(&[1, 2], Some(CandidateCheck::Passed))
         .unread_pr(1, true);
     moved.default_head = commit("pushed");
     assert_eq!(
@@ -681,7 +687,7 @@ fn a_landing_finishes_the_prs_it_reads_and_keeps_its_record_for_the_rest() {
     let base = commit("base");
     let mut state = snapshot(vec![pr(1), pr(2)])
         .in_flight(&[1, 2])
-        .built(&[1, 2], Some(StatusState::Success))
+        .built(&[1, 2], Some(CandidateCheck::Passed))
         .landed()
         .unread_pr(1, true);
     assert_eq!(
@@ -693,4 +699,141 @@ fn a_landing_finishes_the_prs_it_reads_and_keeps_its_record_for_the_rest() {
     );
     state = state.with_pr(2, |pr| (pr.state, pr.label) = (PrState::Merged, None));
     assert_eq!(decide(&state, &settings()), Step::Wait);
+}
+
+fn run(number: u64, commit: CommitId) -> QueueRun {
+    QueueRun {
+        number: RunNumber::new(number),
+        commit,
+        landed: false,
+    }
+}
+
+fn cancels(numbers: &[u64]) -> Step {
+    Step::CancelRuns(numbers.iter().copied().map(RunNumber::new).collect())
+}
+
+fn cancelled(run: u64) -> Option<CandidateCheck> {
+    Some(CandidateCheck::Cancelled {
+        run: Some(RunNumber::new(run)),
+    })
+}
+
+#[test]
+fn a_deleted_queue_branch_leaves_its_candidates_unfinished_runs_to_cancel() {
+    let base = commit("base");
+    let mut state = snapshot(vec![]).in_flight(&[1]).built(&[1], None);
+    state.unfinished_runs = vec![run(7, tip_of(&base, &[1])), run(8, tip_of(&base, &[1]))];
+    assert_eq!(decide(&state, &settings()), Step::DeleteQueueBranch);
+    (state.queue_branch, state.record) = (None, None);
+    assert_eq!(decide(&state, &settings()), cancels(&[7, 8]));
+    state.unfinished_runs.clear();
+    assert_eq!(decide(&state, &settings()), Step::Wait);
+}
+
+#[test]
+fn a_replaced_candidates_runs_are_cancelled_while_the_batchs_own_go_on() {
+    let base = commit("base");
+    let mut state = snapshot(vec![pr(1)])
+        .in_flight(&[1])
+        .built(&[1], Some(CandidateCheck::Pending));
+    state.unfinished_runs = vec![run(7, tip_of(&base, &[1, 2])), run(8, tip_of(&base, &[1]))];
+    assert_eq!(decide(&state, &settings()), cancels(&[7]));
+}
+
+#[test]
+fn a_batch_that_waits_for_an_unread_pr_keeps_its_runs_while_a_replaced_ones_are_cancelled() {
+    let base = commit("base");
+    let mut state = snapshot(vec![pr(1), pr(2)])
+        .in_flight(&[1, 2])
+        .built(&[1, 2], cancelled(8))
+        .unread_pr(1, true);
+    state.unfinished_runs = vec![run(7, tip_of(&base, &[1])), run(8, tip_of(&base, &[1, 2]))];
+    assert_eq!(decide(&state, &settings()), cancels(&[7]));
+}
+
+#[test]
+fn a_landed_candidates_runs_go_on() {
+    let mut state = snapshot(vec![]);
+    let landed = QueueRun {
+        landed: true,
+        ..run(7, commit("base"))
+    };
+    state.unfinished_runs = vec![landed];
+    assert_eq!(decide(&state, &settings()), Step::Wait);
+}
+
+#[test]
+fn the_queue_cancels_runs_only_once_it_has_nothing_else_to_do() {
+    let mut state = snapshot(vec![pr(1)]).built(&[1], None);
+    state.unfinished_runs = vec![run(7, commit("gone"))];
+    assert_eq!(
+        decide(&state, &settings()),
+        Step::Start(batch(&commit("base"), &[1]))
+    );
+}
+
+#[test]
+fn a_candidate_whose_run_was_cancelled_is_pushed_again_after_that_run() {
+    let mut state = snapshot(vec![pr(1)]).built(&[1], cancelled(7));
+    state.newest_run = Some(RunNumber::new(9));
+    let mut again = batch(&commit("base"), &[1]);
+    again.record.after = Some(RunNumber::new(9));
+    assert_eq!(decide(&state, &settings()), Step::Start(again));
+}
+
+#[test]
+fn a_candidate_that_failed_before_its_run_was_cancelled_is_not_pushed_again() {
+    let settings = Settings {
+        checks: vec![CHECK.to_owned(), "ci / lint".to_owned()],
+        ..settings()
+    };
+    let mut state = snapshot(vec![pr(1)]).built(&[1], cancelled(7));
+    let Replay::Built { checks, .. } = &mut state.candidates[0].replay else {
+        panic!("the candidate is built");
+    };
+    checks.insert("ci / lint".to_owned(), CandidateCheck::Failed);
+    assert!(matches!(
+        decide(&state, &settings),
+        Step::RemoveLabel { number: 1, .. }
+    ));
+}
+
+#[test]
+fn a_cancelled_check_fails_a_batch_only_when_its_run_started_after_the_push() {
+    let mut state = snapshot(vec![pr(1)])
+        .in_flight(&[1])
+        .built(&[1], cancelled(7));
+    state.record.as_mut().unwrap().after = Some(RunNumber::new(7));
+    assert_eq!(decide(&state, &settings()), Step::Wait);
+
+    let failed = Step::RemoveLabel {
+        number: 1,
+        reason: Removal::CandidateFailed {
+            candidate: tip_of(&commit("base"), &[1]),
+        },
+    };
+    for after in [None, Some(RunNumber::new(6))] {
+        state.record.as_mut().unwrap().after = after;
+        assert_eq!(decide(&state, &settings()), failed);
+    }
+    let unlinked = snapshot(vec![pr(1)])
+        .in_flight(&[1])
+        .built(&[1], Some(CandidateCheck::Cancelled { run: None }));
+    assert_eq!(decide(&unlinked, &settings()), failed);
+}
+
+#[test]
+fn a_candidate_whose_record_was_lost_is_deleted_and_then_pushed_anew() {
+    for state in [Some(CandidateCheck::Pending), cancelled(7)] {
+        let mut state = snapshot(vec![pr(1)]).in_flight(&[1]).built(&[1], state);
+        state.newest_run = Some(RunNumber::new(7));
+        state.record = None;
+        assert_eq!(decide(&state, &settings()), Step::DeleteQueueBranch);
+
+        state.queue_branch = None;
+        let mut again = batch(&commit("base"), &[1]);
+        again.record.after = Some(RunNumber::new(7));
+        assert_eq!(decide(&state, &settings()), Step::Start(again));
+    }
 }

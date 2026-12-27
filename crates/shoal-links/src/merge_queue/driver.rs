@@ -9,6 +9,7 @@ mod failing;
 mod lasting;
 mod observe;
 mod problems;
+mod runs;
 mod stalls;
 mod steps;
 mod unworked;
@@ -284,6 +285,10 @@ impl Round<'_> {
             let taken = taken.with_context(|| format!("take the merge queue's step {step:?}"))?;
             if let Taken::Refused(reason) = taken {
                 return Ok(Drive::Stopped(reason));
+            }
+            // The forge may still list a run it just cancelled as unfinished.
+            if matches!(step, Step::CancelRuns(_)) {
+                break;
             }
         }
         Ok(Drive::Driven { unread })

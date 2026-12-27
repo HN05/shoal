@@ -2,7 +2,7 @@
 //! commit on the candidate's tip whose message names the candidate's inputs,
 //! so fetching it brings the tip too.
 use anyhow::{Context, Result, bail, ensure};
-use shoal_forge_types::items::action::MergeMethod;
+use shoal_forge_types::{items::action::MergeMethod, numbers::RunNumber};
 use shoal_refs::{BranchName, CommitId};
 
 use crate::merge_queue::snapshot::{RecordedPr, TipRecord};
@@ -32,6 +32,9 @@ impl StoredRecord {
             record.method,
             if self.landing { "yes" } else { "no" }
         );
+        if let Some(after) = record.after {
+            message += &format!("after {after}\n");
+        }
         for pr in &record.prs {
             let text = serde_json::Value::from(pr.message.as_str());
             message += &format!("pr {} {} {} {text}\n", pr.number, pr.head, pr.last);
@@ -55,6 +58,7 @@ impl StoredRecord {
                 tip,
                 base: fields.base.context("the record names no base")?,
                 method: fields.method.context("the record names no method")?,
+                after: fields.after,
                 prs: fields.prs,
             },
             landing: fields
@@ -69,6 +73,7 @@ struct Fields {
     base: Option<CommitId>,
     method: Option<MergeMethod>,
     landing: Option<bool>,
+    after: Option<RunNumber>,
     prs: Vec<RecordedPr>,
 }
 
@@ -79,6 +84,7 @@ impl Fields {
             "base" => set(&mut self.base, CommitId::from(value)),
             "method" => set(&mut self.method, method(value)?),
             "landing" => set(&mut self.landing, landing(value)?),
+            "after" => set(&mut self.after, value.parse().context("read the run")?),
             "pr" => {
                 self.prs.push(recorded_pr(value)?);
                 Ok(())

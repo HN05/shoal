@@ -22,7 +22,7 @@ use shoal_protocol::time::UnixTime;
 use shoal_refs::{CommitId, merge_queue_branch};
 
 use crate::merge_queue::{
-    driver::Round,
+    driver::{Round, runs::QueueRuns},
     queued::{Labelled, QueuedPr},
     record::{StoredRecord, record_ref},
     snapshot::{OwnChecks, PrState, QueueLabel, QueuePr, RecordedPr, Snapshot, UnreadPr},
@@ -43,6 +43,7 @@ pub(crate) struct Observed {
     /// Each PR of the snapshot as the forge served it.
     pub pulls: BTreeMap<u64, Current>,
     pub failed_reads: Vec<FailedRead>,
+    pub runs: QueueRuns,
 }
 
 /// What a round read of the PRs it looked up.
@@ -126,8 +127,13 @@ impl Round<'_> {
     /// and every finished PR that still carries the label. A PR that does not
     /// read, or whose label history did not, fails only its own read: one of
     /// the label's PRs might be queued. The snapshot holds no candidates yet.
+    ///
+    /// The runs come before the refs: a run listed on a commit that the queue
+    /// branch then lacks belongs to a batch that is gone, never to one pushed
+    /// in between.
     pub(crate) async fn observe(&self, labelled: Labelled) -> Result<Observed> {
         let numbers: Vec<u64> = labelled.queued.iter().map(|pr| pr.number).collect();
+        let runs = self.queue_runs().await?;
         let (refs, heads) = self.fetch_refs(&numbers).await?;
         let stored = match &refs.record {
             Some(record) => self.stored_record(record).await,
@@ -143,7 +149,7 @@ impl Round<'_> {
         numbers.extend(self.finished_labelled().await?);
         numbers.sort_unstable();
         numbers.dedup();
-        let mut reads = self.read_prs(numbers, labelled).await;
+        let mut reads = self.read_prs(numbers, labelled, &runs).await;
         let recorded = stored.as_ref().map_or(&[][..], |stored| &stored.record.prs);
         self.fetch_heads(reads.heads(recorded)).await?;
         let record_landed = match &stored {
@@ -156,6 +162,7 @@ impl Round<'_> {
         if record_landed {
             reads.landed(recorded, &record_ref(self.default_branch));
         }
+        let unfinished_runs = self.unfinished_runs(&runs, &refs.default_head).await?;
         let snapshot = Snapshot {
             default_branch: self.default_branch.clone(),
             default_head: refs.default_head.clone(),
@@ -164,6 +171,8 @@ impl Round<'_> {
             queue_branch: refs.queue_branch.clone(),
             record: stored.map(|stored| stored.record),
             record_landed,
+            unfinished_runs,
+            newest_run: runs.newest(),
             candidates: Vec::new(),
         };
         Ok(Observed {
@@ -171,12 +180,13 @@ impl Round<'_> {
             refs,
             pulls: reads.pulls,
             failed_reads: reads.failed,
+            runs,
         })
     }
 
     /// Reads the PRs `numbers` name, except those whose label history did
     /// not read, which stay unread with the rest that fail.
-    async fn read_prs(&self, mut numbers: Vec<u64>, labelled: Labelled) -> Reads {
+    async fn read_prs(&self, mut numbers: Vec<u64>, labelled: Labelled, runs: &QueueRuns) -> Reads {
         let mut reads = Reads::default();
         for label in labelled.unread {
             reads.fail(label.number, true, &label.error);
@@ -184,7 +194,7 @@ impl Round<'_> {
         numbers.retain(|number| !reads.unread.iter().any(|pr| pr.number == *number));
         for number in numbers {
             let label = labelled.queued.iter().find(|pr| pr.number == number);
-            match self.read_pr(number, label).await {
+            match self.read_pr(number, label, runs).await {
                 Ok((pull, pr)) => {
                     reads.prs.extend(pr);
                     reads.pulls.insert(number, pull);
@@ -251,14 +261,20 @@ impl Round<'_> {
         &self,
         number: u64,
         queued: Option<&QueuedPr>,
+        runs: &QueueRuns,
     ) -> Result<(Current, Option<QueuePr>)> {
         let pull = self.forge.read(self.account, ItemKind::Pr, number).await?;
-        let pr = self.queue_pr(&pull, queued).await?;
+        let pr = self.queue_pr(&pull, queued, runs).await?;
         Ok((pull, pr))
     }
 
     /// `None` for a PR the forge names no head or base of.
-    async fn queue_pr(&self, pull: &Current, queued: Option<&QueuedPr>) -> Result<Option<QueuePr>> {
+    async fn queue_pr(
+        &self,
+        pull: &Current,
+        queued: Option<&QueuedPr>,
+        runs: &QueueRuns,
+    ) -> Result<Option<QueuePr>> {
         let (Some(head), Some(summary)) = (&pull.head_sha, &pull.item.pr) else {
             return Ok(None);
         };
@@ -273,6 +289,7 @@ impl Round<'_> {
             None => finished_label(pull.item.state, &pull.item.labels, self.label),
         };
         let checks = self.forge.commit_checks(self.account, head).await?;
+        let checks = runs.without_queue_checks(self.forge, checks);
         Ok(Some(QueuePr {
             number,
             state: pr_state(pull.item.state),

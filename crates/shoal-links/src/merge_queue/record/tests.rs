@@ -6,6 +6,7 @@ fn stored(landing: bool) -> StoredRecord {
             tip: CommitId::from("a".repeat(40)),
             base: CommitId::from("b".repeat(40)),
             method: MergeMethod::Squash,
+            after: Some(RunNumber::new(65651)),
             prs: vec![
                 RecordedPr {
                     number: 12,
@@ -27,8 +28,9 @@ fn stored(landing: bool) -> StoredRecord {
 
 #[test]
 fn a_record_reads_back_as_written() {
-    for landing in [false, true] {
-        let stored = stored(landing);
+    let mut first = stored(false);
+    first.record.after = None;
+    for stored in [stored(false), stored(true), first] {
         let parsed = StoredRecord::parse(stored.record.tip.clone(), &stored.message());
         assert_eq!(parsed.unwrap(), stored);
     }
@@ -48,6 +50,7 @@ fn a_record_without_its_title_or_with_an_unknown_field_is_refused() {
         message.replacen("method squash", "method octopus", 1),
         message.replacen("method squash", "method merge", 1),
         format!("{message}author someone\n"),
+        message.replacen("after 65651", "after all", 1),
         message.replacen("landing no\n", "", 1),
         format!("{message}base {}\n", "f".repeat(40)),
         format!("{message}pr 3 {} {}\n", "c".repeat(40), "d".repeat(40)),

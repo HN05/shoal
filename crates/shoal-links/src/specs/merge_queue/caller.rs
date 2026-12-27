@@ -3,15 +3,15 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, bail};
-use shoal_forge_types::ci::commit_status::StatusState;
 use shoal_forge_types::items::action::MergeMethod;
+use shoal_forge_types::numbers::RunNumber;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
 
 use super::spec::{self, Branch, Checks, Commit, Label, PrHead, PrState, Record};
 use crate::merge_queue::snapshot::{
-    self as queue, Candidate, CandidateInputs, OwnChecks, QueueLabel, QueuePr, RecordedPr, Replay,
-    Settings, Snapshot, TipRecord, UnreadPr,
+    self as queue, Candidate, CandidateCheck, CandidateInputs, OwnChecks, QueueLabel, QueuePr,
+    QueueRun, RecordedPr, Replay, Settings, Snapshot, TipRecord, UnreadPr,
 };
 use crate::merge_queue::step::{Removal, Step};
 
@@ -59,7 +59,7 @@ pub(super) fn touches_unread(forge: &spec::Forge, step: &Step) -> Result<bool> {
             .any(|pr| forge.unread.contains(&pr.pr)))
     };
     match step {
-        Step::Wait | Step::Build(_) => Ok(false),
+        Step::Wait | Step::Build(_) | Step::CancelRuns(_) => Ok(false),
         Step::RemoveLabel { number, .. } | Step::Unlabel { number } => unread(*number),
         Step::MarkMerged { number, .. } => unread(*number),
         Step::Start(batch) | Step::Replace(batch) => holds_unread(&batch.record.tip),
@@ -71,6 +71,35 @@ pub(super) fn touches_unread(forge: &spec::Forge, step: &Step) -> Result<bool> {
             _ => Ok(false),
         },
     }
+}
+
+/// Whether `step` removes a PR for a candidate that neither failed nor had
+/// the newest of its runs cancelled.
+pub(super) fn blames_wrongly(forge: &spec::Forge, step: &Step) -> Result<bool> {
+    let Step::RemoveLabel {
+        reason: Removal::CandidateFailed { candidate },
+        ..
+    } = step
+    else {
+        return Ok(false);
+    };
+    let tip = commit(candidate)?;
+    let newest_cancelled = forge.cancelled.iter().any(|run| {
+        let mut later = forge.runs.iter().filter(|later| later.id > run.id);
+        run.tip == tip && !later.any(|later| later.tip == tip)
+    });
+    Ok(!forge.failed.contains(&tip) && !newest_cancelled)
+}
+
+/// The model numbers runs from 1, and 0 stands for none.
+fn run_number(id: i64) -> Option<RunNumber> {
+    (u64::try_from(id).ok())
+        .filter(|id| *id > 0)
+        .map(RunNumber::new)
+}
+
+pub(super) fn run_id(number: RunNumber) -> Result<i64> {
+    Ok(number.get().try_into()?)
 }
 
 pub(super) fn commit_id(commit: &Commit) -> CommitId {
@@ -187,6 +216,14 @@ fn snapshot(forge: &spec::Forge) -> Snapshot {
         },
         record: record.map(|record| tip_record(forge, record)),
         record_landed: record.is_some_and(|record| holds(&forge.history, &record.tip)),
+        unfinished_runs: (forge.runs.iter())
+            .map(|run| QueueRun {
+                number: run_number(run.id).expect("runs count from 1"),
+                commit: commit_id(&run.tip),
+                landed: holds(&forge.history, &run.tip),
+            })
+            .collect(),
+        newest_run: run_number(forge.newest_run),
         candidates: Vec::new(),
     }
 }
@@ -197,6 +234,7 @@ fn tip_record(forge: &spec::Forge, record: &spec::RecordOf) -> TipRecord {
         tip: commit_id(&record.tip),
         base: commit_id(&forge.history[base]),
         method: MergeMethod::Squash,
+        after: run_number(record.after),
         prs: (record.prs.iter().enumerate())
             .map(|(index, pr)| RecordedPr {
                 number: number(pr.pr),
@@ -226,20 +264,23 @@ fn build(forge: &spec::Forge, inputs: &CandidateInputs) -> Result<Replay> {
         })
         .collect::<Result<_>>()?;
     let built = prefix(base, &prs, prs.len());
-    let status = if forge.passed.contains(&built) {
-        Some(StatusState::Success)
+    let cancelled = forge.cancelled.iter().find(|run| run.tip == built);
+    let check = if forge.passed.contains(&built) {
+        Some(CandidateCheck::Passed)
     } else if forge.failed.contains(&built) {
-        Some(StatusState::Failure)
+        Some(CandidateCheck::Failed)
     } else {
-        None
+        cancelled.map(|run| CandidateCheck::Cancelled {
+            run: run_number(run.id),
+        })
     };
     Ok(Replay::Built {
         tip: commit_id(&built),
         lasts: (1..=prs.len())
             .map(|count| commit_id(&prefix(base, &prs, count)))
             .collect(),
-        statuses: status
-            .map(|status| (CHECK.to_owned(), status))
+        checks: check
+            .map(|check| (CHECK.to_owned(), check))
             .into_iter()
             .collect::<BTreeMap<_, _>>(),
     })
@@ -260,6 +301,7 @@ pub(super) fn record(forge: &spec::Forge, record: &TipRecord) -> Result<spec::Re
         base,
         prs,
         landing: false,
+        after: record.after.map_or(Ok(0), run_id)?,
     })
 }
 
@@ -286,6 +328,9 @@ pub(super) fn spec_step(step: &Step) -> Result<spec::Step> {
             commit: commit(merged)?,
         }),
         Step::DeleteQueueBranch => spec::Step::DeleteQueueBranch,
+        Step::CancelRuns(runs) => {
+            spec::Step::CancelRuns(runs.iter().copied().map(run_id).collect::<Result<_>>()?)
+        }
         Step::Build(_) => bail!("a build is no step the forge sees"),
     })
 }

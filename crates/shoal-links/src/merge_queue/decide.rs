@@ -2,20 +2,34 @@ use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::ops::ControlFlow::{self, Break, Continue};
 
-use shoal_forge_types::ci::commit_status::StatusState;
+use shoal_forge_types::numbers::RunNumber;
 use shoal_refs::CommitId;
 
 use crate::merge_queue::snapshot::{
-    CandidateInputs, OwnChecks, PrHead, PrState, QueuePr, RecordedPr, Replay, Settings, Snapshot,
-    TipRecord,
+    CandidateCheck, CandidateInputs, OwnChecks, PrHead, PrState, QueuePr, RecordedPr, Replay,
+    Settings, Snapshot, TipRecord,
 };
 use crate::merge_queue::step::{Batch, Removal, Step};
 use crate::merge_queue::verify::{VerifiedTip, verify};
 
 pub fn decide(snapshot: &Snapshot, settings: &Settings) -> Step {
     match next(snapshot, settings) {
+        Break(Step::Wait) => cancel_replaced_runs(snapshot),
         Break(step) => step,
         Continue(never) => match never {},
+    }
+}
+
+/// A landed candidate's runs go on: the default branch's commit shows their
+/// results.
+fn cancel_replaced_runs(snapshot: &Snapshot) -> Step {
+    let replaced: Vec<RunNumber> = (snapshot.unfinished_runs.iter())
+        .filter(|run| !run.landed && snapshot.queue_branch.as_ref() != Some(&run.commit))
+        .map(|run| run.number)
+        .collect();
+    match replaced.is_empty() {
+        true => Step::Wait,
+        false => Step::CancelRuns(replaced),
     }
 }
 
@@ -38,8 +52,12 @@ fn next(snapshot: &Snapshot, settings: &Settings) -> ControlFlow<Step, Infallibl
     }
     let batch = new_batch(snapshot, settings)?;
     let empty = snapshot.queue_branch.is_none() && snapshot.record.is_none();
+    // A push that leaves the branch where it is starts no run, so the branch
+    // goes first where only its record was lost.
+    let held = |batch: &Batch| snapshot.queue_branch.as_ref() == Some(&batch.record.tip);
     Break(match (batch, empty) {
         (Some(batch), true) => Step::Start(batch),
+        (Some(batch), false) if held(&batch) => Step::DeleteQueueBranch,
         (Some(batch), false) => Step::Replace(batch),
         (None, true) => Step::Wait,
         (None, false) => Step::DeleteQueueBranch,
@@ -150,7 +168,9 @@ fn continue_batch(
     settings: &Settings,
 ) -> ControlFlow<Step, Infallible> {
     let record = tip.record();
-    match verdict(tip.statuses(), &settings.checks) {
+    let before_push = |run: RunNumber| record.after.is_some_and(|after| run <= after);
+    let counts = |run: Option<RunNumber>| !run.is_some_and(before_push);
+    match verdict(tip.checks(), &settings.checks, counts) {
         Verdict::Passed => Break(Step::Land {
             base: record.base.clone(),
             tip: tip.commit().clone(),
@@ -205,12 +225,8 @@ fn pick_batch(
         let Some(replay) = snapshot.replay(&inputs) else {
             return Break(Step::Build(inputs));
         };
-        let (tip, lasts, statuses) = match replay {
-            Replay::Built {
-                tip,
-                lasts,
-                statuses,
-            } => (tip, lasts, statuses),
+        let (tip, lasts, checks) = match replay {
+            Replay::Built { tip, lasts, checks } => (tip, lasts, checks),
             Replay::Conflicts { number } => {
                 return Break(Step::RemoveLabel {
                     number: *number,
@@ -240,9 +256,10 @@ fn pick_batch(
             }
             Replay::Unavailable => return Break(Step::Wait),
         };
-        if verdict(statuses, &settings.checks) != Verdict::Failed {
+        // The push tests the candidate anew, whatever was cancelled before.
+        if verdict(checks, &settings.checks, |_| false) != Verdict::Failed {
             return Continue(Batch {
-                record: record(inputs, tip, lasts),
+                record: record(inputs, tip, lasts, snapshot.newest_run),
             });
         }
         if count == 1 {
@@ -257,11 +274,17 @@ fn pick_batch(
     }
 }
 
-fn record(inputs: CandidateInputs, tip: &CommitId, lasts: &[CommitId]) -> TipRecord {
+fn record(
+    inputs: CandidateInputs,
+    tip: &CommitId,
+    lasts: &[CommitId],
+    after: Option<RunNumber>,
+) -> TipRecord {
     TipRecord {
         tip: tip.clone(),
         base: inputs.base,
         method: inputs.method,
+        after,
         prs: (inputs.prs.into_iter().zip(lasts))
             .map(|(pr, last)| RecordedPr {
                 number: pr.number,
@@ -329,21 +352,29 @@ enum Verdict {
     Failed,
 }
 
-/// A candidate without gating checks never passes.
-fn verdict(statuses: &BTreeMap<String, StatusState>, checks: &[String]) -> Verdict {
-    let states: Vec<_> = (checks.iter())
-        .map(|check| statuses.get(check).copied())
+/// A candidate without gating checks never passes. A cancelled check fails
+/// it where the cancellation of its run `counts`, and is pending otherwise.
+fn verdict(
+    results: &BTreeMap<String, CandidateCheck>,
+    checks: &[String],
+    counts: impl Fn(Option<RunNumber>) -> bool,
+) -> Verdict {
+    let verdicts: Vec<Verdict> = (checks.iter())
+        .map(|check| match results.get(check) {
+            Some(CandidateCheck::Passed) => Verdict::Passed,
+            Some(CandidateCheck::Failed) => Verdict::Failed,
+            Some(CandidateCheck::Cancelled { run }) if counts(*run) => Verdict::Failed,
+            Some(CandidateCheck::Pending | CandidateCheck::Cancelled { .. }) | None => {
+                Verdict::Pending
+            }
+        })
         .collect();
-    if states.contains(&Some(StatusState::Failure)) {
+    if verdicts.contains(&Verdict::Failed) {
         Verdict::Failed
-    } else if !states.is_empty()
-        && states
-            .iter()
-            .all(|state| *state == Some(StatusState::Success))
-    {
-        Verdict::Passed
-    } else {
+    } else if verdicts.is_empty() || verdicts.contains(&Verdict::Pending) {
         Verdict::Pending
+    } else {
+        Verdict::Passed
     }
 }
 

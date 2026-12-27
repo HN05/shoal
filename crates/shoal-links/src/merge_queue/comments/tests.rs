@@ -42,8 +42,8 @@ fn a_cancelled_check_of_a_candidate_is_not_called_failed() {
         format!(
             "The merge queue removed the `merge` label: this PR on `main` alone, as candidate \
              {candidate}, was not fully tested: the check `ci / rust` \
-             (https://forge.example/o/r/actions/runs/9) was cancelled. Rerun the candidate's \
-             cancelled checks, then add the `merge` label again to queue it.\n\n{MARKER}"
+             (https://forge.example/o/r/actions/runs/9) was cancelled. Add the `merge` label \
+             again to queue it.\n\n{MARKER}"
         )
     );
 }

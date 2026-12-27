@@ -1,11 +1,15 @@
 //! The forge and CI as the spec models them: pushes that fail unless the
 //! queue is as the deciding snapshot read it, and users who label, push and
 //! move branches.
+use std::collections::BTreeSet;
+
 use anyhow::{Context, Result, bail};
 use shoal_core::test_support::replay::Picks;
 
 use super::caller::{self, commit, commit_id};
-use super::spec::{self, Branch, Checks, Commit, Label, LabelAt, PrHead, PrState, Queue, Record};
+use super::spec::{
+    self, Branch, Checks, Commit, Label, LabelAt, PrHead, PrState, Queue, Record, Run,
+};
 use super::{Code, empty};
 use crate::merge_queue::step::{Batch, Step};
 
@@ -29,12 +33,51 @@ fn branch_commit(forge: &spec::Forge) -> Option<&Commit> {
 fn push(forge: &mut spec::Forge, batch: &Batch, read: &Queue) -> Result<()> {
     if forge.queue == *read {
         let record = caller::record(forge, &batch.record)?;
+        let tip = commit(&batch.record.tip)?;
+        let moves = branch_commit(forge) != Some(&tip);
         forge.queue = Queue {
-            branch: Branch::At(commit(&batch.record.tip)?),
+            branch: Branch::At(tip.clone()),
             record: Record::Recorded(record),
         };
+        if moves {
+            forge.newest_run += 1;
+            let id = forge.newest_run;
+            forge.runs.insert(Run { id, tip });
+        }
     }
     Ok(())
+}
+
+/// Cancels the unfinished runs of `ids`. A commit that has a result keeps
+/// it, and one with several cancelled runs shows the newest.
+fn cancel(forge: &mut spec::Forge, ids: &BTreeSet<i64>) {
+    let stopped: Vec<Run> = (forge.runs.iter())
+        .filter(|run| ids.contains(&run.id))
+        .cloned()
+        .collect();
+    // In the order of their IDs, so the newest is the last one shown.
+    for run in stopped {
+        forge.runs.remove(&run);
+        if !forge.passed.contains(&run.tip) && !forge.failed.contains(&run.tip) {
+            forge.cancelled.retain(|shown| shown.tip != run.tip);
+            forge.cancelled.insert(run);
+        }
+    }
+}
+
+/// Whether `step` cancels a run that the batch in flight waits for.
+pub(super) fn cancels_batch_run(forge: &spec::Forge, step: &Step) -> bool {
+    let Step::CancelRuns(runs) = step else {
+        return false;
+    };
+    let after = match &forge.queue.record {
+        Record::NoRecord => 0,
+        Record::Recorded(record) => record.after,
+    };
+    forge.runs.iter().any(|run| {
+        let named = runs.iter().any(|number| number.get() == run.id as u64);
+        named && branch_commit(forge) == Some(&run.tip) && run.id > after
+    })
 }
 
 pub(super) fn apply(forge: &mut spec::Forge, step: &Step, read: &Queue) -> Result<()> {
@@ -70,6 +113,10 @@ pub(super) fn apply(forge: &mut spec::Forge, step: &Step, read: &Queue) -> Resul
             if forge.queue == *read {
                 forge.queue = empty();
             }
+        }
+        Step::CancelRuns(runs) => {
+            let ids = runs.iter().copied().map(caller::run_id);
+            cancel(forge, &ids.collect::<Result<_>>()?);
         }
         Step::Build(_) => bail!("a build is no step the forge takes"),
     }
@@ -134,6 +181,7 @@ pub(super) fn ci_finishes(code: &mut Code, picks: &Picks) -> Result<()> {
     let tested = branch_commit(&code.forge)
         .context("no queue branch")?
         .clone();
+    code.forge.cancelled.retain(|run| run.tip != tested);
     match picks.get::<bool>("passes")? {
         true => code.forge.passed.insert(tested),
         false => code.forge.failed.insert(tested),
@@ -147,6 +195,20 @@ pub(super) fn ci_rerun_passes(code: &mut Code, _: &Picks) -> Result<()> {
         .clone();
     code.forge.failed.remove(&tested);
     code.forge.passed.insert(tested);
+    Ok(())
+}
+
+pub(super) fn run_ends(code: &mut Code, picks: &Picks) -> Result<()> {
+    let run: Run = picks.get("ciRun")?;
+    if !code.forge.runs.remove(&run) {
+        bail!("no such run");
+    }
+    Ok(())
+}
+
+pub(super) fn run_cancelled(code: &mut Code, picks: &Picks) -> Result<()> {
+    let run: Run = picks.get("ciRun")?;
+    cancel(&mut code.forge, &BTreeSet::from([run.id]));
     Ok(())
 }
 
@@ -164,6 +226,7 @@ pub(super) fn queue_forged(code: &mut Code, _: &Picks) -> Result<()> {
             base,
             prs: vec![claimed],
             landing: false,
+            after: 0,
         }),
     };
     Ok(())
@@ -181,5 +244,10 @@ pub(super) fn read_recovers(code: &mut Code, picks: &Picks) -> Result<()> {
 
 pub(super) fn queue_branch_moved(code: &mut Code, _: &Picks) -> Result<()> {
     code.forge.queue.branch = Branch::At(forged());
+    Ok(())
+}
+
+pub(super) fn record_lost(code: &mut Code, _: &Picks) -> Result<()> {
+    code.forge.queue.record = Record::NoRecord;
     Ok(())
 }

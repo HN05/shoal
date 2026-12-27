@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use shoal_forge_types::ci::commit_status::StatusState;
 use shoal_forge_types::items::action::MergeMethod;
+use shoal_forge_types::numbers::RunNumber;
 use shoal_git::candidate::Unreplayable;
 use shoal_protocol::time::UnixTime;
 use shoal_refs::{BranchName, CommitId};
@@ -30,7 +30,20 @@ pub struct Snapshot {
     pub record: Option<TipRecord>,
     /// Whether the default branch contains the record's tip.
     pub record_landed: bool,
+    /// The unfinished CI runs on the queue branch, whatever commit it held
+    /// when they started.
+    pub unfinished_runs: Vec<QueueRun>,
+    /// The newest CI run on the queue branch, unless the forge names none.
+    pub newest_run: Option<RunNumber>,
     pub candidates: Vec<Candidate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueueRun {
+    pub number: RunNumber,
+    pub commit: CommitId,
+    /// Whether the default branch contains the run's commit.
+    pub landed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +101,10 @@ pub struct TipRecord {
     pub tip: CommitId,
     pub base: CommitId,
     pub method: MergeMethod,
+    /// The queue branch's newest run before the push that wrote the record.
+    /// The candidate may have been tested before, and a run up to this one
+    /// that was cancelled says nothing about it.
+    pub after: Option<RunNumber>,
     pub prs: Vec<RecordedPr>,
 }
 
@@ -130,8 +147,8 @@ pub enum Replay {
         tip: CommitId,
         /// The replayed last commit of each PR, in the inputs' order.
         lasts: Vec<CommitId>,
-        /// The latest status of each context on `tip`.
-        statuses: BTreeMap<String, StatusState>,
+        /// The latest result of each check on `tip`.
+        checks: BTreeMap<String, CandidateCheck>,
     },
     Conflicts {
         number: u64,
@@ -152,6 +169,17 @@ pub enum Replay {
     },
     /// The base or a PR head is no commit the caller can fetch.
     Unavailable,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CandidateCheck {
+    Pending,
+    Passed,
+    Failed,
+    /// Cancelled with its CI run, where the check links one.
+    Cancelled {
+        run: Option<RunNumber>,
+    },
 }
 
 impl TipRecord {

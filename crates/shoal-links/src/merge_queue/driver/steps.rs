@@ -60,6 +60,10 @@ impl Round<'_> {
                 self.mark_merged(*number, commit, observed).await
             }
             Step::DeleteQueueBranch => self.delete_queue_branch(observed).await,
+            Step::CancelRuns(runs) => {
+                self.cancel_runs(runs, &observed.runs).await;
+                Ok(Taken::Done)
+            }
         }
     }
 

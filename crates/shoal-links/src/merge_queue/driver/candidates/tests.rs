@@ -3,21 +3,37 @@ use std::ops::ControlFlow::{Break, Continue};
 use std::path::{Path, PathBuf};
 
 use shoal_core::test_support::{commit_as, git, repository_with};
-use shoal_forge_types::ci::{JobState, commit_status::StatusState};
+use shoal_forge_types::ForgeRepo;
+use shoal_forge_types::ci::{JobState, checks::CommitCheck};
 use shoal_forge_types::items::action::MergeMethod;
+use shoal_forge_types::numbers::RunNumber;
 use shoal_git::candidate;
 use shoal_refs::CommitId;
 
-use super::{batch, replayed_prs, status};
-use crate::merge_queue::snapshot::{CandidateInputs, PrHead, Replay};
+use super::{batch, candidate_check, replayed_prs};
+use crate::merge_queue::snapshot::{CandidateCheck, CandidateInputs, PrHead, Replay};
 
 #[test]
-fn a_candidates_check_counts_as_the_status_its_state_reports() {
-    assert_eq!(status(JobState::Waiting), StatusState::Pending);
-    assert_eq!(status(JobState::Running), StatusState::Pending);
-    assert_eq!(status(JobState::Finished), StatusState::Success);
-    assert_eq!(status(JobState::Failed), StatusState::Failure);
-    assert_eq!(status(JobState::Cancelled), StatusState::Failure);
+fn a_candidates_cancelled_check_names_the_run_it_links() {
+    let forge = ForgeRepo::parse("https://codeberg.org/team/repo").unwrap();
+    let read = |state, target: &str| {
+        let check = CommitCheck {
+            name: "ci / test".to_owned(),
+            state,
+            target: target.to_owned(),
+        };
+        candidate_check(&forge, &check)
+    };
+    let job = "https://codeberg.org/team/repo/actions/runs/12/jobs/0";
+    assert_eq!(read(JobState::Waiting, job), CandidateCheck::Pending);
+    assert_eq!(read(JobState::Running, job), CandidateCheck::Pending);
+    assert_eq!(read(JobState::Finished, job), CandidateCheck::Passed);
+    assert_eq!(read(JobState::Failed, job), CandidateCheck::Failed);
+    let cancelled = |run| CandidateCheck::Cancelled { run };
+    let run = Some(RunNumber::new(12));
+    assert_eq!(read(JobState::Cancelled, job), cancelled(run));
+    let elsewhere = "https://ci.example/12";
+    assert_eq!(read(JobState::Cancelled, elsewhere), cancelled(None));
 }
 
 /// A repository whose `version` file holds a number each change picks.
@@ -91,7 +107,7 @@ async fn replay(repo: &Path, inputs: &CandidateInputs) -> Replay {
         Continue(lasts) => Replay::Built {
             tip: built.tip,
             lasts,
-            statuses: Default::default(),
+            checks: Default::default(),
         },
     }
 }
