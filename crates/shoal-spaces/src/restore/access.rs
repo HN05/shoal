@@ -2,9 +2,10 @@ use crate::{
     Spaces,
     daemon::Daemon,
     model::RemovedSpace,
+    refusal::{Reason, Refusal},
     scope::{Caller, Requester},
 };
-use anyhow::{Context, Result};
+use anyhow::Result;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{approvals::OutsideReach, space_names::SpaceSelector};
@@ -32,8 +33,11 @@ impl Spaces {
     pub async fn removed_space(&self, selector: &SpaceSelector) -> Result<RemovedSpace> {
         (self.removed_spaces().await?.into_iter())
             .find(|removed| selector.given_id() == Some(&removed.space_id))
-            .with_context(|| {
-                format!("cannot restore {selector}. Run shoal restore to list available spaces")
+            .ok_or_else(|| {
+                let message = format!(
+                    "cannot restore {selector}. Run shoal restore to list available spaces"
+                );
+                Refusal::new(Reason::NotFound, message).into()
             })
     }
 
