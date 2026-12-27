@@ -11,7 +11,7 @@ use crate::{
     daemon::Ranking,
     queue::{
         cache_needs::{CacheNeeds, ConsumerWork, consumers},
-        ranking::entries::waiting,
+        ranking::entries::{in_arrival_order, waiting},
     },
 };
 
@@ -42,13 +42,11 @@ impl Ranking for Recorded {
                 }
             }
             let offers = self.pool_offers.lock().unwrap().clone();
-            let arrived = entries.len();
-            let pooled = (offers.iter().enumerate())
-                .map(|(index, offer)| offer.ranked(arrived + index, &|_| Ok(false)));
-            let pooled: Vec<_> = pooled.collect::<Result<_>>()?;
-            let entries = entries.into_iter().chain(pooled).collect();
+            for offer in &offers {
+                entries.push(offer.ranked(&|_| Ok(false))?);
+            }
             Ok(Snapshot {
-                entries,
+                entries: in_arrival_order(entries),
                 command_waits: agents.command_waits(),
                 ..Snapshot::default()
             })

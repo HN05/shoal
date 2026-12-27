@@ -11,7 +11,7 @@ use shoal_ids::{
     repository_ids::RepositoryId,
     space_ids::{SpaceId, SpaceNumber},
 };
-use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::{space_names::SpaceName, time::UnixTime};
 use shoal_runner::daemon::{
     ExecutionRecords, QueueRecords, RecordedExecutions, SpaceRecords, UnlistedJobs, WaitingEntry,
 };
@@ -126,10 +126,10 @@ impl QueueRecords for RunnerRecords {
         &self,
         db: &Write<'_>,
         repository: &RepositoryId,
-        job: &QueuedJob,
+        (job, at): (&QueuedJob, UnixTime),
         space: &SpaceId,
     ) -> Result<()> {
-        jobs::queue(db, repository, job, space);
+        jobs::queue(db, repository, (job, at), space);
         Ok(())
     }
 

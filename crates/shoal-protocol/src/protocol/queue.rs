@@ -131,6 +131,11 @@ pub enum QueueMethod {
         now: bool,
         #[serde(default)]
         admit_as: crate::runs::AdmitAs,
+        /// When the command first asked, which its place in the queue goes
+        /// by however often it runs or asks again; none from a wrapper
+        /// older than this field, until #6668.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        arrived_at: Option<crate::time::UnixTime>,
     },
     /// Start a runner that runs `run` in `space` as `AdmitCommand`
     /// admits it, apart from the caller's process tree, where the caller is

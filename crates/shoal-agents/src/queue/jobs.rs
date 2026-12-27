@@ -25,15 +25,16 @@ pub struct JobEntry {
     pub space: Option<SpaceId>,
 }
 
-/// Queue `job` of `repository` behind the work already waiting, in the
-/// space recorded for it.
-pub fn queue(tx: &Write<'_>, repository: &RepositoryId, job: &QueuedJob, space: &SpaceId) {
+/// Queue `job` of `repository`, which arrived `at`, in the space recorded
+/// for it.
+pub fn queue(
+    tx: &Write<'_>,
+    repository: &RepositoryId,
+    (job, at): (&QueuedJob, UnixTime),
+    space: &SpaceId,
+) {
     let name = SpaceName::derive(&format!("ci-{}-{}", job.job.name, job.job.id), "workspace");
-    let entry = StoredEntry::new(
-        name,
-        crate::agent::Agent::unchecked(String::new()),
-        UnixTime::now(),
-    );
+    let entry = StoredEntry::new(name, crate::agent::Agent::unchecked(String::new()), at);
     let row = StoredQueueEntry {
         id: QueueEntryId::generate(),
         number: record::next_number(tx),

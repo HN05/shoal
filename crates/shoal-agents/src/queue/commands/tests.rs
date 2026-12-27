@@ -16,6 +16,7 @@ use shoal_protocol::{
         EstimateSource, Margin, RunEnd, RunReport,
     },
     space_names::SpaceSelector,
+    time::UnixTime,
 };
 use shoal_store::test_support::seeds;
 use tokio::{io::BufReader, net::UnixStream, task::JoinHandle};
@@ -89,6 +90,17 @@ async fn request(
     now: bool,
     admit_as: AdmitAs,
 ) -> (Response, Wrapper) {
+    request_arrived(fixture, workspace, command, now, (admit_as, None)).await
+}
+
+/// [`request`] from a wrapper that first asked at `arrived_at`.
+async fn request_arrived(
+    fixture: &Fixture,
+    workspace: &Workspace,
+    command: CommandKey,
+    now: bool,
+    (admit_as, arrived_at): (AdmitAs, Option<UnixTime>),
+) -> (Response, Wrapper) {
     let (client, server) = UnixStream::pair().unwrap();
     // A configured command runs in full, as its wrapper read it.
     let configured = matches!(command, CommandKey::Named(_)).then(|| Configured {
@@ -101,6 +113,7 @@ async fn request(
         configured,
         now,
         admit_as,
+        arrived_at,
         caller: Caller::root().clone(),
     };
     let startup = Arc::new(tokio::sync::RwLock::new(())).read_owned().await;
@@ -992,6 +1005,33 @@ async fn a_command_run_again_after_a_stop_waits_ahead_of_work_that_arrived_since
         .collect();
     assert_eq!(commands, [Some("test"), Some("lint")]);
     drop((later, again));
+}
+
+#[tokio::test]
+async fn a_command_a_restarted_daemon_does_not_know_waits_by_when_it_first_asked() {
+    let unknown_run = AdmitAs::AfterStop {
+        stopped: Some("before the restart".into()),
+        first_run: None,
+    };
+    for admit_as in [AdmitAs::New, unknown_run] {
+        let fixture = fixture().await;
+        let workspace = fixture.workspace("api").await;
+        // A suspended queue admits nothing, so both commands wait.
+        fixture.agents.suspend_queue(true).await;
+        let lint = CommandKey::Named("lint".into());
+        let newer = admit_command_key(&fixture, &workspace, lint, false).await;
+        let asked = (admit_as, Some(UnixTime::from_seconds(1)));
+        let (response, older) =
+            request_arrived(&fixture, &workspace, test_command(), false, asked).await;
+        assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
+
+        let entries = fixture.agents.queue_entries(&*fixture.daemon).await;
+        let commands: Vec<_> = (entries.unwrap().iter())
+            .map(|entry| entry.command.clone())
+            .collect();
+        assert_eq!(commands, [Some("test".into()), Some("lint".into())]);
+        drop((newer, older));
+    }
 }
 
 #[tokio::test]

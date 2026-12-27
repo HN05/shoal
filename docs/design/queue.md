@@ -164,7 +164,9 @@ because a later token withdrawal cannot slow them down.
 ### Waiting commands
 
 Keep the first arrival across retries. Otherwise repeatedly displaced work
-could never reach the front.
+could never reach the front. The command's own process holds that time and
+sends it with each request, since the daemon keeps waiting commands only in
+memory and a restart would send them all to the back.
 
 ### Paused commands
 

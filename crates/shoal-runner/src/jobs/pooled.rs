@@ -85,7 +85,8 @@ impl Runner {
         Ok((Some(repository.id), job))
     }
 
-    /// Queues nothing when an earlier run here queued the job.
+    /// The job keeps when it arrived in the pool. Queues nothing when an earlier
+    /// run here queued the job.
     pub async fn queue_claimed_job(
         &self,
         daemon: &dyn Daemon,
@@ -95,6 +96,7 @@ impl Runner {
         let id = id.context("this machine registers no repository of the job's origin")?;
         let records = self.records.clone();
         let (space, number) = (task.space.clone(), task.number);
+        let arrived_at = task.queued_at;
         let name = task.name.clone();
         let entry = self
             .store
@@ -104,7 +106,9 @@ impl Runner {
                 }
                 let spaces = records.spaces();
                 spaces.record_pooled_job_space(tx, &id, (&space, &name, number))?;
-                records.queue().queue_job(tx, &id, &job, &space)?;
+                records
+                    .queue()
+                    .queue_job(tx, &id, (&job, arrived_at), &space)?;
                 let queued = records.queue().job_entry_of_space(&tx.state(), &space);
                 Ok(queued.context("the job's entry names its space")?.entry)
             })

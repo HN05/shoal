@@ -260,6 +260,7 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
         configured: None,
         now: true,
         admit_as: Default::default(),
+        arrived_at: None,
     };
     let token = "scope".into();
     let refused = crate::daemon::scope::authorize(&manager, Some(&token), &mut run_now);

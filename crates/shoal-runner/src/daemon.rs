@@ -483,7 +483,7 @@ pub trait QueueRecords: Send + Sync {
         &self,
         db: &Write<'_>,
         repository: &RepositoryId,
-        job: &QueuedJob,
+        arrived: (&QueuedJob, UnixTime),
         space: &SpaceId,
     ) -> Result<()>;
 

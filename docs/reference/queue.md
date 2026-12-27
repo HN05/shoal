@@ -300,8 +300,10 @@ Shoal breaks ties in the following order.
 2. The space with the larger share of its plan steps done.
 3. The space created earliest.
 4. A CI job ahead of an agent of the same space.
-5. The entry that arrived first. A `shoal run` command that runs again after
-   a stop arrived with its first request. Within one CI run, its jobs that
+5. The entry that arrived first. A `shoal run` command keeps the arrival of
+   its first request when it runs again after a stop, and when it asks again
+   after the daemon restarts. A CI job from the hub's pool keeps when the pool
+   took it. Within one CI run, its jobs that
    carry `shoal` and not `docker` take the run's earliest places, and its
    other jobs the rest.
 

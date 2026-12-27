@@ -13,6 +13,9 @@ use super::*;
 use crate::execution::curve_reads::CurveReads;
 use shoal_curves::Programs;
 
+/// When the wrappers' command first asked.
+const ARRIVED: UnixTime = UnixTime::from_seconds(100);
+
 async fn admit_and_read_end(
     listener: &UnixListener,
 ) -> Result<(RunReport, tokio::net::UnixStream)> {
@@ -49,7 +52,7 @@ async fn a_run_s_end_the_daemon_did_not_acknowledge_is_sent_again() -> Result<()
     let space = SpaceSelector::id(&"w".into());
     let wrapper = tokio::spawn(async move {
         let paths = CommandPaths::new(paths, None);
-        let admission = Admission::wait(&paths, &space, &run, AdmitAs::New).await?;
+        let admission = Admission::wait(&paths, &space, &run, (AdmitAs::New, ARRIVED)).await?;
         admission.runs_as(&"run".into());
         let ran = RunReport::Ran {
             report: "run".into(),
@@ -94,7 +97,8 @@ async fn an_admission_under_a_jobserver_puts_in_the_tokens_granted_and_reports_t
         async move {
             let paths = CommandPaths::new(paths, None);
             let space = SpaceSelector::id(&"w".into());
-            let admission = Admission::wait(&paths, &space, &test_run(), AdmitAs::New).await?;
+            let admission =
+                Admission::wait(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?;
             let _ = admitted.send(admission);
             anyhow::Ok(())
         }
@@ -148,11 +152,15 @@ async fn accept_request(
     let (stream, _) = listener.accept().await?;
     let mut stream = BufReader::new(stream);
     let request: Request = protocol::read(&mut stream).await?;
-    let Method::Operation(Operation::Queue(QueueMethod::AdmitCommand { admit_as, .. })) =
-        request.method
+    let Method::Operation(Operation::Queue(QueueMethod::AdmitCommand {
+        admit_as,
+        arrived_at,
+        ..
+    })) = request.method
     else {
         anyhow::bail!("not an admission request: {:?}", request.method);
     };
+    assert_eq!(arrived_at, Some(ARRIVED), "each request keeps the arrival");
     protocol::write(stream.get_mut(), &Response::new(request.id, Body::Ok)).await?;
     Ok((admit_as, stream))
 }
@@ -195,7 +203,8 @@ async fn a_daemon_lost_before_the_run_registered_admits_it_again_as_running() ->
         async move {
             let paths = CommandPaths::new(paths, None);
             let space = SpaceSelector::id(&"w".into());
-            let admission = Admission::wait(&paths, &space, &test_run(), AdmitAs::New).await?;
+            let admission =
+                Admission::wait(&paths, &space, &test_run(), (AdmitAs::New, ARRIVED)).await?;
             let _ = admitted.send(admission);
             anyhow::Ok(())
         }
@@ -255,7 +264,7 @@ fn waiting_wrapper(
     tokio::spawn(async move {
         let paths = CommandPaths::new(paths, None);
         let space = SpaceSelector::id(&"w".into());
-        Admission::wait(&paths, &space, &run, admit_as).await?;
+        Admission::wait(&paths, &space, &run, (admit_as, ARRIVED)).await?;
         Ok(())
     })
 }

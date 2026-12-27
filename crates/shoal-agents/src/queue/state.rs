@@ -696,6 +696,32 @@ pub struct Arrival {
     pub requested_at: UnixTime,
 }
 
+/// When a one-shot request counts as having asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArrivesAs {
+    New,
+    /// It first asked then, of an earlier daemon or on another machine.
+    At(UnixTime),
+    /// It runs again as the request that arrived so.
+    Again(Arrival),
+}
+
+impl ArrivesAs {
+    /// The arrival of request `number`, made at `now`. One from a clock
+    /// ahead of this one counts from now.
+    fn arrival(self, number: u64, now: UnixTime) -> Arrival {
+        let requested_at = match self {
+            Self::New => now,
+            Self::At(at) => at.min(now),
+            Self::Again(arrival) => return arrival,
+        };
+        Arrival {
+            number,
+            requested_at,
+        }
+    }
+}
+
 /// The queue ID of one-shot request `number`, which no stored entry has.
 fn oneshot_id(number: u64) -> QueueEntryId {
     format!("{ONESHOT_PREFIX}{number}").into()
@@ -981,9 +1007,12 @@ impl AgentQueue {
         stop: impl FnOnce() + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
         let review = (Some(serving), OneShotWork::Review);
-        self.request(repository, review, (after_stop, None), move |_: &str| {
-            stop()
-        })
+        self.request(
+            repository,
+            review,
+            (after_stop, ArrivesAs::New),
+            move |_: &str| stop(),
+        )
     }
 
     /// Ask for admission in `repository` for a command or seed build,
@@ -998,38 +1027,36 @@ impl AgentQueue {
         stop: impl FnOnce(&str) + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
         let run = (serving, OneShotWork::Measured(measured));
-        self.request(repository, run, (after_stop, None), stop)
+        self.request(repository, run, (after_stop, ArrivesAs::New), stop)
     }
 
-    /// Ask for admission in `repository` for the command `measured` once
-    /// protection stopped its run before, which arrived at `place`: the
-    /// request waits there, as [`Self::request_measured`] says.
-    pub fn request_in_place(
+    /// Ask for admission in `repository` for the command `measured`, whose
+    /// request arrived as `arrival` says: the request waits there, as
+    /// [`Self::request_measured`] says.
+    pub fn request_arrived(
         &self,
         repository: &RepositoryId,
-        place: Place,
+        serving: Serving,
         measured: Measured,
+        (after_stop, arrival): (bool, ArrivesAs),
         stop: impl FnOnce(&str) + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
-        let run = (Some(place.serving), OneShotWork::Measured(measured));
-        self.request(repository, run, (true, Some(place.arrival)), stop)
+        let run = (Some(serving), OneShotWork::Measured(measured));
+        self.request(repository, run, (after_stop, arrival), stop)
     }
 
     fn request(
         &self,
         repository: &RepositoryId,
         (serving, work): (Option<Serving>, OneShotWork),
-        (after_stop, kept): (bool, Option<Arrival>),
+        (after_stop, arrives): (bool, ArrivesAs),
         stop: impl FnOnce(&str) + Send + Sync + 'static,
     ) -> OneShotAdmission<'_> {
         let (admitted, waiting) = watch::channel(None);
         let mut oneshots = self.oneshots.lock().unwrap();
         let number = oneshots.next;
         oneshots.next += 1;
-        let arrival = kept.unwrap_or(Arrival {
-            number,
-            requested_at: UnixTime::now(),
-        });
+        let arrival = arrives.arrival(number, UnixTime::now());
         oneshots.runs.insert(
             number,
             OneShot {
@@ -1076,7 +1103,7 @@ impl AgentQueue {
     /// stopped daemon left whose processes could not be proven stopped.
     pub fn hold_oneshot(&self, repository: &RepositoryId) {
         let review = (None, OneShotWork::Review);
-        let admission = self.request(repository, review, (false, None), |_| {});
+        let admission = self.request(repository, review, (false, ArrivesAs::New), |_| {});
         if let Some(run) = self.oneshots.lock().unwrap().runs.get(&admission.number) {
             run.admitted.send_replace(Some(Instant::now()));
         }
@@ -1090,7 +1117,7 @@ impl AgentQueue {
             // A paused command resumes only once its reclaim reported.
             .filter(|(_, run)| run.waits() || matches!(run.pause_state, PauseState::Paused { .. }))
             .collect();
-        waiting.sort_by_key(|(_, run)| run.arrival.number);
+        waiting.sort_by_key(|(_, run)| (run.arrival.requested_at, run.arrival.number));
         (waiting.into_iter())
             .map(|(number, run)| WaitingOneShot {
                 id: oneshot_id(*number),

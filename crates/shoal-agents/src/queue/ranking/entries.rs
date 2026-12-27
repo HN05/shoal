@@ -22,8 +22,8 @@ use shoal_schedule::{
 /// conflicting with its base.
 pub type Conflicting<'a> = &'a dyn Fn(&JobRun) -> Result<bool>;
 
-/// The waiting entries, the queue's and `oneshots`, numbered in the order
-/// they arrived; `jobs` holds the spaces each waiting job serves now. What
+/// The waiting entries, the queue's and `oneshots`, in the order they joined
+/// it, which [`in_arrival_order`] orders by arrival; `jobs` holds the spaces each waiting job serves now. What
 /// each of the [`consumers`](crate::queue::cache_needs::consumers) awaits is
 /// left to the caller.
 pub fn waiting(
@@ -34,26 +34,32 @@ pub fn waiting(
 ) -> Result<Vec<Entry>> {
     let mut arrived = queued(state, jobs, conflicting)?;
     arrived.extend(oneshots.iter().map(oneshot));
-    // A one-shot run arrived after the entry it was queued after; the stable
+    // A one-shot run joined after the entry it was queued after; the stable
     // sort keeps the order within each kind.
-    arrived.sort_by_key(|(after, _)| *after);
-    let entries = arrived.into_iter().map(|(_, entry)| entry);
-    Ok(entries
-        .enumerate()
-        .map(|(arrival, entry)| Entry { arrival, ..entry })
-        .collect())
+    arrived.sort_by_key(|(joined, _)| *joined);
+    Ok(arrived.into_iter().map(|(_, entry)| entry).collect())
 }
 
-/// When an entry arrived: after the queue entry of this sequence number, as
-/// a one-shot run, or as that entry itself.
-type Arrived = (i64, bool);
+/// `entries` numbered by when they arrived, those of one second in the order
+/// given. A command that asked an earlier daemon, or a job a machine won from
+/// the pool, joined the queue later than it arrived.
+pub fn in_arrival_order(mut entries: Vec<Entry>) -> Vec<Entry> {
+    entries.sort_by_key(|entry| entry.queued_at);
+    (entries.into_iter().enumerate())
+        .map(|(arrival, entry)| Entry { arrival, ..entry })
+        .collect()
+}
 
-/// The queue's waiting entries in arrival order, each with when it arrived.
+/// When an entry joined the queue: after the queue entry of this sequence number, as
+/// a one-shot run, or as that entry itself.
+type Joined = (i64, bool);
+
+/// The queue's waiting entries in the order they joined it, each with when it did.
 fn queued(
     state: &State,
     jobs: &HashMap<QueueEntryId, Vec<SpaceId>>,
     conflicting: Conflicting<'_>,
-) -> Result<Vec<(Arrived, Entry)>> {
+) -> Result<Vec<(Joined, Entry)>> {
     let waiting = (crate::queue::store::record::entries(state).into_iter())
         .filter(|entry| entry.state() == QueueState::Queued);
     let rows = waiting.map(|entry| {
@@ -90,9 +96,9 @@ fn queued(
     Ok(entries)
 }
 
-/// The waiting one-shot run `oneshot`, with when it arrived: one that
-/// serves nothing arrived after every queue entry.
-fn oneshot(oneshot: &WaitingOneShot) -> (Arrived, Entry) {
+/// The waiting one-shot run `oneshot`, with when it joined the queue: one
+/// that serves nothing did after every queue entry.
+fn oneshot(oneshot: &WaitingOneShot) -> (Joined, Entry) {
     let serving = oneshot.serving.as_ref();
     let after = serving.map_or(i64::MAX, |serving| serving.queued_after);
     let entry = Entry {

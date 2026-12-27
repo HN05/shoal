@@ -14,6 +14,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     model::{QueuedJob, Repository},
     space_names::SpaceName,
+    time::UnixTime,
 };
 use shoal_refs::BranchName;
 
@@ -164,7 +165,9 @@ pub fn queue_job(
 ) -> Result<SpaceId> {
     let name = SpaceName::derive(&job.job.name, "ci");
     let space = records.spaces().record_job_space(tx, repository, &name)?;
-    records.queue().queue_job(tx, repository, job, &space)?;
+    records
+        .queue()
+        .queue_job(tx, repository, (job, UnixTime::now()), &space)?;
     Ok(space)
 }
 

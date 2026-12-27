@@ -55,7 +55,11 @@ pub struct Entry {
     /// no space or its space has none of its own.
     pub priority: Option<Priority>,
     pub work: Work,
+    /// When it first arrived, which a command keeps when it runs again or
+    /// asks a restarted daemon again, and a CI job when the hub's pool
+    /// grants it.
     pub queued_at: UnixTime,
+    /// Its place among the entries by arrival.
     pub arrival: usize,
     pub repository: Option<RepositoryId>,
     pub areas: Vec<String>,

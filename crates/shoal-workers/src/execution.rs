@@ -44,7 +44,7 @@ use launch::{run_taken_over, run_tracked};
 use mode::Mode;
 pub use restore::{RestoreFrom, Restored, resolve_trusted};
 use shoal_core::execution::{clear_terminal, recovery};
-use shoal_protocol::runs::AdmitAs;
+use shoal_protocol::{runs::AdmitAs, time::UnixTime};
 
 /// The daemon tells the user when `agent` exits.
 pub async fn run(
@@ -101,9 +101,14 @@ pub async fn run_command_as(
     (run, first): (CommandRun, AdmitAs),
 ) -> Result<i32> {
     let directory = run.directory.clone();
+    let arrived_at = match &first {
+        AdmitAs::Arrived { at } => *at,
+        _ => UnixTime::now(),
+    };
     let mut admit_as = first;
     loop {
-        let admission = Admission::wait(caller.paths, &workspace, &run, admit_as.clone()).await?;
+        let asked = (admit_as.clone(), arrived_at);
+        let admission = Admission::wait(caller.paths, &workspace, &run, asked).await?;
         let mode = Mode::Admitted {
             directory: directory.clone(),
             admission: admission.clone(),

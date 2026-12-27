@@ -165,7 +165,12 @@ fn known_jobs_start_by_claim_admission_and_booking() {
     let db = &write_with(&mut db, crate::migrations::TESTED).unwrap();
     seeds::bare_space(db, &space()).unwrap();
     for handle in ["claimed", "booked", "unbooked", "admitted"] {
-        crate::queue::jobs::queue(db, &"repo".into(), &queued_job(handle), &space());
+        crate::queue::jobs::queue(
+            db,
+            &"repo".into(),
+            (&queued_job(handle), UnixTime::now()),
+            &space(),
+        );
     }
     let admitted = entry_of(&db.state(), "admitted");
     let moved =

@@ -58,6 +58,7 @@ pub(super) async fn handle(
             configured,
             now,
             admit_as,
+            arrived_at,
         } => {
             let manager = manager.clone();
             let request = CommandRequest {
@@ -66,6 +67,7 @@ pub(super) async fn handle(
                 configured,
                 now,
                 admit_as,
+                arrived_at,
                 caller: caller.clone(),
             };
             return Ok(Answer::connection(move |stream, request_id, guard| {

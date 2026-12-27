@@ -29,7 +29,12 @@ fn queue_jobs(db: &shoal_store::Write<'_>, repository: &str, handles: &[&str]) {
     for handle in handles {
         let space = SpaceId::from(*handle);
         seeds::bare_space(db, &space).unwrap();
-        queue(db, &repository.into(), &job(handle), &space);
+        queue(
+            db,
+            &repository.into(),
+            (&job(handle), UnixTime::now()),
+            &space,
+        );
     }
 }
 

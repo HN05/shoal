@@ -6,6 +6,7 @@ use anyhow::Result;
 use shoal_protocol::paths::Paths;
 use shoal_protocol::protocol::{self, Body, Request, Response};
 use shoal_protocol::runs::{AdmissionFrame, AdmitAs, CommandKey};
+use shoal_protocol::time::UnixTime;
 
 #[tokio::test]
 async fn starting_waits_for_a_hold_the_daemon_closed_unanswered() -> Result<()> {
@@ -59,7 +60,13 @@ async fn an_admission_keeps_a_frame_that_came_with_its_reply() -> Result<()> {
     let space = SpaceSelector::id(&"w".into());
     let mut admission = guard(
         "the admission request",
-        CommandAdmission::request(&paths, space, command, None, false, AdmitAs::New),
+        CommandAdmission::request(
+            &paths,
+            space,
+            (command, None),
+            false,
+            (AdmitAs::New, UnixTime::now()),
+        ),
     )
     .await?;
     let _stream = guard("the daemon's end", daemon).await??;

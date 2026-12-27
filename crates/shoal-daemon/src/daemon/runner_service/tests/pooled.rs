@@ -59,7 +59,8 @@ async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32))
 async fn a_claimed_job_queues_under_the_pools_space_and_number() {
     let fixture = fixture(Vec::new(), "").await;
     let manager = &fixture.manager;
-    let task = pooled(&fixture, queued("h1", &["shoal"]), ("pooled-job", 42)).await;
+    let mut task = pooled(&fixture, queued("h1", &["shoal"]), ("pooled-job", 42)).await;
+    task.queued_at = UnixTime::from_seconds(100);
 
     let entry = manager
         .runner
@@ -75,6 +76,7 @@ async fn a_claimed_job_queues_under_the_pools_space_and_number() {
     let entries = job_entries(manager).await;
     assert_eq!(entries.len(), 1, "{entries:?}");
     assert_eq!(entries[0].space_id, Some(task.space.clone()));
+    assert_eq!(entries[0].created_at, task.queued_at, "its arrival there");
     let selector = SpaceSelector::id(&task.space);
     let space = manager.spaces.space_with_task(&selector).await.unwrap();
     assert_eq!(space.number, 42);

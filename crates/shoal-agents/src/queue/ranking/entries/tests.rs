@@ -54,6 +54,7 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
         &[review],
     )
     .unwrap();
+    let entries = in_arrival_order(entries);
     let arrived: Vec<_> = (entries.iter())
         .map(|entry| (entry.id.to_string(), entry.arrival))
         .collect();
@@ -64,6 +65,30 @@ async fn a_review_arrives_after_the_entries_queued_before_it_in_the_same_second(
             ("oneshot:0".into(), 1),
             ("late".into(), 2)
         ]
+    );
+}
+
+#[test]
+fn work_that_joined_the_queue_late_keeps_its_earlier_arrival() {
+    let entry = |id: &str, seconds| Entry {
+        id: id.into(),
+        name: id.into(),
+        priority: None,
+        work: Work::OneShot { space: None },
+        queued_at: UnixTime::from_seconds(seconds),
+        arrival: 0,
+        repository: None,
+        areas: Vec::new(),
+        scarcity: PINNED,
+        awaits: Vec::new(),
+    };
+    let joined = vec![entry("newer", 20), entry("same", 20), entry("again", 10)];
+    let arrived: Vec<_> = (in_arrival_order(joined).into_iter())
+        .map(|entry| (entry.id.to_string(), entry.arrival))
+        .collect();
+    assert_eq!(
+        arrived,
+        [("again".into(), 0), ("newer".into(), 1), ("same".into(), 2)]
     );
 }
 

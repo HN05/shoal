@@ -1,6 +1,7 @@
 use super::*;
-use crate::queue::state::Measured;
+use crate::queue::state::{ArrivesAs, Measured};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::time::UnixTime;
 
 fn test_command() -> CommandKey {
     CommandKey::Named("test".into())
@@ -31,7 +32,8 @@ fn run_in_place<'a>(
     execution: &str,
 ) -> super::super::OneShotAdmission<'a> {
     let repository: RepositoryId = "repo".into();
-    let admission = queue.request_in_place(&repository, place, measured(), |_| {});
+    let asked = (true, ArrivesAs::Again(place.arrival));
+    let admission = queue.request_arrived(&repository, place.serving, measured(), asked, |_| {});
     admission.runs_as(Some(RunProcesses::Execution(execution.into())));
     admission
 }
@@ -144,4 +146,27 @@ fn a_place_past_its_limit_is_not_taken_though_nothing_else_ended() {
 
     assert!(late.is_none());
     assert!(after.is_none(), "forgotten once past its limit");
+}
+
+#[test]
+fn a_command_that_asks_again_waits_by_when_it_first_asked() {
+    let queue = AgentQueue::default();
+    let now = UnixTime::now();
+    let earlier = UnixTime::from_seconds(now.seconds() - 600);
+    let ahead = UnixTime::from_seconds(now.seconds() + 600);
+    let ask = |asked| {
+        let serving = Serving {
+            space: space(),
+            queued_after: 7,
+        };
+        queue.request_arrived(&"repo".into(), serving, measured(), (false, asked), |_| {})
+    };
+    let _new = ask(ArrivesAs::New);
+    let _again = ask(ArrivesAs::At(earlier));
+    let _clock_ahead = ask(ArrivesAs::At(ahead));
+    let waiting = queue.waiting_oneshots();
+    let ids: Vec<&str> = waiting.iter().map(|run| run.id.as_str()).collect();
+    assert_eq!(ids, ["oneshot:1", "oneshot:0", "oneshot:2"]);
+    assert_eq!(waiting[0].requested_at, earlier);
+    assert!(waiting[2].requested_at < ahead);
 }

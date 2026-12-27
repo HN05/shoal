@@ -5,6 +5,7 @@ use shoal_protocol::{
     protocol::QueueMethod,
     runs::{AdmissionFrame, AdmitAs, CommandKey, Configured, RunReport},
     space_names::SpaceSelector,
+    time::UnixTime,
 };
 
 use crate::connection::{Daemon, open_split};
@@ -20,10 +21,9 @@ impl CommandAdmission {
     pub async fn request(
         daemon: &impl Daemon,
         space: SpaceSelector,
-        command: CommandKey,
-        configured: Option<Configured>,
+        (command, configured): (CommandKey, Option<Configured>),
         now: bool,
-        admit_as: AdmitAs,
+        (admit_as, arrived_at): (AdmitAs, UnixTime),
     ) -> Result<Self> {
         let method = QueueMethod::AdmitCommand {
             space,
@@ -31,6 +31,7 @@ impl CommandAdmission {
             configured,
             now,
             admit_as,
+            arrived_at: Some(arrived_at),
         };
         let (reader, writer, body) = open_split(daemon, method, ADMISSION_REPLY).await?;
         body.into_result()?;

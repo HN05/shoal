@@ -119,7 +119,7 @@ impl Admission {
         paths: &CommandPaths,
         space: &SpaceSelector,
         run: &CommandRun,
-        admit_as: AdmitAs,
+        (admit_as, arrived_at): (AdmitAs, UnixTime),
     ) -> Result<Self> {
         // `--now` starts the first run alone: a run protection stopped
         // waits for healthy readings however it was started.
@@ -131,6 +131,7 @@ impl Admission {
             run,
             now,
             admit_as,
+            arrived_at,
         };
         // Listen before the request reaches the daemon: a signal that comes
         // before a listener subscribes is lost, since an earlier run of the
@@ -180,6 +181,7 @@ impl Admission {
             configured: run.configured.clone(),
             shared: Arc::downgrade(&shared),
             first_run,
+            arrived_at,
         };
         let registered = shared.execution.subscribe();
         let reads = Reads {
@@ -536,11 +538,12 @@ struct Request<'a> {
     run: &'a CommandRun,
     now: bool,
     admit_as: AdmitAs,
+    arrived_at: UnixTime,
 }
 
 impl Request<'_> {
     /// A daemon that hangs up first, as a restart does, is asked again, and the
-    /// command waits behind the work queued since. Only a daemon that keeps
+    /// command keeps its place in the queue. Only a daemon that keeps
     /// hanging up before it says what holds the command back is asked ever
     /// later.
     async fn admitted(&self) -> Result<(CommandAdmission, AdmittedJobs)> {
@@ -564,10 +567,9 @@ impl Request<'_> {
     }
 
     async fn send(&self) -> Result<CommandAdmission> {
-        let (space, key) = (self.space.clone(), self.run.key.clone());
-        let configured = self.run.configured.clone();
-        let admit_as = self.admit_as.clone();
-        CommandAdmission::request(self.paths, space, key, configured, self.now, admit_as).await
+        let command = (self.run.key.clone(), self.run.configured.clone());
+        let asked = (self.admit_as.clone(), self.arrived_at);
+        CommandAdmission::request(self.paths, self.space.clone(), command, self.now, asked).await
     }
 }
 
@@ -667,6 +669,7 @@ struct Holding {
     shared: std::sync::Weak<Shared>,
     /// The execution of the first run of the request this run reruns.
     first_run: Option<ExecutionId>,
+    arrived_at: UnixTime,
 }
 
 impl Holding {
@@ -891,10 +894,9 @@ impl Holding {
         let request = CommandAdmission::request(
             &self.paths,
             self.space.clone(),
-            self.key.clone(),
-            self.configured.clone(),
+            (self.key.clone(), self.configured.clone()),
             false,
-            admit_as,
+            (admit_as, self.arrived_at),
         );
         request.await
     }

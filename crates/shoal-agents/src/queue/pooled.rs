@@ -66,10 +66,10 @@ impl PooledOffer {
         Some((self.space.clone(), space))
     }
 
-    /// Its entry as the queue's policy ranks it, arriving `arrival`th: the
+    /// Its entry as the queue's policy ranks it: the
     /// launch of a space no machine records yet, or a CI job, whose run
     /// `conflicting` says is on a PR head that conflicts with its base.
-    pub fn ranked(&self, arrival: usize, conflicting: Conflicting<'_>) -> Result<Entry> {
+    pub fn ranked(&self, conflicting: Conflicting<'_>) -> Result<Entry> {
         let work = match &self.job {
             Some(job) => job_work(job, job.space_ids.clone(), conflicting)?,
             None => Work::Launch {
@@ -82,7 +82,7 @@ impl PooledOffer {
             priority: self.priority,
             work,
             queued_at: self.queued_at,
-            arrival,
+            arrival: 0,
             repository: self.repository.clone(),
             areas: Vec::new(),
             scarcity: self.scarcity,

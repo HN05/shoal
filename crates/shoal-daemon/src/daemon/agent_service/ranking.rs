@@ -7,7 +7,7 @@ use crate::{
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Ranking;
-use shoal_agents::queue::ranking::entries::waiting;
+use shoal_agents::queue::ranking::entries::{in_arrival_order, waiting};
 use shoal_agents::queue::{pooled::PooledOffer, state::WaitingOneShot};
 use shoal_forge_types::ci::runner::JobRun;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
@@ -106,8 +106,7 @@ impl Manager {
 type Settings = HashMap<RepositoryId, Option<Effective>>;
 
 /// What ranking reads now, with the spaces each waiting job serves now by
-/// its entry's ID in `jobs`, the `pooled` offers after this machine's own
-/// entries, the `oneshots` waiting for admission and the spaces waiting
+/// its entry's ID in `jobs`, the `pooled` offers, the `oneshots` waiting for admission and the spaces waiting
 /// for the `leases` they queue for.
 fn snapshot(
     tx: &Read<'_>,
@@ -118,9 +117,8 @@ fn snapshot(
 ) -> Result<Snapshot> {
     let conflicting = |run: &JobRun| conflicting(tx.state(), run);
     let mut entries = waiting(tx.state(), jobs, &conflicting, oneshots)?;
-    let arrived = entries.len();
-    for (index, offer) in pooled.iter().enumerate() {
-        entries.push(offer.ranked(arrived + index, &conflicting)?);
+    for offer in pooled {
+        entries.push(offer.ranked(&conflicting)?);
     }
     let mut ranked = spaces::ranked(tx)?;
     for (id, space) in pooled.iter().filter_map(PooledOffer::carried_space) {
@@ -130,7 +128,7 @@ fn snapshot(
         space.awaits_seed |= !repositories.prepares_for_seed_build(id).is_empty();
     }
     Ok(Snapshot {
-        entries,
+        entries: in_arrival_order(entries),
         spaces: ranked,
         edges: edges::waits(tx, leases)?,
         occupied: HashMap::new(),

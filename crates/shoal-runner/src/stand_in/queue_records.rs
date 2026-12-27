@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_daemon_base::Absent;
 use shoal_ids::space_ids::SpaceNumber;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::{model::QueuedJob, space_names::SpaceName};
+use shoal_protocol::{model::QueuedJob, space_names::SpaceName, time::UnixTime};
 use shoal_store::{State, Write};
 
 use super::Recorded;
@@ -59,7 +59,7 @@ impl QueueRecords for Recorded {
         &self,
         _: &Write<'_>,
         _: &RepositoryId,
-        job: &QueuedJob,
+        (job, _): (&QueuedJob, UnixTime),
         _: &SpaceId,
     ) -> Result<()> {
         self.queued_jobs
