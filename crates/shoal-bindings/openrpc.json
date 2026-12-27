@@ -11652,7 +11652,6 @@
           "daemon",
           "admin",
           "skip_queue",
-          "user_holds",
           "notifications",
           "decide",
           "ci_approve",
@@ -11736,9 +11735,6 @@
           },
           "triggers": {
             "$ref": "#/components/schemas/Permission4"
-          },
-          "user_holds": {
-            "$ref": "#/components/schemas/Permission4"
           }
         },
         "required": [
@@ -11751,7 +11747,6 @@
           "daemon",
           "admin",
           "skip_queue",
-          "user_holds",
           "notifications",
           "decide",
           "ci_approve",
@@ -11903,13 +11898,6 @@
             ]
           },
           "triggers": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/Acting"
-              }
-            ]
-          },
-          "user_holds": {
             "allOf": [
               {
                 "$ref": "#/components/schemas/Acting"

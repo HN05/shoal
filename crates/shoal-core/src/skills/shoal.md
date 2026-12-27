@@ -820,7 +820,6 @@ are the ones agents meet most:
   space holds.
 - `skip_queue`: starting agents, commands and jobs ahead of the queue, with
   `--now`, `--focus` or `queue start`.
-- `user_holds`: releasing the user's holds and removing what the user holds.
 - `daemon`: the daemon's service commands and `shoal update`.
 - `notifications` and `decide`, each `deny` or `direct`: reading the user's
   alerts, and deciding the requests of the spaces below as the user does.
@@ -831,8 +830,8 @@ The request goes to the space above whose own value is `direct`, or to the
 user. Once it is approved, the same command proceeds once. The `orchestrate`
 mode holds every key at `direct`, except `daemon`, `triggers`, `skills` and
 `api_writes`, which it proposes. Other modes propose `admin`, `skip_queue`,
-`ci_approve`, `pr_review`, `triggers`, `skills`, `labels` and `user_holds`,
-and are denied the rest.
+`ci_approve`, `pr_review`, `triggers`, `skills` and `labels`, and are denied
+the rest.
 
 ### Approval requests
 

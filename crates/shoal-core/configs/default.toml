@@ -490,9 +490,6 @@
 # max_heavy_agents and memory, with --now, --focus or shoal queue start:
 # "deny", "propose" or "direct".
 # skip_queue = "propose"
-# Releasing your holds and removing the spaces you hold: "deny", "propose" or
-# "direct".
-# user_holds = "propose"
 # Reading your notifications, Shoal's own log and the inbox's daemon-wide
 # problems: "deny" or "direct".
 # notifications = "deny"

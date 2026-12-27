@@ -102,10 +102,10 @@ async fn a_chat_without_a_repository_decides_a_remote_action_in_the_local_checko
     let ask = |usage| {
         let proposal = ActionProposal {
             requester: below.id.clone(),
-            key: PermissionKey::UserHolds,
+            key: PermissionKey::SkipQueue,
             usage,
             specification: ActionSpecification {
-                action: "sync the checkout".into(),
+                action: "start the agent now".into(),
                 repository: Some(RepositoryId::from("remote".to_owned())),
                 space: None,
                 worktree: None,

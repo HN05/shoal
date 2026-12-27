@@ -47,7 +47,7 @@ mod setup_mode;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 37,
+    version: 38,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -210,6 +210,11 @@ const MIGRATIONS: &[Migration] = &[
             rewrite: seed_waits::forget_repository_seed_build,
         }])),
     ),
+    (
+        38,
+        include_str!("migrations/0038_no_user_holds.sql"),
+        Some(Step::Records(USER_HOLDS_RECORDS)),
+    ),
 ];
 
 /// A caffeine of the level `on`, which became `always`.
@@ -287,6 +292,28 @@ const SETUP_MODE_RECORDS: &[RecordEdit] = &[
         },
     },
 ];
+
+/// The narrowings of agents and the permission changes of restarts, without
+/// the `user_holds` permission.
+const USER_HOLDS_RECORDS: &[RecordEdit] = &[
+    without_key("queue_entries", &["queued", "narrowing", "user_holds"]),
+    without_key("failed_launches", &["narrowing", "user_holds"]),
+    without_key("saved_work", &["narrowing", "user_holds"]),
+    without_key(
+        "agent_operations",
+        &["record", "restart", "change", "set", "user_holds"],
+    ),
+    RecordEdit::Field {
+        kind: "agent_operations",
+        path: &["record", "restart", "change", "dropped"],
+        change: FieldChange::Remove("user_holds"),
+    },
+];
+
+const fn without_key(kind: &'static str, path: &'static [&'static str]) -> RecordEdit {
+    let change = FieldChange::Drop;
+    RecordEdit::Field { kind, path, change }
+}
 
 #[cfg(test)]
 mod tests;

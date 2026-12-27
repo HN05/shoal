@@ -16,10 +16,10 @@ async fn only_the_connected_claimant_can_answer_before_the_requesters_first_repo
     let daemon = StandIn::default();
     let proposal = ActionProposal {
         requester: SpaceId::generate(),
-        key: PermissionKey::UserHolds,
+        key: PermissionKey::SkipQueue,
         usage: ApprovalUse::Take,
         specification: ActionSpecification {
-            action: "release the hold".into(),
+            action: "start the agent now".into(),
             repository: None,
             space: None,
             worktree: None,
@@ -66,7 +66,7 @@ async fn only_the_connected_claimant_can_answer_before_the_requesters_first_repo
 #[test]
 fn an_unregistered_repository_still_binds_the_approval() {
     let mut specification = ActionSpecification {
-        action: "release the hold".into(),
+        action: "start the agent now".into(),
         repository: Some(RepositoryId::from("away".to_owned())),
         space: None,
         worktree: None,

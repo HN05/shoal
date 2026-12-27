@@ -271,8 +271,7 @@
             "read_store": "deny",
             "skills": "propose",
             "skip_queue": "deny",
-            "triggers": "deny",
-            "user_holds": "deny"
+            "triggers": "deny"
           },
           "mode": "mode 0"
         },
@@ -405,10 +404,6 @@
           "value": "deny"
         },
         "triggers": {
-          "from": "mode",
-          "value": "deny"
-        },
-        "user_holds": {
           "from": "mode",
           "value": "deny"
         }
@@ -2803,8 +2798,7 @@
             "read_store": "direct",
             "skills": "propose",
             "skip_queue": "deny",
-            "triggers": "deny",
-            "user_holds": "deny"
+            "triggers": "deny"
           },
           "mode": "mode 0"
         },
@@ -2915,10 +2909,6 @@
           "value": "deny"
         },
         "triggers": {
-          "from": "mode",
-          "value": "deny"
-        },
-        "user_holds": {
           "from": "mode",
           "value": "deny"
         }
@@ -4815,8 +4805,7 @@
             "read_store": "direct",
             "skills": "propose",
             "skip_queue": "deny",
-            "triggers": "deny",
-            "user_holds": "deny"
+            "triggers": "deny"
           },
           "mode": "mode 0"
         },
@@ -4927,10 +4916,6 @@
           "value": "deny"
         },
         "triggers": {
-          "from": "mode",
-          "value": "deny"
-        },
-        "user_holds": {
           "from": "mode",
           "value": "deny"
         }
@@ -6598,7 +6583,6 @@
         "change": {
           "dropped": [
             "skip_queue",
-            "user_holds",
             "notifications",
             "decide",
             "ci_approve",
@@ -6705,7 +6689,6 @@
         "change": {
           "dropped": [
             "skip_queue",
-            "user_holds",
             "notifications",
             "decide",
             "ci_approve",
@@ -6805,7 +6788,6 @@
         "change": {
           "dropped": [
             "skip_queue",
-            "user_holds",
             "notifications",
             "decide",
             "ci_approve",
@@ -6902,7 +6884,6 @@
         "change": {
           "dropped": [
             "skip_queue",
-            "user_holds",
             "notifications",
             "decide",
             "ci_approve",
@@ -6997,7 +6978,6 @@
         "change": {
           "dropped": [
             "skip_queue",
-            "user_holds",
             "notifications",
             "decide",
             "ci_approve",
@@ -11343,8 +11323,7 @@
             "read_any_space": "direct",
             "skills": "propose",
             "skip_queue": "deny",
-            "triggers": "deny",
-            "user_holds": "deny"
+            "triggers": "deny"
           },
           "mode": "mode 0"
         },
@@ -11472,10 +11451,6 @@
           "value": "deny"
         },
         "triggers": {
-          "from": "mode",
-          "value": "deny"
-        },
-        "user_holds": {
           "from": "mode",
           "value": "deny"
         }

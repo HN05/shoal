@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 50,
+    version: 51,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -265,6 +265,11 @@ const MIGRATIONS: &[Migration] = &[
             },
         ])),
     ),
+    (
+        51,
+        include_str!("migrations/0051_no_user_holds.sql"),
+        Some(Step::Records(USER_HOLDS_RECORDS)),
+    ),
 ];
 
 const CPU_STOP_RECORDS: &[RecordEdit] = &[
@@ -370,6 +375,86 @@ const fn setup_as(
     to: &'static str,
 ) -> RecordEdit {
     let change = FieldChange::Value { from: "setup", to };
+    RecordEdit::Field { kind, path, change }
+}
+
+/// The narrowings of agents, and what vouched callers hold and were granted,
+/// without the `user_holds` permission.
+const USER_HOLDS_RECORDS: &[RecordEdit] = &[
+    without_key("removal_records", &["narrowing", "user_holds"]),
+    without_key(
+        "removal_records",
+        &["agents", EACH, "record", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "removal_records",
+        &["last_sessions", EACH, "narrowing", "user_holds"],
+    ),
+    without_key(
+        "removal_records",
+        &["launch", "launch", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "space_operations",
+        &["record", "chat", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "space_operations",
+        &["record", "taking", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "space_operations",
+        &["record", "vouched", "permissions", "user_holds"],
+    ),
+    without_key(
+        "space_operations",
+        &[
+            "record",
+            "vouched",
+            "chat_modes",
+            EACH,
+            "given",
+            "user_holds",
+        ],
+    ),
+    RecordEdit::Field {
+        kind: "space_operations",
+        path: &["record", "vouched", "granted", "key"],
+        change: FieldChange::Remove("user_holds"),
+    },
+    without_key(
+        "space_operations",
+        &["record", "steps", "agent", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "space_operations",
+        &["record", "steps", "waiting", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "waiting_preparations",
+        &["vouched", "permissions", "user_holds"],
+    ),
+    without_key(
+        "waiting_preparations",
+        &["vouched", "chat_modes", EACH, "given", "user_holds"],
+    ),
+    RecordEdit::Field {
+        kind: "waiting_preparations",
+        path: &["vouched", "granted", "key"],
+        change: FieldChange::Remove("user_holds"),
+    },
+    without_key(
+        "waiting_preparations",
+        &["steps", "agent", "narrowing", "user_holds"],
+    ),
+    without_key(
+        "waiting_preparations",
+        &["steps", "waiting", "narrowing", "user_holds"],
+    ),
+];
+
+const fn without_key(kind: &'static str, path: &'static [&'static str]) -> RecordEdit {
+    let change = FieldChange::Drop;
     RecordEdit::Field { kind, path, change }
 }
 

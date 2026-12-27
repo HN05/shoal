@@ -48,8 +48,7 @@
         "read_store": "deny",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -580,8 +579,7 @@
         "push": "deny",
         "read_any_space": "direct",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -1101,8 +1099,7 @@
         "read_store": "direct",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -4404,7 +4401,6 @@
             "change": {
               "dropped": [
                 "skip_queue",
-                "user_holds",
                 "notifications",
                 "decide",
                 "ci_approve",
@@ -5533,8 +5529,7 @@
         "read_store": "propose",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -5953,8 +5948,7 @@
         "read_store": "propose",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -6370,8 +6364,7 @@
         "read_any_space": "direct",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -8394,8 +8387,7 @@
         "read_any_space": "direct",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",
@@ -8814,8 +8806,7 @@
         "read_any_space": "direct",
         "skills": "propose",
         "skip_queue": "deny",
-        "triggers": "deny",
-        "user_holds": "deny"
+        "triggers": "deny"
       },
       "position": 3,
       "queued_by": "queued_by 0",

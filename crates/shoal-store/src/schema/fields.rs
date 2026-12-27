@@ -39,6 +39,9 @@ pub enum FieldChange {
     /// A copy of the value its object holds as this field, in each object that
     /// holds that one.
     Copy(&'static str),
+    /// Takes this value out of an array the field holds, or drops the field
+    /// where it holds the value itself, as when a closed set loses a member.
+    Remove(&'static str),
 }
 
 impl FieldEdit {
@@ -238,6 +241,15 @@ impl FieldChange {
                 object.insert(name.to_owned(), value);
                 Ok(true)
             }
+            Self::Remove(member) => match object.get_mut(name) {
+                Some(Value::Array(items)) => {
+                    let before = items.len();
+                    items.retain(|item| item.as_str() != Some(member));
+                    Ok(items.len() != before)
+                }
+                Some(value) if value.as_str() == Some(member) => Ok(object.remove(name).is_some()),
+                _ => Ok(false),
+            },
         }
     }
 }

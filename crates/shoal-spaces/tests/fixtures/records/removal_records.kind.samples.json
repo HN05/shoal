@@ -42,8 +42,7 @@
             "read_store": "propose",
             "skills": "propose",
             "skip_queue": "deny",
-            "triggers": "deny",
-            "user_holds": "propose"
+            "triggers": "deny"
           },
           "origin": {
             "data": {

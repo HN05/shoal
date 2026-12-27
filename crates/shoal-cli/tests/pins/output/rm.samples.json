@@ -118,8 +118,7 @@
       "read_store": "deny",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -857,8 +856,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -925,8 +923,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -993,8 +990,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -1064,8 +1060,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -1152,8 +1147,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -1238,8 +1232,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -1315,8 +1308,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -1392,8 +1384,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",
@@ -1471,8 +1462,7 @@
       "read_any_space": "direct",
       "skills": "propose",
       "skip_queue": "propose",
-      "triggers": "propose",
-      "user_holds": "propose"
+      "triggers": "propose"
     },
     "position": 4,
     "queued_by": "queued_by 1",

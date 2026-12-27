@@ -174,7 +174,6 @@ permission_keys! {
     daemon: Daemon => "daemon", Acting;
     admin: Admin => "admin", Acting;
     skip_queue: SkipQueue => "skip_queue", Acting;
-    user_holds: UserHolds => "user_holds", Acting;
     notifications: Notifications => "notifications", Allowed;
     decide: Decide => "decide", Allowed;
     ci_approve: CiApprove => "ci_approve", Acting;
@@ -213,7 +212,6 @@ impl PermissionsConfig {
         daemon: Some(Acting::Deny),
         admin: Some(Acting::Propose),
         skip_queue: Some(Acting::Propose),
-        user_holds: Some(Acting::Propose),
         notifications: Some(Allowed::Deny),
         decide: Some(Allowed::Deny),
         ci_approve: Some(Acting::Propose),
@@ -259,7 +257,6 @@ impl PermissionsConfig {
         daemon: Some(Acting::Propose),
         admin: Some(Acting::Direct),
         skip_queue: Some(Acting::Direct),
-        user_holds: Some(Acting::Direct),
         notifications: Some(Allowed::Direct),
         decide: Some(Allowed::Direct),
         ci_approve: Some(Acting::Direct),
@@ -281,7 +278,6 @@ impl PermissionsConfig {
         daemon: Some(Acting::Direct),
         admin: Some(Acting::Direct),
         skip_queue: Some(Acting::Direct),
-        user_holds: Some(Acting::Direct),
         notifications: Some(Allowed::Direct),
         decide: Some(Allowed::Direct),
         ci_approve: Some(Acting::Direct),
@@ -308,7 +304,6 @@ impl PermissionsConfig {
         daemon: Some(Acting::Deny),
         admin: Some(Acting::Deny),
         skip_queue: Some(Acting::Deny),
-        user_holds: Some(Acting::Deny),
         notifications: Some(Allowed::Deny),
         decide: Some(Allowed::Deny),
         ci_approve: Some(Acting::Deny),

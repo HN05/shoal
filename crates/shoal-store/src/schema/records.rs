@@ -243,6 +243,18 @@ impl FieldChange {
                 let value = object[found].1.clone();
                 object.push((Value::from(name), value));
             }
+            Self::Remove(member) => {
+                let Some(found) = at(object, name) else {
+                    return Ok(());
+                };
+                match &mut object[found].1 {
+                    Value::Array(items) => items.retain(|item| item.as_str() != Some(member)),
+                    value if value.as_str() == Some(member) => {
+                        object.remove(found);
+                    }
+                    _ => {}
+                }
+            }
         }
         Ok(())
     }

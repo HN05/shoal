@@ -1188,16 +1188,6 @@
               "type": "null"
             }
           ]
-        },
-        "user_holds": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Acting"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "type": "object"

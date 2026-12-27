@@ -2,7 +2,7 @@ use anyhow::Result;
 use rusqlite::Connection;
 use serde_json::{Value, json};
 
-use super::{EACH, FieldEdit};
+use super::{EACH, FieldChange, FieldEdit};
 use crate::schema::{Schema, Step, migrate, versions};
 
 const EDITS: &[FieldEdit] = &[
@@ -12,6 +12,13 @@ const EDITS: &[FieldEdit] = &[
     FieldEdit::value("notes", "record", &["kinds"], "old", "new"),
     FieldEdit::insert("notes", "record", &["limits", "skills"], r#""deny""#),
     FieldEdit::copy("notes", "record", &["owner", "id"], "name"),
+    FieldEdit {
+        table: "notes",
+        column: "record",
+        path: &["keys"],
+        change: FieldChange::Remove("gone"),
+        rows: None,
+    },
 ];
 
 static FIELDED: Schema = Schema {
@@ -154,6 +161,30 @@ fn a_value_rename_changes_the_value_and_the_items_that_match() -> Result<()> {
             json!({"kinds": "new"}),
             json!({"kinds": ["new", "new", "other", 1]}),
             json!({"kinds": ["other"], "old": "old"}),
+        ]
+    );
+    assert_eq!(updated(&db)?, [0, 1]);
+    Ok(())
+}
+
+#[test]
+fn a_removal_takes_the_value_out_of_arrays_and_drops_the_field_that_is_it() -> Result<()> {
+    let mut db = at_first_version(&[
+        json!({"keys": ["gone", "kept", 1]}),
+        json!({"keys": "gone", "name": "gone"}),
+        json!({"keys": "kept"}),
+        json!({"keys": ["kept"]}),
+        json!({"name": "gone"}),
+    ])?;
+    migrate::migrate_registered(&mut db, &[&FIELDED])?;
+    assert_eq!(
+        records(&db)?,
+        [
+            json!({"keys": ["kept", 1]}),
+            json!({"name": "gone"}),
+            json!({"keys": "kept"}),
+            json!({"keys": ["kept"]}),
+            json!({"name": "gone"}),
         ]
     );
     assert_eq!(updated(&db)?, [0, 1]);

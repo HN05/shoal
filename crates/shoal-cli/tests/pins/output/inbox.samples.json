@@ -757,8 +757,7 @@
           "read_store": "deny",
           "skills": "propose",
           "skip_queue": "direct",
-          "triggers": "direct",
-          "user_holds": "direct"
+          "triggers": "direct"
         },
         "number": 5,
         "parent": {
@@ -1371,7 +1370,6 @@
           "change": {
             "dropped": [
               "skip_queue",
-              "user_holds",
               "notifications",
               "decide",
               "ci_approve",
@@ -2623,8 +2621,7 @@
           "read_store": "direct",
           "skills": "propose",
           "skip_queue": "direct",
-          "triggers": "direct",
-          "user_holds": "direct"
+          "triggers": "direct"
         },
         "number": 5,
         "parent": {
@@ -3174,7 +3171,6 @@
           "change": {
             "dropped": [
               "skip_queue",
-              "user_holds",
               "notifications",
               "decide",
               "ci_approve",
@@ -3325,7 +3321,6 @@
           "change": {
             "dropped": [
               "skip_queue",
-              "user_holds",
               "notifications",
               "decide",
               "ci_approve",
@@ -3474,7 +3469,6 @@
           "change": {
             "dropped": [
               "skip_queue",
-              "user_holds",
               "notifications",
               "decide",
               "ci_approve",
@@ -3620,7 +3614,6 @@
           "change": {
             "dropped": [
               "skip_queue",
-              "user_holds",
               "notifications",
               "decide",
               "ci_approve",
@@ -4668,10 +4661,6 @@
             "value": "direct"
           },
           "triggers": {
-            "from": "parent",
-            "value": "direct"
-          },
-          "user_holds": {
             "from": "parent",
             "value": "direct"
           }
@@ -8187,8 +8176,7 @@
           "read_store": "propose",
           "skills": "propose",
           "skip_queue": "direct",
-          "triggers": "direct",
-          "user_holds": "direct"
+          "triggers": "direct"
         },
         "number": 5,
         "parent": {
@@ -9035,10 +9023,6 @@
             "value": "direct"
           },
           "triggers": {
-            "from": "parent",
-            "value": "direct"
-          },
-          "user_holds": {
             "from": "parent",
             "value": "direct"
           }
@@ -10784,8 +10768,7 @@
           "read_any_space": "direct",
           "skills": "propose",
           "skip_queue": "direct",
-          "triggers": "direct",
-          "user_holds": "direct"
+          "triggers": "direct"
         },
         "number": 5,
         "parent": {
@@ -11396,7 +11379,6 @@
           "change": {
             "dropped": [
               "skip_queue",
-              "user_holds",
               "notifications",
               "decide",
               "ci_approve",

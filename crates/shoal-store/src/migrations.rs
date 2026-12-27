@@ -49,7 +49,7 @@ pub static CORE: Schema = Schema {
     ],
 };
 
-pub const SCHEMA_VERSION: i64 = 492;
+pub const SCHEMA_VERSION: i64 = 494;
 
 // Append schema changes in version order, each in `migrations/<version>_<name>.sql`;
 // startup recovery belongs in quarantine.
@@ -215,6 +215,16 @@ pub(super) const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0492_execution_worktrees.sql"),
         Some(Step::Before(worktree_records::name_execution_worktrees)),
     ),
+    (
+        493,
+        include_str!("migrations/0493_no_user_holds.sql"),
+        Some(Step::Fields(USER_HOLDS_FIELDS)),
+    ),
+    (
+        494,
+        include_str!("migrations/0494_no_user_holds_records.sql"),
+        Some(Step::Records(USER_HOLDS_RECORDS)),
+    ),
 ];
 
 /// The log keeps them from migration 464.
@@ -353,6 +363,75 @@ const fn memory_load(
     path: &'static [&'static str],
 ) -> FieldEdit {
     FieldEdit::value(table, column, path, "cpu", "memory")
+}
+
+/// The narrowings of agents, and what vouched callers hold and were granted,
+/// without the `user_holds` permission.
+const USER_HOLDS_FIELDS: &[FieldEdit] = &[
+    FieldEdit::drop("removed_spaces", "record", &["narrowing", "user_holds"]),
+    FieldEdit::drop(
+        "removed_spaces",
+        "record",
+        &["agents", EACH, "record", "narrowing", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "removed_spaces",
+        "record",
+        &["last_sessions", EACH, "narrowing", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "removed_spaces",
+        "record",
+        &["launch", "launch", "narrowing", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "space_operations",
+        "record",
+        &["chat", "narrowing", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "space_operations",
+        "record",
+        &["taking", "narrowing", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "space_operations",
+        "record",
+        &["vouched", "permissions", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "space_operations",
+        "record",
+        &["vouched", "chat_modes", EACH, "given", "user_holds"],
+    ),
+    FieldEdit {
+        table: "space_operations",
+        column: "record",
+        path: &["vouched", "granted", "key"],
+        change: FieldChange::Remove("user_holds"),
+        rows: None,
+    },
+    FieldEdit::drop(
+        "space_operations",
+        "record",
+        &["steps", "agent", "narrowing", "user_holds"],
+    ),
+    FieldEdit::drop(
+        "space_operations",
+        "record",
+        &["steps", "waiting", "narrowing", "user_holds"],
+    ),
+];
+
+/// The same in the narrowings of the records core keeps.
+const USER_HOLDS_RECORDS: &[RecordEdit] = &[
+    without_key("executions", &["narrowing", "user_holds"]),
+    without_key("spaces", &["narrowing", "user_holds"]),
+];
+
+const fn without_key(kind: &'static str, path: &'static [&'static str]) -> RecordEdit {
+    let change = FieldChange::Drop;
+    RecordEdit::Field { kind, path, change }
 }
 
 #[cfg(test)]

@@ -917,7 +917,6 @@ api_writes = "deny"                   # "deny", "propose" or "direct"
 daemon = "deny"                       # "deny", "propose" or "direct"
 admin = "propose"                     # "deny", "propose" or "direct"
 skip_queue = "propose"                # "deny", "propose" or "direct"
-user_holds = "propose"                # "deny", "propose" or "direct"
 notifications = "deny"                # "deny" or "direct"
 decide = "deny"                       # "deny" or "direct"
 ci_approve = "propose"                # "deny", "propose" or "direct"
@@ -952,7 +951,6 @@ Each key governs these actions:
   `shoal update`.
 - `skip_queue`: starting agents, commands and jobs ahead of the queue,
   regardless of `max_heavy_agents` and memory.
-- `user_holds`: releasing your holds, and removing the spaces you hold.
 - `notifications`: reading your alerts and the inbox's daemon-wide problems.
 - `decide`: deciding the approval requests of the spaces below, as you would.
 - `ci_approve`: approving CI runs that wait for approval.
@@ -1005,10 +1003,9 @@ The built-in modes change these defaults:
 
 - `chat`, `plan`, `coordinate` and `orchestrate` set
   `issue_other_repositories` to `"direct"`.
-- `orchestrate` sets `merge`, `admin`, `skip_queue`, `user_holds`,
-  `notifications`, `decide`, `ci_approve`, `pr_review`, `labels` and
-  `control_any_space` to `"direct"`, and `api_writes` and `daemon` to
-  `"propose"`.
+- `orchestrate` sets `merge`, `admin`, `skip_queue`, `notifications`,
+  `decide`, `ci_approve`, `pr_review`, `labels` and `control_any_space` to
+  `"direct"`, and `api_writes` and `daemon` to `"propose"`.
 - `audit` sets `pr_open`, `merge` and `push` to `"deny"`.
 
 See [mode permissions](../../../../../../docs/reference/modes.md#mode-permissions)

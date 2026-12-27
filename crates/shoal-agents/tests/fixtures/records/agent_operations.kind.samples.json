@@ -18,7 +18,6 @@
             "daemon",
             "admin",
             "skip_queue",
-            "user_holds",
             "notifications",
             "decide",
             "ci_approve",
@@ -68,8 +67,7 @@
             "read_store": "propose",
             "skills": "propose",
             "skip_queue": "direct",
-            "triggers": "deny",
-            "user_holds": "propose"
+            "triggers": "deny"
           }
         }
       }

@@ -20,8 +20,8 @@ async fn register(temp: &tempfile::TempDir, manager: &Manager, name: &str) -> Re
 async fn another_machine_resolves_a_nested_chat_without_a_repository_as_its_own_does() {
     let (temp, manager) = manager().await;
     let repo = register(&temp, &manager, "repo").await;
-    let config = "[modes.orchestrate.permissions]\nuser_holds = 'deny'\n\
-                  [modes.chat.permissions]\nuser_holds = 'direct'\nmerge = 'propose'\n";
+    let config = "[modes.orchestrate.permissions]\nskip_queue = 'deny'\n\
+                  [modes.chat.permissions]\nskip_queue = 'direct'\nmerge = 'propose'\n";
     (manager.write_local_config(&repo.id, Some(config.into())))
         .await
         .unwrap();

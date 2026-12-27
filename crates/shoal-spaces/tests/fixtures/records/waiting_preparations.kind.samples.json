@@ -48,8 +48,7 @@
           "read_store": "propose",
           "skills": "propose",
           "skip_queue": "deny",
-          "triggers": "deny",
-          "user_holds": "propose"
+          "triggers": "deny"
         },
         "now": true,
         "prompt": "Fix it",
@@ -281,10 +280,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -410,10 +405,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -532,10 +523,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -652,10 +639,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -766,10 +749,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -884,10 +863,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -1006,10 +981,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -1126,10 +1097,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -1241,10 +1208,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -1276,9 +1239,7 @@
         "kind": "user"
       },
       "controls_every_space": true,
-      "granted": {
-        "key": "user_holds"
-      },
+      "granted": {},
       "permissions": {
         "admin": {
           "from": "given",
@@ -1358,10 +1319,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -1480,10 +1437,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -1600,10 +1553,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -1714,10 +1663,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -1832,10 +1777,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -1954,10 +1895,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -2074,10 +2011,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -2188,10 +2121,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -2306,10 +2235,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -2439,10 +2364,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -2556,10 +2477,6 @@
         "triggers": {
           "from": "mode",
           "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
-          "value": "direct"
         }
       },
       "priority": 50,
@@ -2670,10 +2587,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -2788,10 +2701,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },
@@ -2909,10 +2818,6 @@
         },
         "triggers": {
           "from": "mode",
-          "value": "direct"
-        },
-        "user_holds": {
-          "from": "parent",
           "value": "direct"
         }
       },

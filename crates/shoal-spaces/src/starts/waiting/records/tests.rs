@@ -13,7 +13,7 @@ pub(crate) fn steps() -> serde_json::Value {
                     "issue_open": "propose", "pr_open": "gate",
                     "issue_other_repositories": "deny", "merge": "direct", "push": "deny",
                     "api_writes": "deny", "daemon": "propose", "admin": "direct",
-                    "skip_queue": "deny", "user_holds": "propose", "notifications": "deny",
+                    "skip_queue": "deny", "notifications": "deny",
                     "decide": "direct", "ci_approve": "direct", "pr_review": "propose",
                     "triggers": "deny", "skills": "propose", "labels": "deny", "read_any_space": "deny",
                     "control_any_space": "propose", "agent_tool_calls": "gate",
@@ -121,7 +121,11 @@ pub(crate) fn vouched() -> impl Iterator<Item = serde_json::Value> {
     ];
     let grants = (PermissionKey::ALL.iter())
         .filter(move |key| !newest.contains(key))
-        .map(|key| Some(json!({"key": key})))
+        .flat_map(|key| {
+            // The grant of `user_holds`, which followed it, lost its key.
+            let retired = (*key == PermissionKey::SkipQueue).then(|| Some(json!({})));
+            std::iter::once(Some(json!({"key": key}))).chain(retired)
+        })
         .chain([
             Some(json!({"read": ["work-0"], "control": ["work-1"],
                 "read_worktrees": ["tree-0"], "control_worktrees": ["tree-1"]})),

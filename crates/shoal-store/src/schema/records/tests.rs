@@ -98,6 +98,25 @@ fn a_copy_adds_the_field_where_the_map_holds_its_source() -> Result<()> {
 }
 
 #[test]
+fn a_removal_takes_the_value_out_of_arrays_and_drops_the_field_that_is_it() -> Result<()> {
+    let remove = field("notes", &["keys"], FieldChange::Remove("gone"));
+    let keys = |value: Value| record(&[("keys", value), ("name", Value::from("gone"))]);
+    let array = |items: &[&str]| Value::Array(items.iter().map(|item| (*item).into()).collect());
+    let without = record(&[("name", Value::from("gone"))]);
+    for (before, after) in [
+        (keys(array(&["gone", "kept"])), keys(array(&["kept"]))),
+        (keys(Value::from("gone")), without.clone()),
+        (keys(Value::from("kept")), keys(Value::from("kept"))),
+        (without.clone(), without),
+    ] {
+        let mut edited = before;
+        remove.make(&mut edited)?;
+        assert_eq!(edited, after);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_rename_onto_a_field_the_record_holds_fails() {
     let mut value = record(&[("a", Value::from(1)), ("b", Value::from(2))]);
     let rename = field("notes", &["a"], FieldChange::Rename("b"));
