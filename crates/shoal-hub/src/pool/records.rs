@@ -249,6 +249,18 @@ fn granted_to<'a>(state: &'a State, space: &SpaceId) -> Option<&'a MemberId> {
     pooled.grant.as_ref().map(|grant| &grant.machine)
 }
 
+/// Reads leave these rows out without a word, since they stay in the store
+/// and reads repeat. This release reads every row it writes, so one look as
+/// the daemon starts finds them all.
+pub(super) fn log_unreadable(state: &State) {
+    for pooled in state.all::<PoolKind>() {
+        if let Err(error) = pooled.entry() {
+            let space = &pooled.space_id;
+            log!("hub: left out the pooled task of space {space}: {error:#}");
+        }
+    }
+}
+
 /// A task another release kept is left out, as the hub's other kept
 /// messages are.
 pub(super) fn entries(state: &State) -> Vec<PoolEntry> {
@@ -284,14 +296,12 @@ pub(crate) fn numbers(state: &State) -> impl Iterator<Item = (&SpaceId, SpaceNum
 }
 
 fn read_entries<'a>(pooled: impl IntoIterator<Item = &'a Pooled>) -> Vec<PoolEntry> {
-    let mut entries = Vec::new();
-    for pooled in pooled {
-        let space = &pooled.space_id;
-        match pooled.entry() {
-            Ok(entry) => entries.push((entry.pooled_at, space.clone(), entry)),
-            Err(error) => log!("hub: left out the pooled task of space {space}: {error:#}"),
-        }
-    }
+    let entries = (pooled.into_iter())
+        .filter_map(|pooled| {
+            let entry = pooled.entry().ok()?;
+            Some((entry.pooled_at, pooled.space_id.clone(), entry))
+        })
+        .collect();
     oldest_first(entries)
 }
 

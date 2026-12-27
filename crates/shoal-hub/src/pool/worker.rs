@@ -26,6 +26,7 @@ use crate::{Hub, daemon::Daemon, log};
 
 impl Hub {
     pub(crate) async fn keep_tending_pool(&self, daemon: &Arc<dyn Daemon>) {
+        super::records::log_unreadable(&self.store.state());
         let found = claims::bidding(&self.store.state()).into_iter();
         self.maybe_kept
             .found(found.map(|claimed| claimed.space))
