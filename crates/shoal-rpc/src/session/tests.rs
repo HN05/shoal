@@ -16,6 +16,40 @@ mod daemon;
 
 const RELEASE: &str = "0.28.4";
 
+/// The codes any call may fail with, which no method declares: the
+/// session's own, a wait for approval or the hub, a failure without a more
+/// specific code and the daemon's states between releases.
+const UNDECLARED: &[&str] = &[
+    crate::failures::APPROVAL_PENDING,
+    crate::failures::HELD,
+    "approval_denied",
+    "operation_failed",
+    "invalid_request",
+    "protocol_mismatch",
+    "updating",
+    "update_held_by_rollout",
+    "exiting",
+    "starting",
+];
+
+/// Fail where `response` refuses `method` with a code the method does not
+/// declare in its `x-shoal-errors`.
+fn declares_refusal(method: &str, response: &Value) {
+    let Some(code) = response["error"]["data"]["code"].as_str() else {
+        return;
+    };
+    let catalog = Catalog::build();
+    let Some(entry) = catalog.method(method) else {
+        return;
+    };
+    let session = SessionCode::ALL.iter().map(|code| code.as_str());
+    let declared = entry.errors.iter().any(|error| error.to_string() == code);
+    assert!(
+        declared || UNDECLARED.contains(&code) || session.clone().any(|known| known == code),
+        "{method} refused with {code}, which it does not declare: {response}"
+    );
+}
+
 /// A client of one session, which reads its responses and notifications
 /// in the order the session sent them.
 struct Client {
@@ -114,9 +148,13 @@ impl Client {
         }
     }
 
+    /// The response to `method`, whose refusal it checks the method
+    /// declares.
     async fn call(&mut self, method: &str, params: Value) -> Value {
         let id = self.request(method, params).await;
-        self.response(id).await
+        let response = self.response(id).await;
+        declares_refusal(method, &response);
+        response
     }
 
     async fn result(&mut self, method: &str, params: Value) -> Value {

@@ -5,7 +5,7 @@ use crate::daemon::Daemon;
 use shoal_ids::repository_ids::RepositoryId;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::{BranchName, CommitId};
@@ -17,6 +17,7 @@ use crate::{
     },
     log,
     model::{BranchTarget, KeptBranch, Repository, Workspace},
+    refusal::{Reason, Refusal},
     time::UnixTime,
 };
 
@@ -187,29 +188,7 @@ impl Spaces {
                 .kept_statuses(&repo, Some(&default), Evidence::TrackingRefs)
                 .await?;
             for target in targets.iter().filter(|t| &t.repository_id == repository_id) {
-                let (record, status) = statuses
-                    .iter()
-                    .find(|(record, _)| record.branch == target.branch)
-                    .with_context(|| format!("{} is not a branch Shoal kept", target.branch))?;
-                ensure!(
-                    record.head == target.head,
-                    "{} changed since it was listed; list kept branches again",
-                    target.branch
-                );
-                let unkept_commits = match status {
-                    Status::Kept { unkept_commits } => *unkept_commits,
-                    Status::CheckedOut => bail!(
-                        "{} is checked out; switch that checkout away before deleting it",
-                        target.branch
-                    ),
-                    Status::BuiltOn => bail!(
-                        "a workspace builds on {}; remove it or change its base first",
-                        target.branch
-                    ),
-                    Status::Released => {
-                        bail!("{} is no longer a branch Shoal kept", target.branch)
-                    }
-                };
+                let (record, unkept_commits) = deletable(target, &statuses)?;
                 chosen.push((repo.clone(), record.clone(), unkept_commits));
             }
         }
@@ -344,6 +323,42 @@ async fn kept_branch(repo: &Repository, record: Record, unkept_commits: u64) -> 
         committed_at,
         subject,
     })
+}
+
+/// The record of the kept branch `target` names and its commits only it
+/// has, while the branch is still kept at the commit `target` was listed
+/// at and nothing holds it.
+fn deletable<'a>(
+    target: &BranchTarget,
+    statuses: &'a [(Record, Status)],
+) -> Result<(&'a Record, u64)> {
+    let not_kept = || {
+        let message = format!("{} is not a branch Shoal kept", target.branch);
+        anyhow::Error::from(Refusal::new(Reason::NotFound, message))
+    };
+    let (record, status) = (statuses.iter())
+        .find(|(record, _)| record.branch == target.branch)
+        .ok_or_else(not_kept)?;
+    if record.head != target.head {
+        let message = format!(
+            "{} changed since it was listed; list kept branches again",
+            target.branch
+        );
+        return Err(Refusal::new(Reason::StaleRevision, message).into());
+    }
+    let held = |message: String| Err(Refusal::new(Reason::NotReady, message).into());
+    match status {
+        Status::Kept { unkept_commits } => Ok((record, *unkept_commits)),
+        Status::CheckedOut => held(format!(
+            "{} is checked out; switch that checkout away before deleting it",
+            target.branch
+        )),
+        Status::BuiltOn => held(format!(
+            "a workspace builds on {}; remove it or change its base first",
+            target.branch
+        )),
+        Status::Released => Err(not_kept()),
+    }
 }
 
 #[cfg(test)]

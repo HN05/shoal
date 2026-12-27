@@ -1,13 +1,17 @@
 //! Branches: a workspace's own, which `workspace` names and which defaults
-//! to the caller's own space, and those of a repository's forge, which
-//! `space` and `repository` find as [`current::repo_target`] does.
+//! to the caller's own space, those of a repository's forge, which `space`
+//! and `repository` find as [`current::repo_target`] does, and those Shoal
+//! kept from removed spaces.
 use schemars::JsonSchema;
 use serde::Deserialize;
-use shoal_client::{branches, connection::Daemon, output::workspaces::Bases, workspaces};
+use shoal_client::{
+    branches, connection::Daemon, output::workspaces::Bases, repositories, workspaces,
+};
 use shoal_protocol::{
     branches::{BranchDeletion, BranchPlanDigest, DeletedBranch, ListedBranch},
-    model::{BranchTarget, Workspace},
+    model::{BranchTarget, KeptBranch, Workspace},
     protocol::{ErrorCode, NewBranch},
+    repository,
     space_names::SpaceSelector,
 };
 use shoal_refs::BranchName;
@@ -320,5 +324,78 @@ async fn base_named<D: Daemon>(context: &Context<D>, base: String) -> anyhow::Re
             Ok(current::space(context, selector).await?.to_string())
         }
         None => Ok(base),
+    }
+}
+
+/// The branches Shoal kept when it removed the spaces that worked on them,
+/// for the commits only they have, of the registered repository
+/// `repository` names, else of every repository the caller reaches.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Kept {
+    #[serde(default)]
+    pub repository: Option<String>,
+}
+
+impl Declaration for Kept {
+    const NAME: &'static str = "shoal/branches/kept";
+    const CLIENT: Option<&'static str> = Some("shoal_client::repositories::kept_branches");
+    const EFFECT: Effect = Effect::Read;
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = Vec<KeptBranch>;
+}
+
+impl Method for Kept {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Vec<KeptBranch>> {
+        let repository = match self.repository {
+            Some(named) => Some(selector_text(
+                current::repository_selector(context, &named).await?,
+            )),
+            None => None,
+        };
+        repositories::kept_branches(&context.daemon, repository).await
+    }
+}
+
+/// Delete the kept branches `plan` names, as `shoal/branches/kept` lists
+/// them, each with the commits only it has, and only while it is still at
+/// the commit listed.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct DeleteKept {
+    pub plan: Vec<BranchTarget>,
+}
+
+impl Declaration for DeleteKept {
+    const NAME: &'static str = "shoal/branches/delete_kept";
+    const CLIENT: Option<&'static str> = Some("shoal_client::repositories::delete_kept_branches");
+    const EFFECT: Effect = Effect::Write;
+    const ERRORS: &'static [ErrorCode] = &[
+        ErrorCode::NotFound,
+        ErrorCode::StaleRevision,
+        ErrorCode::NotReady,
+        ErrorCode::ScopeDenied,
+    ];
+    type Result = Vec<KeptBranch>;
+}
+
+impl Method for DeleteKept {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Vec<KeptBranch>> {
+        repositories::delete_kept_branches(&context.daemon, self.plan).await
+    }
+}
+
+/// `selector` as the text the daemon reads a repository's selector from.
+fn selector_text(selector: repository::Selector) -> String {
+    match selector {
+        repository::Selector::Id(id) => id.to_string(),
+        repository::Selector::Value(value) => value,
+        repository::Selector::Path { path, .. } => path.display().to_string(),
     }
 }

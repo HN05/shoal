@@ -4,6 +4,7 @@ use std::{fs, path::PathBuf};
 
 use crate::{
     model::{BranchTarget, Repository},
+    refusal::Reason,
     removal::{InspectionPolicy, UnsavedWork},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -215,16 +216,20 @@ async fn deletion_checks_every_branch_before_deleting_any() {
         &["worktree", "add", "-q", elsewhere.to_str().unwrap(), "busy"],
     );
 
-    for targets in [
-        vec![target("first"), target("missing")],
-        vec![target("first"), target("busy")],
-        vec![target("first"), listed_earlier.clone()],
+    for (targets, reason) in [
+        (vec![target("first"), target("missing")], Reason::NotFound),
+        (vec![target("first"), target("busy")], Reason::NotReady),
+        (
+            vec![target("first"), listed_earlier.clone()],
+            Reason::StaleRevision,
+        ),
     ] {
-        manager
+        let refused = manager
             .spaces
             .delete_kept_branches(&*manager, targets)
             .await
             .unwrap_err();
+        assert_eq!(Reason::of(&refused), Some(reason), "{refused:#}");
         assert!(branch_exists(&repo, "first"));
     }
 

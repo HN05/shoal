@@ -197,6 +197,22 @@ fn params(method: &str) -> Value {
         "shoal/network/revoke" => json!({"target": "laptop"}),
         "shoal/config/show" => json!({"global": true}),
         "shoal/config/reload" => json!({}),
+        "shoal/config/commands" | "shoal/config/files" | "shoal/config/installed_agents" => {
+            json!({"global": true})
+        }
+        "shoal/config/command" => json!({"name": "test", "global": true}),
+        "shoal/config/agent_abilities" => json!({"agent": "claude", "space": "s1"}),
+        "shoal/permissions/held" => json!({}),
+        "shoal/daemon/status" | "shoal/daemon/slow_units" | "shoal/daemon/records" => json!({}),
+        "shoal/daemon/change_log" => json!({"after": 3, "space": "s1"}),
+        "shoal/repositories/failing_syncs" => json!({}),
+        "shoal/repositories/worktree_owner" => json!({"path": "/tmp/elsewhere"}),
+        "shoal/branches/kept" => json!({}),
+        "shoal/branches/delete_kept" => json!({"plan": [{
+            "repository_id": "4f0d5c38-0000-4000-8000-000000000002",
+            "branch": "topic",
+            "head": "0123456789abcdef0123456789abcdef01234567",
+        }]}),
         "shoal/repositories/config" => json!({"repository": "r1"}),
         "shoal/repositories/edit_config" => {
             json!({"changes": [{"key": "agent", "value": "codex"}], "repository": "r1"})
@@ -278,7 +294,10 @@ async fn each_method_sends_a_request_whose_coverage_names_it() {
 
     let mut unsent = Vec::new();
     for method in methods.0 {
-        let response = client.call(method, params(method)).await;
+        // The stand-in daemon refuses each request alike, which no method
+        // need declare.
+        let id = client.request(method, params(method)).await;
+        let response = client.response(id).await;
         let requests: Vec<DaemonRequest> =
             std::iter::from_fn(|| received.try_recv().ok()).collect();
         if !requests.iter().any(|request| exposes(request, method)) {

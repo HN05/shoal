@@ -15,6 +15,13 @@ use crate::{
 };
 
 const ERRORS: &[ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
+/// Only the user's own terminal changes the network's machines; any other
+/// caller is refused with `not_ready`.
+const MEMBERSHIP_ERRORS: &[ErrorCode] = &[
+    ErrorCode::NotFound,
+    ErrorCode::NotReady,
+    ErrorCode::ScopeDenied,
+];
 
 /// The hub's listener and the machines of its network.
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -47,7 +54,7 @@ impl Declaration for Pair {
     const NAME: &'static str = "shoal/network/pair";
     const CLIENT: Option<&'static str> = Some("shoal_client::hub::pair");
     const EFFECT: Effect = Effect::Write;
-    const ERRORS: &'static [ErrorCode] = ERRORS;
+    const ERRORS: &'static [ErrorCode] = MEMBERSHIP_ERRORS;
     type Result = Pairing;
 }
 
@@ -76,7 +83,7 @@ impl Declaration for Join {
     const CLIENT: Option<&'static str> = Some("shoal_client::hub::join");
     const EFFECT: Effect = Effect::Write;
     const TARGET: Option<&'static str> = Some("via");
-    const ERRORS: &'static [ErrorCode] = ERRORS;
+    const ERRORS: &'static [ErrorCode] = MEMBERSHIP_ERRORS;
     type Result = Membership;
 }
 
@@ -98,7 +105,7 @@ impl Declaration for Leave {
     const NAME: &'static str = "shoal/network/leave";
     const CLIENT: Option<&'static str> = Some("shoal_client::hub::leave");
     const EFFECT: Effect = Effect::Write;
-    const ERRORS: &'static [ErrorCode] = ERRORS;
+    const ERRORS: &'static [ErrorCode] = MEMBERSHIP_ERRORS;
     type Result = Left;
 }
 
@@ -124,7 +131,7 @@ impl Declaration for Rename {
     const CLIENT: Option<&'static str> = Some("shoal_client::hub::rename");
     const EFFECT: Effect = Effect::Write;
     const TARGET: Option<&'static str> = Some("member");
-    const ERRORS: &'static [ErrorCode] = ERRORS;
+    const ERRORS: &'static [ErrorCode] = MEMBERSHIP_ERRORS;
     type Result = Renamed;
 }
 
@@ -150,7 +157,7 @@ impl Declaration for Revoke {
     const CLIENT: Option<&'static str> = Some("shoal_client::hub::revoke");
     const EFFECT: Effect = Effect::Write;
     const TARGET: Option<&'static str> = Some("target");
-    const ERRORS: &'static [ErrorCode] = ERRORS;
+    const ERRORS: &'static [ErrorCode] = MEMBERSHIP_ERRORS;
     type Result = NetworkRevoked;
 }
 

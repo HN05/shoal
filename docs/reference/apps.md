@@ -186,15 +186,29 @@ the network's other machines register. Register one with
 `shoal/repositories/rename`, `share`, `unshare` and `sync` act on the
 registered repository `repository` names, else on the one the client runs
 in. `shoal/repositories/config` reads one's local config file, and
-`shoal/repositories/edit_config` sets and removes its keys. Remove one
-with `shoal repo rm`, and move repositories to another root with
+`shoal/repositories/edit_config` sets and removes its keys.
+`shoal/repositories/failing_syncs` lists the checkouts whose last sync
+failed, and `shoal/repositories/worktree_owner` finds the registered
+repository a worktree outside Shoal belongs to. Remove one with
+`shoal repo rm`, and move repositories to another root with
 `shoal repo move`, which stops and restores the agents that work in them.
 
 ### Config
 
+The config methods read the settings as the workspace `workspace` names
+reads them, the registered repository `repository` names, or with
+`global` the global and shared config alone. Without any, they read them
+as the space or checkout the client runs in does.
+
 `shoal/config/show` lists each setting with the layer and file it comes
-from, as a workspace, a registered repository or the global and shared
-config read them, else as the space or checkout the client runs in does.
+from. `shoal/config/commands` lists the commands `shoal run` runs, with
+the layer of each, and `shoal/config/command` tells what it runs by one
+name. `shoal/config/files` gives the repository layers' files, and
+`shoal/config/installed_agents` the agents the client's `PATH` finds.
+`shoal/config/agent_abilities` tells whether an agent forks its session
+and which key interrupts it, as the space `space`, else the caller's own,
+configures it. `shoal/permissions/held` gives what the caller's own space
+may do without asking, in the repository `repository` names when given.
 `shoal/config/reload` has the daemon read the global and shared files
 again and returns what it found wrong in them. Edit the global file with
 `shoal config set`.
@@ -216,6 +230,14 @@ ones. To delete the merged ones, read them with
 differ. These act on the repository `repository` names, a registered one
 by its selector, such as `r3`, or any by OWNER/NAME or URL, from the
 space `space` names. Without either, they act where the client runs.
+
+`shoal/branches/kept` lists the branches Shoal kept when it removed the
+spaces that worked on them, for the commits only they have, in the
+registered repository `repository` names, else in every one the caller
+reaches. Pass those you want gone as the `plan` of
+`shoal/branches/delete_kept`, which deletes each with its commits only
+while it is at the commit listed, refusing with `stale_revision` once one
+moved and `not_found` once Shoal no longer keeps it.
 
 ### Network
 
@@ -318,6 +340,18 @@ may restore, as `shoal restore` offers them, and
 the log of the space `space`, such as `s.` for the caller's own, else of
 Shoal's own log, oldest first. `filter` `all` shows every event rather
 than the entries `shoal log` shows. Following a log stays in the CLI.
+
+### Daemon
+
+`shoal/daemon/status` reports this machine's daemon: its release,
+process, machine and memory limits. `shoal/daemon/slow_units` lists the
+units of work that took long on the joined machine `machine` names, else
+on this one, newest first, those that ended at or after `since` when
+given. `shoal/daemon/change_log` returns a page of this machine's change
+log, `limit` entries after the sequence `after`, of the space `space` or
+the class `class` when given; read on after the last entry's `sequence`.
+`shoal/daemon/records` returns the records the store holds in memory.
+The `read_store` permission governs both, as it does `shoal daemon dump`.
 
 ### Values
 

@@ -96,11 +96,11 @@ macro_rules! coverage {
 
 coverage! {
     Daemon(DaemonMethod) {
-        Status => Planned,
+        Status => Exposed(&["shoal/daemon/status"]),
         ReloadConfig => Exposed(&["shoal/config/reload"]),
-        SlowUnits => Planned,
-        ChangeLog => Planned,
-        ChangeLogRecords => Planned,
+        SlowUnits => Exposed(&["shoal/daemon/slow_units"]),
+        ChangeLog => Exposed(&["shoal/daemon/change_log"]),
+        ChangeLogRecords => Exposed(&["shoal/daemon/records"]),
         CopyStore => Excluded(DAEMONS),
     }
     Repository(RepositoryMethod) {
@@ -109,7 +109,7 @@ coverage! {
         RepositoryListing => Exposed(&["shoal/repositories/list"]),
         RegisterRepository => Exposed(&["shoal/repositories/add"]),
         RegisterContribution => Planned,
-        WorktreeRepository => Planned,
+        WorktreeRepository => Exposed(&["shoal/repositories/worktree_owner"]),
         HoldContribution => Excluded(CONNECTION),
         RenameRepository => Exposed(&["shoal/repositories/rename"]),
         ShareRepository => Exposed(&["shoal/repositories/share", "shoal/repositories/unshare"]),
@@ -120,10 +120,10 @@ coverage! {
         PlanRepositoryMoves => Planned,
         MoveRepositories => Planned,
         SyncRepository => Exposed(&["shoal/repositories/sync"]),
-        FailingSyncs => Planned,
+        FailingSyncs => Exposed(&["shoal/repositories/failing_syncs"]),
         ListBranches => Planned,
-        KeptBranches => Planned,
-        DeleteKeptBranches => Planned,
+        KeptBranches => Exposed(&["shoal/branches/kept"]),
+        DeleteKeptBranches => Exposed(&["shoal/branches/delete_kept"]),
         KeepRepositoryAgentEnvironment => Excluded(WORKERS),
         ReceiveCommits => Excluded(DAEMONS),
     }
@@ -197,20 +197,20 @@ coverage! {
     }
     Permission(PermissionMethod) {
         LaunchPermissions => Excluded(WORKERS),
-        HeldPermissions => Planned,
+        HeldPermissions => Exposed(&["shoal/permissions/held"]),
     }
     Config(ConfigMethod) {
         EditLabels => Planned,
         TrackedConfig => Planned,
         LayeredConfig => Planned,
         ConfigValue => Planned,
-        AgentAbilities => Planned,
-        NamedCommand => Planned,
-        Commands => Planned,
+        AgentAbilities => Exposed(&["shoal/config/agent_abilities"]),
+        NamedCommand => Exposed(&["shoal/config/command"]),
+        Commands => Exposed(&["shoal/config/commands"]),
         Report => Exposed(&["shoal/config/show"]),
-        ConfigFiles => Planned,
+        ConfigFiles => Exposed(&["shoal/config/files"]),
         Demos => Exposed(&["shoal/demos/configured"]),
-        InstalledAgents => Planned,
+        InstalledAgents => Exposed(&["shoal/config/installed_agents"]),
     }
     Diff(DiffMethod) {
         DiffBase => Exposed(&["shoal/diffs/base"]),

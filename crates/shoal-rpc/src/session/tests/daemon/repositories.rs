@@ -40,3 +40,33 @@ async fn a_repositorys_config_edit_reads_back_and_the_daemon_reloads() {
     assert!(toml.contains("draft = true"), "{after}");
     conforms(&reloaded, "shoal/config/reload");
 }
+
+#[tokio::test]
+async fn failing_syncs_and_an_outside_worktrees_owner_read_back() {
+    let fixture = Fixture::start().await;
+    let checkout = fixture.daemon.repository.path.clone();
+    let outside = checkout.with_file_name("outside");
+    let outside_path = outside.display().to_string();
+    git(
+        &checkout,
+        &["worktree", "add", "-q", "-b", "outside", &outside_path],
+    );
+    let mut user = fixture.client(fixture.user()).await;
+
+    let failing = user
+        .result("shoal/repositories/failing_syncs", json!({}))
+        .await;
+    let owner = json!({"path": outside_path});
+    let owned = user
+        .result("shoal/repositories/worktree_owner", owner)
+        .await;
+
+    conforms(&failing, "shoal/repositories/failing_syncs");
+    assert_eq!(failing, json!([]));
+    conforms(&owned, "shoal/repositories/worktree_owner");
+    assert_eq!(
+        owned["owner"],
+        json!(fixture.daemon.repository.id),
+        "{owned}"
+    );
+}

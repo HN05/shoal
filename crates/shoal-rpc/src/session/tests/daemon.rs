@@ -29,6 +29,7 @@ mod repositories;
 mod reviews;
 mod skills;
 mod space_edits;
+mod status;
 mod stopping;
 mod triggers;
 mod worktrees;

@@ -10,7 +10,7 @@ use shoal_client::{connection::Daemon, output::repositories::LocalConfig, reposi
 use shoal_protocol::{
     config::edit::Change,
     hub::repository_listing::RepositoryListing,
-    model::{LocalConfigEdit, Repository, SyncedRepository},
+    model::{CheckoutSync, LocalConfigEdit, Repository, SyncedRepository, WorktreeRepository},
     protocol::ErrorCode,
     repository::Selector,
 };
@@ -258,5 +258,55 @@ impl Method for EditConfig {
         let repository = selected(context, self.repository).await?;
         let changes = self.changes;
         repositories::edit_local_config(&context.daemon, repository, self.shared, changes).await
+    }
+}
+
+/// The registered repositories whose checkout's last sync failed, since
+/// when and why.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FailingSyncs {}
+
+impl Declaration for FailingSyncs {
+    const NAME: &'static str = "shoal/repositories/failing_syncs";
+    const CLIENT: Option<&'static str> = Some("shoal_client::repositories::failing_syncs");
+    const EFFECT: Effect = Effect::Read;
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = Vec<CheckoutSync>;
+}
+
+impl Method for FailingSyncs {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Vec<CheckoutSync>> {
+        repositories::failing_syncs(&context.daemon).await
+    }
+}
+
+/// The registered repository a worktree outside Shoal at `path`, absolute
+/// or in the client's working directory, belongs to, else those it may.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeOwner {
+    pub path: PathBuf,
+}
+
+impl Declaration for WorktreeOwner {
+    const NAME: &'static str = "shoal/repositories/worktree_owner";
+    const CLIENT: Option<&'static str> = Some("shoal_client::repositories::worktree_repository");
+    const EFFECT: Effect = Effect::Read;
+    const TARGET: Option<&'static str> = Some("path");
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = WorktreeRepository;
+}
+
+impl Method for WorktreeOwner {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<WorktreeRepository> {
+        let path = files::local(context.directory(), self.path)?;
+        repositories::worktree_repository(&context.daemon, path).await
     }
 }

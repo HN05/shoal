@@ -64,6 +64,31 @@
         ],
         "type": "string"
       },
+      "AccessStall": {
+        "description": "A directory whose file access timed out, as under heavy memory pressure or\nwhile macOS waits for an answer to a privacy prompt, until a later check\nthere finishes.",
+        "properties": {
+          "directory": {
+            "description": "The directory holding the checked path, whose other paths' checks\nskip it meanwhile.",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "since": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "directory",
+          "path",
+          "since",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Acquirer": {
         "oneOf": [
           {
@@ -187,6 +212,20 @@
       "Agent": {
         "description": "An agent name a record holds loads unchanged, so one saved before names\nwere validated still loads.",
         "type": "string"
+      },
+      "AgentAbilities": {
+        "properties": {
+          "forks": {
+            "type": "boolean"
+          },
+          "interrupt_key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "forks"
+        ],
+        "type": "object"
       },
       "AgentActivity": {
         "properties": {
@@ -3044,6 +3083,28 @@
         ],
         "type": "string"
       },
+      "CommandDefinition": {
+        "properties": {
+          "argv": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "layer": {
+            "$ref": "#/components/schemas/ConfigLayer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "argv",
+          "layer"
+        ],
+        "type": "object"
+      },
       "CommandKey": {
         "oneOf": [
           {
@@ -3274,6 +3335,20 @@
           "cleanup",
           "integrated"
         ],
+        "type": "object"
+      },
+      "ConfigFiles": {
+        "description": "Where the repository layers of a target live, which a check reads on\nthe caller's machine; the global files are always the caller's own.",
+        "properties": {
+          "repository": {
+            "description": "The repository directory whose local config is a layer.",
+            "type": "string"
+          },
+          "worktree": {
+            "description": "The worktree or checkout whose committed file is a layer.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ConfigLayer": {
@@ -3716,6 +3791,79 @@
       "Current": {
         "type": "string"
       },
+      "DaemonStatus": {
+        "properties": {
+          "access_stalls": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/AccessStall"
+            },
+            "type": "array"
+          },
+          "cleanup_error": {
+            "type": "string"
+          },
+          "disk": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiskStatus"
+              }
+            ]
+          },
+          "hub": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HubRole"
+              }
+            ]
+          },
+          "keep_awake": {
+            "$ref": "#/components/schemas/KeepAwakeState"
+          },
+          "managed": {
+            "type": "boolean"
+          },
+          "paused": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "pid": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unread_notifications": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "uptime_secs": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "work_memory": {
+            "$ref": "#/components/schemas/WorkMemoryLimit"
+          }
+        },
+        "required": [
+          "pid",
+          "version",
+          "uptime_secs",
+          "managed",
+          "unread_notifications",
+          "access_stalls",
+          "keep_awake",
+          "work_memory"
+        ],
+        "type": "object"
+      },
       "DecisionStatus": {
         "enum": [
           "pending",
@@ -4096,6 +4244,49 @@
           "files_changed",
           "insertions",
           "deletions"
+        ],
+        "type": "object"
+      },
+      "DiskProblem": {
+        "enum": [
+          "low_space",
+          "reading_unavailable",
+          "store_write_failed",
+          "reserve_unavailable"
+        ],
+        "type": "string"
+      },
+      "DiskStatus": {
+        "properties": {
+          "cleanup_exhausted": {
+            "type": "boolean"
+          },
+          "free_bytes": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "machine": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "problem": {
+            "$ref": "#/components/schemas/DiskProblem"
+          },
+          "reopen_bytes": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine",
+          "path",
+          "problem",
+          "reopen_bytes",
+          "cleanup_exhausted"
         ],
         "type": "object"
       },
@@ -5321,6 +5512,71 @@
           "layer"
         ],
         "type": "object"
+      },
+      "Entry3": {
+        "properties": {
+          "at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "block": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "body": {
+            "description": "None for a remove; a put of `null` keeps its body as `null`."
+          },
+          "class": {
+            "$ref": "#/components/schemas/EntryClass"
+          },
+          "compressed": {
+            "type": "boolean"
+          },
+          "dictionary": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "sequence": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "space": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceId"
+              }
+            ]
+          },
+          "thread": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sequence",
+          "at",
+          "class",
+          "compressed"
+        ],
+        "type": "object"
+      },
+      "EntryClass": {
+        "enum": [
+          "state",
+          "journal",
+          "edit",
+          "usage"
+        ],
+        "type": "string"
       },
       "EntryFile": {
         "properties": {
@@ -6792,6 +7048,64 @@
           "DELETE"
         ],
         "type": "string"
+      },
+      "HubRole": {
+        "oneOf": [
+          {
+            "properties": {
+              "availability": {
+                "$ref": "#/components/schemas/Classified"
+              },
+              "listener": {
+                "$ref": "#/components/schemas/Listener"
+              },
+              "role": {
+                "const": "hub",
+                "type": "string"
+              }
+            },
+            "required": [
+              "role",
+              "listener",
+              "availability"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "availability": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Classified"
+                  }
+                ]
+              },
+              "connected": {
+                "type": "boolean"
+              },
+              "membership": {
+                "$ref": "#/components/schemas/Membership"
+              },
+              "problem": {
+                "type": "string"
+              },
+              "role": {
+                "const": "member",
+                "type": "string"
+              },
+              "route": {
+                "$ref": "#/components/schemas/Route"
+              }
+            },
+            "required": [
+              "role",
+              "membership",
+              "route",
+              "connected"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "HubUrl": {
         "type": "string"
@@ -8340,6 +8654,47 @@
         ],
         "type": "object"
       },
+      "KeptBranch": {
+        "properties": {
+          "branch": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "committed_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "head": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "kept_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "repository_id": {
+            "$ref": "#/components/schemas/RepositoryId"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "unpushed_commits": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository_id",
+          "repository",
+          "branch",
+          "head",
+          "kept_at",
+          "unpushed_commits",
+          "committed_at",
+          "subject"
+        ],
+        "type": "object"
+      },
       "KeptKind": {
         "enum": [
           "simulator",
@@ -8807,6 +9162,33 @@
           "simulator"
         ],
         "type": "string"
+      },
+      "Kind3": {
+        "enum": [
+          "store_queue",
+          "store_run",
+          "gate_wait",
+          "gate_hold",
+          "subprocess",
+          "hub_call"
+        ],
+        "type": "string"
+      },
+      "KindTime": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind3"
+          },
+          "ms": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "ms"
+        ],
+        "type": "object"
       },
       "Label": {
         "properties": {
@@ -10096,6 +10478,13 @@
         ],
         "type": "object"
       },
+      "MemoryLimitSource": {
+        "enum": [
+          "load",
+          "config"
+        ],
+        "type": "string"
+      },
       "Mention": {
         "description": "The entities one `[[selector]]` in a text names, as they stood when the\ntext was written. A set keeps its members of that moment.",
         "properties": {
@@ -10384,6 +10773,53 @@
           "delivered"
         ],
         "type": "string"
+      },
+      "NamedCommand": {
+        "oneOf": [
+          {
+            "properties": {
+              "argv": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "named": {
+                "const": "command",
+                "type": "string"
+              }
+            },
+            "required": [
+              "named",
+              "argv"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "named": {
+                "const": "agent",
+                "type": "string"
+              }
+            },
+            "required": [
+              "named"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "named": {
+                "const": "unknown",
+                "type": "string"
+              }
+            },
+            "required": [
+              "named"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "NativePressure": {
         "description": "A memory pressure level past normal that macOS reports.",
@@ -13342,6 +13778,23 @@
         ],
         "type": "object"
       },
+      "Record2": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "record": true
+        },
+        "required": [
+          "kind",
+          "key",
+          "record"
+        ],
+        "type": "object"
+      },
       "RecordKey": {
         "description": "What names a record among those of its kind. The ID is opaque: compare\nit, never parse it.",
         "properties": {
@@ -13372,6 +13825,34 @@
           "open_item"
         ],
         "type": "string"
+      },
+      "RecordLine": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "$ref": "#/components/schemas/StateAt"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "record": {
+                "$ref": "#/components/schemas/Record2"
+              }
+            },
+            "required": [
+              "record"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "RecordedBlocker": {
         "properties": {
@@ -16842,6 +17323,84 @@
         ],
         "type": "object"
       },
+      "SliceMemoryCap": {
+        "properties": {
+          "bytes": {
+            "description": "The cap in bytes; none for a slice the kernel never throttles.",
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "SlowStep": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind3"
+          },
+          "ms": {
+            "format": "double",
+            "type": "number"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "source",
+          "ms"
+        ],
+        "type": "object"
+      },
+      "SlowUnit": {
+        "properties": {
+          "ended": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/UnitKind"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindTime"
+            },
+            "type": "array"
+          },
+          "space": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceId"
+              }
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/SlowStep"
+            },
+            "type": "array"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "total_ms": {
+            "description": "How long it took. A unit that keeps its connection open counts only\nits steps.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "ended",
+          "kind",
+          "subject",
+          "total_ms",
+          "kinds",
+          "steps"
+        ],
+        "type": "object"
+      },
       "SnapshotState": {
         "enum": [
           "open",
@@ -18042,6 +18601,19 @@
         ],
         "type": "object"
       },
+      "StateAt": {
+        "properties": {
+          "sequence": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sequence"
+        ],
+        "type": "object"
+      },
       "StateFilter": {
         "enum": [
           "open",
@@ -18977,6 +19549,16 @@
         ],
         "type": "object"
       },
+      "UnitKind": {
+        "enum": [
+          "request",
+          "answer",
+          "refresh",
+          "pass",
+          "event"
+        ],
+        "type": "string"
+      },
       "UnixTime": {
         "format": "int64",
         "type": "integer"
@@ -19460,6 +20042,38 @@
         ],
         "type": "object"
       },
+      "WorkMemoryLimit": {
+        "properties": {
+          "bytes": {
+            "description": "The limit in bytes; none without a limit, or for a share of RAM that\ncannot be read.",
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "percent": {
+            "description": "The share of RAM the limit is, in percent, where it is one.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "slice": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SliceMemoryCap"
+              }
+            ],
+            "description": "The cap the work slice has where it differs from `bytes`, as one\nanother Shoal left; none while it matches, or without a slice to\nread."
+          },
+          "source": {
+            "$ref": "#/components/schemas/MemoryLimitSource"
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "type": "object"
+      },
       "Workdir": {
         "oneOf": [
           {
@@ -19771,6 +20385,37 @@
           }
         ]
       },
+      "WorktreeRepository": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "owner": {
+                "$ref": "#/components/schemas/RepositoryId"
+              }
+            },
+            "required": [
+              "owner"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "candidates": {
+                "items": {
+                  "$ref": "#/components/schemas/Repository"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "candidates"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "WorktreeStatus": {
         "properties": {
           "changed_on_both_sides": {
@@ -19957,7 +20602,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.37"
+    "version": "0.38"
   },
   "methods": [
     {
@@ -30152,7 +30797,75 @@
       "x-shoal-target": "changes"
     },
     {
-      "description": "Each setting, with the layer and file it comes from, as the workspace\n`workspace` names reads them, else the registered repository\n`repository` names, else the global and shared config alone with\n`global`. Without any, as the space or checkout the client runs in reads\nthem, else the global and shared config.",
+      "description": "The registered repositories whose checkout's last sync failed, since\nwhen and why.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/failing_syncs",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/CheckoutSync"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::failing_syncs",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The registered repository a worktree outside Shoal at `path`, absolute\nor in the client's working directory, belongs to, else those it may.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/repositories/worktree_owner",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/WorktreeRepository"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::worktree_repository",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "path"
+    },
+    {
+      "description": "Each setting, with the layer and file it comes from.",
       "errors": [
         {
           "code": 1,
@@ -30231,6 +30944,529 @@
       "x-shoal-errors": {
         "codes": [
           "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Each command `shoal run` runs by name, with the layer that defines it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/commands",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "global",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/CommandDefinition"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::commands",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "What `shoal run` runs by the name `name`: a configured command's\narguments, `agent` for the name of an agent, else `unknown`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/command",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "name",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "global",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/NamedCommand"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::named_command",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "name"
+    },
+    {
+      "description": "Where the repository layers' files are: the committed file's worktree\nor checkout and the local config's repository directory.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/files",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "global",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ConfigFiles"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::files",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The agents whose command the client's `PATH` finds, as the settings\nconfigure them.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/installed_agents",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "global",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::installed_agents",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Whether the agent `agent` forks its session and the key that\ninterrupts it, as the space `space`, else the caller's own, configures\nit.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/config/agent_abilities",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "agent",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Agent"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/AgentAbilities"
+        }
+      },
+      "x-shoal-client": "shoal_client::config::agent_abilities",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "agent"
+    },
+    {
+      "description": "The effective permissions of the caller's own space, for an action in\nthe registered repository `repository` names when given. The user holds\nevery permission.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/permissions/held",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Permissions"
+        }
+      },
+      "x-shoal-client": "shoal_client::permissions::held_permissions",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The daemon's release, process and the machine it runs on.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/daemon/status",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/DaemonStatus"
+        }
+      },
+      "x-shoal-client": "shoal_client::connection::status",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The units of work that took long on the joined machine `machine` names\nby its number, name or ID, else on this one, which ended at or after\n`since`, newest first, as far as the caller's scope reaches.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/daemon/slow_units",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "machine",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "since",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/SlowUnit"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::slow_units::slow_units",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Up to `limit` entries of this machine's change log after the sequence\nnumber `after`, oldest first, only of the space `space` or the class\n`class` when given. The next page starts after the last entry's\nsequence. A removed space is named by its ID. The `read_store`\npermission governs it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/daemon/change_log",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "after",
+          "required": false,
+          "schema": {
+            "default": 0,
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        {
+          "name": "class",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EntryClass"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 100,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/Entry3"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::change_log::entries",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Every record this machine's store holds in memory, after the sequence\nof the log's last entry whose change it holds. The `read_store`\npermission governs it.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/daemon/records",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/RecordLine"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::change_log::records",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
           "scope_denied"
         ],
         "data": {
@@ -30729,6 +31965,92 @@
       }
     },
     {
+      "description": "The branches Shoal kept when it removed the spaces that worked on them,\nfor the commits only they have, of the registered repository\n`repository` names, else of every repository the caller reaches.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/kept",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/KeptBranch"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::kept_branches",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "Delete the kept branches `plan` names, as `shoal/branches/kept` lists\nthem, each with the commits only it has, and only while it is still at\nthe commit listed.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/branches/delete_kept",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "plan",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/BranchTarget"
+            },
+            "type": "array"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/KeptBranch"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::repositories::delete_kept_branches",
+      "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "stale_revision",
+          "not_ready",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
       "description": "The hub's listener and the machines of its network.",
       "errors": [
         {
@@ -30779,6 +32101,7 @@
       "x-shoal-errors": {
         "codes": [
           "not_found",
+          "not_ready",
           "scope_denied"
         ],
         "data": {
@@ -30824,6 +32147,7 @@
       "x-shoal-errors": {
         "codes": [
           "not_found",
+          "not_ready",
           "scope_denied"
         ],
         "data": {
@@ -30854,6 +32178,7 @@
       "x-shoal-errors": {
         "codes": [
           "not_found",
+          "not_ready",
           "scope_denied"
         ],
         "data": {
@@ -30898,6 +32223,7 @@
       "x-shoal-errors": {
         "codes": [
           "not_found",
+          "not_ready",
           "scope_denied"
         ],
         "data": {
@@ -30936,6 +32262,7 @@
       "x-shoal-errors": {
         "codes": [
           "not_found",
+          "not_ready",
           "scope_denied"
         ],
         "data": {
