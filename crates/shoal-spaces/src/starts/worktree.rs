@@ -2,7 +2,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{model::WorktreeSelector, space_names::SpaceSelector};
 
 use super::{NewSpace, home::Recorded};
 use crate::{
@@ -15,6 +15,8 @@ use crate::{
 pub enum Worktree<'a> {
     Opening(Box<Opening<'a>>),
     Child(Child),
+    /// One the new space writes and works in, whose home may be elsewhere.
+    Existing(WorktreeSelector),
 }
 
 pub struct Opening<'a> {
@@ -34,35 +36,37 @@ pub struct Child {
 impl Spaces {
     /// Records the new space with the worktree in one transaction. A scoped
     /// `caller` takes over no workspace outside its scope.
-    pub(super) async fn add_worktree(
+    pub(super) async fn open_worktree(
         &self,
         daemon: &dyn Daemon,
         repository: RepositoryId,
-        worktree: Worktree<'_>,
+        mut opening: Opening<'_>,
         new: NewSpace,
         caller: &Caller,
     ) -> Result<OpenedWorkspace> {
-        match worktree {
-            Worktree::Opening(mut opening) => {
-                opening.new.options.name = new.name;
-                if let Some(pooled) = new.pooled {
-                    (opening.new.id, opening.new.number) = (Some(pooled.id), Some(pooled.number));
-                }
-                let repository = Selector::from(repository);
-                (self.open_for_start(daemon, repository, *opening, new.parent, caller)).await
-            }
-            Worktree::Child(mut child) => {
-                child.options.name = new.name;
-                let parent = new.parent;
-                let workspace = self
-                    .record_child(daemon, &parent, &repository, child)
-                    .await?;
-                Ok(OpenedWorkspace {
-                    workspace,
-                    reused: false,
-                })
-            }
+        opening.new.options.name = new.name;
+        if let Some(pooled) = new.pooled {
+            (opening.new.id, opening.new.number) = (Some(pooled.id), Some(pooled.number));
         }
+        let repository = Selector::from(repository);
+        (self.open_for_start(daemon, repository, opening, new.parent, caller)).await
+    }
+
+    pub(super) async fn add_child(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+        mut child: Child,
+        new: NewSpace,
+    ) -> Result<OpenedWorkspace> {
+        child.options.name = new.name;
+        let workspace = self
+            .record_child(daemon, &new.parent, repository, child)
+            .await?;
+        Ok(OpenedWorkspace {
+            workspace,
+            reused: false,
+        })
     }
 
     async fn record_child(
@@ -216,6 +220,7 @@ impl From<OpenedWorkspace> for Recorded {
     fn from(OpenedWorkspace { workspace, reused }: OpenedWorkspace) -> Self {
         Self {
             space: workspace.into(),
+            new_space: !reused,
             reused,
             awaits_preparation: !reused,
         }

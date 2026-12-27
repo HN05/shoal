@@ -2,7 +2,7 @@ use proptest::{collection::vec, option, prelude::*, test_runner::TestRunner};
 use shoal_core::test_support::properties::config;
 use shoal_protocol::hub::Member;
 
-use super::super::{Destination, Facts, Located, Machine, destination};
+use super::super::{Destination, Facts, Located, LocatedWorktree, Machine, destination};
 
 fn machine() -> impl Strategy<Value = Machine> {
     prop_oneof![
@@ -35,6 +35,13 @@ fn copied() -> impl Strategy<Value = Located> {
     located_on(prop_oneof![machine(), Just(Machine::Pool)])
 }
 
+fn worktree() -> impl Strategy<Value = LocatedWorktree> {
+    (1..20u32, machine()).prop_map(|(number, machine)| LocatedWorktree {
+        worktree: format!("w{number}"),
+        machine,
+    })
+}
+
 fn facts() -> impl Strategy<Value = Facts> {
     let needs = option::of(Just("--path"));
     (
@@ -44,15 +51,28 @@ fn facts() -> impl Strategy<Value = Facts> {
         option::of(located()),
         option::of(copied()),
         vec(located(), 0..3),
+        vec(worktree(), 0..3),
+        option::of(worktree()),
     )
         .prop_map(
-            |(named, needs_here, in_workspace, reopened, copied, reads)| Facts {
+            |(
                 named,
                 needs_here,
                 in_workspace,
                 reopened,
                 copied,
                 reads,
+                read_worktrees,
+                written,
+            )| Facts {
+                named,
+                needs_here,
+                in_workspace,
+                reopened,
+                copied,
+                reads,
+                read_worktrees,
+                written,
             },
         )
 }
@@ -76,6 +96,8 @@ fn reached_only(facts: &Facts) -> Facts {
         reopened: facts.reopened.as_ref().and_then(reached),
         copied: facts.copied.as_ref().and_then(reached),
         reads: facts.reads.iter().filter_map(reached).collect(),
+        read_worktrees: facts.read_worktrees.clone(),
+        written: facts.written.clone(),
     }
 }
 
@@ -100,10 +122,14 @@ fn pointed(facts: &Facts) -> Vec<String> {
         .chain(located)
         .map(|machine| name(&machine))
         .collect();
-    // A start that runs elsewhere reads replicas of the worktrees it reads.
+    // A start that runs elsewhere works in and reads replicas.
     if names.is_empty() {
-        let reads = facts.reads.iter();
-        names = reads.map(|read| name(&read.machine)).collect();
+        names.extend(facts.written.iter().map(|written| name(&written.machine)));
+    }
+    if names.is_empty() {
+        let worktrees = facts.read_worktrees.iter().map(|read| &read.machine);
+        let spaces = facts.reads.iter().map(|read| &read.machine);
+        names = worktrees.chain(spaces).map(name).collect();
     }
     names.dedup();
     names.sort();

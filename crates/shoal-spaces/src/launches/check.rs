@@ -30,6 +30,7 @@ impl Spaces {
         mut launch: Launch,
         caller: &Caller,
     ) -> Result<Option<Workspace>> {
+        self.name_written_repository(daemon, &mut launch).await?;
         // That machine checks a launch its destination fixes there.
         self.route_to_destination(daemon, &mut launch, caller)
             .await?;

@@ -7,6 +7,7 @@ use shoal_protocol::protocol::{Launched, Started};
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::{blockers::AgentWork, shape::Shape, space::agent_request};
+use crate::reads::StartReads;
 use crate::starts::{Preparing, Recorded};
 use crate::state::WorkspaceState;
 use crate::{
@@ -67,8 +68,9 @@ impl Spaces {
         }
         let work = shape.worker_issues(&**daemon, &workspace).await?;
         let blockers = (self.launch_blockers(&**daemon, &launch, work, caller)).await?;
-        if !launch.reads.is_empty() {
-            let reads = self.check_reads(&**daemon, caller, &launch.reads).await?;
+        let reads = StartReads::of(&launch);
+        if !reads.is_empty() {
+            let reads = self.check_reads(&**daemon, caller, &reads).await?;
             workspace.accesses = self.read_all(daemon, &workspace.id, &reads, caller).await?;
         }
         if unprepared(&workspace) {
@@ -120,6 +122,7 @@ impl Spaces {
         let preparing = (preparing.resolved(above.as_ref(), inherited, settings)).await?;
         let recorded = Recorded {
             space: workspace.into(),
+            new_space: false,
             reused: true,
             awaits_preparation: true,
         };
@@ -156,7 +159,8 @@ impl Spaces {
         self.check_named_blockers(daemon, launch, Some(workspace.repository_id()), caller)
             .await?;
         self.check_takes_worker(daemon, launch, &workspace).await?;
-        self.check_reads(daemon, caller, &launch.reads).await?;
+        self.check_reads(daemon, caller, &StartReads::of(launch))
+            .await?;
         Ok(workspace)
     }
 

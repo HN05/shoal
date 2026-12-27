@@ -6,9 +6,11 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::forge::items::reference::ItemInput;
 use shoal_protocol::hub::{Member, directory::Listed};
 use shoal_protocol::launches::{Launch, SpaceChoice, StartTarget};
+use shoal_protocol::model::{Access, WorktreeSelector};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
+use crate::replicas::Whereabouts;
 use crate::scope::{Caller, Requester};
 use crate::workspace::base_space::names_space;
 use shoal_core::launches;
@@ -16,7 +18,7 @@ use shoal_core::launches;
 pub(crate) mod decide;
 
 pub(crate) use decide::{Destination, Machine};
-use decide::{Facts, Located};
+use decide::{Facts, Located, LocatedWorktree};
 
 impl Spaces {
     pub(in crate::launches) async fn launch_destination(
@@ -42,14 +44,26 @@ impl Spaces {
         if launch.machine.is_none() && daemon.machines().other_machines().await.is_empty() {
             return Ok(Destination::Fixed(Machine::Here));
         }
-        let facts = Facts {
+        let mut facts = Facts {
             named: self.named_destination(daemon, launch).await?,
             needs_here: needs_here(launch, caller),
             in_workspace: self.located_in(daemon, launch, caller).await?,
             reopened: self.located_reopen(daemon, launch, caller).await?,
             copied: self.located_copy(daemon, launch, caller).await?,
-            reads: self.located_reads(daemon, launch, caller).await?,
+            ..Facts::default()
         };
+        // Once a rule fixes the machine, that one checks the access to the
+        // worktrees, which it may give through its replica.
+        if let Some(worktree) = &launch.write
+            && decide::open(&facts)
+        {
+            let written = self.located_worktree(daemon, (worktree, Access::Write), caller);
+            facts.written = Some(written.await?);
+        }
+        if decide::open(&facts) {
+            facts.reads = self.located_reads(daemon, launch, caller).await?;
+            facts.read_worktrees = self.located_read_worktrees(daemon, launch, caller).await?;
+        }
         decide::destination(&facts)
     }
 
@@ -156,6 +170,52 @@ impl Spaces {
         Ok(located)
     }
 
+    async fn located_read_worktrees(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &Launch,
+        caller: &Caller,
+    ) -> Result<Vec<LocatedWorktree>> {
+        let mut located = Vec::new();
+        for read in &launch.read_worktrees {
+            located.push((self.located_worktree(daemon, (read, Access::Read), caller)).await?);
+        }
+        Ok(located)
+    }
+
+    /// The machine of the worktree's home, or this one while the home is
+    /// offline and this machine has a replica. A worktree the caller has no
+    /// `access` to is refused first, so no refusal tells where it is.
+    async fn located_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        (selector, access): (&WorktreeSelector, Access),
+        caller: &Caller,
+    ) -> Result<LocatedWorktree> {
+        let machine = match self.locate_worktree(daemon, selector).await? {
+            Whereabouts::Here(_) => {
+                (self.check_home_access(daemon, caller, selector, access)).await?;
+                Machine::Here
+            }
+            Whereabouts::Elsewhere(elsewhere) => {
+                let home = crate::replicas::joined_machine(daemon, &elsewhere.home).await?;
+                let known = caller.controls_every_space() && !home.connected;
+                if !known {
+                    let from = (&elsewhere, &home);
+                    (self.ensure_home_gives(daemon, caller, from, access)).await?;
+                }
+                match home.connected || elsewhere.replica.is_none() {
+                    true => Machine::Elsewhere(Box::new(home)),
+                    false => Machine::Here,
+                }
+            }
+        };
+        Ok(LocatedWorktree {
+            worktree: selector.to_string(),
+            machine,
+        })
+    }
+
     async fn space_located(
         &self,
         daemon: &dyn Daemon,
@@ -193,6 +253,9 @@ impl Spaces {
         launch: &Launch,
         caller: &Caller,
     ) -> Result<Option<Located>> {
+        if launch.write.is_some() {
+            return Ok(None);
+        }
         // A copy starts a new workspace, which reopens no issue's.
         let copies =
             launch.copy.is_some() || launch.checkpoint.is_some() || launch.carried_copy.is_some();

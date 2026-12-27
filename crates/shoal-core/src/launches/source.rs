@@ -8,6 +8,7 @@ pub fn names_nothing(launch: &Launch) -> bool {
 fn names_no_branch(launch: &Launch) -> bool {
     let names_link = !matches!(launch.target, None | Some(StartTarget::Repository(_)));
     launch.in_workspace.is_none()
+        && launch.write.is_none()
         && launch.branch.is_none()
         && launch.issue.is_none()
         && launch.pr.is_none()

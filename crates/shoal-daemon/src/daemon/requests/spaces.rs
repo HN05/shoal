@@ -110,6 +110,12 @@ pub(super) async fn handle(
             let setup = (manager.spaces).setup_of(&**manager, caller, &worktree);
             Body::WorktreeSetup(Box::new(setup.await?))
         }
+        SpaceMethod::CheckWorktreeAccess { worktree, access } => {
+            (manager.spaces)
+                .check_home_access(&**manager, caller, &worktree, access)
+                .await?;
+            Body::Ok
+        }
         SpaceMethod::ResolveCurrent { current, directory } => {
             let resolved =
                 shoal_resolver::resolve_current(&**manager, caller, directory.as_deref(), current);
@@ -428,6 +434,7 @@ impl Checked for SpaceMethod {
             | Self::ChangeDirectory { .. }
             | Self::EnterWorktree { .. }
             | Self::WorktreeSetup { .. }
+            | Self::CheckWorktreeAccess { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -462,6 +469,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ContainingWorktree { .. }
             | SpaceMethod::FindWorktree { .. }
             | SpaceMethod::WorktreeSetup { .. }
+            | SpaceMethod::CheckWorktreeAccess { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. } => None,
@@ -531,6 +539,7 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::FindWorktree { .. }
             | SpaceMethod::ListWorktrees
             | SpaceMethod::WorktreeSetup { .. }
+            | SpaceMethod::CheckWorktreeAccess { .. }
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. }

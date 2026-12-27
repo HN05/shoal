@@ -1534,7 +1534,9 @@ async fn a_restored_space_keeps_the_base_its_start_recorded() {
         parent: SpaceId::root(),
     };
     let with = crate::chats::StartedWith {
-        base: Some("release".into()),
+        worktree: crate::start_plan::Planned::Left {
+            base: Some("release".into()),
+        },
         ..Default::default()
     };
     let space = (manager.spaces).record_started_chat(&*manager, Some((&repo.id).into()), new, with);

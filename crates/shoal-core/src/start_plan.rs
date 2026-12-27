@@ -88,6 +88,12 @@ pub enum Planned<W> {
     },
 }
 
+impl<W> Default for Planned<W> {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
 impl<W> Planned<W> {
     pub const NONE: Self = Self::Left { base: None };
 

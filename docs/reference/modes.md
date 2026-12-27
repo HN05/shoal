@@ -107,7 +107,8 @@ shoal start --mode chat --read s12 --prompt "Explain the migration"
 shoal start --mode worker --in s12
 ```
 
-Use `--read` for a separate space with access to a workspace. Use
+Use `--read` for a separate space with access to a workspace, and
+`--write w12` for a new space that works in a worktree. Use
 `--in` to start [that workspace's own agent](agents.md#start-a-workspaces-own-agent).
 Chat modes cannot use `--in`.
 

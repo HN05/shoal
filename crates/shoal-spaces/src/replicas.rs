@@ -13,6 +13,8 @@ pub mod records;
 mod setting_up;
 
 pub(crate) use home::joined_machine;
+pub(crate) use locating::{Elsewhere, Whereabouts};
+pub(crate) use making::Answered;
 
 /// The copy of a worktree this machine has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

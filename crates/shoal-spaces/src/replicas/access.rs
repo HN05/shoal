@@ -2,20 +2,22 @@
 //! machine, to this machine's replica of it.
 use std::sync::Arc;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::{Question, worktrees::Decision};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::hub::Member;
 use shoal_protocol::model::{
     AskedAccess, AskedReplica, EnteredWorktree, GivenAccess, WorktreeHold, WorktreeSelector,
 };
+use shoal_protocol::protocol::{Operation, SpaceMethod};
 use shoal_store::State;
 use shoal_store::workspace_records::StoredCheckout;
 
 use super::locating::{Elsewhere, Whereabouts};
 use super::making::Taken;
 use crate::accesses::records as accesses;
-use crate::scope::{Caller, unreached_worktree};
+use crate::scope::Caller;
 use crate::state::WorkspaceState;
 use crate::{Spaces, daemon::Daemon, model::Access};
 
@@ -78,10 +80,8 @@ impl Spaces {
         let found = self.locate_worktree(&**daemon, selector).await?;
         let worktree = found.worktree().clone();
         match &found {
-            Whereabouts::Here(here) => {
-                let message = unreached_worktree(&here.label());
-                self.ensure_reads(&**daemon, caller, &worktree, message)
-                    .await?;
+            Whereabouts::Here(_) => {
+                (self.check_home_access(&**daemon, caller, selector, Access::Read)).await?;
             }
             Whereabouts::Elsewhere(elsewhere) => {
                 let reached = self.reaches_replica(&**daemon, caller, elsewhere, Question::Read);
@@ -104,16 +104,52 @@ impl Spaces {
         })
     }
 
-    async fn ensure_reads(
+    /// Refuses unless the caller may start a space with `access` to the
+    /// worktree `selector` names. The home decides for one elsewhere.
+    pub async fn check_home_access(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        worktree: &WorktreeId,
-        message: String,
+        selector: &WorktreeSelector,
+        access: Access,
     ) -> Result<()> {
+        let Whereabouts::Here(here) = self.locate_worktree(daemon, selector).await? else {
+            return Ok(());
+        };
+        let question = needed(access, access == Access::Write);
+        let message = format!("{} is outside this space's scope", here.label());
         let coordination = daemon.coordination();
         let daemon = daemon.coordination_daemon();
-        (coordination.ensure_worktree(daemon, caller, worktree, Question::Read, message)).await
+        (coordination.ensure_worktree(daemon, caller, &here.id, question, message)).await
+    }
+
+    /// [`Self::check_home_access`] of a worktree elsewhere, which its home
+    /// `home` answers unless the caller reaches this machine's replica. The
+    /// refusal of a scoped caller names no machine.
+    pub(crate) async fn ensure_home_gives(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        (elsewhere, home): (&Elsewhere, &Member),
+        access: Access,
+    ) -> Result<()> {
+        let question = needed(access, access == Access::Write);
+        if self
+            .reaches_replica(daemon, caller, elsewhere, question)
+            .await?
+        {
+            return Ok(());
+        }
+        ensure!(
+            home.connected,
+            "the home machine of worktree {} is not connected, so it cannot check your access to it",
+            elsewhere.worktree
+        );
+        let worktree = WorktreeSelector::Id(elsewhere.worktree.clone());
+        let asking = Operation::Space(SpaceMethod::CheckWorktreeAccess { worktree, access });
+        (daemon.relay().ask_machine(home, asking, caller))
+            .await
+            .map(drop)
     }
 
     /// Whether the caller has the access `question` asks of this machine's

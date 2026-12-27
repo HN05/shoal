@@ -1,8 +1,11 @@
 use shoal_protocol::hub::directory::{Listed, RepositoryOrigin};
 use shoal_protocol::launches::Launch;
 
-use super::{needs_here, reopens};
+use shoal_protocol::model::WorktreeSelector;
+
+use super::{Destination, Machine, needs_here, reopens};
 use crate::scope::Caller;
+use crate::stand_in::{CONFIG, Fixture, machines::Desk};
 
 #[test]
 fn a_start_needs_the_caller_s_machine_for_what_only_it_has() {
@@ -99,4 +102,37 @@ fn a_branch_link_names_the_branch_a_start_reopens() {
         ..launch
     };
     assert_eq!(super::named_branch(&named).as_deref(), Some("fresh"));
+}
+
+#[tokio::test]
+async fn a_start_whose_machine_is_fixed_leaves_its_worktrees_to_that_machine() {
+    let manager = Fixture::supplying(CONFIG, |daemon| {
+        daemon.alone();
+        daemon.machines = Box::new(Desk);
+    })
+    .await;
+    // No machine can be asked for it.
+    let unknown = WorktreeSelector::Number(99.into());
+    let reads = Launch {
+        read_worktrees: vec![unknown.clone()],
+        ..Launch::default()
+    };
+    let writes = Launch {
+        write: Some(unknown),
+        ..Launch::default()
+    };
+
+    for launch in [reads, writes] {
+        let open = (manager.spaces).launch_destination(&*manager, &launch, Caller::root());
+        assert!(open.await.is_err(), "{launch:?}");
+        let fixed = Launch {
+            needs_this_machine: true,
+            ..launch
+        };
+        let destination = (manager.spaces)
+            .launch_destination(&*manager, &fixed, Caller::root())
+            .await
+            .unwrap();
+        assert!(matches!(destination, Destination::Fixed(Machine::Here)));
+    }
 }

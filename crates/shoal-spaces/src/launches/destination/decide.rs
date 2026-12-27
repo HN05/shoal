@@ -51,12 +51,27 @@ pub(crate) struct Facts {
     /// The worktrees `--read` names fix the machine only when nothing else
     /// does; a start that runs elsewhere reads replicas of them.
     pub reads: Vec<Located>,
+    pub read_worktrees: Vec<LocatedWorktree>,
+    /// The worktree `--write` names, which a start that something else sends
+    /// elsewhere works in a replica of.
+    pub written: Option<LocatedWorktree>,
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct LocatedWorktree {
+    pub worktree: String,
+    pub machine: Machine,
 }
 
 #[derive(Debug)]
 pub(crate) enum Destination {
     Fixed(Machine),
     Placed,
+}
+
+/// Whether none of `facts` fixes the machine.
+pub(crate) fn open(facts: &Facts) -> bool {
+    pointing(facts).is_empty()
 }
 
 pub(crate) fn destination(facts: &Facts) -> Result<Destination> {
@@ -115,7 +130,23 @@ fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
         let said = format!("the workspace {} it copies", source.space);
         pointing.push(located(source, said));
     }
+    let placed = |located: &LocatedWorktree, flag: &str| {
+        let machine = &located.machine;
+        let said = format!(
+            "the worktree {} that {flag} names is on {}",
+            located.worktree,
+            machine.described()
+        );
+        (said, machine.clone())
+    };
+    if pointing.is_empty()
+        && let Some(written) = &facts.written
+    {
+        pointing.push(placed(written, "--write"));
+    }
     if pointing.is_empty() {
+        let worktrees = facts.read_worktrees.iter();
+        pointing.extend(worktrees.map(|read| placed(read, "--read")));
         for read in facts.reads.iter().filter(reached) {
             let said = format!("the workspace {} that --read names", read.space);
             pointing.push(located(read, said));

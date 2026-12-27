@@ -1,3 +1,4 @@
+use super::StartReads;
 use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::lifecycle::Removal;
 use crate::model::{Access, Space, Workspace, WorktreeAccess};
@@ -8,6 +9,7 @@ use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
@@ -118,12 +120,19 @@ async fn removing_a_read_workspace_ends_its_reading_tells_the_reader_and_keeps_i
     assert_eq!(kinds, [AlertKind::ReadEnded]);
 }
 
+fn of_spaces<const N: usize>(spaces: [SpaceSelector; N]) -> StartReads {
+    StartReads {
+        spaces: spaces.into(),
+        ..Default::default()
+    }
+}
+
 #[tokio::test]
 async fn a_recorded_start_reads_what_is_left_and_warns_of_a_worktree_gone_since() {
     let manager = Fixture::new().await;
     let (fix, docs, chat) = spaces(&manager).await;
     remove(&manager, &fix).await;
-    let both = [selector(&fix), selector(&docs)];
+    let both = of_spaces([selector(&fix), selector(&docs)]);
     let daemon = manager.daemon();
     let reading = manager
         .spaces
@@ -142,13 +151,13 @@ async fn a_start_s_checked_reads_name_each_worktree_by_its_id() {
     let by_number = SpaceSelector::parse(&Selector::from(fix.number).to_string()).unwrap();
     let checked = (manager
         .spaces
-        .check_reads(&*manager, Caller::root(), &[by_number]))
+        .check_reads(&*manager, Caller::root(), &of_spaces([by_number])))
     .await
     .unwrap();
-    assert_eq!(checked, [selector(&fix)]);
+    assert_eq!(checked, of_spaces([selector(&fix)]));
 }
 
-async fn outside_read(value: Acting) -> anyhow::Result<Vec<SpaceSelector>> {
+async fn outside_read(value: Acting) -> anyhow::Result<StartReads> {
     let manager = Fixture::new().await;
     let (fix, ..) = spaces(&manager).await;
     let repo = manager.find_repository("repo").await.unwrap();
@@ -161,7 +170,7 @@ async fn outside_read(value: Acting) -> anyhow::Result<Vec<SpaceSelector>> {
     let caller = Caller::of_space(reader.id);
     (manager
         .spaces
-        .check_reads(&*manager, &caller, &[selector(&fix)]))
+        .check_reads(&*manager, &caller, &of_spaces([selector(&fix)])))
     .await
 }
 
@@ -185,4 +194,51 @@ async fn read_any_space_of_propose_asks_to_read_a_worktree_outside_the_subtree()
     let outside = refused.downcast_ref::<OutsideReach>();
     let questions = outside.map(|outside| (outside.asking.iter()).map(|asking| asking.question));
     assert_eq!(questions.map(Vec::from_iter), Some(vec![Question::Read]));
+}
+
+fn of_worktrees(worktrees: &[&Workspace]) -> StartReads {
+    let id =
+        |workspace: &&Workspace| WorktreeSelector::Id(workspace.repository.worktree.id.clone());
+    StartReads {
+        worktrees: worktrees.iter().map(id).collect(),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_start_that_reads_a_worktree_its_space_writes_is_refused() {
+    let manager = Fixture::new().await;
+    let (fix, ..) = spaces(&manager).await;
+    let (daemon, own) = (manager.daemon(), of_worktrees(&[&fix]));
+
+    let read = (manager.spaces).read_all(&daemon, &fix.id, &own, Caller::root());
+    let refused = read.await.unwrap_err().to_string();
+
+    assert!(refused.contains("writes"), "{refused}");
+    let state = manager.store.state();
+    let worktree = &fix.repository.worktree.id;
+    let access = crate::accesses::records::access(&state, &fix.id, worktree);
+    assert_eq!(access, Some(Access::Write));
+}
+
+#[tokio::test]
+async fn a_start_that_reads_a_worktree_keeps_the_hold_its_space_has() {
+    let manager = Fixture::new().await;
+    let (fix, _, chat) = spaces(&manager).await;
+    let worktree = fix.repository.worktree.id.clone();
+    let (daemon, held) = (manager.daemon(), of_worktrees(&[&fix]));
+    let hold = Some(crate::model::WorktreeHold::default());
+    (manager.spaces)
+        .set_worktree_access(&*manager, &chat.id, &worktree, Access::Read, hold)
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .read_all(&daemon, &chat.id, &held, Caller::root())
+        .await
+        .unwrap();
+
+    let accesses = crate::accesses::records::accessors(&manager.store.state(), &worktree);
+    let own = accesses.iter().find(|access| access.space == chat.id);
+    assert!(own.is_some_and(|own| own.hold), "{accesses:?}");
 }

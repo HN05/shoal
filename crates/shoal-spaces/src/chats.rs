@@ -14,6 +14,7 @@ use anyhow::{Result, bail, ensure};
 
 use crate::{
     model::{Repository, Space, SpaceLinks, SpaceRepository, Workdir},
+    start_plan::Planned,
     {events, spaces, store},
 };
 use shoal_core::tmp_dirs;
@@ -36,7 +37,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         repository: Option<crate::repository::Selector>,
         new: NewSpaceRecord,
-        StartedWith { labels, base }: StartedWith,
+        StartedWith { labels, worktree }: StartedWith,
     ) -> Result<Space> {
         let NewSpaceRecord {
             name,
@@ -51,6 +52,10 @@ impl Spaces {
         } = new;
         let name = name.checked()?;
         let workplace = self.reserve_workplace(daemon, repository, None).await?;
+        let (workplace, base) = match worktree {
+            Planned::Opens(worktree) => (workplace.in_worktree(worktree), None),
+            Planned::Left { base } => (workplace, base),
+        };
         let started_at = crate::time::UnixTime::now();
         let (id, number) = match pooled {
             Some(pooled) => (pooled.id, pooled.number),
@@ -164,6 +169,14 @@ impl Spaces {
         })
     }
 
+    /// Forgets a chat whose start failed before its agent ran.
+    pub(crate) async fn forget_failed_start(&self, id: &SpaceId, failure: String) -> Result<()> {
+        let id = id.clone();
+        (self.store)
+            .write(move |tx| forget_unstarted(tx, &id, &failure))
+            .await
+    }
+
     /// A chat that cannot have a temporary directory never ran, so it is
     /// forgotten.
     async fn give_tmp_dir(
@@ -177,11 +190,7 @@ impl Spaces {
                 Ok(chat)
             }
             Err(error) => {
-                let id = chat.id.clone();
-                let failure = format!("{error:#}");
-                (self.store)
-                    .write(move |tx| forget_unstarted(tx, &id, &failure))
-                    .await?;
+                (self.forget_failed_start(&chat.id, format!("{error:#}"))).await?;
                 Err(error)
             }
         }
@@ -279,8 +288,7 @@ pub struct NewSpaceRecord {
 #[derive(Default)]
 pub(crate) struct StartedWith {
     pub labels: shoal_protocol::labels::Labels,
-    /// What the worktree the space adds builds on.
-    pub base: Option<String>,
+    pub worktree: Planned<WorktreeId>,
 }
 
 /// What is recorded beside a new space, in its transaction.

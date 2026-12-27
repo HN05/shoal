@@ -67,6 +67,7 @@ pub(super) fn runs() -> Vec<StoredRun> {
     runs.push(launching());
     runs.push(labelled());
     runs.extend(with_agent_settings());
+    runs.extend(in_existing_worktrees());
     runs
 }
 
@@ -138,6 +139,32 @@ fn with_agent_settings() -> impl Iterator<Item = StoredRun> {
         };
         let name = format!("tiered-{index}");
         StoredRun::of(18 + index as i64, ("global", &name), &run, pending)
+    })
+}
+
+/// Launches that read and write a worktree by each of its selectors.
+fn in_existing_worktrees() -> impl Iterator<Item = StoredRun> {
+    let run = TriggerRun {
+        at: UnixTime::from_seconds(1_700_000_900),
+        origin: RunOrigin::Source,
+        outcome: RunOutcome::Launching,
+        reason: None,
+        space_id: None,
+        queue_entry: None,
+        item: None,
+    };
+    let selectors = [json!({"number": 7}), json!({"id": "fix"})];
+    (24..).zip(selectors).map(move |(id, worktree)| {
+        let launch = json!({"read_worktrees": [worktree], "write": worktree});
+        let waiting = Waiting {
+            launch: serde_json::from_value(launch).unwrap(),
+            key: None,
+        };
+        let pending = Pending {
+            waiting: Some(waiting),
+            firing: None,
+        };
+        StoredRun::of(id, ("global", "worktrees"), &run, pending)
     })
 }
 

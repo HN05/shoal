@@ -1,6 +1,6 @@
 use shoal_protocol::hub::Member;
 
-use super::{Destination, Facts, Located, Machine, destination};
+use super::{Destination, Facts, Located, LocatedWorktree, Machine, destination};
 
 fn machine(name: &str, connected: bool) -> Machine {
     let mut member = Member::unlisted(name.into());
@@ -231,3 +231,40 @@ fn a_refusal_never_names_the_machine_of_a_space_outside_the_caller_s_scope() {
 }
 
 mod properties;
+
+fn worktree(number: &str, machine: Machine) -> LocatedWorktree {
+    LocatedWorktree {
+        worktree: number.to_owned(),
+        machine,
+    }
+}
+
+#[test]
+fn a_start_goes_where_the_worktree_it_writes_is_whatever_it_reads() {
+    let facts = Facts {
+        written: Some(worktree("w12", desk())),
+        reads: vec![on("7", Machine::Here)],
+        read_worktrees: vec![worktree("w3", Machine::Here)],
+        ..Facts::default()
+    };
+    assert_eq!(going(facts), "desk");
+    let named = Facts {
+        named: Some(machine("laptop", true)),
+        written: Some(worktree("w12", desk())),
+        ..Facts::default()
+    };
+    assert_eq!(going(named), "laptop");
+}
+
+#[test]
+fn a_start_that_reads_worktrees_of_two_machines_names_both() {
+    let refused = refused(Facts {
+        read_worktrees: vec![worktree("w12", desk()), worktree("w3", Machine::Here)],
+        ..Facts::default()
+    });
+    assert!(
+        refused.contains("worktree w12 that --read names is on machine desk")
+            && refused.contains("worktree w3 that --read names is on this machine"),
+        "{refused}"
+    );
+}

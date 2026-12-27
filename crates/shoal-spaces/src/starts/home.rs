@@ -1,7 +1,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result};
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::space_names::SpaceName;
 
 use super::{NewSpace, worktree::Worktree};
@@ -24,6 +24,10 @@ pub struct Home<'a> {
 
 pub struct Recorded {
     pub space: Space,
+    /// The start made this space, whatever worktree it works in.
+    pub new_space: bool,
+    /// The space or its worktree was there before, so the worktree's
+    /// post-setup hook does not run.
     pub reused: bool,
     pub awaits_preparation: bool,
 }
@@ -86,6 +90,11 @@ impl Spaces {
                     .space_settings_with_templates(&parent.await?, repository))
                 .await;
             }
+            Some(Worktree::Existing(worktree)) => {
+                if let Some(settings) = self.existing_settings(daemon, worktree).await? {
+                    return Ok(settings);
+                }
+            }
             None => {}
         }
         match repository {
@@ -134,15 +143,25 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Recorded> {
         match worktree {
-            Planned::Opens(worktree) => {
+            Planned::Opens(Worktree::Existing(worktree)) => {
+                (self.record_in_existing(daemon, &worktree, new, agent, caller)).await
+            }
+            Planned::Opens(Worktree::Opening(opening)) => {
                 let repository = repository.context("a worktree is of a repository")?;
-                let added = self.add_worktree(daemon, repository, worktree, new, caller);
+                let opened = self.open_worktree(daemon, repository, *opening, new, caller);
+                Ok(opened.await?.into())
+            }
+            Planned::Opens(Worktree::Child(child)) => {
+                let repository = repository.context("a worktree is of a repository")?;
+                let added = self.add_child(daemon, &repository, child, new);
                 Ok(added.await?.into())
             }
             Planned::Left { base } => {
-                let space = self.record_new_space(daemon, (repository, base), new, agent);
+                let worktree = Planned::Left { base };
+                let space = self.record_new_space(daemon, (repository, worktree), new, agent);
                 Ok(Recorded {
                     space: space.await?,
+                    new_space: true,
                     reused: false,
                     awaits_preparation: false,
                 })
@@ -150,10 +169,10 @@ impl Spaces {
         }
     }
 
-    async fn record_new_space(
+    pub(super) async fn record_new_space(
         &self,
         daemon: &dyn Daemon,
-        (repository, base): (Option<RepositoryId>, Option<String>),
+        (repository, worktree): (Option<RepositoryId>, Planned<WorktreeId>),
         NewSpace {
             labels,
             name,
@@ -164,7 +183,7 @@ impl Spaces {
         }: NewSpace,
         agent: Option<&QueuedLaunch>,
     ) -> Result<Space> {
-        let agent = agent.context("a space without a worktree starts with an agent")?;
+        let agent = agent.context("a space without a worktree of its own starts with an agent")?;
         let repository = repository.map(Selector::from);
         (self.ensure_parent_takes(daemon, repository.as_ref(), &parent)).await?;
         let new = NewSpaceRecord {
@@ -178,7 +197,7 @@ impl Spaces {
             disposable,
             pooled,
         };
-        let with = StartedWith { labels, base };
+        let with = StartedWith { labels, worktree };
         (self.record_started_chat(daemon, repository, new, with)).await
     }
 }

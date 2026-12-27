@@ -376,3 +376,45 @@ fn a_workspace_at_a_commit_takes_its_base_and_nothing_that_names_a_branch() {
     // The worker of an existing workspace keeps that workspace's head.
     at_commit(in_workspace(|_| {})).unwrap();
 }
+
+fn writing(change: impl FnOnce(&mut Launch)) -> Launch {
+    launch(None, |launch| {
+        launch.write = Some("w12".parse().unwrap());
+        change(launch);
+    })
+}
+
+#[test]
+fn a_start_that_writes_a_worktree_takes_an_issue_but_nothing_that_names_a_new_one() {
+    let plain = writing(|_| {});
+    decide_arguments(&plain).unwrap();
+    decide_arguments(&writing(|launch| launch.issue = issue("7"))).unwrap();
+    assert!(decides_space(&plain));
+    assert!(!source::names_nothing(&plain));
+    let refuses = |flag: &str, change: fn(&mut Launch)| {
+        let error = decide_arguments(&writing(change)).unwrap_err().to_string();
+        assert!(
+            error.starts_with(&format!("{flag} does not apply")),
+            "{error}"
+        );
+    };
+    let forwarded = writing(|launch| {
+        launch.repository = Some("https://forge.example/o/r".into());
+        launch.forwarded = Some(Default::default());
+    });
+    decide_arguments(&forwarded).unwrap();
+    refuses("--branch", |l| l.branch = Some("fix".into()));
+    refuses("--base", |l| l.base = Some("main".into()));
+    refuses("--repo", |l| l.repository = Some("app".into()));
+    refuses("<repository>", |l| l.target = Some("app".parse().unwrap()));
+    refuses("--disposable", |l| l.disposable = true);
+    refuses("--skip-setup", |l| l.skip_setup = true);
+}
+
+#[test]
+fn a_start_that_writes_a_worktree_needs_a_mode_that_opens_one_on_a_branch() {
+    let fits = |shape| ensure_fits(&writing(|_| {}), shape, Some(&"mode".into()));
+    fits((true, true)).unwrap();
+    assert!(fits((false, true)).is_err());
+    assert!(fits((true, false)).is_err());
+}

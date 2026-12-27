@@ -14,6 +14,7 @@ use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::hub::MachineSelector;
 use shoal_protocol::launches::{ItemChoice, Launch, SpaceChoice, StartTarget};
 use shoal_protocol::links::issue::Claim;
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::space_names::SpaceSelector;
 
 fn start_target(input: &str) -> Result<StartTarget, String> {
@@ -131,10 +132,22 @@ pub struct StartArgs {
         conflicts_with_all = ["branch", "path", "base", "git_profile", "skip_setup", "copy", "checkpoint"]
     )]
     pub in_workspace: Option<Option<SpaceSelector>>,
-    /// A space, by number or ID, whose worktree the new space reads: its
-    /// agent tool gets it as a readable directory. Repeatable.
-    #[arg(long = "read", value_name = "SPACE")]
-    pub reads: Vec<SpaceSelector>,
+    /// A worktree the new space reads, as w12, or a space by number or ID
+    /// whose worktree it reads: its agent tool gets it as a readable
+    /// directory. Repeatable.
+    #[arg(long = "read", value_name = "WORKTREE|SPACE")]
+    pub reads: Vec<ReadTarget>,
+    /// An existing worktree, as w12, that the new space writes and its agent
+    /// works in, in place of a new one.
+    #[arg(
+        long,
+        value_name = "WORKTREE",
+        conflicts_with_all = [
+            "in_workspace", "replace", "branch", "pr", "ci", "path", "base", "git_profile",
+            "skip_setup", "disposable", "copy", "checkpoint", "repository_override"
+        ]
+    )]
+    pub write: Option<WorktreeSelector>,
     /// Discard the stopped or asleep agent of the workspace the start goes
     /// into, with --in or by its branch or issue, and start the new agent in
     /// its place; a running agent stays.
@@ -254,6 +267,24 @@ pub struct StartArgs {
     pub args: Vec<OsString>,
 }
 
+/// What `--read` names: a worktree, as w12, or a space for its worktree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReadTarget {
+    Worktree(WorktreeSelector),
+    Space(SpaceSelector),
+}
+
+impl std::str::FromStr for ReadTarget {
+    type Err = anyhow::Error;
+
+    fn from_str(text: &str) -> anyhow::Result<Self> {
+        match crate::cli::args::worktree_number(text) {
+            Some(number) => Ok(Self::Worktree(WorktreeSelector::Number(number?))),
+            None => SpaceSelector::parse(text).map(Self::Space),
+        }
+    }
+}
+
 impl StartArgs {
     /// The launch these ask for, apart from the agent's task, the session
     /// `--fork` forks and where the start is made, which only this process
@@ -275,7 +306,19 @@ impl StartArgs {
             labels: self.creation.label.iter().cloned().collect(),
             disposable: self.creation.disposable,
             in_workspace: self.in_workspace.clone().map(SpaceChoice::from),
-            reads: self.reads.clone(),
+            reads: (self.reads.iter())
+                .filter_map(|read| match read {
+                    ReadTarget::Space(space) => Some(space.clone()),
+                    ReadTarget::Worktree(_) => None,
+                })
+                .collect(),
+            read_worktrees: (self.reads.iter())
+                .filter_map(|read| match read {
+                    ReadTarget::Worktree(worktree) => Some(worktree.clone()),
+                    ReadTarget::Space(_) => None,
+                })
+                .collect(),
+            write: self.write.clone(),
             replace: self.replace,
             mode: self.mode.clone(),
             agent: self.agent.clone(),

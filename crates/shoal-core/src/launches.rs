@@ -88,6 +88,7 @@ pub(crate) fn branch_flags(launch: &Launch) -> Vec<&'static str> {
         ("--git-profile", launch.git_profile.is_some()),
         ("--copy", launch.copy.is_some()),
         ("--checkpoint", launch.checkpoint.is_some()),
+        ("--write", launch.write.is_some()),
     ]
     .into_iter()
     .filter_map(|(flag, set)| set.then_some(flag))
@@ -134,6 +135,7 @@ pub(crate) fn worktree_flags(launch: &Launch) -> Vec<&'static str> {
         ("--copy", launch.copy.is_some()),
         ("--checkpoint", launch.checkpoint.is_some()),
         ("--skip-setup", launch.skip_setup),
+        ("--write", launch.write.is_some()),
     ]
     .into_iter()
     .filter_map(|(flag, set)| set.then_some(flag))
@@ -196,6 +198,7 @@ pub fn decide_arguments(launch: &Launch) -> Result<Option<StartTarget>> {
         "--pr cannot be combined with an item or branch link; name the PR once"
     );
     ensure_copy_fits(launch)?;
+    ensure_write_fits(launch, positional.as_ref())?;
     run::ensure_run_fits(launch)?;
     if let Some(branch) = &launch.branch {
         shoal_refs::check_branch_name(branch)?;
@@ -214,6 +217,39 @@ fn ensure_copy_fits(launch: &Launch) -> Result<()> {
         "a copy starts from the workspace it copies, not a PR or branch link or --pr"
     );
     Ok(())
+}
+
+/// A space that writes an existing worktree takes nothing that names a new
+/// one, or a repository, which the worktree gives. A forwarded launch names
+/// the one the first machine read from it.
+fn ensure_write_fits(launch: &Launch, positional: Option<&StartTarget>) -> Result<()> {
+    let Some(worktree) = &launch.write else {
+        return Ok(());
+    };
+    let taken = [
+        ("--in", launch.in_workspace.is_some()),
+        ("--replace", launch.replace),
+        ("--disposable", launch.disposable),
+        (
+            "--repo",
+            launch.repository.is_some() && launch.forwarded.is_none(),
+        ),
+        (
+            "<repository>",
+            matches!(positional, Some(StartTarget::Repository(_))),
+        ),
+    ];
+    let other = worktree_flags(launch)
+        .into_iter()
+        .chain(branch_flags(launch))
+        .find(|flag| !["--write", "--issue", "an issue"].contains(flag));
+    let taken = taken.iter().find(|(_, set)| *set).map(|(flag, _)| *flag);
+    match taken.or(other) {
+        Some(flag) => anyhow::bail!(
+            "{flag} does not apply with --write, which starts the space in {worktree}"
+        ),
+        None => Ok(()),
+    }
 }
 
 pub fn decided_target(launch: &Launch) -> Result<Option<StartTarget>> {

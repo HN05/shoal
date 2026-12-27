@@ -1,4 +1,5 @@
 mod agent;
+mod existing;
 mod failures;
 mod home;
 mod link;
@@ -30,6 +31,7 @@ use shoal_protocol::{
 use crate::{
     model::{QueueEntry, Repository, Space},
     protocol::operations::{LaunchRequest, StartedWorkspace},
+    reads::StartReads,
     repository::Selector,
     scope::{Caller, ScopeRefusal},
     start_plan::Planned,
@@ -50,7 +52,7 @@ pub struct NewSpace {
     pub priority: Option<Priority>,
     pub disposable: bool,
     pub pooled: Option<PooledSpace>,
-    pub reads: Vec<SpaceSelector>,
+    pub reads: StartReads,
 }
 
 impl Default for NewSpace {
@@ -62,7 +64,7 @@ impl Default for NewSpace {
             priority: None,
             disposable: false,
             pooled: None,
-            reads: Vec::new(),
+            reads: StartReads::default(),
         }
     }
 }
@@ -154,7 +156,7 @@ impl Spaces {
         if let Some(read) = read {
             recorded.space.accesses = read;
         }
-        let priority = if recorded.reused { asked } else { given };
+        let priority = if recorded.new_space { given } else { asked };
         self.give_priority(&recorded.space.id, priority).await?;
         let mut started = (self.begin_recorded(daemon, recorded, issue, preparing, caller)).await?;
         started.warnings.extend(read_warnings);
@@ -247,7 +249,7 @@ impl Spaces {
             priority: opening.new.options.priority,
             disposable: opening.new.options.disposable,
             pooled: None,
-            reads: Vec::new(),
+            reads: StartReads::default(),
         };
         let home = Home {
             repository: Some(repo.id),
@@ -284,7 +286,7 @@ impl Spaces {
             priority: child.options.priority,
             disposable: child.options.disposable,
             pooled: None,
-            reads: Vec::new(),
+            reads: StartReads::default(),
         };
         let start = SpaceStart {
             home: Home {

@@ -8,7 +8,7 @@ use shoal_protocol::launches::{ItemChoice, Launch};
 
 use super::{
     shape::Shape,
-    space::{Placed, Placement},
+    space::{Placed, PlacedWorktree, Placement},
 };
 use crate::{
     config::modes::{self, BuildOutputs, ModeName, ModeWorktree},
@@ -74,7 +74,9 @@ impl Spaces {
             issue,
         } = settled;
         let worktree = match creation {
-            Some(creation) if !creation.unsettled() => Planned::Opens(creation.opening()?),
+            Some(creation) if !creation.unsettled() => {
+                Planned::Opens(PlacedWorktree::Opening(Box::new(creation.opening()?)))
+            }
             Some(creation) => {
                 launches::ensure_begins_as_chat(launch)?;
                 let base = (repo.as_ref()).zip(creation.base.as_deref());
@@ -87,7 +89,10 @@ impl Spaces {
                 };
                 Planned::Left { base }
             }
-            None => Planned::NONE,
+            None => match &launch.write {
+                Some(worktree) => Planned::Opens(PlacedWorktree::Existing(worktree.clone())),
+                None => Planned::NONE,
+            },
         };
         let outputs = match (&repo, worktree.opened()) {
             (Some(repo), Some(_)) => (outputs::of_mode(daemon, &repo.id, &shape.mode)).await?,
@@ -113,6 +118,16 @@ impl Spaces {
             return self
                 .settle_at_commit(daemon, launch, shape, reading, caller)
                 .await;
+        }
+        if launch.write.is_some() {
+            let (repo, issue) = self
+                .settle_checkout(daemon, launch, shape, reading, caller)
+                .await?;
+            return Ok(Settling::New(Box::new(Settled {
+                repo: Some(repo),
+                creation: None,
+                issue,
+            })));
         }
         if shape.worktree {
             let settling = self.settle_workspace(daemon, launch, reading, caller);

@@ -154,3 +154,52 @@ async fn a_replica_whose_creation_failed_is_not_entered() {
     let refusal = format!("{:#}", entered.unwrap_err());
     assert!(refusal.contains("was not made: no space left"), "{refusal}");
 }
+
+fn elsewhere(worktree: &WorktreeId) -> Elsewhere {
+    Elsewhere {
+        worktree: worktree.clone(),
+        home: MemberId::from("desk".to_owned()),
+        origin: None,
+        replica: None,
+    }
+}
+
+#[tokio::test]
+async fn the_home_lets_a_caller_that_only_reads_start_a_reader_and_no_writer() {
+    let (manager, fix) = home().await;
+    let named = WorktreeSelector::Id(fix.repository.worktree.id.clone());
+    let reader = reader(&manager).await;
+    let check = |access| (manager.spaces).check_home_access(&*manager, &reader, &named, access);
+
+    check(Access::Read).await.unwrap();
+    assert!(check(Access::Write).await.is_err());
+}
+
+#[tokio::test]
+async fn the_home_lets_a_start_elsewhere_write_a_worktree_a_space_here_works_in() {
+    let (manager, fix) = home().await;
+    let named = WorktreeSelector::Id(fix.repository.worktree.id.clone());
+    let spaces = &manager.spaces;
+
+    let elsewhere = spaces.check_home_access(&*manager, Caller::root(), &named, Access::Write);
+    elsewhere.await.unwrap();
+    let here = spaces.check_writes(&*manager, Caller::root(), &named).await;
+    let refused = here.unwrap_err().to_string();
+    assert!(refused.contains("one space working in it"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_worktree_whose_home_is_offline_is_refused_without_naming_the_machine() {
+    let (manager, fix) = home().await;
+    let reader = reader(&manager).await;
+    let mut desk = Desk::member();
+    desk.connected = false;
+    let from = elsewhere(&fix.repository.worktree.id);
+
+    let given =
+        (manager.spaces).ensure_home_gives(&*manager, &reader, (&from, &desk), Access::Read);
+    let refused = given.await.unwrap_err().to_string();
+
+    assert!(refused.contains("not connected"), "{refused}");
+    assert!(!refused.contains("desk"), "{refused}");
+}

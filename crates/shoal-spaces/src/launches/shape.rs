@@ -135,8 +135,14 @@ impl Spaces {
     ) -> Result<ModeShapes> {
         let mut launch = launch.clone();
         launch.target = launches::decide_arguments(&launch)?;
+        let unregistered = self.name_written_repository(daemon, &mut launch).await?;
         self.route_to_destination(daemon, &mut launch, caller)
             .await?;
+        // A start that stays registers the repository, whose own modes
+        // nothing here can read before that.
+        if unregistered.is_some() && launch.machine.is_none() {
+            (launch.repository, launch.directory) = (None, None);
+        }
         self.launch_modes(daemon, &launch, caller).await
     }
 

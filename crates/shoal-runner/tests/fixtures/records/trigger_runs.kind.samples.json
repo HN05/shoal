@@ -494,5 +494,47 @@
     "origin": "source",
     "outcome": "launching",
     "scope": "global"
+  },
+  {
+    "at": 1700000900,
+    "id": 24,
+    "launch": {
+      "key": null,
+      "launch": {
+        "read_worktrees": [
+          {
+            "number": 7
+          }
+        ],
+        "write": {
+          "number": 7
+        }
+      }
+    },
+    "name": "worktrees",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
+  },
+  {
+    "at": 1700000900,
+    "id": 25,
+    "launch": {
+      "key": null,
+      "launch": {
+        "read_worktrees": [
+          {
+            "id": "fix"
+          }
+        ],
+        "write": {
+          "id": "fix"
+        }
+      }
+    },
+    "name": "worktrees",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
   }
 ]

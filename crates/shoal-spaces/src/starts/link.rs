@@ -97,7 +97,7 @@ impl Spaces {
                 .relate_subject(&space.id, url, title, claim)
                 .await
         };
-        if linked.is_err() && !recorded.reused {
+        if linked.is_err() && recorded.new_space {
             self.discard_new(daemon, space).await;
         }
         let warnings = linked?;

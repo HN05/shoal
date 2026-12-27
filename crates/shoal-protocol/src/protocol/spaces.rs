@@ -131,6 +131,13 @@ pub enum SpaceMethod {
     WorktreeSetup {
         worktree: crate::model::WorktreeSelector,
     },
+    /// Refuses unless this machine, the home of the worktree `worktree`
+    /// names, lets the caller start a space with `access` to it: one that
+    /// writes works there. Answers with [`super::Body::Ok`].
+    CheckWorktreeAccess {
+        worktree: crate::model::WorktreeSelector,
+        access: crate::model::Access,
+    },
     /// The entity `current` names for the caller, whose working directory
     /// is `directory`: `.` or the current entity of one kind, which the
     /// caller reads.
@@ -356,6 +363,7 @@ impl SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
+            | Self::CheckWorktreeAccess { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -397,6 +405,7 @@ impl SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
+            | Self::CheckWorktreeAccess { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -451,6 +460,7 @@ impl SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
+            | Self::CheckWorktreeAccess { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. }
@@ -487,6 +497,7 @@ impl SpaceMethod {
             | Self::ListSpaces { .. }
             | Self::SpaceLog { .. }
             | Self::WorktreeSetup { .. }
+            | Self::CheckWorktreeAccess { .. }
             | Self::ReadSessionFile { .. }
             | Self::ReadSessionPage { .. } => Forwarding::Online,
             Self::SpaceStatus { .. } => Forwarding::Reported,
@@ -552,6 +563,7 @@ impl SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
+            | Self::CheckWorktreeAccess { .. }
             | Self::ListWorktrees
             | Self::SendReplica { .. }
             | Self::ChangeDirectory { .. }

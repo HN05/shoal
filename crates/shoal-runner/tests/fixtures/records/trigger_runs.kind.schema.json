@@ -431,6 +431,12 @@
             "null"
           ]
         },
+        "read_worktrees": {
+          "items": {
+            "$ref": "#/$defs/WorktreeSelector"
+          },
+          "type": "array"
+        },
         "reads": {
           "items": {
             "$ref": "#/$defs/SpaceSelector"
@@ -478,6 +484,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "write": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeSelector"
+            },
+            {
+              "type": "null"
+            }
           ]
         }
       },
@@ -925,6 +941,42 @@
         "key"
       ],
       "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "WorktreeSelector": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "number": {
+              "$ref": "#/$defs/WorktreeNumber"
+            }
+          },
+          "required": [
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/WorktreeId"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "type": "object"
+        }
+      ]
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

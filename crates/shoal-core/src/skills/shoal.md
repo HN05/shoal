@@ -137,10 +137,12 @@ moves it back into its repository's checkout, and `shoal cd -` back to where
 it worked before.
 Releasing the worktree you work in moves your space into the checkout the same way first.
 `shoal start --read <space>` gives a new space read access to that space's
-worktree. The space keeps its own directory. Its agent tool gets each other
-worktree as a directory from its next start, and `--space <space>` reads
-that space's diff, status, issue, PRs and CI runs. Removing the worktree ends
-the access and tells the space.
+worktree, and `--read w7` to worktree 7. The space keeps its own directory.
+Its agent tool gets each other worktree as a directory from its next start,
+and `--space <space>` reads that space's diff, status, issue, PRs and CI runs.
+`shoal start --write w7` starts a space that works in worktree 7 itself, which
+no other space may work in. Removing the worktree ends the access and tells
+the space.
 `w7` names the same worktree on every machine of a network. Access to a
 worktree of another machine makes a replica of it on yours: a snapshot that
 keeps its own changes. A start goes to the worktree's machine, unless

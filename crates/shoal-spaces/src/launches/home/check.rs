@@ -51,6 +51,9 @@ impl Spaces {
                 Ok(reopened)
             }
             (repo, _) => {
+                if let Some(worktree) = &launch.write {
+                    (self.check_writes(daemon, caller, worktree)).await?;
+                }
                 let repository = repo.as_ref().map(|repo| &repo.id);
                 (self.check_launch_parent(daemon, launch, repository, caller)).await?;
                 Ok(None)

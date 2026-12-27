@@ -16,6 +16,7 @@ use crate::{
     agent::{Agent, ModelChoice},
     config::{modes::ModeName, permissions::PermissionsConfig},
     forge::items::reference::ItemInput,
+    model::WorktreeSelector,
     space_names::{SpaceName, SpaceSelector},
 };
 
@@ -63,6 +64,11 @@ pub struct Launch {
     pub in_workspace: Option<SpaceChoice>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reads: Vec<SpaceSelector>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_worktrees: Vec<WorktreeSelector>,
+    /// The worktree the new space works in, in place of one of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write: Option<WorktreeSelector>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replace: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]

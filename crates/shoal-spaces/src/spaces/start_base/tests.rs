@@ -7,6 +7,7 @@ use crate::model::Space;
 use crate::protocol::{CreationOptions, WorktreeStart};
 use crate::scope::Caller;
 use crate::stand_in::{Fixture, git};
+use crate::start_plan::Planned;
 use crate::workspace::added::AddedWorktree;
 
 pub(super) fn start_bases() -> Vec<StoredStartBase> {
@@ -30,7 +31,9 @@ async fn started_on(manager: &Fixture, repository: &RepositoryId, base: &str) ->
         parent: SpaceId::root(),
     };
     let with = StartedWith {
-        base: Some(base.into()),
+        worktree: Planned::Left {
+            base: Some(base.into()),
+        },
         ..Default::default()
     };
     let space = (manager.spaces)

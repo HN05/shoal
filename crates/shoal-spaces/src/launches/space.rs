@@ -9,10 +9,12 @@ use anyhow::Result;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::links::issue::Claim;
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::protocol::Launched;
 use shoal_protocol::space_names::SpaceName;
 
 use super::{blockers::AgentWork, shape::Shape};
+use crate::reads::StartReads;
 use crate::{
     config::modes::{BuildOutputs, ModeName},
     forge::items::reference::ItemInput,
@@ -30,16 +32,21 @@ use shoal_core::launches;
 
 pub(super) struct Placement {
     pub repository: Option<RepositoryId>,
-    pub worktree: Planned<crate::start_plan::Opening>,
+    pub worktree: Planned<PlacedWorktree>,
     pub outputs: BuildOutputs,
     pub issue: Option<StartIssue>,
+}
+
+pub(super) enum PlacedWorktree {
+    Opening(Box<crate::start_plan::Opening>),
+    Existing(WorktreeSelector),
 }
 
 impl Placement {
     pub(super) fn reopens(&self) -> bool {
         matches!(
             self.worktree.opened(),
-            Some(opening) if matches!(opening.start, WorkspaceStart::Workspace(_))
+            Some(PlacedWorktree::Opening(opening)) if matches!(opening.start, WorkspaceStart::Workspace(_))
         )
     }
 }
@@ -163,7 +170,7 @@ impl Spaces {
             priority: launch.priority,
             disposable: launch.disposable,
             pooled: launch.pooled.clone(),
-            reads: launch.reads.clone(),
+            reads: StartReads::of(&launch),
         };
         let preparing = Preparing {
             issue: None,
@@ -242,24 +249,23 @@ impl Spaces {
 }
 
 fn placed_home(
-    (repository, worktree, outputs): (
-        Option<RepositoryId>,
-        Planned<crate::start_plan::Opening>,
-        BuildOutputs,
-    ),
+    (repository, worktree, outputs): (Option<RepositoryId>, Planned<PlacedWorktree>, BuildOutputs),
     named: Option<SpaceName>,
     profile: &mut Option<String>,
 ) -> (Home<'_>, Option<ItemInput>, Option<SpaceName>) {
+    let plain = |repository, worktree| {
+        let home = Home {
+            repository,
+            worktree,
+        };
+        (home, None, named)
+    };
     let opening = match worktree {
-        Planned::Opens(opening) => opening,
-        Planned::Left { base } => {
-            let worktree = Planned::Left { base };
-            let home = Home {
-                repository,
-                worktree,
-            };
-            return (home, None, named);
+        Planned::Opens(PlacedWorktree::Opening(opening)) => *opening,
+        Planned::Opens(PlacedWorktree::Existing(worktree)) => {
+            return plain(repository, Planned::Opens(Worktree::Existing(worktree)));
         }
+        Planned::Left { base } => return plain(repository, Planned::Left { base }),
     };
     let crate::start_plan::Opening {
         start,

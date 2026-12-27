@@ -3,19 +3,28 @@
 //! follow from them.
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::launches::{Launch, SpaceChoice, settling::SpacePurpose};
+use shoal_protocol::repository::OriginKey;
 
 use super::{repository::names_repository, step::Step};
+use crate::model::Access;
+use crate::replicas::{Elsewhere, Whereabouts};
 use crate::scope::Caller;
 use fork::{ForkSource, fork_source};
 use made_in::{MadeIn, copy_source, made_in_space};
 
 mod fork;
 mod made_in;
+
+/// A worktree elsewhere whose repository this machine has not registered.
+pub(in crate::launches) struct UnregisteredWorktree {
+    elsewhere: Elsewhere,
+    origin: String,
+}
 
 impl Spaces {
     /// Refuses them together, so that its command asks to reach them all at
@@ -40,6 +49,12 @@ impl Spaces {
             checks.push(
                 named_space_reached(daemon, Some(&read), caller, Need::Read(Reading::Only)).await,
             );
+        }
+        for worktree in &launch.read_worktrees {
+            checks.push((self.check_home_access(daemon, caller, worktree, Access::Read)).await);
+        }
+        if let Some(worktree) = &launch.write {
+            checks.push(self.check_writes(daemon, caller, worktree).await);
         }
         OutsideReach::together(checks.into_iter().map(outside_only))
     }
@@ -86,6 +101,7 @@ impl Spaces {
             }
         }
         self.take_copied_repository(daemon, launch, caller).await?;
+        self.take_written_repository(daemon, launch, caller).await?;
         self.settle_fork(daemon, launch, picks, caller).await
     }
 
@@ -130,6 +146,66 @@ impl Spaces {
             launch.repository = Some(copied.repository.to_string());
         }
         Ok(())
+    }
+
+    /// A start that writes a worktree is one in its repository, which this
+    /// machine registers for a start that stays here. The access to the
+    /// worktree is checked before anything is cloned.
+    async fn take_written_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+        caller: &Caller,
+    ) -> Result<()> {
+        let Some(written) = self.name_written_repository(daemon, launch).await? else {
+            return Ok(());
+        };
+        if !self.stays_on_caller(daemon, launch, caller).await? {
+            return Ok(());
+        }
+        let home = crate::replicas::joined_machine(daemon, &written.elsewhere.home).await?;
+        let from = (&written.elsewhere, &home);
+        (self.ensure_home_gives(daemon, caller, from, Access::Write)).await?;
+        let repository = (daemon.repositories())
+            .register_repository(written.origin.into(), None, None)
+            .await?;
+        launch.repository = Some(repository.id.to_string());
+        Ok(())
+    }
+
+    /// Names the repository of the worktree the start writes, and answers
+    /// with the worktree while this machine has not registered it.
+    pub(in crate::launches) async fn name_written_repository(
+        &self,
+        daemon: &dyn Daemon,
+        launch: &mut Launch,
+    ) -> Result<Option<UnregisteredWorktree>> {
+        let Some(worktree) = &launch.write else {
+            return Ok(None);
+        };
+        if launch.repository.is_some() || launch.forwarded.is_some() {
+            return Ok(None);
+        }
+        let found = self.locate_worktree(daemon, worktree).await?;
+        if let Some(row) = shoal_store::spaces::worktree_row(&self.store.state(), found.worktree())
+        {
+            launch.repository = Some(row.repository_id.to_string());
+            return Ok(None);
+        }
+        let Whereabouts::Elsewhere(elsewhere) = found else {
+            bail!("{worktree} went meanwhile");
+        };
+        let origin = elsewhere.origin.clone().with_context(|| {
+            format!("the repository of {worktree} has no origin another machine could clone")
+        })?;
+        let repositories = daemon.repositories().all().await?;
+        let key = OriginKey::of(&origin);
+        if let Some(registered) = crate::repository::with_origin(&repositories, &key) {
+            launch.repository = Some(registered.id.to_string());
+            return Ok(None);
+        }
+        launch.repository = Some(origin.clone());
+        Ok(Some(UnregisteredWorktree { elsewhere, origin }))
     }
 
     pub(in crate::launches) async fn launch_given_spaces(

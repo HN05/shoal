@@ -349,6 +349,8 @@ shoal worktree write w7 --no-hold   # Write access that keeps nothing
 shoal worktree release w7           # End this space's access and hold
 shoal worktree ls                   # Each worktree's spaces, access and holds
 shoal start -m chat --read 7 --prompt "Why does the build fail?"
+shoal start -m chat --read w7 --prompt "Why does the build fail?"
+shoal start --write w7 --prompt "Finish the fix"   # A new space works in worktree 7
 ```
 
 A space has `read` or `write` access to a worktree, and may hold it. A hold
@@ -359,18 +361,22 @@ worktree, which `shoal worktree ls` and `shoal cleanup --dry-run` show. For a
 worktree the space already has access to, either command changes that access.
 The space is the one this runs in, else the one `-s/--space` names. Without a
 worktree, each command takes the one containing the current directory, which a
-terminal confirms, else offers a picker. `shoal start --read SPACE`,
-repeatable, gives the new space read access to that space's worktree from its
-start.
+terminal confirms, else offers a picker.
+
+`shoal start --read`, repeatable, gives the new space read access from its
+start to a worktree, as `w7`, or to the worktree of a space. `shoal start
+--write w7` starts a space that works in worktree 7 and holds it. It is
+refused while another space works there. It takes no branch, base or
+repository, as the worktree has them.
 
 On a network, a worktree may be on another machine, its home. A space on this
 machine then gets access to a replica: a copy of the worktree at its HEAD
 with its uncommitted and untracked files, but not its ignored ones, made once
 for this machine and set up as the repository says. `shoal worktree read`,
 `write` and `release`, `shoal cd` and `shoal edit` work on it as on any
-worktree. A start with `--read` goes to the worktree's home unless
-`--machine`, `--in` or another option sends it elsewhere, where it uses a
-replica.
+worktree. A start with `--read` or `--write` goes to the worktree's home
+unless `--machine`, `--in` or another option sends it elsewhere, where it
+uses a replica.
 
 A replica is a snapshot from when it was made, and its changes stay on its
 machine. It goes with the last space there that has access to it. It also

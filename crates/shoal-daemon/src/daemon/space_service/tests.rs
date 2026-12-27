@@ -27,6 +27,7 @@ mod launches_settle;
 mod launches_worker;
 mod launches_workspace;
 mod launches_workspace_check;
+mod launches_write;
 mod lifecycle;
 mod lifecycle_background;
 mod progress;

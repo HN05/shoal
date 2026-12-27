@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{Member, directory::Listed};
+use shoal_protocol::launches::Launch;
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::{
@@ -16,6 +18,27 @@ use crate::{
 };
 use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
+
+/// The worktrees a start reads: those of the spaces it names and those it
+/// names themselves.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StartReads {
+    spaces: Vec<SpaceSelector>,
+    worktrees: Vec<WorktreeSelector>,
+}
+
+impl StartReads {
+    pub fn of(launch: &Launch) -> Self {
+        Self {
+            spaces: launch.reads.clone(),
+            worktrees: launch.read_worktrees.clone(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.spaces.is_empty() && self.worktrees.is_empty()
+    }
+}
 
 impl Spaces {
     pub async fn read(
@@ -54,10 +77,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
-        targets: &[SpaceSelector],
-    ) -> Result<Vec<SpaceSelector>> {
+        reads: &StartReads,
+    ) -> Result<StartReads> {
         let mut checked = Vec::new();
-        for target in targets {
+        for target in &reads.spaces {
             let id = match self.home_elsewhere(daemon, target).await? {
                 Some((_, listed)) => {
                     let id = listed.space.id;
@@ -69,7 +92,13 @@ impl Spaces {
             };
             checked.push(SpaceSelector::id(&id));
         }
-        Ok(checked)
+        for worktree in &reads.worktrees {
+            (self.check_home_access(daemon, caller, worktree, Access::Read)).await?;
+        }
+        Ok(StartReads {
+            spaces: checked,
+            worktrees: reads.worktrees.clone(),
+        })
     }
 
     async fn check_read_here(
@@ -118,18 +147,23 @@ impl Spaces {
         &self,
         daemon: &Arc<dyn Daemon>,
         reader: &SpaceId,
-        targets: &[SpaceSelector],
+        reads: &StartReads,
         caller: &Caller,
     ) -> (Option<Vec<WorktreeAccess>>, Vec<String>) {
-        let (mut read, mut warnings) = (None, Vec::new());
-        for target in targets {
-            match self.read_target(daemon, reader, target, caller).await {
-                Ok(now) => read = Some(now),
-                Err(error) => warnings.push(format!(
+        let mut warnings = Vec::new();
+        for target in &reads.spaces {
+            if let Err(error) = self.read_target(daemon, reader, target, caller).await {
+                warnings.push(format!(
                     "the space does not read the worktree of {target}: {error:#}"
-                )),
+                ));
             }
         }
+        for worktree in &reads.worktrees {
+            if let Err(error) = self.read_worktree(daemon, reader, worktree, caller).await {
+                warnings.push(format!("the space does not read {worktree}: {error:#}"));
+            }
+        }
+        let read = (!reads.is_empty()).then(|| records::of(&self.store.state(), reader));
         (read, warnings)
     }
 
@@ -139,13 +173,37 @@ impl Spaces {
         &self,
         daemon: &Arc<dyn Daemon>,
         reader: &SpaceId,
-        targets: &[SpaceSelector],
+        reads: &StartReads,
         caller: &Caller,
     ) -> Result<Vec<WorktreeAccess>> {
-        for target in targets {
+        for target in &reads.spaces {
             self.read_target(daemon, reader, target, caller).await?;
         }
+        for worktree in &reads.worktrees {
+            self.read_worktree(daemon, reader, worktree, caller).await?;
+        }
         Ok(records::of(&self.store.state(), reader))
+    }
+
+    /// Keeps the access `reader` has, with its hold, and refuses a worktree
+    /// it writes, as reading the worktree of a space does.
+    async fn read_worktree(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        reader: &SpaceId,
+        worktree: &WorktreeSelector,
+        caller: &Caller,
+    ) -> Result<()> {
+        let found = self.locate_worktree(&**daemon, worktree).await?;
+        match records::access(&self.store.state(), reader, found.worktree()) {
+            Some(Access::Write) => bail!("this space writes {worktree} already"),
+            Some(Access::Read) => return Ok(()),
+            None => {}
+        }
+        let reading = (Access::Read, None);
+        self.share_worktree(daemon, reader, worktree, reading, caller)
+            .await
+            .map(drop)
     }
 
     async fn read_target(
@@ -154,14 +212,17 @@ impl Spaces {
         reader: &SpaceId,
         target: &SpaceSelector,
         caller: &Caller,
-    ) -> Result<Vec<WorktreeAccess>> {
-        let Some((home, _)) = self.home_elsewhere(&**daemon, target).await? else {
-            return self
+    ) -> Result<()> {
+        match self.home_elsewhere(&**daemon, target).await? {
+            Some((home, _)) => self
+                .read_replica(daemon, reader, (target, &home), caller)
+                .await
+                .map(drop),
+            None => self
                 .read(&**daemon, reader, std::slice::from_ref(target))
-                .await;
-        };
-        (self.read_replica(daemon, reader, (target, &home), caller)).await?;
-        Ok(records::of(&self.store.state(), reader))
+                .await
+                .map(drop),
+        }
     }
 
     pub async fn readers(&self, worktree: &WorktreeId) -> Result<Vec<SpaceRef>> {

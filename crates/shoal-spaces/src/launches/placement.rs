@@ -15,6 +15,7 @@ use super::destination::{Destination, Machine};
 use super::pooling::{self, PoolPlan, Pooling};
 use crate::{
     log,
+    reads::StartReads,
     refusal::{Reason, Refusal},
     scope::Caller,
 };
@@ -381,7 +382,7 @@ pub(super) fn caller_only(launch: &Launch) -> Vec<CallerOnly> {
         (copies, CallerOnly::Worktree),
         (forks, CallerOnly::Fork),
         (launch.base.is_some(), CallerOnly::Base),
-        (!launch.reads.is_empty(), CallerOnly::Reads),
+        (!StartReads::of(launch).is_empty(), CallerOnly::Reads),
     ]
     .into_iter()
     .filter_map(|(uses, what)| uses.then_some(what))

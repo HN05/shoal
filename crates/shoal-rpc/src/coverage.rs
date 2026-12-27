@@ -157,6 +157,7 @@ coverage! {
         LocateSpace => Planned,
         FindWorktree => Planned,
         WorktreeSetup => Planned,
+        CheckWorktreeAccess => Planned,
         Resolve => Exposed(&["shoal/spaces/resolve"]),
         ContainingWorktree => Planned,
         ResolveCurrent => Exposed(&["shoal/spaces/resolve_current"]),

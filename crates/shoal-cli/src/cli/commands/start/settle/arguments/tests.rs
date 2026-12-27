@@ -30,3 +30,38 @@ fn a_bare_machine_keeps_the_start_on_this_machine() {
     let placed = start(&[]).launch(None);
     assert_eq!((placed.machine, placed.needs_this_machine), (None, false));
 }
+
+#[test]
+fn a_start_reads_and_writes_the_worktrees_it_names() {
+    let launch = start(&[
+        "--read", "w12", "--read", "s3", "--read", "4", "--write", "w7",
+    ]);
+    let launch = launch.launch(None);
+    let named = |number| {
+        shoal_protocol::model::WorktreeSelector::Number(
+            shoal_ids::worktree_ids::WorktreeNumber::new(number),
+        )
+    };
+    assert_eq!(launch.read_worktrees, [named(12)]);
+    let spaces: Vec<String> = launch.reads.iter().map(ToString::to_string).collect();
+    assert_eq!(spaces, ["s3", "s4"]);
+    assert_eq!(launch.write, Some(named(7)));
+}
+
+#[test]
+fn a_start_that_writes_a_worktree_names_no_new_one() {
+    let parse = |flag: &[&str]| {
+        Cli::try_parse_from(["shoal", "start", "--write", "w7"].iter().chain(flag)).is_ok()
+    };
+    assert!(parse(&["--issue", "7"]) && parse(&["--machine", "desk"]));
+    for flag in [
+        &["--branch", "fix"][..],
+        &["--base", "main"],
+        &["--in", "3"],
+        &["--copy"],
+        &["--disposable"],
+        &["--repo", "app"],
+    ] {
+        assert!(!parse(flag), "{flag:?}");
+    }
+}

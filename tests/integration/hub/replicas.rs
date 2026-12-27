@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::{
     directory::{give_origin, hub_machine, join, workspace},
-    routing::ready_at,
+    routing::{ready_at, scope_of},
     support::{
         fixture::{Base, home},
         git, git_with_identity, install_test_script, printed,
@@ -256,6 +256,25 @@ fn a_space_writes_a_replica_until_its_home_is_removed_while_the_machine_was_offl
 }
 
 #[test]
+fn a_start_to_write_a_worktree_placed_on_another_machine_works_in_a_replica() {
+    let machines = machines();
+    let home = numbered(&machines);
+
+    let start = ["start", "--write", &home, "--machine", "laptop"];
+    let args = [&start[..], &["--agent", "pi", "--wait", "--json"][..]].concat();
+    let started = machines.hub.run(&args);
+    assert!(started.status.success(), "{}", printed(&started));
+
+    let mut shown = serde_json::Deserializer::from_slice(&started.stdout).into_iter::<Value>();
+    let started = shown.next().unwrap().unwrap();
+    let writer = started["id"].as_str().unwrap();
+    let path = laptop_replica(&machines, &home);
+    let space = machines.laptop.space(writer);
+    assert_eq!(space["path"], path.to_str().unwrap(), "{space}");
+    assert!(has_home_files(&path));
+}
+
+#[test]
 fn setup_finds_a_worktree_on_its_home_machine() {
     let machines = machines();
     let path = home_path(&machines.hub, &machines.home);
@@ -271,7 +290,9 @@ fn setup_finds_a_worktree_on_its_home_machine() {
 fn setup_of_a_worktree_the_user_holds_runs_on_its_home_machine() {
     let machines = machines();
     let repo = machines.hub.repo.to_str().unwrap();
-    let added = machines.hub.ok(&["worktree", "add", "held", "--repo", repo]);
+    let added = machines
+        .hub
+        .ok(&["worktree", "add", "held", "--repo", repo]);
     let path = PathBuf::from(added["path"].as_str().unwrap());
     let listed = machines.hub.ok(&["worktree", "ls"]);
     let number = (listed.as_array().unwrap().iter())
@@ -302,4 +323,25 @@ fn setup_of_a_worktree_the_user_holds_runs_on_its_home_machine() {
         stderr.contains(&format!("shoal setup {worktree} --machine")),
         "{stderr}"
     );
+}
+
+#[test]
+fn a_start_its_worktrees_home_refuses_registers_no_repository_here() {
+    let machines = machines();
+    let home = numbered(&machines);
+    let desk = workspace(&machines.laptop, "desk");
+    let before = machines.laptop.ok(&["repo", "ls"]);
+
+    let mut start = machines.laptop.command();
+    start.env("SHOAL_SCOPE_TOKEN", scope_of(&machines.laptop, &desk));
+    start.args(["start", "--write", &home, "--machine", "laptop"]);
+    let refused = machines
+        .laptop
+        .output(start.args(["--agent", "pi", "--json"]));
+
+    assert!(!refused.status.success());
+    let said = printed(&refused).to_string();
+    let refusal = format!("worktree {} is outside this space's scope", &home[1..]);
+    assert!(said.contains(&refusal), "{said}");
+    assert_eq!(machines.laptop.ok(&["repo", "ls"]), before);
 }

@@ -1792,16 +1792,24 @@ rule that applies:
    workspace's machine.
 5. A copy of a workspace's files, with `--copy`, goes to that workspace's
    machine, which copies them without carrying them.
-6. A start whose space reads other worktrees, with `--read`, goes to their
+6. A start whose space works in an existing worktree, with `--write`, goes to
+   its home when no rule above fixes a machine. A start those rules send
+   elsewhere works in a [replica](spaces.md#replicas) there. While the home is
+   offline, the start goes to the caller's machine if that has a replica.
+7. A start whose space reads other worktrees, with `--read`, goes to their
    machine when no rule above fixes one. A start those rules send elsewhere
-   reads a [replica](spaces.md#replicas) of each instead.
-7. Otherwise the hub chooses, among the machines that register the start's
+   reads a replica of each instead.
+8. Otherwise the hub chooses, among the machines that register the start's
    repository, or any machine for a start without one: a heavy start waits
    in its [pool](#the-pool) for their bids, and the placement policy places
    any other.
 
-Only spaces in the caller's scope count for rules 3 to 6, so neither the
-start nor its refusal reveals where any other space runs. Two facts that
+Only spaces in the caller's scope count for rules 3 to 7, so neither the
+start nor its refusal reveals where any other space runs. Under rules 6 and 7,
+a start that names a worktree the caller has no such access to is refused
+before its machine counts. The home checks that for a worktree elsewhere.
+Under an earlier rule, the machine the start goes to checks the access, which
+its replica may already give. Two facts that
 point to different machines refuse the start, such as a workspace it
 reopens on one machine and one it copies on another. The refusal names each
 fact's machine and what brings them together: `--machine <name>`, or `shoal
