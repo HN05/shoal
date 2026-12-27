@@ -887,7 +887,8 @@ members.
 `--live` keeps the view current as entities change, join and leave, until you
 stop the command or its output closes. It shows every entity rather than a
 page. A terminal shows the whole view again after each change, and other text
-output prints what changed. With `--json`, each line is one `change`,
+output prints what changed. `view review --live` stays with the review that was
+the latest when it started. With `--json`, each line is one `change`,
 to apply in turn:
 
 - `snapshot`: everything the paths reach, as `view --json` prints it. It comes

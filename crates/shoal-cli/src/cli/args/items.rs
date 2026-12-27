@@ -192,6 +192,20 @@ pub struct LayoutArgs {
     pub full: bool,
 }
 
+impl ViewArgs {
+    /// The flag given that takes every item as the paths that reach it, a
+    /// thread or a review too.
+    pub fn paths_flag(&self) -> Option<&'static str> {
+        [
+            (self.pick, "--pick"),
+            (self.live, "--live"),
+            (self.layout.summary, "--summary"),
+        ]
+        .into_iter()
+        .find_map(|(given, flag)| given.then_some(flag))
+    }
+}
+
 impl LayoutArgs {
     pub fn layout(&self) -> Layout {
         match (self.summary, self.full) {

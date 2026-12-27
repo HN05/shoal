@@ -36,12 +36,7 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
     if args.schema {
         return super::schemas::show(ctx, args.items.item, args.more).await;
     }
-    let flags = [
-        (args.pick, "--pick"),
-        (args.live, "--live"),
-        (args.layout.summary, "--summary"),
-    ];
-    if let Some((_, flag)) = flags.into_iter().find(|(given, _)| *given) {
+    if let Some(flag) = args.paths_flag() {
         let mut paths = summarized::paths(ctx, &args.items, flag).await?;
         ensure!(
             args.more.is_empty() || matches!(args.items.item, Some(ItemWord::Paths(_))),
