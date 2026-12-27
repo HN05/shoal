@@ -13,7 +13,10 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
+use shoal_protocol::reviews::{ReviewId, ReviewState, ReviewTarget};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::time::UnixTime;
+use shoal_reviews::store;
 
 /// A workspace `name` of a new repository.
 async fn workspace(manager: &Manager, root: &tempfile::TempDir, name: &str) -> Workspace {
@@ -841,4 +844,115 @@ async fn a_restart_after_a_resume_commits_keeps_the_withdrawal() {
         "{notice:?}"
     );
     reopened.store.shutdown().await;
+}
+
+/// Record a review of `workspace` that the agent of `reviewer` was asked to
+/// write.
+async fn request_review(
+    manager: &Manager,
+    workspace: &Workspace,
+    reviewer: &Workspace,
+) -> ReviewId {
+    let (reviewed, reviewer) = (workspace.id.clone(), reviewer.id.clone());
+    (manager.store)
+        .write(move |tx| {
+            let commits = store::Commits {
+                head: &"head".into(),
+                base: &"base".into(),
+            };
+            let asked = (&reviewer, &"claude".into());
+            let target = ReviewTarget::Workspace;
+            store::request(tx, &reviewed, &target, asked, commits, UnixTime::now())
+        })
+        .await
+        .unwrap()
+}
+
+/// Save a claude reviewer in `reviewer` that a daemon stop stopped between
+/// turns as `execution`.
+async fn stop_reviewer(manager: &Manager, reviewer: &Workspace, execution: &str) {
+    let record = r#"{"agent":"claude","mode":"review","stage":"stopped","turn":"idle","cause":{"kind":"daemon_stop"}}"#;
+    (manager.agents)
+        .seed_saved_json(manager, &reviewer.id, &execution.into(), record)
+        .await
+        .unwrap();
+}
+
+async fn unread(manager: &Manager, workspace: &Workspace) -> (bool, Vec<String>) {
+    let unread = (manager.agents.unread_messages(&workspace.id).await).unwrap();
+    let messages = unread.alerts.into_iter().map(|alert| alert.message);
+    (unread.wakes, messages.collect())
+}
+
+/// An agent stopped between turns restores without a prompt of its own, so
+/// the alert is what starts the turn that continues the review.
+#[tokio::test]
+async fn a_reviewer_resumed_after_a_daemon_stop_is_told_to_continue_its_pending_review() {
+    let (root, manager) = manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let reviewed = create(&manager, &repo, "fix").await;
+    let reviewer = create(&manager, &repo, "reviewer").await;
+    let review = request_review(&manager, &reviewed, &reviewer).await;
+    stop_reviewer(&manager, &reviewer, "first").await;
+    assert_eq!(unread(&manager, &reviewer).await, (false, Vec::new()));
+
+    queued(
+        resume(&manager, &reviewer, AgentResume::default())
+            .await
+            .unwrap(),
+    );
+    let (wakes, messages) = unread(&manager, &reviewer).await;
+    let selector = format!(
+        "{}/review1",
+        shoal_selectors::Selector::from(reviewed.number)
+    );
+    assert!(wakes);
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains(&selector), "{messages:?}");
+
+    // Resuming it again before it reads the alert adds none.
+    queued(
+        resume(&manager, &reviewer, AgentResume::default())
+            .await
+            .unwrap(),
+    );
+    assert_eq!(unread(&manager, &reviewer).await, (true, messages));
+    assert!(unread(&manager, &reviewed).await.1.is_empty());
+    let state = store::state(&manager.store.state(), review);
+    assert_eq!(state, Some(ReviewState::Pending));
+}
+
+/// `shoal resume --focus` restores the agent itself, from what it claims.
+#[tokio::test]
+async fn a_restore_that_claims_a_stopped_reviewer_tells_it_to_continue_its_review() {
+    let (root, manager) = manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let reviewed = create(&manager, &repo, "fix").await;
+    let reviewer = create(&manager, &repo, "reviewer").await;
+    request_review(&manager, &reviewed, &reviewer).await;
+    stop_reviewer(&manager, &reviewer, "first").await;
+    let claimant = shoal_core::process::identity::capture(std::process::id()).unwrap();
+    let selector = SpaceSelector::id(&reviewer.id);
+    (manager.agents)
+        .claim_saved(&*manager, &selector, &"first".into(), claimant.unwrap())
+        .await
+        .unwrap();
+    assert_eq!(unread(&manager, &reviewer).await.1.len(), 1);
+}
+
+#[tokio::test]
+async fn a_reviewer_without_a_pending_review_is_told_nothing() {
+    let (root, manager) = manager().await;
+    let repo = register(&manager, &root, "repo").await;
+    let reviewed = create(&manager, &repo, "fix").await;
+    let reviewer = create(&manager, &repo, "reviewer").await;
+    let review = request_review(&manager, &reviewed, &reviewer).await;
+    manager.reviews.drop_request(review).await.unwrap();
+    stop_reviewer(&manager, &reviewer, "first").await;
+    queued(
+        resume(&manager, &reviewer, AgentResume::default())
+            .await
+            .unwrap(),
+    );
+    assert!(unread(&manager, &reviewer).await.1.is_empty());
 }

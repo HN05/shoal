@@ -72,6 +72,11 @@ through. It only reads: its mode denies pushes, merges and new issues and
 PRs. Once it submits a review, it sleeps until a post in one of its findings or
 the next request wakes it.
 
+### A reviewer that stops before it submits
+
+`shoal resume` and `shoal restart` tell a reviewer with a pending review to
+continue it.
+
 ### How the reviewer writes a review
 
 The reviewer writes its review with Shoal's commands, which reach the review

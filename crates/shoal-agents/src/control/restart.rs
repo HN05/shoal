@@ -17,6 +17,7 @@ use crate::restarts::answers::{Adopted, Receiver, Waiter};
 use crate::restarts::decide::Event;
 use crate::restarts::record::{self, Attempt, Recorded, Taken, UnderWay};
 use crate::restarts::steps::RestartState;
+use crate::resumes::continue_review;
 use crate::state::AgentState;
 use crate::turn_state;
 use shoal_daemon_base::claims::ClaimId;
@@ -393,15 +394,28 @@ impl Agents {
 
     /// Settle how the restart of `id` starts the agent again, which a newer
     /// request no longer changes, returning whether in its wrapper, and
-    /// what it changes in the permissions the agent was given.
+    /// what it changes in the permissions the agent was given. A reviewer is
+    /// told to continue its pending review only now, since the agent that
+    /// stopped can no longer read the alert.
     pub async fn settle_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
     ) -> Result<(bool, Option<crate::config::permissions::PermissionChange>)> {
-        let execution = id.to_owned();
+        let (execution, records) = (id.to_owned(), self.records.clone());
         let settled = (self.store)
-            .write(move |tx| record::settle(tx, &execution))
+            .write(move |tx| {
+                let Some((restart, settled)) = record::settle(tx, &execution)? else {
+                    return Ok(None);
+                };
+                let space = shoal_store::executions::get(&tx.state(), &execution)
+                    .map(|row| row.space_id.clone());
+                let continued = match space {
+                    Some(space) => continue_review(tx, &*records, &space)?,
+                    None => FollowUps::default(),
+                };
+                Ok(Some((restart, settled.and(continued))))
+            })
             .await?;
         let (restart, follow_ups) = settled.context("the restart was cancelled")?;
         self.follow_up(daemon, follow_ups).await;

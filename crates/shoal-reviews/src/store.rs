@@ -285,6 +285,17 @@ pub fn reviewing(state: &State, reviewer: &SpaceId) -> Option<ReviewId> {
     all_reviewing(state, reviewer).into_iter().next()
 }
 
+/// None for a review whose request has yet to reach the reviewer, since its
+/// checkout may not have moved to the reviewed commit.
+pub fn continue_message(state: &State, reviewer: &SpaceId) -> Option<String> {
+    let id = reviewing(state, reviewer).filter(|id| !untold(state, *id))?;
+    let review = selector(state, id)?;
+    Some(format!(
+        "You stopped before you submitted {review}. Continue it: shoal view {review} shows the \
+         findings you opened, and shoal review submit finishes it."
+    ))
+}
+
 pub(crate) fn all_reviewing(state: &State, reviewer: &SpaceId) -> Vec<ReviewId> {
     let pending = written_by(state, OpenerKind::Reviewer, reviewer)
         .filter(|review| review.state == ReviewState::Pending);

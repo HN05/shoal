@@ -58,6 +58,15 @@ Start a reviewer that never launched and resend a wake still recorded
 as untold, even for the same commit. A failed explicit review-mode
 launch cancels its review.
 
+### A reviewer that stops writing
+
+An agent stopped between turns restores without a prompt unless an alert
+waits for it. A restore asked for by a resume, or one that claims the saved
+agent, therefore queues an alert to continue the pending review in its own
+transaction. A restart queues it once the old agent stopped, so that agent
+cannot take it. Leave out a review whose request never reached the reviewer,
+since its checkout may still be at another commit.
+
 ### Findings and submission
 
 Route requests by workspace and review number. Only the owning machine

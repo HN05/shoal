@@ -2,9 +2,11 @@
 //! carries out. `docs/design/agent-lifecycle.md` says what a resume brings
 //! back.
 mod launches;
+mod reviews;
 mod saved;
 mod turns;
 
+pub(crate) use reviews::continue_review;
 pub use turns::CONTINUE_MESSAGE;
 
 use anyhow::{Result, ensure};

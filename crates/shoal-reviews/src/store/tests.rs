@@ -288,6 +288,25 @@ async fn a_review_a_reviewer_writes_holds_back_its_spaces_until_told_and_ended()
         .unwrap();
 }
 
+#[tokio::test]
+async fn a_reviewer_continues_a_review_only_once_told_of_it() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
+    store
+        .write(|tx| {
+            let reviewer = SpaceId::from("reviewer");
+            let id = requested(tx, &ReviewTarget::Workspace, "one")?;
+            set_untold(tx, id, true);
+            assert_eq!(continue_message(&tx.state(), &reviewer), None);
+            set_untold(tx, id, false);
+            let message = continue_message(&tx.state(), &reviewer).unwrap();
+            assert!(message.contains("review1"), "{message}");
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
 fn requested_series(tx: &Write<'_>, series: &str, commits: &[&str]) -> Result<ReviewId> {
     let commits: Vec<SeriesCommit> = (commits.iter())
         .map(|commit| SeriesCommit {

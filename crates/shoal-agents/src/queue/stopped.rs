@@ -4,6 +4,7 @@ use crate::alerting::Alerting;
 use crate::execution::recovery::RecordExt;
 use crate::follow_ups::{Call, FollowUps};
 use crate::reopening::reopen;
+use crate::resumes::continue_review;
 use shoal_core::env::Environment;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -626,7 +627,8 @@ impl Agents {
                 }
                 insert(tx, &restore)?;
                 let reopened = reopen(tx, &*completions, reopened.as_ref())?;
-                Ok(Some(reopened.and(FollowUps::settle(&id))))
+                let continued = continue_review(tx, &*records, &id)?;
+                Ok(Some(reopened.and(continued).and(FollowUps::settle(&id))))
             })
             .await?;
         drop(reopening.claim);

@@ -615,6 +615,41 @@ async fn a_newer_request_joins_the_restart_until_it_settles_merging_its_change()
     assert!(matches!(later, Requested::Settled(_)));
 }
 
+#[tokio::test]
+async fn a_restarted_reviewer_is_told_to_continue_its_review_once_it_stopped() {
+    let fixture = Arc::new(Fixture::new().await);
+    let workspace = workspace(&fixture).await;
+    let message = "Continue review1.".to_owned();
+    (fixture.recorded.pending_reviews.lock().unwrap())
+        .insert(workspace.id.clone(), message.clone());
+    let execution = fixture
+        .agents
+        .begin_execution(
+            &*fixture.daemon,
+            workspace.id.as_str(),
+            None,
+            ExecutionKind::Command,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let id = &execution.plan.id;
+    track(&fixture, &workspace, id, "claude", true).await;
+    let unread = || async {
+        let unread = fixture.agents.unread_messages(&workspace.id).await.unwrap();
+        let messages = unread.alerts.into_iter().map(|alert| alert.message);
+        (unread.wakes, messages.collect::<Vec<_>>())
+    };
+    request(&fixture, &workspace, id, false, None).await;
+    assert_eq!(unread().await, (false, Vec::new()), "it still runs");
+    fixture
+        .agents
+        .settle_restart(&*fixture.daemon, id)
+        .await
+        .unwrap();
+    assert_eq!(unread().await, (true, vec![message]));
+}
+
 /// Hand the restart of the agent `id` runs over to a new wrapper, as its
 /// wrapper does once the agent's processes stopped, and end its execution.
 /// Returns the pending restart.

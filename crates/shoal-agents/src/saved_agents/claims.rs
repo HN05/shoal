@@ -19,11 +19,13 @@ use crate::Agents;
 use crate::daemon::Daemon;
 use crate::execution::recovery::{RecordExt as _, SavedEntry, SavedKind, SavedValue};
 use crate::follow_ups::FollowUps;
+use crate::resumes::continue_review;
 
 impl Agents {
     /// Claim, for a restore its caller runs, the saved agent or last session
     /// of `execution` in the existing space `selector` names, with the
-    /// stopped commands no other restore holds, which its agent is told of.
+    /// stopped commands no other restore holds, which its agent is told of,
+    /// as it is of a review it has pending.
     /// Refuses one that a restore holds or whose execution is still
     /// recorded.
     pub async fn claim_saved(
@@ -41,7 +43,8 @@ impl Agents {
             "selected execution is active or unknown; stop or reconcile it first"
         );
         let (run, execution) = (self.claims.run().clone(), execution.clone());
-        let (agent, commands, held) = (self.store)
+        let records = self.records.clone();
+        let (agent, commands, held, follow_ups) = (self.store)
             .write(move |tx| {
                 let saved = rows::of_space(&tx.state(), &space.id);
                 let chosen = saved.iter().find(|entry| entry.execution == execution);
@@ -59,10 +62,12 @@ impl Agents {
                 let taken = std::iter::once(&agent).chain(&commands);
                 let executions: Vec<_> = taken.map(|entry| entry.execution.clone()).collect();
                 let held = rows::claims_in_any(&tx.state(), &executions);
-                Ok((agent, commands, held))
+                let continued = continue_review(tx, &*records, &space.id)?;
+                Ok((agent, commands, held, continued))
             })
             .await?;
         self.claimants.hold(held, claimant);
+        self.follow_up(daemon, follow_ups).await;
         let agent = match agent.value {
             SavedValue::Stopped(record) => {
                 record.into_last_session(agent.execution, Some(agent.saved_at))

@@ -1052,6 +1052,15 @@ pub trait Records: Send + Sync {
     fn threads(&self) -> &dyn ThreadRecords;
     fn pool(&self) -> &dyn PoolRecords;
     fn usage(&self) -> &dyn UsageRecords;
+    fn reviews(&self) -> &dyn ReviewRecords;
+}
+
+/// The reviews reviewers write.
+#[interface]
+pub trait ReviewRecords: Send + Sync {
+    /// What asks the agent of the space `id` to continue the pending review
+    /// it was asked to write, while it has one.
+    fn continue_message(&self, state: &State, id: &SpaceId) -> Option<String>;
 }
 
 /// The usage records of agents' sessions.

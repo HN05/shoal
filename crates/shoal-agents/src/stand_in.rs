@@ -29,6 +29,7 @@ mod pool;
 mod ranking;
 mod removals;
 mod repositories;
+mod review_records;
 mod runners;
 mod scope;
 mod scope_records;
@@ -208,6 +209,8 @@ pub(crate) struct State {
     pub(crate) moved_past_done: Mutex<HashSet<SpaceId>>,
     /// The spaces with a thread that waits for its holder.
     pub(crate) waiting_threads: Mutex<HashSet<SpaceId>>,
+    /// What each space's agent is told of the pending review it writes.
+    pub(crate) pending_reviews: Mutex<HashMap<SpaceId, String>>,
     /// The canonical number of the thread each space's agent works for.
     pub(crate) current_threads: Mutex<HashMap<SpaceId, shoal_protocol::item_numbers::ItemNumber>>,
     /// The spaces with a request that waits for a decision.
@@ -546,6 +549,7 @@ pub(crate) struct SuppliedRecords {
     threads: Box<dyn ThreadRecords>,
     pool: Box<dyn PoolRecords>,
     usage: Box<dyn UsageRecords>,
+    reviews: Box<dyn ReviewRecords>,
 }
 
 impl SuppliedRecords {
@@ -565,6 +569,7 @@ impl SuppliedRecords {
             threads: Box::new(recorded.clone()),
             pool: Box::new(recorded.clone()),
             usage: Box::new(recorded.clone()),
+            reviews: Box::new(recorded.clone()),
         }
     }
 }
@@ -616,5 +621,9 @@ impl Records for SuppliedRecords {
 
     fn usage(&self) -> &dyn UsageRecords {
         &*self.usage
+    }
+
+    fn reviews(&self) -> &dyn ReviewRecords {
+        &*self.reviews
     }
 }
