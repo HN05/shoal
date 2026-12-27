@@ -35,6 +35,9 @@ fn params(method: &str) -> Value {
         | "shoal/agents/restart"
         | "shoal/agents/cancel_restart"
         | "shoal/agents/resume" => json!({"space": "s1"}),
+        "shoal/spaces/removed" => json!({}),
+        "shoal/spaces/removed_space" => json!({"space": "4f0d5c38-0000-4000-8000-000000000001"}),
+        "shoal/log/read" => json!({"space": "s1"}),
         "shoal/spaces/stop_targets" => json!({}),
         "shoal/spaces/check_stop" | "shoal/spaces/stop" => json!({"space": "s1"}),
         "shoal/spaces/stop_processes" => json!({"selection": "leftovers", "space": "s1"}),

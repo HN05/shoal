@@ -1,10 +1,11 @@
 //! Removing a space, which acts only on the plan its check returned, so it
 //! deletes no kind of unsaved work and takes no space below that the caller
-//! did not see.
+//! did not see, and the records of the spaces removed.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_client::{connection::Daemon, removal};
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::RemovedSpace;
 use shoal_protocol::{
     hub::pool::PoolAnswer,
     protocol::ErrorCode,
@@ -148,5 +149,57 @@ impl Method for Remove {
                 Removed::Started {}
             }
         })
+    }
+}
+
+/// The spaces removed here whose records the caller may restore, as
+/// `shoal restore` offers them.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemovedList {}
+
+impl Declaration for RemovedList {
+    const NAME: &'static str = "shoal/spaces/removed";
+    const CLIENT: Option<&'static str> = Some("shoal_client::removal::removed");
+    const EFFECT: Effect = Effect::Read;
+    type Result = Vec<RemovedSpace>;
+}
+
+impl Method for RemovedList {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Vec<RemovedSpace>> {
+        removal::removed(&context.daemon).await
+    }
+}
+
+/// The record of the removed space whose ID is `space`, as
+/// `shoal/spaces/removed` lists it; with `parent`, refused unless the
+/// caller may restore it below that space.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RemovedRecord {
+    pub space: SpaceId,
+    #[serde(default)]
+    pub parent: Option<SpaceSelector>,
+}
+
+impl Declaration for RemovedRecord {
+    const NAME: &'static str = "shoal/spaces/removed_space";
+    const CLIENT: Option<&'static str> = Some("shoal_client::removal::removed_space");
+    const EFFECT: Effect = Effect::Read;
+    const TARGET: Option<&'static str> = Some("space");
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = RemovedSpace;
+}
+
+impl Method for RemovedRecord {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<RemovedSpace> {
+        let space = SpaceSelector::Id(self.space);
+        removal::removed_space(&context.daemon, space, self.parent).await
     }
 }

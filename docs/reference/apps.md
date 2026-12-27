@@ -307,6 +307,18 @@ the spaces below that it lists. With `wait`, `remove` returns once the
 space is gone, else once the removal goes on in the background.
 A space's agent [acts only below its own](#spaces-below-an-agent).
 
+`shoal/spaces/removed` lists the removed spaces whose records the caller
+may restore, as `shoal restore` offers them, and
+`shoal/spaces/removed_space` gives one by its ID, refusing with
+`not_found` once its record expired. Restoring one stays in the CLI.
+
+### Log
+
+`shoal/log/read` returns the newest `limit` entries, 50 unless given, of
+the log of the space `space`, such as `s.` for the caller's own, else of
+Shoal's own log, oldest first. `filter` `all` shows every event rather
+than the entries `shoal log` shows. Following a log stays in the CLI.
+
 ### Values
 
 - Selectors are strings, such as `s12/t3`. IDs are opaque strings.

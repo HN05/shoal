@@ -184,7 +184,7 @@ coverage! {
         ReadSessionFile => Planned,
         AttachSession => Excluded(TERMINALS),
         WatchSpaceEvents => Planned,
-        SpaceLog => Planned,
+        SpaceLog => Exposed(&["shoal/log/read"]),
     }
     Place(PlaceMethod) {
         SpacePlaces => Excluded(TERMINALS),
@@ -232,8 +232,8 @@ coverage! {
         StartRemoval => Exposed(&["shoal/spaces/remove"]),
         AbsorbSpace => Planned,
         Cleanup => Planned,
-        RemovedSpaces => Planned,
-        RemovedSpace => Planned,
+        RemovedSpaces => Exposed(&["shoal/spaces/removed"]),
+        RemovedSpace => Exposed(&["shoal/spaces/removed_space"]),
         LocateRemovedSpace => Planned,
         RestoreSpace => Planned,
         RemoveWorktree => Exposed(&["shoal/worktrees/remove"]),

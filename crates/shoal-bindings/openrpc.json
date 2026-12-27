@@ -3274,6 +3274,24 @@
         ],
         "type": "object"
       },
+      "Configured": {
+        "description": "What a run of a configured command runs: the command's definition as\nthe wrapper read it, before placeholders expand, and whether arguments\nfollow it.",
+        "properties": {
+          "definition": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "forwarded_arguments": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "definition"
+        ],
+        "type": "object"
+      },
       "ConfirmedWork": {
         "additionalProperties": false,
         "description": "Consent to delete only what a check showed: its uncommitted and\nuntracked files as a whole, the commits of a detached HEAD while HEAD is\nstill `detached_head`, and only the spaces `children` below it.",
@@ -3605,6 +3623,18 @@
           "instructions"
         ],
         "type": "string"
+      },
+      "Copied": {
+        "properties": {
+          "earlier_files": {
+            "type": "boolean"
+          },
+          "held_elsewhere": {
+            "description": "It is no copy: a restored space's agent whose session another space\nholds, which forks it so both go on.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "CopiedFrom": {
         "properties": {
@@ -6111,6 +6141,20 @@
         ],
         "type": "object"
       },
+      "HandoffBrief": {
+        "properties": {
+          "note": {
+            "type": "string"
+          },
+          "told": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "told"
+        ],
+        "type": "object"
+      },
       "HandoffEvent": {
         "properties": {
           "from": {
@@ -8271,6 +8315,50 @@
         ],
         "type": "string"
       },
+      "KeptLaunch": {
+        "properties": {
+          "assignment_blockers": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/LaunchBlocker"
+            },
+            "type": "array"
+          },
+          "failed": {
+            "description": "Why it did not start: its start failed, or it waited for what the\nrecord cannot keep. The restore keeps such a launch failed until\n`shoal resume` and tells the space's coordinator. Without it, the\nresume of the space's agents queues the launch.",
+            "type": "string"
+          },
+          "launch": {
+            "$ref": "#/components/schemas/QueuedLaunch"
+          },
+          "pr": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemInput"
+              }
+            ]
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              }
+            ]
+          }
+        },
+        "required": [
+          "launch"
+        ],
+        "type": "object"
+      },
       "KeptLease": {
         "properties": {
           "kind": {
@@ -8289,6 +8377,202 @@
         },
         "required": [
           "kind"
+        ],
+        "type": "object"
+      },
+      "KeptPreparation": {
+        "description": "The inputs of a workspace's preparation, which the machine its package\ngoes to prepares it from as a new start does.",
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "branch": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "from": {
+            "$ref": "#/components/schemas/PreparedBranch"
+          },
+          "setup_skipped": {
+            "type": "boolean"
+          },
+          "without_outputs": {
+            "description": "The worktree takes no build outputs.",
+            "type": "boolean"
+          },
+          "worktree_id": {
+            "$ref": "#/components/schemas/WorktreeId"
+          }
+        },
+        "required": [
+          "worktree_id",
+          "branch",
+          "from"
+        ],
+        "type": "object"
+      },
+      "KeptProgress": {
+        "properties": {
+          "blockers": {
+            "items": {
+              "$ref": "#/components/schemas/PlanBlocker"
+            },
+            "type": "array"
+          },
+          "ignored_dependencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "issue_waits": {
+            "additionalProperties": {
+              "items": {
+                "items": [
+                  {
+                    "$ref": "#/components/schemas/BlockerKind"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ],
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "status": {
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/PlanStep"
+            },
+            "type": "array"
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "steps",
+          "blockers",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "KeptRun": {
+        "description": "A run that waited or ran in a space whose package carries it, which\nthe machine the space continues on runs again at its first arrival.",
+        "properties": {
+          "arrived_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ],
+            "description": "When the run first asked for admission."
+          },
+          "command": {
+            "description": "The command line, its placeholders expanded.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "configured": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Configured"
+              }
+            ]
+          },
+          "directory": {
+            "description": "The directory inside the worktree that a direct command runs in.",
+            "type": "string"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The variables the caller set beyond what every process of its\nmachine and its space gets, which another machine gives its own\nvalues.",
+            "type": "object"
+          },
+          "key": {
+            "$ref": "#/components/schemas/CommandKey"
+          },
+          "now": {
+            "type": "boolean"
+          },
+          "working_directory": {
+            "description": "The caller's working directory, relative to the worktree.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "key",
+          "working_directory",
+          "arrived_at"
+        ],
+        "type": "object"
+      },
+      "KeptWorktree": {
+        "oneOf": [
+          {
+            "properties": {
+              "branch": {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            },
+            "required": [
+              "branch"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/StartingCommit"
+              }
+            },
+            "required": [
+              "at"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "base": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Base"
+              }
+            ]
+          },
+          "builds_on": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "checkpoint": {
+            "$ref": "#/components/schemas/Checkpoint"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "setup_skipped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "checkpoint"
         ],
         "type": "object"
       },
@@ -8612,6 +8896,128 @@
           "seed_build"
         ],
         "type": "string"
+      },
+      "LastSession": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "converted": {
+            "type": "boolean"
+          },
+          "copied": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Copied"
+              }
+            ]
+          },
+          "effort": {
+            "type": "string"
+          },
+          "execution": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExecutionId"
+              }
+            ],
+            "description": "The execution the agent ran as, which `--execution` selects. Its file\nis named after it."
+          },
+          "handoff": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HandoffBrief"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "moved": {
+            "type": "boolean"
+          },
+          "narrowing": {
+            "$ref": "#/components/schemas/PermissionsConfig"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              }
+            ]
+          },
+          "session": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSessionId"
+              }
+            ]
+          },
+          "stop": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Stop"
+              }
+            ]
+          },
+          "turn": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentState"
+              }
+            ],
+            "description": "Unknown for an agent without hooks, which counts as mid-turn."
+          }
+        },
+        "required": [
+          "execution",
+          "agent",
+          "mode"
+        ],
+        "type": "object"
+      },
+      "LaunchBlocker": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          {
+            "properties": {
+              "space": {
+                "$ref": "#/components/schemas/SpaceId"
+              }
+            },
+            "required": [
+              "space"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "LaunchIssue": {
+        "description": "The issue a queued agent works on. The start looks up its URL for the\nprompt; the queue shows its title and ranks by its labels.",
+        "properties": {
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url",
+          "title"
+        ],
+        "type": "object"
       },
       "LaunchSource": {
         "oneOf": [
@@ -9316,6 +9722,13 @@
           }
         ]
       },
+      "LogFilter": {
+        "enum": [
+          "entries",
+          "all"
+        ],
+        "type": "string"
+      },
       "LookupError": {
         "properties": {
           "message": {
@@ -9360,7 +9773,7 @@
             "type": "string"
           },
           "stage": {
-            "$ref": "#/components/schemas/Stage"
+            "$ref": "#/components/schemas/Stage2"
           }
         },
         "required": [
@@ -10244,7 +10657,7 @@
           },
           "queued": {
             "items": {
-              "$ref": "#/components/schemas/QueuedLaunch"
+              "$ref": "#/components/schemas/QueuedLaunch2"
             },
             "type": "array"
           },
@@ -10988,6 +11401,42 @@
         },
         "type": "object"
       },
+      "PlanBlocker": {
+        "properties": {
+          "blocker": {
+            "$ref": "#/components/schemas/RecordedBlocker"
+          },
+          "step": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StepRef"
+              }
+            ]
+          }
+        },
+        "required": [
+          "blocker"
+        ],
+        "type": "object"
+      },
+      "PlanStep": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/StepState"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
       "PlannedDeletion": {
         "properties": {
           "plan": {
@@ -11657,6 +12106,21 @@
               "for"
             ],
             "type": "object"
+          }
+        ]
+      },
+      "PreparedBranch": {
+        "description": "Where the branch of a prepared worktree comes from.",
+        "oneOf": [
+          {
+            "const": "new",
+            "description": "The worktree's creation makes it from the base.",
+            "type": "string"
+          },
+          {
+            "const": "remote",
+            "description": "The repository's remote has it.",
+            "type": "string"
           }
         ]
       },
@@ -12518,6 +12982,92 @@
       },
       "QueuedLaunch": {
         "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "agent_settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceAgentSettings"
+              }
+            ],
+            "description": "The agent settings the start gives its space, over its mode's."
+          },
+          "args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "fork": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSessionId"
+              }
+            ]
+          },
+          "here": {
+            "description": "The caller runs the agent in its own terminal or process. The queue\nleaves the agent's entry to it while the caller holds it.",
+            "type": "boolean"
+          },
+          "issue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LaunchIssue"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "$ref": "#/components/schemas/ModelChoice"
+          },
+          "narrowing": {
+            "$ref": "#/components/schemas/PermissionsConfig"
+          },
+          "now": {
+            "description": "Start at once regardless of the limits, which a scoped caller does as\nits `skip_queue` permission allows.",
+            "type": "boolean"
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "ranked": {
+            "description": "The queue chose its agent from the space's agent tiers, and chooses\nagain until it starts.",
+            "type": "boolean"
+          },
+          "replace": {
+            "type": "boolean"
+          },
+          "run": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              }
+            ]
+          },
+          "source": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LaunchSource"
+              }
+            ]
+          }
+        },
+        "required": [
+          "agent"
+        ],
+        "type": "object"
+      },
+      "QueuedLaunch2": {
+        "properties": {
           "blockers": {
             "items": {
               "type": "string"
@@ -12667,6 +13217,97 @@
             "type": "object"
           }
         ]
+      },
+      "Record": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "cause": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EndCause"
+              }
+            ],
+            "description": "Why it stopped; unknown for an agent a wrapper of an earlier release\nsaved."
+          },
+          "converted": {
+            "type": "boolean"
+          },
+          "copied": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Copied"
+              }
+            ]
+          },
+          "effort": {
+            "type": "string"
+          },
+          "for_load": {
+            "type": "boolean"
+          },
+          "handoff": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HandoffBrief"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "moved": {
+            "type": "boolean"
+          },
+          "narrowing": {
+            "$ref": "#/components/schemas/PermissionsConfig"
+          },
+          "origin": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              }
+            ]
+          },
+          "session": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentSessionId"
+              }
+            ]
+          },
+          "stage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Stage"
+              }
+            ],
+            "description": "Unknown for records saved before stages existed, which may come from\neither side of the stop."
+          },
+          "turn": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentState"
+              }
+            ]
+          },
+          "waiting": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Identity"
+              }
+            ]
+          }
+        },
+        "required": [
+          "agent",
+          "mode"
+        ],
+        "type": "object"
       },
       "RecordKey": {
         "description": "What names a record among those of its kind. The ID is opaque: compare\nit, never parse it.",
@@ -13111,6 +13752,165 @@
             "type": "object"
           }
         ]
+      },
+      "RemovedSpace": {
+        "properties": {
+          "agent_settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceAgentSettings"
+              }
+            ],
+            "description": "The agent settings the space had of its own, which its restore\ngives it again."
+          },
+          "agent_started": {
+            "description": "Whether an agent started in the space, which may then have written\nto other machines: their threads hear of its removal wherever it\ngoes on.",
+            "type": "boolean"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/StoppedAgent"
+            },
+            "type": "array"
+          },
+          "cause": {
+            "$ref": "#/components/schemas/EventCause"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "disposable": {
+            "description": "Only a package of a space that goes on elsewhere holds it, since a\ndisposable space's own removal keeps no record.",
+            "type": "boolean"
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "held_worktrees": {
+            "description": "The worktrees whose worker was gone that went with the space as\ntheir last holder, each kept by a worktree removal record of its own,\nwhich the restore opens again.",
+            "items": {
+              "$ref": "#/components/schemas/WorktreeId"
+            },
+            "type": "array"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "last_sessions": {
+            "items": {
+              "$ref": "#/components/schemas/LastSession"
+            },
+            "type": "array"
+          },
+          "launch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KeptLaunch"
+              }
+            ]
+          },
+          "links": {
+            "$ref": "#/components/schemas/SpaceLinks"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "narrowing": {
+            "$ref": "#/components/schemas/PermissionsConfig"
+          },
+          "parent": {
+            "$ref": "#/components/schemas/SpaceRef"
+          },
+          "preparing": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KeptPreparation"
+              }
+            ],
+            "description": "What a workspace whose preparation had yet to finish is prepared\nfrom, which a package of a space that goes on elsewhere carries in\nplace of its worktree."
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Priority"
+              }
+            ],
+            "description": "The priority set on the space, which its restore sets again."
+          },
+          "progress": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KeptProgress"
+              }
+            ]
+          },
+          "removed_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "repository_id": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryId"
+              }
+            ]
+          },
+          "root_dir": {
+            "type": "string"
+          },
+          "runs": {
+            "description": "The `shoal run` commands that waited or ran, which only a package of\na space that goes on elsewhere holds.",
+            "items": {
+              "$ref": "#/components/schemas/KeptRun"
+            },
+            "type": "array"
+          },
+          "session_files": {
+            "items": {
+              "$ref": "#/components/schemas/SessionFile"
+            },
+            "type": "array"
+          },
+          "worked_in": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorktreeId"
+              }
+            ],
+            "description": "The worktree the space's agent worked in, which stayed for the\nspaces that hold it. The restore works there again."
+          },
+          "workspace_id": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceId"
+              }
+            ],
+            "description": "Named as removal records and exports of workspaces have always\nnamed it."
+          },
+          "worktree": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/KeptWorktree"
+              }
+            ]
+          }
+        },
+        "required": [
+          "workspace_id",
+          "name",
+          "parent",
+          "links",
+          "cause",
+          "removed_at",
+          "expires_at"
+        ],
+        "type": "object"
       },
       "Renamed": {
         "properties": {
@@ -15194,6 +15994,31 @@
         ],
         "type": "object"
       },
+      "SessionFile": {
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/Agent"
+          },
+          "path": {
+            "type": "string"
+          },
+          "session": {
+            "$ref": "#/components/schemas/AgentSessionId"
+          },
+          "size": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent",
+          "session",
+          "path",
+          "size"
+        ],
+        "type": "object"
+      },
       "Settling": {
         "description": "An outcome a finding's holder proposed, and the post whose surface asks\nthe reviewer to agree to it.",
         "oneOf": [
@@ -16953,6 +17778,13 @@
         "description": "The effective allocation settings a decision binds; a later request with\ndifferent settings cannot reuse the grant. Each kind keeps the JSON shape\nits allocator has always recorded."
       },
       "Stage": {
+        "enum": [
+          "stopping",
+          "stopped"
+        ],
+        "type": "string"
+      },
+      "Stage2": {
         "description": "What a machine reports of a rollout's release.",
         "oneOf": [
           {
@@ -17109,7 +17941,7 @@
                 "type": "string"
               },
               "stage": {
-                "$ref": "#/components/schemas/Stage"
+                "$ref": "#/components/schemas/Stage2"
               }
             },
             "required": [
@@ -17246,6 +18078,34 @@
         "minimum": 1,
         "type": "integer"
       },
+      "StepRef": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "StepState": {
         "enum": [
           "pending",
@@ -17253,6 +18113,25 @@
           "done"
         ],
         "type": "string"
+      },
+      "Stop": {
+        "properties": {
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "cause": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EndCause"
+              }
+            ]
+          }
+        },
+        "type": "object"
       },
       "Stopped": {
         "properties": {
@@ -17268,6 +18147,25 @@
         "required": [
           "space",
           "processes"
+        ],
+        "type": "object"
+      },
+      "StoppedAgent": {
+        "properties": {
+          "execution": {
+            "$ref": "#/components/schemas/ExecutionId"
+          },
+          "record": {
+            "$ref": "#/components/schemas/Record"
+          },
+          "stopped_at": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "execution",
+          "record",
+          "stopped_at"
         ],
         "type": "object"
       },
@@ -20230,6 +21128,152 @@
         }
       },
       "x-shoal-target": "plan"
+    },
+    {
+      "description": "The spaces removed here whose records the caller may restore, as\n`shoal restore` offers them.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/removed",
+      "paramStructure": "by-name",
+      "params": [],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/RemovedSpace"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::removal::removed",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The record of the removed space whose ID is `space`, as\n`shoal/spaces/removed` lists it; with `parent`, refused unless the\ncaller may restore it below that space.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/spaces/removed_space",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/SpaceId"
+          }
+        },
+        {
+          "name": "parent",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/RemovedSpace"
+        }
+      },
+      "x-shoal-client": "shoal_client::removal::removed_space",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "space"
+    },
+    {
+      "description": "The newest `limit` entries of the log of the space `space`, such as\n`s12` or `s.` for the caller's own, else of Shoal's own log, oldest\nfirst. `filter` `all` shows every event rather than the entries `shoal\nlog` shows. A removed space is named by its last name until its events\nexpire.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/log/read",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "filter",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LogFilter"
+              }
+            ],
+            "default": "entries"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 50,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/LogEntry"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::log::log",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
     },
     {
       "description": "The spaces that stopping every space takes, as `shoal stop --all` does.",

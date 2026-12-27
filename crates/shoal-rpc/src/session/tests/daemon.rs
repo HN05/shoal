@@ -19,6 +19,7 @@ mod diffs;
 mod files;
 mod forge;
 mod labels;
+mod logs;
 mod machines;
 mod network;
 mod prs;

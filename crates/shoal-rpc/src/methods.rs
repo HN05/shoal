@@ -20,6 +20,7 @@ pub mod items;
 pub mod labels;
 pub mod leases;
 mod links;
+pub mod logs;
 pub mod machines;
 pub mod network;
 pub mod progress;
@@ -64,6 +65,9 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<diffs::Conflicts>();
     visit.method::<removals::PlanRemoval>();
     visit.method::<removals::Remove>();
+    visit.method::<removals::RemovedList>();
+    visit.method::<removals::RemovedRecord>();
+    visit.method::<logs::Read>();
     visit.method::<stopping::Targets>();
     visit.method::<stopping::CheckStop>();
     visit.method::<stopping::Stop>();
