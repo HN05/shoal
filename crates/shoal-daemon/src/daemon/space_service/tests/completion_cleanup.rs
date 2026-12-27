@@ -313,3 +313,83 @@ async fn threads_asked_after_done_retain_completion_and_pr_cleanup() {
     manager.sweep_prs().await.unwrap();
     assert!(!workspace.path.exists());
 }
+
+/// A done workspace with uncommitted work and an open PR, whose worktree a
+/// second workspace may hold.
+async fn done_with_open_pr() -> (tempfile::TempDir, Arc<Manager>, Workspace, Workspace) {
+    let (root, manager, workspace) = fixture().await;
+    let holder = manager
+        .create_workspace(workspace.repository_id(), "holder".into(), None, None, None)
+        .await
+        .unwrap();
+    std::fs::write(workspace.path.join("unsaved"), "work").unwrap();
+    let id = workspace.id.clone();
+    let record = serde_json::json!({
+        "urls": ["https://github.com/team/repo/pull/1"],
+        "head": null,
+        "error": null,
+    });
+    manager
+        .store
+        .write(move |db| shoal_links::pr::record::put_json(db, &id, record))
+        .await
+        .unwrap();
+    manager
+        .spaces
+        .mark_space_done(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            Done::default(),
+            &Attacher::User,
+        )
+        .await
+        .unwrap();
+    (root, manager, workspace, holder)
+}
+
+async fn hold_worktree(manager: &Manager, holder: &Workspace, held: &Workspace) {
+    let hold = Some(crate::model::WorktreeHold::default());
+    manager
+        .spaces
+        .set_worktree_access(
+            manager,
+            &holder.id,
+            &held.repository.worktree.id,
+            crate::model::Access::Read,
+            hold,
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_done_space_leaves_a_worktree_another_space_holds_whatever_its_work() {
+    let (_root, manager, workspace, holder) = done_with_open_pr().await;
+    manager.spaces.sweep_completed(&*manager).await.unwrap();
+    let kept = manager.spaces.find_space(&workspace.id).await.unwrap();
+    assert!(kept.is_some(), "its open PR keeps the space");
+    hold_worktree(&manager, &holder, &workspace).await;
+    manager.spaces.sweep_completed(&*manager).await.unwrap();
+    let gone = manager.spaces.find_space(&workspace.id).await.unwrap();
+    assert!(gone.is_none(), "{gone:?}");
+    assert!(workspace.path.join("unsaved").exists());
+}
+
+#[tokio::test]
+async fn a_held_worktree_a_workspace_is_stacked_on_keeps_its_done_space_until_its_pr_merges() {
+    let (_root, manager, workspace, holder) = done_with_open_pr().await;
+    hold_worktree(&manager, &holder, &workspace).await;
+    manager
+        .create_workspace(
+            workspace.repository_id(),
+            "stacked".into(),
+            workspace.branch().map(ToString::to_string),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    manager.spaces.sweep_completed(&*manager).await.unwrap();
+    let kept = manager.spaces.find_space(&workspace.id).await.unwrap();
+    assert!(kept.is_some());
+}

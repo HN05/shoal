@@ -318,7 +318,9 @@ impl Spaces {
         }
         self.check_space_removal(daemon, &space.id, removal, Stage::Initial, &[])
             .await?;
-        if let Some(workspace) = space.to_workspace() {
+        if let Some(workspace) = space.to_workspace()
+            && !self.leaves_worktree(&space.id)
+        {
             let checked = async {
                 let baseline = self.inspection_baseline(daemon, &workspace).await?;
                 (self.check_worktree(daemon, &workspace, removal, Stage::Initial, &[], &baseline))
@@ -751,13 +753,20 @@ impl Spaces {
                         .await?;
                 ensure!(now == Some(snapshot), changed());
             }
-            (Removal::Completed { head, .. }, _) => ensure!(
-                (self.completion(id).await?)
-                    .is_some_and(|completion| completion.cleanup && completion.head == head),
-                Refused(
-                    "the completion was withdrawn or changed since; retaining the space".into()
-                )
-            ),
+            (Removal::Completed { head, .. }, _) => {
+                ensure!(
+                    (self.completion(id).await?)
+                        .is_some_and(|completion| completion.cleanup && completion.head == head),
+                    Refused(
+                        "the completion was withdrawn or changed since; retaining the space".into()
+                    )
+                );
+                // The last other holder may have left since the sweep's check.
+                ensure!(
+                    !self.awaits_pr_merges(daemon, &space).await?,
+                    Refused("its watched PRs have not merged; retaining the space".into())
+                );
+            }
             (Removal::UnderCompleted { ancestor }, _) => {
                 ensure!(
                     self.children(id).await?.is_empty(),

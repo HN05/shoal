@@ -75,7 +75,10 @@ agents and tracked commands. It deletes or [keeps](removal.md#kept-branches)
 the branch and releases resources as every removal does. A tracked agent's exit starts a cleanup sweep right after its
 exit hook, without waiting for the next poll.
 
-A workspace goes once its work is kept:
+A workspace whose worktree another space [holds](workspaces.md#give-a-space-access-to-a-worktree) goes whatever
+its files, commits and PRs, since the worktree stays. With a watched PR and a
+workspace stacked on it, it still waits for the merge, which moves the stack.
+Any other workspace goes once its work is kept:
 
 - With a watched PR, it goes once its [PRs have merged](#watched-prs).
 - Without one, its files must be clean and every commit pushed, as

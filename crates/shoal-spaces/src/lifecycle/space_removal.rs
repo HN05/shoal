@@ -16,6 +16,7 @@ use shoal_store::{Read, Write};
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+use crate::accesses::Fate;
 use crate::execution::recovery::{Saved, pending_except};
 use crate::model::CleanupReason;
 use crate::replicas::WorktreeCopy;
@@ -306,6 +307,16 @@ impl Spaces {
             );
         }
         Ok(taking)
+    }
+
+    /// Whether the worktree the space works in stays when the space goes with
+    /// those below it, since another space holds it.
+    pub fn leaves_worktree(&self, id: &SpaceId) -> bool {
+        let state = self.store.state();
+        let taken = self.taken_by_removal(id, true);
+        shoal_store::spaces::worktree_of(&state, id).is_some_and(|worktree| {
+            crate::accesses::records::fate_of(&state, &worktree, &taken) == Some(Fate::Stays)
+        })
     }
 
     fn taken_by_removal(&self, id: &SpaceId, below: bool) -> Vec<SpaceId> {

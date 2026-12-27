@@ -94,7 +94,13 @@ mark binds to HEAD like the completion. It keeps the branch, since no remote or
 default branch has its commits.
 
 With a PR registration, completion cleanup waits for the
-[PR's merge checks](../reference/completion.md#watched-prs). A registered
+[PR's merge checks](../reference/completion.md#watched-prs). The open PR waits
+on the space, and no hold is involved: the space's removal would take the
+worktree, which the PR may still need. When another space holds the worktree,
+the removal leaves it, so neither the PR nor the worktree's files and commits
+keep the done space. A PR with worktrees stacked on its branch still does,
+since the sweep that moves them once it merges reads the space's
+registration. A registered
 workspace stays out of idle cleanup until the registration clears or the
 workspace goes. `[cleanup.pr] enabled = false` pauses PR cleanup without
 touching links, which serve more than cleanup.

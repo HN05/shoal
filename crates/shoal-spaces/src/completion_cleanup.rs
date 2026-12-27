@@ -97,10 +97,7 @@ impl Spaces {
         {
             return Ok(false);
         }
-        // A PR registration made earlier keeps its own merge requirements
-        // where the space has a worktree, whose branch the PR carries.
-        if space.worktree().is_some() && daemon.links().pr_registration(&space.id).await?.is_some()
-        {
+        if self.awaits_pr_merges(daemon, space).await? {
             return Ok(false);
         }
         let cause = self.completion_cause(&space.id).await?;
@@ -126,6 +123,19 @@ impl Spaces {
         let cleanup = Cleanup::AncestorCompletion(&ancestor.name);
         self.announce_removal(daemon, space, cleanup, &removal)
             .await
+    }
+
+    /// A PR carries the branch of a worktree that would go with its space, and
+    /// moves the workspaces stacked on it once it merges. A worktree that
+    /// stays for another space waits for neither.
+    pub async fn awaits_pr_merges(&self, daemon: &dyn Daemon, space: &Space) -> Result<bool> {
+        let Some(worktree) = space.worktree() else {
+            return Ok(false);
+        };
+        if daemon.links().pr_registration(&space.id).await?.is_none() {
+            return Ok(false);
+        }
+        Ok(!worktree.stacked_worktrees.is_empty() || !self.leaves_worktree(&space.id))
     }
 
     async fn completion_keeps(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
