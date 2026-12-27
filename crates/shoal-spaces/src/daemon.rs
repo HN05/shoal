@@ -1040,7 +1040,8 @@ pub struct RequestedReview {
 
 pub struct ReviewerToStart {
     pub space: SpaceId,
-    pub agent: crate::agent::Agent,
+    /// None for the queue to choose from the review mode's agent tiers.
+    pub agent: Option<crate::agent::Agent>,
     pub model: crate::agent::ModelChoice,
     pub task: String,
 }

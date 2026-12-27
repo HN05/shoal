@@ -29,15 +29,23 @@ finds the creation claim free, so a later creation reads the new commit. A
 creation under way already read the old one and may wait as long as a seed
 build, so a request then starts a new reviewer instead of waiting for it.
 
+The [queue](agents.md#agent-tiers) chooses a new reviewer's profile after the
+request returns. A pending review therefore shows the agent its reviewer has
+now, and the write that ends the review records the agent that wrote it.
+A reviewer that never finished a review holds no findings, so a retried
+request lets the queue choose again.
+
 For an explicit start, put the review request before any extra prompt
 and append mode instructions. Record a prompt from another space as
 [influence](#influence) before launch.
 
 ### A request wakes the reviewer it has
 
-Reuse the latest reviewer for the same work and agent to preserve context
-across rounds. Start fresh for an explicit review-mode start, a different
-agent, a missing workspace or an [influenced reviewer](#influence).
+Reuse the latest reviewer of the same work to preserve context across rounds.
+It keeps its profile even when the author has since switched into its
+[family](agents.md#avoided-families), since it holds the earlier findings.
+Start fresh for an explicit review-mode start, a request that names a
+different agent, a missing workspace or an [influenced reviewer](#influence).
 Never move a checkout under a pending review of another commit. Name the
 review the caller can wait for or cancel. Also refuse machine moves that
 would separate a pending review from the workspace it covers.

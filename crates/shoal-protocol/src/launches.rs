@@ -142,14 +142,14 @@ pub struct Launch {
 impl Launch {
     pub fn of_reviewer(
         space: &SpaceId,
-        agent: Agent,
+        agent: Option<Agent>,
         model: ModelChoice,
         task: Vec<String>,
     ) -> Self {
         Self {
             in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(space))),
             mode: Some(ModeName::REVIEW),
-            agent: Some(agent),
+            agent,
             model,
             task,
             needs_this_machine: true,

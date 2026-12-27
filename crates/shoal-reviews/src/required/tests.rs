@@ -107,6 +107,7 @@ impl Fixture {
             },
             agent: Some("claude".into()),
             model: Default::default(),
+            agent_settings: Default::default(),
             fresh: false,
             publish: false,
         };

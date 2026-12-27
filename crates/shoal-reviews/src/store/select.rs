@@ -36,14 +36,33 @@ pub(crate) fn pending(rows: &[ReviewerRow]) -> anyhow::Result<Option<ReviewId>> 
     }
 }
 
+/// The newest reviewer among `rows`, which come newest first, whose newest
+/// review is by `agent` where the request names one: a reviewer that switched
+/// away from an agent no longer runs it.
 pub(crate) fn reviewer_of<'a>(
     rows: &'a [ReviewerRow],
-    agent: &Agent,
+    agent: Option<&Agent>,
     pull: Option<&ItemRef>,
 ) -> Option<&'a ReviewerRow> {
+    let newest = |of: &ReviewerRow| rows.iter().find(|row| row.reviewer == of.reviewer);
+    let runs =
+        |row: &ReviewerRow, agent: &Agent| newest(row).is_some_and(|row| row.agent == *agent);
     (rows.iter())
-        .filter(|row| row.agent == *agent)
+        .filter(|row| agent.is_none_or(|agent| runs(row, agent)))
         .find(|row| pull.is_none_or(|pull| target_pull(&row.target) == Some(pull)))
+}
+
+/// The agent the reviewer `found` among `rows` starts as when it has no
+/// session to wake: the one `asked` for, else its own once it finished a
+/// review, else none, for the queue to choose.
+pub(crate) fn resumed_agent(
+    rows: &[ReviewerRow],
+    found: &ReviewerRow,
+    asked: Option<&Agent>,
+) -> Option<Agent> {
+    let reviewed = (rows.iter())
+        .any(|row| row.reviewer == found.reviewer && row.state == ReviewState::Finished);
+    asked.or(reviewed.then_some(&found.agent)).cloned()
 }
 
 pub(crate) fn of_pull<'a>(rows: &'a [ReviewerRow], pull: &ItemRef) -> Option<&'a ReviewerRow> {

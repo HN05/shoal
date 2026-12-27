@@ -72,6 +72,7 @@ impl Method for Request {
             target,
             agent: self.agent,
             model: self.model,
+            agent_settings: Default::default(),
             fresh: false,
             publish: false,
         };

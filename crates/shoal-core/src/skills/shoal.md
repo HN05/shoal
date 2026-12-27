@@ -1022,8 +1022,9 @@ Uncommitted edits stay out of it. With a PR URL, or from a chat for its
 linked PR, it reviews the PR's head. The reviewer is an agent in the `review`
 mode, in a workspace of its own at the reviewed commit, below the workspace
 whose work it reviews, or at the top for a PR no workspace owns. A request
-wakes the reviewer the target has, its workspace moved to the new head, or
-starts one; `--agent` with another agent starts a second one. It shows in
+wakes the newest reviewer the target has, its workspace moved to the new head,
+or starts one, of another agent family than the author's where one is
+available; `--agent` with another agent starts a second one. It shows in
 `shoal queue` as any agent, and sleeps between rounds. `shoal start --mode
 review` always starts a new reviewer.
 

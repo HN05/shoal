@@ -205,13 +205,18 @@ pub(crate) async fn recorded_chat(
 /// Save a last session of the space `id`, as an agent that `shoal resume`
 /// restores leaves when it stops.
 pub(crate) async fn save_last_session(manager: &Manager, id: &SpaceId) {
+    save_last_session_of(manager, id, "claude").await;
+}
+
+/// The session the agent `agent` last ran in the space `id`.
+pub(crate) async fn save_last_session_of(manager: &Manager, id: &SpaceId, agent: &str) {
     let last = crate::execution::recovery::LastSession {
         narrowing: Default::default(),
         mode: "worker".into(),
         model: Default::default(),
         turn: None,
         execution: format!("stopped-{id}").into(),
-        agent: "claude".into(),
+        agent: agent.into(),
         session: None,
         moved: false,
         copied: None,

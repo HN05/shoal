@@ -45,6 +45,10 @@ const REMOVED: &[(&[&str], &str)] = &[
         "[issue] record_blockers is gone: a space's blockers stay in Shoal; record an issue's own with shoal issue edit --add-blocker",
     ),
     (
+        &["review", "agent"],
+        "[review] agent is gone: set ranking under [modes.review.agents], such as ranking = [\"codex\"], or name a reviewer with shoal review request --agent",
+    ),
+    (
         &["review", "post"],
         "[review] post is gone: publish a finished review with shoal review publish; a trigger's review publishes itself",
     ),

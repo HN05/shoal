@@ -94,6 +94,7 @@ impl Spaces {
             target: self.review_target(daemon, launch, caller).await?,
             agent: launch.agent.clone(),
             model: launch.model.clone(),
+            agent_settings: launch.agent_settings.clone(),
             fresh: false,
             publish,
         })
@@ -149,6 +150,7 @@ fn reviewer_start(launch: Launch, start: ReviewerToStart) -> Launch {
     };
     Launch {
         prompt,
+        agent_settings: launch.agent_settings,
         labels: launch.labels,
         permissions: launch.permissions,
         blockers: launch.blockers,

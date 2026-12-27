@@ -285,6 +285,10 @@ pub trait SpaceRecords: Send + Sync {
     fn thread_space(&self, db: &Read<'_>, id: &SpaceId) -> Result<ThreadSpace>;
 
     fn workspaces(&self, state: &State, repository: Option<&RepositoryId>) -> Vec<SpaceId>;
+
+    /// The agent the space `id` runs, or last ran, else the one queued to
+    /// start there.
+    fn agent(&self, state: &State, id: &SpaceId) -> Option<crate::agent::Agent>;
 }
 
 #[interface]

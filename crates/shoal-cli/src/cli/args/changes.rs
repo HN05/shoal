@@ -349,8 +349,9 @@ pub struct ReviewRequestArgs {
     /// Registered repository of the PR; defaults to the URL's repository or the current checkout or space.
     #[arg(short = 'r', long = "repo")]
     pub repository: Option<String>,
-    /// Review with this agent, overriding [review] agent; another agent
-    /// than the reviewer's starts a second reviewer.
+    /// Review with this agent rather than the reviewer the work has, or
+    /// for a new one the best available profile of the review mode's agent
+    /// tiers; another agent than the reviewer's starts a second reviewer.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
     #[command(flatten)]

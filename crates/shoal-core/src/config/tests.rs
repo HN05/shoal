@@ -504,18 +504,15 @@ fn a_global_mode_may_name_a_rule_only_its_file_defines() {
 fn a_snapshot_resolves_with_the_template_files_beside_its_file() {
     let home = tempfile::tempdir().unwrap();
     let paths = Paths::for_test(home.path());
-    write_beside_global_config(&paths, "config.toml", "[review]\nagent = 'codex'\n");
+    write_beside_global_config(&paths, "config.toml", "[review]\nunit = 'commit'\n");
     let snapshot = Config::load(&paths).unwrap();
-    write_beside_global_config(&paths, "config.toml", "[review]\nagent = 'claude'\n");
+    write_beside_global_config(&paths, "config.toml", "[review]\nunit = 'pr'\n");
     write_beside_global_config(&paths, "rules/review.md", "Follow the brief.");
     let settings = snapshot
         .resolve_with_template_files(&Default::default(), &paths)
         .unwrap();
     assert_eq!(settings.rules["review"].text, "Follow the brief.");
-    assert_eq!(
-        settings.review.agent.as_ref().map(|agent| agent.name()),
-        Some("codex")
-    );
+    assert_eq!(settings.review.unit, repo::ReviewUnit::Commit);
     let plain = snapshot.resolve(&Default::default()).unwrap();
     assert_eq!(plain.rules["review"].text, include_str!("rules/review.md"));
 }

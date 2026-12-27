@@ -40,12 +40,14 @@ request for the same work, it reports what blocked it. Check
 `shoal review ls` before retrying. [Slow work](daemon.md#slow-work)
 shows long waits for the Git gate while they happen.
 
-Choose a reviewer with `--agent codex` or another configured agent.
-Otherwise Shoal uses [`[review] agent`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
-then the first profile in the review mode's [agent tiers](agents.md#agent-tiers).
-Without a ranking, the only tier is `agents.default`.
-Shoal normally wakes the same reviewer at
-the new head. Changing agents or [influencing the reviewer](#review-gates)
+Shoal normally wakes the newest reviewer of the work at the new head, on the
+profile it has. Without one, the [`review` mode's](modes.md#the-review-mode)
+[agent tiers](agents.md#agent-tiers) choose the profile of a new reviewer,
+which [avoids the family](agents.md#avoid-an-agent-family) of the agent whose
+work it reviews. With Claude Code and Codex in one tier, each reviews the
+other's work, or its own while the other is unavailable. `--agent codex` names
+the reviewer's agent instead, and starts a second reviewer when no reviewer of
+the work runs it. [Influencing the reviewer](#review-gates)
 starts a fresh reviewer, and so does a request while the reviewer's
 workspace is still being created. `--model` and `--effort` override
 [settings](agents.md#model-and-effort) for a new reviewer.

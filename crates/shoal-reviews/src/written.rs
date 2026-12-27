@@ -167,7 +167,7 @@ impl Reviews {
         selector: &SpaceSelector,
     ) -> Result<Option<ReviewId>> {
         let workspace = daemon.spaces().workspace(selector).await?;
-        let rows = crate::store::by_reviewers(&self.store.state(), &workspace.id);
+        let rows = crate::store::by_reviewers(&self.store.state(), &*self.records, &workspace.id);
         crate::store::select::pending(&rows)
     }
 

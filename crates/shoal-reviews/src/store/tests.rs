@@ -238,7 +238,7 @@ async fn a_reviewer_writes_one_review_at_a_time_and_the_newest_shows_while_it_do
             assert_eq!(submitted, Transition::Moved);
             assert_eq!(reviewing(&tx.state(), &"reviewer".into()), None);
             let second = requested(tx, &ReviewTarget::Workspace, "two")?;
-            let rows = by_reviewers(&tx.state(), &SpaceId::from("work"));
+            let rows = by_reviewers(&tx.state(), &records, &SpaceId::from("work"));
             let rows: Vec<_> = (rows.iter())
                 .map(|row| (row.id, row.state, row.head.clone()))
                 .collect();
@@ -479,14 +479,16 @@ fn other_reviewer(tx: &Write<'_>) -> Result<SpaceId> {
     Ok(other.id)
 }
 
-#[test]
-fn a_review_from_the_forge_without_its_author_there_is_refused() {
+#[tokio::test]
+async fn a_review_from_the_forge_without_its_author_there_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = store(&directory).await;
     let stored: records::StoredReview = serde_json::from_value(serde_json::json!({
         "id": 9, "workspace_id": "work", "number": 9, "target": {"kind": "workspace"},
         "opener": "forge", "opener_id": "00000000-0000-0000-0000-000000000000",
         "state": "finished", "verdict": "approve", "created_at": 1, "ended_at": 3,
     }))
     .unwrap();
-    let refused = review(&stored).unwrap_err();
+    let refused = review(&store.state(), &records(), &stored).unwrap_err();
     assert!(refused.to_string().contains("names no author"), "{refused}");
 }

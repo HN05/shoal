@@ -2,6 +2,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail, ensure};
+use shoal_core::agent_tiers::avoidable_parent;
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
 use shoal_daemon_base::gates::REVIEW_WAIT;
@@ -45,9 +46,34 @@ pub struct Requested {
 
 pub struct ReviewerStart {
     pub space: SpaceId,
-    pub agent: Agent,
+    /// None for the queue to choose from the review mode's agent tiers.
+    pub agent: Option<Agent>,
     pub model: ModelChoice,
     pub task: String,
+}
+
+/// What a reviewer's agent runs.
+struct Runs<'a> {
+    /// The agent the review names until its reviewer has one.
+    expected: Agent,
+    /// The agent a start names, none for the queue to choose.
+    named: Option<Agent>,
+    model: &'a ModelChoice,
+}
+
+impl<'a> Runs<'a> {
+    /// The reviewer `found` among `rows`, as `request` asks for it.
+    fn resumed(
+        rows: &[select::ReviewerRow],
+        found: &select::ReviewerRow,
+        request: &'a ReviewRequest,
+    ) -> Self {
+        Self {
+            expected: found.agent.clone(),
+            named: select::resumed_agent(rows, found, request.agent.as_ref()),
+            model: &request.model,
+        }
+    }
 }
 
 struct Subject {
@@ -118,20 +144,20 @@ impl Reviews {
                 format!("waited {seconds} seconds for another review request for this work to finish. Check shoal review ls before retrying")
             })??;
         let settings = subject_settings(daemon, &subject).await?;
-        let agent = reviewer_agent(request.agent.clone(), &settings)?;
         let target = subject.target(request.publish);
         let terms = Terms {
             check_after: NonZeroU32::new(settings.review.design_check_after),
             unit: settings.review.unit,
         };
         let rows = self.reviewer_rows(&subject).await?;
-        let found = select::reviewer_of(&rows, &agent, subject.top_level_pull());
+        let found = select::reviewer_of(&rows, request.agent.as_ref(), subject.top_level_pull());
         let presence = presence(daemon, caller, found).await?;
         match plan::plan(found, presence, request.fresh, &subject.head)? {
             Plan::Reviewing { review } => {
                 let row = found.context("a pending review without its reviewer")?;
+                let runs = Runs::resumed(&rows, row, &request);
                 let start = self
-                    .resume(daemon, review, row, &subject, (&request.model, terms))
+                    .resume(daemon, review, row, &subject, (runs, terms))
                     .await?;
                 return Ok(Requested {
                     review: self.review(daemon, review).await?,
@@ -139,8 +165,9 @@ impl Reviews {
                 });
             }
             Plan::Wake { reviewer } => {
+                let row = found.context("a woken reviewer without its reviews")?;
                 let space = daemon.spaces().workspace_by_id(&reviewer).await?;
-                let reviewer = (&space, &agent, &request.model);
+                let reviewer = (&space, Runs::resumed(&rows, row, &request));
                 let woken = self.wake(daemon, &subject, &target, reviewer, terms);
                 if let Some(requested) = woken.await? {
                     return Ok(requested);
@@ -149,8 +176,16 @@ impl Reviews {
             Plan::Start => {}
         }
         let parent = reviewer_parent(&subject, caller);
-        let reviewer = (&agent, &request.model);
-        (self.start(daemon, &subject, &target, parent, reviewer, terms)).await
+        let above = match parent.clone().unless_root() {
+            Some(parent) => daemon.spaces().space(&parent).await?.agent,
+            None => None,
+        };
+        let runs = Runs {
+            expected: expected_agent(&request, &settings, above.as_ref())?,
+            named: request.agent,
+            model: &request.model,
+        };
+        (self.start(daemon, &subject, &target, parent, runs, terms)).await
     }
 
     async fn reviewer_rows(&self, subject: &Subject) -> Result<Vec<select::ReviewerRow>> {
@@ -160,8 +195,8 @@ impl Reviews {
             .map(|workspace| workspace.id.clone());
         let state = self.store.state();
         Ok(match &reviewed {
-            Some(workspace) => store::by_reviewers(&state, workspace),
-            None => store::by_top_level_reviewers(&state),
+            Some(workspace) => store::by_reviewers(&state, &*self.records, workspace),
+            None => store::by_top_level_reviewers(&state, &*self.records),
         })
     }
 
@@ -175,7 +210,7 @@ impl Reviews {
         daemon: &dyn Daemon,
         subject: &Subject,
         target: &ReviewTarget,
-        (space, agent, model): (&Workspace, &Agent, &ModelChoice),
+        (space, runs): (&Workspace, Runs<'_>),
         terms: Terms,
     ) -> Result<Option<Requested>> {
         let reviewed = subject.reviewed.as_ref().unwrap_or(space);
@@ -184,7 +219,7 @@ impl Reviews {
         let starts = space.agent.is_none();
         let asked = (reviewed, space, parts.as_deref());
         let woken = Asked::Woken { untold: !starts };
-        let recorded = self.record_request(subject, target, asked, (agent, woken));
+        let recorded = self.record_request(subject, target, asked, (&runs.expected, woken));
         let Some(id) = recorded.await? else {
             return Ok(None);
         };
@@ -207,8 +242,8 @@ impl Reviews {
             true => Some(ReviewerStart {
                 task,
                 space: space.id.clone(),
-                agent: agent.clone(),
-                model: model.clone(),
+                agent: runs.named,
+                model: runs.model.clone(),
             }),
             false => {
                 self.tell(daemon, id, &space.id, task).await?;
@@ -229,7 +264,7 @@ impl Reviews {
         id: ReviewId,
         row: &select::ReviewerRow,
         subject: &Subject,
-        (model, terms): (&ModelChoice, Terms),
+        (runs, terms): (Runs<'_>, Terms),
     ) -> Result<Option<ReviewerStart>> {
         let space = daemon.spaces().workspace_by_id(&row.reviewer).await?;
         let earlier = self.earlier(daemon, subject, &space).await?;
@@ -238,8 +273,8 @@ impl Reviews {
             return Ok(Some(ReviewerStart {
                 task,
                 space: space.id,
-                agent: row.agent.clone(),
-                model: model.clone(),
+                agent: runs.named,
+                model: runs.model.clone(),
             }));
         }
         let untold = store::untold(&self.store.state(), id);
@@ -287,7 +322,7 @@ impl Reviews {
         subject: &Subject,
         target: &ReviewTarget,
         parent: SpaceId,
-        (agent, model): (&Agent, &ModelChoice),
+        runs: Runs<'_>,
         terms: Terms,
     ) -> Result<Requested> {
         let new = NewReviewer {
@@ -301,14 +336,14 @@ impl Reviews {
         let earlier = self.earlier(daemon, subject, &space).await?;
         let parts = commits_to_review(subject, reviewed, terms, &earlier).await?;
         let asked = (reviewed, &space, parts.as_deref());
-        let id = (self.record_request(subject, target, asked, (agent, Asked::New)))
+        let id = (self.record_request(subject, target, asked, (&runs.expected, Asked::New)))
             .await?
             .context("a new reviewer's review is recorded")?;
         let start = ReviewerStart {
             task: self.task(id, subject, &space, &earlier, terms).await?,
             space: space.id,
-            agent: agent.clone(),
-            model: model.clone(),
+            agent: runs.named,
+            model: runs.model.clone(),
         };
         Ok(Requested {
             review: self.review(daemon, id).await?,
@@ -325,7 +360,7 @@ impl Reviews {
         let workspaces = match (&subject.reviewed, subject.top_level_pull()) {
             (Some(workspace), _) => vec![workspace.id.clone()],
             (None, Some(pull)) => {
-                let rows = store::by_top_level_reviewers(&self.store.state());
+                let rows = store::by_top_level_reviewers(&self.store.state(), &*self.records);
                 select::reviewers_of_pull(&rows, pull)
             }
             (None, None) => vec![space.id.clone()],
@@ -478,18 +513,21 @@ fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
     }
 }
 
-/// The reviewer's agent: the one asked for, else `[review] agent`, else
-/// the best profile of the review mode's agent tiers.
-fn reviewer_agent(asked: Option<Agent>, settings: &Effective) -> Result<Agent> {
+/// The agent a new reviewer is expected to run: the one asked for, else the
+/// best profile of the review mode's agent tiers below a space that runs
+/// `above`, which the queue chooses again before it starts.
+fn expected_agent(
+    request: &ReviewRequest,
+    settings: &Effective,
+    above: Option<&Agent>,
+) -> Result<Agent> {
     let review = shoal_protocol::config::modes::ModeName::REVIEW;
-    let tiers = (settings.agent_choice(&review, &Default::default(), None)).tiers;
-    let ranked = || tiers.agents().next().cloned();
-    (asked.or_else(|| settings.review.agent.clone()))
-        .or_else(ranked)
-        .context(
-            "no reviewer: name its agent with --agent, or set [review] agent, agents.ranking or \
-             agents.default",
-        )
+    let above = avoidable_parent(above, request.model.model.as_deref());
+    let tiers = (settings.agent_choice(&review, &request.agent_settings, above)).tiers;
+    let expected = (request.agent.as_ref()).or_else(|| tiers.agents().next());
+    expected.cloned().context(
+        "no reviewer: name its agent with --agent, or set agents.ranking or agents.default",
+    )
 }
 
 async fn subject(daemon: &dyn Daemon, caller: &Caller, target: &RequestTarget) -> Result<Subject> {

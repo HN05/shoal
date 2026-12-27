@@ -138,6 +138,16 @@ pub struct StoredAgents {
 }
 
 impl StoredAgents {
+    /// What says which agent the space `id` has, with what it `saved` and
+    /// the agent `queued` to start there.
+    pub fn of(state: &State, id: &SpaceId, saved: &[SavedEntry], queued: Option<Agent>) -> Self {
+        Self {
+            running: crate::executions::newest_agent(state, id),
+            saved: newest_saved_agent(saved),
+            queued,
+        }
+    }
+
     pub fn agent(self) -> Option<Agent> {
         let agent = (self.running).or(self.saved).or(self.queued);
         agent.map(|agent| agent.normalized())
@@ -145,11 +155,9 @@ impl StoredAgents {
 }
 
 pub fn stored_agents(state: &State, records: &dyn Records, id: &SpaceId) -> Result<StoredAgents> {
-    Ok(StoredAgents {
-        running: crate::executions::newest_agent(state, id),
-        saved: newest_saved_agent(&records.saved().of_space(state, id)),
-        queued: records.queue().queued_agent(state, id),
-    })
+    let saved = records.saved().of_space(state, id);
+    let queued = records.queue().queued_agent(state, id);
+    Ok(StoredAgents::of(state, id, &saved, queued))
 }
 
 fn newest_saved_agent(saved: &[SavedEntry]) -> Option<Agent> {

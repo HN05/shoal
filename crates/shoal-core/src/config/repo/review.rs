@@ -1,4 +1,3 @@
-use crate::agent::Agent;
 use crate::config::options::Options;
 use shoal_protocol::model::Actor;
 
@@ -9,8 +8,6 @@ use serde::{Deserialize, Serialize};
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Review)]
 pub struct ReviewConfig {
-    #[serde(deserialize_with = "crate::agent::configured")]
-    pub agent: Option<Agent>,
     #[option(default = ReviewRequirement::default())]
     pub require_for_pr: Option<ReviewRequirement>,
     #[option(default = ReviewRequirement::default())]

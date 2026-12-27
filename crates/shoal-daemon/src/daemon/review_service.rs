@@ -407,6 +407,12 @@ impl SpaceRecords for ReviewRecords {
     fn workspaces(&self, state: &State, repository: Option<&RepositoryId>) -> Vec<SpaceId> {
         super::spaces::workspace_ids(state, repository)
     }
+
+    fn agent(&self, state: &State, id: &SpaceId) -> Option<shoal_protocol::agent::Agent> {
+        let saved = shoal_agents::saved_agents::rows::of_space(state, id);
+        let queued = shoal_agents::queue::store::queued_agent(state, id);
+        shoal_spaces::spaces::sessions::StoredAgents::of(state, id, &saved, queued).agent()
+    }
 }
 
 impl ThreadRecords for ReviewRecords {

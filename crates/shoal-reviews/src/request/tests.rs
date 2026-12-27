@@ -54,6 +54,7 @@ async fn a_second_request_names_the_request_it_waited_for() {
         },
         agent: Some("claude".into()),
         model: Default::default(),
+        agent_settings: Default::default(),
         fresh: false,
         publish: false,
     };

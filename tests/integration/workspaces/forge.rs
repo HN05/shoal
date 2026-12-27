@@ -2036,7 +2036,7 @@ fn an_apps_workspace_linking_a_pr_takes_its_title_without_a_name() {
 #[test]
 fn a_chat_requests_the_review_of_its_linked_pr() {
     let fixture = Fixture::with_config(Some(
-        "[review]\nagent = 'reviewer'\n[agents.profiles.reviewer]\ncommand = ['sleep', '600']\n",
+        "[modes.review.agents]\nranking = ['reviewer']\n[agents.profiles.reviewer]\ncommand = ['sleep', '600']\n",
     ));
     let author = forge_origin(&fixture);
     git(&author, &["switch", "-c", "fix"]);

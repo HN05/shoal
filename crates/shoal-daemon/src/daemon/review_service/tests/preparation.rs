@@ -1,6 +1,6 @@
 use super::*;
 use crate::daemon::operations::fake;
-use crate::protocol::operations::{OperationSpec, Preparation, QueuedLaunch, Report, Step};
+use crate::protocol::operations::{LaunchRequest, OperationSpec, Preparation, Report, Step};
 use shoal_protocol::protocol::operations::preparation::{
     PreparationAction, PreparationEvent, PreparationStep,
 };
@@ -57,7 +57,7 @@ async fn a_reviewer_waits_only_until_the_preparation_of_the_worktree_it_reads_en
 /// Queue the reviewer with the preparation saved by 0.28.13.
 async fn old_preparation(manager: &Arc<Manager>, start: ReviewerStart) -> fake::Fake {
     let space = manager.spaces.space_by_id(&start.space).await.unwrap();
-    let launch = QueuedLaunch::new(start.agent);
+    let launch = LaunchRequest::new(start.agent).run_by("claude".into());
     manager
         .agents
         .queue_start_agent(

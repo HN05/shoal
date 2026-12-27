@@ -316,21 +316,40 @@ pub(crate) fn series_of(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> R
         .collect()
 }
 
-pub(crate) fn by_reviewers(state: &State, workspace_id: &SpaceId) -> Vec<select::ReviewerRow> {
+pub(crate) fn by_reviewers(
+    state: &State,
+    records: &dyn Records,
+    workspace_id: &SpaceId,
+) -> Vec<select::ReviewerRow> {
     let reviews =
         of_workspace(state, workspace_id).filter(|review| review.opener == OpenerKind::Reviewer);
-    reviewer_rows(state, reviews)
+    reviewer_rows(state, records, reviews)
 }
 
-pub(crate) fn by_top_level_reviewers(state: &State) -> Vec<select::ReviewerRow> {
+pub(crate) fn by_top_level_reviewers(
+    state: &State,
+    records: &dyn Records,
+) -> Vec<select::ReviewerRow> {
     let reviews = (state.all::<ReviewKind>()).filter(|review| {
         review.opener == OpenerKind::Reviewer && review.opener_id == review.workspace_id
     });
-    reviewer_rows(state, reviews)
+    reviewer_rows(state, records, reviews)
+}
+
+/// The agent that writes or wrote `review` as its reviewer. A pending
+/// review's is the one its reviewer runs now, which the queue may choose
+/// after the request, and a switch may change.
+fn reviewer_agent(state: &State, records: &dyn Records, review: &StoredReview) -> Option<Agent> {
+    let expected = review.agent.clone()?;
+    let current = (review.state == ReviewState::Pending)
+        .then(|| records.spaces().agent(state, &review.opener_id))
+        .flatten();
+    Some(current.unwrap_or(expected))
 }
 
 fn reviewer_rows<'s>(
     state: &State,
+    records: &dyn Records,
     reviews: impl Iterator<Item = &'s StoredReview>,
 ) -> Vec<select::ReviewerRow> {
     let mut rows: Vec<select::ReviewerRow> = reviews
@@ -344,7 +363,7 @@ fn reviewer_rows<'s>(
                 lead,
                 influenced: influences::influenced(state, &review.opener_id),
                 reviewer: review.opener_id.clone(),
-                agent: review.agent.clone()?,
+                agent: reviewer_agent(state, records, review)?,
                 target: target::read(&review.target),
                 state: review.state,
                 head,
@@ -369,19 +388,27 @@ pub(crate) fn change_record(tx: &Write<'_>, id: ReviewId, change: impl FnOnce(&m
     tx.put(&ReviewWriter::new(), review);
 }
 
+/// Ending a review records the agent that wrote it.
 fn transition(
     tx: &Write<'_>,
+    records: &dyn Records,
     id: ReviewId,
     from: &[ReviewState],
     to: ReviewState,
 ) -> Transition<ReviewState> {
-    let Some(current) = stored(&tx.state(), id).map(|review| review.state) else {
+    let state = tx.state();
+    let Some(review) = stored(&state, id) else {
         return Transition::Gone;
     };
+    let current = review.state;
     if !from.contains(&current) {
         return Transition::Stale(current);
     }
-    change_record(tx, id, |review| review.state = to);
+    let agent = reviewer_agent(&state, records, review);
+    change_record(tx, id, |review| {
+        review.state = to;
+        review.agent = agent;
+    });
     Transition::Moved
 }
 
@@ -419,7 +446,13 @@ pub fn submit(
     submitted: &Submitted<'_>,
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
-    let moved = transition(tx, id, &[ReviewState::Pending], ReviewState::Finished);
+    let moved = transition(
+        tx,
+        records,
+        id,
+        &[ReviewState::Pending],
+        ReviewState::Finished,
+    );
     if moved != Transition::Moved {
         return Ok(moved);
     }
@@ -470,7 +503,13 @@ fn cancel_one(
     by: Option<&SpaceId>,
     now: UnixTime,
 ) -> Result<Transition<ReviewState>> {
-    let moved = transition(tx, id, &[ReviewState::Pending], ReviewState::Cancelled);
+    let moved = transition(
+        tx,
+        records,
+        id,
+        &[ReviewState::Pending],
+        ReviewState::Cancelled,
+    );
     if moved == Transition::Moved {
         change_record(tx, id, |review| {
             review.cancelled_by = by.cloned();
@@ -493,7 +532,9 @@ pub fn set_published(tx: &Write<'_>, id: ReviewId, publication: &Publication) {
 }
 
 pub fn load(db: &Read<'_>, records: &dyn Records, id: ReviewId) -> Result<Option<Review>> {
-    let Some(review) = stored(db.state(), id).map(review).transpose()? else {
+    let state = db.state();
+    let stored = stored(state, id).map(|stored| review(state, records, stored));
+    let Some(review) = stored.transpose()? else {
         return Ok(None);
     };
     named(db, records, review)?
@@ -522,7 +563,7 @@ pub fn list(db: &Read<'_>, records: &dyn Records, ids: &[SpaceId]) -> Result<Vec
     reviews.sort_by_key(|review| std::cmp::Reverse(review.id));
     let mut listed = Vec::new();
     for review in reviews {
-        if let Some(review) = named(db, records, self::review(review)?)? {
+        if let Some(review) = named(db, records, self::review(state, records, review)?)? {
             listed.push(with_details(db, records, review)?);
         }
     }
@@ -570,7 +611,7 @@ fn latest_id(state: &State, workspace_id: &SpaceId) -> Option<ReviewId> {
         .max()
 }
 
-fn review(stored: &StoredReview) -> Result<Review> {
+fn review(state: &State, records: &dyn Records, stored: &StoredReview) -> Result<Review> {
     Ok(Review {
         id: stored.id,
         number: stored.number,
@@ -579,7 +620,7 @@ fn review(stored: &StoredReview) -> Result<Review> {
         workspace: SpaceName::from(String::new()),
         workspace_number: None,
         target: target::read(&stored.target),
-        author: author(stored)?,
+        author: author(state, records, stored)?,
         state: stored.state,
         head: stored.head.clone(),
         base: stored.base.clone(),
@@ -597,28 +638,30 @@ fn review(stored: &StoredReview) -> Result<Review> {
     })
 }
 
-fn author(stored: &StoredReview) -> Result<Author> {
+fn author(state: &State, records: &dyn Records, stored: &StoredReview) -> Result<Author> {
     let space = || ThreadSpace::here(stored.opener_id.clone());
-    Ok(match (stored.opener, &stored.agent) {
-        (OpenerKind::Reviewer, Some(agent)) => Author::Reviewer {
-            space: space(),
-            agent: agent.clone(),
-        },
-        (OpenerKind::User, _) => Author::User,
-        (OpenerKind::Forge, _) => {
-            let forge = (stored.forge.as_ref()).with_context(|| {
-                format!(
-                    "review {} came from the forge but names no author there",
-                    stored.id
-                )
-            })?;
-            Author::Forge {
-                login: forge.login.clone(),
-                user: forge.user,
+    Ok(
+        match (stored.opener, reviewer_agent(state, records, stored)) {
+            (OpenerKind::Reviewer, Some(agent)) => Author::Reviewer {
+                space: space(),
+                agent,
+            },
+            (OpenerKind::User, _) => Author::User,
+            (OpenerKind::Forge, _) => {
+                let forge = (stored.forge.as_ref()).with_context(|| {
+                    format!(
+                        "review {} came from the forge but names no author there",
+                        stored.id
+                    )
+                })?;
+                Author::Forge {
+                    login: forge.login.clone(),
+                    user: forge.user,
+                }
             }
-        }
-        (OpenerKind::Space | OpenerKind::Reviewer, _) => Author::Space { space: space() },
-    })
+            (OpenerKind::Space | OpenerKind::Reviewer, _) => Author::Space { space: space() },
+        },
+    )
 }
 
 fn with_details(db: &Read<'_>, records: &dyn Records, mut review: Review) -> Result<Review> {

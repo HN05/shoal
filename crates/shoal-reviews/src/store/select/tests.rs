@@ -54,20 +54,54 @@ fn reviewer_row(id: i64, reviewer: &str, by: &str, subject: u32) -> ReviewerRow 
 }
 
 #[test]
-fn a_request_wakes_the_newest_reviewer_of_its_agent() {
+fn a_request_wakes_the_newest_reviewer_of_the_agent_it_names() {
     let rows = [
         reviewer_row(4, "codex-reviewer", "codex", 8),
         reviewer_row(3, "new-reviewer", "claude", 0),
         reviewer_row(2, "old-reviewer", "claude", 8),
     ];
-    let found = |by: &str, pull: Option<u32>| {
-        let pull = pull.map(super::tests::pull);
-        reviewer_of(&rows, &agent(by), pull.as_ref()).map(|row| row.reviewer.clone())
+    let found = |by: Option<&str>, pull: Option<u32>| {
+        let (by, pull) = (by.map(agent), pull.map(super::tests::pull));
+        reviewer_of(&rows, by.as_ref(), pull.as_ref()).map(|row| row.reviewer.clone())
     };
-    assert_eq!(found("claude", None), Some("new-reviewer".into()));
-    assert_eq!(found("claude", Some(8)), Some("old-reviewer".into()));
-    assert_eq!(found("claude", Some(9)), None);
-    assert_eq!(found("pi", None), None);
+    assert_eq!(found(Some("claude"), None), Some("new-reviewer".into()));
+    assert_eq!(found(Some("claude"), Some(8)), Some("old-reviewer".into()));
+    assert_eq!(found(Some("claude"), Some(9)), None);
+    assert_eq!(found(Some("pi"), None), None);
+    assert_eq!(found(None, None), Some("codex-reviewer".into()));
+}
+
+#[test]
+fn a_reviewer_that_switched_is_found_only_by_the_agent_it_switched_to() {
+    let rows = [
+        reviewer_row(3, "switched", "claude", 0),
+        reviewer_row(2, "switched", "codex", 0),
+        reviewer_row(1, "steady", "codex", 0),
+    ];
+    let found = |rows: &[ReviewerRow], by: &str| {
+        reviewer_of(rows, Some(&agent(by)), None).map(|row| row.reviewer.clone())
+    };
+    assert_eq!(found(&rows, "claude"), Some("switched".into()));
+    assert_eq!(found(&rows, "codex"), Some("steady".into()));
+    assert_eq!(found(&rows[..2], "codex"), None);
+}
+
+#[test]
+fn a_reviewer_without_a_session_keeps_its_agent_only_once_it_finished_a_review() {
+    let pending = ReviewerRow {
+        state: ReviewState::Pending,
+        ..reviewer_row(3, "reviewer", "codex", 0)
+    };
+    let other = reviewer_row(2, "other", "claude", 0);
+    let earlier = reviewer_row(1, "reviewer", "codex", 0);
+    let resumed = |rows: &[ReviewerRow], asked: Option<&str>| {
+        resumed_agent(rows, &rows[0], asked.map(agent).as_ref())
+    };
+    let first = [pending.clone(), other.clone()];
+    assert_eq!(resumed(&first, None), None);
+    assert_eq!(resumed(&first, Some("pi")), Some(agent("pi")));
+    let later = [pending, other, earlier];
+    assert_eq!(resumed(&later, None), Some(agent("codex")));
 }
 
 #[test]

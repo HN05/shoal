@@ -80,7 +80,7 @@ Move `[agent]` settings to `[agents]` and each `[agents.<name>]` table to
 
 To keep a model or effort specific to the default agent, put it under the
 selected profile. Putting it under `[agents]` shares it with every compatible
-agent. Leave selectors such as `gate.agent` and `review.agent` unchanged.
+agent. Leave the selector `gate.agent` unchanged.
 Run `shoal config check` after editing the file.
 
 ## Edit the global config

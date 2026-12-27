@@ -395,9 +395,6 @@
 # capacity = 1
 
 # [review]
-# Agent that shoal review request starts as the reviewer (no default); unset,
-# agents.default does.
-# agent = "codex"
 # Whose shoal pr open of a new PR, shoal ready, and shoal merge, of a PR or a
 # branch, need a finished review of the commit they act on with every finding resolved:
 # "off", "agents" or "all", the user's own commands included. Refused, they

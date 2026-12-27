@@ -28,6 +28,7 @@ pub(super) async fn request(
         target: target(ctx, args.target, args.pr, args.repository).await?,
         agent: args.agent,
         model: args.model.into(),
+        agent_settings: Default::default(),
         fresh: false,
         publish: false,
     };
@@ -57,6 +58,7 @@ fn space_request(space: SpaceSelector) -> ReviewRequest {
         target: RequestTarget::Space { space },
         agent: None,
         model: Default::default(),
+        agent_settings: Default::default(),
         fresh: false,
         publish: false,
     }

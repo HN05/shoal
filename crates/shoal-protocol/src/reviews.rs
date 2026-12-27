@@ -124,6 +124,12 @@ pub struct ReviewRequest {
     pub agent: Option<crate::agent::Agent>,
     #[serde(default, skip_serializing_if = "crate::agent::ModelChoice::is_empty")]
     pub model: crate::agent::ModelChoice,
+    /// The settings a new reviewer's space has of its own.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::agent_tiers::SpaceAgentSettings::is_empty"
+    )]
+    pub agent_settings: crate::agent_tiers::SpaceAgentSettings,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh: bool,
     /// Whether the review publishes itself to its PR once finished, as one

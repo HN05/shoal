@@ -6,6 +6,7 @@ fn controlled() -> Launch {
         "mode": "review",
         "pr": {"named": "12"},
         "permissions": {"admin": "deny"},
+        "agent_settings": {"tiers": ["codex"], "avoid": ["claude"]},
         "blockers": ["1468"],
         "priority": 80,
         "now": true,
@@ -18,7 +19,7 @@ fn controlled() -> Launch {
 fn reviewer() -> ReviewerToStart {
     ReviewerToStart {
         space: "reviewer".into(),
-        agent: "claude".into(),
+        agent: Some("claude".into()),
         model: Default::default(),
         task: "Review 3".into(),
     }
@@ -44,6 +45,7 @@ fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
     let given = controlled();
     let launch = reviewer_start(given.clone(), reviewer());
     let expected = (
+        given.agent_settings,
         given.permissions,
         given.blockers,
         given.priority,
@@ -51,6 +53,7 @@ fn a_reviewer_start_keeps_what_its_caller_gives_the_agent() {
         given.here,
     );
     let kept = (
+        launch.agent_settings,
         launch.permissions,
         launch.blockers,
         launch.priority,

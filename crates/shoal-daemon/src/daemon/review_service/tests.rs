@@ -156,16 +156,38 @@ async fn asked(
     manager: &Arc<Manager>,
     workspace: &Workspace,
 ) -> anyhow::Result<shoal_reviews::request::Requested> {
+    asked_of(manager, workspace, Some("fake")).await
+}
+
+/// As [`asked`], by the agent `agent` where it names one.
+async fn asked_of(
+    manager: &Arc<Manager>,
+    workspace: &Workspace,
+    agent: Option<&str>,
+) -> anyhow::Result<shoal_reviews::request::Requested> {
+    requested_with(manager, workspace, |request| {
+        request.agent = agent.map(Into::into);
+    })
+    .await
+}
+
+async fn requested_with(
+    manager: &Arc<Manager>,
+    workspace: &Workspace,
+    ask: impl FnOnce(&mut shoal_protocol::reviews::ReviewRequest),
+) -> anyhow::Result<shoal_reviews::request::Requested> {
     use shoal_protocol::reviews::{RequestTarget, ReviewRequest};
-    let request = ReviewRequest {
+    let mut request = ReviewRequest {
         target: RequestTarget::Space {
             space: SpaceSelector::id(&workspace.id),
         },
-        agent: Some("fake".into()),
+        agent: None,
         model: Default::default(),
+        agent_settings: Default::default(),
         fresh: false,
         publish: false,
     };
+    ask(&mut request);
     let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id));
     manager
         .reviews
@@ -769,4 +791,150 @@ async fn a_message_to_a_set_that_names_a_reviewer_steers_its_review() {
         .map(|influence| influence.kind)
         .collect();
     assert_eq!(kinds, [InfluenceKind::Message]);
+}
+
+/// Claude Code and Codex in one tier, each played by a command every
+/// machine has. The host's disk and memory must not hold a launch back.
+const EQUALS: &str = "[machine.overload.disk]\nenabled = false\n\
+     [machine.overload.memory]\nenabled = false\n[agents]\nranking = [['claude', 'codex']]\n\
+     [agents.profiles.claude]\ncommand = ['true']\n\
+     [agents.profiles.codex]\ncommand = ['true']\n";
+
+/// Request a review of `workspace`'s work, whose author is `author`, without
+/// naming a reviewer, and start its agent.
+async fn reviewed_after(manager: &Arc<Manager>, workspace: &Workspace, author: &str) -> Review {
+    reviewed_with(manager, workspace, author, |_| ()).await
+}
+
+/// [`reviewed_after`], with what `ask` adds to the request.
+async fn reviewed_with(
+    manager: &Arc<Manager>,
+    workspace: &Workspace,
+    author: &str,
+    ask: impl FnOnce(&mut shoal_protocol::reviews::ReviewRequest),
+) -> Review {
+    use crate::daemon::test_support::{configure, save_last_session_of};
+    configure(manager, EQUALS).await;
+    save_last_session_of(manager, &workspace.id, author).await;
+    commit(workspace, "one");
+    let requested = requested_with(manager, workspace, ask).await.unwrap();
+    super::start_reviewer(manager, requested.start.unwrap())
+        .await
+        .unwrap();
+    requested.review
+}
+
+/// The queue entry of the reviewer of `review`, once a pass chose its
+/// profile.
+async fn queued_reviewer(manager: &Arc<Manager>, review: &Review) -> crate::model::QueueEntry {
+    manager.agents.dispatch_queue(&**manager).await.unwrap();
+    let reviewer = review.reviewer().unwrap().id.clone();
+    let entries = manager.agents.queue_entries(&**manager).await.unwrap();
+    (entries.into_iter())
+        .find(|entry| entry.space() == Some(&reviewer))
+        .unwrap()
+}
+
+/// The agent `review` names as its reviewer's.
+async fn named_reviewer(manager: &Manager, review: &Review) -> String {
+    let review = manager.reviews.review(manager, review.id).await.unwrap();
+    match review.author {
+        crate::reviews::Author::Reviewer { agent, .. } => agent.name().to_owned(),
+        author => panic!("{author:?}"),
+    }
+}
+
+#[tokio::test]
+async fn each_of_two_equal_agents_reviews_the_others_work() {
+    for (author, reviewer) in [("claude", "codex"), ("codex", "claude")] {
+        let fixture = fixture().await;
+        let manager = &fixture.manager;
+        let review = reviewed_after(manager, &fixture.workspace, author).await;
+        let queued = queued_reviewer(manager, &review).await;
+        assert_eq!(queued.agent.name(), reviewer);
+        assert_eq!(named_reviewer(manager, &review).await, reviewer);
+    }
+}
+
+#[tokio::test]
+async fn a_request_that_names_a_model_takes_the_same_reviewer_whoever_the_author_is() {
+    for author in ["claude", "codex"] {
+        let fixture = fixture().await;
+        let manager = &fixture.manager;
+        let review = reviewed_with(manager, &fixture.workspace, author, |request| {
+            request.model.model = Some("opus".into());
+        });
+        let queued = queued_reviewer(manager, &review.await).await;
+        assert_eq!(queued.agent.name(), "claude");
+    }
+}
+
+#[tokio::test]
+async fn a_review_mode_start_chooses_the_reviewer_from_the_tiers_it_gives() {
+    use crate::daemon::test_support::{caller_in, configure, save_last_session_of};
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    configure(manager, EQUALS).await;
+    save_last_session_of(manager, &fixture.workspace.id, "claude").await;
+    commit(&fixture.workspace, "one");
+    let workspace = SpaceSelector::id(&fixture.workspace.id);
+    let launch: Launch = serde_json::from_value(serde_json::json!({
+        "mode": "review",
+        "agent_settings": {"tiers": ["claude"]},
+    }))
+    .unwrap();
+    let caller = caller_in(&workspace);
+    let daemon = manager.daemon();
+    let launched = (manager.spaces).launch(&daemon, launch, LaunchSource::Manual, &caller);
+    launched.await.unwrap();
+    let review = manager.reviews.latest(&**manager, &workspace);
+    let queued = queued_reviewer(manager, &review.await.unwrap()).await;
+    assert_eq!(queued.agent.name(), "claude");
+}
+
+/// Fail a launch of `agent` in a workspace beside `workspace`, which makes
+/// the agent unavailable.
+async fn fail_launch_of(manager: &Arc<Manager>, workspace: &Workspace, agent: &str) {
+    use crate::daemon::agent_service::tests::queue::queued_in;
+    let repository = workspace.repository_id();
+    let beside = manager.create_workspace(repository, "beside".into(), None, None, None);
+    let beside = beside.await.unwrap();
+    let launch = shoal_protocol::protocol::operations::QueuedLaunch::new(agent.into());
+    let queued = (manager.agents).queue_add(&**manager, queued_in(&beside, launch));
+    let entry = queued.await.unwrap().entry.unwrap();
+    (manager.agents)
+        .fail_queue_entry(&**manager, &entry.id, "no login")
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_review_falls_back_to_the_authors_family_and_names_who_writes_it() {
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    crate::daemon::test_support::configure(manager, EQUALS).await;
+    fail_launch_of(manager, &fixture.workspace, "codex").await;
+    let review = reviewed_after(manager, &fixture.workspace, "claude").await;
+    let queued = queued_reviewer(manager, &review).await;
+    assert_eq!(queued.agent.name(), "claude");
+    assert_eq!(named_reviewer(manager, &review).await, "claude");
+}
+
+#[tokio::test]
+async fn a_woken_reviewer_keeps_its_profile_once_the_author_switched_into_its_family() {
+    let fixture = fixture().await;
+    let manager = &fixture.manager;
+    let review = reviewed_after(manager, &fixture.workspace, "claude").await;
+    let reviewer = review.reviewer().unwrap().id.clone();
+    let space = prepared(manager, &reviewer).await;
+    write_review(manager, &space).await;
+    assert_eq!(named_reviewer(manager, &review).await, "codex");
+
+    crate::daemon::test_support::save_last_session_of(manager, &fixture.workspace.id, "codex")
+        .await;
+    commit(&fixture.workspace, "two");
+    let second = asked_of(manager, &fixture.workspace, None).await.unwrap();
+    assert_eq!(second.review.reviewer(), review.reviewer());
+    assert!(second.start.is_none());
+    assert_eq!(named_reviewer(manager, &second.review).await, "codex");
 }

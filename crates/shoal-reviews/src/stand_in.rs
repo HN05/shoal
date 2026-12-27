@@ -421,6 +421,10 @@ impl SpaceRecords for StandInRecords {
         let listed = repository.is_none_or(|repository| repository.as_str() == "repo");
         listed.then(|| self.workspace.into()).into_iter().collect()
     }
+
+    fn agent(&self, state: &shoal_store::State, id: &SpaceId) -> Option<crate::agent::Agent> {
+        shoal_store::executions::agent_execution(state, id).map(|execution| execution.agent)
+    }
 }
 
 impl ThreadRecords for StandInRecords {
