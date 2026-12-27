@@ -28,9 +28,7 @@ use shoal_protocol::demos::Running;
 use shoal_protocol::edits::Edit;
 use shoal_protocol::files::AttachedFile;
 use shoal_protocol::hub::Member;
-use shoal_protocol::model::{
-    Checkpoint, KeptBranch, LinkedItem, Offer, QueueEntry, SpaceHold, SpaceLinks,
-};
+use shoal_protocol::model::{Checkpoint, KeptBranch, LinkedItem, Offer, QueueEntry, SpaceLinks};
 use shoal_protocol::progress::{Progress, RecordedBlocker};
 use shoal_protocol::reviews::Review;
 use shoal_protocol::saved::Saved;
@@ -119,7 +117,6 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         name: name.into(),
         links: Default::default(),
         review: Vec::new(),
-        holds: Vec::new(),
         agent_state: None,
         progress: None,
         sleep: None,
@@ -668,7 +665,7 @@ fn record_flags_complete_their_records() {
         (&["start"], "machine", Target::Machines),
         (&["move"], "machine", Target::Machines),
         (&["network", "revoke"], "target", Target::Machines),
-        (&["release", "hold"], "name", Target::Holds),
+        (&["release", "hold"], "thread", Target::Threads),
         (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
         (&["acquire", "sim"], "device", Target::SimulatorDevices),
         (&["cleanup", "branches"], "names", Target::KeptBranches),
@@ -1072,20 +1069,6 @@ fn a_kept_branch_completes_with_its_repository_and_subject() {
 }
 
 #[test]
-fn a_hold_completes_with_its_reason() {
-    let hold: SpaceHold = record(serde_json::json!({
-        "space_id": "space",
-        "name": "review",
-        "reason": "Waiting for the design review",
-        "created_at": 0,
-    }));
-    assert_eq!(
-        shown(leases::hold_candidates(&[hold])),
-        [described("review", "Waiting for the design review")]
-    );
-}
-
-#[test]
 fn an_installed_runtime_or_device_completes_by_its_identifier() {
     let catalog = SimulatorCatalog {
         device_types: vec![record(serde_json::json!({
@@ -1367,11 +1350,11 @@ fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
     ));
     assert!(!daemon_resolves_target("shoal files rm --space s3 "));
     // Lease commands take the flags for every kind, before or after it.
-    assert!(daemon_resolves_target("shoal release hold --pr 42 --name "));
+    assert!(daemon_resolves_target("shoal release sim --pr 42 --name "));
     assert!(daemon_resolves_target(
-        "shoal release --issue 7 hold --name "
+        "shoal release --issue 7 sim --name "
     ));
-    assert!(!daemon_resolves_target("shoal release hold --name "));
+    assert!(!daemon_resolves_target("shoal release sim --name "));
     assert!(!daemon_resolves_target("shoal files rm "));
     // An issue a command takes for itself names no space.
     assert!(!daemon_resolves_target(

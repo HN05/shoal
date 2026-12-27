@@ -1243,18 +1243,6 @@
         {
           "properties": {
             "reason": {
-              "const": "held",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "reason": {
               "const": "waiting_thread",
               "type": "string"
             }
@@ -5076,13 +5064,6 @@
         }
       ]
     },
-    "HoldPlacer": {
-      "enum": [
-        "user",
-        "agent"
-      ],
-      "type": "string"
-    },
     "Holder": {
       "oneOf": [
         {
@@ -6475,13 +6456,6 @@
             }
           ]
         },
-        "holds": {
-          "default": [],
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
         "ports": {
           "default": [],
           "items": {
@@ -6505,7 +6479,6 @@
         }
       },
       "required": [
-        "holds",
         "ports",
         "resources",
         "simulators"
@@ -11497,37 +11470,6 @@
           ]
         }
       },
-      "type": "object"
-    },
-    "SpaceHold": {
-      "properties": {
-        "created_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "name": {
-          "type": "string"
-        },
-        "placed_by": {
-          "$ref": "#/$defs/HoldPlacer",
-          "default": "user"
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "space_id": {
-          "$ref": "#/$defs/SpaceId"
-        }
-      },
-      "required": [
-        "space_id",
-        "name",
-        "reason",
-        "created_at",
-        "placed_by"
-      ],
       "type": "object"
     },
     "SpaceId": {

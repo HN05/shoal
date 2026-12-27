@@ -11,7 +11,6 @@ struct Decisions {
     keeps_branch: bool,
     unattended: bool,
     waits_for_grace: bool,
-    refuses_holds: bool,
     skips_stalled: bool,
     discards_archived_files: bool,
     announces_children: bool,
@@ -44,7 +43,6 @@ fn decide(removal: Removal<'_>) -> Decisions {
         keeps_branch: removal.keeps_branch(),
         unattended: removal.unattended(),
         waits_for_grace: removal.waits_for_grace(),
-        refuses_holds: removal.refuses_holds(),
         skips_stalled: removal.skips_stalled(),
         discards_archived_files: removal.discards_archived_files(),
         announces_children: removal.announces_children(),
@@ -151,7 +149,6 @@ impl Samples {
         match removal {
             Removal::Parent {
                 cause,
-                refuse_holds,
                 confirmed,
                 moved,
                 lives_on,
@@ -160,7 +157,6 @@ impl Samples {
                 ..
             } => Removal::Parent {
                 cause,
-                refuse_holds,
                 confirmed,
                 moved,
                 lives_on,
@@ -175,7 +171,6 @@ impl Samples {
     fn parent(cause: EventCause) -> Removal<'static> {
         Removal::Parent {
             cause,
-            refuse_holds: false,
             confirmed: None,
             moved: None,
             lives_on: false,
@@ -213,7 +208,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         keeps_branch: false,
         unattended: true,
         waits_for_grace: true,
-        refuses_holds: false,
         skips_stalled: true,
         discards_archived_files: false,
         announces_children: true,
@@ -250,7 +244,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         keeps_branch: false,
         unattended: false,
         waits_for_grace: false,
-        refuses_holds: false,
         skips_stalled: false,
         discards_archived_files: false,
         announces_children: false,
@@ -278,7 +271,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         keeps_branch: false,
         unattended: true,
         waits_for_grace: true,
-        refuses_holds: false,
         skips_stalled: true,
         discards_archived_files: false,
         announces_children: true,
@@ -306,7 +298,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
         keeps_branch: false,
         unattended: false,
         waits_for_grace: false,
-        refuses_holds: false,
         skips_stalled: false,
         discards_archived_files: true,
         announces_children: true,
@@ -372,7 +363,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,
@@ -385,14 +375,12 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             Removal::Manual {
                 unsaved: &samples.consent,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: false,
                 taking: None,
                 for_repository: false,
                 moved: None,
                 lives_on: false,
             },
             Decisions {
-                refuses_holds: true,
                 inspection: InspectionPolicy::GitOnly,
                 refuses_unsaved_files: false,
                 elsewhere: Some(Elsewhere {
@@ -407,7 +395,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             Removal::Manual {
                 unsaved: &samples.consent,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
-                release_holds: true,
                 taking: Some(&samples.narrowed),
                 for_repository: false,
                 moved: Some(&samples.moved),
@@ -430,7 +417,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
-                release_holds: true,
                 taking: None,
                 for_repository: true,
                 moved: None,
@@ -506,7 +492,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 keeps_branch: false,
                 unattended: false,
                 waits_for_grace: false,
-                refuses_holds: false,
                 skips_stalled: true,
                 discards_archived_files: false,
                 announces_children: true,
@@ -540,7 +525,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 keeps_branch: false,
                 unattended: true,
                 waits_for_grace: true,
-                refuses_holds: false,
                 skips_stalled: true,
                 discards_archived_files: true,
                 announces_children: true,
@@ -612,7 +596,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             "parent, of a workspace process's removal of a space that lives on",
             Removal::Parent {
                 cause: EventCause::Manual,
-                refuse_holds: true,
                 confirmed: Some(&samples.seen),
                 moved: Some(&samples.moved),
                 lives_on: true,
@@ -622,7 +605,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
             },
             Decisions {
                 ends_space: false,
-                refuses_holds: true,
                 announces_children: false,
                 ends_announced: false,
                 moved: true,
@@ -666,7 +648,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 keeps_branch: true,
                 unattended: false,
                 waits_for_grace: false,
-                refuses_holds: true,
                 skips_stalled: false,
                 discards_archived_files: true,
                 announces_children: false,
@@ -697,7 +678,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 keeps_branch: true,
                 unattended: false,
                 waits_for_grace: false,
-                refuses_holds: true,
                 skips_stalled: false,
                 discards_archived_files: true,
                 announces_children: false,
@@ -726,7 +706,6 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 keeps_branch: true,
                 unattended: false,
                 waits_for_grace: false,
-                refuses_holds: true,
                 skips_stalled: false,
                 discards_archived_files: true,
                 announces_children: false,
@@ -760,20 +739,18 @@ fn each_kind_of_removal_decides_as_its_row_says() {
 }
 
 #[test]
-fn spaces_below_inherit_their_removals_holds_consent_move_and_announcement() {
+fn spaces_below_inherit_their_removals_consent_move_and_announcement() {
     let samples = Samples::new();
     for (row, removal, _) in table(&samples) {
         let child = removal.of_child();
         assert_eq!(
             (
-                child.refuses_holds(),
                 child.confirmed_children(),
                 child.moved(),
                 child.lives_on(),
                 child.ends_announced()
             ),
             (
-                removal.refuses_holds(),
                 removal.confirmed_children(),
                 removal.moved(),
                 removal.lives_on(),
@@ -782,7 +759,6 @@ fn spaces_below_inherit_their_removals_holds_consent_move_and_announcement() {
             "{row}"
         );
         if let Some(below) = removal.below_elsewhere() {
-            assert_eq!(below.refuse_holds, removal.refuses_holds(), "{row}");
             assert_eq!(below.announced, removal.ends_announced(), "{row}");
         }
     }
@@ -801,7 +777,6 @@ fn a_replica_goes_with_work_its_home_lacks_only_once_its_deletion_is_confirmed()
         let manual = |unsaved| Removal::Manual {
             unsaved,
             inspection: InspectionPolicy::GitOnly,
-            release_holds: true,
             taking: None,
             for_repository: false,
             moved: None,

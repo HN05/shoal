@@ -64,7 +64,6 @@ pub enum Target {
     /// Creating, editing or deleting one of the repository's own labels,
     /// which the request's name names.
     LabelChange,
-    Hold(String),
     Action(PermissionKey),
 }
 
@@ -83,7 +82,6 @@ impl fmt::Display for Target {
             Self::PrOpen => f.write_str("pr_open"),
             Self::Push => f.write_str("push"),
             Self::LabelChange => f.write_str("label"),
-            Self::Hold(name) => write!(f, "hold/{name}"),
             Self::Action(key) => write!(f, "action/{key}"),
         }
     }
@@ -112,11 +110,6 @@ impl FromStr for Target {
             && !name.is_empty()
         {
             return Ok(Self::Secret(name.into()));
-        }
-        if let Some(name) = text.strip_prefix("hold/")
-            && !name.is_empty()
-        {
-            return Ok(Self::Hold(name.into()));
         }
         if let Some(key) = text.strip_prefix("action/")
             && let Some(key) = PermissionKey::ALL
@@ -149,13 +142,6 @@ impl Target {
             Self::IssueOpen | Self::PrOpen | Self::Push | Self::LabelChange
         )
     }
-
-    /// Whether a coordinator decides the request only while it holds a grant
-    /// for the same thing. A hold grants nothing a coordinator could hold, so
-    /// the nearest one decides it.
-    pub fn needs_grant(&self) -> bool {
-        !matches!(self, Self::Hold(_))
-    }
 }
 
 /// The effective allocation settings a decision binds; a later request with
@@ -174,7 +160,6 @@ pub enum Specification {
     Pull(PullSpecification),
     Push(PushSpecification),
     Label(LabelSpecification),
-    Hold(HoldSpecification),
     Action(ActionSpecification),
 }
 
@@ -266,12 +251,6 @@ pub struct SecretSpecification {
     pub tools: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct HoldSpecification {
-    pub hold: String,
-}
-
 /// An action a permission held back, bound to what it does, such as a
 /// command with its arguments: another action needs another decision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -294,6 +273,19 @@ pub struct ActionSpecification {
     /// which the approval binds too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+}
+
+impl ActionSpecification {
+    /// The action alone, bound to nothing it reaches.
+    pub fn named(action: impl Into<String>) -> Self {
+        Self {
+            action: action.into(),
+            repository: None,
+            space: None,
+            worktree: None,
+            detail: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -970,7 +962,6 @@ impl ApprovalRequest {
                     None => format!("open issue \"{title}\""),
                 }
             }
-            (Target::Hold(name), _) => format!("hold the workspace as {name}"),
             (Target::PrOpen, Specification::Pull(pull)) => {
                 let push = match &pull.push {
                     Some(_) => format!("push {} and ", pull.pull.head),

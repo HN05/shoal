@@ -119,9 +119,7 @@ fn params(method: &str) -> Value {
         "shoal/leases/acquire_port"
         | "shoal/leases/release_port"
         | "shoal/leases/acquire_secret"
-        | "shoal/leases/release_secret"
-        | "shoal/leases/acquire_hold"
-        | "shoal/leases/release_hold" => {
+        | "shoal/leases/release_secret" => {
             json!({"name": "web", "space": "s1"})
         }
         "shoal/leases/acquire_resource" | "shoal/leases/release_resource" => {
@@ -141,8 +139,7 @@ fn params(method: &str) -> Value {
         | "shoal/leases/release_containers"
         | "shoal/leases/containers"
         | "shoal/leases/container_catalog"
-        | "shoal/leases/secret_catalog"
-        | "shoal/leases/holds" => json!({"space": "s1"}),
+        | "shoal/leases/secret_catalog" => json!({"space": "s1"}),
         "shoal/ci/list" | "shoal/ci/start" | "shoal/ci/approve" => json!({"space": "s1"}),
         "shoal/ci/act_on_run" => json!({"run": "ci7", "action": "rerun", "space": "s1"}),
         "shoal/ci/act_on_checks" => json!({"action": "cancel", "space": "s1"}),

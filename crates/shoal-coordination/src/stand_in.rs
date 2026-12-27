@@ -24,9 +24,9 @@ use crate::{
     alerts::NewAlert,
     config::repo::RepoConfig,
     daemon::{
-        Agents, AlertRecords, Callers, Daemon, Entities, Files, Gate, Holds, Hub, Links, Merges,
-        Messages, NoticeRecords, Queue, Records, Relay, Repositories, ReviewRecords, Settings,
-        SpaceRecords, Spaces, TurnRecords,
+        Agents, AlertRecords, Callers, Daemon, Entities, Files, Gate, Hub, Links, Merges, Messages,
+        NoticeRecords, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
+        Spaces, TurnRecords,
     },
 };
 
@@ -323,7 +323,6 @@ impl Recorded {
 
 pub(crate) struct Supplied {
     pub(crate) spaces: Box<dyn Spaces>,
-    pub(crate) holds: Box<dyn Holds>,
     pub(crate) merges: Box<dyn Merges>,
     pub(crate) files: Box<dyn Files>,
     pub(crate) agents: Box<dyn Agents>,
@@ -349,7 +348,6 @@ impl Supplied {
     fn recorded(recorded: &Recorded) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
-            holds: Box::new(Absent),
             merges: Box::new(Absent),
             files: Box::new(Absent),
             agents: Box::new(recorded.clone()),
@@ -376,10 +374,6 @@ impl Supplied {
 impl Daemon for Supplied {
     fn spaces(&self) -> &dyn Spaces {
         &*self.spaces
-    }
-
-    fn holds(&self) -> &dyn Holds {
-        &*self.holds
     }
 
     fn merges(&self) -> &dyn Merges {

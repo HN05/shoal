@@ -4,7 +4,6 @@ use clap_complete::engine::CompletionCandidate;
 use super::super::{decorate::Target, typed::Typed};
 use crate::client::{connection::CommandPaths, leases};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::SpaceHold;
 use shoal_protocol::sim::SimulatorCatalog;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -60,22 +59,6 @@ impl Typed {
         }
         Ok(names.into_iter().map(CompletionCandidate::new).collect())
     }
-}
-
-pub(super) async fn holds(
-    paths: &CommandPaths,
-    space: &SpaceId,
-) -> Result<Vec<CompletionCandidate>> {
-    let holds = leases::holds(SpaceSelector::id(space)).send(paths).await?;
-    Ok(hold_candidates(&holds))
-}
-
-pub(in crate::cli::completion) fn hold_candidates(holds: &[SpaceHold]) -> Vec<CompletionCandidate> {
-    (holds.iter())
-        .map(|hold| {
-            CompletionCandidate::new(hold.name.clone()).help(hold.reason.clone().map(Into::into))
-        })
-        .collect()
 }
 
 pub(super) async fn simulator_inventory(

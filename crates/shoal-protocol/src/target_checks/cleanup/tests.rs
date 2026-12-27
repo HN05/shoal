@@ -11,8 +11,8 @@ fn state() -> SpaceState {
 fn what_keeps_a_space_from_every_removal_keeps_it_from_both_rules() {
     for rule in [Rule::Idle, Rule::Merged] {
         assert_eq!(
-            verdict(&Claim::Held, rule, &state()),
-            Verdict::Keeps(CleanupReason::Held)
+            verdict(&Claim::WaitingThread, rule, &state()),
+            Verdict::Keeps(CleanupReason::WaitingThread)
         );
         assert_eq!(
             verdict(&Claim::Permits, rule, &state()),

@@ -10,7 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     assignments::Done,
     files::Attacher,
-    model::{HoldPlacer, Space},
+    model::Space,
     progress::{Blocker, ProgressChange},
     references::WrittenIn,
     space_names::SpaceSelector,
@@ -31,17 +31,13 @@ mod spec;
 
 use spec::{COMPLETING, Observed, SPACES, Spec};
 
-const HOLD: &str = "replay";
-
 pub fn replay() -> AwaitedReplay<Code, Spec> {
     AwaitedReplay::new(start, observe, actions())
 }
 
-pub fn actions() -> [(&'static str, AwaitedAction<Code>); 9] {
+pub fn actions() -> [(&'static str, AwaitedAction<Code>); 7] {
     [
         ("init", init),
-        ("hold", hold),
-        ("release", release),
         ("blockerAdded", blocker_added),
         ("blockersClear", blockers_clear),
         ("threadOpens", thread_opens),
@@ -119,38 +115,6 @@ fn init<'a>(code: &'a mut Code, _: &'a Picks) -> LocalBoxFuture<'a, Result<()>> 
         code.spaces.insert("lead".into(), lead.id);
         code.spaces.insert("work".into(), work.id);
         Ok(())
-    }
-    .boxed_local()
-}
-
-fn hold<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
-    async move {
-        let (_, id) = code.space(picks)?;
-        let selector = SpaceSelector::id(&id);
-        let held = (code.manager.spaces).acquire_hold(
-            &*code.manager,
-            &selector,
-            HOLD.into(),
-            None,
-            HoldPlacer::User,
-        );
-        held.await?;
-        Ok(())
-    }
-    .boxed_local()
-}
-
-fn release<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
-    async move {
-        let (_, id) = code.space(picks)?;
-        (code.manager.spaces)
-            .release_hold_as(
-                &*code.manager,
-                Caller::root(),
-                &SpaceSelector::id(&id),
-                HOLD.into(),
-            )
-            .await
     }
     .boxed_local()
 }
@@ -298,7 +262,6 @@ impl Code {
             agent: agent_tag(&state.agent).into(),
             done: state.work.done.as_ref().map(|done| done.cleanup),
             blocked: state.work.blocked,
-            held: state.retention.contains(&Claim::Held),
             waiting_thread: state.retention.contains(&Claim::WaitingThread),
             closed_by_done: self.closed_by_done(name).await?,
         })

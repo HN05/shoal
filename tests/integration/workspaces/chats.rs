@@ -581,62 +581,6 @@ fn completion_cleanup_removes_a_done_chat_with_the_workspaces_below_it() {
     agent.wait().unwrap();
 }
 
-#[test]
-fn a_hold_keeps_a_stopped_chat_until_it_is_released() {
-    let fixture = Fixture::new();
-    let (mut agent, chat) = start_test_chat(&fixture, "notes");
-    fixture.end_chat_agent(&chat);
-    agent.wait().unwrap();
-    let space = fixture.id("notes");
-    let held = fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &space,
-        "--name",
-        "quay-thread",
-    ]);
-    assert_eq!(held["space_id"], chat.as_str(), "{held}");
-    let listed = fixture
-        .command()
-        .args(["--json", "leases", "hold"])
-        .env("SHOAL_SPACE", &chat)
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert!(listed.status.success(), "{}", printed(&listed));
-    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
-    assert_eq!(listed[0]["name"], "quay-thread", "{listed}");
-    let chat = fixture.space(&space);
-    assert_eq!(chat["holds"][0]["name"], "quay-thread", "{chat}");
-    let cleanup = fixture.section(&space, "cleanup");
-    assert_eq!(cleanup["reason"]["reason"], "held", "{cleanup}");
-    let preview = fixture.ok(&["cleanup", "--dry-run"]);
-    assert_eq!(
-        preview["kept"],
-        serde_json::json!([{"space": "notes", "reason": {"reason": "held"}}]),
-        "{preview}"
-    );
-    let report = fixture.ok(&["cleanup", "spaces"]);
-    assert_eq!(report["removed"], serde_json::json!([]), "{report}");
-    let port = fixture.run(&["acquire", "port", "web", "--space", &space]);
-    assert!(!port.status.success(), "{}", printed(&port));
-    let (no, prompt) = fixture.interactive(&["rm", &space], "n\n");
-    assert!(!no.status.success());
-    assert!(prompt.contains("quay-thread"), "{prompt}");
-
-    fixture.ok(&[
-        "release",
-        "hold",
-        "--space",
-        &space,
-        "--name",
-        "quay-thread",
-    ]);
-    let report = fixture.ok(&["cleanup", "spaces"]);
-    assert_eq!(report["removed"], serde_json::json!(["notes"]), "{report}");
-}
-
 /// A fake agent that records its directory and NUL-separated arguments.
 pub(crate) fn install_recording_agent(fixture: &Fixture, agent: &str) {
     install_test_script(

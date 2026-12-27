@@ -18,12 +18,10 @@ Your `read_any_space` permission lets you read every space and
 own you may write to its agent with `shoal send <space> "<text>"`
 (`--attach FILE` hands it a file), ask it in a thread with
 `shoal thread open "<name>" --space <space>`, answer a thread it holds you
-in with `shoal send <thread> "<answer>"`, hold it with
-`shoal acquire hold --space <space> --name <name> --reason <why>`, stop
-its agents with `shoal stop <space>`, resume the ones you or the spaces below
-you stopped with `shoal resume <space>`, and remove it with `shoal rm <space>`,
-releasing the user's holds there. Change or remove another agent's space
-only when the user asks or its work is finished.
+in with `shoal send <thread> "<answer>"`, stop its agents with
+`shoal stop <space>`, resume the ones you or the spaces below you stopped with
+`shoal resume <space>`, and remove it with `shoal rm <space>`. Change or remove
+another agent's space only when the user asks or its work is finished.
 
 Your permissions let you do what the user would: repair a space whose setup
 failed with `shoal setup <space>` or `shoal setup <space> --skip`, start a

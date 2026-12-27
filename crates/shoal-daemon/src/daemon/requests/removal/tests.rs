@@ -2,8 +2,7 @@ use super::*;
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Scoped;
 use crate::{
-    daemon::test_support::{chat, manager, repository, vouched_admin, workspace_below},
-    model::HoldPlacer,
+    daemon::test_support::{chat, manager, vouched_admin},
     removal::UnsavedWork,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -17,67 +16,6 @@ fn caller(space: &SpaceId) -> Caller {
         access: Access::Full,
         vouched: None,
         device: None,
-    }
-}
-
-#[tokio::test]
-async fn checking_removal_outside_scope_requests_no_hold_approval() {
-    let (_root, manager) = manager().await;
-    let requester = chat(&manager, "requester", "chat", None, None).await;
-    let other = chat(&manager, "other", "chat", None, None).await;
-    let space = SpaceSelector::id(&other.id);
-    manager
-        .spaces
-        .acquire_hold(&*manager, &space, "keep".into(), None, HoldPlacer::User)
-        .await
-        .unwrap();
-    let mut check = RemovalMethod::CheckRemoval {
-        space,
-        include_changes: false,
-    };
-    check
-        .scope(&manager, &caller(&requester.id))
-        .await
-        .unwrap_err();
-    let requests = manager
-        .coordination
-        .approval_requests(&*manager, None)
-        .await
-        .unwrap();
-    assert!(requests.is_empty(), "{requests:?}");
-}
-
-/// A master session, whose `user_holds` permission is `direct`, removes the
-/// chat and the workspace below it that the user holds, releasing the holds.
-#[tokio::test]
-async fn a_scoped_removal_takes_the_user_s_holds_as_user_holds_allows() {
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = (manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None))
-    .await
-    .unwrap();
-    let master = chat(&manager, "master", "orchestrate", None, None).await;
-    let notes = chat(&manager, "notes", "chat", Some(&repo), Some(&master.id)).await;
-    let worker = workspace_below(&manager, &repo, "worker", &master.id, None).await;
-    let scoped = caller(&master.id);
-    for id in [&notes.id, &worker.id] {
-        let selector = SpaceSelector::id(id);
-        (manager
-            .spaces
-            .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User))
-        .await
-        .unwrap();
-        let mut method = RemovalMethod::RemoveSpace {
-            space: selector,
-            unsaved: UnsavedWork::default(),
-            keep_user_holds: false,
-            above: None,
-        };
-        method.scope(&manager, &scoped).await.unwrap();
-        handle(&manager, method, &scoped).await.unwrap();
-        assert!(manager.spaces.find_space(id).await.unwrap().is_none());
     }
 }
 

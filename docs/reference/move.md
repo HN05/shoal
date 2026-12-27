@@ -31,9 +31,9 @@ The daemon runs the move, so the move finishes even after the terminal that
 started it closes.
 
 The daemon checks the spaces before it ends any. A move that would end spaces
-besides those named, or release holds, ends nothing at first. The command asks,
-unless given `--yes`, listing each space with its kind and agent. It then starts
-the move again for what the user agreed to.
+besides those named ends nothing at first. The command asks, unless given
+`--yes`, listing each space with its kind and agent. It then starts the move
+again for what the user agreed to.
 
 The command follows the move and prints a line for each space as it goes. With
 `--json`, it prints what the move did with each space, under `moved` and
@@ -257,9 +257,8 @@ hub first, and opens the space only once the hub says it stayed here.
 
 A space's agent moves every space its scope reaches to a joined machine,
 chats included, with no permission key. It does so from another joined machine
-too. It ends a space the user holds as its `user_holds` permission allows. It
-moves the record of a removed space it may restore. A copy of its own space,
-which opens beside it, takes its `admin` permission.
+too. It moves the record of a removed space it may restore. A copy of its own
+space, which opens beside it, takes its `admin` permission.
 
 A move that would stop the agent asking for it, as of its own space or a space
 above it, starts once that agent's turn ends. The agent then

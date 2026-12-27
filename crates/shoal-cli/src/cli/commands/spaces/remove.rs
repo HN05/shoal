@@ -134,7 +134,6 @@ async fn remove_pooled(ctx: &Context, pooled: &PoolAnswer, releases: &Releases) 
         space: Some(pooled.space.space.name.clone()),
         removal: Some(result),
         background: None,
-        holds: Vec::new(),
         disowned: false,
     })
 }
@@ -234,7 +233,6 @@ async fn remove_checked(
         space: name.cloned(),
         removal,
         background,
-        holds: check.space.holds.clone(),
         disowned: (check.worktree.as_ref()).is_some_and(|worktree| worktree.disowned),
     })
 }
@@ -318,9 +316,6 @@ fn removal_losses(ctx: &Context, check: &SpaceRemovalCheck) -> Vec<String> {
     let worktree = check.worktree.as_ref();
     lines.extend(worktree.and_then(disowned_loss));
     lines.extend(worktree.map(unsaved_losses).unwrap_or_default());
-    if !check.space.disposable {
-        lines.extend(super::super::holds::losses(&check.space.holds));
-    }
     if ctx.interactive() {
         lines.extend(worktree.map(changed_files).unwrap_or_default());
     }
@@ -349,7 +344,7 @@ fn children_loss(
     match (kept.is_empty(), gone.is_empty()) {
         (true, true) => None,
         (false, true) => Some(format!(
-            "Removes the spaces below it first, whatever their work or holds; shoal restore brings each back: {}",
+            "Removes the spaces below it first, whatever their work; shoal restore brings each back: {}",
             names(&kept)
         )),
         (true, false) => Some(format!(
@@ -357,7 +352,7 @@ fn children_loss(
             names(&gone)
         )),
         (false, false) => Some(format!(
-            "Removes the spaces below it first, whatever their work or holds; shoal restore brings each back: {}; the disposable ones keep no record to restore: {}",
+            "Removes the spaces below it first, whatever their work; shoal restore brings each back: {}; the disposable ones keep no record to restore: {}",
             names(&kept),
             names(&gone)
         )),

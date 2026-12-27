@@ -88,25 +88,18 @@ fn unsaved_files_are_named_with_whether_a_restore_brings_them_back() {
 }
 
 #[test]
-fn the_spaces_below_and_the_holds_are_named() {
+fn the_spaces_below_are_named() {
     let rest = json!({
         "children": [{"id": "w2", "name": "docs"}, {"id": "w3", "name": "review"}],
         "disposable_children": ["w3"],
     });
-    let mut held = check(json!({}), rest);
-    held.space.holds = serde_json::from_value(json!([
-        {"space_id": "w1", "name": "demo", "reason": "Friday", "created_at": 0},
-    ]))
-    .unwrap();
-
-    let removal = Removal::of(&held);
+    let removal = Removal::of(&check(json!({}), rest));
 
     assert_eq!(
-        removal.losses[..3],
+        removal.losses[..2],
         [
-            "Removes the threads below it first, whatever their work or holds: docs.",
+            "Removes the threads below it first, whatever their work: docs.",
             "Removes the disposable threads below it, which keep no record to restore: review.",
-            "Releases its holds: demo (Friday).",
         ]
     );
     assert_eq!(

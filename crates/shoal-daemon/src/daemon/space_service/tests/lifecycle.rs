@@ -76,7 +76,6 @@ async fn unknown_execution_blocks_stop_and_unattended_removal_even_when_missing(
             Removal::Manual {
                 unsaved: &UnsavedWork::All,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,
@@ -322,7 +321,6 @@ async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
             Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,

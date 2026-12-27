@@ -79,7 +79,7 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
         .write_local_config(&repo.id, Some("[cleanup.auto]\nenabled = false\n".into()))
         .await
         .unwrap();
-    for name in ["broken", "dirty", "held", "idle"] {
+    for name in ["broken", "dirty", "idle", "waiting"] {
         manager
             .create_workspace(&repo.id, name.into(), None, None, None)
             .await
@@ -97,22 +97,12 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
         .await
         .unwrap();
     fs::write(dirty.path.join("work"), "retain me").unwrap();
-    let held = manager
+    let waiting = manager
         .spaces
-        .workspace(&manager.named("held").await)
+        .workspace(&manager.named("waiting").await)
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&held.id),
-            "keep".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    manager.ask(&waiting.id, "Keep it?").await;
     let names = |manager: &Fixture| {
         let manager = manager.daemon.clone();
         async move {
@@ -151,13 +141,16 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
         kept,
         [
             ("dirty", CleanupReason::Dirty),
-            ("held", CleanupReason::Held)
+            ("waiting", CleanupReason::WaitingThread)
         ]
     );
-    assert_eq!(names(&manager).await, ["broken", "dirty", "held", "idle"]);
+    assert_eq!(
+        names(&manager).await,
+        ["broken", "dirty", "idle", "waiting"]
+    );
 
     let named = Selection {
-        spaces: Pick::Only(vec![dirty.id.to_string(), held.id.to_string()]),
+        spaces: Pick::Only(vec![dirty.id.to_string(), waiting.id.to_string()]),
         ..Selection::default()
     };
     let report = on_request(&*manager, false, &named).await.unwrap();
@@ -168,14 +161,17 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
             .iter()
             .map(|kept| kept.space.as_str())
             .collect::<Vec<_>>(),
-        ["dirty", "held"]
+        ["dirty", "waiting"]
     );
     let unknown = Selection {
         spaces: Pick::Only(vec!["missing".into()]),
         ..Selection::default()
     };
     assert!(on_request(&*manager, false, &unknown).await.is_err());
-    assert_eq!(names(&manager).await, ["broken", "dirty", "held", "idle"]);
+    assert_eq!(
+        names(&manager).await,
+        ["broken", "dirty", "idle", "waiting"]
+    );
 
     let report = on_request(&*manager, false, &all).await.unwrap();
     assert!(!report.dry_run);
@@ -185,7 +181,7 @@ async fn requested_cleanup_removes_candidates_without_idle_delay() {
         report.kept.is_empty(),
         "only a dry run lists kept workspaces"
     );
-    assert_eq!(names(&manager).await, ["broken", "dirty", "held"]);
+    assert_eq!(names(&manager).await, ["broken", "dirty", "waiting"]);
 }
 
 #[tokio::test]

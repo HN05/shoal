@@ -172,7 +172,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         vec!["stop", ""],
         vec!["done", "--undo", ""],
         vec!["ready", "--undo", "--space", ""],
-        vec!["release", "hold", "--space", ""],
         vec!["branch", "base", "clear", "--workspace", ""],
     ] {
         let choices = described(&args);
@@ -181,16 +180,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
             "{args:?} {choices:?}"
         );
     }
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("second"),
-        "--name",
-        "review",
-    ]);
-    let completions = described(&["release", "hold", "--space", ""]);
-    assert!(completions.contains(&"s2:second".into()), "{completions:?}");
     fixture.start_failing("broken");
     let choices = described(&["run", "--workspace", ""]);
     assert!(
@@ -200,16 +189,6 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         "{choices:?}"
     );
     assert!(choices.contains(&"s2:second".into()), "{choices:?}");
-    fixture.ok(&[
-        "release",
-        "hold",
-        "--space",
-        &fixture.id("second"),
-        "--name",
-        "review",
-    ]);
-    let completions = described(&["run", "--workspace", ""]);
-    assert!(completions.contains(&"s2:second".into()), "{completions:?}");
     let completions = complete(&fixture, &["stop", "--all", ""], fixture.root.path());
     assert!(!completions.contains(&"--all".into()), "{completions:?}");
     let cwd = Path::new(first["path"].as_str().unwrap());
@@ -1118,15 +1097,6 @@ shoal done .
 until ! shoal status "$acknowledged" >/dev/null 2>&1; do sleep 0.1; done
 _shoal_recover_directory
 test "$PWD" = "$shoal_repo_dir"
-add held
-held=$(here)
-shoal acquire hold --space "$held" --name review
-shoal done --cleanup .
-test "${PWD##*/}" = held
-shoal release hold --space "$held" --name review
-until ! shoal status "$held" >/dev/null 2>&1; do sleep 0.1; done
-_shoal_recover_directory
-test "$PWD" = "$shoal_repo_dir"
 add completed
 completed=$(here)
 printf 'keep me' > untracked
@@ -1660,7 +1630,7 @@ esac
 fn workspace_pickers_offer_all_workspaces_after_the_workspaces() {
     let fixture = Fixture::new();
     fixture.add("first");
-    let (output, rows) = fixture.pick(&["leases", "hold"], "--all", "");
+    let (output, rows) = fixture.pick(&["leases", "port"], "--all", "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(rows.contains("first"), "{rows}");
     assert!(
@@ -2054,45 +2024,6 @@ fn inbox_lists_what_needs_the_user_by_kind() {
     );
     fs::write(&release, "").unwrap();
     assert!(waiter.wait().unwrap().success());
-}
-
-#[test]
-fn hold_release_picks_an_omitted_hold() {
-    let fixture = Fixture::new();
-    fixture.add("upper");
-    let none = fixture.run(&["release", "hold", "--space", &fixture.id("upper")]);
-    assert!(!none.status.success());
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("upper"),
-        "--name",
-        "review",
-    ]);
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("upper"),
-        "--name",
-        "demo",
-        "--reason",
-        "show",
-    ]);
-    let (output, rows) = fixture.pick(
-        &["release", "hold", "--space", &fixture.id("upper")],
-        "demo",
-        "",
-    );
-    assert!(output.status.success(), "{}", printed(&output));
-    assert!(
-        rows.contains("demo\tdemo (show)") && rows.contains("review\t"),
-        "{rows}"
-    );
-    let holds = fixture.ok(&["leases", "hold", "--space", &fixture.id("upper")]);
-    assert_eq!(holds.as_array().unwrap().len(), 1);
-    assert_eq!(holds[0]["name"], "review");
 }
 
 #[test]

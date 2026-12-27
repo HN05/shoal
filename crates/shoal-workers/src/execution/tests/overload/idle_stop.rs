@@ -6,7 +6,7 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::files::Attacher;
 use shoal_protocol::space_names::SpaceSelector;
 
-async fn idle_in_held_done_workspace(
+async fn idle_in_kept_done_workspace(
     manager: &Manager,
     workspace: &crate::model::Workspace,
 ) -> ExecutionId {
@@ -29,17 +29,8 @@ async fn idle_in_held_done_workspace(
         )
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            manager,
-            &SpaceSelector::id(&workspace.id),
-            "app".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    // Unsaved work keeps the done workspace.
+    fs::write(workspace.path.join("draft"), "unsaved").unwrap();
     manager
         .spaces
         .mark_space_done(
@@ -67,11 +58,11 @@ async fn sweep(manager: &Manager) {
 }
 
 #[tokio::test]
-async fn an_update_restores_an_idle_agent_stopped_in_a_held_done_workspace() {
+async fn an_update_restores_an_idle_agent_stopped_in_a_kept_done_workspace() {
     let (_root, manager, workspace, serving) = fixture().await;
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
-    idle_in_held_done_workspace(&manager, &workspace).await;
+    idle_in_kept_done_workspace(&manager, &workspace).await;
     // Load never recovers here, so only an update can restore the agent.
     set_recovery(&manager, false).await;
     sweep(&manager).await;
@@ -120,11 +111,11 @@ async fn an_update_restores_an_idle_agent_stopped_in_a_held_done_workspace() {
 /// `shoal resume` of the agent says the work is not finished, so its
 /// restore in the waiting wrapper withdraws the completion.
 #[tokio::test]
-async fn resuming_an_idle_agent_of_a_held_done_workspace_withdraws_the_completion() {
+async fn resuming_an_idle_agent_of_a_kept_done_workspace_withdraws_the_completion() {
     let (_root, manager, workspace, serving) = fixture().await;
     let launched = launch(&manager, &workspace);
     wait_started(&manager, &workspace).await;
-    let execution = idle_in_held_done_workspace(&manager, &workspace).await;
+    let execution = idle_in_kept_done_workspace(&manager, &workspace).await;
     sweep(&manager).await;
     wait_paused(&manager, &workspace).await;
     wait_restore_queued(&manager).await;
@@ -164,7 +155,7 @@ async fn resuming_an_idle_agent_of_a_held_done_workspace_withdraws_the_completio
 async fn an_idle_agent_with_a_background_command_keeps_running() {
     let (_root, manager, workspace, serving) = fixture().await;
     let (launched, background) = launch_with_background(&manager, &workspace).await;
-    let id = idle_in_held_done_workspace(&manager, &workspace).await;
+    let id = idle_in_kept_done_workspace(&manager, &workspace).await;
     sweep(&manager).await;
     assert!(manager.agents.agent_overload(&id).await.is_none());
     assert!(crate::process::identity::alive(&background).unwrap());

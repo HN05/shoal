@@ -8,7 +8,6 @@ mod conflicts;
 mod directories;
 mod executions;
 mod found;
-mod holds;
 mod links;
 mod merges;
 mod ports;
@@ -41,7 +40,6 @@ pub use executions::{
     AgentMove, CopyIgnored, Execution, ExecutionPlan, ExecutionSpace, OwnedPlace, SpacePlaces,
 };
 pub use found::{FoundSpace, FoundSpaces};
-pub use holds::{HoldPlacer, SpaceHold};
 pub use links::{
     IssueAssignee, ItemRole, LinkedItem, OwnedItem, Relation, Selected, SelectedItem, SpaceLinks,
 };

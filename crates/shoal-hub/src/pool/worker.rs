@@ -262,9 +262,7 @@ impl Hub {
     async fn kept_here(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {
         let found = daemon.spaces().find_space(space).await?;
         let done = found.is_some_and(|found| found.completion.is_some());
-        Ok(done
-            || daemon.spaces().user_holds(space).await?
-            || self.has_children(daemon, space).await?)
+        Ok(done || self.has_children(daemon, space).await?)
     }
 
     async fn has_children(&self, daemon: &dyn Daemon, space: &SpaceId) -> Result<bool> {

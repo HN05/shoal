@@ -327,24 +327,6 @@
       ],
       "type": "object"
     },
-    "Bare": {
-      "properties": {
-        "repository_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/RepositoryId"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "required": [
-        "repository_id"
-      ],
-      "type": "object"
-    },
     "Base": {
       "properties": {
         "commit": {
@@ -508,18 +490,6 @@
           "properties": {
             "claim": {
               "const": "task",
-              "type": "string"
-            }
-          },
-          "required": [
-            "claim"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "claim": {
-              "const": "held",
               "type": "string"
             }
           },
@@ -1955,13 +1925,6 @@
         }
       ]
     },
-    "HoldPlacer": {
-      "enum": [
-        "user",
-        "agent"
-      ],
-      "type": "string"
-    },
     "IssueAssignee": {
       "properties": {
         "account": {
@@ -2101,18 +2064,6 @@
         {
           "items": {
             "$ref": "#/$defs/WorkspaceOverviewResult5"
-          },
-          "type": "array"
-        },
-        {
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
-        {
-          "items": {
-            "$ref": "#/$defs/Space2"
           },
           "type": "array"
         }
@@ -3595,12 +3546,6 @@
         "hidden": {
           "type": "boolean"
         },
-        "holds": {
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -3738,272 +3683,6 @@
         "parent",
         "workdir",
         "space_state"
-      ],
-      "type": "object"
-    },
-    "Space2": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/WithWorktree"
-        },
-        {
-          "$ref": "#/$defs/Bare"
-        }
-      ],
-      "properties": {
-        "accesses": {
-          "items": {
-            "$ref": "#/$defs/WorktreeAccess"
-          },
-          "type": "array"
-        },
-        "agent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Agent"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "agent_state": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentStatus"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "asleep": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Asleep"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "children": {
-          "items": {
-            "$ref": "#/$defs/SpaceRef"
-          },
-          "type": "array"
-        },
-        "completion": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Completion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "coordinator_state": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentState"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "disposable": {
-          "default": false,
-          "type": "boolean"
-        },
-        "hidden": {
-          "type": "boolean"
-        },
-        "holds": {
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
-        "id": {
-          "$ref": "#/$defs/SpaceId"
-        },
-        "job": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/QueuedJob"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "labels": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "links": {
-          "$ref": "#/$defs/SpaceLinks",
-          "default": {
-            "issues": [],
-            "opened": [],
-            "prs": [],
-            "related": []
-          }
-        },
-        "mode": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "name": {
-          "$ref": "#/$defs/SpaceName"
-        },
-        "narrowing": {
-          "$ref": "#/$defs/PermissionsConfig"
-        },
-        "number": {
-          "$ref": "#/$defs/SpaceNumber",
-          "default": 0
-        },
-        "parent": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceRef"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "progress": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Progress"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "restart": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentRestart"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "review": {
-          "items": {
-            "$ref": "#/$defs/ReviewMark"
-          },
-          "type": "array"
-        },
-        "sleep": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Sleep"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "space_state": {
-          "$ref": "#/$defs/SpaceState"
-        },
-        "started_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "task": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/SpaceTask"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "tmp_dir": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "usage": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkspaceUsage"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "wake_at": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/UnixTime"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "workdir": {
-          "$ref": "#/$defs/Workdir"
-        }
-      },
-      "required": [
-        "id",
-        "number",
-        "name",
-        "links",
-        "disposable",
-        "started_at",
-        "parent",
-        "workdir",
-        "space_state"
-      ],
-      "type": "object"
-    },
-    "SpaceHold": {
-      "properties": {
-        "created_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "name": {
-          "type": "string"
-        },
-        "placed_by": {
-          "$ref": "#/$defs/HoldPlacer",
-          "default": "user"
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "space_id": {
-          "$ref": "#/$defs/SpaceId"
-        }
-      },
-      "required": [
-        "space_id",
-        "name",
-        "reason",
-        "created_at",
-        "placed_by"
       ],
       "type": "object"
     },
@@ -4119,13 +3798,6 @@
         "retention"
       ],
       "type": "object"
-    },
-    "SpaceTask": {
-      "enum": [
-        "seed_build",
-        "ci_job"
-      ],
-      "type": "string"
     },
     "StartKind": {
       "enum": [

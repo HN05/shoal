@@ -2309,18 +2309,6 @@
           {
             "properties": {
               "claim": {
-                "const": "held",
-                "type": "string"
-              }
-            },
-            "required": [
-              "claim"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "claim": {
                 "const": "waiting_thread",
                 "type": "string"
               }
@@ -2639,18 +2627,6 @@
             "required": [
               "reason",
               "state"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "reason": {
-                "const": "held",
-                "type": "string"
-              }
-            },
-            "required": [
-              "reason"
             ],
             "type": "object"
           },
@@ -7067,25 +7043,6 @@
             "type": "object"
           }
         ]
-      },
-      "HoldPlacer": {
-        "enum": [
-          "user",
-          "agent"
-        ],
-        "type": "string"
-      },
-      "HoldSpecification": {
-        "additionalProperties": false,
-        "properties": {
-          "hold": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "hold"
-        ],
-        "type": "object"
       },
       "Holder": {
         "oneOf": [
@@ -17646,12 +17603,6 @@
           "hidden": {
             "type": "boolean"
           },
-          "holds": {
-            "items": {
-              "$ref": "#/components/schemas/SpaceHold"
-            },
-            "type": "array"
-          },
           "id": {
             "$ref": "#/components/schemas/SpaceId"
           },
@@ -17851,12 +17802,6 @@
           "hidden": {
             "type": "boolean"
           },
-          "holds": {
-            "items": {
-              "$ref": "#/components/schemas/SpaceHold"
-            },
-            "type": "array"
-          },
           "id": {
             "$ref": "#/components/schemas/SpaceId"
           },
@@ -18035,37 +17980,6 @@
           "id",
           "number",
           "name"
-        ],
-        "type": "object"
-      },
-      "SpaceHold": {
-        "properties": {
-          "created_at": {
-            "$ref": "#/components/schemas/UnixTime"
-          },
-          "name": {
-            "type": "string"
-          },
-          "placed_by": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/HoldPlacer"
-              }
-            ],
-            "default": "user"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "space_id": {
-            "$ref": "#/components/schemas/SpaceId"
-          }
-        },
-        "required": [
-          "space_id",
-          "name",
-          "created_at",
-          "placed_by"
         ],
         "type": "object"
       },
@@ -18455,9 +18369,6 @@
           },
           {
             "$ref": "#/components/schemas/LabelSpecification"
-          },
-          {
-            "$ref": "#/components/schemas/HoldSpecification"
           },
           {
             "$ref": "#/components/schemas/ActionSpecification"
@@ -29464,160 +29375,6 @@
         }
       },
       "x-shoal-client": "shoal_client::leases::secret_catalog",
-      "x-shoal-effect": "read",
-      "x-shoal-errors": {
-        "codes": [
-          "not_found",
-          "scope_denied"
-        ],
-        "data": {
-          "$ref": "#/components/schemas/Failure"
-        }
-      },
-      "x-shoal-target": "space"
-    },
-    {
-      "description": "Keep a space from cleanup under the hold `name`; the space `space`,\nelse the caller's own. A hold on the caller's own space asks its\ncoordinator first.",
-      "errors": [
-        {
-          "code": 1,
-          "message": "Shoal failure"
-        }
-      ],
-      "name": "shoal/leases/acquire_hold",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "name",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "reason",
-          "required": false,
-          "schema": {
-            "default": null,
-            "type": "string"
-          }
-        },
-        {
-          "name": "space",
-          "required": false,
-          "schema": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpaceSelector"
-              }
-            ],
-            "default": null
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "$ref": "#/components/schemas/SpaceHold"
-        }
-      },
-      "x-shoal-client": "shoal_client::leases::acquire_hold",
-      "x-shoal-effect": "write",
-      "x-shoal-errors": {
-        "codes": [
-          "not_found",
-          "scope_denied"
-        ],
-        "data": {
-          "$ref": "#/components/schemas/Failure"
-        }
-      },
-      "x-shoal-target": "name"
-    },
-    {
-      "description": "Release a space's hold `name`; the space `space`, else the caller's\nown.",
-      "errors": [
-        {
-          "code": 1,
-          "message": "Shoal failure"
-        }
-      ],
-      "name": "shoal/leases/release_hold",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "name",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        },
-        {
-          "name": "space",
-          "required": false,
-          "schema": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpaceSelector"
-              }
-            ],
-            "default": null
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "type": "null"
-        }
-      },
-      "x-shoal-client": "shoal_client::leases::release_hold",
-      "x-shoal-effect": "write",
-      "x-shoal-errors": {
-        "codes": [
-          "not_found",
-          "scope_denied"
-        ],
-        "data": {
-          "$ref": "#/components/schemas/Failure"
-        }
-      },
-      "x-shoal-target": "name"
-    },
-    {
-      "description": "List a space's holds; the space `space`, else the caller's own.",
-      "errors": [
-        {
-          "code": 1,
-          "message": "Shoal failure"
-        }
-      ],
-      "name": "shoal/leases/holds",
-      "paramStructure": "by-name",
-      "params": [
-        {
-          "name": "space",
-          "required": false,
-          "schema": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SpaceSelector"
-              }
-            ],
-            "default": null
-          }
-        }
-      ],
-      "result": {
-        "name": "result",
-        "schema": {
-          "items": {
-            "$ref": "#/components/schemas/SpaceHold"
-          },
-          "type": "array"
-        }
-      },
-      "x-shoal-client": "shoal_client::leases::holds",
       "x-shoal-effect": "read",
       "x-shoal-errors": {
         "codes": [

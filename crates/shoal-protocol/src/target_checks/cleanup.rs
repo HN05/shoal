@@ -37,7 +37,6 @@ impl Rule {
 /// retention.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Retention {
-    Held,
     /// A thread the space opened waits for its holder.
     WaitingThread,
     PrProposal,
@@ -77,7 +76,6 @@ impl Retention {
     pub fn of(claim: &Claim) -> Option<Self> {
         match claim {
             Claim::Task => Some(Self::Task),
-            Claim::Held => Some(Self::Held),
             Claim::WaitingThread => Some(Self::WaitingThread),
             Claim::PrProposal => Some(Self::PrProposal),
             Claim::PushRequest => Some(Self::PushRequest),
@@ -103,7 +101,6 @@ impl Retention {
 impl From<Retention> for CleanupReason {
     fn from(retention: Retention) -> Self {
         match retention {
-            Retention::Held => Self::Held,
             Retention::WaitingThread => Self::WaitingThread,
             Retention::PrProposal => Self::PrProposal,
             Retention::PushRequest => Self::PushRequest,
@@ -120,7 +117,6 @@ impl From<Retention> for CleanupReason {
 impl std::fmt::Display for Retention {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Held => "the space is held",
             Self::WaitingThread => "a thread it opened waits for its holder",
             Self::PrProposal => "a PR proposal waits for approval",
             Self::PushRequest => "a push waits for approval",
@@ -169,7 +165,6 @@ pub fn verdict(claim: &Claim, rule: Rule, state: &SpaceState) -> Verdict {
     };
     match claim {
         Claim::Task
-        | Claim::Held
         | Claim::WaitingThread
         | Claim::PrProposal
         | Claim::PushRequest

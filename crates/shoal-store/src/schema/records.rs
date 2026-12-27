@@ -19,6 +19,14 @@ pub enum RecordEdit {
         kind: &'static str,
         rewrite: fn(&mut Value) -> Result<()>,
     },
+    /// Removes each record whose text `field` starts with `prefix`.
+    Discard {
+        kind: &'static str,
+        field: &'static str,
+        prefix: &'static str,
+    },
+    /// Removes every record of a kind its schema no longer has.
+    Retire { kind: &'static str },
     /// Reads the records of the kinds the upgrade migrated before it.
     Derive { kind: &'static str, derive: Derive },
 }
@@ -52,9 +60,21 @@ impl<'a> Sources<'a> {
 impl RecordEdit {
     fn kind(&self) -> &'static str {
         match self {
-            Self::Field { kind, .. } | Self::Rewrite { kind, .. } | Self::Derive { kind, .. } => {
-                kind
+            Self::Field { kind, .. }
+            | Self::Rewrite { kind, .. }
+            | Self::Discard { kind, .. }
+            | Self::Retire { kind }
+            | Self::Derive { kind, .. } => kind,
+        }
+    }
+
+    fn discards(&self, record: &Value) -> bool {
+        match self {
+            Self::Discard { field, prefix, .. } => {
+                (record[*field].as_str()).is_some_and(|text| text.starts_with(prefix))
             }
+            Self::Retire { .. } => true,
+            Self::Field { .. } | Self::Rewrite { .. } | Self::Derive { .. } => false,
         }
     }
 
@@ -70,7 +90,7 @@ impl RecordEdit {
                 Ok(())
             }
             Self::Rewrite { rewrite, .. } => rewrite(record),
-            Self::Derive { .. } => Ok(()),
+            Self::Discard { .. } | Self::Retire { .. } | Self::Derive { .. } => Ok(()),
         }
     }
 }
@@ -79,7 +99,7 @@ impl RecordEdit {
 /// decodes them into their types. A kind the snapshot lacks takes all of its
 /// edits. Returns whether any edit ran. A kind's derivations run once every
 /// kind's other edits did, so they read the others' records in this build's
-/// shapes.
+/// shapes, and those of a retired kind before they go.
 pub(crate) fn migrate(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> Result<bool> {
     let mut migrated = false;
     let mut derivations = Vec::new();
@@ -99,7 +119,26 @@ pub(crate) fn migrate(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> Resul
         migrated = true;
     }
     derive_all(&mut kept.records, &derivations)?;
+    migrated |= drop_retired(kept, kinds);
     Ok(migrated)
+}
+
+/// This build has no kind to migrate them by. Returns whether any were kept.
+fn drop_retired(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> bool {
+    let mut dropped = false;
+    let retired = (kinds.iter())
+        .flat_map(|info| info.schema().migrations)
+        .filter_map(|(_, _, step)| match step {
+            Some(Step::Records(edits)) => Some(edits.iter()),
+            _ => None,
+        })
+        .flatten()
+        .filter(|edit| matches!(edit, RecordEdit::Retire { .. }))
+        .map(RecordEdit::kind);
+    for kind in retired.filter(|kind| !kinds.iter().any(|info| info.name() == *kind)) {
+        dropped |= kept.records.remove(kind).is_some();
+    }
+    dropped
 }
 
 fn derive_all(
@@ -133,16 +172,24 @@ fn edits_after(schema: &Schema, kind: &str, after: Option<i64>) -> Vec<&'static 
 }
 
 fn migrate_records(records: &mut BTreeMap<Key, Vec<u8>>, edits: &[&RecordEdit]) -> Result<()> {
-    for (key, body) in records.iter_mut() {
+    let mut discarded = Vec::new();
+    'records: for (key, body) in records.iter_mut() {
         let mut record = rmpv::decode::read_value(&mut body.as_slice())
             .with_context(|| format!("decode {key}"))?;
         for edit in edits {
+            if edit.discards(&record) {
+                discarded.push(key.clone());
+                continue 'records;
+            }
             edit.make(&mut record)
                 .with_context(|| format!("edit {key}"))?;
         }
         let mut edited = Vec::new();
         rmpv::encode::write_value(&mut edited, &record)?;
         *body = edited;
+    }
+    for key in &discarded {
+        records.remove(key);
     }
     Ok(())
 }

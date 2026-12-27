@@ -44,11 +44,6 @@ pub trait Requester: Copy {
     /// an approval request instead.
     fn confirms_on_terminal(self) -> bool;
 
-    /// Whether its removal of a space goes ahead whatever holds the space,
-    /// as the user's does. A scoped caller's releases only the user's
-    /// holds, as its `user_holds` permission allows.
-    fn removes_over_holds(self) -> bool;
-
     /// Whether a restore it asks for opens the space at the top level when
     /// the space's parent cannot take it, as the user's does. A scoped
     /// caller's is refused, since its scope ends below that parent.
@@ -191,10 +186,6 @@ impl Requester for &Caller {
     }
 
     fn confirms_on_terminal(self) -> bool {
-        self.is_root()
-    }
-
-    fn removes_over_holds(self) -> bool {
         self.is_root()
     }
 

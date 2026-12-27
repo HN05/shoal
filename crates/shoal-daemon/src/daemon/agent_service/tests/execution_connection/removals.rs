@@ -5,7 +5,6 @@ use crate::daemon::notifications::AlertKind;
 use crate::daemon::test_support::{manager, repository};
 use crate::daemon::workspace_files::Attacher;
 use crate::daemon::{Manager, executions::ExecutionKind, scope::Caller};
-use crate::model::HoldPlacer;
 use crate::protocol::{self, Control, ExecutionEvent};
 use crate::removal::{InspectionPolicy, NOTHING};
 use shoal_core::test_support::stalls::guard;
@@ -121,8 +120,8 @@ fn exits(alerts: &[Alert]) -> usize {
 }
 
 /// The incident of #6258: cleanup took the reviewer workspace below a done
-/// workspace, whose agent its reviewer's exit then woke. A hold keeps the
-/// done workspace while cleanup takes the one below, as its closed PR did.
+/// workspace, whose agent its reviewer's exit then woke. An unsaved file keeps
+/// the done workspace while cleanup takes the one below, as its closed PR did.
 #[tokio::test]
 async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
     let (root, manager) = manager().await;
@@ -132,16 +131,8 @@ async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
     let parent_agent = tracked_agent(&manager, &parent).await;
     let reviewer = running_agent_in(&manager, child.clone(), None, true).await;
     mark_done(&manager, &parent_selector).await;
-    let hold = (manager.spaces)
-        .acquire_hold(
-            &*manager,
-            &parent_selector,
-            "review".into(),
-            None,
-            HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    let draft = parent.path.join("draft");
+    std::fs::write(&draft, "unsaved").unwrap();
     sweep_killing(&manager, reviewer).await;
     assert!(!child.path.exists());
     assert!(parent.path.exists());
@@ -151,12 +142,9 @@ async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
         .unwrap();
     assert_eq!(woken, []);
 
-    // Once its agent stops and the hold goes, the next sweep takes it.
+    // Once its agent stops and the file goes, the next sweep takes it.
     drop(parent_agent);
-    (manager.spaces)
-        .release_hold(&*manager, &parent_selector, hold.name, HoldPlacer::User)
-        .await
-        .unwrap();
+    std::fs::remove_file(draft).unwrap();
     guard(
         "the completed spaces' sweep",
         manager.spaces.sweep_completed(&*manager),
@@ -208,7 +196,6 @@ async fn a_manual_removal_still_alerts_the_coordinator_of_the_agent_it_stops() {
             let removal = Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,

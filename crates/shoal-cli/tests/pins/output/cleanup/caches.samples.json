@@ -291,12 +291,6 @@
     "kept": [
       {
         "reason": {
-          "reason": "held"
-        },
-        "space": "laptop"
-      },
-      {
-        "reason": {
           "reason": "converting"
         },
         "space": "Plan"

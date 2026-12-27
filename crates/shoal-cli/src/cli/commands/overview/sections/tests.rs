@@ -7,7 +7,7 @@ use super::*;
 #[test]
 fn cleanup_names_when_its_grace_period_ends() {
     let cleanup = Cleanup {
-        reason: CleanupReason::Held,
+        reason: CleanupReason::WaitingThread,
         at: Some(UnixTime::from_seconds(1_795_900_000)),
         completion: None,
         pr_watch: None,
@@ -21,7 +21,7 @@ fn cleanup_names_when_its_grace_period_ends() {
 fn cleanup_names_each_watched_pr_and_why_the_watch_failed() {
     let url = "https://forge.example/team/repo/pulls/12";
     let cleanup = Cleanup {
-        reason: CleanupReason::Held,
+        reason: CleanupReason::WaitingThread,
         at: None,
         completion: None,
         pr_watch: Some(Registration {
@@ -246,7 +246,7 @@ fn cleanup_shows_the_completion_s_choice_summary_results_and_error() {
     }))
     .unwrap();
     let cleanup = Cleanup {
-        reason: CleanupReason::Held,
+        reason: CleanupReason::WaitingThread,
         at: None,
         completion: Some(completion),
         pr_watch: None,

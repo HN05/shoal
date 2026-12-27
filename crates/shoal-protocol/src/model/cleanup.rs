@@ -10,7 +10,6 @@ pub enum CleanupReason {
     NotReady {
         state: WorkspaceState,
     },
-    Held,
     WaitingThread,
     PrProposal,
     PushRequest,
@@ -58,7 +57,6 @@ impl std::fmt::Display for CleanupReason {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotReady { state } => write!(f, "Workspace state: {state}"),
-            Self::Held => f.write_str("Kept by holds"),
             Self::WaitingThread => f.write_str("Thread waiting for its holder"),
             Self::PrProposal => f.write_str("PR proposal waiting for approval"),
             Self::PushRequest => f.write_str("Push waiting for approval"),

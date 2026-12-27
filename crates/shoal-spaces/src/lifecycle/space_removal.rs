@@ -182,10 +182,6 @@ impl Spaces {
         // A hook of the space rechecks the reservation once it claims the
         // space's resources, so the removal is refused while a hook runs.
         claims::require_resources_free(&self.store.state(), id)?;
-        ensure!(
-            !removal.refuses_holds() || !self.user_holds(id),
-            "the space has holds, which are the user's; ask the user to remove it"
-        );
         let taking = self.worktrees_taken(id, removal)?;
         let space = self.space_by_id(id).await?;
         let own_id = space.worktree().map(|worktree| worktree.id.clone());

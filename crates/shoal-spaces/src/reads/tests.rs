@@ -42,7 +42,6 @@ async fn remove(manager: &Fixture, workspace: &Workspace) {
     let removal = Removal::Manual {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,

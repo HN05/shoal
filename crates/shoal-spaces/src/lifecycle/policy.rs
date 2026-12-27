@@ -35,7 +35,6 @@ pub enum Removal<'a> {
     Manual {
         unsaved: &'a UnsavedWork,
         inspection: InspectionPolicy,
-        release_holds: bool,
         taking: Option<&'a [SpaceId]>,
         /// The repository's removal holds the Git gate, under which no creation
         /// or setup starts, and waited for the creations under way to end.
@@ -60,7 +59,6 @@ pub enum Removal<'a> {
     },
     Parent {
         cause: EventCause,
-        refuse_holds: bool,
         confirmed: Option<&'a [SpaceId]>,
         moved: Option<&'a BTreeMap<SpaceId, CheckpointNumber>>,
         lives_on: bool,
@@ -107,7 +105,6 @@ impl<'a> Removal<'a> {
 
     pub fn below_elsewhere(self) -> Option<BelowElsewhere<'a>> {
         (!self.keeps_spaces()).then(|| BelowElsewhere {
-            refuse_holds: self.refuses_holds(),
             confirmed: self.confirmed_children(),
             cause: self.root_cause(),
             announced: self.ends_announced(),
@@ -287,22 +284,12 @@ impl<'a> Removal<'a> {
         self.unattended() || matches!(self, Removal::Deleted | Removal::Retried { .. })
     }
 
-    pub fn refuses_holds(self) -> bool {
-        match self {
-            Removal::Manual { release_holds, .. } => !release_holds,
-            Removal::Parent { refuse_holds, .. } => refuse_holds,
-            Removal::Converted { .. } | Removal::ForAll => true,
-            _ => false,
-        }
-    }
-
     pub fn of_child(self) -> Removal<'a> {
         Removal::Parent {
             cause: match self {
                 Removal::Parent { cause, .. } => cause,
                 removal => removal.cause(),
             },
-            refuse_holds: self.refuses_holds(),
             confirmed: self.confirmed_children(),
             moved: self.moved(),
             lives_on: self.lives_on(),

@@ -333,8 +333,7 @@ instead. Cleanup removes a copy nobody changed. `shoal start --copy [--fork]
 copies another workspace, live or removed.
 
 `shoal rm <child>` removes a child, including one that a create left
-`preparing`. Removing one the user holds, or one with such a space below it,
-follows your `user_holds` permission.
+`preparing`.
 
 ## Hand a space to another agent tool
 
@@ -385,15 +384,13 @@ shoal worktree rm w12    # Worktree 12
 checkpoint keeps its HEAD and unsaved files; the branch stays. Each other
 space with access is told that its access ended. The agent that works in the
 worktree carries on in the repository's checkout once its turn ends, in
-`chat` mode; a stopped agent moves there and stays stopped until `shoal
-resume`, and its coordinator is told. The user's holds on the space that
-works there or on a space that holds the worktree refuse it, and so does a
-worktree another builds on. You may remove a worktree you read when you
-control every space that holds it. `shoal restore w12` opens it again at that
-checkpoint and gives each space left its access back; a space whose agent
-never ran works there again, and one whose agent ran moves back, its running
-agent once its turn ends. You may restore it when you control one of those
-spaces.
+`chat` mode; a stopped agent moves there and stays stopped until
+`shoal resume`, and its coordinator is told. A worktree another builds on
+refuses it. You may remove a worktree you read when you control every space
+that holds it. `shoal restore w12` opens it again at that checkpoint and gives
+each space left its access back; a space whose agent never ran works there
+again, and one whose agent ran moves back, its running agent once its turn
+ends. You may restore it when you control one of those spaces.
 
 ## Coordinate spaces below
 
@@ -456,12 +453,11 @@ after. `absorb` refuses a child that is not done, and changes nothing.
 ### Decide the requests of spaces below
 
 A child's approval request goes to its coordinator first.
-`shoal approvals --approve <request>` approves a request to hold a workspace
-below you. It approves a request that a [permission](#permitted-actions)
-governs, such as a proposal, a push or a merge, only where your own value for
-that permission is `direct`. `--title` and `--body` edit a proposal first. It
-approves any other request only where you hold an approved grant for it, or
-your `decide` permission is `direct`.
+`shoal approvals --approve <request>` approves a request that a
+[permission](#permitted-actions) governs, such as a proposal, a push or a
+merge, only where your own value for that permission is `direct`. `--title` and
+`--body` edit a proposal first. It approves any other request only where you
+hold an approved grant for it, or your `decide` permission is `direct`.
 
 `--deny <request>` denies a request, with `--reason`. For an issue proposal,
 `--duplicate-of` or `--duplicate-of-approval` denies it as a duplicate.
@@ -498,7 +494,7 @@ shoal alert list      # Your alerts; --unread, --space S, --all
 - `/sessions` names its agent, mode, turn, sleep, restart, queued launch and
   retries, with its terminal sessions and transcripts;
 - `/usage` lists its executions, leftover processes, latest turn and CI jobs;
-- `/leases` its holds, ports, resources, simulators and containers;
+- `/leases` its ports, resources, simulators and containers;
 - `/cleanup` why cleanup keeps it, its completion and the PR watch that keeps
   it, in `pr_watch`;
 - `/permissions`, `/diff`, `/conflicts`, `/progress` and `/files` the rest.
@@ -1305,11 +1301,15 @@ unless `[cleanup.done] enabled = false`, and `--cleanup` overrides it.
 A space that watches PRs stays while worktrees are stacked on one it writes but
 does not work in, and that would go with it.
 
-Holds, threads it opened that wait, and pending proposals or pushes keep a
-space. Shoal keeps a record of each removed space, except a disposable one,
-with a workspace's checkpoint and branch, and `shoal restore` reopens it. A space's
-`cleanup` section reports cleanup and lookup failures, in `error`,
-`completion.error` and `pr_watch.error`.
+A done space goes whatever its work once another space holds its worktree, which
+then stays. Threads it opened that wait, and pending proposals or pushes keep a
+space. No hold does: to keep a child's worktree past its `done`, hold it from
+your own space with `shoal worktree write w7 --reason <why>`, or
+`shoal worktree read w7 --hold --reason <why>`. Shoal keeps a record of each
+removed space, except a disposable one, with a workspace's checkpoint and
+branch, and `shoal restore` reopens it. A space's `cleanup` section reports
+cleanup and lookup failures, in `error`, `completion.error` and
+`pr_watch.error`.
 
 `--integrated <workspace>` records that another branch has that workspace's
 work under new commits. Until its HEAD moves, its unpushed commits no longer
@@ -1318,17 +1318,6 @@ closed. Links and watches stay, and cleanup goes on as if `done` had not run.
 
 Merged cleanup removes a merged workspace nobody has used for hours, whether
 or not `done` ran, unless `[cleanup.merged] enabled = false`.
-
-```sh
-shoal acquire hold --name <name> --reason <why> [--space <space>]
-shoal leases hold
-shoal release hold --name <name>
-```
-
-A hold keeps a space from cleanup. An agent asking to hold its own space
-makes an approval request to its coordinator. Holding a space
-below it needs no approval. Scoped callers release the holds agents placed,
-and the user's as their `user_holds` permission allows.
 
 A thread goes at the end of the restore window once a removal leaves it one
 holder or none. `shoal acquire hold s3/t2 --reason <why>` keeps a thread you
@@ -1353,12 +1342,11 @@ shoal move <space> --ssh <host> --yes
 shoal move <space> -o - --yes | ssh <host> shoal restore --from -
 ```
 
-Removing a space first removes the spaces below it, held ones included. It
-lists them and asks, as it asks what to do with unmerged work. `rm` returns once its checks pass and
+Removing a space first removes the spaces below it. It lists them and asks, as
+it asks what to do with unmerged work. `rm` returns once its checks pass and
 removes the space in the background. A later failure arrives as a message, and
 `--wait` waits for the removal. Shoal tries a removal that failed or stopped
-after its checks again until the space goes, unless an agent starts there or
-a hold keeps it.
+after its checks again until the space goes, unless an agent starts there.
 
 A checkpoint keeps HEAD and unsaved files. Shoal also takes one when an agent
 exits or is stopped. `restore --checkpoint` lists a workspace's checkpoints.

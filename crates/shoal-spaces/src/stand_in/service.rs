@@ -74,22 +74,6 @@ impl shoal_coordination::daemon::Spaces for StandIn {
     }
 }
 
-impl shoal_coordination::daemon::Holds for StandIn {
-    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(std::future::ready(Ok(self.spaces.user_holds(id))))
-    }
-
-    fn approval_guard<'a>(
-        &'a self,
-        request: &'a ApprovalRequest,
-    ) -> BoxFuture<'a, Result<Box<dyn Send>>> {
-        Box::pin(async move {
-            let guard = self.spaces.hold_decision_guard(self, request).await?;
-            Ok(Box::new(guard) as Box<dyn Send>)
-        })
-    }
-}
-
 impl shoal_coordination::daemon::Merges for StandIn {
     fn ensure_current<'a>(&'a self, request: &'a ApprovalRequest) -> BoxFuture<'a, Result<()>> {
         Box::pin(self.spaces.ensure_merge_current(self, request))

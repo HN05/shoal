@@ -75,7 +75,6 @@ pub(super) enum TakenBack {
     AgentStarted,
     CompletionUndone,
     ChildCreated,
-    Held,
     InUse,
 }
 
@@ -85,7 +84,6 @@ impl TakenBack {
             TakenBack::AgentStarted => "an agent started there",
             TakenBack::CompletionUndone => "its completion was undone",
             TakenBack::ChildCreated => "a space was created below it",
-            TakenBack::Held => "a hold keeps it",
             TakenBack::InUse => "processes work in its worktree",
         }
     }
@@ -124,8 +122,6 @@ fn being_removed(state: &State, removing: &Removing, id: &SpaceId) -> bool {
 
 fn taken_back(db: &Read<'_>, started: &StartedRemoval) -> Result<Option<TakenBack>> {
     let id = &started.space_id;
-    let held = (crate::holds::list(db.state(), id).iter())
-        .any(|hold| hold.created_at >= started.attempted_at);
     let kinds = [
         EventKind::RemovalStarted,
         EventKind::Retained,
@@ -138,7 +134,6 @@ fn taken_back(db: &Read<'_>, started: &StartedRemoval) -> Result<Option<TakenBac
         Some(EventKind::AgentStarted) => Some(TakenBack::AgentStarted),
         Some(EventKind::Undone) => Some(TakenBack::CompletionUndone),
         Some(EventKind::ChildCreated) => Some(TakenBack::ChildCreated),
-        _ if held => Some(TakenBack::Held),
         _ => None,
     })
 }
@@ -305,7 +300,7 @@ impl Spaces {
     }
 
     /// The retry goes only while the decision still holds once the space is
-    /// reserved, which keeps holds and agents from it from then on.
+    /// reserved, which keeps agents from it from then on.
     async fn retry_removal(
         &self,
         daemon: &dyn Daemon,

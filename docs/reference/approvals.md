@@ -54,10 +54,9 @@ Check these permissions when a coordinating agent cannot approve.
 | A [permitted action](modes.md#permitted-actions) | the key that governs it |
 
 It approves any other request only where it holds an approved grant with the
-same target and settings, on whichever machine it runs. A request to hold a
-space needs no grant.
-Otherwise `--approve` is refused, citing the permission or the missing grant,
-and the space denies the request or passes it up.
+same target and settings, on whichever machine it runs. Otherwise `--approve`
+is refused, citing the permission or the missing grant, and the space denies
+the request or passes it up.
 
 A space whose `decide` [permission](modes.md#permitted-actions) is `"direct"`
 decides any request of a space below it as you would, routed to it or not,

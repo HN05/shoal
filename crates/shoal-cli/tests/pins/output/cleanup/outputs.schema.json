@@ -128,18 +128,6 @@
         {
           "properties": {
             "reason": {
-              "const": "held",
-              "type": "string"
-            }
-          },
-          "required": [
-            "reason"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "reason": {
               "const": "waiting_thread",
               "type": "string"
             }

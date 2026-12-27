@@ -16,8 +16,8 @@ pub mod text;
 pub use row::{active_in_repository, shown, shown_keys};
 pub use shoal_daemon_base::approval_requests::{ApprovalRequestExt, ReasonRequired};
 pub use shoal_protocol::approvals::{
-    ActionSpecification, ApprovalRequest, DecisionStatus, GateStep, HoldSpecification, MERGE,
-    MergeSpecification, Passage, Released, Specification, Target, Undecided, UnmergeSpecification,
+    ActionSpecification, ApprovalRequest, DecisionStatus, GateStep, MERGE, MergeSpecification,
+    Passage, Released, Specification, Target, Undecided, UnmergeSpecification,
 };
 pub use store::{
     by_key, by_number, drop_worktree_requests, known, list_of_space, oldest_for_user,

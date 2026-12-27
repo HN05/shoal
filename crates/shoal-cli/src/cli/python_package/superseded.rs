@@ -6,10 +6,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["acquire", "containers"],
         &["shoal/leases/acquire_containers"],
     ),
-    (
-        &["acquire", "hold"],
-        &["shoal/leases/acquire_hold", "shoal/threads/hold"],
-    ),
+    (&["acquire", "hold"], &["shoal/threads/hold"]),
     (&["acquire", "port"], &["shoal/leases/acquire_port"]),
     (&["acquire", "resource"], &["shoal/leases/acquire_resource"]),
     (&["acquire", "secret"], &["shoal/leases/acquire_secret"]),
@@ -149,10 +146,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["release", "containers"],
         &["shoal/leases/release_containers"],
     ),
-    (
-        &["release", "hold"],
-        &["shoal/leases/release_hold", "shoal/threads/release"],
-    ),
+    (&["release", "hold"], &["shoal/threads/release"]),
     (&["release", "port"], &["shoal/leases/release_port"]),
     (&["release", "resource"], &["shoal/leases/release_resource"]),
     (&["release", "secret"], &["shoal/leases/release_secret"]),

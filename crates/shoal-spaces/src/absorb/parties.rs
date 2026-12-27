@@ -1,6 +1,5 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
-use crate::scope::Requester;
 use anyhow::{Context as _, Result, ensure};
 
 use super::{records::TakenOver, transfer::Transferred};
@@ -14,7 +13,6 @@ pub(super) struct Parties {
     pub(super) target: Space,
     pub(super) into: Space,
     pub(super) forced: bool,
-    pub(super) release_holds: bool,
 }
 
 impl Parties {
@@ -56,12 +54,10 @@ impl Spaces {
             self.check_lifecycle(&target.id).await?;
         }
         self.check_transfer(&target, &into.id, forced)?;
-        let release_holds = self.absorb_holds(daemon, &target, caller).await?;
         Ok(Parties {
             target,
             into,
             forced,
-            release_holds,
         })
     }
 
@@ -114,25 +110,6 @@ impl Spaces {
             return Ok(false);
         }
         shoal_protocol::target_checks::lifecycle::absorb_done(target, false, force)?;
-        Ok(true)
-    }
-
-    async fn absorb_holds(
-        &self,
-        daemon: &dyn Daemon,
-        target: &Space,
-        caller: &Caller,
-    ) -> Result<bool> {
-        if caller.removes_over_holds() {
-            return Ok(true);
-        }
-        if !self.user_holds(&target.id) {
-            return Ok(false);
-        }
-        daemon
-            .coordination()
-            .authorize_taking_holds(daemon.coordination_daemon(), caller, target, true)
-            .await?;
         Ok(true)
     }
 }

@@ -12,7 +12,6 @@ use crate::daemon::Records;
 
 pub(super) struct Claims {
     task: HashSet<SpaceId>,
-    held: HashSet<SpaceId>,
     waiting_thread: HashSet<SpaceId>,
     pr_proposal: HashSet<SpaceId>,
     push_request: HashSet<SpaceId>,
@@ -31,7 +30,6 @@ impl Claims {
         let links = records.links();
         Ok(Self {
             task: crate::tasks::with_task_among(db.state(), among),
-            held: crate::holds::held_among(db.state(), among),
             waiting_thread: shoal_coordination::threads::waiting_openers(db, among)?,
             pr_proposal: proposals::pull_pending_among(db, among)?,
             push_request: proposals::push_pending_among(db, among)?,
@@ -49,7 +47,6 @@ impl Claims {
     pub(super) fn of(&self, id: &SpaceId) -> ClaimRecords {
         ClaimRecords {
             task: self.task.contains(id),
-            held: self.held.contains(id),
             waiting_thread: self.waiting_thread.contains(id),
             pr_proposal: self.pr_proposal.contains(id),
             push_request: self.push_request.contains(id),

@@ -28,7 +28,6 @@ async fn a_failure_reaches_the_requesting_agent() {
             &SpaceSelector::id(&workspace.id),
             NOTHING.clone(),
             &caller_in(&requester.id),
-            false,
         )
         .await
         .unwrap();
@@ -75,7 +74,6 @@ async fn a_failure_outlives_the_requesting_chat() {
             &SpaceSelector::id(&workspace.id),
             NOTHING.clone(),
             &caller_in(&chat.id),
-            false,
         )
         .await
         .unwrap();

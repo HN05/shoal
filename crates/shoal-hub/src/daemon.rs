@@ -122,8 +122,6 @@ pub trait Spaces: Send + Sync {
 
     fn priority_set_on<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Option<Priority>>>;
 
-    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
     /// Where an event for the space `id` goes: the nearest party from `id`
     /// up, or the next one above it when `past_acting`.
     fn receiver_from<'a>(

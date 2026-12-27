@@ -1,5 +1,5 @@
 use super::{Verdict, ready, workspace};
-use crate::model::{HoldPlacer, Space};
+use crate::model::Space;
 use crate::space_state::Claim;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,19 +41,6 @@ impl Conversion {
             Self::Chat => workspace(space, |tree| {
                 if let refusal @ Verdict::Refused(..) = ready(space, tree.state) {
                     return refusal;
-                }
-                if space
-                    .holds
-                    .iter()
-                    .any(|hold| hold.placed_by == HoldPlacer::User)
-                {
-                    return Verdict::Refused(
-                        super::StateReason::UserHold,
-                        anyhow::anyhow!(
-                            "the user holds workspace {}; release the hold first",
-                            space.name
-                        ),
-                    );
                 }
                 if let Some(stacked) = tree.stacked_worktrees.first() {
                     return Verdict::Refused(

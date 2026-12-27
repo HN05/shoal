@@ -50,7 +50,6 @@ pub(super) enum Target {
     Checkpoints,
     RunningDemos,
     Machines,
-    Holds,
     SimulatorRuntimes,
     SimulatorDevices,
     AttachedFiles,
@@ -279,7 +278,6 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("name", "release", "port") => Some(Target::ReservedPorts),
         ("name", "release", "sim") => Some(Target::SimNames),
         ("lease", "release", _) => Some(Target::ResourceNames),
-        ("name", "release", "hold") => Some(Target::Holds),
         ("runtime", "acquire", "sim") => Some(Target::SimulatorRuntimes),
         ("device", "acquire", "sim") => Some(Target::SimulatorDevices),
         ("edits", "edits", "claim" | "unclaim")

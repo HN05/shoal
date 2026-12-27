@@ -102,7 +102,6 @@ async fn the_system_space_is_never_selected_and_no_removal_takes_it() {
     let removal = crate::lifecycle::Removal::Manual {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,

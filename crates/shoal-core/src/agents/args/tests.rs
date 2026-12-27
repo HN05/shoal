@@ -113,7 +113,6 @@ fn chat(
         name: "talk".into(),
         links: Default::default(),
         review: Vec::new(),
-        holds: Vec::new(),
         agent_state: None,
         progress: None,
         sleep: None,

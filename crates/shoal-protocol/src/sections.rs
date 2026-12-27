@@ -6,7 +6,7 @@ use crate::edits::Edit;
 use crate::files::{AttachedFile, SentFile};
 use crate::log::LogEntry;
 use crate::model::{
-    Checkpoint, CleanupReason, Completion, ConflictCheck, Execution, PortReservation, SpaceHold,
+    Checkpoint, CleanupReason, Completion, ConflictCheck, Execution, PortReservation,
 };
 use crate::processes::Leftover;
 use crate::progress::{Progress, RecordedBlocker};
@@ -136,8 +136,6 @@ pub struct StepBlocker {
 
 #[derive(Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Leases {
-    #[serde(default)]
-    pub holds: Vec<SpaceHold>,
     #[serde(default)]
     pub ports: Vec<PortReservation>,
     #[serde(default)]

@@ -5,7 +5,7 @@
 | End an assignment and remove its descendants | [`shoal rm 3`](#remove-a-space) | Other spaces and worktrees they still hold |
 | Remove files for every holder | [`shoal worktree rm w12`](#remove-a-worktree) | Spaces and the branch |
 | Save current work | [`shoal checkpoint`](#checkpoints) | The checkout and index stay untouched |
-| Keep a space from automatic cleanup | [`shoal acquire hold --name review`](#holds) | The space until release or explicit removal |
+| Keep a worktree when its space goes | [`shoal worktree write w12 --reason "Review the UI"`](#holds) | The worktree and its branch until the release |
 | Preview cleanup | [`shoal cleanup --dry-run`](#clean-up-by-hand) | Everything |
 
 **Before removal**, move children you want to keep with
@@ -52,8 +52,8 @@ carries it through. It tries the removal again a minute after a failure or a
 stop, then after waits that double up to an hour, until the space goes.
 Another attempt deletes unsaved files only once its checkpoint keeps them.
 After the third attempt fails, Shoal tells you once with the error. Starting
-an agent in the space, `shoal done --undo`, a space created below it or a new
-hold keeps the space and ends the retries, and so does a process working in
+an agent in the space, `shoal done --undo` or a space created below it
+keeps the space and ends the retries, and so does a process working in
 the worktree when automatic cleanup started the removal. So does a check
 that refuses during the removal, such as one that finds new unsaved work.
 `shoal rm` tries again at once.
@@ -109,7 +109,7 @@ worktree is still on it. Attached files outlive the space for the retention
 period, as any space's do. [`shoal move`](move.md) refuses a disposable space,
 since its package is built from that record.
 
-Holds, waiting threads and running commands keep a disposable space from
+Waiting threads and running commands keep a disposable space from
 unattended removal, as they keep any space. Its overview shows `disposable  yes`,
 and `list --json` gives `disposable`.
 
@@ -165,9 +165,10 @@ confirm the current worktree or choose one on a terminal. Shoal keeps the
 branch and records a checkpoint, the worker and all grants and holds.
 It refuses unsaved work it cannot checkpoint.
 
-You must be able to read the worktree and control every holder. A user hold
-on the worker or any holder blocks removal, as does a workspace stacked on
-its branch.
+You must be able to read the worktree and control every holder. For a
+worktree space 0 holds, only you do, or a space whose
+[`control_any_space` permission](modes.md#permitted-actions) allows it. A
+workspace stacked on its branch blocks removal.
 
 The workspace becomes a chat. A running agent moves to the checkout after
 its turn. A stopped agent stays stopped. Shoal releases the worker's demos,
@@ -423,58 +424,26 @@ that took the work, that agent gets a message saying what it took over.
 ### Removal
 
 The absorbed space then goes in the background, as `shoal rm` removes a space
-whose worktree another space holds. A hold of the user's refuses an agent as
-its `user_holds` permission says. `shoal restore` reopens the space without
+whose worktree another space holds. `shoal restore` reopens the space without
 what moved. `--json` reports everything that moved.
 
 ## Holds
 
 ```sh
-shoal acquire hold --name review --reason "Review the UI"  # Keep this space
-shoal leases hold                                         # List the holds
-shoal release hold --name review
+shoal worktree write w12 --reason "Review the UI"       # Keep worktree 12, for this space
+shoal worktree read w12 --hold --reason "Reviews it"   # Keep it without write access
+shoal worktree release w12                             # Let it go
 ```
 
-A hold is a named claim that someone uses a space, a workspace or a chat. It is
-independent of completion. `--space` names the space, the current one by
-default.
+A hold keeps a worktree or a thread. No hold keeps a space: a done space goes
+once [nothing waits on it](completion.md), and its own accesses and holds go
+with it. A worktree stays while any space holds it, so hold it from the space
+that still needs its files. A coordinator keeps a child's worktree this way,
+and an app that hosts an external session the session's.
 
-### What a hold keeps
-
-A hold blocks every unattended removal. Waiting threads, pending PR proposals
-and push requests, and queued agent launches block it the same way. A hold
-persists across command exits and daemon restarts, and it stays with its space
-when the space converts to the other kind.
-
-Releasing the last hold lets cleanup check its usual conditions again. Idle
-cleanup restarts its timer after the release.
-
-Removal releases a space's holds, and a parent's removal releases those below
-it too. A held space keeps its parent from idle and merged cleanup, as any
-space below does, but not from the parent's removal. `shoal rm` lists the
-holders before it asks, and its JSON result includes them.
-
-### Placing and releasing
-
-Acquiring a name again returns the original hold, with its reason. A workspace
-takes a hold only while it is ready, with a verified worktree, and while no
-resource hook runs. No space takes one while a removal is under way. Release
-stays available while the space exists.
-
-Each hold records who placed it in `placed_by`: `user` for the user or an app
-that hosts an external session, `agent` for an agent. The space's `lease`
-section and `list --json` show holds on the space's record.
-
-Scoped processes hold and release the spaces below their own directly. Holding
-their own space is an approval request with the target `hold/<name>`, which
-needs `--reason`. It goes to the nearest space above with an agent, as other
-[approval requests](approvals.md#approval-requests) do, and else to the user.
-That space needs no grant to decide it. Approval places the hold, and acquiring
-again returns it.
-
-Scoped processes release the holds agents placed, on their own space or below
-it. They release the user's as their space's
-[`user_holds` permission](modes.md#permitted-actions) allows.
+`shoal worktree ls` and `shoal cleanup --dry-run` show who holds each worktree
+and why. [Access to a worktree](workspaces.md#give-a-space-access-to-a-worktree)
+says what each command changes and what it requires.
 
 ### Holds on threads
 
@@ -524,7 +493,6 @@ These keep a workspace from idle cleanup:
 - simulator leases,
 - containers that are not stopped,
 - permits,
-- holds,
 - open [threads](threads.md),
 - pending PR proposals and push requests,
 - the CI runs of a merge the space follows,
@@ -629,7 +597,6 @@ These also keep it:
 - a running chat in it,
 - directory users,
 - leases and permits,
-- holds,
 - where Shoal follows [merge runs](links.md#merge-runs), a merge of its PR
   that Shoal has not yet seen,
 - the default branch's CI runs of its merge, until they finish,
@@ -646,7 +613,7 @@ queued restores and keeps the agents for `shoal resume`.
 
 The idle period runs from the latest of these:
 
-- each command start and exit, and each lease and hold change, whose times
+- each command start and exit, and each lease change, whose times
   Shoal records,
 - the newest change time of the worktree's files, ignored ones included,
 - the newest change time of its HEAD, index and reflog.

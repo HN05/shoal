@@ -852,13 +852,6 @@
         }
       ]
     },
-    "HoldPlacer": {
-      "enum": [
-        "user",
-        "agent"
-      ],
-      "type": "string"
-    },
     "InheritedRank": {
       "properties": {
         "dependency": {
@@ -1576,12 +1569,6 @@
         "disowned": {
           "type": "boolean"
         },
-        "holds": {
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
         "hook_error": {
           "type": [
             "string",
@@ -1602,9 +1589,6 @@
           ]
         }
       },
-      "required": [
-        "holds"
-      ],
       "type": "object"
     },
     "RepositoryId": {
@@ -1632,37 +1616,6 @@
       "required": [
         "area",
         "spaces"
-      ],
-      "type": "object"
-    },
-    "SpaceHold": {
-      "properties": {
-        "created_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "name": {
-          "type": "string"
-        },
-        "placed_by": {
-          "$ref": "#/$defs/HoldPlacer",
-          "default": "user"
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "space_id": {
-          "$ref": "#/$defs/SpaceId"
-        }
-      },
-      "required": [
-        "space_id",
-        "name",
-        "reason",
-        "created_at",
-        "placed_by"
       ],
       "type": "object"
     },
@@ -1785,10 +1738,10 @@
       "$ref": "#/$defs/Removals"
     },
     {
-      "$ref": "#/$defs/Removed"
+      "$ref": "#/$defs/QueueEntry"
     },
     {
-      "$ref": "#/$defs/QueueEntry"
+      "$ref": "#/$defs/Removed"
     }
   ],
   "title": "Removal"

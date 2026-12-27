@@ -556,14 +556,9 @@ fn scoped_undone_withdraws_completion_without_keeping_the_workspace() {
         command.extend_from_slice(args);
         fixture.ok(&command)
     };
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("issue-work"),
-        "--name",
-        "review",
-    ]);
+    let workspace = fixture.space(&issue_work_id);
+    let unsaved = Path::new(workspace["path"].as_str().unwrap()).join("unsaved");
+    fs::write(&unsaved, "keeps the workspace").unwrap();
     scoped(&fixture, &["done"]);
     assert!(fixture.space(&fixture.id("issue-work"))["completion"].is_object());
     let undone = scoped(&fixture, &["done", "--undo"]);
@@ -581,15 +576,8 @@ fn scoped_undone_withdraws_completion_without_keeping_the_workspace() {
     let inspection = fixture.space(&fixture.id("issue-work"));
     assert!(inspection["completion"].is_null());
     assert!(inspection["completion"].is_null());
-    fixture.ok(&[
-        "release",
-        "hold",
-        "--space",
-        &fixture.id("issue-work"),
-        "--name",
-        "review",
-    ]);
-    // Only holds keep a workspace; cleanup removes the merged one on request,
+    fs::remove_file(unsaved).unwrap();
+    // Its files are clean again; cleanup removes the merged one on request,
     // which needs a default branch it can fetch.
     git(&fixture.repo, &["remote", "remove", "origin"]);
     assert_eq!(

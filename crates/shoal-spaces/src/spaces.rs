@@ -15,7 +15,6 @@ pub fn space_name(state: &State, id: &SpaceId) -> Option<SpaceName> {
 }
 
 pub fn load_shared<P: RepositoryPart>(db: &Read<'_>, space: &mut Space<P>) -> Result<()> {
-    space.holds = crate::holds::list(db.state(), &space.id);
     space.review = crate::ready_marks::list(db.state(), &space.id)?;
     space.progress = crate::progress::current(db.state(), &space.id);
     space.parent = crate::tree::parent(db, &space.id)?;

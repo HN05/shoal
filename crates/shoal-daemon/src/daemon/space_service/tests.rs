@@ -15,7 +15,6 @@ mod conversions_relocation;
 mod conversions_to_workspace;
 mod coordinated;
 mod forgejo_issues;
-mod holds;
 mod hub_moves_after_turn;
 mod launches;
 mod launches_admission;

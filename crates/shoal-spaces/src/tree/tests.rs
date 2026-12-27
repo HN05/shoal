@@ -88,17 +88,6 @@ async fn splitting_records_the_parent_and_removal_takes_the_subtree_first() {
             .unwrap()
     );
 
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&leaf.id),
-            "editor".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
     std::fs::write(leaf.path.join("draft.txt"), "draft").unwrap();
     let removed = manager
         .spaces
@@ -286,17 +275,7 @@ async fn what_keeps_a_child_keeps_its_parent_from_idle_cleanup() {
         )
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&child.id),
-            "editor".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    manager.ask(&child.id, "Keep it?").await;
     std::fs::write(child.path.join("draft.txt"), "draft").unwrap();
     assert_eq!(
         manager
@@ -310,7 +289,7 @@ async fn what_keeps_a_child_keeps_its_parent_from_idle_cleanup() {
             .spaces
             .cleanup_reason(&*manager, &crate::model::Space::from(child.clone()))
             .await,
-        CleanupReason::Held
+        CleanupReason::WaitingThread
     );
     let snapshot = manager.spaces.cleanup_snapshot(&*manager, &parent.id);
     assert_eq!(snapshot.await.unwrap(), None);

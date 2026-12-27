@@ -62,7 +62,6 @@ pub struct PendingStart {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ClaimRecords {
     pub task: bool,
-    pub held: bool,
     pub waiting_thread: bool,
     pub pr_proposal: bool,
     pub push_request: bool,

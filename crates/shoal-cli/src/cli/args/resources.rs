@@ -6,11 +6,11 @@ use shoal_protocol::threads::ThreadNumber;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum ResourcesCommand {
-    /// Acquire a hold, port, simulator, containers, resource permit, or related repository.
+    /// Acquire a port, simulator, containers, resource permit or related repository, or hold a thread.
     Acquire {
         #[command(subcommand)]
         kind: AcquireKind,
-        /// Space to use, a workspace or for a hold a chat; defaults to the current space or picker.
+        /// Workspace to use; defaults to the current space or picker.
         #[arg(short = 's', long, global = true)]
         space: Option<SpaceArg>,
         /// Select the space that opened this PR or has it assigned.
@@ -26,7 +26,7 @@ pub enum ResourcesCommand {
         every: ReleaseEveryArgs,
         #[command(subcommand)]
         kind: Option<ReleaseKind>,
-        /// Space to use, a workspace or for a hold a chat; defaults to the current space or picker.
+        /// Workspace to use; defaults to the current space or picker.
         #[arg(short = 's', long, global = true)]
         space: Option<SpaceArg>,
         /// Select the space that opened this PR or has it assigned.
@@ -54,7 +54,7 @@ pub struct LeasesArgs {
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["space", "ItemSpace"])]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,
     pub kind: Option<LeaseKind>,
-    /// Space to show, a workspace or for holds a chat; defaults to the current space or picker.
+    /// Workspace to show; defaults to the current space or picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -116,7 +116,6 @@ pub struct HistorySimArgs {
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
 pub enum LeaseKind {
-    Hold,
     Port,
     Sim,
     Containers,
@@ -140,8 +139,15 @@ pub struct LeaseOptions {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum AcquireKind {
-    /// Keep a space against automatic cleanup, or a thread whatever its holders, until released.
+    /// Keep a thread whatever its holders, until released.
     Hold(AcquireHoldArgs),
+    #[command(flatten)]
+    Lease(AcquireLease),
+}
+
+// Clap would show a doc comment here as the description of `shoal acquire`.
+#[derive(Debug, Subcommand)]
+pub enum AcquireLease {
     /// Reserve a named TCP port, or return the existing reservation.
     Port(AcquirePortArgs),
     /// Lease an Xcode simulator; repeated requests return the same named lease.
@@ -158,11 +164,8 @@ pub enum AcquireKind {
 
 #[derive(Debug, Args)]
 pub struct AcquireHoldArgs {
-    /// Thread to keep, such as s3/t2; without it, the hold is on the space.
-    pub thread: Option<ThreadNumber>,
-    /// Name of the space's hold.
-    #[arg(long, required_unless_present = "thread", conflicts_with = "thread")]
-    pub name: Option<String>,
+    /// Thread to keep, such as s3/t2.
+    pub thread: ThreadNumber,
     #[arg(long)]
     pub reason: Option<String>,
 }
@@ -262,8 +265,14 @@ pub struct PoolSelection {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum ReleaseKind {
-    /// Release a space's named hold or your hold on a thread; omit both to choose a space's hold.
+    /// Release your hold on a thread.
     Hold(ReleaseHoldArgs),
+    #[command(flatten)]
+    Lease(ReleaseLease),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ReleaseLease {
     /// Release a port reservation, or every one.
     Port(ReleasePortArgs),
     /// Release a simulator lease, or every one.
@@ -281,9 +290,7 @@ pub enum ReleaseKind {
 #[derive(Debug, Args)]
 pub struct ReleaseHoldArgs {
     /// Thread whose hold of yours to release, such as s3/t2.
-    pub thread: Option<ThreadNumber>,
-    #[arg(long, conflicts_with = "thread")]
-    pub name: Option<String>,
+    pub thread: ThreadNumber,
 }
 
 #[derive(Debug, Args)]

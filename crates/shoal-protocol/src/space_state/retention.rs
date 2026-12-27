@@ -9,7 +9,6 @@ use crate::space_names::SpaceName;
 #[serde(tag = "claim", rename_all = "snake_case")]
 pub enum Claim {
     Task,
-    Held,
     WaitingThread,
     PrProposal,
     PushRequest,
@@ -41,7 +40,6 @@ impl Claim {
             });
         [
             (claims.task).then_some(Self::Task),
-            (claims.held).then_some(Self::Held),
             (claims.waiting_thread).then_some(Self::WaitingThread),
             (claims.pr_proposal).then_some(Self::PrProposal),
             (claims.push_request).then_some(Self::PushRequest),

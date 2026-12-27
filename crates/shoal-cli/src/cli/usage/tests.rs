@@ -11,7 +11,7 @@ fn arguments_show_as_the_command_line_passes_them() {
         (&["status"], "space", Some("<target>")),
         (&["run"], "workspace", Some("--workspace <workspace>")),
         (&["attach"], "workspace", Some("<target>")),
-        (&["release", "hold"], "name", Some("--name <name>")),
+        (&["release", "sim"], "name", Some("--name <name>")),
         (&["repo", "rm"], "repository", Some("<repository>")),
         (&["start"], "branch", Some("--branch <name>")),
         (&["repo", "rename"], "name", Some("<repository> <name>")),

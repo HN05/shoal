@@ -11,17 +11,19 @@ deletion. Preserve a restore record and any unique branch unless an explicit
 exception applies. [Checkpoints](#what-a-checkpoint-holds) have limits.
 Disposable spaces forgo recovery, and a missing worktree cannot be archived.
 
-## Holds
+## What keeps a space
 
-A persistent hold protects a space from unattended removal independently
-of completion. Waiting threads, pending PR proposals or push requests and
-queued launches also protect work. A [worktree hold](spaces.md#worktree-access)
-instead keeps shared files when another space leaves.
+A done space goes once nothing waits on it. A thread it opened that waits, a
+pending PR proposal or push and a queued launch each name something that will
+answer or start, so each ends by itself. A hold on a space named
+nothing of the kind and had to be remembered and released, so spaces have none.
 
-Allow release even during a lifecycle operation so a hold cannot trap the
-space. Agents need approval to hold themselves. Respect
-[`user_holds`](permissions.md#creating-and-removing-spaces) across the entire
-subtree on explicit removal. Release holds with the space.
+Keep files by a [hold on an access](spaces.md#worktree-access) instead. It
+belongs to the space that needs them, and goes with that space. A coordinator
+holds the worktrees it still needs of the spaces below it, and an app that hosts
+an external session holds the session's worktree. `done` ends a space's own
+accesses and holds through the cleanup it asks for, so an agent cannot keep
+anything past its completion and needs no approval to hold its own worktree.
 
 ## Completion
 
@@ -100,10 +102,9 @@ worktree, which the PR may still need. When another space holds the worktree,
 the removal leaves it, so neither the PR nor the worktree's files and commits
 keep the done space. A PR with worktrees stacked on its branch still does,
 since the sweep that moves them once it merges reads the space's
-registration. A registered
-workspace stays out of idle cleanup until the registration clears or the
-workspace goes. `[cleanup.pr] enabled = false` pauses PR cleanup without
-touching links, which serve more than cleanup.
+registration. A registered workspace stays out of idle cleanup until the
+registration clears or the workspace goes. `[cleanup.pr] enabled = false`
+pauses PR cleanup without touching links, which serve more than cleanup.
 
 Completion cleanup stops tracked executions through the shared removal path. It
 then checks the files and HEAD again, after the removal hooks too. A changed
@@ -111,13 +112,12 @@ HEAD keeps the workspace until a new `done`. A tracked agent's exit wakes the
 cleanup sweep after its exit hook, without waiting for the polling interval.
 
 A done space's completion takes the spaces below it even while something
-keeps the space itself, such as a hold or a PR watch. The end of an agent
-that cleanup's removal stopped
-[alerts no one](../reference/alerts.md#agent-stops-and-exits), since the
-removal's own notice reports it. Otherwise each agent's exit would alert the
-coordinator a second time, and wake the done space's agent for work that is
-finished. A removal someone asks for sends no notice, so the end of the agent
-it stops still alerts.
+keeps the space itself, such as a PR watch. The end of an agent that cleanup's
+removal stopped [alerts no one](../reference/alerts.md#agent-stops-and-exits),
+since the removal's own notice reports it. Otherwise each agent's exit would
+alert the coordinator a second time, and wake the done space's agent for work
+that is finished. A removal someone asks for sends no notice, so the end of the
+agent it stops still alerts.
 
 ## Absorbing
 

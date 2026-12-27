@@ -874,10 +874,6 @@ impl shoal_coordination::daemon::Daemon for StandIn {
         self
     }
 
-    fn holds(&self) -> &dyn shoal_coordination::daemon::Holds {
-        self
-    }
-
     fn merges(&self) -> &dyn shoal_coordination::daemon::Merges {
         self
     }

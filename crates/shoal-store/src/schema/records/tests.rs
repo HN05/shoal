@@ -104,6 +104,30 @@ fn a_rename_onto_a_field_the_record_holds_fails() {
     assert!(rename.make(&mut value).is_err());
 }
 
+#[test]
+fn a_discard_removes_the_records_whose_field_has_its_prefix() -> Result<()> {
+    let packed = |target: &str| -> Result<Vec<u8>> {
+        let mut body = Vec::new();
+        rmpv::encode::write_value(&mut body, &record(&[("target", Value::from(target))]))?;
+        Ok(body)
+    };
+    let mut records = BTreeMap::from([
+        (Key::new("a"), packed("hold/review")?),
+        (Key::new("b"), packed("port/hold")?),
+    ]);
+    let discard = RecordEdit::Discard {
+        kind: "notes",
+        field: "target",
+        prefix: "hold/",
+    };
+    migrate_records(&mut records, &[&discard])?;
+    assert_eq!(
+        records,
+        BTreeMap::from([(Key::new("b"), packed("port/hold")?)])
+    );
+    Ok(())
+}
+
 static SCHEMA: Schema = Schema {
     name: "edits",
     package: "crates/shoal-store",

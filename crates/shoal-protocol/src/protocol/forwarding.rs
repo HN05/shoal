@@ -142,7 +142,6 @@ impl Operation {
             | Self::Conversion(_)
             | Self::Launch(_)
             | Self::Queue(_)
-            | Self::Hold(_)
             | Self::Overview(_)
             | Self::Demo(_)
             | Self::File(_)
@@ -196,7 +195,6 @@ impl Operation {
             | Self::Conversion(_)
             | Self::Launch(_)
             | Self::Queue(_)
-            | Self::Hold(_)
             | Self::Overview(_)
             | Self::Demo(_)
             | Self::File(_)
@@ -255,7 +253,6 @@ impl Operation {
             | Self::Conversion(_)
             | Self::Launch(_)
             | Self::Queue(_)
-            | Self::Hold(_)
             | Self::Overview(_)
             | Self::Demo(_)
             | Self::File(_)
@@ -313,7 +310,6 @@ impl Operation {
             Self::Conversion(method) => method.forwarding(),
             Self::Launch(method) => method.forwarding(),
             Self::Queue(method) => method.forwarding(),
-            Self::Hold(method) => method.forwarding(),
             Self::Overview(method) => method.forwarding(),
             Self::Demo(method) => method.forwarding(),
             Self::File(method) => method.forwarding(),
@@ -374,7 +370,6 @@ impl Operation {
             Self::Conversion(method) => method.target(),
             Self::Launch(method) => method.target(),
             Self::Queue(method) => method.target(),
-            Self::Hold(method) => method.target(),
             Self::Overview(method) => method.target(),
             Self::Demo(method) => method.target(),
             Self::File(method) => method.target(),
@@ -430,7 +425,6 @@ impl Operation {
                 | Self::Conversion(_)
                 | Self::Launch(_)
                 | Self::Queue(_)
-                | Self::Hold(_)
                 | Self::Overview(_)
                 | Self::Demo(_)
                 | Self::File(_)

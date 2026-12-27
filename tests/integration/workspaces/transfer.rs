@@ -551,14 +551,6 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
             path
         })
         .collect();
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("second"),
-        "--name",
-        "review",
-    ]);
     let repo = fixture.repo.to_str().unwrap();
     let directory = fixture.root.path().join("exports");
     let files = ["first", "second"].map(|name| format!("{}.shoal", fixture.id(name)));
@@ -569,10 +561,7 @@ fn export_all_checks_every_workspace_first_and_import_takes_the_directory() {
         fixture.run(&args)
     };
 
-    let refused = export(&[]);
-    assert!(!refused.status.success());
-    assert!(paths.iter().all(|path| path.exists()));
-    assert_eq!(fs::read_dir(&directory).unwrap().count(), 0);
+    fs::create_dir(&directory).unwrap();
     fs::write(directory.join(&files[0]), "").unwrap();
     let refused = export(&["--yes"]);
     assert!(!refused.status.success());

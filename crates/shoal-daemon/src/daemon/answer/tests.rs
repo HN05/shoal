@@ -1,6 +1,5 @@
 use super::*;
 use crate::protocol::MAX_FRAME;
-use shoal_protocol::config::repo::Lifetime;
 
 #[tokio::test]
 async fn an_oversized_reply_arrives_in_pieces_that_join() {
@@ -85,21 +84,8 @@ fn refusals_keep_their_codes_under_context() {
 
 #[test]
 fn an_action_held_for_approval_reaches_the_client_as_its_request() {
-    use crate::daemon::approvals::{
-        ApprovalRequest, ApprovalRequestExt, HoldSpecification, Specification, Target,
-    };
-
     let space = shoal_ids::space_ids::SpaceId::from("space");
-    let request = ApprovalRequest::new(
-        &space,
-        Target::Hold("review".into()),
-        "review",
-        Specification::Hold(HoldSpecification {
-            hold: "review".into(),
-        }),
-        Lifetime::Lease,
-        Some("hold it"),
-    );
+    let request = crate::daemon::test_support::action_request(&space, "review");
     let error = anyhow::Error::new(Undecided(Box::new(request))).context("request");
     for body in [failure(&error), refusal(&error)] {
         let error = body.into_result().unwrap_err();

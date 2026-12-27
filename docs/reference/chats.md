@@ -203,10 +203,9 @@ so its scope reaches every space on the machine, under the
 
 - lists and reads them,
 - sends their agents alerts, opens threads with them and answers theirs,
-- holds them,
 - stops and queues their agents, and resumes the ones it or the spaces below
   it stopped,
-- removes those you hold nothing in.
+- removes them.
 
 It decides only the requests routed to it, with a grant. Merging, PR
 verdicts, CI approval and your alerts stay with you.

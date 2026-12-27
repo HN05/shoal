@@ -75,8 +75,9 @@ agents and tracked commands. It deletes or [keeps](removal.md#kept-branches)
 the branch and releases resources as every removal does. A tracked agent's exit starts a cleanup sweep right after its
 exit hook, without waiting for the next poll.
 
-A workspace whose worktree another space [holds](workspaces.md#give-a-space-access-to-a-worktree) goes whatever
-its files, commits and PRs, since the worktree stays. With a watched PR and a
+A workspace whose worktree another space
+[holds](workspaces.md#give-a-space-access-to-a-worktree) goes whatever its
+files, commits and PRs, since the worktree stays. With a watched PR and a
 workspace stacked on it, it still waits for the merge, which moves the stack.
 Any other workspace goes once its work is kept:
 
@@ -89,12 +90,13 @@ Shoal checks the files and the done HEAD again after it stops the agent and
 runs the removal hooks. When HEAD changed, cleanup waits for a new `done`.
 A chat goes whatever PRs it watches.
 
-A hold, a thread the space opened after `done` that waits, or a pending
+A thread the space opened after `done` that waits, or a pending
 [PR proposal](approvals.md#approval-for-agent-issues-and-prs) keeps the space.
 A failed cleanup keeps the space and its ownership, and its `cleanup` section
-shows the error. To review the work in a space,
-[hold](removal.md#holds) it. Removal, except of a disposable space, can
-be undone with [`shoal restore`](removal.md#restore-a-removed-space).
+shows the error. To review the files once the space is done,
+[hold its worktree](removal.md#holds) from another space. Removal, except of a
+disposable space, can be undone with
+[`shoal restore`](removal.md#restore-a-removed-space).
 
 ### Watched PRs
 

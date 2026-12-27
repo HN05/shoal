@@ -100,7 +100,7 @@ fn chat_status() -> SpaceStatus {
     let chat = shoal_protocol::test_support::chat("chat", None, "chat", path);
     serde_json::from_value(json!({
         "kind": "chat", "chat": chat, "issues": [], "unread_notifications": 0,
-        "cleanup_reason": {"reason": "held"},
+        "cleanup_reason": {"reason": "waiting_thread"},
     }))
     .unwrap()
 }

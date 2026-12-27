@@ -66,14 +66,6 @@ pub struct ThreadHeld {
 }
 
 one_of! {
-    pub enum HoldAcquired {
-        Held(shoal_protocol::model::SpaceHold),
-        ThreadHeld(ThreadHeld),
-        Refused(NotAcquired),
-    }
-}
-
-one_of! {
     pub enum PortAcquired {
         Reserved(shoal_protocol::model::PortReservation),
         Suggested(Suggested),
@@ -121,7 +113,5 @@ one_of! {
         EveryContainers(Vec<WorkspaceOverviewResult<shoal_protocol::containers::ContainerOverview>>),
         Resources(shoal_protocol::resources::Overview),
         EveryResources(Vec<WorkspaceOverviewResult<WorkspaceOverview>>),
-        Holds(Vec<shoal_protocol::model::SpaceHold>),
-        SpaceHolds(Vec<shoal_protocol::model::Space>),
     }
 }

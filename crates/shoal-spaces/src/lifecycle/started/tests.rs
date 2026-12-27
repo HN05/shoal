@@ -1,6 +1,6 @@
 use super::*;
 use crate::lifecycle::tests::fixture_with_hook;
-use crate::model::{HoldPlacer, Workspace};
+use crate::model::Workspace;
 use crate::removal::{InspectionPolicy, NOTHING};
 use crate::stand_in::Fixture;
 use crate::state::WorkspaceState;
@@ -77,8 +77,8 @@ fn each_failed_attempt_doubles_the_wait_up_to_an_hour() {
 
 #[test]
 fn a_removal_under_way_waits_whatever_else_happened() {
-    let held = Some(TakenBack::Held);
-    assert_eq!(decide(&started(1), true, held, at(3600)), Next::Wait);
+    let agent = Some(TakenBack::AgentStarted);
+    assert_eq!(decide(&started(1), true, agent, at(3600)), Next::Wait);
 }
 
 #[test]
@@ -200,32 +200,6 @@ async fn the_sweep_finishes_a_removal_the_daemon_s_stop_cut_short() {
         .await
         .unwrap();
     assert!(!workspace.path.exists());
-}
-
-#[tokio::test]
-async fn a_hold_placed_after_a_failure_keeps_the_space() {
-    let (manager, workspace) = failing_until_passed().await;
-    remove(&manager, &workspace).await.unwrap_err();
-    std::fs::write(manager.root.path().join("pass"), "").unwrap();
-    let selector = SpaceSelector::id(&workspace.id);
-    (manager.spaces)
-        .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User)
-        .await
-        .unwrap();
-    make_due(&manager, &workspace).await;
-    manager
-        .spaces
-        .retry_started_removals(&*manager)
-        .await
-        .unwrap();
-    assert!(workspace.path.exists());
-    assert!(
-        manager
-            .spaces
-            .removal_retry_at(&workspace.id)
-            .await
-            .is_none()
-    );
 }
 
 #[tokio::test]

@@ -77,7 +77,6 @@ impl Influencing for Operation {
             | Self::Assignment(_)
             | Self::Chat(_)
             | Self::Queue(_)
-            | Self::Hold(_)
             | Self::Overview(_)
             | Self::Demo(_)
             | Self::File(_)

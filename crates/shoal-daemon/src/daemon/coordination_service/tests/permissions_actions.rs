@@ -31,100 +31,6 @@ fn undecided(result: anyhow::Result<()>) -> Box<crate::daemon::approvals::Approv
 }
 
 #[tokio::test]
-async fn releasing_the_user_s_hold_follows_the_user_holds_permission() {
-    use crate::model::HoldPlacer;
-    use shoal_protocol::space_names::SpaceSelector;
-
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = (manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None))
-    .await
-    .unwrap();
-    let master = chat(&manager, "master", "orchestrate", None, None).await;
-    let worker = crate::daemon::test_support::workspace_below(
-        &manager,
-        &repo,
-        "worker",
-        &master.id,
-        Some("worker".into()),
-    )
-    .await;
-    let selector = SpaceSelector::id(&worker.id);
-    let hold = || async {
-        (manager
-            .spaces
-            .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User))
-        .await
-        .unwrap();
-    };
-    hold().await;
-    // The worker proposes releasing the user's hold; the master releases it.
-    let asking = caller(&worker.id);
-    let release = manager
-        .spaces
-        .release_hold_as(&*manager, &asking, &selector, "keep".into());
-    let request = undecided(release.await);
-    assert_eq!(request.target, Target::Action(PermissionKey::UserHolds));
-    (manager
-        .spaces
-        .release_hold_as(&*manager, &caller(&master.id), &selector, "keep".into()))
-    .await
-    .unwrap();
-    assert!(manager.spaces.holds(&selector).await.unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn an_approval_to_release_a_hold_covers_only_the_space_it_names() {
-    use crate::model::HoldPlacer;
-    use shoal_protocol::space_names::SpaceSelector;
-
-    let (temp, manager) = manager().await;
-    let checkout = repository(temp.path(), "repo");
-    let repo = (manager
-        .repositories
-        .register(checkout.to_str().unwrap().into(), None, None))
-    .await
-    .unwrap();
-    let lead = chat(&manager, "lead", "chat", Some(&repo), None).await;
-    let mut held = Vec::new();
-    for _ in 0..2 {
-        let child =
-            crate::daemon::test_support::workspace_below(&manager, &repo, "child", &lead.id, None)
-                .await;
-        let selector = SpaceSelector::id(&child.id);
-        (manager
-            .spaces
-            .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User))
-        .await
-        .unwrap();
-        held.push(selector);
-    }
-    let leading = caller(&lead.id);
-    let release = |index: usize| {
-        manager
-            .spaces
-            .release_hold_as(&*manager, &leading, &held[index], "keep".into())
-    };
-    let first = undecided(release(0).await);
-    (manager.coordination.decide_approval(
-        &*manager,
-        first.number,
-        true,
-        None,
-        Default::default(),
-        None,
-    ))
-    .await
-    .unwrap();
-    // The other space of the same name asks for its own approval.
-    let second = undecided(release(1).await);
-    assert_ne!(second.key, first.key);
-    release(0).await.unwrap();
-}
-
-#[tokio::test]
 async fn administering_shoal_follows_the_admin_permission() {
     use crate::{daemon::scope::Scoped, protocol::RecoveryMethod};
 
@@ -199,7 +105,7 @@ async fn a_chat_without_a_repository_decides_a_remote_action_in_the_local_checko
             key: PermissionKey::UserHolds,
             usage,
             specification: ActionSpecification {
-                action: "remove the held child".into(),
+                action: "sync the checkout".into(),
                 repository: Some(RepositoryId::from("remote".to_owned())),
                 space: None,
                 worktree: None,

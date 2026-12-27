@@ -1,17 +1,15 @@
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::config::{permissions::PermissionKey, repo::Lifetime};
 
-use super::super::{ApprovalRequestExt, HoldSpecification, Specification, Target};
+use super::super::{ActionSpecification, ApprovalRequestExt, Specification, Target};
 use super::*;
 
 fn at(gate: Option<GateStep>, operation: Option<&str>) -> ApprovalRequest {
     let mut request = ApprovalRequest::new(
         &SpaceId::from("owner"),
-        Target::Hold("review".into()),
+        Target::Action(PermissionKey::Admin),
         "review",
-        Specification::Hold(HoldSpecification {
-            hold: "review".into(),
-        }),
+        Specification::Action(ActionSpecification::named("review")),
         Lifetime::Workspace,
         None,
     );

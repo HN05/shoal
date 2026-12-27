@@ -1,15 +1,13 @@
 use crate::{Coordination, daemon::Daemon};
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::callers::reach::{Need, Question, Target, Verdict};
-use shoal_daemon_base::permitted_actions::Action;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::approvals::OutsideReach;
 use std::collections::{HashMap, HashSet};
 
-use super::{Caller, Requester, unreached};
+use super::{Caller, unreached};
 use crate::{
-    config::permissions::PermissionKey,
     item_numbers::ItemNumber,
     model::{QueueEntry, QueuedJob, Repository, RunningAgent, Space},
     protocol::operations::WorkspaceStart,
@@ -157,66 +155,6 @@ impl Coordination {
             })
             .await?;
         recorded.with_context(|| format!("no recorded space: {}", caller.space_id))
-    }
-
-    /// A hold the user places after that still refuses the removal.
-    pub async fn releases_user_holds(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        selector: &SpaceSelector,
-    ) -> Result<bool> {
-        if caller.removes_over_holds() {
-            return Ok(true);
-        }
-        (self.authorize_held_removal(daemon, caller, selector, true)).await
-    }
-
-    /// A removal that `takes` the holds uses up its approval, and a check
-    /// before one asks for it but leaves it.
-    pub async fn authorize_held_removal(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        selector: &SpaceSelector,
-        takes: bool,
-    ) -> Result<bool> {
-        let space = daemon.spaces().space(selector).await?;
-        if !self.user_holds_below(daemon, &space.id).await? {
-            return Ok(false);
-        }
-        self.authorize_taking_holds(daemon, caller, &space, takes)
-            .await?;
-        Ok(true)
-    }
-
-    pub async fn authorize_taking_holds(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        space: &crate::model::Space,
-        takes: bool,
-    ) -> Result<()> {
-        // A name may repeat, so the space's ID binds the approval.
-        let removal = format!("remove {} ({}), which the user holds", space.name, space.id);
-        let action = Action {
-            repository: space.repository_id().cloned(),
-            ..Action::new(PermissionKey::UserHolds, removal)
-        };
-        match takes {
-            true => self.authorize_action(daemon, caller, action).await?,
-            false => self.check_action(daemon, caller, action).await?,
-        }
-        Ok(())
-    }
-
-    async fn user_holds_below(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<bool> {
-        for id in self.subtree(id).await? {
-            if daemon.holds().user_holds(&id).await? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// Only the stored routing counts; the decision rechecks it with its

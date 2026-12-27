@@ -4,7 +4,7 @@ use anyhow::{Result, bail, ensure};
 
 use crate::{
     client::connection::CommandPaths,
-    model::{Space, SpaceHold, Spaces},
+    model::{Space, Spaces},
 };
 use shoal_core::transfer::{Carrying, Placed};
 use shoal_ids::space_ids::SpaceId;
@@ -23,10 +23,6 @@ impl Checked {
 
     pub fn id(&self) -> &SpaceId {
         &self.check.space.id
-    }
-
-    pub fn own_holds(&self) -> &[SpaceHold] {
-        &self.check.space.holds
     }
 
     /// The only spaces below it its end may take.

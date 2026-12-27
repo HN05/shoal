@@ -7,9 +7,9 @@ use std::path::Path;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_coordination::daemon::{
-    Agents, AlertRecords, Attaching, Callers, Daemon, Entities, Files, Gate, Holds, Hub, Links,
-    Merges, Messages, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords,
-    Spaces, TurnRecords,
+    Agents, AlertRecords, Attaching, Callers, Daemon, Entities, Files, Gate, Hub, Links, Merges,
+    Messages, Queue, Records, Relay, Repositories, ReviewRecords, Settings, SpaceRecords, Spaces,
+    TurnRecords,
 };
 use shoal_daemon_base::notifications::{Coordinators, Recorded, Source};
 use shoal_ids::execution_ids::ExecutionId;
@@ -46,10 +46,6 @@ mod tests;
 
 impl Daemon for Manager {
     fn spaces(&self) -> &dyn Spaces {
-        self
-    }
-
-    fn holds(&self) -> &dyn Holds {
         self
     }
 
@@ -193,22 +189,6 @@ impl Spaces for Manager {
         Box::pin(std::future::ready(Ok(self
             .spaces
             .worktree_accesses(worktree))))
-    }
-}
-
-impl Holds for Manager {
-    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
-        Box::pin(std::future::ready(Ok(self.spaces.user_holds(id))))
-    }
-
-    fn approval_guard<'a>(
-        &'a self,
-        request: &'a ApprovalRequest,
-    ) -> BoxFuture<'a, Result<Box<dyn Send>>> {
-        Box::pin(async move {
-            let guard = self.spaces.hold_decision_guard(self, request).await?;
-            Ok(Box::new(guard) as Box<dyn Send>)
-        })
     }
 }
 
@@ -551,10 +531,6 @@ impl Records for CoordinationRecords {
 impl SpaceRecords for CoordinationRecords {
     fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         self.removing.require_taking_work(db, id)
-    }
-
-    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()> {
-        crate::daemon::holds::place_approved(tx, request, &self.removing)
     }
 }
 

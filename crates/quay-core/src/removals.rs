@@ -54,9 +54,6 @@ fn losses(check: &SpaceRemovalCheck) -> Vec<String> {
         lines.extend(disowned(worktree).filter(|_| !disposable));
         lines.extend(unsaved_work(worktree));
     }
-    if !disposable {
-        lines.extend(holds(check));
-    }
     lines.push(match disposable {
         true => "Stops its agent. A disposable thread keeps no record to restore.".to_owned(),
         false => "Stops its agent. `shoal restore` brings the thread back.".to_owned(),
@@ -77,7 +74,7 @@ fn spaces_below(check: &SpaceRemovalCheck) -> Vec<String> {
     let mut lines = Vec::new();
     if !kept.is_empty() {
         lines.push(format!(
-            "Removes the threads below it first, whatever their work or holds: {}.",
+            "Removes the threads below it first, whatever their work: {}.",
             names(&kept)
         ));
     }
@@ -113,16 +110,6 @@ fn unsaved_work(worktree: &RemovalCheck) -> Vec<String> {
             .to_owned(),
     });
     lines
-}
-
-fn holds(check: &SpaceRemovalCheck) -> Option<String> {
-    let holds: Vec<String> = (check.space.holds.iter())
-        .map(|hold| match &hold.reason {
-            Some(reason) => format!("{} ({reason})", hold.name),
-            None => hold.name.clone(),
-        })
-        .collect();
-    (!holds.is_empty()).then(|| format!("Releases its holds: {}.", holds.join(", ")))
 }
 
 fn changed_files(worktree: &RemovalCheck) -> Vec<String> {

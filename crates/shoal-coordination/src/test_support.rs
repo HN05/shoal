@@ -1,7 +1,7 @@
 use anyhow::Result;
 use shoal_daemon_base::approval_requests::ApprovalRequestExt;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
-use shoal_protocol::approvals::{ApprovalRequest, HoldSpecification, Specification};
+use shoal_protocol::approvals::{ActionSpecification, ApprovalRequest, Specification};
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_store::{Read, Write};
@@ -14,7 +14,7 @@ fn request(
     (target, name): (&str, &str),
     number: ItemNumber,
 ) -> Result<ApprovalRequest> {
-    let specification = Specification::Hold(HoldSpecification { hold: name.into() });
+    let specification = Specification::Action(ActionSpecification::named(name));
     let mut request = ApprovalRequest::new(
         space,
         target.parse()?,

@@ -243,24 +243,12 @@ async fn an_alert_listing_from_the_view_keeps_an_alert_once_read() {
 
 #[tokio::test]
 async fn an_approval_listing_keeps_decided_requests_in_the_order_they_were_made() {
-    use shoal_daemon_base::approval_requests::ApprovalRequestExt;
-    use shoal_protocol::approvals::{
-        ApprovalRequest, DecisionStatus, HoldSpecification, Specification, Target,
-    };
-    use shoal_protocol::config::repo::Lifetime;
+    use shoal_protocol::approvals::DecisionStatus;
 
     let (_temp, manager) = test_support::manager().await;
     let chat = test_support::chat(&manager, "asking", "chat", None, None).await;
-    let request = |hold: &str, status| {
-        let mut request = ApprovalRequest::new(
-            &chat.id,
-            Target::Hold(hold.into()),
-            hold,
-            Specification::Hold(HoldSpecification { hold: hold.into() }),
-            Lifetime::Workspace,
-            Some("keep it"),
-        );
-        request.key = hold.into();
+    let request = |key: &str, status| {
+        let mut request = test_support::action_request(&chat.id, key);
         request.status = status;
         request
     };

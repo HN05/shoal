@@ -1411,22 +1411,6 @@
             "disposable": true,
             "error": "error 0",
             "hidden": true,
-            "holds": [
-              {
-                "created_at": 1795900000,
-                "name": "fix-login",
-                "placed_by": "user",
-                "reason": "reason 0",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-              },
-              {
-                "created_at": 1795900060,
-                "name": "laptop",
-                "placed_by": "agent",
-                "reason": "reason 1",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-              }
-            ],
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "job": {
               "job": {
@@ -3937,22 +3921,6 @@
             "disposable": true,
             "error": "error 0",
             "hidden": true,
-            "holds": [
-              {
-                "created_at": 1795900000,
-                "name": "fix-login",
-                "placed_by": "user",
-                "reason": "reason 0",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-              },
-              {
-                "created_at": 1795900060,
-                "name": "laptop",
-                "placed_by": "agent",
-                "reason": "reason 1",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-              }
-            ],
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "job": {
               "job": {
@@ -7162,22 +7130,6 @@
             },
             "disposable": true,
             "error": "error 0",
-            "holds": [
-              {
-                "created_at": 1795900000,
-                "name": "fix-login",
-                "placed_by": "user",
-                "reason": "reason 0",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-              },
-              {
-                "created_at": 1795900060,
-                "name": "laptop",
-                "placed_by": "agent",
-                "reason": "reason 1",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-              }
-            ],
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "job": {
               "job": {
@@ -7360,9 +7312,6 @@
                 "state": "moving"
               },
               "retention": [
-                {
-                  "claim": "held"
-                },
                 {
                   "claim": "waiting_thread"
                 },
@@ -8593,22 +8542,6 @@
             },
             "disposable": true,
             "error": "error 0",
-            "holds": [
-              {
-                "created_at": 1795900000,
-                "name": "fix-login",
-                "placed_by": "user",
-                "reason": "reason 0",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-              },
-              {
-                "created_at": 1795900060,
-                "name": "laptop",
-                "placed_by": "agent",
-                "reason": "reason 1",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-              }
-            ],
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "job": {
               "job": {
@@ -8786,9 +8719,6 @@
                 "state": "moving"
               },
               "retention": [
-                {
-                  "claim": "held"
-                },
                 {
                   "claim": "waiting_thread"
                 },
@@ -11602,22 +11532,6 @@
             "disposable": true,
             "error": "error 0",
             "hidden": true,
-            "holds": [
-              {
-                "created_at": 1795900000,
-                "name": "fix-login",
-                "placed_by": "user",
-                "reason": "reason 0",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
-              },
-              {
-                "created_at": 1795900060,
-                "name": "laptop",
-                "placed_by": "agent",
-                "reason": "reason 1",
-                "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-              }
-            ],
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
             "job": {
               "job": {

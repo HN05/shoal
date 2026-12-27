@@ -102,7 +102,7 @@ fn chat_status() -> crate::status::SpaceStatus {
         issue_states: Vec::new(),
         permissions: None,
         permissions_error: None,
-        cleanup_reason: CleanupReason::Held,
+        cleanup_reason: CleanupReason::WaitingThread,
         cleanup_at: None,
         cleanup_error: None,
         jobs: Vec::new(),

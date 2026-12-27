@@ -71,7 +71,6 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
     let removal = Removal::Manual {
         unsaved: &NOTHING,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,

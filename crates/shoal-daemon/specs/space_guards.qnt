@@ -4,7 +4,7 @@ module space_guards {
 
   type Probe = {
     presence: Presence, agent: Agent, recovery: bool, chat: bool, work: Work,
-    blocked: bool, waiting: bool, held: bool, stopped: bool,
+    blocked: bool, waiting: bool, stopped: bool,
     expected: str -> bool,
   }
 
@@ -13,8 +13,7 @@ module space_guards {
     {
       presence: home(s), agent: agentOf(s), recovery: isRecoveryRecord(agentOf(s)),
       chat: isChat(s), work: st.work.get(s), blocked: st.blocked.get(s),
-      waiting: st.waitingThread.get(s), held: st.held.get(s),
-      stopped: st.prepStopped.get(s),
+      waiting: st.waitingThread.get(s), stopped: st.prepStopped.get(s),
       expected: Map(
         "done" -> mayMarkDone(s, false),
         "doneCleanup" -> mayMarkDone(s, true),

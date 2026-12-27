@@ -63,8 +63,8 @@ pool or port name to narrow the release. Add `--name` for a specific
 named permit or simulator. Without a name you can release several leases.
 
 Bare `shoal release` releases all workspace leases and active approval
-requests in order until the first failure. Holds require `shoal release hold`.
-A selection that matches nothing fails.
+requests in order until the first failure. Release a hold on a thread with
+`shoal release hold`. A selection that matches nothing fails.
 
 ## Ports
 

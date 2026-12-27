@@ -83,7 +83,6 @@ impl Spaces {
         let removal = Removal::Manual {
             unsaved: &unsaved,
             inspection,
-            release_holds: true,
             taking: None,
             for_repository: false,
             moved: None,
@@ -108,7 +107,6 @@ impl Spaces {
         let removal = Removal::Manual {
             unsaved: &unsaved,
             inspection,
-            release_holds: true,
             taking: Some(taking),
             for_repository: false,
             moved,
@@ -127,32 +125,12 @@ impl Spaces {
         let removal = Removal::Manual {
             unsaved: &UnsavedWork::All,
             inspection: InspectionPolicy::GitOnly,
-            release_holds: true,
             taking: None,
             for_repository: true,
             moved: None,
             lives_on: false,
         };
         Ok(self.remove_space(daemon, id, removal).await?.result())
-    }
-
-    pub async fn remove_unheld(
-        &self,
-        daemon: &dyn Daemon,
-        selector: &SpaceSelector,
-        unsaved: UnsavedWork,
-        inspection: InspectionPolicy,
-    ) -> Result<RemovalResult> {
-        let removal = Removal::Manual {
-            unsaved: &unsaved,
-            inspection,
-            release_holds: false,
-            taking: None,
-            for_repository: false,
-            moved: None,
-            lives_on: false,
-        };
-        self.remove_requested(daemon, selector, removal).await
     }
 
     pub async fn check_manual_removal(
@@ -196,12 +174,11 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-        (above, refuse_holds): (Above, bool),
+        above: Above,
         confirmed: Option<&[SpaceId]>,
     ) -> Result<RemovalResult> {
         let removal = Removal::Parent {
             cause: above.cause,
-            refuse_holds,
             confirmed,
             moved: None,
             lives_on: false,

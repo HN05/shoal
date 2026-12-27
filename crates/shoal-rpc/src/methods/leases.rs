@@ -1,5 +1,5 @@
-//! Leases a space holds: ports, resource permits, simulators, containers,
-//! secrets and holds against cleanup. An acquisition that waits for an
+//! Leases a space holds: ports, resource permits, simulators, containers
+//! and secrets. An acquisition that waits for an
 //! approval fails with `approval_pending` and the request; one that waits
 //! for capacity fails with `busy`, and asking again with `queue` keeps its
 //! place.
@@ -9,7 +9,6 @@ use shoal_protocol::approvals::{ApprovalRequest, Undecided};
 use crate::failures::{Refused, SessionCode};
 
 pub mod containers;
-pub mod holds;
 pub mod ports;
 pub mod resources;
 pub mod secrets;

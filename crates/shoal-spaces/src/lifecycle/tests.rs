@@ -574,17 +574,7 @@ async fn unattended_removal_refuses_retention_its_sweep_missed() {
         .await
         .unwrap()
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    manager.ask(&workspace.id, "Keep it?").await;
     let removal = Removal::Automatic {
         snapshot,
         cause: EventCause::Idle,
@@ -602,7 +592,6 @@ async fn unattended_removal_refuses_retention_its_sweep_missed() {
     let removal = Removal::Manual {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -638,7 +627,6 @@ git --git-dir="$common" worktree add "$SHOAL_WORKSPACE_PATH" "$branch""#;
             Some(ref unsaved) => Removal::Manual {
                 unsaved,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,
@@ -891,7 +879,6 @@ async fn directory_activity_distinguishes_inspection_from_removal_checks() {
             Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,
@@ -903,7 +890,6 @@ async fn directory_activity_distinguishes_inspection_from_removal_checks() {
             Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
-                release_holds: true,
                 taking: None,
                 for_repository: false,
                 moved: None,
@@ -1416,7 +1402,6 @@ async fn a_clean_confirmation_naming_children_removes_clean_only() {
     let manual = |unsaved| Removal::Manual {
         unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -1843,7 +1828,6 @@ fn removals_below_elsewhere_keep_the_cause_of_the_removal_they_are_part_of() {
     let cause = |removal: Removal<'_>| removal.below_elsewhere().unwrap().cause;
     let idle_child = Removal::Parent {
         cause: EventCause::Idle,
-        refuse_holds: false,
         confirmed: None,
         moved: None,
         lives_on: false,
@@ -1856,7 +1840,6 @@ fn removals_below_elsewhere_keep_the_cause_of_the_removal_they_are_part_of() {
     let asked = Removal::Manual {
         unsaved: &UnsavedWork::All,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -1870,7 +1853,6 @@ fn a_space_that_lives_on_elsewhere_ends_here_only_with_the_spaces_it_takes() {
     let ending = |lives_on| Removal::Manual {
         unsaved: &UnsavedWork::All,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -1887,7 +1869,6 @@ fn manual(unsaved: &UnsavedWork, lives_on: bool) -> Removal<'_> {
     Removal::Manual {
         unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -2184,35 +2165,6 @@ async fn removing_a_worktree_for_every_space_refuses_one_another_builds_on() {
         "{refused:#}"
     );
     assert!(workspace.path.exists());
-}
-
-#[tokio::test]
-async fn removing_a_worktree_for_every_space_refuses_one_a_space_the_user_holds_holds() {
-    let (manager, workspace, keeper, _) = worker_gone_with_readers().await;
-    (manager.spaces)
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&keeper.id),
-            "keep".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
-
-    let worktree = workspace.repository.worktree.id.clone();
-    let refused = (manager.spaces)
-        .remove_unworked_worktree(&*manager, &worktree, Some(&keeper.id))
-        .await
-        .unwrap_err();
-
-    assert!(
-        format!("{refused:#}").contains("which are the user's"),
-        "{refused:#}"
-    );
-    assert!(workspace.path.exists());
-    let state = manager.store.state();
-    assert!(crate::worktree_removals::records::read(&state, &worktree).is_none());
 }
 
 #[tokio::test]
@@ -2579,7 +2531,6 @@ async fn removal_takes_a_worktree_only_spaces_below_it_hold_too() {
     let removal = Removal::Manual {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -2641,7 +2592,6 @@ async fn a_parent_s_removal_takes_a_worktree_a_sibling_holds_too() {
     let removal = Removal::Manual {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,
@@ -3016,7 +2966,6 @@ async fn a_worktree_stays_until_its_removal_record_is_on_the_disk() {
     let removal = Removal::Manual {
         unsaved: &UnsavedWork::All,
         inspection: InspectionPolicy::GitOnly,
-        release_holds: true,
         taking: None,
         for_repository: false,
         moved: None,

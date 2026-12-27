@@ -1,6 +1,5 @@
 use super::super::{
-    AgentStatus, Asleep, Completion, ReviewMark, SpaceHold, SpaceLinks, Workspace, Worktree,
-    WorktreeRef,
+    AgentStatus, Asleep, Completion, ReviewMark, SpaceLinks, Workspace, Worktree, WorktreeRef,
 };
 use super::{RefWorktree, SpaceRef, SpaceTask};
 use crate::config::modes::ModeName;
@@ -42,8 +41,6 @@ pub struct Space<R: RepositoryPart = Option<SpaceRepository>> {
     pub links: SpaceLinks,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review: Vec<ReviewMark>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub holds: Vec<SpaceHold>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_state: Option<AgentStatus>,
     /// In a list, the turn state its coordinator's agent reports while no
@@ -202,7 +199,6 @@ impl<R: RepositoryPart> Space<R> {
             narrowing,
             links,
             review,
-            holds,
             agent_state,
             labels,
             coordinator_state,
@@ -235,7 +231,6 @@ impl<R: RepositoryPart> Space<R> {
             narrowing,
             links,
             review,
-            holds,
             agent_state,
             labels,
             coordinator_state,

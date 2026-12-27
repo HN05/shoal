@@ -37,8 +37,7 @@ impl Content {
             Self::Files { files } => count(files.len(), 0),
             Self::AlertFiles { files } => count(files.len(), 0),
             Self::Leases(leases) => {
-                let held = leases.holds.len()
-                    + leases.ports.len()
+                let held = leases.ports.len()
                     + leases.resources.len()
                     + leases.simulators.len()
                     + usize::from(leases.containers.is_some());

@@ -22,7 +22,6 @@ fn claims_come_in_the_order_cleanup_checks_them() {
         completion: Some(crate::test_support::completion()),
         claims: ClaimRecords {
             task: true,
-            held: true,
             waiting_thread: true,
             pr_proposal: true,
             push_request: true,
@@ -54,7 +53,6 @@ fn claims_come_in_the_order_cleanup_checks_them() {
         kinds,
         [
             "task",
-            "held",
             "waiting_thread",
             "pr_proposal",
             "push_request",

@@ -144,7 +144,7 @@ async fn undone_withdraws_completion_without_blocking_cleanup() {
             .unwrap()
             .is_none()
     );
-    // Without completion, links or holds the workspace is an idle candidate again.
+    // Without completion, links or waiting threads the workspace is an idle candidate again.
     assert!(
         manager
             .spaces
@@ -153,18 +153,8 @@ async fn undone_withdraws_completion_without_blocking_cleanup() {
             .unwrap()
             .is_some()
     );
-    // A hold, not the withdrawn completion, keeps a merged workspace.
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "review".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    // A waiting thread, not the withdrawn completion, keeps a merged workspace.
+    let question = crate::daemon::test_support::ask(&manager, &workspace.id, "Keep it?").await;
     manager
         .links
         .set_pr(
@@ -176,16 +166,7 @@ async fn undone_withdraws_completion_without_blocking_cleanup() {
         .unwrap();
     manager.sweep_prs().await.unwrap();
     assert!(workspace.path.exists());
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "review".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    crate::daemon::test_support::answer(&manager, question.number, "No").await;
     manager.sweep_prs().await.unwrap();
     assert!(!workspace.path.exists());
 }

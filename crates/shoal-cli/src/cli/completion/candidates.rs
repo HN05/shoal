@@ -16,7 +16,6 @@ use crate::{
 };
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::progress::StepNumber;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Kind;
 
@@ -190,10 +189,10 @@ impl Typed {
                     _ => agents::saved_executions(paths, &space.id, target).await,
                 }
             }
-            Target::Holds | Target::Blockers => {
+            Target::Blockers => {
                 let space = (self.acting_space(self.workspace.as_ref(), &spaces))
                     .context("no current space")?;
-                space_records(paths, space, target, self.step).await
+                coordination::blockers(paths, SpaceSelector::id(&space.id), self.step).await
             }
             _ => {
                 let workspace = workspace.context("no current workspace")?;
@@ -396,19 +395,6 @@ pub(super) fn own_space(
     }
     let workspace = context.resolve(None, scoping, ScopeOrder::BeforeDirectory)?;
     Some(SpaceSelector::id(&workspace.id))
-}
-
-async fn space_records(
-    paths: &CommandPaths,
-    space: &Space,
-    target: Target,
-    step: Option<StepNumber>,
-) -> Result<Vec<CompletionCandidate>> {
-    let selector = SpaceSelector::id(&space.id);
-    match target {
-        Target::Holds => leases::holds(paths, &space.id).await,
-        _ => coordination::blockers(paths, selector, step).await,
-    }
 }
 
 /// How long a completion's lookup waits before it offers nothing, so a slow

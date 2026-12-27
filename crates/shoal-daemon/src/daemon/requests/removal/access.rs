@@ -22,23 +22,16 @@ impl Scoped for RemovalMethod {
         }
         let need = self.need();
         match self {
-            // The check asks for the user's holds too, so a batch refuses
-            // before removing any. It removes nothing, so it takes the
-            // caller's own space too, as a move of that space checks it.
+            // It removes nothing, so it takes the caller's own space too, as
+            // a move of that space checks it.
             RemovalMethod::CheckRemoval { space, .. } => {
                 confine_target(manager, caller, space, need).await?;
-                manager
-                    .coordination
-                    .authorize_held_removal(manager, caller, space, false)
-                    .await?;
                 Ok(None)
             }
-            // The removal takes the user's holds where it releases them.
             RemovalMethod::RemoveSpace { space, .. }
             | RemovalMethod::StartRemoval { space, .. } => Ok(Some(space)),
-            // Into a space its scope reaches, the user's holds taken where
-            // it may release them. Both spaces are refused together, so that
-            // the command asks to reach both at once.
+            // Both spaces are refused together, so that the command asks to
+            // reach both at once.
             RemovalMethod::AbsorbSpace(absorb) => {
                 let into = (manager.coordination)
                     .ensure_selected_reached(
@@ -200,9 +193,7 @@ async fn check_parent(
 
 /// Whether `method` packs, copies, delivers, settles or ends a move to a
 /// joined machine, which takes no permission key, only the reach of
-/// `caller`'s scope, which the space it acts on must have; ending a space
-/// takes the user's holds of it as the caller's `user_holds` permission
-/// allows.
+/// `caller`'s scope, which the space it acts on must have.
 async fn moves_to_joined_machine(
     manager: &Manager,
     caller: &Caller,
@@ -224,14 +215,7 @@ async fn moves_to_joined_machine(
             manager.spaces.copies_other_than_own(caller, space).await
         }
         RemovalMethod::EndMovedSpace { space, .. } => {
-            let joined = manager.spaces.moves_to_joined_machine(space).await?;
-            if joined {
-                manager
-                    .coordination
-                    .authorize_held_removal(manager, caller, space, true)
-                    .await?;
-            }
-            Ok(joined)
+            manager.spaces.moves_to_joined_machine(space).await
         }
         RemovalMethod::AbandonMove { space, .. }
         | RemovalMethod::DeliverMove { space, .. }

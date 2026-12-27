@@ -247,7 +247,6 @@ impl shoal_spaces::daemon::Relay for Manager {
         below: BelowElsewhere<'a>,
     ) -> BoxFuture<'a, Result<Vec<SpaceName>>> {
         let below = shoal_hub::BelowElsewhere {
-            refuse_holds: below.refuse_holds,
             confirmed: below.confirmed,
             cause: below.cause,
             announced: below.announced,

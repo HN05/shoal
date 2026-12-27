@@ -26,7 +26,6 @@ pub struct Observed {
     /// Whether the completion asked for cleanup; none while the work is open.
     pub done: Option<bool>,
     pub blocked: bool,
-    pub held: bool,
     pub waiting_thread: bool,
     pub closed_by_done: bool,
 }
@@ -43,7 +42,6 @@ struct State {
     agent: BTreeMap<String, Tagged>,
     work: BTreeMap<String, Work>,
     blocked: BTreeMap<String, bool>,
-    held: BTreeMap<String, bool>,
     waiting_thread: BTreeMap<String, bool>,
     closed_by_done: BTreeMap<String, bool>,
 }
@@ -75,7 +73,6 @@ impl From<Trace> for Spec {
                         Some(Work::Open) | None => None,
                     },
                     blocked: flag(&st.blocked, space),
-                    held: flag(&st.held, space),
                     waiting_thread: flag(&st.waiting_thread, space),
                     closed_by_done: flag(&st.closed_by_done, space),
                 };

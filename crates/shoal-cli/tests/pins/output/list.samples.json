@@ -1368,22 +1368,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "hidden": true,
-      "holds": [
-        {
-          "created_at": 1795900060,
-          "name": "laptop",
-          "placed_by": "user",
-          "reason": "reason 1",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-        },
-        {
-          "created_at": 1795900120,
-          "name": "Plan",
-          "placed_by": "agent",
-          "reason": "reason 2",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
-        }
-      ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
       "labels": [
         "ios"
@@ -2409,24 +2393,6 @@
           },
           "status": "pending",
           "target": "label"
-        },
-        {
-          "active": true,
-          "created_at": 1795900000,
-          "decided_at": null,
-          "item": 20,
-          "lifetime": "lease",
-          "name": "hold/review",
-          "reason": "Run the UI tests",
-          "selector": "s3/ap20",
-          "space": "Fix login",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "space_number": 3,
-          "specification": {
-            "hold": "review"
-          },
-          "status": "pending",
-          "target": "hold/review"
         },
         {
           "active": true,
@@ -3616,22 +3582,6 @@
       },
       "controls": false,
       "disposable": false,
-      "holds": [
-        {
-          "created_at": 1795900060,
-          "name": "laptop",
-          "placed_by": "user",
-          "reason": "reason 1",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-        },
-        {
-          "created_at": 1795900120,
-          "name": "Plan",
-          "placed_by": "agent",
-          "reason": "reason 2",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
-        }
-      ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
       "links": {
         "assignees": [
@@ -4457,24 +4407,6 @@
           },
           "status": "pending",
           "target": "push"
-        },
-        {
-          "active": true,
-          "created_at": 1795900000,
-          "decided_at": null,
-          "item": 20,
-          "lifetime": "lease",
-          "name": "hold/review",
-          "reason": "Run the UI tests",
-          "selector": "s3/ap20",
-          "space": "Fix login",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "space_number": 3,
-          "specification": {
-            "hold": "review"
-          },
-          "status": "pending",
-          "target": "hold/review"
         },
         {
           "active": true,
@@ -5662,22 +5594,6 @@
       },
       "controls": false,
       "disposable": false,
-      "holds": [
-        {
-          "created_at": 1795900060,
-          "name": "laptop",
-          "placed_by": "user",
-          "reason": "reason 1",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-        },
-        {
-          "created_at": 1795900120,
-          "name": "Plan",
-          "placed_by": "agent",
-          "reason": "reason 2",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
-        }
-      ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
       "links": {
         "assignees": [
@@ -6503,24 +6419,6 @@
           },
           "status": "pending",
           "target": "push"
-        },
-        {
-          "active": true,
-          "created_at": 1795900000,
-          "decided_at": null,
-          "item": 20,
-          "lifetime": "lease",
-          "name": "hold/review",
-          "reason": "Run the UI tests",
-          "selector": "s3/ap20",
-          "space": "Fix login",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "space_number": 3,
-          "specification": {
-            "hold": "review"
-          },
-          "status": "pending",
-          "target": "hold/review"
         },
         {
           "active": true,
@@ -7536,9 +7434,6 @@
         },
         "retention": [
           {
-            "claim": "held"
-          },
-          {
             "claim": "waiting_thread"
           },
           {
@@ -7630,9 +7525,6 @@
           "state": "moving"
         },
         "retention": [
-          {
-            "claim": "held"
-          },
           {
             "claim": "waiting_thread"
           },
@@ -9652,9 +9544,6 @@
         },
         "retention": [
           {
-            "claim": "held"
-          },
-          {
             "claim": "waiting_thread"
           },
           {
@@ -9739,9 +9628,6 @@
           "state": "moving"
         },
         "retention": [
-          {
-            "claim": "held"
-          },
           {
             "claim": "waiting_thread"
           },
@@ -12403,22 +12289,6 @@
       "coordinator_state": "working",
       "disposable": false,
       "hidden": true,
-      "holds": [
-        {
-          "created_at": 1795900060,
-          "name": "laptop",
-          "placed_by": "user",
-          "reason": "reason 1",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
-        },
-        {
-          "created_at": 1795900120,
-          "name": "Plan",
-          "placed_by": "agent",
-          "reason": "reason 2",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
-        }
-      ],
       "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
       "links": {
         "assignees": [
@@ -13322,24 +13192,6 @@
           },
           "status": "pending",
           "target": "push"
-        },
-        {
-          "active": true,
-          "created_at": 1795900000,
-          "decided_at": null,
-          "item": 20,
-          "lifetime": "lease",
-          "name": "hold/review",
-          "reason": "Run the UI tests",
-          "selector": "s3/ap20",
-          "space": "Fix login",
-          "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-          "space_number": 3,
-          "specification": {
-            "hold": "review"
-          },
-          "status": "pending",
-          "target": "hold/review"
         },
         {
           "active": true,

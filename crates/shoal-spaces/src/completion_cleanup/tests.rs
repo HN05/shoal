@@ -257,19 +257,8 @@ async fn a_removal_holds_only_its_own_workspaces_gate() {
 }
 
 #[tokio::test]
-async fn holds_retain_completion_without_turning_it_into_an_error() {
+async fn a_waiting_thread_retains_completion_without_turning_it_into_an_error() {
     let (manager, workspace) = fixture().await;
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
     let completed = manager
         .spaces
         .mark_space_done(
@@ -280,6 +269,7 @@ async fn holds_retain_completion_without_turning_it_into_an_error() {
         )
         .await
         .unwrap();
+    let question = manager.ask(&workspace.id, "Keep it?").await;
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     let completion = manager
         .spaces
@@ -291,16 +281,7 @@ async fn holds_retain_completion_without_turning_it_into_an_error() {
     assert!(completion.cleanup);
     assert!(completion.error.is_none());
     assert!(workspace.path.exists());
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    manager.answer(question.number, "No").await;
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(!workspace.path.exists());
 }
@@ -430,17 +411,6 @@ async fn plain_done_returns_an_integrated_completion_to_normal_retention() {
     commit(&workspace.path, "new-work");
     manager
         .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
-    manager
-        .spaces
         .mark_space_done(
             &*manager,
             &SpaceSelector::id(&workspace.id),
@@ -463,22 +433,12 @@ async fn plain_done_returns_an_integrated_completion_to_normal_retention() {
         .await
         .unwrap();
     assert!(!completion.integrated);
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert_retained(&manager, &workspace).await;
 }
 
 #[tokio::test]
-async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
+async fn a_parents_completion_takes_the_children_that_wait_for_nothing_whatever_their_work() {
     let (manager, parent) = fixture().await;
     commit_file(&parent.path, "parent-work");
     let split = |name: &'static str, parent: SpaceId| {
@@ -500,18 +460,8 @@ async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
     let dirty = split("dirty", parent.id.clone()).await;
     commit_file(&dirty.path, "child-work");
     fs::write(dirty.path.join("draft"), "draft").unwrap();
-    let held = split("held", parent.id.clone()).await;
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&held.id),
-            "review".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    let asking = split("asking", parent.id.clone()).await;
+    manager.ask(&asking.id, "Keep it?").await;
     let nested = split("nested", parent.id.clone()).await;
     let leaf = split("leaf", nested.id.clone()).await;
 
@@ -537,9 +487,9 @@ async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
     assert_eq!(
         manager
             .spaces
-            .cleanup_reason(&*manager, &crate::model::Space::from(held.clone()))
+            .cleanup_reason(&*manager, &crate::model::Space::from(asking.clone()))
             .await,
-        CleanupReason::Held
+        CleanupReason::WaitingThread
     );
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     manager.spaces.sweep_completed(&*manager).await.unwrap();
@@ -557,7 +507,7 @@ async fn a_parents_completion_takes_its_unheld_children_whatever_their_work() {
     );
     let removed = manager.spaces.removed_workspaces().await.unwrap();
     assert!(removed.iter().any(|removed| removed.name == "dirty"));
-    assert!(held.path.exists());
+    assert!(asking.path.exists());
     assert!(parent.path.exists());
     assert_retained(&manager, &parent).await;
 }
@@ -642,19 +592,8 @@ async fn children_stay_while_their_parents_completion_does_not_stand() {
 }
 
 #[tokio::test]
-async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
+async fn an_asking_parents_completion_takes_the_chats_below_it_deepest_first() {
     let (manager, parent) = fixture().await;
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&parent.id),
-            "review".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
     let mut above = parent.id.clone();
     let mut chats = Vec::new();
     for name in ["sub", "nested"] {
@@ -693,6 +632,7 @@ async fn a_held_parents_completion_takes_the_chats_below_it_deepest_first() {
         )
         .await
         .unwrap();
+    manager.ask(&parent.id, "Keep it?").await;
     manager.spaces.sweep_completed(&*manager).await.unwrap();
     assert!(
         manager

@@ -231,10 +231,6 @@ fn conflict_lines(check: &shoal_protocol::model::ConflictCheck, palette: Palette
 }
 
 fn lease_lines(leases: &Leases) -> Vec<String> {
-    let holds = leases.holds.iter().map(|hold| match &hold.reason {
-        Some(reason) => format!("hold {}: {reason}", hold.name),
-        None => format!("hold {}", hold.name),
-    });
     let ports = (leases.ports.iter())
         .map(|port| format!("port {} {} as {}", port.name, port.port, port.env_var));
     let resources = (leases.resources.iter()).map(|lease| {
@@ -247,12 +243,7 @@ fn lease_lines(leases: &Leases) -> Vec<String> {
     let simulators =
         (leases.simulators.iter()).map(|sim| format!("simulator {} {}", sim.device, sim.runtime));
     let containers = leases.containers.iter().map(|_| "containers".to_owned());
-    (holds
-        .chain(ports)
-        .chain(resources)
-        .chain(simulators)
-        .chain(containers))
-    .collect()
+    (ports.chain(resources).chain(simulators).chain(containers)).collect()
 }
 
 fn usage_lines(usage: &SpaceUsage) -> Vec<String> {

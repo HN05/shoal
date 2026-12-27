@@ -1,9 +1,8 @@
 use super::{Planned, checks::Checked};
-use crate::model::{Space, SpaceHold};
+use crate::model::Space;
 use shoal_core::transfer::{MoveDestination, MoveOrder};
-use shoal_ids::space_ids::SpaceId;
 
-/// None when it ends only the spaces it names and releases no holds.
+/// None when it ends only the spaces it names.
 pub(super) fn question(order: &MoveOrder, planned: &[Planned]) -> Option<String> {
     let checks: Vec<&Checked> = (planned.iter())
         .filter_map(|planned| match planned {
@@ -49,38 +48,13 @@ fn ending_action(heading: String, checks: &[&Checked]) -> Option<String> {
             carried.push(space);
         }
     }
-    let own = (checks.iter()).map(|check| (check.id(), check.name().as_str(), check.own_holds()));
-    let below = (carried.iter()).map(|space| (&space.id, space.name.as_str(), &space.holds[..]));
-    let mut held: Vec<(&SpaceId, &str, &[SpaceHold])> = Vec::new();
-    for space in own.chain(below) {
-        if !space.2.is_empty() && !held.iter().any(|listed| listed.0 == space.0) {
-            held.push(space);
-        }
-    }
-    if carried.is_empty() && held.is_empty() {
+    if carried.is_empty() {
         return None;
     }
     let mut action = heading;
-    if !carried.is_empty() {
-        action.push_str("\nEnds these spaces below here too, stopping their agents:");
-        for space in &carried {
-            action.push_str(&format!("\n  {} ({})", space.name, described(space)));
-        }
-    }
-    if !held.is_empty() {
-        action.push_str("\nRemoves the spaces here and releases these holds:");
-    }
-    for (_, name, holds) in &held {
-        for hold in *holds {
-            action.push_str("\n  ");
-            if checks.len() > 1 || held.len() > 1 {
-                action.push_str(&format!("{name}: "));
-            }
-            action.push_str(&hold.name);
-            if let Some(reason) = &hold.reason {
-                action.push_str(&format!(" ({reason})"));
-            }
-        }
+    action.push_str("\nEnds these spaces below here too, stopping their agents:");
+    for space in &carried {
+        action.push_str(&format!("\n  {} ({})", space.name, described(space)));
     }
     Some(action)
 }

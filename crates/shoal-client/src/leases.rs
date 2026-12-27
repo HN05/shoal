@@ -8,11 +8,8 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
     approvals::{ApprovalRequest, DecisionStatus},
     containers::{ContainerCatalog, ContainerOverview, Containers},
-    model::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSuggestion, SpaceHold},
-    protocol::{
-        Body, ContainerMethod, HoldMethod, PortMethod, ResourceMethod, SecretMethod,
-        SimulatorMethod,
-    },
+    model::{PortCatalog, PortOverview, PortRequest, PortReservation, PortSuggestion},
+    protocol::{Body, ContainerMethod, PortMethod, ResourceMethod, SecretMethod, SimulatorMethod},
     resources::{Catalog, Overview, ResourceLease, ResourceRequest},
     secrets::{SecretCatalog, SecretGrant, SecretRequest},
     sim::{AuditEntry, SimRequest, Simulator, SimulatorCatalog, SimulatorOverview},
@@ -85,10 +82,6 @@ impl Leased for ResourceLease {
 }
 
 impl Leased for SecretGrant {
-    const BUSY: Option<RefusalCode> = None;
-}
-
-impl Leased for SpaceHold {
     const BUSY: Option<RefusalCode> = None;
 }
 
@@ -318,26 +311,6 @@ pub async fn secret_catalog(
     workspace: SpaceSelector,
 ) -> Result<SecretCatalog> {
     request(daemon, SecretMethod::SecretCatalog { workspace }).await
-}
-
-pub fn acquire_hold(
-    space: SpaceSelector,
-    name: String,
-    reason: Option<String>,
-) -> Prepared<Acquisition<SpaceHold>> {
-    Prepared::new(HoldMethod::HoldAcquire {
-        space,
-        name,
-        reason,
-    })
-}
-
-pub fn release_hold(space: SpaceSelector, name: String) -> Prepared<()> {
-    Prepared::new(HoldMethod::HoldRelease { space, name })
-}
-
-pub fn holds(space: SpaceSelector) -> Prepared<Vec<SpaceHold>> {
-    Prepared::new(HoldMethod::HoldList { space })
 }
 
 #[cfg(test)]

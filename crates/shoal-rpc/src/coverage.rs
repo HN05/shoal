@@ -5,11 +5,11 @@
 use shoal_protocol::protocol::{
     AgentMethod, AlertMethod, AppMethod, ApprovalMethod, AssignmentMethod, BranchMethod,
     ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
-    DemoMethod, DeviceMethod, DiffMethod, EditMethod, ExecutionMethod, FileMethod, HoldMethod,
-    HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, Method, Operation,
-    OperationMethod, OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod,
-    RecoveryMethod, RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod,
-    SimulatorMethod, SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, WorkspaceMethod,
+    DemoMethod, DeviceMethod, DiffMethod, EditMethod, ExecutionMethod, FileMethod, HubMethod,
+    ItemMethod, LaunchMethod, MachineMethod, MergingMethod, Method, Operation, OperationMethod,
+    OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod, RecoveryMethod,
+    RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod, SimulatorMethod,
+    SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, WorkspaceMethod,
 };
 
 use Coverage::{Excluded, Exposed, Planned};
@@ -356,11 +356,6 @@ coverage! {
         HandRun => Planned,
         FollowRun => Planned,
         EndRun => Excluded(WORKERS),
-    }
-    Hold(HoldMethod) {
-        HoldAcquire => Exposed(&["shoal/leases/acquire_hold"]),
-        HoldRelease => Exposed(&["shoal/leases/release_hold"]),
-        HoldList => Exposed(&["shoal/leases/holds"]),
     }
     Overview(OverviewMethod) {
         ViewLabels => Planned,

@@ -16,7 +16,7 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::space_ids::SpaceNumber;
-use shoal_protocol::approvals::{ApprovalRequest, HoldSpecification, Specification};
+use shoal_protocol::approvals::{ActionSpecification, ApprovalRequest, Specification};
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
@@ -137,16 +137,14 @@ fn waiting(manager: &Fixture) -> Vec<SpaceId> {
 
 /// A pending request of `space` that `decider` holds.
 async fn held_request(manager: &Fixture, space: &SpaceId, decider: &SpaceId) {
-    let specification = Specification::Hold(HoldSpecification {
-        hold: "keep".into(),
-    });
+    let specification = Specification::Action(ActionSpecification::named("keep"));
     let mut request = ApprovalRequest::new(
         space,
-        "hold/keep".parse().unwrap(),
+        "action/admin".parse().unwrap(),
         "keep",
         specification,
         Lifetime::Workspace,
-        Some("keep the space"),
+        Some("a test asks"),
     );
     (request.key, request.decider, request.routed) = ("keep".into(), Some(decider.clone()), true);
     (manager.store)

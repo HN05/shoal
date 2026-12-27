@@ -2,6 +2,7 @@ use anyhow::{Context as _, Result};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 
+use super::super::space_removal::ensure_unworked;
 use super::super::{Removal, Stage};
 use super::removal::{WorktreeRemoval, WorktreeStage};
 use crate::Spaces;
@@ -25,7 +26,7 @@ impl Spaces {
         let workspace = self.workspace_in(&acting, worktree).await?;
         let lifecycle = self.reserve_worktree(daemon, &workspace, FOR_ALL).await?;
         let replaced = lifecycle.previous();
-        if let Err(error) = ensure_removable(&self.store.state(), worktree) {
+        if let Err(error) = ensure_unworked(&self.store.state(), worktree) {
             self.release_lifecycle(lifecycle, workspace.error.clone())
                 .await?;
             return Err(error);
@@ -149,9 +150,4 @@ impl Spaces {
             .await?;
         self.follow_up(daemon, told).await
     }
-}
-
-fn ensure_removable(state: &shoal_store::State, worktree: &WorktreeId) -> Result<()> {
-    super::super::space_removal::ensure_unworked(state, worktree)?;
-    crate::holds::ensure_no_user_held_holder(state, worktree)
 }

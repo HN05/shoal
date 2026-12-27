@@ -20,7 +20,6 @@ struct Probe {
     agent: String,
     chat: bool,
     work: Option<bool>,
-    held: bool,
     waiting: bool,
     blocked: bool,
     stopped: bool,
@@ -93,7 +92,6 @@ impl Probe {
         let mut snapshot = SpaceSnapshot::workspace(state);
         snapshot.moving = (self.presence == "Moving").then_some(MovePhase::Packing);
         snapshot.blocked = self.blocked;
-        snapshot.claims.held = self.held;
         snapshot.claims.waiting_thread = self.waiting;
         snapshot.claims.queued_launch =
             matches!(self.agent.as_str(), "LaunchQueued" | "LaunchStarting");

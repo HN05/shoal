@@ -14,9 +14,8 @@ use shoal_core::{
     workers,
 };
 use shoal_daemon_base::{
-    allocation, blockers, config_state::ConfigState, events, file_access, file_access::FileAccess,
-    frames, gates::Gates, jobs, log, notifications, notifications::Notifications, signals::Signals,
-    stops,
+    blockers, config_state::ConfigState, events, file_access, file_access::FileAccess, frames,
+    gates::Gates, jobs, log, notifications, notifications::Notifications, signals::Signals, stops,
 };
 use shoal_forge_types as forge;
 use shoal_git as git;
@@ -46,7 +45,6 @@ pub mod daemon;
 pub mod directory_changes;
 mod executions;
 pub mod follow_ups;
-pub mod holds;
 pub mod hook_settings;
 pub mod hub_moves;
 pub mod imported_sessions;

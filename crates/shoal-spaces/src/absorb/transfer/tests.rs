@@ -71,7 +71,6 @@ impl Tree {
             target: self.manager.spaces.space_by_id(&self.worker.id).await?,
             into: self.manager.spaces.space_by_id(&self.parent.id).await?,
             forced,
-            release_holds: false,
         };
         self.manager.spaces.transfer(&parties).await
     }

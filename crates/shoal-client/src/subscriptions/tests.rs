@@ -10,7 +10,8 @@ use shoal_daemon::test_daemon::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Sender;
 use shoal_protocol::config::repo::Lifetime;
-use shoal_protocol::model::{HoldPlacer, Relation};
+use shoal_protocol::model::Relation;
+use shoal_protocol::progress::ProgressChange;
 use shoal_protocol::protocol::{self, ErrorCode, RemoteError, Request, SubscriptionMethod};
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
@@ -113,6 +114,15 @@ fn code(error: anyhow::Error) -> ErrorCode {
     error.downcast_ref::<RemoteError>().unwrap().code.clone()
 }
 
+/// Change the space `id` by its status line.
+async fn set_status(manager: &shoal_daemon::test_daemon::Manager, id: &SpaceId) {
+    let change = ProgressChange::Status(Some("Reading".into()));
+    (manager.spaces)
+        .report_progress(manager, id, &SpaceSelector::id(id), change)
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
     let daemon = TestDaemon::start().await;
@@ -135,19 +145,9 @@ async fn a_subscription_sends_its_snapshot_then_each_kind_of_change() {
         .unwrap();
     until(&mut subscription, changed(RecordKind::Repository)).await;
 
-    manager
-        .spaces
-        .acquire_hold(
-            &**manager,
-            &SpaceSelector::id(&workspace.id),
-            "quay".into(),
-            None,
-            HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    set_status(manager, &workspace.id).await;
     until(&mut subscription, |update| {
-        matches!(update, Update::Changed(record) if matches!(&**record, Record::Space(s) if s.space.holds.len() == 1))
+        matches!(update, Update::Changed(record) if matches!(&**record, Record::Space(s) if s.space.progress.is_some()))
     })
     .await;
 
@@ -724,18 +724,7 @@ async fn a_daemon_quiescing_for_an_update_closes_a_subscription_instead_of_writi
     protocol::write(&mut writer, &request).await.unwrap();
     protocol::read_response(&mut reader).await.unwrap();
     let _quiesced = daemon.manager.gates.quiesce().await;
-    daemon
-        .manager
-        .spaces
-        .acquire_hold(
-            &*daemon.manager,
-            &SpaceSelector::id(&workspace.id),
-            "quay".into(),
-            None,
-            HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    set_status(&daemon.manager, &workspace.id).await;
     let next = guard("the next response", protocol::read_response(&mut reader)).await;
     let error = next.unwrap_err();
     assert!(crate::connection::stream_closed(&error), "{error:#}");
@@ -748,18 +737,7 @@ async fn after_a_restart_the_subscription_resyncs() {
     let mut subscription = subscribe(daemon.connector(), &[Topic::Spaces]).await;
     snapshot(&mut subscription).await;
     daemon.restart().await;
-    daemon
-        .manager
-        .spaces
-        .acquire_hold(
-            &*daemon.manager,
-            &SpaceSelector::id(&workspace.id),
-            "quay".into(),
-            None,
-            HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    set_status(&daemon.manager, &workspace.id).await;
     let update = until(&mut subscription, |update| {
         matches!(update, Update::Snapshot { .. })
     })
@@ -771,7 +749,7 @@ async fn after_a_restart_the_subscription_resyncs() {
     let Some(Record::Space(kept)) = records.first() else {
         panic!("expected the workspace: {records:?}");
     };
-    assert_eq!(kept.space.holds.len(), 1);
+    assert!(kept.space.progress.is_some());
 }
 
 #[tokio::test]

@@ -147,51 +147,24 @@ pub(super) async fn handle(
         RemovalMethod::RemoveSpace {
             space,
             unsaved,
-            keep_user_holds,
             above,
-        } => {
-            let inspection = InspectionPolicy::GitOnly;
-            let releases = !keep_user_holds
-                && (manager.coordination)
-                    .releases_user_holds(&**manager, caller, &space)
-                    .await?;
-            Body::RemovalResult(match (above, releases) {
-                (Some(above), _) => {
-                    let confirmed = unsaved.children();
-                    (manager.spaces.remove_as_child(
-                        &**manager,
-                        &space,
-                        (above, !releases),
-                        confirmed,
-                    ))
+        } => Body::RemovalResult(match above {
+            Some(above) => {
+                let confirmed = unsaved.children();
+                (manager.spaces)
+                    .remove_as_child(&**manager, &space, above, confirmed)
                     .await?
-                }
-                (None, true) => {
-                    manager
-                        .spaces
-                        .remove_selected(&**manager, &space, unsaved, inspection)
-                        .await?
-                }
-                (None, false) => {
-                    manager
-                        .spaces
-                        .remove_unheld(&**manager, &space, unsaved, inspection)
-                        .await?
-                }
-            })
-        }
+            }
+            None => {
+                (manager.spaces)
+                    .remove_selected(&**manager, &space, unsaved, InspectionPolicy::GitOnly)
+                    .await?
+            }
+        }),
         RemovalMethod::StartRemoval { space, unsaved } => {
-            let release_holds = (manager.coordination)
-                .releases_user_holds(&**manager, caller, &space)
+            (manager.spaces)
+                .start_removal(&manager.daemon(), &space, unsaved, caller)
                 .await?;
-            (manager.spaces.start_removal(
-                &manager.daemon(),
-                &space,
-                unsaved,
-                caller,
-                release_holds,
-            ))
-            .await?;
             Body::Ok
         }
         RemovalMethod::RemoveWorktree { worktree } => {

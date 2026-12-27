@@ -11,8 +11,8 @@ use shoal_protocol::model::{
 };
 use shoal_protocol::protocol::operations::LaunchRequest;
 use shoal_protocol::protocol::{
-    ApprovalMethod, AssignmentMethod, Body, ErrorCode, HoldMethod, ItemMethod, OperationMethod,
-    QueueMethod, RemovalMethod, RepositoryMethod, WorkspaceMethod,
+    ApprovalMethod, AssignmentMethod, Body, ErrorCode, ItemMethod, OperationMethod, QueueMethod,
+    RemovalMethod, RepositoryMethod, WorkspaceMethod,
     operations::{OperationSpec, StartedWorkspace, WorkspaceStart},
 };
 use shoal_protocol::removal::{RemovalResult, SpaceRemovalCheck, UnsavedWork};
@@ -62,54 +62,16 @@ async fn a_scoped_app_reads_any_workspace_and_controls_its_own_tree() {
         inspect(&agent, other.id.as_str()).await.unwrap().id,
         other.id
     );
-    let hold_other = HoldMethod::HoldAcquire {
+    let check_other = RemovalMethod::CheckRemoval {
         space: SpaceSelector::id(&other.id),
-        name: "review".into(),
-        reason: None,
+        include_changes: false,
     };
     assert_eq!(
-        code(connection::call(&agent, hold_other).await),
+        code(connection::call(&agent, check_other).await),
         ErrorCode::ScopeDenied
     );
-    let hold = HoldMethod::HoldAcquire {
-        space: SpaceSelector::id(&own.id),
-        name: "review".into(),
-        reason: Some("open in Quay".into()),
-    };
-    let Body::ApprovalRequest(request) = connection::call(&agent, hold).await.unwrap() else {
-        panic!("expected an approval request");
-    };
-    assert_eq!(request.target, Target::Hold("review".into()));
     let unknown = daemon.connector().scope("unknown".into());
     assert_eq!(code(inspect(&unknown, "own").await), ErrorCode::ScopeDenied);
-}
-
-#[tokio::test]
-async fn a_chats_agent_asks_to_hold_its_own_chat() {
-    let daemon = TestDaemon::start().await;
-    let chat = (daemon.manager)
-        .start_chat(
-            daemon.repository.id.clone().into(),
-            "notes".into(),
-            "claude".into(),
-            None,
-        )
-        .await
-        .unwrap();
-    let token = daemon.manager.spaces.chat_scope(&chat.id).await.unwrap();
-    let agent = daemon.connector().scope(token);
-    let hold = HoldMethod::HoldAcquire {
-        space: SpaceSelector::id(&chat.id),
-        name: "review".into(),
-        reason: Some("open in Quay".into()),
-    };
-    let Body::ApprovalRequest(request) = connection::call(&agent, hold).await.unwrap() else {
-        panic!("expected an approval request");
-    };
-    assert_eq!(
-        (request.space_id, request.target),
-        (chat.id, Target::Hold("review".into()))
-    );
 }
 
 #[tokio::test]
@@ -121,7 +83,6 @@ async fn removal_refuses_unsaved_work_unless_the_app_confirms_it() {
     let remove = |unsaved| RemovalMethod::RemoveSpace {
         space: SpaceSelector::id(&workspace.id),
         unsaved,
-        keep_user_holds: false,
         above: None,
     };
     assert_eq!(

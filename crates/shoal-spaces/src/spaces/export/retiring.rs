@@ -62,7 +62,6 @@ impl Spaces {
             let removal = Removal::Manual {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
-                release_holds: false,
                 taking: Some(&[]),
                 for_repository: false,
                 moved: None,

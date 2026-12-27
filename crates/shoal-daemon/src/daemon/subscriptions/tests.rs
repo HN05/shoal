@@ -382,25 +382,11 @@ async fn a_subscription_carries_no_read_alert_the_view_keeps() {
 #[tokio::test]
 async fn a_subscription_carries_no_request_once_decided() {
     use crate::daemon::test_support;
-    use shoal_daemon_base::approval_requests::ApprovalRequestExt;
-    use shoal_protocol::approvals::{
-        ApprovalRequest, DecisionStatus, HoldSpecification, Specification, Target,
-    };
-    use shoal_protocol::config::repo::Lifetime;
+    use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus};
 
     let (_temp, manager) = test_support::manager().await;
     let chat = test_support::chat(&manager, "asking", "chat", None, None).await;
-    let mut request = ApprovalRequest::new(
-        &chat.id,
-        Target::Hold("review".into()),
-        "review",
-        Specification::Hold(HoldSpecification {
-            hold: "review".into(),
-        }),
-        Lifetime::Workspace,
-        Some("keep it"),
-    );
-    request.key = "review".into();
+    let mut request = test_support::action_request(&chat.id, "review");
     let save = |request: ApprovalRequest| {
         manager
             .store

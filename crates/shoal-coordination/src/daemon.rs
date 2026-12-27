@@ -41,7 +41,6 @@ use crate::repository::Selector;
 
 pub trait Daemon: Send + Sync {
     fn spaces(&self) -> &dyn Spaces;
-    fn holds(&self) -> &dyn Holds;
     fn merges(&self) -> &dyn Merges;
     fn files(&self) -> &dyn Files;
     fn agents(&self) -> &dyn Agents;
@@ -91,16 +90,6 @@ pub trait Spaces: Send + Sync {
         &'a self,
         worktree: &'a WorktreeId,
     ) -> BoxFuture<'a, Result<Vec<SpaceAccess>>>;
-}
-
-#[interface]
-pub trait Holds: Send + Sync {
-    fn user_holds<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
-
-    fn approval_guard<'a>(
-        &'a self,
-        request: &'a ApprovalRequest,
-    ) -> BoxFuture<'a, Result<Box<dyn Send>>>;
 }
 
 #[interface]
@@ -360,8 +349,6 @@ pub trait Records: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()>;
-
-    fn place_approved_hold(&self, tx: &Write<'_>, request: &ApprovalRequest) -> Result<()>;
 }
 
 #[interface]

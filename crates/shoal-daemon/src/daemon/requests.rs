@@ -22,7 +22,6 @@ mod edits;
 mod executions;
 mod files;
 mod forwarded;
-mod holds;
 mod hub;
 mod influences;
 mod items;
@@ -133,7 +132,6 @@ pub(super) async fn handle(
         Operation::Conversion(method) => conversions::handle(&server.manager, method, caller).await,
         Operation::Launch(method) => launches::handle(&server.manager, method, caller, scope).await,
         Operation::Queue(method) => queue::handle(&server.manager, method, caller).await,
-        Operation::Hold(method) => holds::handle(&server.manager, method, caller).await,
         Operation::Overview(method) => overviews::handle(&server.manager, method, caller).await,
         Operation::Demo(method) => demos::handle(&server.manager, method, caller, scope).await,
         Operation::File(method) => files::handle(&server.manager, method, caller).await,

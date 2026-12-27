@@ -119,7 +119,6 @@ module spaces {
     agentAt: str -> str,
     work: str -> Work,
     blocked: str -> bool,
-    held: str -> bool,
     waitingThread: str -> bool,
     // Whether completion, or removal, closed a thread that waited, which
     // withdrawing the completion, or restoring the space, reopens.
@@ -284,7 +283,7 @@ module spaces {
   // that a move leaves behind carries only its presence, and goes only by
   // `shoal rm`.
 
-  // Holds and threads take a ready workspace, or a chat no removal holds.
+  // Threads take a ready workspace, or a chat no removal holds.
   def takesClaimsAnywhere(s: str): bool = home(s) == Ready
   // `done` and its undo take a ready workspace, or any chat whatever its
   // removal (`require_ready_space`).
@@ -308,12 +307,11 @@ module spaces {
     else at(m, p) == Ready
 
   // What keeps a space from unattended removal (`keep_reason`), as far as
-  // the model goes: holds, threads that wait, and launches in the queue.
+  // the model goes: threads that wait and launches in the queue.
   // A failed launch leaves the queue for its own table (`end_start`), and a
   // queued restore keeps nothing; the removal cancels it. Proposals,
   // pushes, conversions and merge runs are left out.
   def ownKept(s: str): bool = or {
-    st.held.get(s),
     st.waitingThread.get(s),
     agentOf(s) == LaunchQueued or agentOf(s) == LaunchStarting,
   }
@@ -336,7 +334,6 @@ module spaces {
     agentAt: SPACES.mapBy(s => "m1"),
     work: SPACES.mapBy(s => Open),
     blocked: SPACES.mapBy(s => false),
-    held: SPACES.mapBy(s => false),
     waitingThread: SPACES.mapBy(s => false),
     closedByDone: SPACES.mapBy(s => false),
     closedByRemoval: SPACES.mapBy(s => false),
@@ -612,7 +609,6 @@ module spaces {
   def removedHome(s: str): State = { ...st,
     work: st.work.set(s, Open),
     blocked: st.blocked.set(s, false),
-    held: st.held.set(s, false),
     waitingThread: st.waitingThread.set(s, false),
     closedByRemoval: st.closedByRemoval.set(s,
       st.closedByRemoval.get(s) or st.waitingThread.get(s)),
@@ -803,7 +799,6 @@ module spaces {
       agentAt: st.agentAt.set(s, dst),
       work: st.work.set(s, Open),
       blocked: st.blocked.set(s, false),
-      held: st.held.set(s, false),
       movePhase: st.movePhase.set(s,
         afterEvent(afterEvent(st.movePhase.get(s), PackageWritten), DestinationHas)),
     },
@@ -1418,18 +1413,6 @@ module spaces {
 
   // ---- Claims that keep a space
 
-  action hold(s: str): bool = all {
-    takesClaimsAnywhere(s),
-    not(st.held.get(s)),
-    st' = { ...st, held: st.held.set(s, true) },
-  }
-
-  // Release is open in every state, so a hold never traps a space.
-  action release(s: str): bool = all {
-    st.held.get(s),
-    st' = { ...st, held: st.held.set(s, false) },
-  }
-
   action threadOpens(s: str): bool = all {
     takesClaimsAnywhere(s),
     not(st.waitingThread.get(s)),
@@ -1645,8 +1628,6 @@ module spaces {
       userWaitPasses(s),
       done(s, flag),
       undoDone(s),
-      hold(s),
-      release(s),
       threadOpens(s),
       threadAnswered(s),
       seedBuildQueues(m, r),
@@ -1682,7 +1663,6 @@ module spaces {
   val goneSpaceKeepsNothing = SPACES.forall(s =>
     gone(s) implies and {
       isDown(agentOf(s)),
-      not(st.held.get(s)),
       not(st.waitingThread.get(s)),
       not(isDone(st.work.get(s))),
     })
@@ -2026,18 +2006,19 @@ module spaces {
       })
 
 
-  // The sweep under a completed parent leaves a held child.
-  run heldChildStaysUnderADoneParentTest =
+  // The sweep under a completed parent leaves a child whose
+  // thread waits.
+  run askingChildStaysUnderADoneParentTest =
     init.then(leadAndWork)
-      .then(hold("work"))
+      .then(threadOpens("work"))
       .then(done("lead", true))
       .expect(not(maySweepUnder("m1", "work")))
 
   // The parent's own completion cleanup takes its children whatever keeps
   // them, as every parent's removal does (`Removal::of_child`).
-  run parentCleanupTakesAHeldChildTest =
+  run parentCleanupTakesAnAskingChildTest =
     init.then(leadAndWork)
-      .then(hold("work"))
+      .then(threadOpens("work"))
       .then(done("lead", true))
       .then(cleanupDue("m1", "lead"))
       .then(cascade("m1", "work"))
@@ -2277,17 +2258,6 @@ module spaces {
       .then(moveAborts("solo", "m1"))
       .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
 
-  // A move does not carry the space's holds: the removal record has none.
-  run moveLeavesTheHoldsBehindTest =
-    init
-      .then(create("m1", "solo", false, false))
-      .then(setupEnds("m1", "solo"))
-      .then(hold("solo"))
-      .then(moveStarts("solo", "m1", "m2"))
-      .then(importArrives("solo", "m1", "m2", false))
-      .then(sourceEnds("solo", "m1"))
-      .expect(not(st.held.get("solo")))
-
   // Removing the second copy a move left behind leaves the home copy's
   // claims and completion alone.
   run removingTheStayingSourceKeepsTheHomeClaimsTest =
@@ -2298,13 +2268,13 @@ module spaces {
       .then(importArrives("solo", "m1", "m2", false))
       .then(restoreEnds("m2", "solo"))
       .then(setupEnds("m2", "solo"))
-      .then(hold("solo"))
       .then(done("solo", false))
+      .then(threadOpens("solo"))
       .then(sourceStays("solo", "m1"))
       .then(remove("m1", "solo"))
       .then(removalEnds("m1", "solo"))
       .expect(and {
-        st.held.get("solo"),
+        st.waitingThread.get("solo"),
         st.work.get("solo") == Done(false),
         at("m2", "solo") == Ready,
         at("m1", "solo") == Removed,

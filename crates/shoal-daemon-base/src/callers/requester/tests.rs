@@ -48,7 +48,6 @@ fn roots_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
         ("confirms_on_terminal", requester.confirms_on_terminal()),
         ("registers_repositories", requester.registers_repositories()),
         ("starts_in_its_terminal", requester.starts_in_its_terminal()),
-        ("removes_over_holds", requester.removes_over_holds()),
         ("restores_at_top_level", requester.restores_at_top_level()),
         ("interacts_as_user", requester.interacts_as_user()),
         ("attaches_elsewhere", requester.attaches_elsewhere()),

@@ -274,18 +274,6 @@
       ],
       "type": "string"
     },
-    "HoldSpecification": {
-      "additionalProperties": false,
-      "properties": {
-        "hold": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "hold"
-      ],
-      "type": "object"
-    },
     "Identified": {
       "properties": {
         "id": {
@@ -1205,9 +1193,6 @@
         },
         {
           "$ref": "#/$defs/LabelSpecification"
-        },
-        {
-          "$ref": "#/$defs/HoldSpecification"
         },
         {
           "$ref": "#/$defs/ActionSpecification"

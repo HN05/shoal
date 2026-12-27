@@ -22,7 +22,6 @@ fn every_kind() -> Vec<(Target, bool)> {
         (Target::PrOpen, true),
         (Target::Push, true),
         (Target::LabelChange, true),
-        (Target::Hold("review".into()), false),
         (Target::Action(PermissionKey::Admin), false),
     ];
     for (target, _) in &kinds {
@@ -37,7 +36,6 @@ fn every_kind() -> Vec<(Target, bool)> {
             | Target::PrOpen
             | Target::Push
             | Target::LabelChange
-            | Target::Hold(_)
             | Target::Action(_) => {}
         }
     }
@@ -48,14 +46,6 @@ fn every_kind() -> Vec<(Target, bool)> {
 fn only_issue_pr_push_and_label_requests_are_proposals() {
     for (target, proposal) in every_kind() {
         assert_eq!(target.is_proposal(), proposal, "{target}");
-    }
-}
-
-#[test]
-fn every_request_but_a_hold_needs_a_grant() {
-    for (target, _) in every_kind() {
-        let hold = matches!(target, Target::Hold(_));
-        assert_eq!(target.needs_grant(), !hold, "{target}");
     }
 }
 
@@ -156,13 +146,11 @@ fn other_requests_run_no_push() {
             follow_up: None,
         }),
     );
-    let hold = request(
-        Target::Hold("review".into()),
-        Specification::Hold(HoldSpecification {
-            hold: "review".into(),
-        }),
+    let action = request(
+        Target::Action(PermissionKey::Admin),
+        Specification::Action(ActionSpecification::named("review")),
     );
-    for request in [issue, hold] {
+    for request in [issue, action] {
         assert_eq!(request.pending_push(), None, "{}", request.target);
     }
 }

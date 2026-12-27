@@ -5,6 +5,7 @@ pub(super) fn accesses() -> Vec<StoredAccess> {
         {"space_id": "work", "worktree_id": "work", "access": "write", "hold": {}},
         {"space_id": "chat", "worktree_id": "work", "access": "read"},
         {"space_id": "review", "worktree_id": "work", "access": "read", "hold": {"reason": "reviews it"}},
+        {"space_id": SpaceId::ROOT, "worktree_id": "work", "access": "read", "hold": {"reason": "demo"}},
     ]);
     serde_json::from_value(accesses).unwrap()
 }

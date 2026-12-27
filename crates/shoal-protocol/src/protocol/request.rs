@@ -2,7 +2,7 @@ use super::{
     AgentMethod, AlertMethod, AppMethod, ApprovalMethod, AssignmentMethod, BranchMethod,
     ChatMethod, CiMethod, ConfigMethod, ContainerMethod, ConversionMethod, DaemonMethod,
     DemoMethod, DeviceMethod, DiffMethod, EditMethod, ExecutionMethod, ExitRequest, FileMethod,
-    HoldMethod, HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, OperationMethod,
+    HubMethod, ItemMethod, LaunchMethod, MachineMethod, MergingMethod, OperationMethod,
     OverviewMethod, PermissionMethod, PlaceMethod, PortMethod, QueueMethod, Reattach,
     RecoveryMethod, RemovalMethod, RepositoryMethod, ResourceMethod, ReviewMethod, SecretMethod,
     SimulatorMethod, SpaceMethod, SubscriptionMethod, ThreadMethod, TriggerMethod, VERSION,
@@ -93,7 +93,6 @@ pub enum Operation {
     Conversion(ConversionMethod),
     Launch(LaunchMethod),
     Queue(QueueMethod),
-    Hold(HoldMethod),
     Overview(OverviewMethod),
     Demo(DemoMethod),
     File(FileMethod),
@@ -196,7 +195,6 @@ impl Operation {
             | Self::Conversion(_)
             | Self::Launch(_)
             | Self::Queue(_)
-            | Self::Hold(_)
             | Self::Overview(_)
             | Self::Demo(_)
             | Self::File(_)
@@ -254,7 +252,6 @@ impl Operation {
             | Self::Conversion(_)
             | Self::Removal(_)
             | Self::Assignment(_)
-            | Self::Hold(_)
             | Self::Ci(_)
             | Self::Branch(_)
             | Self::Edit(_)
@@ -318,7 +315,6 @@ from_domains!(
     Conversion(ConversionMethod),
     Launch(LaunchMethod),
     Queue(QueueMethod),
-    Hold(HoldMethod),
     Overview(OverviewMethod),
     Demo(DemoMethod),
     File(FileMethod),

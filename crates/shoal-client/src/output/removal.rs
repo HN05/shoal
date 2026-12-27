@@ -4,7 +4,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::{batch::Failure, one_of};
-use shoal_protocol::{model::SpaceHold, removal::RemovalResult};
+use shoal_protocol::removal::RemovalResult;
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Removed {
@@ -14,7 +14,6 @@ pub struct Removed {
     pub removal: Option<RemovalResult>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<BackgroundRemoval>,
-    pub holds: Vec<SpaceHold>,
     /// Git no longer knew its worktree, so the removal deleted what was
     /// left of it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -46,7 +45,8 @@ one_of! {
     #[expect(clippy::large_enum_variant, reason = "a command prints one of them once")]
     pub enum Removal {
         Several(Removals),
-        One(Removed),
+        // Before a removal, whose every field may be absent.
         Dequeued(shoal_protocol::model::QueueEntry),
+        One(Removed),
     }
 }

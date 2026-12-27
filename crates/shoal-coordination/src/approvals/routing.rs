@@ -257,38 +257,15 @@ pub fn decide(tx: &Write<'_>, records: &dyn Records, key: &str, approve: bool) -
     }
 }
 
-pub(super) fn decide_and_place(
-    tx: &Write<'_>,
-    key: &str,
-    approve: bool,
-    outside: &dyn Records,
-) -> Result<(ApprovalRequest, FollowUps)> {
-    let decision = decide(tx, outside, key, approve)?;
-    if decision.new
-        && decision.request.status == DecisionStatus::Approved
-        && matches!(decision.request.target, Target::Hold(_))
-    {
-        outside
-            .spaces()
-            .place_approved_hold(tx, &decision.request)?;
-    }
-    Ok((decision.request, decision.follow_ups))
-}
-
-/// Holds what carrying out the approval needs until the decision is
-/// recorded.
-async fn prepare_carrying_out(
+/// Refuses an approval of what changed since the request.
+async fn ensure_current(
     daemon: &dyn Daemon,
     request: &ApprovalRequest,
     approve: bool,
-) -> Result<Option<Box<dyn Send>>> {
-    if !approve {
-        return Ok(None);
-    }
+) -> Result<()> {
     match &request.target {
-        Target::Merge => (daemon.merges().ensure_current(request).await).map(|()| None),
-        Target::Hold(_) => (daemon.holds().approval_guard(request).await).map(Some),
-        _ => Ok(None),
+        Target::Merge if approve => daemon.merges().ensure_current(request).await,
+        _ => Ok(()),
     }
 }
 
@@ -501,7 +478,7 @@ impl Coordination {
         request: &ApprovalRequest,
         approve: bool,
     ) -> Result<(ApprovalRequest, FollowUps)> {
-        let _held = prepare_carrying_out(daemon, request, approve).await?;
+        ensure_current(daemon, request, approve).await?;
         let elsewhere = match approve {
             true => (self.grants_elsewhere(daemon, coordinator, request)).await?,
             false => Vec::new(),
@@ -525,7 +502,8 @@ impl Coordination {
                     "approval {id}: this space holds no grant for {}; deny it or pass it up with shoal approvals --escalate {id}",
                     stored.subject(), id = id.approval()
                 );
-                decide_and_place(tx, &key, approve, &*outside)
+                let decision = decide(tx, &*outside, &key, approve)?;
+                Ok((decision.request, decision.follow_ups))
             })
             .await
     }
@@ -536,11 +514,14 @@ impl Coordination {
         request: ApprovalRequest,
         approve: bool,
     ) -> Result<(ApprovalRequest, FollowUps)> {
-        let _held = prepare_carrying_out(daemon, &request, approve).await?;
+        ensure_current(daemon, &request, approve).await?;
         let key = request.key;
         let outside = self.records.clone();
         self.store
-            .write(move |tx| decide_and_place(tx, &key, approve, &*outside))
+            .write(move |tx| {
+                let decision = decide(tx, &*outside, &key, approve)?;
+                Ok((decision.request, decision.follow_ups))
+            })
             .await
     }
 

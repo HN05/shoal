@@ -46,13 +46,6 @@ fn running(mut space: Space) -> Space {
     space
 }
 
-fn hold(name: &str) -> SpaceHold {
-    serde_json::from_value(serde_json::json!({
-        "space_id": "held", "name": name, "reason": null, "created_at": 0,
-    }))
-    .unwrap()
-}
-
 fn checked(space: Space, carried: Vec<Space>) -> Checked {
     let workspace = space.to_workspace().unwrap();
     let worktree = serde_json::json!({
@@ -96,13 +89,8 @@ fn the_confirmation_lists_every_space_that_ends_with_the_named_one() {
 }
 
 #[test]
-fn a_lone_space_asks_only_for_its_holds() {
+fn a_lone_space_asks_nothing() {
     assert!(ending_action("Export".into(), &[&checked(workspace("w", None), vec![])]).is_none());
-
-    let mut held = workspace("held", None);
-    held.holds = vec![hold("review")];
-    let action = ending_action("Export".into(), &[&checked(held, vec![])]).unwrap();
-    assert!(action.ends_with("\n  review"), "{action}");
 }
 
 #[test]

@@ -394,7 +394,6 @@ impl Workspace {
             narrowing: Default::default(),
             links: SpaceLinks::default(),
             review: Vec::new(),
-            holds: Vec::new(),
             agent_state: None,
             progress: None,
             sleep: None,

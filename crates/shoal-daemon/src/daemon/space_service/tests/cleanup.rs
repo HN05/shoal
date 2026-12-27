@@ -416,17 +416,6 @@ async fn status_names_the_first_reason_cleanup_keeps_a_workspace() {
 
     manager
         .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "review".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
-    manager
-        .spaces
         .mark_space_done(
             &*manager,
             &SpaceSelector::id(&workspace.id),
@@ -437,17 +426,6 @@ async fn status_names_the_first_reason_cleanup_keeps_a_workspace() {
         .unwrap();
     let question =
         crate::daemon::test_support::ask(&manager, &workspace.id, "Which database?").await;
-    assert_eq!(reason().await, CleanupReason::Held);
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "review".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
     assert_eq!(reason().await, CleanupReason::WaitingThread);
     crate::daemon::test_support::answer(&manager, question.number, "No").await;
     assert_eq!(
@@ -688,7 +666,7 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
 }
 
 #[tokio::test]
-async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
+async fn waiting_threads_block_idle_sweeps_and_answers_restore_eligibility() {
     use crate::daemon::test_support::{git, manager, repository};
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
@@ -715,33 +693,13 @@ async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
             since: Instant::now() - Duration::from_secs(3600),
         },
     );
-    for name in ["app-one", "app-two"] {
-        manager
-            .spaces
-            .acquire_hold(
-                &*manager,
-                &SpaceSelector::id(&workspace.id),
-                name.into(),
-                None,
-                crate::model::HoldPlacer::User,
-            )
-            .await
-            .unwrap();
-    }
+    let first = crate::daemon::test_support::ask(&manager, &workspace.id, "Which port?").await;
+    let second = crate::daemon::test_support::ask(&manager, &workspace.id, "Which host?").await;
     sweep(&manager, &mut timers).await.unwrap();
     assert!(workspace.path.exists());
     assert!(!git(&checkout, &["branch", "--list", "held"]).is_empty());
     assert!(!timers.idle.contains_key(&workspace.id));
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app-one".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    crate::daemon::test_support::answer(&manager, first.number, "No").await;
     sweep(&manager, &mut timers).await.unwrap();
     assert!(
         manager
@@ -751,16 +709,7 @@ async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
             .unwrap()
             .is_none()
     );
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&workspace.id),
-            "app-two".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    crate::daemon::test_support::answer(&manager, second.number, "No").await;
     let snapshot = manager
         .spaces
         .cleanup_snapshot(&*manager, &workspace.id)
@@ -777,7 +726,6 @@ async fn holds_block_idle_sweeps_and_release_restores_eligibility() {
     sweep(&manager, &mut timers).await.unwrap();
     assert!(!workspace.path.exists());
     assert!(git(&checkout, &["branch", "--list", "held"]).is_empty());
-    assert!(!manager.spaces.has_holds(&workspace.id));
 }
 
 #[tokio::test]

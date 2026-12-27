@@ -1,5 +1,5 @@
 // The completion of a ready chat and the workspace below it, on one machine
-// and without agents: holds, a blocker, a thread that waits, `shoal done`
+// and without agents: a blocker, a thread that waits, `shoal done`
 // and its undo, with the guards and transitions of `spaces.qnt`. Its traces
 // replay against a temporary daemon, as docs/design/states.md (Replaying
 // completion through the daemon) describes.
@@ -14,8 +14,6 @@ module completion {
     nondet s = COMPLETING.oneOf()
     nondet cleanup = Set(true, false).oneOf()
     any {
-      S::hold(s),
-      S::release(s),
       S::blockerAdded(s),
       S::blockersClear(s),
       S::threadOpens(s),
@@ -35,10 +33,4 @@ module completion {
       .expect(not(S::st.waitingThread.get("work")) and not(S::st.blocked.get("work")))
       .then(S::undoDone("work"))
       .expect(S::st.waitingThread.get("work") and not(S::st.blocked.get("work")))
-
-  run aHoldSurvivesCompletionTest =
-    init
-      .then(S::hold("lead"))
-      .then(S::done("lead", true))
-      .expect(S::st.held.get("lead") and S::st.work.get("lead") == S::Done(true))
 }

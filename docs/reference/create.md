@@ -62,8 +62,7 @@ arguments, and for one an app such as Happy runs.
 ## What a scoped process may do
 
 A process can coordinate its descendants. [Permissions](modes.md#permitted-actions)
-govern access outside the subtree and removal of spaces with user holds,
-including holds on descendants.
+govern access outside the subtree.
 
 ## Workspaces at a commit
 
@@ -215,7 +214,6 @@ records the cause `parent_completion`. A chat goes with its agent stopped.
 
 These of its own keep it:
 
-- a hold;
 - a waiting thread it opened;
 - a pending PR proposal or push request;
 - a queued agent launch;

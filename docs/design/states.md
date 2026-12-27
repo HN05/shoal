@@ -163,10 +163,10 @@ To keep a failure found with a fresh seed, regenerate with
 [`completion.qnt`](../../crates/shoal-daemon/specs/completion.qnt)
 uses the guards and transitions of `spaces.qnt` for a chat and its child
 workspace on one machine. The [driver](../../crates/shoal-daemon/src/specs/completion.rs)
-runs the real services for holds, blockers, questions, completion and undo.
-It reads both spaces and thread resolutions after each step. A thread
-closed by completion and one answered by the coordinator can both stop
-blocking removal, so checking retention alone would miss a wrong resolution.
+runs the real services for blockers, questions, completion and undo. It reads
+both spaces and thread resolutions after each step. A thread closed by
+completion and one answered by the coordinator can both stop blocking removal,
+so checking retention alone would miss a wrong resolution.
 
 The scenario excludes running agents, moves and automatic removal.
 Cleanup has its own model event and the daemon's grace period keeps it

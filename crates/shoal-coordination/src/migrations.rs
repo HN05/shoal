@@ -19,7 +19,7 @@ mod review_holds;
 pub static SCHEMA: Schema = Schema {
     name: "coordination",
     package: "crates/shoal-coordination",
-    version: 18,
+    version: 19,
     floor: 15,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -73,6 +73,15 @@ const MIGRATIONS: &[Migration] = &[
         Some(Step::Records(&[RecordEdit::Derive {
             kind: "thread_holds",
             derive: review_holds::derive,
+        }])),
+    ),
+    (
+        19,
+        include_str!("migrations/0019_no_hold_requests.sql"),
+        Some(Step::Records(&[RecordEdit::Discard {
+            kind: "access_requests",
+            field: "target",
+            prefix: "hold/",
         }])),
     ),
 ];

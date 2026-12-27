@@ -858,40 +858,6 @@ async fn an_agents_issue_waits_for_approval_where_issues_are_proposed() {
 }
 
 #[tokio::test]
-async fn the_user_holds_a_space_and_an_agent_waits_for_approval_of_its_own() {
-    let fixture = Fixture::start().await;
-    let mut user = fixture.client(fixture.user()).await;
-    let local = Local {
-        in_own_space: true,
-        ..Local::default()
-    };
-    let mut agent = Client::connect_with(fixture.agent(&fixture.workspace).await, local);
-    agent.initialize().await;
-
-    let hold = json!({"name": "review", "reason": "Reading it", "space": fixture.space()});
-    let held = user.result("shoal/leases/acquire_hold", hold).await;
-    let listed = (user.result("shoal/leases/holds", json!({"space": fixture.space()}))).await;
-    let release = json!({"name": "review", "space": fixture.space()});
-    user.result("shoal/leases/release_hold", release).await;
-    let left = (user.result("shoal/leases/holds", json!({"space": fixture.space()}))).await;
-    let own = json!({"name": "mine", "reason": "Not done"});
-    let asked = agent.call("shoal/leases/acquire_hold", own).await;
-
-    conforms(&held, "shoal/leases/acquire_hold");
-    assert_eq!(listed.as_array().map(Vec::len), Some(1), "{listed}");
-    assert_eq!(left.as_array().map(Vec::len), Some(0), "{left}");
-    assert_eq!(
-        error_code(&asked),
-        (codes::SHOAL_FAILURE, Some("approval_pending")),
-        "{asked}"
-    );
-    assert!(
-        asked["error"]["data"]["details"]["request"].is_object(),
-        "{asked}"
-    );
-}
-
-#[tokio::test]
 async fn a_taken_permit_is_busy_and_a_taken_port_suggests_another() {
     let fixture = Fixture::start().await;
     let second = fixture.daemon.workspace("second").await;

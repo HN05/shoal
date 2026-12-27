@@ -962,7 +962,7 @@ decides it. It computes a space's permissions and grants, and resolves the
 caller a scope token stands for and the spaces its scope reaches.
 
 The crate's interface reaches what it routes between: the spaces with their
-files and holds, the agents and their queue, the hub, the repositories, the
+files, the agents and their queue, the hub, the repositories, the
 reviews and the links. Confining each request to its caller's scope stays with
 the daemon's request dispatch.
 

@@ -68,8 +68,6 @@ parent as well as any replacement. Otherwise a caller could take over a
 removed space by choosing a parent it controls. Check the chosen parent
 on import too.
 
-A scoped caller releases the user's holds, and removes a space the user holds
-or one with such a space below it, only as its `user_holds` permission allows.
 Administering Shoal and the other actions a permission key governs follow that
 key. `config reload` needs no key, since it applies the config on disk and
 stops nothing. A scoped caller reads the effective configuration of its own
@@ -78,10 +76,10 @@ workspace.
 ### The spaces below
 
 A scoped caller manages the spaces below its own as the user would, since only
-it knows whether their agents still have work. For example, it holds them,
-stops, restarts and resumes their agents, converts and renames them, and
-prioritizes or cancels their queue entries. It talks with them through alerts
-and threads. [Spaces](spaces.md) says what a coordinator does and receives.
+it knows whether their agents still have work. For example, it stops, restarts
+and resumes their agents, converts and renames them, and prioritizes or cancels
+their queue entries. It talks with them through alerts and threads.
+[Spaces](spaces.md) says what a coordinator does and receives.
 
 The daemon starts the agents such a caller queues or resumes detached, a
 chat's in the place it ran in. `start --here` instead runs an agent in the
@@ -91,9 +89,9 @@ caller's terminal, under the scope of the agent's own space.
 
 A scoped caller takes the actions that concern only its own space without
 approval. Examples are running setup and demos, linking and watching items,
-marking the space ready, taking checkpoints and completing its assignment.
-Holding its own space is the exception, as [Holds](cleanup.md#holds) says. It
-sends alerts and opens threads up, to its coordinator.
+marking the space ready, holding its own worktree, taking checkpoints and
+completing its assignment. It sends alerts and opens threads up, to its
+coordinator.
 
 It posts in the threads it, or a space below it, takes part in, resolves those
 it opened and forwards those it holds. It reads and links the threads of every

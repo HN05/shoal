@@ -30,7 +30,6 @@ impl Spaces {
         selector: &SpaceSelector,
         unsaved: UnsavedWork,
         caller: &Caller,
-        release_holds: bool,
     ) -> Result<Space> {
         let operation = self.gates.owned_operation().await;
         let id = self.select_space_id(selector).await?;
@@ -41,7 +40,7 @@ impl Spaces {
         // outcome and goes on after them.
         tokio::spawn(async move {
             let _operation = operation;
-            let removal = manual(&unsaved, release_holds);
+            let removal = manual(&unsaved);
             let mut checked = Some(checked);
             let mut reserved = None;
             let removed = daemon
@@ -113,11 +112,10 @@ impl Spaces {
     }
 }
 
-fn manual(unsaved: &UnsavedWork, release_holds: bool) -> Removal<'_> {
+fn manual(unsaved: &UnsavedWork) -> Removal<'_> {
     Removal::Manual {
         unsaved,
         inspection: InspectionPolicy::GitOnly,
-        release_holds,
         taking: None,
         for_repository: false,
         moved: None,

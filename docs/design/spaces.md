@@ -482,9 +482,9 @@ held worktrees. A move leaves a replica behind, which goes.
 
 ### Removing a worktree
 
-Require read access and control of every holder. Respect user holds on
-the worker and holders. Refuse deletion under a dependent stack and keep
-the branch.
+Require read access and control of every holder. A holder outside the
+caller's subtree, such as space 0, thus needs `control_any_space`. Refuse
+deletion under a dependent stack and keep the branch.
 
 * With a worker, convert it to a chat after its turn. Preserve a stop.
 * Without a worker, reserve removal and check again that no restore has

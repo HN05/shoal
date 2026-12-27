@@ -37,7 +37,7 @@ impl Spaces {
         let target = SpaceSelector::id(&parties.target.id);
         // Every worktree and child moved, so the removal may take none.
         let nothing = UnsavedWork::taking(Vec::new());
-        (self.start_removal(daemon, &target, nothing, caller, parties.release_holds)).await?;
+        self.start_removal(daemon, &target, nothing, caller).await?;
         Ok(absorbed)
     }
 }

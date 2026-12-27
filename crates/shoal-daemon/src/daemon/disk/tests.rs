@@ -91,17 +91,7 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
         .workspace(&manager.named("first").await)
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&held.id),
-            "keep".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    let question = crate::daemon::test_support::ask(&manager, &held.id, "Keep it?").await;
     let readings = AtomicUsize::new(0);
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
     let available = |_: &Path| {
@@ -140,16 +130,7 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
         ["first"]
     );
     // A pass that could not free enough space waits for the interval.
-    manager
-        .spaces
-        .release_hold(
-            &*manager,
-            &SpaceSelector::id(&held.id),
-            "keep".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    crate::daemon::test_support::answer(&manager, question.number, "No").await;
     monitor.check(&manager, start, above_stop).await.unwrap();
     assert_eq!(
         names(manager.spaces.list_workspaces().await.unwrap()),
@@ -237,17 +218,7 @@ async fn cleanup_empties_unused_caches_after_removing_workspaces() {
         .create_workspace(&repo.id, "held".into(), None, None, None)
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&held.id),
-            "keep".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    crate::daemon::test_support::ask(&manager, &held.id, "Keep it?").await;
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
     let caches = std::collections::BTreeMap::from([(
         "go".to_owned(),
@@ -348,17 +319,7 @@ async fn cleanup_reads_space_again_after_purging_leftover_caches() {
         .create_workspace(&repo.id, "held".into(), None, None, None)
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &*manager,
-            &SpaceSelector::id(&held.id),
-            "keep".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    crate::daemon::test_support::ask(&manager, &held.id, "Keep it?").await;
     let repo = manager.repositories.repository(&repo.id).await.unwrap();
     let caches = std::collections::BTreeMap::from([(
         "go".to_owned(),

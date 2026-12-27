@@ -1,8 +1,5 @@
 use crate::stand_in::Fixture;
-use crate::{
-    conversions::pending::ConvertedChat,
-    model::{HoldPlacer, Repository},
-};
+use crate::{conversions::pending::ConvertedChat, model::Repository};
 use shoal_core::test_support::{git, repository};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::progress::ProgressChange;
@@ -48,68 +45,6 @@ async fn refusal(manager: &Fixture, id: &shoal_ids::space_ids::SpaceId) -> Strin
         .await
         .unwrap_err();
     format!("{refused:#}")
-}
-
-#[tokio::test]
-async fn a_workspace_the_user_holds_stays_one() {
-    let manager = Fixture::new().await;
-    let root = &manager.root;
-    let repo = registered(root.path(), &manager).await;
-    let workspace = manager
-        .create_workspace(&repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    let selector = SpaceSelector::id(&workspace.id);
-    (manager
-        .spaces
-        .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User))
-    .await
-    .unwrap();
-
-    let refused = refusal(&manager, &workspace.id).await;
-
-    assert!(refused.contains("the user holds"), "{refused}");
-}
-
-#[tokio::test]
-async fn a_worktree_a_space_the_user_holds_holds_stays() {
-    let manager = Fixture::new().await;
-    let root = &manager.root;
-    let repo = registered(root.path(), &manager).await;
-    let workspace = manager
-        .create_workspace(&repo.id, "worker".into(), None, None, None)
-        .await
-        .unwrap();
-    let keeper = manager
-        .create_workspace(&repo.id, "keeper".into(), None, None, None)
-        .await
-        .unwrap();
-    let (holder, held) = (keeper.id.clone(), workspace.repository.worktree.id.clone());
-    (manager.store)
-        .write(move |tx| {
-            let read = crate::model::Access::Read;
-            crate::accesses::records::grant(
-                tx,
-                &holder,
-                &held,
-                read,
-                Some(crate::model::WorktreeHold::default()),
-            );
-            Ok(())
-        })
-        .await
-        .unwrap();
-    let selector = SpaceSelector::id(&keeper.id);
-    (manager
-        .spaces
-        .acquire_hold(&*manager, &selector, "keep".into(), None, HoldPlacer::User))
-    .await
-    .unwrap();
-
-    let refused = refusal(&manager, &workspace.id).await;
-
-    assert!(refused.contains("which are the user's"), "{refused}");
-    assert!(workspace.path.exists());
 }
 
 #[tokio::test]

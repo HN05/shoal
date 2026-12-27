@@ -18,7 +18,6 @@ use futures_util::future::BoxFuture;
 use crate::{Hub, daemon::Daemon, forwarding::Elsewhere};
 
 pub struct BelowElsewhere<'a> {
-    pub refuse_holds: bool,
     pub confirmed: Option<&'a [SpaceId]>,
     /// For a removal someone asked for, the hub holds a child's removal
     /// while its machine is offline. An unattended removal tries again on its
@@ -138,7 +137,6 @@ impl Hub {
         let method = Operation::Removal(RemovalMethod::RemoveSpace {
             space: SpaceSelector::id(id),
             unsaved,
-            keep_user_holds: below.refuse_holds,
             above: Some(Above {
                 cause: below.cause,
                 announced: below.announced,

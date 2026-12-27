@@ -13,3 +13,7 @@ INSERT INTO spaces(id,repository_id,number,disposable,record) VALUES ('chat','re
 COMMIT;
 -- At spaces migration 49, whose holds record the reason they were given:
 INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (2,'state','worktree_accesses','["review","work"]','review',0,X'84A873706163655F6964A6726576696577AB776F726B747265655F6964A4776F726BA6616363657373A472656164A4686F6C6481A6726561736F6EAA72657669657773206974');
+-- Holds on spaces, of which the user's becomes a hold on the worktree.
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_holds','["space-0","a"]','space-0',0,X'84AA637265617465645F617401A46E616D65A161A9706C616365645F6279A475736572A873706163655F6964A773706163652D30');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_holds','["space-0","b"]','space-0',0,X'85AA637265617465645F617402A46E616D65A162A9706C616365645F6279A56167656E74A6726561736F6EAD4B65657020746865206C6F6773A873706163655F6964A773706163652D30');
+INSERT INTO log(at,class,kind,key,space,compressed,body) VALUES (1,'state','space_holds','["work","demo"]','work',0,X'84AA637265617465645F617401A46E616D65A464656D6FA9706C616365645F6279A475736572A873706163655F6964A4776F726B');

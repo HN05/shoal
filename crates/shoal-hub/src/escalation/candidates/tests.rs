@@ -16,8 +16,8 @@ use crate::{
 };
 use shoal_daemon_base::{Absent, approval_requests::ApprovalRequestExt};
 use shoal_protocol::{
-    approvals::{HoldSpecification, Specification, Target},
-    config::repo::Lifetime,
+    approvals::{ActionSpecification, Specification, Target},
+    config::{permissions::PermissionKey, repo::Lifetime},
     hub::link::{Call, Reply},
     threads::Thread,
 };
@@ -119,11 +119,9 @@ async fn fixture() -> Result<(tempfile::TempDir, Hub, Arc<Inputs>)> {
 pub(in crate::escalation) fn request(key: &str, decider: &str) -> ApprovalRequest {
     let mut request = ApprovalRequest::new(
         &"chat".into(),
-        Target::Hold("review".into()),
+        Target::Action(PermissionKey::Admin),
         "review",
-        Specification::Hold(HoldSpecification {
-            hold: "review".into(),
-        }),
+        Specification::Action(ActionSpecification::named("review")),
         Lifetime::Workspace,
         None,
     );

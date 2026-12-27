@@ -25,7 +25,6 @@ impl Operation {
             Self::Conversion(method) => method.repeatable(),
             Self::Launch(method) => method.repeatable(),
             Self::Queue(method) => method.repeatable(),
-            Self::Hold(method) => method.repeatable(),
             Self::Overview(method) => method.repeatable(),
             Self::Demo(method) => method.repeatable(),
             Self::File(method) => method.repeatable(),

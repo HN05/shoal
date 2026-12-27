@@ -552,18 +552,6 @@
         {
           "properties": {
             "claim": {
-              "const": "held",
-              "type": "string"
-            }
-          },
-          "required": [
-            "claim"
-          ],
-          "type": "object"
-        },
-        {
-          "properties": {
-            "claim": {
               "const": "waiting_thread",
               "type": "string"
             }
@@ -1951,13 +1939,6 @@
           "type": "object"
         }
       ]
-    },
-    "HoldPlacer": {
-      "enum": [
-        "user",
-        "agent"
-      ],
-      "type": "string"
     },
     "IssueAssignee": {
       "properties": {
@@ -3366,12 +3347,6 @@
         "hidden": {
           "type": "boolean"
         },
-        "holds": {
-          "items": {
-            "$ref": "#/$defs/SpaceHold"
-          },
-          "type": "array"
-        },
         "id": {
           "$ref": "#/$defs/SpaceId"
         },
@@ -3509,37 +3484,6 @@
         "parent",
         "workdir",
         "space_state"
-      ],
-      "type": "object"
-    },
-    "SpaceHold": {
-      "properties": {
-        "created_at": {
-          "$ref": "#/$defs/UnixTime"
-        },
-        "name": {
-          "type": "string"
-        },
-        "placed_by": {
-          "$ref": "#/$defs/HoldPlacer",
-          "default": "user"
-        },
-        "reason": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "space_id": {
-          "$ref": "#/$defs/SpaceId"
-        }
-      },
-      "required": [
-        "space_id",
-        "name",
-        "reason",
-        "created_at",
-        "placed_by"
       ],
       "type": "object"
     },

@@ -651,6 +651,25 @@ pub(crate) async fn answer(
     .unwrap()
 }
 
+/// A pending request of `space`, stored under `key`, to take an action.
+pub(crate) fn action_request(
+    space: &shoal_ids::space_ids::SpaceId,
+    key: &str,
+) -> shoal_protocol::approvals::ApprovalRequest {
+    use shoal_daemon_base::approval_requests::ApprovalRequestExt as _;
+    use shoal_protocol::approvals::{ActionSpecification, ApprovalRequest, Specification, Target};
+    let mut request = ApprovalRequest::new(
+        space,
+        Target::Action(shoal_protocol::config::permissions::PermissionKey::Admin),
+        key,
+        Specification::Action(ActionSpecification::named(key)),
+        shoal_protocol::config::repo::Lifetime::Workspace,
+        Some("a test asks"),
+    );
+    request.key = key.into();
+    request
+}
+
 /// The names of the spaces an alert reached, in order.
 pub fn names(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&str> {
     let mut names: Vec<&str> = (spaces.iter())

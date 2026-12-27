@@ -68,7 +68,6 @@ fn restored_record(removed: &RemovedSpace, workdir: Workdir) -> Space {
         narrowing: removed.narrowing,
         links: Default::default(),
         review: Vec::new(),
-        holds: Vec::new(),
         agent_state: None,
         progress: None,
         sleep: None,

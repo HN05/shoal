@@ -23,7 +23,6 @@ pub(in crate::cli::commands) async fn show(
     filter: SpaceFilter,
 ) -> Result<i32> {
     match kind {
-        Some(LeaseKind::Hold) => super::super::holds::list(ctx, filter).await,
         Some(LeaseKind::Port) => ports::overview(ctx, filter).await,
         Some(LeaseKind::Sim) => simulators::overview(ctx, filter).await,
         Some(LeaseKind::Containers) => containers::overview(ctx, filter).await,

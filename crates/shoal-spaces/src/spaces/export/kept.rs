@@ -144,7 +144,6 @@ impl Spaces {
             "narrowing": space.narrowing,
             "links": space.links,
             "review": space.review,
-            "holds": space.holds,
             "progress": space.progress,
             "wake_at": space.wake_at,
             "parent": space.parent,

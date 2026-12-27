@@ -5,7 +5,6 @@ use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step
 use crate::accesses::records::AccessKind;
 use crate::chat_marks::MarkKind;
 use crate::cleanup::grace::GraceKind;
-use crate::holds::records::HoldKind;
 use crate::progress::blocker_sections::queue::QueuedKind;
 use crate::progress::issue_blockers::lines::IssueLineKind;
 use crate::progress::rows::ProgressKind;
@@ -29,6 +28,7 @@ use crate::workspace::merge::records::rows::MergeKind;
 
 mod conversion_carrying;
 mod hold_reasons;
+mod kept_worktrees;
 mod records;
 mod set_marks;
 mod space_blockers;
@@ -36,7 +36,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 49,
+    version: 50,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -48,7 +48,6 @@ pub static SCHEMA: Schema = Schema {
         QueuedKind::INFO,
         PairKind::INFO,
         PriorityKind::INFO,
-        HoldKind::INFO,
         KeptKind::INFO,
         CheckKind::INFO,
         MovedKind::INFO,
@@ -250,6 +249,19 @@ const MIGRATIONS: &[Migration] = &[
             RecordEdit::Rewrite {
                 kind: "worktree_removals",
                 rewrite: hold_reasons::removed_access_holds,
+            },
+        ])),
+    ),
+    (
+        50,
+        include_str!("migrations/0050_no_space_holds.sql"),
+        Some(Step::Records(&[
+            RecordEdit::Derive {
+                kind: "worktree_accesses",
+                derive: kept_worktrees::derive,
+            },
+            RecordEdit::Retire {
+                kind: "space_holds",
             },
         ])),
     ),

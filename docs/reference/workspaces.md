@@ -350,12 +350,13 @@ A space has `read` or `write` access to a worktree, and may hold it. A hold
 keeps the worktree from cleanup. `shoal worktree read` gives read access
 without a hold unless `--hold`. `shoal worktree write` gives write access
 with a hold unless `--no-hold`. `--reason` records why the space holds the
-worktree, which `shoal worktree ls` shows. For a worktree the space already
-has access to, either command changes that access. The space is the one
-this runs in, else the one `-s/--space` names. Without a worktree, each
-command takes the one containing the current directory, which a terminal
-confirms, else offers a picker. `shoal start --read SPACE`, repeatable,
-gives the new space read access to that space's worktree from its start.
+worktree, which `shoal worktree ls` and `shoal cleanup --dry-run` show. For a
+worktree the space already has access to, either command changes that access.
+The space is the one this runs in, else the one `-s/--space` names. Without a
+worktree, each command takes the one containing the current directory, which a
+terminal confirms, else offers a picker. `shoal start --read SPACE`,
+repeatable, gives the new space read access to that space's worktree from its
+start.
 
 The start goes to the read worktree's machine unless `--machine`, `--in`
 or another start option sends it elsewhere. There it reads a replica: a copy
@@ -721,7 +722,7 @@ of a space is read in one place:
 | Files [changed on both sides](branches.md#files-changed-on-both-sides) | `/conflicts` |
 | Agent, mode, turn and prompt cache, sleep, restart, queued launch, retries, terminal sessions and their places, transcripts | `/sessions` |
 | Executions, processes left running, the latest turn's [tokens](#tokens-of-a-turn), CI jobs for its PRs and branch | `/usage` |
-| Holds, ports, resources, simulators, containers | `/leases` |
+| Ports, resources, simulators, containers | `/leases` |
 | Permissions, each with where its value comes from | `/permissions` |
 | What keeps it from cleanup, grace period, completion, PR watch, cleanup errors | `/cleanup` |
 | Attached files | `/files` |

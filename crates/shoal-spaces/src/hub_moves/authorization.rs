@@ -29,13 +29,7 @@ impl Spaces {
         caller: &Caller,
         spaces: &[SpaceId],
     ) -> Result<()> {
-        for space in self.reached_move_spaces(daemon, caller, spaces).await? {
-            let selector = SpaceSelector::id(&space.id);
-            daemon
-                .coordination()
-                .authorize_held_removal(daemon.coordination_daemon(), caller, &selector, false)
-                .await?;
-        }
+        self.reached_move_spaces(daemon, caller, spaces).await?;
         Ok(())
     }
 

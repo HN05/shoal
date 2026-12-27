@@ -185,9 +185,6 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<leases::secrets::Acquire>();
     visit.method::<leases::secrets::Release>();
     visit.method::<leases::secrets::Catalog>();
-    visit.method::<leases::holds::Acquire>();
-    visit.method::<leases::holds::Release>();
-    visit.method::<leases::holds::List>();
     visit.method::<threads::holding::Hold>();
     visit.method::<threads::holding::Release>();
     visit.method::<threads::reacting::React>();

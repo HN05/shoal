@@ -82,10 +82,6 @@ pub enum RemovalMethod {
     RemoveSpace {
         space: SpaceSelector,
         unsaved: UnsavedWork,
-        /// Leave the spaces the user holds, as when the removal of a space
-        /// above it on another machine came from a space's process.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        keep_user_holds: bool,
         /// The removal of the space above it on another machine, which
         /// records this removal as its child.
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -33,7 +33,6 @@ async fn returns_before_the_removal_finishes() {
             &selector,
             NOTHING.clone(),
             Caller::root(),
-            true,
         )
         .await
         .unwrap();
@@ -59,7 +58,6 @@ async fn refuses_unconfirmed_work_before_returning() {
             &selector,
             NOTHING.clone(),
             Caller::root(),
-            true,
         )
         .await
         .unwrap_err();
@@ -72,13 +70,7 @@ async fn refuses_unconfirmed_work_before_returning() {
 
     manager
         .spaces
-        .start_removal(
-            &manager.daemon(),
-            &selector,
-            everything(),
-            Caller::root(),
-            true,
-        )
+        .start_removal(&manager.daemon(), &selector, everything(), Caller::root())
         .await
         .unwrap();
     drop(manager.gates.quiesce().await);
@@ -96,7 +88,6 @@ async fn a_failure_retains_the_workspace_and_tells_the_user() {
             &selector,
             NOTHING.clone(),
             Caller::root(),
-            true,
         )
         .await
         .unwrap();

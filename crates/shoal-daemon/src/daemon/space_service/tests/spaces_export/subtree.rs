@@ -14,7 +14,11 @@ use crate::{
     transfer::{CarriedRecord, Carrying, MoveDestination},
 };
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{
+    approvals::{PortSpecification, Specification, Target},
+    config::repo::ConflictPolicy,
+    space_names::SpaceSelector,
+};
 
 /// A workspace `worker` of `repo` with a child workspace `child` on a
 /// branch of its own built on `worker`'s, with a commit and an unsaved
@@ -232,24 +236,23 @@ async fn a_selection_leaves_the_other_spaces_below_one_level_up() {
         .write(move |db| shoal_store::test_support::seeds::unstack(db, &unlinked))
         .await
         .unwrap();
-    let reason = Some("review it".to_owned());
-    let held = (manager.spaces.request_hold(
-        &*manager,
-        &SpaceSelector::id(&child.id),
-        "review".into(),
-        reason,
-    ))
-    .await
-    .unwrap();
-    let crate::daemon::allocation::Allocation::Approval(request) = held else {
-        panic!("the hold waits for approval");
-    };
+    let mut request = test_support::action_request(&child.id, "review");
+    // No permission governs a port, so any party with an agent decides it.
+    request.target = Target::Port("web".into());
+    request.specification = Specification::Port(PortSpecification {
+        env: "PORT_WEB".into(),
+        on_conflict: ConflictPolicy::Suggest,
+        preferred: None,
+        range: [3000, 3100],
+    });
+    (request.decider, request.routed) = (Some(worker.id.clone()), true);
+    let key = request.key.clone();
+    (manager.store)
+        .write(move |tx| shoal_coordination::test_support::save_request(tx, &request))
+        .await
+        .unwrap();
     let decider = async || {
-        let request = manager
-            .coordination
-            .approval_by_key(&request.key)
-            .await
-            .unwrap();
+        let request = manager.coordination.approval_by_key(&key).await.unwrap();
         request.unwrap().decider
     };
     assert_eq!(decider().await, Some(worker.id.clone()));

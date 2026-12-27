@@ -1,23 +1,21 @@
 use anyhow::Result;
-use shoal_protocol::config::repo::Lifetime;
+use shoal_protocol::config::{permissions::PermissionKey, repo::Lifetime};
 use shoal_store::test_support::seeds;
 
-use super::super::{ApprovalRequestExt, HoldSpecification};
+use super::super::{ActionSpecification, ApprovalRequestExt};
 use super::*;
 use crate::stand_in::Fixture;
 
-fn hold(owner: &SpaceId) -> ApprovalRequest {
+fn action(owner: &SpaceId) -> ApprovalRequest {
     let mut request = ApprovalRequest::new(
         owner,
-        Target::Hold("review".into()),
+        Target::Action(PermissionKey::Admin),
         "review",
-        Specification::Hold(HoldSpecification {
-            hold: "review".into(),
-        }),
+        Specification::Action(ActionSpecification::named("review")),
         Lifetime::Workspace,
-        Some("keep it for review"),
+        Some("a test asks"),
     );
-    request.key = "hold".into();
+    request.key = "review".into();
     request.space = Some("worker".parse().unwrap());
     request.number = ItemNumber {
         space: 1.into(),
@@ -38,7 +36,7 @@ async fn a_request_comes_back_from_its_record_as_it_went_in() -> Result<()> {
         .store()
         .write(|tx| {
             seeds::ready_workspace(tx, "repo", "owner", "worker")?;
-            let mut request = hold(&SpaceId::from("owner"));
+            let mut request = action(&SpaceId::from("owner"));
             insert(tx, &request)?;
             assert_eq!(stored(tx, &request)?, serde_json::to_value(&request)?);
             request.status = DecisionStatus::Approved;
@@ -71,20 +69,20 @@ async fn a_request_its_repository_owns_names_its_space_as_the_proposer() -> Resu
         .store()
         .write(|tx| {
             seeds::ready_workspace(tx, "repo", "owner", "worker")?;
-            let mut request = hold(&SpaceId::from("owner"));
+            let mut request = action(&SpaceId::from("owner"));
             request.repository_id = Some("repo".into());
             request.gate = Some(GateStep::Unapplied {
                 error: "the push failed".into(),
             });
             insert(tx, &request)?;
             let state = tx.state();
-            let record = state.get::<RequestKind>(&Key::new("hold")).unwrap();
+            let record = state.get::<RequestKind>(&Key::new("review")).unwrap();
             let owner = (record.space_id.clone(), record.proposer_id.clone());
             assert_eq!(owner, (None, Some("owner".into())));
             assert_eq!(stored(tx, &request)?, serde_json::to_value(&request)?);
-            let held = number_holds::hold(&tx.state(), "hold").map(|hold| hold.number);
+            let held = number_holds::hold(&tx.state(), "review").map(|hold| hold.number);
             assert_eq!(held, Some(1.into()), "the request holds its space's number");
-            remove(tx, "hold")?;
+            remove(tx, "review")?;
             let holds = number_holds::held(&tx.state()).count();
             assert_eq!(holds, 0, "the hold goes with the request");
             Ok(())
@@ -122,11 +120,7 @@ pub(super) fn records() -> Vec<StoredRequest> {
                 24 => ("pr_open", "pr".to_owned()),
                 27 => ("label", "area/quay".to_owned()),
                 28 | 29 => ("label", "type/bug".to_owned()),
-                _ => ("hold", format!("review-{}", index + 1)),
-            };
-            let target = match target {
-                "hold" => format!("hold/{name}"),
-                target => target.to_owned(),
+                _ => ("action/admin", format!("review-{}", index + 1)),
             };
             let item = index + 1;
             let mut record = serde_json::json!({
@@ -266,7 +260,7 @@ fn specifications() -> Vec<serde_json::Value> {
             "commit": commit, "branch": "docs",
         }),
         serde_json::json!({"remote": "origin", "destination": "refs/heads/fix"}),
-        serde_json::json!({"hold": "review"}),
+        serde_json::json!({"action": "review"}),
         serde_json::json!({"action": "shoal config set", "repository": "repo"}),
         serde_json::json!({
             "action": "shoal stop 4, reaching space 4 (top)", "space": "top",
@@ -327,7 +321,7 @@ async fn a_record_that_no_longer_reads_is_shown_as_no_request() -> Result<()> {
         .store()
         .write(|tx| {
             seeds::ready_workspace(tx, "repo", "owner", "worker")?;
-            let request = hold(&SpaceId::from("owner"));
+            let request = action(&SpaceId::from("owner"));
             insert(tx, &request)?;
             corrupt_gate(tx, &request.key)?;
             assert!(shown(&tx.read(), &request.key)?.is_none());
@@ -342,12 +336,12 @@ async fn pending_requests_follow_the_current_decider_until_removal() -> Result<(
     let fixture = Fixture::new().await;
     let store = fixture.store();
     let mut watch = store.watch_records([pending::interest()]);
-    let keys = || Changes::Keys([(RequestKind::NAME, Key::from("hold"))].into());
+    let keys = || Changes::Keys([(RequestKind::NAME, Key::from("review"))].into());
     store
         .write(|tx| {
             let owner = SpaceId::from("owner");
             seeds::bare_space(tx, &owner)?;
-            let mut request = hold(&owner);
+            let mut request = action(&owner);
             request.decider = Some("old".into());
             insert(tx, &request)
         })
@@ -355,7 +349,7 @@ async fn pending_requests_follow_the_current_decider_until_removal() -> Result<(
     assert_eq!(watch.drain(), Some(keys()));
     store
         .write(|tx| {
-            let mut request = by_key(&tx.read(), "hold")?.unwrap();
+            let mut request = by_key(&tx.read(), "review")?.unwrap();
             request.decider = Some("new".into());
             write(tx, &request)
         })
@@ -368,13 +362,13 @@ async fn pending_requests_follow_the_current_decider_until_removal() -> Result<(
                 Vec::<Key>::new()
             );
             let new = pending::decided_by(&tx.state(), &"new".into());
-            assert_eq!(new, [Key::from("hold")]);
+            assert_eq!(new, [Key::from("review")]);
             let selected = pending::requests(&tx.read(), Some(&new.into_iter().collect()))?;
             assert_eq!(
                 selected,
                 super::super::store::list_of_space(&tx.read(), None)?
             );
-            remove(tx, "hold")
+            remove(tx, "review")
         })
         .await?;
     assert_eq!(watch.drain(), Some(keys()));

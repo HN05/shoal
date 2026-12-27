@@ -1366,7 +1366,6 @@ pub enum ClaimFailure {
 }
 
 pub struct BelowElsewhere<'a> {
-    pub refuse_holds: bool,
     pub confirmed: Option<&'a [SpaceId]>,
     pub cause: EventCause,
     /// Shoal announces the removal, so the ends of the agents it stops need

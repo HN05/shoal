@@ -1,4 +1,3 @@
-use serde_json::json;
 use shoal_ids::space_ids::SpaceId;
 
 use super::*;
@@ -9,23 +8,16 @@ fn frame(body: Body) -> serde_json::Value {
 
 #[test]
 fn a_paged_answer_from_another_machine_arrives_whole() {
-    let hold = |name: &str| -> shoal_protocol::model::SpaceHold {
-        serde_json::from_value(json!({
-            "space_id": "w1", "name": name, "reason": null, "created_at": 0, "placed_by": "user",
-        }))
-        .unwrap()
-    };
     let frames = vec![
-        frame(Body::Holds(vec![hold("first")])),
+        frame(Body::ApiResponse(vec!["first".to_owned()])),
         frame(Body::Keepalive),
-        frame(Body::Holds(vec![hold("second")])),
+        frame(Body::ApiResponse(vec!["second".to_owned()])),
         frame(Body::Ok),
     ];
-    let Body::Holds(holds) = answered_body(frames).unwrap() else {
+    let Body::ApiResponse(pages) = answered_body(frames).unwrap() else {
         panic!("the pages are not joined");
     };
-    let names: Vec<_> = holds.iter().map(|hold| hold.name.as_str()).collect();
-    assert_eq!(names, ["first", "second"]);
+    assert_eq!(pages, ["first", "second"]);
 }
 
 #[test]

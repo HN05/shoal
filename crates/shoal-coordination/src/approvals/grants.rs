@@ -9,7 +9,7 @@ use super::{ApprovalRequest, DecisionStatus, row::Selected};
 use crate::{Coordination, daemon::Daemon, scope::Caller};
 
 fn decided_by_grant(request: &ApprovalRequest) -> bool {
-    request.target.needs_grant() && request.governing().is_empty()
+    request.governing().is_empty()
 }
 
 fn covers(grant: &ApprovalRequest, request: &ApprovalRequest) -> bool {

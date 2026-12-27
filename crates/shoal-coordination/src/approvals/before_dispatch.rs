@@ -19,10 +19,9 @@ impl Coordination {
     /// Decide the request `key` as the user's decision does.
     pub async fn commit_decision_for_test(&self, key: &str, approve: bool) -> Result<FollowUps> {
         let (key, records) = (key.to_owned(), self.records.clone());
-        let (_, follow_ups) = (self.store)
-            .write(move |tx| routing::decide_and_place(tx, &key, approve, &*records))
-            .await?;
-        Ok(follow_ups)
+        (self.store)
+            .write(move |tx| Ok(routing::decide(tx, &*records, &key, approve)?.follow_ups))
+            .await
     }
 
     /// Withdraw the request `key` as its requester's withdrawal does.

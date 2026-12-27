@@ -150,34 +150,11 @@ async fn saved_agents_do_not_hide_active_commands_from_merged_cleanup() {
 }
 
 #[tokio::test]
-async fn holds_waiting_threads_running_work_and_unsaved_state_retain_a_merged_workspace() {
+async fn waiting_threads_running_work_and_unsaved_state_retain_a_merged_workspace() {
     let f = Fixture::new().await;
     f.squash_merge();
     let id = &f.workspace.id;
     let manager = &f.manager;
-
-    manager
-        .spaces
-        .acquire_hold(
-            &**manager,
-            &SpaceSelector::id(id),
-            "review".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
-    assert!(f.kept_after(5).await);
-    manager
-        .spaces
-        .release_hold(
-            &**manager,
-            &SpaceSelector::id(id),
-            "review".into(),
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
 
     let thread = manager.ask(id, "Anything else?").await;
     assert!(f.kept_after(5).await, "a thread that waits");
@@ -188,17 +165,7 @@ async fn holds_waiting_threads_running_work_and_unsaved_state_retain_a_merged_wo
         .create_workspace(repo_path.as_str(), "stacked".into(), None, None, None)
         .await
         .unwrap();
-    manager
-        .spaces
-        .acquire_hold(
-            &**manager,
-            &SpaceSelector::id(&stacked.id),
-            "busy".into(),
-            None,
-            crate::model::HoldPlacer::User,
-        )
-        .await
-        .unwrap();
+    manager.ask(&stacked.id, "Keep it?").await;
     manager
         .spaces
         .set_base_workspace(

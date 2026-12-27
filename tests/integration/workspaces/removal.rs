@@ -760,20 +760,6 @@ fn a_parent_removes_its_child_and_creates_it_again() {
         );
         assert!(!output.status.success(), "{name}: {}", printed(&output));
     }
-    let held = scoped_command(
-        &fixture,
-        "parent",
-        &support::fixture::stub_start(&["--branch", "held"]),
-    );
-    assert!(held.status.success(), "{}", printed(&held));
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("held"),
-        "--name",
-        "review",
-    ]);
     let refused = scoped_command(
         &fixture,
         "parent",
@@ -781,7 +767,7 @@ fn a_parent_removes_its_child_and_creates_it_again() {
             "rm",
             "--wait",
             &fixture.id("child"),
-            &fixture.id("held"),
+            &fixture.id("other"),
             "--yes",
         ],
     );
@@ -1093,102 +1079,18 @@ fn daemon_git_predicate_failures_preserve_branches_and_workspaces() {
 }
 
 #[test]
-fn holds_are_visible_and_manual_removal_confirms_holders() {
+fn a_workspace_whose_worktree_is_missing_goes_and_keeps_its_branch() {
     let mut fixture = Fixture::new();
-    let workspace = fixture.add("held");
-    let hold = fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("held"),
-        "--name",
-        "app-thread",
-        "--reason",
-        "Open thread",
-    ]);
-    assert_eq!(hold["space_id"], workspace["id"]);
-    let expected = serde_json::json!([hold]);
-    assert_eq!(fixture.space(&fixture.id("held"))["holds"], expected);
-    assert_eq!(fixture.ok(&["list"])[0]["holds"], expected);
-    assert_eq!(
-        fixture.ok(&["leases", "hold", "--space", &fixture.id("held")]),
-        expected
-    );
-    let empty = fixture.run(&["release", "--space", &fixture.id("held")]);
-    assert!(!empty.status.success(), "{}", printed(&empty));
-    assert_eq!(
-        fixture.ok(&["leases", "hold", "--space", &fixture.id("held")]),
-        expected
-    );
-    assert_eq!(
-        fixture.ok(&["leases", "hold", "--all"])[0]["holds"],
-        expected
-    );
-    let held_id = fixture.id("held");
-    let scoped = |args: &[&str]| {
-        let mut command = vec![
-            "run",
-            "--workspace",
-            &held_id,
-            "--",
-            support::shoal_binary(),
-            "--json",
-        ];
-        command.extend_from_slice(args);
-        fixture.run(&command)
-    };
-    let listed = scoped(&["leases", "hold"]);
-    assert!(listed.status.success(), "{}", printed(&listed));
-    assert_eq!(
-        serde_json::from_slice::<Value>(&listed.stdout).unwrap(),
-        expected
-    );
-    let unexplained = scoped(&["acquire", "hold", "--name", "scoped"]);
-    assert!(!unexplained.status.success());
-    let requested = scoped(&[
-        "acquire",
-        "hold",
-        "--name",
-        "scoped",
-        "--reason",
-        "Keep my notes",
-    ]);
-    assert_eq!(requested.status.code(), Some(2), "{}", printed(&requested));
-    assert!(
-        format!("{}", printed(&requested)).contains("approval_pending"),
-        "{}",
-        printed(&requested)
-    );
-    let release = scoped(&["release", "hold", "--name", "app-thread"]);
-    assert!(!release.status.success());
-    fixture.restart();
-    assert_eq!(
-        fixture.ok(&["leases", "hold", "--space", &fixture.id("held")]),
-        expected
-    );
-    let (no, prompt) = fixture.interactive(&["rm", "--wait", &fixture.id("held")], "n\n");
-    assert!(!no.status.success());
-    assert!(prompt.contains("app-thread"), "{prompt}");
-    let removed = fixture.ok(&["rm", "--wait", &fixture.id("held"), "--yes"]);
-    assert_eq!(removed["holds"], expected);
-    let missing = fixture.add("missing-held");
+    let missing = fixture.add("missing");
     commit_file(
         Path::new(missing["path"].as_str().unwrap()),
-        "missing-held",
+        "missing",
         "work",
     );
-    fixture.ok(&[
-        "acquire",
-        "hold",
-        "--space",
-        &fixture.id("missing-held"),
-        "--name",
-        "app",
-    ]);
     fs::remove_dir_all(missing["path"].as_str().unwrap()).unwrap();
     fixture.restart();
-    wait_removed(&fixture, "missing-held");
-    assert!(!git(&fixture.repo, &["branch", "--list", "missing-held"]).is_empty());
+    wait_removed(&fixture, "missing");
+    assert!(!git(&fixture.repo, &["branch", "--list", "missing"]).is_empty());
 }
 
 #[test]

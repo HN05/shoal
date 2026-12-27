@@ -24,7 +24,6 @@ mod executions;
 mod files;
 mod forwarding;
 mod frames;
-mod holds;
 mod hub;
 mod items;
 mod launches;
@@ -82,7 +81,6 @@ pub use frames::{
     Encoding, FrameBuffer, FrameTooLarge, MAX_FRAME, Responses, byte_pieces, decode, frame,
     frame_pages, read, read_opening, read_response, text_pieces, write,
 };
-pub use holds::HoldMethod;
 pub use hub::{HubMethod, JoinVia};
 pub use items::{DownloadPiece, ItemContext, ItemMethod, RepoTarget, ViewPiece};
 pub use launches::{DetachedRun, LaunchAnswer, LaunchMethod, Launched, PooledLaunch, Started};

@@ -14,15 +14,13 @@ impl Content {
         executions: Vec<Execution>,
         sessions: SpaceSessions,
     ) -> Vec<Self> {
-        let (progress, holds, mut agent) = match &status.space {
+        let (progress, mut agent) = match &status.space {
             SpaceDetail::Workspace(worktree) => (
                 worktree.workspace.progress.clone(),
-                worktree.workspace.holds.clone(),
                 agent_of(&worktree.workspace, worktree.workspace.mode.clone()),
             ),
             SpaceDetail::Chat { chat } => (
                 chat.progress.clone(),
-                chat.holds.clone(),
                 agent_of(chat, Some(chat.agent_mode())),
             ),
         };
@@ -37,10 +35,7 @@ impl Content {
                 blocker: blocker.clone(),
             })
             .collect();
-        let mut leases = Leases {
-            holds,
-            ..Leases::default()
-        };
+        let mut leases = Leases::default();
         let mut usage = SpaceUsage {
             executions,
             tokens: status.tokens,

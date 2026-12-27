@@ -60,7 +60,6 @@ pub enum TargetCheck {
     Agent(AgentEvent),
     Convert(Conversion),
     Lifecycle(LifecycleEvent),
-    HeldSpace,
     MarkedSpace,
     /// A space whose agent session this machine's terminal hosts keep.
     SessionSpace,
@@ -87,7 +86,6 @@ pub enum StateReason {
     Unfinished,
     Converting,
     NoRepository,
-    UserHold,
     Stacked,
 }
 
@@ -127,7 +125,6 @@ impl TargetCheck {
             | Self::Space
             | Self::Workspace
             | Self::RunningSpace
-            | Self::HeldSpace
             | Self::MarkedSpace
             | Self::SessionSpace
             | Self::DirectorySpace => false,
@@ -199,7 +196,6 @@ impl TargetCheck {
             Self::Convert(event) => event.judge(space),
             Self::Agent(event) => event.judge(space),
             Self::Completion(event) => event.judge(space, &space.space_state),
-            Self::HeldSpace => present(!space.holds.is_empty()),
             Self::MarkedSpace => present(!space.review.is_empty()),
             Self::SessionSpace => Verdict::Needs(Observation::Session),
             Self::DirectorySpace => Verdict::Needs(Observation::Directory),
