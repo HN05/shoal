@@ -1,7 +1,7 @@
-use std::fs;
+use std::{fs, path::PathBuf};
 
 use super::*;
-use crate::test_support::{git, repository_with};
+use crate::test_support::{git, reftable_repository, repository, repository_with};
 
 const PARSER: &str =
     "fn parse() {\n    let input = read();\n    tokens(input)\n}\n\nfn tokens() {}\n";
@@ -20,8 +20,17 @@ async fn a_written_version_reads_back_and_hashes_as_its_file() {
 
 #[tokio::test]
 async fn a_space_s_ref_keeps_exactly_the_versions_its_records_keep() {
+    keeps_what_its_records_keep(repository).await;
+}
+
+#[tokio::test]
+async fn a_space_s_ref_in_a_reftable_keeps_exactly_the_versions_its_records_keep() {
+    keeps_what_its_records_keep(reftable_repository).await;
+}
+
+async fn keeps_what_its_records_keep(create: fn(&Path, &str) -> PathBuf) {
     let root = tempfile::tempdir().unwrap();
-    let repo = repository_with(root.path(), "repo", &[("parse.rs", PARSER)]);
+    let repo = create(root.path(), "repo");
     let reference = reference("w1");
     let (first, second) = (
         write(&repo, "first\n").await.unwrap(),
@@ -33,7 +42,8 @@ async fn a_space_s_ref_keeps_exactly_the_versions_its_records_keep() {
     let mut expected = vec![first.clone(), second];
     expected.sort();
     assert_eq!(kept(&repo, &reference).await.unwrap(), expected);
-    assert_eq!(spaces(&repo).await.unwrap(), ["w1"]);
+    let by_space = kept_by_space(&repo).await.unwrap();
+    assert_eq!(by_space, BTreeMap::from([("w1".to_owned(), expected)]));
 
     keep(&repo, &reference, std::slice::from_ref(&first))
         .await
@@ -42,7 +52,7 @@ async fn a_space_s_ref_keeps_exactly_the_versions_its_records_keep() {
 
     keep(&repo, &reference, &[]).await.unwrap();
     assert!(kept(&repo, &reference).await.unwrap().is_empty());
-    assert!(spaces(&repo).await.unwrap().is_empty());
+    assert!(kept_by_space(&repo).await.unwrap().is_empty());
 }
 
 #[tokio::test]

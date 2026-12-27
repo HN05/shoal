@@ -1,10 +1,11 @@
 //! Each space's ref in its repository holds exactly the versions its
 //! references keep, and goes with the last of them.
 use crate::{Coordination, daemon::Daemon};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::Result;
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_store::State;
 
 use super::records;
 use crate::{git, model::Repository};
@@ -47,13 +48,30 @@ impl Coordination {
     /// which leaves versions to prune.
     pub async fn expire_code_versions(&self, repo: &Repository) -> Result<bool> {
         let repository = repo.id.clone();
-        let recorded = records::spaces_in(&self.store.state(), &repository);
-        let mut spaces: BTreeSet<String> = recorded.iter().map(|space| space.to_string()).collect();
-        spaces.extend(git::code_versions::spaces(&repo.path).await?);
+        let kept = git::code_versions::kept_by_space(&repo.path).await?;
         let mut changed = false;
-        for space in spaces {
-            changed |= self.keep_versions_of(repo, &space.into()).await?;
+        for space in outdated(&self.store.state(), &repository, &kept) {
+            changed |= self.keep_versions_of(repo, &space).await?;
         }
         Ok(changed)
     }
+}
+
+/// The spaces whose refs, which keep `kept`, differ from what their records
+/// keep.
+fn outdated(
+    state: &State,
+    repository: &RepositoryId,
+    kept: &BTreeMap<String, Vec<String>>,
+) -> Vec<SpaceId> {
+    let recorded = records::spaces_in(state, repository);
+    let mut spaces: BTreeSet<String> = recorded.iter().map(|space| space.to_string()).collect();
+    spaces.extend(kept.keys().cloned());
+    (spaces.into_iter())
+        .filter_map(|space| {
+            let held = kept.get(&space).map_or(&[][..], Vec::as_slice);
+            let id = SpaceId::from(space);
+            (records::kept(state, &id) != held).then_some(id)
+        })
+        .collect()
 }

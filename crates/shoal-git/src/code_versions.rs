@@ -1,11 +1,11 @@
 //! The versions code references keep stay reachable under one ref per
 //! space, since a ref per blob would slow every Git command that lists refs.
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use anyhow::Result;
 use shoal_refs::CommitId;
 
-use super::{run_isolated, temporary_index::TemporaryIndex};
+use super::{reader, refs, run_isolated, temporary_index::TemporaryIndex};
 
 const REFS: &str = "refs/shoal/threads/";
 
@@ -13,11 +13,36 @@ pub fn reference(space: &str) -> String {
     format!("{REFS}{space}")
 }
 
-pub async fn spaces(repo: &Path) -> Result<Vec<String>> {
-    let refs = super::refs::list(repo, &[REFS]).await?;
-    Ok((refs.into_iter())
-        .filter_map(|reference| Some(reference.name.strip_prefix(REFS)?.to_owned()))
-        .collect())
+/// The versions each space's ref keeps, sorted, by space. One read covers
+/// every ref, since expiry asks for all of them while it holds the gates.
+pub async fn kept_by_space(repo: &Path) -> Result<BTreeMap<String, Vec<String>>> {
+    let git = async |repo: &Path| {
+        let mut by_space = BTreeMap::new();
+        for listed in refs::list(repo, &[REFS]).await? {
+            if let Some(space) = listed.name.strip_prefix(REFS) {
+                by_space.insert(space.to_owned(), kept(repo, &listed.name).await?);
+            }
+        }
+        Ok(by_space)
+    };
+    reader::read(repo, kept_in_process, git).await
+}
+
+fn kept_in_process(repo: &gix::Repository) -> Result<BTreeMap<String, Vec<String>>> {
+    let mut by_space = BTreeMap::new();
+    for mut reference in repo.references()?.prefixed(REFS)?.flatten() {
+        let name = reference.name().as_bstr().to_string();
+        let Some(space) = name.strip_prefix(REFS) else {
+            continue;
+        };
+        let mut blobs = Vec::new();
+        for entry in reference.peel_to_tree()?.iter() {
+            blobs.push(entry?.oid().to_string());
+        }
+        blobs.sort();
+        by_space.insert(space.to_owned(), blobs);
+    }
+    Ok(by_space)
 }
 
 pub async fn kept(repo: &Path, reference: &str) -> Result<Vec<String>> {
