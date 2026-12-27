@@ -302,5 +302,33 @@
     },
     "space": "work",
     "started_at": 108
+  },
+  {
+    "entry": "entry-9",
+    "holds": [
+      {
+        "reason": "memory",
+        "seconds": 60
+      }
+    ],
+    "kind": "job",
+    "light": false,
+    "memory": 1073741824,
+    "number": 10,
+    "queued_at": 10,
+    "rank": {
+      "base": "merging",
+      "priority": 50,
+      "tier": "merging"
+    },
+    "repository": "repo",
+    "run": {
+      "ci_job": {
+        "name": "rust",
+        "workflow": "ci.yml"
+      }
+    },
+    "space": "work",
+    "started_at": 109
   }
 ]

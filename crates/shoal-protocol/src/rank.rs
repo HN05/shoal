@@ -45,6 +45,7 @@ pub enum Tier {
     Started,
     Finishing,
     Checking,
+    Merging,
 }
 
 /// What ranks a space's work in a queue, carried with the space to another

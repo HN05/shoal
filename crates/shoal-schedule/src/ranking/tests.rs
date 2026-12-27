@@ -338,6 +338,26 @@ fn a_checking_job_goes_ahead_of_other_spaces_agents_with_open_prs() {
 }
 
 #[test]
+fn a_candidates_job_goes_ahead_of_a_prs_job_and_a_started_agents_command() {
+    let mut snapshot = snapshot();
+    space(&mut snapshot, "started", Tier::Started, 1);
+    space(&mut snapshot, "checked", Tier::Finishing, 2);
+    let command = Work::OneShot {
+        space: Some("started".into()),
+    };
+    entry(&mut snapshot, "command", command);
+    let pull = Work::Job {
+        run: None,
+        tier: Tier::Checking,
+        spaces: vec!["checked".into()],
+        default_branch: false,
+    };
+    entry(&mut snapshot, "pr", pull);
+    entry(&mut snapshot, "candidate", spaceless_job(Tier::Merging));
+    assert_eq!(order(&snapshot), ["candidate", "pr", "command"]);
+}
+
+#[test]
 fn a_conflicting_job_starts_after_the_rest_of_its_priority_however_long_it_waited() {
     let mut snapshot = snapshot();
     space(&mut snapshot, "rebasing", Tier::Finishing, 1);

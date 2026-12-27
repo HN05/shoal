@@ -188,3 +188,13 @@ fn a_branch_job_never_asks_about_conflicts() {
     );
     assert_eq!(job_tier(&job(branch, false), &asked).unwrap(), Tier::New);
 }
+
+#[test]
+fn a_job_on_the_merge_queues_candidate_is_merging() {
+    let tier = |branch: &str| {
+        let job = job(Trigger::Branch(branch.into()), false);
+        job_tier(&job, &|_| Ok(false)).unwrap()
+    };
+    assert_eq!(tier("shoal/queue/main"), Tier::Merging);
+    assert_eq!(tier("shoal/queued"), Tier::New);
+}

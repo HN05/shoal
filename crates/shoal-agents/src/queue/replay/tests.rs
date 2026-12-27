@@ -1569,6 +1569,7 @@ fn arrivals() -> impl Strategy<Value = Vec<Arrival>> {
         Just(Tier::Started),
         Just(Tier::Finishing),
         Just(Tier::Checking),
+        Just(Tier::Merging),
     ];
     let priority = prop_oneof![
         Just(Priority::LOW),

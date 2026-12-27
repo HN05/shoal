@@ -13,6 +13,7 @@ use crate::{
 };
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::rank::Tier;
+use shoal_refs::is_merge_queue_branch;
 use shoal_schedule::{
     run_order::RunPlace,
     snapshot::{Entry, PINNED, Work},
@@ -179,12 +180,14 @@ pub fn job_work(
 
 /// A job's own tier: conflicting on a PR head that must be rebased before
 /// it merges, checking on another PR head or the default branch, which every
-/// agent with an open PR waits for, else new.
+/// agent with an open PR waits for, merging on the merge queue's candidate,
+/// which every queued PR waits for, else new.
 fn job_tier(job: &QueuedJob, conflicting: Conflicting<'_>) -> Result<Tier> {
-    Ok(match job.run.trigger {
+    Ok(match &job.run.trigger {
         Trigger::Pull { .. } if conflicting(&job.run)? => Tier::Conflicting,
         Trigger::Pull { .. } => Tier::Checking,
         _ if job.default_branch => Tier::Checking,
+        Trigger::Branch(branch) if is_merge_queue_branch(branch) => Tier::Merging,
         _ => Tier::New,
     })
 }

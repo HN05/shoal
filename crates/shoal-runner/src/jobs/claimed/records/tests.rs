@@ -157,6 +157,7 @@ fn admitted_claims() -> Vec<StoredClaim> {
             Tier::Started,
             Tier::Finishing,
             Tier::Checking,
+            Tier::Merging,
         ]
         .map(ranked),
     );

@@ -37799,7 +37799,7 @@
                         "dependency": "blocked",
                         "from": "from 0"
                       },
-                      "tier": "new",
+                      "tier": "merging",
                       "tier_from": {
                         "dependency": "probe",
                         "from": "from 0"

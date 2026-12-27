@@ -1626,7 +1626,8 @@
         "new",
         "started",
         "finishing",
-        "checking"
+        "checking",
+        "merging"
       ],
       "type": "string"
     },

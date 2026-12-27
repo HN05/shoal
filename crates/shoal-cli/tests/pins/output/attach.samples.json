@@ -1527,7 +1527,7 @@
         "dependency": "lock",
         "from": "from 0"
       },
-      "tier": "new",
+      "tier": "merging",
       "tier_from": {
         "dependency": "cache",
         "from": "from 0"

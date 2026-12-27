@@ -7655,7 +7655,7 @@
                 "dependency": "serves",
                 "from": "from 4"
               },
-              "tier": "started",
+              "tier": "merging",
               "tier_from": {
                 "dependency": "thread",
                 "from": "from 4"

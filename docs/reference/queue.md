@@ -282,6 +282,7 @@ machines from their latest reports. Tier breaks the next tie.
 
 | Tier, highest first | Work |
 | --- | --- |
+| `merging` | CI on the [merge queue](issues.md#through-the-merge-queue)'s candidate |
 | `checking` | CI on PRs and the default branch |
 | `finishing` | Agents whose space opened or was assigned an observed open, non-draft PR |
 | `started` | Restores of agents that have worked in the space |

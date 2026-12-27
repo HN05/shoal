@@ -171,6 +171,13 @@ fn queue_status_names_the_work_a_launch_waits_for() {
             .0
             .ends_with("priority urgent (from 7, its parent), conflicting"),
     );
+    let mut candidate = conflicting.clone();
+    candidate.rank.as_mut().unwrap().tier = Tier::Merging;
+    assert!(
+        queue_status_cell(&candidate, false)
+            .0
+            .ends_with("priority urgent (from 7, its parent), merging"),
+    );
     let rank = entry.rank.as_mut().unwrap();
     rank.shared_areas = vec![
         SharedArea {

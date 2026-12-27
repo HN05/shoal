@@ -66,7 +66,7 @@ fn waits() -> Vec<QueueWait> {
     let mut waits = vec![
         wait(0, WaitKind::Launch, None),
         wait(1, WaitKind::Restore, None),
-        wait(2, WaitKind::Job, Some(job)),
+        wait(2, WaitKind::Job, Some(job.clone())),
         wait(3, WaitKind::Review, None),
         wait(4, WaitKind::Command, Some(command)),
         wait(5, WaitKind::SeedBuild, None),
@@ -98,6 +98,13 @@ fn waits() -> Vec<QueueWait> {
         cache: "target".into(),
     };
     waits.push(wait(8, WaitKind::SeedBuild, Some(warming)));
+    let mut candidate = wait(9, WaitKind::Job, Some(job));
+    candidate.rank = Some(WaitRank {
+        priority: Priority::NORMAL,
+        tier: Tier::Merging,
+        base: Tier::Merging,
+    });
+    waits.push(candidate);
     waits
 }
 

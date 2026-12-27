@@ -739,7 +739,7 @@
               "dependency": "lock",
               "from": "from 0"
             },
-            "tier": "new",
+            "tier": "merging",
             "tier_from": {
               "dependency": "parent",
               "from": "from 0"
