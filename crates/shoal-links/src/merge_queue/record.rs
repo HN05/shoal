@@ -9,18 +9,6 @@ use crate::merge_queue::snapshot::{RecordedPr, TipRecord};
 
 const TITLE: &str = "Merge queue batch";
 
-const QUEUE_BRANCHES: &str = "shoal/queue/";
-
-/// The branch that holds the candidate in flight for `default_branch`.
-pub fn queue_branch(default_branch: &BranchName) -> BranchName {
-    BranchName::from(format!("{QUEUE_BRANCHES}{default_branch}"))
-}
-
-/// Whether `branch` is a merge queue's, which only the queue changes.
-pub fn is_queue_branch(branch: &BranchName) -> bool {
-    branch.as_str().starts_with(QUEUE_BRANCHES)
-}
-
 /// The ref of the record, outside `refs/heads` so that no forge lists it as
 /// a branch or runs CI on it.
 pub fn record_ref(default_branch: &BranchName) -> String {

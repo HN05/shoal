@@ -162,6 +162,18 @@ text_ref!(
     BranchName
 );
 
+const MERGE_QUEUE_BRANCHES: &str = "shoal/queue/";
+
+/// The branch that holds the merge queue's candidate for `default_branch`.
+pub fn merge_queue_branch(default_branch: &BranchName) -> BranchName {
+    BranchName::from(format!("{MERGE_QUEUE_BRANCHES}{default_branch}"))
+}
+
+/// Whether the branch `name` is a merge queue's, which only the queue changes.
+pub fn is_merge_queue_branch(name: &str) -> bool {
+    name.starts_with(MERGE_QUEUE_BRANCHES)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InvalidBranchName(pub String);
 

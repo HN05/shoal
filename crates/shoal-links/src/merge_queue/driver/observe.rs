@@ -19,12 +19,12 @@ use shoal_forge_types::{
     numbers::PullNumber,
 };
 use shoal_protocol::time::UnixTime;
-use shoal_refs::CommitId;
+use shoal_refs::{CommitId, merge_queue_branch};
 
 use crate::merge_queue::{
     driver::Round,
     queued::QueuedPr,
-    record::{StoredRecord, queue_branch, record_ref},
+    record::{StoredRecord, record_ref},
     snapshot::{OwnChecks, PrState, QueueLabel, QueuePr, Snapshot},
 };
 
@@ -103,7 +103,7 @@ impl Round<'_> {
     /// heads of `numbers` in one fetch, so the refs agree with each other.
     async fn fetch_refs(&self, numbers: &[u64]) -> Result<(QueueRefs, BTreeMap<u64, CommitId>)> {
         let default = shoal_git::local_ref(self.default_branch);
-        let queue = shoal_git::local_ref(&queue_branch(self.default_branch));
+        let queue = shoal_git::local_ref(&merge_queue_branch(self.default_branch));
         let record = record_ref(self.default_branch);
         let pulls: Vec<(u64, String)> = (numbers.iter())
             .filter_map(|&number| {

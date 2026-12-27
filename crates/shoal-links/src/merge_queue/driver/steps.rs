@@ -22,12 +22,12 @@ use shoal_forge_types::{
     numbers::PullNumber,
 };
 use shoal_git::leased_push::{self, RefUpdate, UpdateOutcome};
-use shoal_refs::CommitId;
+use shoal_refs::{CommitId, merge_queue_branch};
 
 use crate::merge_queue::{
     comments::{FailedCheck, Queue, removal_comment},
     driver::{Round, observe::Observed},
-    record::{StoredRecord, queue_branch, record_ref},
+    record::{StoredRecord, record_ref},
     snapshot::TipRecord,
     step::{Batch, Removal, Step},
 };
@@ -142,7 +142,7 @@ impl Round<'_> {
     async fn push_batch(&self, batch: &Batch, observed: &Observed) -> Result<Taken> {
         let record = self.write_record(&batch.record, false).await?;
         let queue = RefUpdate {
-            reference: shoal_git::local_ref(&queue_branch(self.default_branch)),
+            reference: shoal_git::local_ref(&merge_queue_branch(self.default_branch)),
             expected: observed.refs.queue_branch.clone(),
             new: Some(batch.record.tip.clone()),
         };
@@ -214,7 +214,7 @@ impl Round<'_> {
         let mut updates = vec![self.record_update(observed, None)];
         if let Some(tip) = &observed.refs.queue_branch {
             updates.push(RefUpdate {
-                reference: shoal_git::local_ref(&queue_branch(self.default_branch)),
+                reference: shoal_git::local_ref(&merge_queue_branch(self.default_branch)),
                 expected: Some(tip.clone()),
                 new: None,
             });

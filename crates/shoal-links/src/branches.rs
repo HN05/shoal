@@ -19,9 +19,9 @@ use shoal_protocol::{
     model::{Repository, Workspace},
     protocol::RepoTarget,
 };
-use shoal_refs::{BranchName, CommitId};
+use shoal_refs::{BranchName, CommitId, is_merge_queue_branch};
 
-use crate::{Links, daemon::Daemon, merge_queue, place::Access, target::ForgeTarget};
+use crate::{Links, daemon::Daemon, place::Access, target::ForgeTarget};
 
 const CHECKS_AT_ONCE: usize = 8;
 
@@ -91,7 +91,7 @@ impl Links {
 /// offers them, such as for deletion.
 fn without_queue_branches(branches: Vec<ForgeBranch>) -> Vec<ForgeBranch> {
     (branches.into_iter())
-        .filter(|branch| !merge_queue::record::is_queue_branch(&branch.name))
+        .filter(|branch| !is_merge_queue_branch(branch.name.as_str()))
         .collect()
 }
 
