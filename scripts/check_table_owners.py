@@ -80,7 +80,7 @@ def problems(root, directories, owners):
 def misplaced_sql(root, directories, owners, declared):
     """Each table of *declared*, {table: crate}, that SQL names outside its
     owner and that crate."""
-    workspace = Workspace(directories, {})
+    workspace = Workspace(directories, build_dependents={}, dev_dependents={})
     found = []
     for path, text, literals in sql_texts(root, directories):
         crate = workspace.owner(path)

@@ -45,6 +45,24 @@ class AffectedPackagesTests(unittest.TestCase):
         self.assertEqual(WORKSPACE.affected(["crates/proxy/src/lib.rs", "crates/daemon/x.md"]),
                          ["daemon", "proxy", "shoal"])
 
+    def test_a_dev_dependent_is_followed_only_when_it_is_also_built_from_the_change(self):
+        packages = [
+            package("base", "crates/base"),
+            package("middle", "crates/middle", ("base", None)),
+            package("tested", "crates/tested", ("base", "dev")),
+            package("above-tested", "crates/above-tested", ("tested", None)),
+            package("middle-tested", "crates/middle-tested", ("middle", "dev")),
+            package("both", "crates/both", ("base", "dev"), ("middle", "build")),
+            package("above-both", "crates/above-both", ("both", None)),
+        ]
+        workspace = Workspace.from_metadata({
+            "workspace_root": "/work",
+            "workspace_members": [package["id"] for package in packages],
+            "packages": packages,
+        })
+        self.assertEqual(workspace.affected(["crates/base/src/lib.rs"]),
+                         ["above-both", "base", "both", "middle", "middle-tested", "tested"])
+
     def test_the_root_package_owns_only_its_sources_and_tests(self):
         self.assertEqual(WORKSPACE.affected(["src/main.rs"]), ["shoal"])
         self.assertEqual(WORKSPACE.affected(["tests/fixtures/forge.py"]), ["shoal"])

@@ -48,7 +48,7 @@ def made_writers(workspace, path, code, writers):
 def problems(root, directories, writers):
     """Each writer that a crate other than its owner makes, each public writer
     *writers* does not name, and each it names that no kind declares."""
-    workspace = Workspace(directories, {})
+    workspace = Workspace(directories, build_dependents={}, dev_dependents={})
     every = [directory for owned in directories.values() for directory in owned]
     found, declared = [], set()
     for path in sources(root, every):

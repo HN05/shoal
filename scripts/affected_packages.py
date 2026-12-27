@@ -1,5 +1,6 @@
 """Print the workspace packages a branch's commits can affect: those whose
-directory they change and every package that depends on one of them.
+directory they change, every package built from one of them, and every
+package whose tests alone depend on one of those.
 
 It prints `all` when every package is affected or Git finds no merge base
 with the base commit, else each affected package's name on a line of its
@@ -58,9 +59,12 @@ class Workspace:
     # Each package's directories, relative to the workspace root and ending
     # in `/`.
     directories: dict
-    # Each package's dependents in the workspace, through normal, build and
-    # dev dependencies alike.
-    dependents: dict
+    # Each package's dependents in the workspace through normal and build
+    # dependencies, whose own build changes with the package.
+    build_dependents: dict
+    # Each package's dependents through dev dependencies, whose tests alone
+    # change with the package.
+    dev_dependents: dict
 
     @classmethod
     def from_metadata(cls, metadata):
@@ -69,7 +73,8 @@ class Workspace:
         packages = [package for package in metadata["packages"] if package["id"] in members]
         names = {package["name"] for package in packages}
         directories = {}
-        dependents = {name: set() for name in names}
+        build_dependents = {name: set() for name in names}
+        dev_dependents = {name: set() for name in names}
         for package in packages:
             directory = PurePosixPath(package["manifest_path"]).parent.relative_to(root)
             directories[package["name"]] = (
@@ -77,8 +82,9 @@ class Workspace:
                 else (f"{directory}/",))
             for dependency in package["dependencies"]:
                 if dependency.get("path") and dependency["name"] in names:
+                    dependents = dev_dependents if dependency["kind"] == "dev" else build_dependents
                     dependents[dependency["name"]].add(package["name"])
-        return cls(directories, dependents)
+        return cls(directories, build_dependents, dev_dependents)
 
     @property
     def root(self):
@@ -99,9 +105,10 @@ class Workspace:
                 selected.add(owner)
         pending = list(selected)
         while pending:
-            for dependent in self.dependents[pending.pop()] - selected:
+            for dependent in self.build_dependents[pending.pop()] - selected:
                 selected.add(dependent)
                 pending.append(dependent)
+        selected = selected.union(*(self.dev_dependents[name] for name in selected))
         return ALL if selected == set(self.directories) else sorted(selected)
 
     def integration_modules(self, paths, modules_by_crate):
