@@ -5,6 +5,7 @@ use crate::notifications::AlertKind;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::stand_in::Fixture;
 use shoal_core::test_support::repository;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::removal::{WorktreeGoes, WorktreeRelease};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -210,4 +211,37 @@ async fn the_last_holders_release_removes_the_worktree_and_tells_its_readers() {
         .map(|alert| alert.resent().kind)
         .collect();
     assert_eq!(kinds, [AlertKind::ReadEnded]);
+}
+
+#[tokio::test]
+async fn holds_keep_a_worktree_no_remaining_space_works_in() {
+    let manager = Fixture::new().await;
+    let (fix, docs) = workspaces(&manager).await;
+    let worktree = &fix.repository.worktree.id;
+    (manager.spaces)
+        .set_worktree_access(
+            &*manager,
+            &docs.id,
+            worktree,
+            Access::Read,
+            held("reviews it"),
+        )
+        .await
+        .unwrap();
+    let left = |removed: &[SpaceId]| {
+        manager
+            .spaces
+            .left_to_holders(&[fix.repository_id()], removed)
+    };
+    assert_eq!(left(&[]), [], "the spaces work in their worktrees");
+    let kept = left(std::slice::from_ref(&fix.id));
+    let [listed] = &kept[..] else {
+        panic!("{kept:?}");
+    };
+    assert_eq!(&listed.worktree.id, worktree);
+    let [holder] = &listed.accessors[..] else {
+        panic!("{listed:?}");
+    };
+    assert_eq!((&holder.id, &holder.hold), (&docs.id, &held("reviews it")));
+    assert_eq!(left(&[fix.id.clone(), docs.id.clone()]), []);
 }

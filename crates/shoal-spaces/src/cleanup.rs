@@ -411,6 +411,11 @@ pub async fn on_request(
     };
     let spaces = deepest_first(daemon, targets.spaces).await?;
     remove_on_request(daemon, &mut report, spaces, &selection.spaces).await?;
+    if dry_run && selection.spaces != Pick::None {
+        let repositories: Vec<&RepositoryId> =
+            targets.repositories.iter().map(|repo| &repo.id).collect();
+        report.worktrees = (daemon.spaces()).left_to_holders(&repositories, &report.removed_ids);
+    }
     report.caches =
         empty_caches_on_request(daemon, dry_run, targets.repositories, &selection.caches).await?;
     Ok(report)

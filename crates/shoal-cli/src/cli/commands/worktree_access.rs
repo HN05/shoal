@@ -153,7 +153,7 @@ fn released_text(worktree: &WorktreeRef, released: WorktreeRelease) -> String {
     }
 }
 
-fn listing(listed: &[ListedWorktree], palette: Palette) -> Vec<String> {
+pub(super) fn listing(listed: &[ListedWorktree], palette: Palette) -> Vec<String> {
     let rows = (listed.iter())
         .flat_map(|listed| listed.accessors.iter())
         .map(ui::accessor_cells)

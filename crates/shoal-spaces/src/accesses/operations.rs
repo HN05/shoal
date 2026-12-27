@@ -1,7 +1,9 @@
 use anyhow::{Context as _, Result, ensure};
+use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::removal::WorktreeRelease;
+use shoal_store::workspace_records::WorkspaceRow;
 use shoal_store::{State, Write};
 
 use super::changes::{self, Names, Release};
@@ -74,17 +76,22 @@ impl Spaces {
 
     pub fn listed_worktrees(&self) -> Vec<ListedWorktree> {
         let state = self.store.state();
-        let ids: Vec<WorktreeId> = (shoal_store::spaces::workspace_rows(&state))
-            .map(|row| row.id.clone())
-            .collect();
-        let mut listed: Vec<ListedWorktree> = (records::worktrees(&state, &ids).into_iter())
-            .map(|worktree| ListedWorktree {
-                accessors: accessors(&state, &worktree.id),
-                worktree,
-            })
-            .collect();
-        listed.sort_by_key(|listed| listed.worktree.number);
-        listed
+        listed(&state, shoal_store::spaces::workspace_rows(&state))
+    }
+
+    /// The worktrees of `repositories` that only holds keep once the spaces
+    /// `removed` are gone, each with the spaces that then hold it.
+    pub fn left_to_holders(
+        &self,
+        repositories: &[&RepositoryId],
+        removed: &[SpaceId],
+    ) -> Vec<ListedWorktree> {
+        let state = self.store.state();
+        let rows = shoal_store::spaces::workspace_rows(&state)
+            .filter(|row| repositories.contains(&&row.repository_id));
+        (listed(&state, rows).into_iter())
+            .filter_map(|listed| held_without(listed, removed))
+            .collect()
     }
 }
 
@@ -115,6 +122,33 @@ fn ensure_ready(state: &State, worktree: &WorktreeId) -> Result<()> {
 fn names(state: &State, space: &SpaceId, worktree: &WorktreeId) -> (String, String) {
     let shown = shoal_store::spaces::shown(state, space).to_string();
     (format!("space {shown}"), records::label(state, worktree))
+}
+
+fn listed<'a>(state: &State, rows: impl Iterator<Item = &'a WorkspaceRow>) -> Vec<ListedWorktree> {
+    let ids: Vec<WorktreeId> = rows.map(|row| row.id.clone()).collect();
+    let mut listed: Vec<ListedWorktree> = (records::worktrees(state, &ids).into_iter())
+        .map(|worktree| ListedWorktree {
+            accessors: accessors(state, &worktree.id),
+            worktree,
+        })
+        .collect();
+    listed.sort_by_key(|listed| listed.worktree.number);
+    listed
+}
+
+/// `listed` with only its holders, unless a space other than `removed` works
+/// there or none holds it.
+fn held_without(listed: ListedWorktree, removed: &[SpaceId]) -> Option<ListedWorktree> {
+    let mut accessors = listed.accessors;
+    accessors.retain(|accessor| !removed.contains(&accessor.id));
+    if accessors.iter().any(|accessor| accessor.works_there) {
+        return None;
+    }
+    accessors.retain(|accessor| accessor.hold.is_some());
+    (!accessors.is_empty()).then_some(ListedWorktree {
+        worktree: listed.worktree,
+        accessors,
+    })
 }
 
 fn accessors(state: &State, worktree: &WorktreeId) -> Vec<WorktreeAccessor> {

@@ -1,3 +1,4 @@
+use super::super::worktree_access;
 use super::*;
 use crate::cli::{
     context::CommandContext,
@@ -28,6 +29,9 @@ pub(super) fn render(report: &Report, json: bool) {
     }
     outputs::show(cleanup);
     show_kept(cleanup);
+    for line in held(cleanup, Palette::stdout(json)) {
+        outln!("{line}");
+    }
     let palette = Palette::stderr(json);
     for retained in &cleanup.retained {
         eprintln!(
@@ -144,3 +148,17 @@ fn show_kept(cleanup: &ManualCleanup) {
         outln!("  {}  {}", shoal_text::pad(&kept.space, width), kept.reason);
     }
 }
+
+/// The worktrees holds keep, each with who holds it and why.
+fn held(cleanup: &ManualCleanup, palette: Palette) -> Vec<String> {
+    if cleanup.worktrees.is_empty() {
+        return Vec::new();
+    }
+    let lines = worktree_access::listing(&cleanup.worktrees, palette).into_iter();
+    std::iter::once("Worktrees kept by holds:".to_owned())
+        .chain(lines.map(|line| format!("  {line}")))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

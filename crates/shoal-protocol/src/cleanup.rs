@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 
-use crate::model::CleanupReason;
+use crate::model::{CleanupReason, ListedWorktree};
 
 pub mod machine;
 
@@ -19,6 +19,10 @@ pub struct ManualCleanup {
     pub retained: Vec<Retained>,
     #[serde(default)]
     pub kept: Vec<Kept>,
+    /// The worktrees no space would work in, which holds keep, each with the
+    /// spaces that hold it. A dry run lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worktrees: Vec<ListedWorktree>,
     #[serde(default)]
     pub caches: Vec<CacheCleanup>,
     #[serde(default)]

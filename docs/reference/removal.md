@@ -676,6 +676,8 @@ shoal cleanup caches --repo project  # Empty one repository's shared caches
 - `kept`: by `space`, the reason its `cleanup` section gives for keeping each
   other space,
   or `agent_running` for one whose agent runs.
+- `worktrees`: in a dry run, the worktrees that only holds would keep, with
+  the spaces that hold each and their reasons.
 
 Without a terminal, or with `--dry-run`, it stops there. On a terminal, a
 picker offers spaces, kept branches, output resets and unused caches, with
