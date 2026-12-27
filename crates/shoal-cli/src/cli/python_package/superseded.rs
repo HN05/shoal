@@ -41,6 +41,10 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         ],
     ),
     (&["caffeinate"], &["shoal/machines/caffeinate"]),
+    (
+        &["cleanup", "branches"],
+        &["shoal/branches/kept", "shoal/branches/delete_kept"],
+    ),
     (&["checkpoint"], &["shoal/checkpoints/take"]),
     (&["ci", "approve"], &["shoal/ci/approve"]),
     (
@@ -56,6 +60,7 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
     (&["config", "reload"], &["shoal/config/reload"]),
     (&["config", "show"], &["shoal/config/show"]),
     (&["conflicts"], &["shoal/diffs/conflicts"]),
+    (&["daemon", "slow"], &["shoal/daemon/slow_units"]),
     (
         &["demo", "ls"],
         &["shoal/demos/list", "shoal/demos/configured"],

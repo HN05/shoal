@@ -668,6 +668,10 @@ arguments. Import the parameter classes from `shoal.rpc.types` and
 | `shoal.branch.base()` | `shoal.rpc.branches.base()` |
 | `shoal.branch.base.set("s12")` | `shoal.rpc.branches.set_base("s12")` |
 | `shoal.branch.base.clear()` | `shoal.rpc.branches.clear_base()` |
+| `shoal.cleanup.branches(dry_run=True)` | `shoal.rpc.branches.kept()` |
+| `shoal.cleanup.branches("topic", repo="r3", yes=True)` | `shoal.rpc.branches.delete_kept(plan=[b for b in shoal.rpc.branches.kept(repository="r3") if b.branch == "topic"])` |
+| `shoal.cleanup.branches(all=True, yes=True)` | `shoal.rpc.branches.delete_kept(plan=shoal.rpc.branches.kept())` |
+| `shoal.daemon.slow(since="1h")` | `shoal.rpc.daemon.slow_units(since=int(time.time()) - 3600)` |
 | `shoal.network.ls()` | `shoal.rpc.network.members()` |
 | `shoal.network.ls(devices=True)` | `shoal.rpc.network.devices()` |
 | `shoal.network.join(code)` | `shoal.rpc.network.join(JoinViaCode(code=code))` |
