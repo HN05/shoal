@@ -13,6 +13,8 @@ use shoal_states::states;
 
 use crate::{byte_counts::ByteCount, time::UnixTime};
 
+pub mod text;
+
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]

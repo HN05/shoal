@@ -4,6 +4,7 @@ use crate::cli::{
     leaf::{Effect, LeafCommand, Prints},
 };
 use anyhow::{Result, bail, ensure};
+use shoal_protocol::events::text::short_ref;
 use shoal_protocol::reach::Question;
 
 use crate::client::output::workspaces::Bases;
@@ -11,7 +12,7 @@ use crate::{
     cli::{
         args::changes::BaseCommand,
         context::Context,
-        text::{Text, short_ref},
+        text::Text,
         ui::{self, Acting},
     },
     model::{Located, RefWorktree, SpaceRef, Workspace, WorkspaceRef, WrittenWorktree},
