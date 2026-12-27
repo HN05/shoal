@@ -4,6 +4,8 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 use shoal_refs::CommitId;
 
+use crate::commit_answers::CommitAnswers;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeriesCommit {
     pub commit: CommitId,
@@ -13,8 +15,21 @@ pub struct SeriesCommit {
 }
 
 /// The commits of `base..head` in `repo`, oldest first; none when the
-/// series holds a merge, whose changes no patch ID states.
+/// series holds a merge, whose changes no patch ID states. Remembered, since
+/// each poll of a head's review status asks and the patches take seconds.
 pub async fn commits(
+    repo: &Path,
+    base: &CommitId,
+    head: &CommitId,
+) -> Result<Option<Vec<SeriesCommit>>> {
+    static SERIES: CommitAnswers<Option<Vec<SeriesCommit>>> = CommitAnswers::new();
+    (SERIES.get(repo, base, head, async || {
+        read_commits(repo, base, head).await
+    }))
+    .await
+}
+
+async fn read_commits(
     repo: &Path,
     base: &CommitId,
     head: &CommitId,
@@ -35,7 +50,7 @@ pub async fn commits(
         ],
     )
     .await?;
-    let patch_ids = patch_ids_by_commit(repo, &range).await?;
+    let patch_ids = patch_ids_by_commit(repo, &range, head).await?;
     let commits = (listed.lines())
         .map(|line| listed_commit(line, &patch_ids))
         .collect::<Result<_>>()?;
@@ -67,8 +82,13 @@ fn listed_commit(line: &str, patch_ids: &HashMap<String, String>) -> Result<Seri
     })
 }
 
-async fn patch_ids_by_commit(repo: &Path, range: &str) -> Result<HashMap<String, String>> {
+async fn patch_ids_by_commit(
+    repo: &Path,
+    range: &str,
+    head: &CommitId,
+) -> Result<HashMap<String, String>> {
     let mut log = crate::isolated_command(repo);
+    log.arg(format!("--attr-source={head}"));
     log.args([
         "log",
         "--no-color",

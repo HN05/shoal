@@ -1,5 +1,7 @@
 use std::fs;
 
+use shoal_refs::CommitId;
+
 use crate::test_support::{commit, git, git_with_identity, repository};
 
 #[tokio::test]
@@ -14,10 +16,23 @@ async fn a_conflicted_merge_lists_its_conflicted_paths() {
     git(&repo, &["switch", "-q", "main"]);
     fs::write(repo.join("tracked"), "main\n").unwrap();
     commit(&repo, "tracked");
-    let paths = super::merge_conflicts(&repo, "main", "other")
-        .await
-        .unwrap();
+    let rev = |name| CommitId::from(git(&repo, &["rev-parse", name]).trim());
+    let (main, other) = (rev("main"), rev("other"));
+    let paths = super::merge_conflicts(&repo, &main, &other).await.unwrap();
     assert_eq!(paths, ["tracked"]);
+
+    let objects = repo.join(".git/objects");
+    fs::rename(&objects, root.path().join("objects")).unwrap();
+    fs::create_dir(&objects).unwrap();
+    let again = super::merge_conflicts(&repo, &main, &other).await.unwrap();
+    assert_eq!(again, paths, "the same commits are not merged again");
+
+    fs::remove_dir(&objects).unwrap();
+    fs::rename(root.path().join("objects"), &objects).unwrap();
+    fs::create_dir_all(repo.join(".git/info")).unwrap();
+    fs::write(repo.join(".git/info/attributes"), "tracked merge=union\n").unwrap();
+    let merged = super::merge_conflicts(&repo, &main, &other).await.unwrap();
+    assert!(merged.is_empty(), "new attributes merge again: {merged:?}");
 }
 
 #[tokio::test]

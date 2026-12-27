@@ -109,6 +109,27 @@ async fn an_unrelated_history_is_not_merged() {
 }
 
 #[tokio::test]
+async fn uncommitted_attributes_leave_a_picked_commit_merged() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let change = |first: &str, last: &str| {
+        let text = format!("{first}\n{}{last}\n", "unchanged\n".repeat(10));
+        fs::write(repo.join("file"), text).unwrap();
+        commit(&repo, "file");
+    };
+    change("first", "last");
+    git(&repo, &["checkout", "-q", "-b", "topic"]);
+    change("picked", "last");
+    git(&repo, &["checkout", "-q", "main"]);
+    change("first", "other");
+    change("picked", "other");
+    change("later", "other");
+
+    fs::write(repo.join(".gitattributes"), "file -diff\n").unwrap();
+    assert!(super::merged_into(&repo, "topic", "main").await.unwrap());
+}
+
+#[tokio::test]
 async fn merged_into_sees_merges_squashes_and_rebases() {
     let root = tempfile::tempdir().unwrap();
     let repo = repository(root.path(), "repo");

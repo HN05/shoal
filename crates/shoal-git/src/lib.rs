@@ -8,6 +8,7 @@ pub mod candidate;
 pub mod changes;
 pub mod clone_base;
 pub mod code_versions;
+mod commit_answers;
 pub(crate) mod config;
 pub mod config_env;
 pub mod conflicts;

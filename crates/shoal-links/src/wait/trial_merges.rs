@@ -96,7 +96,7 @@ async fn trial_merge(
             return Ok(Trial::MissingCommits);
         }
     }
-    let files = git::conflicts::merge_conflicts(repo, head.as_str(), base.as_str()).await?;
+    let files = git::conflicts::merge_conflicts(repo, head, base).await?;
     if !files.is_empty() {
         return Ok(Trial::Conflicts);
     }

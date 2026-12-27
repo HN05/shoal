@@ -235,8 +235,9 @@ impl Spaces {
         if !self.changed_files.may_conflict(path, pair).await? {
             return Ok(Merge::Disjoint);
         }
-        let (head, other) = (pair.side.head.as_str(), pair.other.head.as_str());
+        let (head, other) = (&pair.side.head, &pair.other.head);
         let files = git::conflicts::merge_conflicts(path, head, other).await?;
+        let (head, other) = (head.as_str(), other.as_str());
         let changed_on_both_sides =
             git::conflicts::changed_on_both_sides(path, head, other, &sensitive.patterns).await?;
         Ok(Merge::Tried(Found {

@@ -1,13 +1,9 @@
-use std::{
-    collections::HashMap,
-    path::Path,
-    sync::{LazyLock, Mutex, PoisonError},
-};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use shoal_refs::{BranchName, CommitId};
 
-use super::{default_branch::DefaultBranch, run};
+use super::{commit_answers::CommitAnswers, default_branch::DefaultBranch, run};
 use crate::fsutil::off_runtime;
 
 pub async fn porcelain(repo: &Path) -> Result<String> {
@@ -256,27 +252,14 @@ pub async fn unkept_commits_by(
 /// unchanged (squash merges), or every commit since the fork point, none of
 /// them a merge, has an equivalent patch on it (rebase merges).
 ///
-/// The answer depends only on the two commits, so it is remembered by their
-/// IDs: cleanup asks again on every pass, and `git cherry` reads every commit
-/// since the fork point.
+/// Remembered, since cleanup asks again on every pass, and `git cherry` reads
+/// every commit since the fork point.
 pub async fn merged_into(repo: &Path, rev: &str, target: &str) -> Result<bool> {
-    pub(crate) static ANSWERS: LazyLock<Mutex<HashMap<(String, String), bool>>> =
-        LazyLock::new(Mutex::default);
-    let key = (
-        super::resolve_commit(repo, rev, run).await?.to_string(),
-        super::resolve_commit(repo, target, run).await?.to_string(),
-    );
-    let answers = || ANSWERS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(&merged) = answers().get(&key) {
-        return Ok(merged);
-    }
-    let merged = target_has_changes(repo, &key.0, &key.1).await?;
-    let mut answers = answers();
-    if answers.len() >= 4096 {
-        answers.clear();
-    }
-    answers.insert(key, merged);
-    Ok(merged)
+    static MERGED: CommitAnswers<bool> = CommitAnswers::new();
+    let head = super::resolve_commit(repo, rev, run).await?;
+    let target = super::resolve_commit(repo, target, run).await?;
+    let ask = async || target_has_changes(repo, head.as_str(), target.as_str()).await;
+    MERGED.get(repo, &head, &target, ask).await
 }
 
 async fn target_has_changes(repo: &Path, head: &str, target: &str) -> Result<bool> {
@@ -302,7 +285,8 @@ async fn target_has_changes(repo: &Path, head: &str, target: &str) -> Result<boo
     if merges.trim() != "0" {
         return Ok(false);
     }
-    let cherry = run(repo, &["cherry", target, head]).await?;
+    let attributes = format!("--attr-source={target}");
+    let cherry = run(repo, &[&attributes, "cherry", target, head]).await?;
     Ok(cherry.lines().all(|line| line.starts_with('-')))
 }
 

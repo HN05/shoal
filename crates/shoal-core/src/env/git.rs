@@ -55,6 +55,7 @@ struct Inherited {
     search_path: OsString,
     handed_down: Option<String>,
     hands_down: bool,
+    user_attributes: Option<PathBuf>,
 }
 
 static INHERITED: OnceLock<Inherited> = OnceLock::new();
@@ -71,7 +72,21 @@ pub fn keep_environment(env: &Environment, hands_down: bool) {
         search_path: env.path().to_owned(),
         handed_down: env.var(HANDED_DOWN_SYSTEM_CONFIG).map(ToOwned::to_owned),
         hands_down,
+        user_attributes: user_attributes_in(env),
     });
+}
+
+/// The user's attributes file where `core.attributesFile` names none.
+pub fn user_attributes() -> Option<&'static Path> {
+    inherited().user_attributes.as_deref()
+}
+
+fn user_attributes_in(env: &Environment) -> Option<PathBuf> {
+    let directory = |name| env.var_os(name).filter(|path| !path.is_empty());
+    let config = directory("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| directory("HOME").map(|home| Path::new(home).join(".config")))?;
+    Some(config.join("git/attributes"))
 }
 
 fn inherited() -> &'static Inherited {
@@ -81,6 +96,7 @@ fn inherited() -> &'static Inherited {
         search_path: OsString::new(),
         handed_down: None,
         hands_down: false,
+        user_attributes: None,
     };
     INHERITED.get().unwrap_or(&NONE)
 }

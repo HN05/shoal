@@ -3,7 +3,7 @@ use std::path::Path;
 
 use shoal_refs::CommitId;
 
-use super::{commits, patch_ids};
+use super::{commits, patch_ids, read_commits};
 use crate::test_support::{commit, git, git_with_identity, repository};
 
 fn rev(repo: &Path, revision: &str) -> CommitId {
@@ -108,4 +108,48 @@ async fn a_series_lists_each_commit_with_its_parent_subject_and_patch_id() {
         .collect();
     assert_eq!(ids, listed);
     assert!(ids[0] != ids[2] && !ids[2].is_empty(), "{ids:?}");
+}
+
+#[tokio::test]
+async fn uncommitted_attributes_leave_a_series_patch_ids_unchanged() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let base = rev(&repo, "HEAD");
+    change(&repo, "one", "one\n");
+    let head = rev(&repo, "HEAD");
+    let committed = read_commits(&repo, &base, &head).await.unwrap();
+
+    fs::write(repo.join(".gitattributes"), "one -diff\n").unwrap();
+    let uncommitted = read_commits(&repo, &base, &head).await.unwrap();
+    assert_eq!(uncommitted, committed);
+}
+
+#[tokio::test]
+async fn a_series_is_read_once() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = repository(root.path(), "repo");
+    let base = rev(&repo, "HEAD");
+    change(&repo, "one", "one\n");
+    let head = rev(&repo, "HEAD");
+    let read = commits(&repo, &base, &head).await.unwrap();
+
+    fs::remove_dir_all(repo.join(".git/objects")).unwrap();
+    fs::create_dir(repo.join(".git/objects")).unwrap();
+    assert_eq!(commits(&repo, &base, &head).await.unwrap(), read);
+}
+
+#[tokio::test]
+async fn a_series_whose_head_is_missing_is_read_again_once_it_arrives() {
+    let root = tempfile::tempdir().unwrap();
+    let origin = repository(root.path(), "origin");
+    git(&origin, &["clone", "-q", ".", "../clone"]);
+    let clone = root.path().join("clone");
+    let base = rev(&origin, "HEAD");
+    change(&origin, "one", "one\n");
+    let head = rev(&origin, "HEAD");
+    commits(&clone, &base, &head).await.unwrap_err();
+
+    git(&clone, &["fetch", "-q"]);
+    let series = commits(&clone, &base, &head).await.unwrap().unwrap();
+    assert_eq!(series.len(), 1, "{series:?}");
 }

@@ -19,3 +19,20 @@ fn the_system_config_of_another_git_is_asked_of_that_git() {
         super::system_config()
     );
 }
+
+#[test]
+fn the_users_attributes_file_is_found_as_git_finds_it() {
+    let found = |variables: &[(&str, &str)]| {
+        super::user_attributes_in(&super::Environment::from_iter(variables.iter().copied()))
+    };
+    let path = |path: &str| Some(std::path::PathBuf::from(path));
+    assert_eq!(found(&[]), None);
+    assert_eq!(
+        found(&[("HOME", "/home")]),
+        path("/home/.config/git/attributes")
+    );
+    let empty = [("HOME", "/home"), ("XDG_CONFIG_HOME", "")];
+    assert_eq!(found(&empty), path("/home/.config/git/attributes"));
+    let set = [("HOME", "/home"), ("XDG_CONFIG_HOME", "/xdg")];
+    assert_eq!(found(&set), path("/xdg/git/attributes"));
+}

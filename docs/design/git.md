@@ -226,6 +226,16 @@ would resolve a conflict that a text merge cannot is reported as conflicted.
 The forge reports it the same way, since forges run no merge drivers. Merges
 that Shoal performs, such as `shoal merge`, run the drivers.
 
+### Remembered answers
+
+Background passes ask the same questions about the same commits. Trial merge
+conflicts, the merged check and the patch IDs of a series are therefore
+remembered in memory by the two commits and a fingerprint of the Git config
+and attributes files that decide them. Each reads attributes from a commit,
+so a worktree's uncommitted `.gitattributes` changes no answer. The
+fingerprint leaves out Git's system-wide attributes file, so a change to that
+file applies after the daemon restarts.
+
 ### Files changed on both sides
 
 Git merges two branches that pick the same migration or protocol version

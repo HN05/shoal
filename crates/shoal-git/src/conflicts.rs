@@ -1,12 +1,25 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
+use shoal_refs::CommitId;
 
-use crate::merge_tree::trial;
+use crate::{commit_answers::CommitAnswers, merge_tree::trial};
 
 mod copies;
 
-pub async fn merge_conflicts(repo: &Path, head: &str, target: &str) -> Result<Vec<String>> {
+/// The paths that conflict when `head` merges into `target`. Remembered,
+/// since each poll of a linked PR asks.
+pub async fn merge_conflicts(
+    repo: &Path,
+    head: &CommitId,
+    target: &CommitId,
+) -> Result<Vec<String>> {
+    static CONFLICTS: CommitAnswers<Vec<String>> = CommitAnswers::new();
+    let ask = async || conflicts_of(repo, head.as_str(), target.as_str()).await;
+    CONFLICTS.get(repo, head, target, ask).await
+}
+
+async fn conflicts_of(repo: &Path, head: &str, target: &str) -> Result<Vec<String>> {
     let git = trial::driverless(repo).await?;
     let merged = trial::merge(git, target, &[head, target]).await;
     Ok(match merged.context("check merge conflicts")? {

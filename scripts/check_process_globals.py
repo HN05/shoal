@@ -23,7 +23,7 @@ CHANGES_ENVIRONMENT = "env::set_var"
 # `'static` is a lifetime.
 STATIC = re.compile(r"(?<!')\bstatic\s+(?P<mut>mut\s+)?(?:ref\s+)?(?P<name>\w+)\s*:(?P<type>[^=;]*)")
 CHANGES = re.compile(r"\b(Mutex|RwLock|Notify|Sender|Atomic\w*|OnceLock|OnceCell|LazyLock"
-                     r"|LazyCell|Lazy|Cell|RefCell|Semaphore)\b")
+                     r"|LazyCell|Lazy|Cell|RefCell|Semaphore|CommitAnswers)\b")
 LOCALS = re.compile(r"\b(?P<kind>thread_local|task_local)\s*!\s*\{")
 LOCAL_NAME = re.compile(r"\bstatic\s+(?P<name>\w+)")
 ENVIRONMENT = {"var": READS_ENVIRONMENT, "var_os": READS_ENVIRONMENT,

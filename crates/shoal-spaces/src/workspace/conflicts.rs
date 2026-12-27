@@ -155,8 +155,7 @@ impl Spaces {
         let target_commit = git::resolve_commit(&workspace.path, &reference, git::run_isolated)
             .await
             .with_context(|| format!("cannot resolve {target}"))?;
-        let (head_rev, target_rev) = (head.as_str(), target_commit.as_str());
-        let files = merge_conflicts(&workspace.path, head_rev, target_rev).await?;
+        let files = merge_conflicts(&workspace.path, &head, &target_commit).await?;
         let changed_on_both_sides = self
             .sensitive_changes(daemon, workspace, &head, &target_commit)
             .await?;
