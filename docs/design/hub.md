@@ -222,9 +222,10 @@ directory summaries, the rows of [the hub's replica](#the-hubs-replica), the
 records of [each machine's replica](#each-machines-replica) and launches
 stored with packages. Check the writer's
 release even if defaults would let another release decode the data.
-Skip and log mismatches. Reports rebuild summaries, but queued calls
-can be lost. Ordinary [record kinds](daemon.md#record-kinds) still need
-schema migrations.
+Skip and log mismatches. The pool is read many times a second, so its
+mismatches are logged once, as the daemon starts. Reports rebuild
+summaries, but queued calls can be lost. Ordinary
+[record kinds](daemon.md#record-kinds) still need schema migrations.
 
 ## Replicas of other machines
 

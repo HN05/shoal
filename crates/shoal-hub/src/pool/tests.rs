@@ -232,3 +232,44 @@ fn the_directory_places_a_pooled_space_at_every_step_to_its_first_report() {
     crate::test_support::record_listed_space(&tx, "server", ("pooled", 7), &reported).unwrap();
     assert_eq!(placed(&tx.state(), id.as_str()), ["spaces"]);
 }
+
+#[tokio::test]
+async fn an_unreadable_task_is_logged_once_however_often_the_pool_is_read() -> anyhow::Result<()> {
+    let root = tempfile::tempdir()?;
+    let config = shoal_core::config::Config::from_toml("[machine.hub]\nenabled = true\n")?;
+    let hub = crate::stand_in::hub(&root, config).await;
+    let own = hub.own_member().await?;
+    let sender = own.clone();
+    (hub.store)
+        .write(move |tx| {
+            put(tx, &sender, &task(), at(10))?;
+            claim(tx, &task().space, &sender, at(20))?;
+            super::records::keep_as_release(tx, &task().space, "0.1.0");
+            Ok(())
+        })
+        .await?;
+    let log = root.path().join("hub.log");
+    let _capture = shoal_daemon_base::log::capture(std::fs::File::create(&log)?);
+    let daemon: std::sync::Arc<dyn crate::daemon::Daemon> =
+        std::sync::Arc::new(crate::stand_in::StandIn::default());
+    // Tending waits here once it has started, so only the reads below repeat.
+    let _turn = hub.pool_turn.lock().await;
+    let reads = async {
+        for _ in 0..3 {
+            assert!(hub.local_pool_entries().await?.is_empty());
+            assert!(hub.granted_to(&own).await?.is_empty());
+            let state = hub.store.state();
+            assert!(super::records::entry_of(&state, &task().space).is_none());
+        }
+        anyhow::Ok(())
+    };
+    tokio::select! {
+        biased;
+        () = hub.keep_tending_pool(&daemon) => anyhow::bail!("the pool is no longer tended"),
+        read = reads => read?,
+    }
+    let logged = std::fs::read_to_string(&log)?;
+    let lines = logged.matches("left out the pooled task of space pooled: Shoal 0.1.0 wrote it");
+    assert_eq!(lines.count(), 1, "{logged}");
+    Ok(())
+}
