@@ -264,6 +264,7 @@ impl Machine {
             false => overload::OverrunMargin {
                 bytes: 0,
                 lasts: std::time::Duration::ZERO,
+                extends_while_it_helps: false,
             },
         }
     }

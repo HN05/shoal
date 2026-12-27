@@ -100,6 +100,8 @@ fn after_a_pause(disk: u64) -> Machine {
     let swap = Swap {
         ram: 17 * GIB,
         disk: disk * GIB,
+        used_percent: 100,
+        judges_overlap: true,
     };
     let mut machine = idle_machine_under(Load::default(), Some(swap));
     machine.work.push(command(State::Running {
@@ -143,6 +145,8 @@ fn a_freeze_moves_what_was_asked_for_however_late_it_takes_effect() {
         let swap = Swap {
             ram: 17 * GIB,
             disk: 16 * GIB,
+            used_percent: 100,
+            judges_overlap: true,
         };
         let mut machine = idle_machine_under(Load::default(), Some(swap));
         machine.reaction.delay = Duration::from_secs(delay);
@@ -388,6 +392,8 @@ fn admission_s_timeline_counts_free_swap_as_room_only_under_loads_that_cover_the
     let swap = Swap {
         ram: 20 * GIB,
         disk: 8 * GIB,
+        used_percent: 100,
+        judges_overlap: true,
     };
     let timeline_swap = |load| {
         let machine = idle_machine_under(load, Some(swap));

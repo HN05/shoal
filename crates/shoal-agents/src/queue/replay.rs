@@ -105,6 +105,20 @@ pub struct Swap {
     /// `ram` fill it, and past it the OOM killer kills the run that holds
     /// the most.
     pub disk: u64,
+    /// The share, in percent, of what runs hold that they keep using. The
+    /// rest leaves RAM first and costs no pace, and what they use past `ram`
+    /// comes back as often as it leaves.
+    pub used_percent: u8,
+    /// Whether the daemon judges if sharing memory through swap helps.
+    pub judges_overlap: bool,
+}
+
+impl Swap {
+    /// What of `held` bytes the runs keep using.
+    fn used_of(self, held: u64) -> u64 {
+        let used = u128::from(held) * u128::from(self.used_percent) / 100;
+        u64::try_from(used).unwrap_or(u64::MAX)
+    }
 }
 
 /// The CPU of the simulated machine, which the store does not record.

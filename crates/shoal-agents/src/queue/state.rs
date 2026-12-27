@@ -28,7 +28,7 @@ use shoal_daemon_base::run_usage::Interruptions;
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
 use shoal_protocol::runs::{CommandKey, CommandStop, Estimate, Predicted};
 use shoal_protocol::time::UnixTime;
-use shoal_schedule::overrun::PAUSE_LIMIT;
+use shoal_schedule::{overlap::Spent, overrun::PAUSE_LIMIT};
 
 /// How long a waiting chat launch stays out of admission for the caller
 /// that records its chat, should the caller never attach it.
@@ -173,6 +173,8 @@ struct OneShot {
     swapped: u64,
     /// What of `using` is active page cache, which outlasts it.
     cached: u64,
+    /// The CPU time it spent, as its last report said.
+    spent: Option<Spent>,
     /// How long each of its ended pauses lasted.
     pauses: Vec<Duration>,
     /// What Shoal stopped it for, once it did.
@@ -277,6 +279,8 @@ impl OneShot {
             self.pauses.push(since.elapsed());
         }
         self.pause_state = PauseState::Running;
+        // A rate from before the pause would count the time it was frozen.
+        self.spent = None;
     }
 
     /// Take its stop for `cause`, for the caller to call once the lock is
@@ -1033,6 +1037,7 @@ impl AgentQueue {
                 pause_state: PauseState::Running,
                 swapped: 0,
                 cached: 0,
+                spent: None,
                 pauses: Vec::new(),
                 stopped_for: None,
                 backfilled: false,
@@ -1755,6 +1760,7 @@ mod command_waits;
 mod forecasts;
 mod jobs;
 mod long_runs;
+mod overlap;
 mod overruns;
 mod pause_yields;
 mod running;

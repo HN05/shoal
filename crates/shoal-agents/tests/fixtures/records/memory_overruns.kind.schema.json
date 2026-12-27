@@ -1,5 +1,12 @@
 {
   "$defs": {
+    "OverlapSeen": {
+      "enum": [
+        "helped",
+        "hurt"
+      ],
+      "type": "string"
+    },
     "Percent": {
       "format": "double",
       "type": "number"
@@ -34,6 +41,28 @@
       "format": "uint64",
       "minimum": 0,
       "type": "integer"
+    },
+    "overlap": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OverlapSeen"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "pace": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Percent"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "peak_over": {
       "format": "uint64",
@@ -72,7 +101,9 @@
     "margin_seconds",
     "swap_filled",
     "peak_stall",
-    "ride"
+    "ride",
+    "overlap",
+    "pace"
   ],
   "title": "OverrunRecord",
   "type": "object"

@@ -8,13 +8,14 @@ use std::{
 
 use shoal_schedule::{
     headroom::{Headroom, Room},
+    overlap::{self, Flows, Runs},
     pressure::{Assessment, Flow, Host, Judge, Shortage, Side, Work},
 };
 
-use crate::Agents;
 use crate::config::overload::Overload;
 use crate::overload::sample_gap;
 use crate::process::load::{self, MemoryPressure, MemoryReading, WorkMemory};
+use crate::{Agents, capacity};
 
 #[derive(Debug, Default)]
 pub struct Judged(Mutex<Option<Sampled>>);
@@ -102,6 +103,46 @@ pub(crate) fn headroom(
     Headroom { at, host, work }
 }
 
+/// The running work `runs` beside what `reading` says of memory, which
+/// `judged` judged.
+pub(crate) fn overlap_sample(
+    judged: &Assessment,
+    reading: Option<&MemoryReading>,
+    runs: Runs,
+) -> overlap::Sample {
+    overlap::Sample {
+        at: judged.at,
+        runs,
+        cores: f64::from(capacity::cores()),
+        flows: reading.and_then(flows),
+        short: is_short(judged),
+    }
+}
+
+/// None where a side's counts are missing.
+fn flows(reading: &MemoryReading) -> Option<Flows> {
+    let work = match reading.work {
+        Some(WorkMemory::Read { flow, .. }) => Some(counted(flow?)),
+        Some(WorkMemory::Unread) => return None,
+        None => None,
+    };
+    Some(Flows {
+        host: counted(reading.flow?),
+        work,
+    })
+}
+
+/// Whether memory is short on either side, none while a missing reading
+/// leaves it open.
+pub(crate) fn is_short(judged: &Assessment) -> Option<bool> {
+    let sides = [Some(judged.host), judged.work];
+    let any = |is: fn(&Shortage) -> bool| sides.iter().flatten().any(is);
+    match any(|side| matches!(side, Shortage::Short(_))) {
+        true => Some(true),
+        false => (!any(|side| matches!(side, Shortage::Unknown(_)))).then_some(false),
+    }
+}
+
 /// `reading` without the stall that `judged` finds harmless.
 pub fn heeding(
     reading: MemoryReading,
@@ -151,15 +192,19 @@ fn side(
     Side {
         total: memory.total,
         available: memory.available,
-        flow: flow.map(|flow| Flow {
-            evictions: flow.evictions,
-            reclaimed: flow.reclaimed,
-            reclaimed_in_all: flow.reclaimed_in_all,
-            returned: flow.returned,
-            compactions: flow.compactions,
-        }),
+        flow: flow.map(counted),
         past_limit: pressure.critical.is_some(),
         stalled: measures_stall.then_some(pressure.stalled.is_some()),
+    }
+}
+
+fn counted(flow: load::Flow) -> Flow {
+    Flow {
+        evictions: flow.evictions,
+        reclaimed: flow.reclaimed,
+        reclaimed_in_all: flow.reclaimed_in_all,
+        returned: flow.returned,
+        compactions: flow.compactions,
     }
 }
 

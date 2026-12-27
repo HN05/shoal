@@ -47,18 +47,26 @@ impl Machine {
     /// disk serves as its only reading of swap, memory never stalls, and no
     /// slice throttles the work.
     pub(super) fn follow_overrun(&mut self) -> Overrunning {
+        let now = (self.overruns.instant(self.now), self.now);
+        let judges = self.memory.swap.is_some_and(|swap| swap.judges_overlap);
+        let overlap = if judges {
+            self.judge_overlap(now.0)
+        } else {
+            None
+        };
         let sample = Sample {
             past_stop: self.in_use() > self.memory.critical,
-            throttled: None,
+            throttled: false,
+            keeps_free: 0,
             stalled: false,
             over: self.over_plan(),
             stall: None,
             swap_used: Some(self.swap_used()),
+            overlap,
         };
-        let now = (self.overruns.instant(self.now), self.now);
         let mut overruns = std::mem::take(&mut self.overruns.overruns);
         let swap_free = self.free_swap().unwrap_or(0);
-        let margin = || (swap_free, overruns::margin(&self.settings, swap_free));
+        let allowance = || (swap_free, overruns::allowance(&self.settings, swap_free));
         let rides = |left: Margin, over: u64| {
             let (_, ends) = self.weighed(&[]);
             let overrun = Overrun {
@@ -70,7 +78,7 @@ impl Machine {
             };
             overrun::decide(&overrun) == Response::RideOut
         };
-        let followed = overruns.follow(now, Some(&sample), margin, rides);
+        let followed = overruns.follow(now, Some(&sample), allowance, rides);
         self.overruns.overruns = overruns;
         Overrunning {
             riding: followed.riding,

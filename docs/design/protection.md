@@ -211,6 +211,34 @@ count, since swap may have slowed those already. The runs' own speed while
 memory was last to spare then serves, for as long as it was measured over and
 while the same runs run.
 
+With `full`, the allowance's ten minutes stand still while the overlap helps.
+Its bytes stay as they are. `light` has no allowance, and `balanced` keeps its
+two minutes whatever the answer.
+
+Time under an unknown or harmful answer adds up over the whole overrun, so an
+answer that flips never starts it anew. An overrun normally waits only while
+runs are predicted to end in time. Once sharing memory has helped, an unknown
+answer waits without that: it follows whenever a command starts or ends, or the
+runs' own speed is too old to compare with. A full stall, a filled allowance and
+the user's `overrun_*` settings end the wait whatever the answer. An overlap
+that hurts is not stopped sooner for it: the answer is recorded and logged, and
+#6446 decides what to stop. A run alone can wait the same way, but shares
+memory with no other, so no answer is recorded for it.
+
+Known limits:
+
+- An overrun without a predicted end is acted on at once, before there are ten
+  seconds to measure over.
+- Runs that go on long past their predicted end are still stopped, later than
+  without this rule, and so lose more work. In replays under `full` of two
+  builds with cold pages, those that ended up to twelve minutes late took about
+  half the time, as none was stopped. Later ones lost 1,065 s of work against
+  305 s, for the same total time.
+- Work that thrashes on a mapped file without stalling is not stopped. New work
+  is only kept from joining it.
+- On macOS nothing reads user time or evictions per run, so every overlap is
+  unknown.
+
 ## Stop order
 
 ### Rank

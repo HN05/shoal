@@ -6,6 +6,7 @@ use shoal_protocol::runs::CommandKey;
 use std::collections::BTreeMap;
 
 mod feedback;
+mod overlap;
 
 const GIB: u64 = 1 << 30;
 const START: i64 = 1_000_000;
@@ -844,6 +845,8 @@ fn with_swap(ram: u64, disk: u64, recording: Recording) -> Recording {
     let swap = Swap {
         ram: ram * GIB,
         disk: disk * GIB,
+        used_percent: 100,
+        judges_overlap: true,
     };
     Recording {
         memory: Memory {

@@ -217,6 +217,9 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
         (Some(ram), disk) => Some(Swap {
             ram,
             disk: disk.unwrap_or(0),
+            // The store records no working sets.
+            used_percent: 100,
+            judges_overlap: true,
         }),
         (None, Some(_)) => bail!("--swap-gib needs --ram-gib, the RAM that swap follows"),
         (None, None) => None,

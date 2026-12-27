@@ -125,6 +125,15 @@ impl RunCurve {
         }
     }
 
+    /// The run using `millicores` in each of its steps in turn.
+    #[cfg(test)]
+    pub(crate) fn using(self, millicores: Vec<u32>) -> Self {
+        Self {
+            cpu: CpuSteps::of(millicores.into_iter().map(Some).collect()),
+            ..self
+        }
+    }
+
     /// A run that used `millicores` at each `step` in turn.
     #[cfg(test)]
     pub(crate) fn of_steps(step: Duration, millicores: Vec<u32>) -> Self {

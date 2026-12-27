@@ -6,12 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-use shoal_schedule::{
-    pressure::{Assessment, Shortage},
-    relief::{Action, Relief, Reliefs, Wanted},
-};
+use shoal_schedule::relief::{Action, Relief, Reliefs, Wanted};
 
-use crate::Agents;
+use crate::{Agents, memory_pressure::is_short};
 
 #[derive(Debug, Default)]
 pub(crate) struct Measured(Mutex<Reliefs>);
@@ -89,16 +86,6 @@ impl Acting {
     /// How long ago it began.
     pub(crate) fn elapsed(&self) -> Duration {
         self.at.elapsed()
-    }
-}
-
-/// None while a missing reading leaves it open.
-fn is_short(judged: &Assessment) -> Option<bool> {
-    let sides = [Some(judged.host), judged.work];
-    let any = |is: fn(&Shortage) -> bool| sides.iter().flatten().any(is);
-    match any(|side| matches!(side, Shortage::Short(_))) {
-        true => Some(true),
-        false => (!any(|side| matches!(side, Shortage::Unknown(_)))).then_some(false),
     }
 }
 

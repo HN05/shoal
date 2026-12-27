@@ -13,12 +13,13 @@ use tokio::{
 
 use super::{
     Monitor, Pressure, Recovery,
-    overruns::{self, OverrunRecord, Overruns, Sample},
+    overruns::{self, Allowance, OverlapSeen, OverrunRecord, Overruns, Sample},
     pressure_log::PressureLog,
     protection_changed, publish_busy_cpu,
 };
 use shoal_core::host_readings::HostReadings;
 use shoal_protocol::pressure::PressureReading;
+use shoal_schedule::overlap::Observer;
 use shoal_schedule::overrun::{self, Margin, Overrun, Response};
 use shoal_schedule::pressure::Judge;
 
@@ -112,6 +113,7 @@ pub(super) struct Sampler {
     /// taken, which this sample's rate counts from.
     swap_ins: Option<(Instant, u64)>,
     judge: Judge,
+    overlap: Observer,
     /// Memory outside Shoal's work over the recent samples.
     outside: Series,
     overruns: Overruns,
@@ -148,6 +150,7 @@ impl Sampler {
             pressure_log: PressureLog::default(),
             swap_ins: None,
             judge: Judge::default(),
+            overlap: Observer::default(),
             outside: Series::default(),
             overruns: Overruns::default(),
             overrun_records,
@@ -201,10 +204,11 @@ impl Sampler {
         let changed = protection_changed(&self.config, &current);
         self.config = current;
         let config = &self.config;
-        (self.overruns).reload(|swap_free| overruns::margin(&config.machine, swap_free));
+        (self.overruns).reload(|swap_free| overruns::allowance(&config.machine, swap_free));
         if changed {
             self.monitor = Monitor::default();
             self.judge = Judge::default();
+            self.overlap = Observer::default();
             self.agents.memory_judged.publish(None);
             self.pressing.send_replace(None);
         } else {
@@ -243,6 +247,9 @@ impl Sampler {
         );
         let headroom =
             memory_pressure::headroom(now.into_std(), readings.memory.as_ref(), settings);
+        let runs = self.agents.agent_queue.overlapping();
+        let overlap = memory_pressure::overlap_sample(&judged, readings.memory.as_ref(), runs);
+        let overlap = self.overlap.observe(overlap);
         (self.agents.memory_judged).publish(Some(Sampled { judged, headroom }));
         if let Some(reading) = &readings.memory {
             self.pressure_log
@@ -253,7 +260,10 @@ impl Sampler {
         self.follow_outside(readings.at, readings.memory.as_ref());
         let sample = (readings.memory.as_ref().zip(memory)).map(|(reading, pressure)| {
             let warning = settings.warning.memory_used_percent;
-            Sample::of(reading, pressure, warning, settings.memory.used_percent)
+            Sample {
+                overlap,
+                ..Sample::of(reading, pressure, warning, settings.memory.used_percent)
+            }
         });
         let native = readings
             .memory
@@ -283,15 +293,15 @@ impl Sampler {
     ) -> (Option<Pressure>, Pressed) {
         let config = self.config.clone();
         let agents = self.agents.clone();
-        let margin = || match native {
-            true => (0, Margin::NONE),
+        let allowance = || match native {
+            true => (0, Allowance::NONE),
             false => {
                 let swap_free = overrun_swap_free(&agents.host);
-                (swap_free, overruns::margin(&config.machine, swap_free))
+                (swap_free, overruns::allowance(&config.machine, swap_free))
             }
         };
         let rides = |left: Margin, over: u64| rides_out(&agents, now, left, over);
-        let followed = (self.overruns).follow((now, at), sample.as_ref(), margin, rides);
+        let followed = (self.overruns).follow((now, at), sample.as_ref(), allowance, rides);
         if let Some(ended) = followed.ended {
             log_overrun(&ended);
             let _ = self.overrun_records.try_send(ended);
@@ -402,7 +412,7 @@ fn rides_out(agents: &Agents, now: Instant, left: Margin, over: u64) -> bool {
 /// Log the overrun `ended`, which its record keeps too.
 fn log_overrun(ended: &OverrunRecord) {
     log!(
-        "memory overrun of up to {} MiB past the plan ended after {}s: {}, swap filled {} MiB, full stall up to {}",
+        "memory overrun of up to {} MiB past the plan ended after {}s: {}, swap filled {} MiB, full stall up to {}; {}",
         ended.peak_over >> 20,
         ended.seconds,
         ended.ride,
@@ -412,8 +422,22 @@ fn log_overrun(ended: &OverrunRecord) {
             .map_or("unread".to_owned(), |stall| format!(
                 "{:.2}%",
                 stall.value()
-            ))
+            )),
+        overlapped(ended)
     );
+}
+
+/// What `ended` says of sharing memory through swap.
+fn overlapped(ended: &OverrunRecord) -> String {
+    let verdict = match ended.overlap {
+        Some(OverlapSeen::Helped) => "sharing memory helped",
+        Some(OverlapSeen::Hurt) => "sharing memory hurt",
+        None => "unclear whether sharing memory helped",
+    };
+    match ended.pace {
+        Some(pace) => format!("{verdict}, last pace {:.0}%", pace.value()),
+        None => format!("{verdict}, pace unknown"),
+    }
 }
 
 /// Whether job admission reads CPU ticks under `config`.

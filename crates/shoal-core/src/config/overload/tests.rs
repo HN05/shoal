@@ -106,6 +106,10 @@ fn load_sets_the_overrun_margin_from_free_swap() {
     assert_eq!(full.bytes, swap);
     assert!(balanced.lasts < full.lasts, "{balanced:?} {full:?}");
     assert_eq!(memory.overrun_margin(Load::Full, 0).bytes, 0);
+    assert_eq!(
+        [light, balanced, full].map(|margin| margin.extends_while_it_helps),
+        [false, false, true]
+    );
 }
 
 #[test]
@@ -119,6 +123,7 @@ fn overrun_settings_override_the_margin_load_sets() {
         OverrunMargin {
             bytes: 2 << 30,
             lasts: Duration::from_secs(60),
+            extends_while_it_helps: false,
         }
     );
 }

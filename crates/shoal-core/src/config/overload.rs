@@ -162,6 +162,9 @@ impl Default for Memory {
 pub struct OverrunMargin {
     pub bytes: u64,
     pub lasts: Duration,
+    /// Whether an overrun may outlast it while sharing memory through swap
+    /// gets more of the work done.
+    pub extends_while_it_helps: bool,
 }
 
 impl Memory {
@@ -175,6 +178,7 @@ impl Memory {
                 .map_or(u64::try_from(share).unwrap_or(u64::MAX), |gib| gib << 30),
             lasts: (self.overrun_minutes)
                 .map_or(lasts, |minutes| Duration::from_secs(minutes * 60)),
+            extends_while_it_helps: load == Load::Full && self.overrun_minutes.is_none(),
         }
     }
 }

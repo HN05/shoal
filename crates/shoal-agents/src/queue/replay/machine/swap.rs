@@ -27,14 +27,14 @@ impl Machine {
 
     /// The share of their recorded pace the runs keep while what the
     /// running work and growth outside it hold passes RAM: RAM's share of
-    /// what they hold, as though the runs read every page alike, so each
-    /// waits on swap for the rest.
+    /// what of it they keep using, so each waits on swap for the rest.
     pub(super) fn resident_share(&self) -> f64 {
         let (Some(swap), in_use) = (self.memory.swap, self.in_use()) else {
             return 1.0;
         };
-        match in_use > swap.ram {
-            true => swap.ram as f64 / in_use as f64,
+        let used = swap.used_of(in_use);
+        match used > swap.ram {
+            true => swap.ram as f64 / used as f64,
             false => 1.0,
         }
     }

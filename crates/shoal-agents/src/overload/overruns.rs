@@ -9,7 +9,10 @@ use std::time::Duration;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_protocol::pressure::{Measured, Percent, PressureReading};
-use shoal_schedule::overrun::Margin;
+use shoal_schedule::{
+    overlap::{Overlap, Seen},
+    overrun::Margin,
+};
 use shoal_store::{Key, Write};
 use tokio::time::Instant;
 
@@ -38,6 +41,8 @@ shoal_store::stored_record! {
             swap_filled: 1 << 30,
             peak_stall: Some(Percent::try_from(2.5).expect("finite")),
             ride: RideEnd::Recovered,
+            overlap: None,
+            pace: None,
         },
         OverrunRecord {
             began: UnixTime::from_seconds(1_797_000_600),
@@ -48,6 +53,8 @@ shoal_store::stored_record! {
             swap_filled: 0,
             peak_stall: None,
             ride: RideEnd::NoMargin,
+            overlap: None,
+            pace: None,
         },
         OverrunRecord {
             began: UnixTime::from_seconds(1_797_001_200),
@@ -58,6 +65,8 @@ shoal_store::stored_record! {
             swap_filled: 0,
             peak_stall: None,
             ride: RideEnd::Unpredicted,
+            overlap: None,
+            pace: None,
         },
         OverrunRecord {
             began: UnixTime::from_seconds(1_797_001_800),
@@ -68,6 +77,8 @@ shoal_store::stored_record! {
             swap_filled: 1 << 30,
             peak_stall: None,
             ride: RideEnd::Stall,
+            overlap: None,
+            pace: None,
         },
         OverrunRecord {
             began: UnixTime::from_seconds(1_797_002_400),
@@ -78,6 +89,8 @@ shoal_store::stored_record! {
             swap_filled: 4 << 30,
             peak_stall: None,
             ride: RideEnd::Swap,
+            overlap: None,
+            pace: None,
         },
         OverrunRecord {
             began: UnixTime::from_seconds(1_797_003_000),
@@ -88,6 +101,32 @@ shoal_store::stored_record! {
             swap_filled: 0,
             peak_stall: None,
             ride: RideEnd::Time,
+            overlap: None,
+            pace: None,
+        },
+        OverrunRecord {
+            began: UnixTime::from_seconds(1_797_003_600),
+            seconds: 150,
+            peak_over: 1 << 30,
+            margin_bytes: 4 << 30,
+            margin_seconds: 120,
+            swap_filled: 1 << 30,
+            peak_stall: None,
+            ride: RideEnd::Recovered,
+            overlap: Some(OverlapSeen::Helped),
+            pace: Some(Percent::try_from(70.5).expect("finite")),
+        },
+        OverrunRecord {
+            began: UnixTime::from_seconds(1_797_004_200),
+            seconds: 150,
+            peak_over: 1 << 30,
+            margin_bytes: 4 << 30,
+            margin_seconds: 120,
+            swap_filled: 1 << 30,
+            peak_stall: None,
+            ride: RideEnd::Time,
+            overlap: Some(OverlapSeen::Hurt),
+            pace: Some(Percent::try_from(20.5).expect("finite")),
         },
     ];
 }
@@ -109,6 +148,23 @@ pub struct OverrunRecord {
     /// The highest full stall over ten seconds, none without a reading.
     pub peak_stall: Option<Percent>,
     pub ride: RideEnd,
+    /// What sharing memory through swap last did to the runs, none where
+    /// that was never clear.
+    #[serde(default)]
+    pub overlap: Option<OverlapSeen>,
+    /// The runs' last measured speed, as a share of what it was while memory
+    /// was to spare.
+    #[serde(default)]
+    pub pace: Option<Percent>,
+}
+
+shoal_states::states! {
+    /// Whether runs that shared memory through swap got more done together
+    /// than one fewer would have.
+    OverlapSeen {
+        Helped => "helped",
+        Hurt => "hurt",
+    }
 }
 
 shoal_states::states! {
@@ -135,9 +191,15 @@ shoal_states::states! {
 pub(crate) struct Sample {
     /// Whether memory in use passed its stop level.
     pub(crate) past_stop: bool,
-    /// Where only Shoal's work passed it, and the kernel throttles that
-    /// work at its limit, what a ride keeps of swap.
-    pub(crate) throttled: Option<Throttled>,
+    /// Whether only Shoal's work passed it, and the kernel throttles that
+    /// work at its limit. What the work holds past the limit goes to swap,
+    /// not RAM, so it rides out the margin's bytes without a predicted end
+    /// or the margin's time, while stall stays below its stop level and swap
+    /// keeps room for the slice and the machine.
+    pub(crate) throttled: bool,
+    /// The bytes of swap on disk kept free by a ride that no time bounds:
+    /// the share of memory that the stop level keeps free below it.
+    pub(crate) keeps_free: u64,
     /// Whether full stall passed its stop level, held or not.
     pub(crate) stalled: bool,
     /// How far, in bytes, memory runs past admission's plan.
@@ -146,17 +208,8 @@ pub(crate) struct Sample {
     pub(crate) stall: Option<f64>,
     /// The bytes of swap in use.
     pub(crate) swap_used: Option<u64>,
-}
-
-/// An overrun of work the kernel throttles at its limit. What the work
-/// holds past the limit goes to swap, not RAM, so it rides out the margin's
-/// bytes without a predicted end or the margin's time, while stall stays
-/// below its stop level and swap keeps room for the slice and the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Throttled {
-    /// The bytes of swap on disk the ride keeps free: the share of the
-    /// limit that the stop level keeps free below it.
-    pub(crate) keeps_free: u64,
+    /// None while memory is not known to be short.
+    pub(crate) overlap: Option<Seen>,
 }
 
 impl Sample {
@@ -170,14 +223,14 @@ impl Sample {
         warning_percent: u8,
         stop_percent: u8,
     ) -> Self {
-        let (work, throttled) = match reading.work {
+        let (work, throttles) = match reading.work {
             Some(WorkMemory::Read {
                 memory,
                 stall,
                 throttled,
                 ..
-            }) => (Some((memory, stall)), throttled.then_some(memory.total)),
-            _ => (None, None),
+            }) => (Some((memory, stall)), throttled),
+            _ => (None, false),
         };
         let work_alone = matches!(
             pressure.critical,
@@ -186,6 +239,11 @@ impl Sample {
                 ..
             })
         );
+        let throttled = throttles && work_alone;
+        let kept_of = match work {
+            Some((memory, _)) if throttled => memory.total,
+            _ => reading.memory.total,
+        };
         let readings = std::iter::once((reading.memory, reading.stall)).chain(work);
         let (over, stall) = readings.fold((0u64, None), |(over, stall), (memory, read)| {
             let past = memory
@@ -196,13 +254,43 @@ impl Sample {
         });
         Self {
             past_stop: pressure.critical.is_some(),
-            throttled: throttled.filter(|_| work_alone).map(|limit| Throttled {
-                keeps_free: share(limit, 100u8.saturating_sub(stop_percent)),
-            }),
+            throttled,
+            keeps_free: share(kept_of, 100u8.saturating_sub(stop_percent)),
             stalled: pressure.stalled.is_some(),
             over,
             stall,
             swap_used: reading.swap.map(|swap| swap.used()),
+            overlap: None,
+        }
+    }
+
+    fn helps(&self) -> bool {
+        (self.overlap).is_some_and(|seen| seen.overlap == Overlap::Helps)
+    }
+}
+
+/// How far an overrun may run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Allowance {
+    pub(crate) margin: Margin,
+    /// Whether it may outlast the margin while sharing memory helps.
+    pub(crate) extends_while_it_helps: bool,
+}
+
+impl Allowance {
+    pub(crate) const NONE: Self = Self {
+        margin: Margin::NONE,
+        extends_while_it_helps: false,
+    };
+
+    /// The tighter of the two in each respect.
+    fn tightened(self, other: Self) -> Self {
+        Self {
+            margin: Margin {
+                bytes: self.margin.bytes.min(other.margin.bytes),
+                lasts: self.margin.lasts.min(other.margin.lasts),
+            },
+            extends_while_it_helps: self.extends_while_it_helps && other.extends_while_it_helps,
         }
     }
 }
@@ -212,7 +300,15 @@ impl Sample {
 struct Overrun {
     began: Instant,
     began_at: UnixTime,
-    margin: Margin,
+    allowance: Allowance,
+    /// How much of its margin's time it used: the time from one sample to
+    /// the next, unless sharing memory helped by the latter.
+    counted: Duration,
+    latest: Instant,
+    /// The last clear answer, a run's alone included.
+    answered: Option<OverlapSeen>,
+    overlap: Option<OverlapSeen>,
+    pace: Option<f64>,
     /// The swap on disk free as it began, which its margin comes from.
     swap_free: u64,
     swap_at_start: Option<u64>,
@@ -243,14 +339,14 @@ pub(crate) struct Overruns {
 
 impl Overruns {
     /// Follow `sample`, taken at `now`, or `at` on the wall clock. A new
-    /// overrun takes the margin `margin` gives, with the swap on disk free
-    /// that margin comes from. While it rides out, `rides` says whether the
+    /// overrun takes what `allowance` gives, with the swap on disk free
+    /// that comes from. While it rides out, `rides` says whether the
     /// running work frees what it runs past the plan within the margin left.
     pub(crate) fn follow(
         &mut self,
         (now, at): (Instant, UnixTime),
         sample: Option<&Sample>,
-        margin: impl FnOnce() -> (u64, Margin),
+        allowance: impl FnOnce() -> (u64, Allowance),
         rides: impl FnOnce(Margin, u64) -> bool,
     ) -> Followed {
         // A failed reading tells nothing of the overrun, which neither ends
@@ -271,28 +367,25 @@ impl Overruns {
             };
         }
         let overrun =
-            (self.current).get_or_insert_with(|| Overrun::new((now, at), margin(), sample));
-        overrun.observe(sample);
+            (self.current).get_or_insert_with(|| Overrun::new((now, at), allowance(), sample));
+        overrun.observe(now, sample);
         if overrun.ended.is_none() {
             overrun.ended = overrun.ends(now, sample, rides);
         }
         Followed {
             riding: overrun.ended.is_none(),
-            left: overrun.left(now, sample),
+            left: overrun.left(sample),
             ended: None,
         }
     }
 
-    /// Tighten the overrun underway to the margin `margin` gives for the
+    /// Tighten the overrun underway to what `allowance` gives for the
     /// swap on disk free as it began, as reloaded settings set it. A reload
-    /// never widens a margin the overrun began with.
-    pub(super) fn reload(&mut self, margin: impl FnOnce(u64) -> Margin) {
+    /// never widens an allowance the overrun began with.
+    pub(super) fn reload(&mut self, allowance: impl FnOnce(u64) -> Allowance) {
         if let Some(overrun) = &mut self.current {
-            let reloaded = margin(overrun.swap_free);
-            overrun.margin = Margin {
-                bytes: overrun.margin.bytes.min(reloaded.bytes),
-                lasts: overrun.margin.lasts.min(reloaded.lasts),
-            };
+            let reloaded = allowance(overrun.swap_free);
+            overrun.allowance = overrun.allowance.tightened(reloaded);
         }
     }
 }
@@ -300,13 +393,18 @@ impl Overruns {
 impl Overrun {
     fn new(
         (now, at): (Instant, UnixTime),
-        (swap_free, margin): (u64, Margin),
+        (swap_free, allowance): (u64, Allowance),
         sample: &Sample,
     ) -> Self {
         Self {
             began: now,
             began_at: at,
-            margin,
+            allowance,
+            counted: Duration::ZERO,
+            latest: now,
+            answered: None,
+            overlap: None,
+            pace: None,
             swap_free,
             swap_at_start: sample.swap_used,
             peak_over: 0,
@@ -316,7 +414,24 @@ impl Overrun {
         }
     }
 
-    fn observe(&mut self, sample: &Sample) {
+    fn observe(&mut self, now: Instant, sample: &Sample) {
+        let since = now.saturating_duration_since(self.latest);
+        self.latest = now;
+        if !self.extends(sample) {
+            self.counted = self.counted.saturating_add(since);
+        }
+        if let Some(seen) = sample.overlap {
+            self.pace = seen.pace.or(self.pace);
+            let answer = match seen.overlap {
+                Overlap::Helps => Some(OverlapSeen::Helped),
+                Overlap::Hurts => Some(OverlapSeen::Hurt),
+                Overlap::Unknown(_) => None,
+            };
+            self.answered = answer.or(self.answered);
+            if seen.runs > 1 {
+                self.overlap = answer.or(self.overlap);
+            }
+        }
         self.peak_over = self.peak_over.max(sample.over);
         let filled = (sample.swap_used.zip(self.swap_at_start))
             .map_or(0, |(used, start)| used.saturating_sub(start));
@@ -332,32 +447,51 @@ impl Overrun {
         sample: &Sample,
         rides: impl FnOnce(Margin, u64) -> bool,
     ) -> Option<RideEnd> {
-        let left = self.left(now, sample);
-        if self.margin.is_none() {
-            Some(RideEnd::NoMargin)
-        } else if sample.stalled {
-            Some(RideEnd::Stall)
-        } else if left.bytes == 0 || self.swap_short(sample) {
-            Some(RideEnd::Swap)
-        } else if left.lasts.is_zero() && sample.throttled.is_none() {
-            Some(RideEnd::Time)
-        } else if sample.throttled.is_none() && !rides(left, sample.over) {
-            Some(RideEnd::Unpredicted)
-        } else {
-            None
+        let left = self.left(sample);
+        if self.allowance.margin.is_none() {
+            return Some(RideEnd::NoMargin);
         }
+        if sample.stalled {
+            return Some(RideEnd::Stall);
+        }
+        if left.bytes == 0 {
+            return Some(RideEnd::Swap);
+        }
+        if sample.throttled {
+            return self.swap_short(sample).then_some(RideEnd::Swap);
+        }
+        let extends = self.extends(sample);
+        if !extends && left.lasts.is_zero() {
+            return Some(RideEnd::Time);
+        }
+        if extends || self.helped_last() {
+            let overdue = now.saturating_duration_since(self.began) >= self.allowance.margin.lasts;
+            return (overdue && self.swap_short(sample)).then_some(RideEnd::Swap);
+        }
+        (!rides(left, sample.over)).then_some(RideEnd::Unpredicted)
     }
 
-    /// Whether a throttled `sample` finds no more swap on disk free than
-    /// its ride keeps.
+    /// Whether the margin's time stands still by `sample`.
+    fn extends(&self, sample: &Sample) -> bool {
+        self.allowance.extends_while_it_helps && sample.helps()
+    }
+
+    /// Whether nothing clear followed since sharing memory helped, as when
+    /// another command starts. The work then needs no predicted end while the
+    /// margin's time lasts.
+    fn helped_last(&self) -> bool {
+        self.allowance.extends_while_it_helps && self.answered == Some(OverlapSeen::Helped)
+    }
+
+    /// Whether swap on disk has no more free than a ride that no time bounds
+    /// keeps.
     fn swap_short(&self, sample: &Sample) -> bool {
-        let free = self.swap_free.saturating_sub(self.swap_filled);
-        (sample.throttled).is_some_and(|throttled| free <= throttled.keeps_free)
+        self.swap_free.saturating_sub(self.swap_filled) <= sample.keeps_free
     }
 
-    /// The margin left at `now`, after `sample`: what swap has yet to fill
-    /// of it, for the time it has yet to last. Stall leaves none.
-    fn left(&self, now: Instant, sample: &Sample) -> Margin {
+    /// The margin left after `sample`: what swap has yet to fill of it, for
+    /// the time it has yet to last. Stall leaves none.
+    fn left(&self, sample: &Sample) -> Margin {
         let spent = matches!(
             self.ended,
             Some(RideEnd::NoMargin | RideEnd::Stall | RideEnd::Swap | RideEnd::Time)
@@ -365,9 +499,10 @@ impl Overrun {
         if spent || sample.stalled {
             return Margin::NONE;
         }
+        let margin = self.allowance.margin;
         Margin {
-            bytes: self.margin.bytes.saturating_sub(self.swap_filled),
-            lasts: (self.margin.lasts).saturating_sub(now.saturating_duration_since(self.began)),
+            bytes: margin.bytes.saturating_sub(self.swap_filled),
+            lasts: margin.lasts.saturating_sub(self.counted),
         }
     }
 
@@ -378,22 +513,27 @@ impl Overrun {
             began: self.began_at,
             seconds: now.saturating_duration_since(self.began).as_secs(),
             peak_over: self.peak_over,
-            margin_bytes: self.margin.bytes,
-            margin_seconds: self.margin.lasts.as_secs(),
+            margin_bytes: self.allowance.margin.bytes,
+            margin_seconds: self.allowance.margin.lasts.as_secs(),
             swap_filled: self.swap_filled,
             peak_stall: (self.peak_stall).and_then(|stall| Percent::try_from(stall).ok()),
             ride: self.ended.unwrap_or(RideEnd::Recovered),
+            overlap: self.overlap,
+            pace: (self.pace).and_then(|pace| Percent::try_from(pace * 100.0).ok()),
         }
     }
 }
 
-/// The margin an overrun has under `machine`, where `swap_free` bytes of
+/// How far an overrun may run under `machine`, where `swap_free` bytes of
 /// swap on disk were free as it began.
-pub(crate) fn margin(machine: &crate::config::machine::Machine, swap_free: u64) -> Margin {
+pub(crate) fn allowance(machine: &crate::config::machine::Machine, swap_free: u64) -> Allowance {
     let margin = machine.overrun_margin(swap_free);
-    Margin {
-        bytes: margin.bytes,
-        lasts: margin.lasts,
+    Allowance {
+        margin: Margin {
+            bytes: margin.bytes,
+            lasts: margin.lasts,
+        },
+        extends_while_it_helps: margin.extends_while_it_helps,
     }
 }
 

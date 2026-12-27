@@ -47,6 +47,7 @@ mod cpu;
 mod feedback;
 mod followed;
 mod outside;
+mod overlap;
 mod overrun;
 mod pool;
 mod protection;
@@ -612,6 +613,7 @@ pub(super) struct Machine {
     tallies: Tallies,
     /// The overruns past memory's critical level.
     overruns: overrun::Watch,
+    overlapping: overlap::Overlapping,
     reaction: Reaction,
     /// What `Policy::Feedback` learned; none under `Policy::Estimates`.
     learned: Option<Learned>,
@@ -645,6 +647,7 @@ impl Machine {
             estimator,
             tallies: Tallies::new(start),
             overruns: overrun::Watch::new(start),
+            overlapping: overlap::Overlapping::default(),
             reaction: Reaction::default(),
             learned: None,
             following: HashMap::new(),
@@ -864,6 +867,7 @@ impl Machine {
         let resident = self.resident_share();
         let pace = self.cores.share(demand) * resident;
         self.count_usage(step, &demands, pace);
+        self.count_overlap(step, &demands, pace);
         self.count_overruns(step);
         if let Some(swap) = self.memory.swap {
             self.tallies.past_ram(self.past_ram(swap), step);

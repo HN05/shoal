@@ -190,6 +190,8 @@ fn a_build_frozen_past_the_pause_limit_starts_over() {
         recording.memory.swap = Some(Swap {
             ram: 16 * GIB,
             disk: 16 * GIB,
+            used_percent: 100,
+            judges_overlap: true,
         });
         replay(&feedback(recording), HORIZON, Estimates::Recorded)
     };

@@ -1,3 +1,5 @@
+use shoal_schedule::pressure::{Cause, Evidence, Missing, Pressure};
+
 use super::*;
 use crate::process::load::{Memory, Stall};
 
@@ -110,4 +112,52 @@ fn headroom_ends_at_the_stop_level_and_tells_no_limit_from_an_unread_one() {
     reading.work = Some(WorkMemory::Unread);
     assert_eq!(of(Some(&reading)), (host, Room::Unread));
     assert_eq!(of(None), (Room::Unread, Room::Unread));
+}
+
+fn judged(host: Shortage, work: Option<Shortage>) -> Assessment {
+    Assessment {
+        at: Instant::now(),
+        host,
+        work,
+        pressure: Pressure::Calm,
+    }
+}
+
+#[test]
+fn a_missing_reading_tells_nothing_unless_the_other_side_is_short() {
+    let short = Shortage::Short(Evidence::InUse);
+    let ample = Shortage::Ample(Cause::Unexplained);
+    let unknown = Shortage::Unknown(Missing::Work);
+    let cases = [
+        (ample, None, Some(false)),
+        (ample, Some(ample), Some(false)),
+        (ample, Some(short), Some(true)),
+        (short, Some(unknown), Some(true)),
+        (ample, Some(unknown), None),
+        (unknown, None, None),
+    ];
+    for (host, work, expected) in cases {
+        assert_eq!(is_short(&judged(host, work)), expected, "{host:?} {work:?}");
+    }
+}
+
+#[test]
+fn an_overlap_needs_every_sides_counts() {
+    let settings = Overload::default();
+    let flows = |reading: &MemoryReading| {
+        let judged = judge(
+            &mut Judge::default(),
+            Instant::now(),
+            Some(reading),
+            &settings,
+        );
+        overlap_sample(&judged, Some(reading), Runs::new()).flows
+    };
+    let read = reported();
+    assert!(flows(&read).is_some_and(|flows| flows.work.is_some()));
+    let unlimited = MemoryReading { work: None, ..read };
+    assert!(flows(&unlimited).is_some_and(|flows| flows.work.is_none()));
+    let work = Some(WorkMemory::Unread);
+    assert_eq!(flows(&MemoryReading { work, ..read }), None);
+    assert_eq!(flows(&MemoryReading { flow: None, ..read }), None);
 }

@@ -291,8 +291,9 @@ swap on disk free as the stop level keeps free of the limit. Under `light` there
 none. Under `balanced` it is half the free swap on disk for two minutes, and
 under `full` all of it for ten. Zram holds its pages in RAM, so it gives
 none, and neither does a machine without swap on disk. `overrun_gib` and
-`overrun_minutes` set either part instead, and 0 turns the margin off. Full
-stall past its stop level ends any overrun. See
+`overrun_minutes` set either part instead, and 0 turns the margin off. Under
+`full` without `overrun_minutes`, the ten minutes stand still while sharing
+memory through swap gets more done. Full stall past its stop level ends any overrun. See
 [overruns](../../../../../../docs/reference/load.md#overruns).
 
 Memory percentages decide pressure on Linux; macOS uses its native pressure

@@ -1,6 +1,6 @@
 use shoal_schedule::{
     headroom::{Headroom, Room},
-    pressure::{Cause, Evidence, Missing, Pressure},
+    pressure::{Assessment, Evidence, Pressure, Shortage},
 };
 
 use super::*;
@@ -12,24 +12,6 @@ fn judged(host: Shortage, work: Option<Shortage>) -> Assessment {
         host,
         work,
         pressure: Pressure::Calm,
-    }
-}
-
-#[test]
-fn a_missing_reading_tells_nothing_unless_the_other_side_is_short() {
-    let short = Shortage::Short(Evidence::InUse);
-    let ample = Shortage::Ample(Cause::Unexplained);
-    let unknown = Shortage::Unknown(Missing::Work);
-    let cases = [
-        (ample, None, Some(false)),
-        (ample, Some(ample), Some(false)),
-        (ample, Some(short), Some(true)),
-        (short, Some(unknown), Some(true)),
-        (ample, Some(unknown), None),
-        (unknown, None, None),
-    ];
-    for (host, work, expected) in cases {
-        assert_eq!(is_short(&judged(host, work)), expected, "{host:?} {work:?}");
     }
 }
 

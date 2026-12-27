@@ -49,6 +49,13 @@ allows none, `balanced` allows half for two minutes and `full` allows all
 for ten minutes. Zram provides no allowance. Override the size or duration
 with `memory.overrun_gib` or `memory.overrun_minutes`.
 
+On Linux, Shoal measures whether builds that share memory through swap get more
+done together than in turn. While they do, `full` waits past its ten minutes.
+Setting `memory.overrun_minutes` ends the wait at that time regardless.
+
+The daemon log says after each overrun whether sharing memory helped, and at
+what pace the builds ran.
+
 Shoal waits for builds predicted to end, or giving back jobserver tokens.
 A run without a predicted end, or past it, gets no allowance, except when
 only Shoal's work has passed its stop level against a
