@@ -54,7 +54,10 @@ fn annotation(ty: &Type) -> String {
         Type::Number => "number".into(),
         Type::Literal(value) => string(value),
         Type::List(item) => list(item),
-        Type::Tuple(items) => list(items.first().unwrap_or(&Type::Any)),
+        Type::Tuple(items) => match items.split_first() {
+            Some((first, rest)) if rest.iter().all(|item| item == first) => list(first),
+            _ => list(&Type::Any),
+        },
         Type::Map(values) => format!("table<string, {}>", annotation(values)),
         Type::Named(name) => format!("shoal.{name}"),
     }

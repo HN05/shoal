@@ -180,6 +180,32 @@ fn a_fixed_length_array_longer_than_a_tuple_is_refused() {
     );
 }
 
+#[test]
+fn a_set_is_a_list_of_its_items() {
+    let params = json!([
+        {"name": "thread", "schema": {"type": "string"}, "required": true},
+        {"name": "labels", "schema": {"type": "array", "items": {"type": "string"}, "uniqueItems": true}},
+    ]);
+
+    let model = model(params, json!({})).unwrap();
+
+    let labels = &model.methods[0].params[0];
+    assert_eq!(labels.ty, Type::List(Box::new(Type::String)));
+}
+
+#[test]
+fn a_tuple_takes_the_type_of_each_item() {
+    let params = json!([
+        {"name": "thread", "schema": {"type": "string"}, "required": true},
+        {"name": "waits", "schema": {"type": "array", "items": [{"type": "integer"}, {"type": "string"}], "minItems": 2, "maxItems": 2}},
+    ]);
+
+    let model = model(params, json!({})).unwrap();
+
+    let waits = &model.methods[0].params[0];
+    assert_eq!(waits.ty, Type::Tuple(vec![Type::Integer, Type::String]));
+}
+
 fn case(cases: &[&str]) -> Value {
     let mut schemas = serde_json::Map::new();
     for case in cases {

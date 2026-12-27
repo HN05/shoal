@@ -12,7 +12,7 @@ use crate::{
 
 /// The schema keywords the generators understand; a schema with another
 /// one is refused.
-const KEYWORDS: [&str; 19] = [
+const KEYWORDS: [&str; 20] = [
     "$ref",
     "additionalProperties",
     "allOf",
@@ -32,6 +32,8 @@ const KEYWORDS: [&str; 19] = [
     "properties",
     "required",
     "type",
+    // A set arrives as a list, which bindings read as any other list.
+    "uniqueItems",
 ];
 
 /// Keywords that describe a schema without constraining it.
@@ -465,6 +467,9 @@ impl Builder<'_> {
         let items = object
             .get("items")
             .ok_or_else(|| Error::new(place, "an array without items"))?;
+        if let Value::Array(items) = items {
+            return self.tuple(items, hint, place);
+        }
         let item = self.ty(items, &format!("{hint}Item"), &format!("{place}[]"))?;
         let length = |key: &str| object.get(key).and_then(Value::as_u64);
         match (length("minItems"), length("maxItems")) {
@@ -479,6 +484,18 @@ impl Builder<'_> {
             )),
             _ => Err(Error::new(place, "an array whose length is a range")),
         }
+    }
+
+    /// A tuple whose items each have their own schema, as a Rust tuple's
+    /// schema gives them.
+    fn tuple(&mut self, items: &[Value], hint: &str, place: &str) -> Result<Type, Error> {
+        let items = (items.iter().enumerate())
+            .map(|(index, item)| {
+                let hint = format!("{hint}Item{}", index + 1);
+                self.ty(item, &hint, &format!("{place}[{index}]"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Type::Tuple(items))
     }
 
     /// Each shape an object takes: its own fields, with those of what it
