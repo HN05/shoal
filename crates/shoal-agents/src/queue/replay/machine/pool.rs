@@ -1,6 +1,6 @@
 //! The pooled starts and CI jobs a replayed machine takes part in: the
 //! offers its admission weighs, the claims that hold room while it bids,
-//! and the tasks the hub granted it, which it starts first.
+//! and the tasks the hub granted it.
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -25,7 +25,7 @@ pub(in crate::queue::replay) enum Claim {
     /// bids, starting it in free room or only by displacing running work
     /// as `displaces` says.
     Bidding { scarcity: u32, displaces: bool },
-    /// The hub granted it this machine, whose admission starts it first.
+    /// The hub granted it this machine.
     Won,
 }
 

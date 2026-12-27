@@ -441,6 +441,43 @@ fn a_won_job_goes_by_its_queued_entry_and_a_bid_wins_nothing() {
     );
 }
 
+/// Between the grant and its entry, nothing ranks the job, whose bid held
+/// its room from every entry.
+#[test]
+fn a_job_just_granted_keeps_its_room_until_its_entry_is_queued() {
+    let held = [HeldJob {
+        space: "won".to_owned().into(),
+        cost: capacity::JobCost::counted_at(GIB + GIB / 2),
+        won: true,
+    }];
+    let room = |memory| capacity::Room::Free {
+        memory,
+        deficit: 0,
+        unestimated: 2 * GIB,
+    };
+    let limits = Limits {
+        won: WaitingWork::default().won(&[], &held),
+        budget: Some(capacity::Budget {
+            free: 2 * GIB,
+            deficit: 0,
+            unestimated: 2 * GIB,
+            builds_only: 0,
+        }),
+        ..Limits::new(capacity::AgentRoom::Open, room(6 * GIB))
+    };
+    let job = Waiting {
+        band: Band::Ranked {
+            priority: shoal_protocol::priority::Priority::LOW,
+            tier: shoal_protocol::rank::Tier::New,
+        },
+        ..waiting("low", Work::Job { cost: cost() })
+    };
+
+    let pass = admit(&[], &[job], &limits, false);
+
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+}
+
 fn cost() -> crate::capacity::JobCost {
     crate::capacity::JobCost::counted_at(1 << 30)
 }

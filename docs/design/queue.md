@@ -321,9 +321,14 @@ independently over snapshots. The model deliberately leaves order open.
 Rank hub offers alongside local entries in one pass. A separate bidder
 could promise a slot or memory that local admission just spent. Reserve a
 slot for a start and memory for a CI job while bidding, but displace nothing
-until the hub grants the work. Release
-a losing bid. If a dependency blocks assigned work, keep the assignment
-and release capacity until it clears.
+until the hub grants the work. Release a losing bid. If a dependency blocks
+assigned work, keep the assignment and release capacity until it clears.
+
+Weigh a granted CI job at its rank, as any other build. One that no longer
+fits waits behind an earlier booking or books its own start. Going first
+would let it hold all the room left on a busy machine while higher-ranked
+commands wait. Its claim counts it under the job limits already, so those do
+not hold it back again.
 
 ## Measuring scheduling changes
 

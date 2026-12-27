@@ -1,5 +1,6 @@
 use super::*;
 use crate::queue::target::Giving;
+use crate::queue::timeline::{End, Running};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 
@@ -1689,7 +1690,7 @@ fn a_pooled_job_bid_waits_for_the_job_limits() {
 }
 
 #[test]
-fn a_won_job_goes_first_past_the_job_limits_its_claim_counted() {
+fn a_won_job_starts_past_the_job_limits_its_claim_counted() {
     // Its claim counts as the one running job, so the other job waits.
     let new = band(Priority::NORMAL, Tier::New);
     let limits = Limits {
@@ -1703,6 +1704,103 @@ fn a_won_job_goes_first_past_the_job_limits_its_claim_counted() {
     let pass = super::admit(&[], &queue, &limits, false);
     assert_eq!(pass.admitted, ["won"]);
     assert_eq!(pass.held.get("urgent"), Some(&HeldBy::MaxJobs));
+}
+
+/// A running 4 GiB build ends in five minutes. The urgent command that needs
+/// its room books that end, though the hub granted a lower-ranked job that
+/// no longer fits.
+#[test]
+fn a_won_job_that_no_longer_fits_leaves_the_booking_to_work_ranked_above_it() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let ends = Duration::from_secs(300);
+    let now = UnixTime::from_seconds(1_000);
+    let limits = Limits {
+        won: vec![won_job("won", new, 5 * GIB)],
+        timeline: Timeline {
+            now,
+            running: vec![Running {
+                holds: 4 * GIB,
+                margin: 0,
+                end: End::In(ends),
+            }],
+            swap: 0,
+        },
+        ..jobs_beside(Vec::new(), (1, None))
+    };
+    let queue = [
+        ranked(command("urgent", 5 * GIB), Priority::URGENT, Tier::New),
+        job("won", 5 * GIB),
+    ];
+
+    let pass = super::admit(&[], &queue, &limits, false);
+
+    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
+    let booked = pass.held.get("urgent");
+    assert!(
+        matches!(booked, Some(HeldBy::Booked { at: Some(at), .. }) if *at == now + ends),
+        "{booked:?}"
+    );
+    let behind = pass.held.get("won");
+    assert!(
+        matches!(behind, Some(HeldBy::BehindBooking { .. })),
+        "{behind:?}"
+    );
+}
+
+/// The won job's claim takes one of two slots, so a job that fits beside its
+/// booking takes the other.
+#[test]
+fn a_booked_won_job_leaves_the_free_job_slot_to_others() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("won", new, 5 * GIB)],
+        timeline: Timeline {
+            now: UnixTime::from_seconds(1_000),
+            running: vec![Running {
+                holds: 6 * GIB,
+                margin: 0,
+                end: End::In(Duration::from_secs(300)),
+            }],
+            swap: 0,
+        },
+        ..jobs_beside(Vec::new(), (1, Some(2)))
+    };
+
+    let pass = super::admit(
+        &[],
+        &[job("won", 5 * GIB), job("beside", GIB)],
+        &limits,
+        false,
+    );
+
+    assert!(
+        matches!(pass.held.get("won"), Some(HeldBy::Booked { .. })),
+        "{:?}",
+        pass.held
+    );
+    assert_eq!(pass.admitted, ["beside"], "{:?}", pass.held);
+}
+
+/// The command and the won job each fit the 2 GiB left, but not both.
+#[test]
+fn a_won_job_starts_after_work_ranked_above_it() {
+    let new = band(Priority::NORMAL, Tier::New);
+    let limits = Limits {
+        won: vec![won_job("won", new, GIB + GIB / 2)],
+        ..jobs_beside(Vec::new(), (1, None))
+    };
+    let queue = [
+        ranked(
+            command("urgent", GIB + GIB / 2),
+            Priority::URGENT,
+            Tier::New,
+        ),
+        job("won", GIB + GIB / 2),
+    ];
+
+    let pass = super::admit(&[], &queue, &limits, false);
+
+    assert_eq!(pass.admitted, ["urgent"], "{:?}", pass.held);
 }
 
 #[test]
@@ -1744,21 +1842,30 @@ fn a_won_job_waits_where_outside_memory_grew_past_it_since_its_bid() {
 }
 
 #[test]
-fn a_won_job_whose_entry_is_not_queued_yet_keeps_its_room() {
-    let urgent = band(Priority::URGENT, Tier::New);
-    let limits = Limits {
-        won: vec![won_job("pooled-won", urgent, 6 * GIB)],
-        ..jobs_beside(Vec::new(), (1, None))
+fn a_won_job_whose_entry_is_not_queued_yet_keeps_its_room_at_its_rank() {
+    let normal = band(Priority::NORMAL, Tier::New);
+    let pass = |memory, other| {
+        let limits = Limits {
+            won: vec![won_job("pooled-won", normal, memory)],
+            ..jobs_beside(Vec::new(), (1, None))
+        };
+        super::admit(&[], &[other], &limits, false)
     };
-    let queue = [job("small", GIB)];
-    let pass = super::admit(&[], &queue, &limits, false);
-    assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
-    assert_eq!(pass.claimants, [("pooled-won".into(), urgent)]);
+    let low = || ranked(job("low", GIB), Priority::LOW, Tier::New);
+    let urgent = ranked(job("urgent", GIB), Priority::URGENT, Tier::New);
+    let half_left = GIB + GIB / 2;
+
+    let kept = pass(half_left, low());
+    assert!(kept.admitted.is_empty(), "{:?}", kept.admitted);
+    assert_eq!(kept.claimants, [("pooled-won".into(), normal)]);
+    assert_eq!(pass(half_left, urgent).admitted, ["urgent"]);
+    // One that no longer fits takes no room.
+    assert_eq!(pass(6 * GIB, low()).admitted, ["low"]);
 }
 
 #[test]
 fn a_seed_build_fits_only_where_no_won_job_claims_its_room() {
-    // The 2 GiB job and the 1 GiB seed build each fit the 2 GiB builds
+    // The 1.5 GiB job and the 1 GiB seed build each fit the 2 GiB builds
     // may take, but not both.
     let urgent = band(Priority::URGENT, Tier::New);
     let queue = [ranked(command("seed", GIB), Priority::NORMAL, Tier::New)];
@@ -1766,7 +1873,7 @@ fn a_seed_build_fits_only_where_no_won_job_claims_its_room() {
         won,
         ..jobs_beside(Vec::new(), (1, None))
     };
-    let claimed = limits(vec![won_job("pooled-won", urgent, 2 * GIB)]);
+    let claimed = limits(vec![won_job("pooled-won", urgent, GIB + GIB / 2)]);
     assert!(admit(&[], &queue, &claimed, false).is_empty());
     // A job held for its seed build claims nothing, so the build starts.
     assert_eq!(admit(&[], &queue, &limits(Vec::new()), false), ["seed"]);
@@ -1782,7 +1889,7 @@ fn a_won_job_its_machine_has_no_room_for_waits_there() {
     let pass = super::admit(&[], &[job("won", 8 * GIB)], &limits, false);
     assert!(pass.admitted.is_empty(), "{:?}", pass.admitted);
     assert!(
-        matches!(pass.held.get("won"), Some(HeldBy::Memory { .. })),
+        matches!(pass.held.get("won"), Some(HeldBy::Booked { .. })),
         "{:?}",
         pass.held
     );
