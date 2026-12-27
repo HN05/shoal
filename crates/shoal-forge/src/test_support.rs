@@ -1,3 +1,5 @@
+pub mod snapshots;
+
 pub use shoal_http::test_support::{Received, Reply, Server};
 
 pub fn repo_on(
