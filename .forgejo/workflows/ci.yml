@@ -206,7 +206,10 @@ jobs:
         if: steps.affected.outputs.packages != ''
         run: python3 scripts/check_package_sources.py
 
-      - name: cargo test --doc
+      # `cargo test --doc` starts rustdoc for every library, whatever its
+      # manifest's `doctest` says. Only doc tests have `(line ` in their names,
+      # so the test binaries nextest built run nothing.
+      - name: Doc tests
         if: steps.affected.outputs.packages != ''
         shell: bash
         env:
@@ -220,7 +223,7 @@ jobs:
               exit 0
             fi
           fi
-          cargo test --doc --locked
+          cargo test --locked -- '(line '
 
   scripts:
     name: scripts
@@ -260,6 +263,9 @@ jobs:
 
       - name: Crates declare only the dependencies they name
         run: python3 scripts/check_unused_dependencies.py
+
+      - name: Libraries with doc tests run them
+        run: python3 scripts/check_doctests.py
 
       - name: Only its owner makes a core record kind's public writer
         run: python3 scripts/check_record_writers.py

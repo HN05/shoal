@@ -10,6 +10,9 @@ license.workspace = true
 [lints]
 workspace = true
 
+[lib]
+doctest = false
+
 [dependencies]
 # A turn's answer keeps the tokens the turn used, which the session file
 # records. `session/fork` is still unstable in ACP v1.

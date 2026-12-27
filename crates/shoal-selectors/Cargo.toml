@@ -10,6 +10,9 @@ license.workspace = true
 [lints]
 workspace = true
 
+[lib]
+doctest = false
+
 # CI checks that it builds for wasm32-unknown-unknown, for clients that parse
 # selectors in a browser.
 [package.metadata.shoal]

@@ -36,6 +36,12 @@ such a feature fails there. To find that earlier, dispatch
 A batch of the queue can hold several PRs, so a macos failure on main opens
 or comments on the `main-broken` issue titled `macos fails on main`.
 
+A library without doc tests sets `doctest = false` under `[lib]`, so the doc
+test step starts rustdoc only for those that have some. `cargo test --doc`,
+which `shoal run doctest` runs, ignores the setting.
+[check_doctests.py](../scripts/check_doctests.py) refuses the setting where it
+would skip a doc test.
+
 Run `shoal run test-affected` to reproduce PR selection. Keep inputs in
 the package that uses them or its dependencies so
 [affected_packages.py](../scripts/affected_packages.py) finds consumers.

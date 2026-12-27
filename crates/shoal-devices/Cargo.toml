@@ -10,6 +10,9 @@ license.workspace = true
 [lints]
 workspace = true
 
+[lib]
+doctest = false
+
 [package.metadata.shoal]
 # `#[interface]` names it in the `Absent` stand-in it expands to, which
 # `test-support` builds.
