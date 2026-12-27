@@ -3,6 +3,7 @@
 //! the snapshot its caller builds, never the daemon's or the hub's state.
 
 pub mod dependencies;
+pub mod exclusive;
 pub mod feedback;
 pub mod headroom;
 pub mod overlap;
