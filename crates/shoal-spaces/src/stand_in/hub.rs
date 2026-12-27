@@ -8,7 +8,8 @@ use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::packages::KeptPackage;
-use shoal_protocol::model::SpaceRef;
+use shoal_protocol::hub::worktrees::WorktreeHome;
+use shoal_protocol::model::{SpaceRef, WorktreeSelector};
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::daemon::Hub;
@@ -69,6 +70,17 @@ impl Hub for Alone {
 
     fn listed<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(async { false })
+    }
+
+    fn reported_now(&self) -> BoxFuture<'_, bool> {
+        Box::pin(async { true })
+    }
+
+    fn worktree_home<'a>(
+        &'a self,
+        _: &'a WorktreeSelector,
+    ) -> BoxFuture<'a, Result<Option<WorktreeHome>>> {
+        Box::pin(async { Ok(None) })
     }
 
     fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {
@@ -208,6 +220,17 @@ impl Hub for ListedOn {
 
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
         Alone.listed(id)
+    }
+
+    fn reported_now(&self) -> BoxFuture<'_, bool> {
+        Alone.reported_now()
+    }
+
+    fn worktree_home<'a>(
+        &'a self,
+        selector: &'a WorktreeSelector,
+    ) -> BoxFuture<'a, Result<Option<WorktreeHome>>> {
+        Alone.worktree_home(selector)
     }
 
     fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {

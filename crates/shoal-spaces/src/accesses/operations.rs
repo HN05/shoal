@@ -11,6 +11,7 @@ use super::records;
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::{Access, GivenAccess, ListedWorktree, WorktreeAccessor, WorktreeHold};
+use crate::replicas::{WorktreeCopy, records::copy_of};
 use crate::state::WorkspaceState;
 use crate::validate;
 
@@ -28,8 +29,8 @@ impl Spaces {
         let reason = hold.as_ref().and_then(|hold| hold.reason.as_deref());
         validate::reason("hold", reason)?;
         let standing = changes::standing(&self.store.state(), space, worktree);
-        if standing.access.is_none() {
-            self.verify_worktree_by_id(daemon, worktree).await?;
+        if standing.access.is_none() && !being_made(&self.store.state(), worktree) {
+            self.readable_by_id(daemon, worktree).await?;
         }
         let (space, worktree) = (space.clone(), worktree.clone());
         (self.store)
@@ -95,6 +96,14 @@ impl Spaces {
     }
 }
 
+/// A replica takes accesses while its machine makes it, as the space that has
+/// it made gets one before it exists.
+fn being_made(state: &State, worktree: &WorktreeId) -> bool {
+    copy_of(state, worktree) == WorktreeCopy::Replica
+        && shoal_store::spaces::worktree_row(state, worktree)
+            .is_some_and(|row| row.state == WorkspaceState::Preparing)
+}
+
 /// Ends the access unless the worktree goes for every space or the space
 /// moves out first, which the caller then runs.
 pub(crate) fn release(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) -> Result<Release> {
@@ -111,7 +120,7 @@ pub(crate) fn release(tx: &Write<'_>, space: &SpaceId, worktree: &WorktreeId) ->
 fn ensure_ready(state: &State, worktree: &WorktreeId) -> Result<()> {
     let row = shoal_store::spaces::worktree_row(state, worktree).context("the worktree went")?;
     ensure!(
-        row.state == WorkspaceState::Ready,
+        row.state == WorkspaceState::Ready || being_made(state, worktree),
         "{} is {}, and only a ready worktree takes a new access",
         records::label(state, worktree),
         row.state

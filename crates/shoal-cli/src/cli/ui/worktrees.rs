@@ -1,9 +1,10 @@
-use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::space_ids::SpaceNumber;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, ensure};
 use shoal_protocol::model::{
-    Access, ListedWorktree, WorktreeAccessor, WorktreeHold, WorktreeRef, WorktreeSelector,
+    Access, EnteredWorktree, ListedWorktree, WorktreeAccessor, WorktreeHold, WorktreeRef,
+    WorktreeSelector,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -115,21 +116,39 @@ pub async fn select_worktree(
     Ok(selected.workspace)
 }
 
-/// The worktree `explicit` names, else the one that contains the current
-/// directory, which a terminal confirms for `action`, else one a
+/// The worktree `explicit` names, on any machine, else the one that contains
+/// the current directory, which a terminal confirms for `action`, else one a
 /// terminal's [`pick_accessed_worktree`] picks.
 /// Refuses without a terminal when no worktree contains the directory.
 pub async fn worktree_for(
     ctx: &Context,
     explicit: Option<WorktreeSelector>,
     action: &str,
-) -> Result<WorktreeRef> {
-    if let Some(selector) = explicit {
-        let found = crate::client::spaces::find_worktree(&ctx.paths, Some(selector.clone()), None);
-        return found
-            .await?
-            .with_context(|| format!("no worktree {selector}"));
+) -> Result<WorktreeSelector> {
+    match explicit {
+        Some(selector) => Ok(selector),
+        None => Ok(WorktreeSelector::Number(
+            containing_or_picked(ctx, action).await?.number,
+        )),
     }
+}
+
+/// [`worktree_for`] on this machine.
+pub async fn worktree_here_for(
+    ctx: &Context,
+    explicit: Option<WorktreeSelector>,
+    action: &str,
+) -> Result<WorktreeRef> {
+    let Some(selector) = explicit else {
+        return containing_or_picked(ctx, action).await;
+    };
+    let found = crate::client::spaces::find_worktree(&ctx.paths, Some(selector.clone()), None);
+    found
+        .await?
+        .with_context(|| format!("no worktree {selector}"))
+}
+
+async fn containing_or_picked(ctx: &Context, action: &str) -> Result<WorktreeRef> {
     let directory = current_directory()?;
     let found = match &directory {
         Some(directory) => {
@@ -154,22 +173,15 @@ pub async fn worktree_for(
     Ok(pick_accessed_worktree(ctx, refusal).await?.worktree)
 }
 
-/// A worktree a picker row offers, through a space with access to it.
-#[derive(Debug, Clone)]
-pub struct PickedWorktree {
-    pub space: SpaceId,
-    pub worktree: WorktreeRef,
-}
-
 /// A worktree a terminal's picker picks among those the caller's spaces
 /// reach, which it lists by space. Refuses with `refusal` without a terminal.
-pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<PickedWorktree> {
+pub async fn pick_accessed_worktree(ctx: &Context, refusal: &str) -> Result<EnteredWorktree> {
     pick_offered_worktree(ctx, refusal, |_| true).await
 }
 
 /// [`pick_accessed_worktree`] among the worktrees whose directory is on this
 /// machine, which a command can enter.
-pub async fn pick_enterable_worktree(ctx: &Context, refusal: &str) -> Result<PickedWorktree> {
+pub async fn pick_enterable_worktree(ctx: &Context, refusal: &str) -> Result<EnteredWorktree> {
     pick_offered_worktree(ctx, refusal, |worktree| worktree.path.is_dir()).await
 }
 
@@ -177,7 +189,7 @@ async fn pick_offered_worktree(
     ctx: &Context,
     refusal: &str,
     offered: impl Fn(&WorktreeRef) -> bool,
-) -> Result<PickedWorktree> {
+) -> Result<EnteredWorktree> {
     ensure!(ctx.interactive(), "{refusal}");
     let mut listed = crate::client::spaces::list_worktrees()
         .send(&ctx.paths)
@@ -193,7 +205,7 @@ async fn pick_offered_worktree(
     let (accessor, worktree) = (picked.parse().ok())
         .and_then(|row: usize| rows.get(row))
         .context("the picked worktree is not among those offered")?;
-    Ok(PickedWorktree {
+    Ok(EnteredWorktree {
         space: accessor.id.clone(),
         worktree: (*worktree).clone(),
     })

@@ -870,6 +870,7 @@ async fn a_chat_holds_a_pending_worktree_made_at_a_commit() {
         held_by: Some(crate::workspace::Holder {
             space: chat.id.clone(),
             access: crate::model::Access::Read,
+            hold: Some(crate::model::WorktreeHold::default()),
             builds_on: None,
             replica: None,
         }),

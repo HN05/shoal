@@ -301,8 +301,9 @@ pub struct HomeArgs {
 
 #[derive(Debug, Args)]
 pub struct EditArgs {
-    /// Use this workspace instead of the one containing the current directory.
-    pub workspace: Option<SpaceArg>,
+    /// Open this workspace's worktree, or a worktree, as w12, instead of the one containing the
+    /// current directory.
+    pub workspace: Option<WorktreeOrSpace>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Arguments forwarded to the editor.
@@ -314,26 +315,27 @@ pub struct EditArgs {
 pub struct SetupArgs {
     /// Use this workspace's worktree, or a worktree, as w12, instead of the one containing the
     /// current directory.
-    pub workspace: Option<SetupTarget>,
+    pub workspace: Option<WorktreeOrSpace>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Accept a failed setup as it is and mark the verified workspace ready.
     #[arg(long)]
     pub skip: bool,
-    /// Set up the worktree, as w12, that this joined machine numbered, by the number or name
-    /// shoal network ls shows, or its ID; without a value, this machine.
+    /// Set up the worktree, as w12, or its replica on this joined machine, by the number or name
+    /// shoal network ls shows, or its ID; without a value, this machine. By default, on this
+    /// machine if it has the worktree or a replica, else on the worktree's home machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "")]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,
 }
 
-/// What `shoal setup` sets up: a worktree, as w12, or a space's worktree.
+/// A worktree, as w12, or a space's worktree.
 #[derive(Debug, Clone)]
-pub enum SetupTarget {
+pub enum WorktreeOrSpace {
     Worktree(shoal_protocol::model::WorktreeSelector),
     Space(SpaceArg),
 }
 
-impl SetupTarget {
+impl WorktreeOrSpace {
     fn parse(text: &str) -> anyhow::Result<Self> {
         let number = shoal_protocol::model::WorktreeSelector::Number;
         match super::worktree_number(text) {
@@ -343,7 +345,7 @@ impl SetupTarget {
     }
 }
 
-impl clap::builder::ValueParserFactory for SetupTarget {
+impl clap::builder::ValueParserFactory for WorktreeOrSpace {
     type Parser = fn(&str) -> anyhow::Result<Self>;
 
     fn value_parser() -> Self::Parser {

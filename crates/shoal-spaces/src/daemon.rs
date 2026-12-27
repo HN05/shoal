@@ -47,15 +47,16 @@ use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Placing;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
+use shoal_protocol::hub::worktrees::WorktreeHome;
 use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::links::{Unlinked, issue, issue::Claim, pr};
-use shoal_protocol::model::KeptLaunch;
 use shoal_protocol::model::{AgentRestart, AgentSession, AgentStatus, Asleep, KeptLease};
 use shoal_protocol::model::{
     CheckoutSync, Execution, HeldBy, LinkedItem, MergePath, MergeWarning, QueueAdmission,
     QueueEntry, QueuedJob, Relation, Repository, ReviewMark, RunningAgent, Selected, Space,
     SpaceLinks, SpaceRef, StoppedSpace, SyncedRepository, Workspace,
 };
+use shoal_protocol::model::{KeptLaunch, WorktreeSelector};
 use shoal_protocol::placement::snapshot::{Mode, Request};
 use shoal_protocol::processes::Identity;
 use shoal_protocol::progress::Blocker;
@@ -863,6 +864,16 @@ pub trait Hub: Send + Sync {
     /// this machine read after the call, so other machines find it there as it
     /// is now.
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool>;
+
+    /// Whether the hub took a report of this machine begun after the call.
+    fn reported_now(&self) -> BoxFuture<'_, bool>;
+
+    /// The machine that is the home of the worktree `selector` names, as the
+    /// hub lists it. None for a machine in no hub.
+    fn worktree_home<'a>(
+        &'a self,
+        selector: &'a WorktreeSelector,
+    ) -> BoxFuture<'a, Result<Option<WorktreeHome>>>;
 
     fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>>;
 

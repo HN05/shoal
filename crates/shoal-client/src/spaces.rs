@@ -7,9 +7,9 @@ use shoal_protocol::reach::Question;
 use shoal_protocol::{
     hub::MachineSelector,
     model::{
-        Access, DirectoryChange, DirectoryTarget, Everywhere, FoundSpaces, GivenAccess,
-        HiddenSpaces, ListedWorktree, Located, Space, SpaceOffer, SpaceTarget, Spaces, Updated,
-        WorktreeHold, WorktreeSelector,
+        Access, DirectoryChange, DirectoryTarget, EnteredWorktree, Everywhere, FoundSpaces,
+        GivenAccess, HiddenSpaces, ListedWorktree, Located, Space, SpaceOffer, SpaceTarget, Spaces,
+        Updated, WorktreeHold, WorktreeSelector,
     },
     protocol::{Operation, SpaceChange, SpaceMethod},
     removal::WorktreeRelease,
@@ -146,6 +146,10 @@ pub fn list_worktrees() -> Prepared<Vec<ListedWorktree>> {
 
 pub fn change_directory(to: DirectoryTarget) -> Prepared<DirectoryChange> {
     Prepared::new(SpaceMethod::ChangeDirectory { to })
+}
+
+pub fn enter_worktree(worktree: WorktreeSelector) -> Prepared<Box<EnteredWorktree>> {
+    Prepared::new(SpaceMethod::EnterWorktree { worktree })
 }
 
 pub fn set_space(space: SpaceSelector, change: SpaceChange) -> Prepared<Updated> {

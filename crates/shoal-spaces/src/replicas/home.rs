@@ -1,26 +1,37 @@
 //! The home's side: what it sends a machine that makes a replica of one of
 //! its worktrees.
 use anyhow::{Context as _, Result, ensure};
+use shoal_daemon_base::callers::reach::{Question, worktrees::Decision};
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::hub::Member;
-use shoal_protocol::model::{ReplicaSnapshot, SentReplica};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::model::{Access, AskedAccess, AskedReplica, ReplicaSnapshot, SentReplica};
 
 use super::{Sent, WorktreeCopy, records};
 use crate::{Spaces, daemon::Daemon, model::Workspace, scope::Caller};
 
 impl Spaces {
-    /// `held` is what `to` has of this machine's worktrees, which the home
-    /// lists for it from then on.
+    /// Decides what access the caller may give to the worktree `asked` names,
+    /// but for that of a space, which the caller is known to read. `held` is
+    /// what `to` has of this machine's worktrees, which the home lists for it
+    /// from then on.
     pub async fn send_replica(
         &self,
         daemon: &dyn Daemon,
-        space: &SpaceSelector,
+        asked: &AskedReplica,
         (to, held): (&MemberId, &[WorktreeId]),
         caller: &Caller,
     ) -> Result<SentReplica> {
-        let workspace = self.readable_worktree(daemon, space).await?;
+        let (workspace, access) = match asked {
+            AskedReplica::OfSpace(space) => {
+                (self.readable_worktree(daemon, space).await?, Access::Read)
+            }
+            AskedReplica::OfWorktree { worktree, access } => {
+                let given = self.given_from_home(daemon, caller, worktree, *access);
+                let given = given.await?;
+                (self.readable_by_id(daemon, worktree).await?, given)
+            }
+        };
         let worktree = workspace.repository.worktree.id.clone();
         ensure!(
             records::copy_of(&self.store.state(), &worktree) == WorktreeCopy::Home,
@@ -35,7 +46,45 @@ impl Spaces {
             }
         };
         self.list_replicas_on(to, held, &worktree).await?;
-        Ok(SentReplica { worktree, snapshot })
+        // The hub takes a replica whose home it does not list for one whose
+        // home lost the worktree.
+        ensure!(
+            snapshot.is_none() || daemon.hub().reported_now().await,
+            "the hub has not listed worktree w{number} yet, so another machine makes no replica of it",
+            number = workspace.repository.worktree.number
+        );
+        Ok(SentReplica {
+            worktree,
+            access,
+            snapshot,
+        })
+    }
+
+    /// The access to this machine's `worktree` that `caller` may give a
+    /// space, as it `asked`.
+    async fn given_from_home(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeId,
+        asked: AskedAccess,
+    ) -> Result<Access> {
+        let (coordination, reach) = (daemon.coordination(), daemon.coordination_daemon());
+        let (access, question) = match asked {
+            AskedAccess::Exactly { access, hold } => (access, super::access::needed(access, hold)),
+            AskedAccess::Widest => {
+                let controls =
+                    coordination.worktree_decision(reach, caller, worktree, Question::Control);
+                match controls.await? {
+                    Decision::Yes => return Ok(Access::Write),
+                    Decision::Ask(_) | Decision::No(_) => (Access::Read, Question::Read),
+                }
+            }
+        };
+        let label = crate::accesses::records::label(&self.store.state(), worktree);
+        let message = format!("you cannot give access to {label}");
+        (coordination.ensure_worktree(reach, caller, worktree, question, message)).await?;
+        Ok(access)
     }
 
     async fn replica_snapshot(
@@ -95,7 +144,7 @@ impl Spaces {
     }
 }
 
-async fn joined_machine(daemon: &dyn Daemon, id: &MemberId) -> Result<Member> {
+pub(crate) async fn joined_machine(daemon: &dyn Daemon, id: &MemberId) -> Result<Member> {
     let machines = daemon.machines().other_machines().await;
     (machines.into_iter())
         .find(|machine| machine.id == *id)

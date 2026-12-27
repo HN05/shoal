@@ -1,6 +1,7 @@
 // The home of each worktree and the replicas other machines have of it.
 // `report` models `replace` and `numbering_of` in
-// `crates/shoal-hub/src/directory/worktrees.rs`.
+// `crates/shoal-hub/src/directory/worktrees.rs`, and `makeReplica` models
+// `send_replica` in `crates/shoal-spaces/src/replicas/home.rs`.
 module worktrees {
   pure val MACHINES = Set("m1", "m2", "m3")
   pure val WORKTREES = Set("w1", "w2")

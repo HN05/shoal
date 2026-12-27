@@ -15,8 +15,9 @@ use shoal_protocol::hub::packages::KeptPackage;
 use shoal_protocol::hub::placement::Placing;
 use shoal_protocol::hub::pool::PooledTask;
 use shoal_protocol::hub::routing::Vouched;
+use shoal_protocol::hub::worktrees::WorktreeHome;
 use shoal_protocol::hub::{Machine, Member};
-use shoal_protocol::model::SpaceRef;
+use shoal_protocol::model::{SpaceRef, WorktreeSelector};
 use shoal_protocol::placement::snapshot::{Mode, Request};
 use shoal_protocol::protocol::{Body, Operation};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -93,6 +94,17 @@ impl shoal_spaces::daemon::Hub for Manager {
 
     fn listed<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
         Box::pin(self.hub.listed(id))
+    }
+
+    fn reported_now(&self) -> BoxFuture<'_, bool> {
+        Box::pin(self.hub.reported_now())
+    }
+
+    fn worktree_home<'a>(
+        &'a self,
+        selector: &'a WorktreeSelector,
+    ) -> BoxFuture<'a, Result<Option<WorktreeHome>>> {
+        Box::pin(self.hub.worktree_home(self, selector))
     }
 
     fn report_removals<'a>(&'a self, ids: &'a [SpaceId]) -> BoxFuture<'a, Result<()>> {

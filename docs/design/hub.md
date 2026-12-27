@@ -825,11 +825,11 @@ The caller's daemon resolves a machine selector once. A remote selection
 names the member by ID for every read, including the individual workspace
 reads of a lease listing. A space that moves during the listing cannot
 redirect a read to another machine. Only space lists, lease overviews, the
-machine log and the lookup of who sets up a worktree accept this route. Each
-machine numbers its own worktrees, so `shoal setup w12 --machine laptop`
-looks up `laptop`'s worktree 12 there. The setup it then runs names its
-space, so it goes to that space's machine as any request does. The selected
-daemon checks the caller as it would for the same local read.
+machine log and the lookup of who sets up a worktree accept this route. The
+last asks the machine that has the worktree: without `--machine`, the caller's
+own for its worktree or replica, else the worktree's home. The setup it then
+runs names its space, so it goes to that space's machine as any request does.
+The selected daemon checks the caller as it would for the same local read.
 
 A machine log subscription carries only the log. The relay checks the
 caller's scope while the stream runs. The receiving daemon checks the
@@ -848,8 +848,9 @@ worktree when its number changes.
 A machine finds a worktree it lacks through the hub, which answers with the
 home. A replica lost its home once the home reported to this hub without the
 worktree. Until then the hub says nothing of it, so a hub that has yet to
-hear from the home ends no replica. The hub answers an offline machine once it
-reconnects.
+hear from the home ends no replica. A home reports before it sends a new
+replica, so a replica never reaches the hub ahead of its worktree. The hub
+answers an offline machine once it reconnects.
 [worktrees.qnt](../../crates/shoal-hub/specs/worktrees.qnt) models this order.
 
 ### Views of another machine's space

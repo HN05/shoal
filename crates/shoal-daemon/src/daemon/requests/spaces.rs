@@ -17,7 +17,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::{
     events::EventCursor,
-    model::{Everywhere, ListedWorktree},
+    model::{AskedReplica, Everywhere, ListedWorktree},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
 };
@@ -107,19 +107,7 @@ pub(super) async fn handle(
             Body::Worktree(found)
         }
         SpaceMethod::WorktreeSetup { worktree } => {
-            let found = manager.spaces.selected_worktree(&worktree)?;
-            (manager.coordination)
-                .ensure_worktree(
-                    &**manager,
-                    caller,
-                    &found.id,
-                    Question::Read,
-                    format!("you cannot read {}", found.label()),
-                )
-                .await?;
-            let setup = manager
-                .spaces
-                .worktree_setup(&found, Some(&caller.space_id));
+            let setup = (manager.spaces).setup_of(&**manager, caller, &worktree);
             Body::WorktreeSetup(Box::new(setup.await?))
         }
         SpaceMethod::ResolveCurrent { current, directory } => {
@@ -217,11 +205,11 @@ pub(super) async fn handle(
             hold,
         } => {
             let space = manager.spaces.select_space_id(&space).await?;
-            let worktree = manager.spaces.selected_worktree(&worktree)?.id;
-            let set = manager
-                .spaces
-                .set_worktree_access(&**manager, &space, &worktree, access, hold);
-            Body::GivenAccess(Box::new(set.await?))
+            let daemon: Arc<dyn shoal_spaces::daemon::Daemon> = manager.clone();
+            let giving = (access, hold);
+            let given =
+                (manager.spaces).give_worktree_access(&daemon, &space, &worktree, giving, caller);
+            Body::GivenAccess(Box::new(given.await?))
         }
         SpaceMethod::ReleaseWorktree { space, worktree } => {
             let space = manager.spaces.select_space_id(&space).await?;
@@ -230,15 +218,20 @@ pub(super) async fn handle(
             Body::ReleasedWorktree(released.await?)
         }
         SpaceMethod::ListWorktrees => Body::Worktrees(readable_worktrees(manager, caller).await?),
-        SpaceMethod::SendReplica { space, to, held } => {
-            let sent = (manager.spaces).send_replica(&**manager, &space, (&to, &held), caller);
+        SpaceMethod::SendReplica { asked, to, held } => {
+            let sent = (manager.spaces).send_replica(&**manager, &asked, (&to, &held), caller);
             Body::SentReplica(Box::new(sent.await?))
         }
-        SpaceMethod::ChangeDirectory { to } => Body::DirectoryChange(
-            (manager.spaces)
-                .change_directory_for(&**manager, caller, to)
-                .await?,
-        ),
+        SpaceMethod::ChangeDirectory { to } => {
+            let daemon: Arc<dyn shoal_spaces::daemon::Daemon> = manager.clone();
+            let changed = (manager.spaces).change_directory_for(&daemon, caller, to);
+            Body::DirectoryChange(changed.await?)
+        }
+        SpaceMethod::EnterWorktree { worktree } => {
+            let daemon: Arc<dyn shoal_spaces::daemon::Daemon> = manager.clone();
+            let entered = (manager.spaces).enter_worktree(&daemon, caller, &worktree);
+            Body::EnteredWorktree(Box::new(entered.await?))
+        }
         SpaceMethod::IssueScope { space } => {
             Body::ScopeToken(manager.spaces.issue_scope(&space).await?)
         }
@@ -412,7 +405,10 @@ impl Checked for SpaceMethod {
             | Self::ReadSessionBody { .. }
             | Self::ReadSessionFile { .. } => Some(TargetCheck::Space),
             Self::SpaceStatus { .. } | Self::SpaceLog { .. } => Some(TargetCheck::AnySpace),
-            Self::SendReplica { .. } => Some(TargetCheck::ReadyWorkspace),
+            Self::SendReplica {
+                asked: AskedReplica::OfSpace(_),
+                ..
+            } => Some(TargetCheck::ReadyWorkspace),
             Self::AttachSession { .. } => Some(TargetCheck::SessionSpace),
             Self::EnterSpace { .. } => Some(TargetCheck::DirectorySpace),
             Self::ListSpaces { .. }
@@ -425,7 +421,12 @@ impl Checked for SpaceMethod {
             | Self::ContainingWorktree { .. }
             | Self::FindWorktree { .. }
             | Self::ListWorktrees
+            | Self::SendReplica {
+                asked: AskedReplica::OfWorktree { .. },
+                ..
+            }
             | Self::ChangeDirectory { .. }
+            | Self::EnterWorktree { .. }
             | Self::WorktreeSetup { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
@@ -469,6 +470,9 @@ impl Scoped for SpaceMethod {
             // It moves only the caller's own space, as its agent, and enters
             // only a worktree the caller reads.
             SpaceMethod::ChangeDirectory { .. } => None,
+            // It gives the caller's own space no wider access than the home
+            // lets the caller give.
+            SpaceMethod::EnterWorktree { .. } => None,
             // A space gets no wider access than the caller has.
             SpaceMethod::SetWorktreeAccess {
                 space,
@@ -488,7 +492,15 @@ impl Scoped for SpaceMethod {
             // whatever the caller reaches of the worktree.
             SpaceMethod::ReleaseWorktree { space, .. } => Some(space),
             // A replica is a copy of what the caller reads.
-            SpaceMethod::SendReplica { space, .. } => Some(space),
+            SpaceMethod::SendReplica {
+                asked: AskedReplica::OfSpace(space),
+                ..
+            } => Some(space),
+            // The home decides what access the caller may give.
+            SpaceMethod::SendReplica {
+                asked: AskedReplica::OfWorktree { .. },
+                ..
+            } => None,
             SpaceMethod::SetSpace { space, .. }
             | SpaceMethod::SpaceStatus { space }
             | SpaceMethod::EnterSpace { space }
@@ -529,7 +541,10 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ReadSessionPage { .. }
             | SpaceMethod::ReadSessionBody { .. }
             | SpaceMethod::ReadSessionFile { .. }
-            | SpaceMethod::SendReplica { .. } => Need::Read(Reading::Only),
+            | SpaceMethod::SendReplica {
+                asked: AskedReplica::OfSpace(_),
+                ..
+            } => Need::Read(Reading::Only),
             SpaceMethod::ListSpaces { .. }
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }
@@ -541,7 +556,12 @@ impl Scoped for SpaceMethod {
             SpaceMethod::SetSpace { .. }
             | SpaceMethod::SetWorktreeAccess { .. }
             | SpaceMethod::ReleaseWorktree { .. }
+            | SpaceMethod::SendReplica {
+                asked: AskedReplica::OfWorktree { .. },
+                ..
+            }
             | SpaceMethod::ChangeDirectory { .. }
+            | SpaceMethod::EnterWorktree { .. }
             | SpaceMethod::IssueScope { .. }
             | SpaceMethod::RevokeScope { .. }
             | SpaceMethod::SpaceEnvironment { .. }

@@ -310,7 +310,7 @@ async fn a_machine_listing_cannot_forward_an_action_or_escape_to_another_space()
                 workspace: space.clone(),
                 name: "web".into(),
             },
-            "listing",
+            "cannot name the machine",
         ),
         (PortMethod::PortOverview { workspace: space }, "90"),
     ] {

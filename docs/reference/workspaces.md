@@ -363,11 +363,16 @@ terminal confirms, else offers a picker. `shoal start --read SPACE`,
 repeatable, gives the new space read access to that space's worktree from its
 start.
 
-The start goes to the read worktree's machine unless `--machine`, `--in`
-or another start option sends it elsewhere. There it reads a replica: a copy
-of the worktree at its HEAD with its uncommitted and untracked files, but
-not its ignored ones, made once for that machine and set up as the
-repository says. A replica is a snapshot from when it was made, and its
+On a network, a worktree may be on another machine, its home. A space on this
+machine then gets access to a replica: a copy of the worktree at its HEAD
+with its uncommitted and untracked files, but not its ignored ones, made once
+for this machine and set up as the repository says. `shoal worktree read`,
+`write` and `release`, `shoal cd` and `shoal edit` work on it as on any
+worktree. A start with `--read` goes to the worktree's home unless
+`--machine`, `--in` or another option sends it elsewhere, where it uses a
+replica.
+
+A replica is a snapshot from when it was made, and its
 changes stay on its machine. Removing, moving or converting the read
 worktree's space does not reach the replica yet. A replica goes with the
 last space there that has access to it. A replica with changes stays until

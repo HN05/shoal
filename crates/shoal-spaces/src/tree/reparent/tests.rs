@@ -22,7 +22,8 @@ use shoal_protocol::hub::Member;
 use shoal_protocol::hub::directory::{HubView, Listed};
 use shoal_protocol::hub::notices::Notice;
 use shoal_protocol::hub::packages::KeptPackage;
-use shoal_protocol::model::SpaceRef;
+use shoal_protocol::hub::worktrees::WorktreeHome;
+use shoal_protocol::model::{SpaceRef, WorktreeSelector};
 use shoal_protocol::protocol::{ApprovalMethod, Operation};
 use shoal_store::test_support::refusals::{self, Refusal};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -474,6 +475,17 @@ impl Far {
 }
 
 impl Hub for Far {
+    fn reported_now(&self) -> BoxFuture<'_, bool> {
+        Alone.reported_now()
+    }
+
+    fn worktree_home<'a>(
+        &'a self,
+        selector: &'a WorktreeSelector,
+    ) -> BoxFuture<'a, Result<Option<WorktreeHome>>> {
+        Alone.worktree_home(selector)
+    }
+
     fn coordinator_elsewhere<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, bool> {
         Alone.coordinator_elsewhere(id)
     }

@@ -13,7 +13,11 @@ use crate::{
     client::output::Text,
     protocol::ConfigTarget,
 };
-use shoal_protocol::{config::answers::NamedCommand, space_names::SpaceSelector};
+use shoal_protocol::{
+    config::answers::NamedCommand,
+    model::{EnteredWorktree, WorktreeSelector},
+    space_names::SpaceSelector,
+};
 
 const EDIT: &str = "edit";
 
@@ -55,12 +59,21 @@ pub(in crate::cli::commands) async fn edit(
     shoal_workers::execution::run_command(ctx.caller(), workspace, command, None).await
 }
 
-/// Open the worktree a picker picked, as the space with access to it.
-async fn edit_worktree(
+/// Open the worktree `worktree` names, whose replica here is made first when
+/// its home is another machine.
+pub(in crate::cli::commands) async fn edit_entered(
     ctx: &Context,
-    picked: ui::PickedWorktree,
+    worktree: WorktreeSelector,
     args: Vec<OsString>,
 ) -> Result<i32> {
+    let entered = crate::client::spaces::enter_worktree(worktree)
+        .send(&ctx.paths)
+        .await?;
+    edit_worktree(ctx, *entered, args).await
+}
+
+/// Open a worktree as the space with access to it.
+async fn edit_worktree(ctx: &Context, picked: EnteredWorktree, args: Vec<OsString>) -> Result<i32> {
     let space = SpaceSelector::Id(picked.space);
     if configures_edit(ctx, &space).await? {
         let opened = (space, &picked.worktree);

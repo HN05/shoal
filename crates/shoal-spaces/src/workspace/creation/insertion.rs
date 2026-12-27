@@ -1,8 +1,8 @@
-use super::{PendingWorktree, ReplacedChat, worktree_row};
+use super::{Holder, PendingWorktree, ReplacedChat, worktree_row};
 use crate::daemon::Daemon;
 use crate::follow_ups::FollowUps;
 use crate::fsutil::off_runtime;
-use crate::model::{Access, Workspace};
+use crate::model::{Access, Workspace, WorktreeHold};
 use crate::workspace::{availability, ownership::claims_git_dir, stack};
 use crate::{Spaces, spaces, store, tree};
 use anyhow::{Context, Result, ensure};
@@ -37,7 +37,7 @@ impl Spaces {
             NewPlace::Below { parent, access } => {
                 Placement::Below(self.parent_link(daemon, parent).await?, access)
             }
-            NewPlace::HeldBy(holder) => Placement::Holding(holder.access, holder.replica),
+            NewPlace::HeldBy(holder) => Placement::Holding(holder),
             NewPlace::Replacing(chat) => Placement::Replacing(chat),
         })
     }
@@ -175,15 +175,22 @@ fn record_workspace(
         Placement::Holding(..) => ensure_holder_stays(&tx.state(), &record.id, held)?,
         Placement::Replacing(_) | Placement::TakingTask(_) => {}
     }
-    let access = match placement {
-        Placement::Below(_, access) | Placement::Holding(access, _) => access,
-        Placement::Replacing(_) | Placement::TakingTask(_) => Access::Write,
+    let (access, hold) = match &placement {
+        Placement::Holding(holder) => (holder.access, holder.hold.clone()),
+        Placement::Below(_, access) => (*access, Some(WorktreeHold::default())),
+        Placement::Replacing(_) | Placement::TakingTask(_) => {
+            (Access::Write, Some(WorktreeHold::default()))
+        }
     };
     let mut record = record;
     let worktree_plan = (base_worktree.as_ref(), worktree.plan());
-    worktree_row::record_worktree(tx, &mut record, access, worktree_plan)?;
+    worktree_row::record_worktree(tx, &mut record, (access, hold), worktree_plan)?;
     let worktree = record.repository.worktree.id.clone();
-    if let Placement::Holding(_, Some(replica)) = &placement {
+    if let Placement::Holding(Holder {
+        replica: Some(replica),
+        ..
+    }) = &placement
+    {
         ensure!(
             replica.worktree_id == worktree,
             "a replica records the worktree it is"
@@ -265,7 +272,7 @@ pub(in crate::workspace) enum Placement {
     Below(tree::Parent, Access),
     Replacing(Box<dyn ReplacedChat>),
     TakingTask(RecordClaim),
-    Holding(Access, Option<crate::replicas::records::StoredReplica>),
+    Holding(Holder),
 }
 
 pub(in crate::workspace) struct RecordedWorkspace {

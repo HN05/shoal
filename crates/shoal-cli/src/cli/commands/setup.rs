@@ -49,8 +49,8 @@ pub(in crate::cli::commands) async fn setup(
     Ok(0)
 }
 
-/// Set up the worktree `worktree` names, which `machine`, else this
-/// machine, numbered, as the space the daemon picks reaches it.
+/// Set up the worktree `worktree` names, on `machine` when given, as the
+/// space the daemon picks reaches it.
 pub(in crate::cli::commands) async fn setup_worktree(
     ctx: &CommandContext<SetupArgs>,
     worktree: WorktreeSelector,

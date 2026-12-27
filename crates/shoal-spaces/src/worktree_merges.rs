@@ -131,8 +131,8 @@ impl Spaces {
             .repositories()
             .lock_repository(Selector::from(into_side.repository_id()))
             .await?;
-        self.verify_worktree_by_id(daemon, &source.id).await?;
-        self.verify_worktree_by_id(daemon, &into.id).await?;
+        self.readable_by_id(daemon, &source.id).await?;
+        self.readable_by_id(daemon, &into.id).await?;
         let rules = RemovalRules::default();
         let reserved = self
             .reserve_worktree_lifecycle(&into_side, WorkspaceState::Updating, rules)

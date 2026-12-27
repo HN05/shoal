@@ -10,7 +10,7 @@ use clap::{Command, FromArgMatches};
 use super::{candidates::LookupLimit, decorate::Target, settings::Settings};
 use crate::cli::args::sessions::RestoreTarget;
 use crate::cli::args::space_arg::SpaceArg;
-use crate::cli::args::workspace::SetupTarget;
+use crate::cli::args::workspace::WorktreeOrSpace;
 use crate::paths::PathsExt;
 use crate::{
     agent::Agent, cli::ui::Acting, client::connection::CommandPaths, env, paths::Paths,
@@ -303,10 +303,10 @@ fn space_args<'a>(matches: &'a clap::ArgMatches, id: &str) -> Vec<&'a SpaceArg> 
     if let Some(spaces) = matches.try_get_many::<SpaceArg>(id).ok().flatten() {
         return spaces.collect();
     }
-    if let Some(target) = matches.try_get_one::<SetupTarget>(id).ok().flatten() {
+    if let Some(target) = matches.try_get_one::<WorktreeOrSpace>(id).ok().flatten() {
         return match target {
-            SetupTarget::Space(space) => vec![space],
-            SetupTarget::Worktree(_) => Vec::new(),
+            WorktreeOrSpace::Space(space) => vec![space],
+            WorktreeOrSpace::Worktree(_) => Vec::new(),
         };
     }
     let targets = matches.try_get_many::<RestoreTarget>(id).ok().flatten();

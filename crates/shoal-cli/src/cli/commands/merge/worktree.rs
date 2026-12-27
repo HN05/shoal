@@ -9,7 +9,7 @@ pub(super) async fn merge(
     (worktree, into): (Option<WorktreeSelector>, WorktreeSelector),
     args: &MergeArgs,
 ) -> Result<i32> {
-    let source = ui::worktree_for(ctx, worktree, "Merge").await?;
+    let source = ui::worktree_here_for(ctx, worktree, "Merge").await?;
     let merge = WorktreeMerge {
         worktree: WorktreeSelector::Id(source.id),
         into,

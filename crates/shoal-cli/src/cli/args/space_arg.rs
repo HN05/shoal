@@ -130,6 +130,15 @@ impl ItemSpace {
     /// the resolved space instead drops.
     pub const FLAGS: [&str; 3] = ["--pr", "--issue", "-i"];
 
+    /// Refuses the flags beside `named`, which is no space.
+    pub fn ensure_unused(&self, named: &impl std::fmt::Display) -> Result<()> {
+        anyhow::ensure!(
+            self.pr.is_none() && self.issue.is_none(),
+            "--pr and --issue select a space, which {named} replaces"
+        );
+        Ok(())
+    }
+
     /// The space `given`, else the one these flags name. Refuses both, since
     /// the flags stand in for the space argument.
     pub fn or(self, given: Option<SpaceArg>) -> Result<Option<SpaceArg>> {

@@ -140,9 +140,11 @@ Releasing the worktree you work in moves your space into the checkout the same w
 worktree. The space keeps its own directory. Its agent tool gets each other
 worktree as a directory from its next start, and `--space <space>` reads
 that space's diff, status, issue, PRs and CI runs. Removing the worktree ends
-the access and tells the space. A start that `--machine` or `--in` sends to
-another machine reads a replica there, a snapshot from its start that keeps
-its own changes.
+the access and tells the space.
+`w7` names the same worktree on every machine of a network. Access to a
+worktree of another machine makes a replica of it on yours: a snapshot that
+keeps its own changes. A start goes to the worktree's machine, unless
+`--machine` or `--in` sends it elsewhere, where it uses a replica.
 
 ## Start agents
 
@@ -1752,9 +1754,9 @@ running after their parent exited, such as a failed test run's servers.
 `shoal stop --leftovers` stops them. `shoal stop --processes` stops every
 process of the workspace that Shoal does not track, never the agent or its
 shells. `shoal setup` reruns the configured setup command and post-setup hook;
-`shoal setup w12` runs them in worktree 12, whichever space holds it. Each
-machine numbers its own worktrees, so `--machine` names the joined machine
-whose worktree 12 it is.
+`shoal setup w12` runs them in worktree 12, whichever space holds it, on this
+machine if it has the worktree or a replica, else on the worktree's home.
+`--machine` names another joined machine.
 
 ## Daemon
 

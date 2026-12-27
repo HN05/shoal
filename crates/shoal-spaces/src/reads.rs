@@ -196,15 +196,16 @@ impl Spaces {
         Ok(workspace)
     }
 
-    pub(crate) async fn verify_worktree_by_id(
+    pub(crate) async fn readable_by_id(
         &self,
         daemon: &dyn Daemon,
         worktree: &WorktreeId,
-    ) -> Result<()> {
+    ) -> Result<Workspace> {
         let acting = records::acting_in(&self.store.state(), worktree, None)
             .with_context(|| format!("no space has access to worktree {worktree}"))?;
         let workspace = self.workspace_in(&acting, worktree).await?;
-        self.verify_readable(daemon, &workspace).await
+        self.verify_readable(daemon, &workspace).await?;
+        Ok(workspace)
     }
 
     async fn verify_readable(&self, daemon: &dyn Daemon, workspace: &Workspace) -> Result<()> {

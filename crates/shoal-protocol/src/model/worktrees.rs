@@ -59,6 +59,10 @@ pub struct WorktreeSetup {
     pub workspace: Box<super::Workspace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<WorktreeId>,
+    /// The worktree's home, where the space is, when the machine asked had
+    /// to ask it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<crate::hub::Machine>,
 }
 
 /// A worktree a request names: by its number, which a command takes as
@@ -95,8 +99,8 @@ impl std::fmt::Display for WorktreeSelector {
     }
 }
 
-/// The command that runs the setup of worktree `number`, which `machine`
-/// numbered: each machine of a network numbers its own worktrees.
+/// The command that runs the setup of worktree `number` on `machine`, which
+/// has the worktree or a replica of it, else where it is found.
 pub fn setup_command(number: WorktreeNumber, machine: Option<&crate::hub::Machine>) -> String {
     match machine {
         Some(machine) => format!(
@@ -215,6 +219,14 @@ pub struct ListedWorktree {
     pub accessors: Vec<WorktreeAccessor>,
 }
 
+/// A worktree whose directory a command enters, with the space that acts in
+/// it there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EnteredWorktree {
+    pub space: SpaceId,
+    pub worktree: WorktreeRef,
+}
+
 /// A space's access to a worktree, as `shoal worktree read` or `write` left
 /// it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -260,10 +272,37 @@ impl Writer {
 #[cfg(test)]
 mod tests;
 
+/// The worktree a machine asks its home a replica of, and the access a space
+/// gets to the replica.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AskedReplica {
+    /// Read access to the worktree a space works in.
+    OfSpace(crate::space_names::SpaceSelector),
+    OfWorktree {
+        worktree: WorktreeId,
+        access: AskedAccess,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AskedAccess {
+    /// Write access where the caller gives it without an approval, else read
+    /// access.
+    Widest,
+    Exactly {
+        access: Access,
+        hold: bool,
+    },
+}
+
 /// What a worktree's home answers a machine that asks for a replica of it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SentReplica {
     pub worktree: WorktreeId,
+    /// The access the space gets to the replica.
+    pub access: Access,
     /// None when that machine has a replica of it already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snapshot: Option<ReplicaSnapshot>,

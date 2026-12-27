@@ -6,7 +6,7 @@ use shoal_store::workspace_records::{
 };
 
 use super::pending::{PendingWorktree, rows};
-use crate::model::{Access, Workspace};
+use crate::model::{Access, Workspace, WorktreeHold};
 use crate::state::WorkspaceState;
 use crate::store;
 
@@ -25,7 +25,7 @@ fn ensure_worktree_absent(state: &shoal_store::State, id: &WorktreeId) -> Result
 pub(super) fn record_worktree(
     tx: &Write<'_>,
     record: &mut Workspace,
-    access: Access,
+    (access, hold): (Access, Option<WorktreeHold>),
     (base, pending): (Option<&WorktreeId>, Option<&PendingWorktree>),
 ) -> Result<()> {
     let id = record.repository.worktree.id.clone();
@@ -59,7 +59,6 @@ pub(super) fn record_worktree(
         rows::put(tx, &record.repository.worktree.id, plan);
     }
     let worktree = &record.repository.worktree.id;
-    let hold = Some(crate::model::WorktreeHold::default());
     crate::accesses::records::grant(tx, &record.id, worktree, access, hold);
     crate::worktree_removals::records::give_back(tx, worktree);
     Ok(())

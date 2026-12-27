@@ -10,6 +10,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::devices::VouchedDevice;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_spaces::replicas::locating::Whereabouts;
 
 #[cfg(test)]
 pub(crate) use shoal_coordination::scope::ScopedExecution;
@@ -102,7 +103,7 @@ pub(in crate::daemon) async fn confine_target(
 
 /// Refuse `caller` giving the space `space` the access `giving` to
 /// `worktree` unless it may, as the decision of giving access says, and name
-/// both by ID.
+/// both by ID. The home of a worktree elsewhere decides about the worktree.
 pub(in crate::daemon) async fn confine_access(
     manager: &Manager,
     caller: &Caller,
@@ -110,14 +111,19 @@ pub(in crate::daemon) async fn confine_access(
     worktree: &mut shoal_protocol::model::WorktreeSelector,
     (access, hold): (shoal_protocol::model::Access, bool),
 ) -> Result<()> {
-    let to = manager.spaces.select_space_id(space).await?;
-    let found = manager.spaces.selected_worktree(worktree)?;
-    let message = format!("you cannot give access to {}", found.label());
-    (manager.coordination)
-        .ensure_gives_access(manager, caller, &found.id, (&to, access, hold), message)
-        .await?;
-    *space = SpaceSelector::id(&to);
-    *worktree = shoal_protocol::model::WorktreeSelector::Id(found.id);
+    let found = manager.spaces.locate_worktree(manager, worktree).await?;
+    match &found {
+        Whereabouts::Here(here) => {
+            let to = manager.spaces.select_space_id(space).await?;
+            let message = format!("you cannot give access to {}", here.label());
+            (manager.coordination)
+                .ensure_gives_access(manager, caller, &here.id, (&to, access, hold), message)
+                .await?;
+            *space = SpaceSelector::id(&to);
+        }
+        Whereabouts::Elsewhere(_) => confine_target(manager, caller, space, Need::Control).await?,
+    }
+    *worktree = shoal_protocol::model::WorktreeSelector::Id(found.worktree().clone());
     Ok(())
 }
 

@@ -15,6 +15,9 @@ use serde::{Deserialize, Serialize};
 pub struct Request {
     pub protocol: u32,
     pub id: u64,
+    /// The machine that answers a listing, or the preparation of a worktree
+    /// that its space does not work in, whose space names no machine: every
+    /// machine has the user's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listing_on: Option<crate::hub::Location>,
     pub method: Method,

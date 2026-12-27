@@ -2,7 +2,7 @@ use anyhow::{Context as _, Result, ensure};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_protocol::model::{RestoredWorktree, ReturningWorker, WorktreeSelector};
+use shoal_protocol::model::{RestoredWorktree, ReturningWorker, WorktreeHold, WorktreeSelector};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_store::Write;
 use shoal_store::workspace_records::StoredCheckout;
@@ -266,6 +266,7 @@ impl Spaces {
             Opener::Holder(access) => NewPlace::HeldBy(Holder {
                 space: access.space_id.clone(),
                 access: access.access,
+                hold: Some(WorktreeHold::default()),
                 builds_on: removed.builds_on,
                 replica: None,
             }),

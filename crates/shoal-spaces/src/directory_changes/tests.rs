@@ -60,7 +60,7 @@ async fn the_agent_of_a_space_moves_it_where_a_shell_enters_the_worktree() {
     let to = || DirectoryTarget::Worktree(WorktreeSelector::Id(worktree.clone()));
 
     let entered = (manager.spaces)
-        .change_directory_for(&*manager, Caller::root(), to())
+        .change_directory_for(&manager.daemon(), Caller::root(), to())
         .await
         .unwrap();
     assert_eq!(
@@ -72,7 +72,7 @@ async fn the_agent_of_a_space_moves_it_where_a_shell_enters_the_worktree() {
 
     let caller = run_by(&docs.id, agent);
     let moves = (manager.spaces)
-        .change_directory_for(&*manager, &caller, to())
+        .change_directory_for(&manager.daemon(), &caller, to())
         .await
         .unwrap();
     assert!(
@@ -99,7 +99,7 @@ async fn an_agent_moves_its_space_only_into_its_own_repository_s_checkout() {
     let caller = run_by(&docs.id, agent);
     let to = DirectoryTarget::Checkout(Some(Selector::from(&other.id)));
     let refused = (manager.spaces)
-        .change_directory_for(&*manager, &caller, to)
+        .change_directory_for(&manager.daemon(), &caller, to)
         .await
         .unwrap_err();
     let refusal = format!("{refused:#}");
@@ -122,7 +122,7 @@ async fn an_agent_moves_its_space_only_into_a_worktree_no_other_space_works_in()
     let caller = run_by(&docs.id, agent);
     let to = DirectoryTarget::Worktree(WorktreeSelector::Id(worktree));
     let refused = (manager.spaces)
-        .change_directory_for(&*manager, &caller, to)
+        .change_directory_for(&manager.daemon(), &caller, to)
         .await
         .unwrap_err();
     let refusal = format!("{refused:#}");
@@ -136,7 +136,7 @@ async fn an_agent_moves_its_space_back_to_where_it_worked_before() {
     let agent = manager.run_agent(&docs.id).await;
     let caller = run_by(&docs.id, agent);
     let refused = (manager.spaces)
-        .change_directory_for(&*manager, &caller, DirectoryTarget::Previous)
+        .change_directory_for(&manager.daemon(), &caller, DirectoryTarget::Previous)
         .await
         .unwrap_err();
     let refusal = format!("{refused:#}");
@@ -151,7 +151,7 @@ async fn an_agent_moves_its_space_back_to_where_it_worked_before() {
         .await
         .unwrap();
     let moves = (manager.spaces)
-        .change_directory_for(&*manager, &caller, DirectoryTarget::Previous)
+        .change_directory_for(&manager.daemon(), &caller, DirectoryTarget::Previous)
         .await
         .unwrap();
 

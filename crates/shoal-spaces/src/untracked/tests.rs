@@ -61,6 +61,7 @@ async fn a_worktree_a_space_holds_is_tracked() {
         held_by: Some(crate::workspace::Holder {
             space: holder.id.clone(),
             access: crate::model::Access::Write,
+            hold: Some(crate::model::WorktreeHold::default()),
             builds_on: None,
             replica: None,
         }),

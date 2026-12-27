@@ -169,6 +169,7 @@ coverage! {
         ListWorktrees => Exposed(&["shoal/worktrees/list"]),
         SendReplica => Excluded(DAEMONS),
         ChangeDirectory => Planned,
+        EnterWorktree => Excluded(TERMINALS),
         SetSpace => Exposed(&["shoal/spaces/set"]),
         ReparentSpace => Exposed(&["shoal/spaces/reparent"]),
         IssueScope => Excluded(SCOPES),

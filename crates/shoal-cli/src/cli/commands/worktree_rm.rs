@@ -14,7 +14,7 @@ pub(super) async fn rm(
     ctx: &CommandContext<WorktreeRmArgs>,
     worktree: Option<WorktreeSelector>,
 ) -> Result<i32> {
-    let found = ui::worktree_for(ctx, worktree, "Remove").await?;
+    let found = ui::worktree_here_for(ctx, worktree, "Remove").await?;
     let goes = (crate::client::removal::remove_worktree(WorktreeSelector::Id(found.id.clone())))
         .send(&ctx.paths)
         .await?;

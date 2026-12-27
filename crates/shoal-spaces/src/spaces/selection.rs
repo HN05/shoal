@@ -232,8 +232,9 @@ impl Spaces {
             (space, named)
         };
         Ok(shoal_protocol::model::WorktreeSetup {
-            workspace: Box::new(self.written_workspace(&space, &found.id).await?),
+            workspace: Box::new(self.prepared_workspace(&space, &found.id).await?),
             worktree,
+            machine: None,
         })
     }
 

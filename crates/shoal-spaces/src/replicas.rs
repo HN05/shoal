@@ -4,9 +4,14 @@ use shoal_daemon_base::callers::reach::worktrees::SpaceAccess;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::model::Access;
 
+mod access;
 mod home;
+pub mod locating;
 pub(crate) mod making;
 pub mod records;
+mod setting_up;
+
+pub(crate) use home::joined_machine;
 
 /// The copy of a worktree this machine has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

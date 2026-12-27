@@ -287,6 +287,7 @@ response_bodies! {
     SentReplica(Box<crate::model::SentReplica>),
     Worktrees(Vec<crate::model::ListedWorktree>),
     DirectoryChange(crate::model::DirectoryChange),
+    EnteredWorktree(Box<crate::model::EnteredWorktree>),
     Launched(super::Launched),
     Settling(crate::launches::settling::Settling),
     LaunchModes(crate::config::modes::ModeShapes),

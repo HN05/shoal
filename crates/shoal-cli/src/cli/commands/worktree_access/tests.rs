@@ -31,10 +31,16 @@ fn a_given_hold_names_its_reason() {
 
 #[test]
 fn a_release_of_the_last_hold_names_the_restore() {
-    let text = released_text(&worktree(), WorktreeRelease::Removed(WorktreeGoes::Now));
+    let text = released_text(
+        &WorktreeSelector::Number(shoal_ids::worktree_ids::WorktreeNumber::new(7)),
+        WorktreeRelease::Removed(WorktreeGoes::Now),
+    );
     assert!(text.contains("removed it for every space"), "{text}");
     assert!(text.contains("shoal restore w7"), "{text}");
-    let kept = released_text(&worktree(), WorktreeRelease::Kept);
+    let kept = released_text(
+        &WorktreeSelector::Number(shoal_ids::worktree_ids::WorktreeNumber::new(7)),
+        WorktreeRelease::Kept,
+    );
     assert!(kept.contains("no longer has access"), "{kept}");
 }
 

@@ -595,12 +595,16 @@ Its record names the home and the snapshot it was made from. The home
 lists the machines with a replica, which file sync (#5265) will update.
 
 A machine makes a replica when a space there gains access to a worktree
-whose home is elsewhere: a `shoal start --read` that another fact, such as
-`--machine` or `--in`, sends away from the space it reads. That machine
+whose home is elsewhere: through `shoal worktree read` and `write`, through
+`shoal cd` and `edit`, or from a start with `--read` that another fact, such
+as `--machine` or `--in`, sends away from the home. That machine
 asks the home for it with the replicas it already has of the home's
-worktrees. The home checks that the caller reads the space. If the asking
+worktrees. The home checks that the caller may give that access. `cd` and
+`edit` ask for the widest access the caller may have. A caller that already
+has the access to the machine's replica passes it on without the home, so an
+offline home stops only the first. If the asking
 machine has a replica, the home answers with the worktree ID and the new
-space reads that replica. Otherwise the home takes a snapshot: its HEAD
+space gets access to that replica. Otherwise the home takes a snapshot: its HEAD
 with its uncommitted and untracked files, never its ignored ones. It
 carries in a bundle what the origin's default branch lacks of that commit,
 unpushed commits included. A machine without the repository registers it by

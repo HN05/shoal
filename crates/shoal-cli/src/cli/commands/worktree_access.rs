@@ -80,9 +80,8 @@ pub(super) async fn set<C: Prints<Box<GivenAccess>>>(
         Access::Read => "Read",
         Access::Write => "Write",
     };
-    let found = ui::worktree_for(ctx, asked.worktree, verb).await?;
+    let worktree = ui::worktree_for(ctx, asked.worktree, verb).await?;
     let space = ui::select_space(ctx, asked.space, Fallback::OwnSpace).await?;
-    let worktree = WorktreeSelector::Id(found.id);
     let given = (spaces::set_worktree_access(space, worktree, asked.access, asked.hold))
         .send(&ctx.paths)
         .await?;
@@ -94,13 +93,12 @@ pub(super) async fn release(
     ctx: &CommandContext<WorktreeReleaseArgs>,
     args: WorktreeReleaseArgs,
 ) -> Result<i32> {
-    let found = ui::worktree_for(ctx, args.worktree, "Release").await?;
+    let worktree = ui::worktree_for(ctx, args.worktree, "Release").await?;
     let space = ui::select_space(ctx, args.space, Fallback::OwnSpace).await?;
-    let worktree = WorktreeSelector::Id(found.id.clone());
-    let released = (spaces::release_worktree(space, worktree))
+    let released = (spaces::release_worktree(space, worktree.clone()))
         .send(&ctx.paths)
         .await?;
-    ctx.emit(&released_text(&found, released), released)?;
+    ctx.emit(&released_text(&worktree, released), released)?;
     Ok(0)
 }
 
@@ -136,9 +134,9 @@ fn given_text(given: &GivenAccess) -> String {
     )
 }
 
-fn released_text(worktree: &WorktreeRef, released: WorktreeRelease) -> String {
-    let label = worktree.label();
-    let restore = format!("Run `shoal restore w{}` to bring it back", worktree.number);
+fn released_text(worktree: &WorktreeSelector, released: WorktreeRelease) -> String {
+    let label = format!("worktree {worktree}");
+    let restore = format!("Run `shoal restore {worktree}` to bring it back");
     match released {
         WorktreeRelease::Kept => format!("The space no longer has access to {label}."),
         WorktreeRelease::Removed(WorktreeGoes::Now) => {

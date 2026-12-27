@@ -1,5 +1,6 @@
+use std::sync::Arc;
+
 use anyhow::{Context as _, Result, ensure};
-use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -12,7 +13,7 @@ use crate::model::{
     DirectoryChange, DirectoryTarget, Repository, Space, WorktreeRef, WorktreeSelector,
 };
 use crate::repository::Selector;
-use crate::scope::{Caller, unreached_worktree};
+use crate::scope::Caller;
 
 enum Destination {
     Worktree(WorktreeRef),
@@ -22,16 +23,16 @@ enum Destination {
 impl Spaces {
     pub async fn change_directory_for(
         &self,
-        daemon: &dyn Daemon,
+        daemon: &Arc<dyn Daemon>,
         caller: &Caller,
         to: DirectoryTarget,
     ) -> Result<DirectoryChange> {
         let destination = self.destination(daemon, caller, to).await?;
-        let agent = self.running_agent(daemon, &caller.space_id).await?;
+        let agent = self.running_agent(&**daemon, &caller.space_id).await?;
         match asking_agent(caller.execution_id(), agent) {
             Some(agent) => {
                 let space = self.space(&SpaceSelector::id(&caller.space_id)).await?;
-                self.move_space(daemon, &space, agent, destination).await
+                self.move_space(&**daemon, &space, agent, destination).await
             }
             None => Ok(DirectoryChange::Enters {
                 path: match destination {
@@ -44,22 +45,23 @@ impl Spaces {
 
     async fn destination(
         &self,
-        daemon: &dyn Daemon,
+        daemon: &Arc<dyn Daemon>,
         caller: &Caller,
         to: DirectoryTarget,
     ) -> Result<Destination> {
+        let entered = |selector| async move {
+            let entered = self.enter_worktree(daemon, caller, &selector).await?;
+            Ok(Destination::Worktree(entered.worktree))
+        };
         let repository = match to {
-            DirectoryTarget::Worktree(selector) => {
-                return self.entered_worktree(daemon, caller, &selector).await;
-            }
+            DirectoryTarget::Worktree(selector) => return entered(selector).await,
             DirectoryTarget::Checkout(Some(selector)) => selector,
             DirectoryTarget::Checkout(None) => {
                 Selector::from(self.own_repository(&caller.space_id).await?)
             }
             DirectoryTarget::Previous => match self.previous_directory(&caller.space_id)? {
                 PreviousDirectory::Worktree(id) => {
-                    let selector = WorktreeSelector::Id(id);
-                    return self.entered_worktree(daemon, caller, &selector).await;
+                    return entered(WorktreeSelector::Id(id)).await;
                 }
                 PreviousDirectory::Checkout => {
                     Selector::from(self.own_repository(&caller.space_id).await?)
@@ -69,26 +71,6 @@ impl Spaces {
         Ok(Destination::Checkout(
             daemon.repositories().repository(repository).await?,
         ))
-    }
-
-    /// The worktree `selector` names, which the caller reads.
-    async fn entered_worktree(
-        &self,
-        daemon: &dyn Daemon,
-        caller: &Caller,
-        selector: &WorktreeSelector,
-    ) -> Result<Destination> {
-        let worktree = self.selected_worktree(selector)?;
-        (daemon.coordination())
-            .ensure_worktree(
-                daemon.coordination_daemon(),
-                caller,
-                &worktree.id,
-                Question::Read,
-                unreached_worktree(&worktree.label()),
-            )
-            .await?;
-        Ok(Destination::Worktree(worktree))
     }
 
     fn previous_directory(&self, space: &SpaceId) -> Result<PreviousDirectory> {

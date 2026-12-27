@@ -124,8 +124,9 @@ pub enum SpaceMethod {
         directory: Option<std::path::PathBuf>,
     },
     /// Who sets up the worktree `worktree` names, which the caller reads.
-    /// Worktree numbers belong to their machine, so the request reads this
-    /// machine's, or the one its `listing_on` names. Answers with
+    /// The machine that has the worktree answers: this one, or the one the
+    /// request's `listing_on` names, for its own worktree or its replica of
+    /// one, else the worktree's home. Answers with
     /// [`super::Body::WorktreeSetup`].
     WorktreeSetup {
         worktree: crate::model::WorktreeSelector,
@@ -199,11 +200,11 @@ pub enum SpaceMethod {
     /// This machine's worktrees with the spaces that have access to them,
     /// answered with [`super::Body::Worktrees`].
     ListWorktrees,
-    /// Send the machine `to` what it makes a replica of the worktree of
-    /// `space` from, unless `held`, its replicas of this machine's
-    /// worktrees, has one. Answered with [`super::Body::SentReplica`].
+    /// Send the machine `to` what it makes the replica `asked` from, unless
+    /// `held`, its replicas of this machine's worktrees, has one. Answered
+    /// with [`super::Body::SentReplica`].
     SendReplica {
-        space: SpaceSelector,
+        asked: crate::model::AskedReplica,
         to: shoal_ids::member_ids::MemberId,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         held: Vec<shoal_ids::worktree_ids::WorktreeId>,
@@ -213,6 +214,12 @@ pub enum SpaceMethod {
     /// [`super::Body::DirectoryChange`].
     ChangeDirectory {
         to: crate::model::DirectoryTarget,
+    },
+    /// Have the directory of `worktree` on this machine, as a replica when
+    /// its home is another machine, answered with
+    /// [`super::Body::EnteredWorktree`].
+    EnterWorktree {
+        worktree: crate::model::WorktreeSelector,
     },
     SetSpace {
         space: SpaceSelector,
@@ -366,6 +373,7 @@ impl SpaceMethod {
             | Self::ListWorktrees => true,
             Self::SetSpace { .. }
             | Self::ChangeDirectory { .. }
+            | Self::EnterWorktree { .. }
             | Self::ReparentSpace { .. }
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
@@ -406,6 +414,7 @@ impl SpaceMethod {
             | Self::SpaceEnvironment { .. }
             | Self::WatchSpaceEvents { .. }
             | Self::ListWorktrees
+            | Self::EnterWorktree { .. }
             | Self::SetWorktreeAccess { .. } => true,
             // A repeat sends another snapshot, which the asking machine
             // takes as the first.
@@ -453,6 +462,7 @@ impl SpaceMethod {
             | Self::ListWorktrees
             | Self::SendReplica { .. }
             | Self::ChangeDirectory { .. }
+            | Self::EnterWorktree { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -506,6 +516,7 @@ impl SpaceMethod {
             | Self::SpaceSessions { .. }
             | Self::EnterSpace { .. }
             | Self::ChangeDirectory { .. }
+            | Self::EnterWorktree { .. }
             | Self::WatchSpaceEvents { .. } => Forwarding::Never,
         }
     }
@@ -516,7 +527,10 @@ impl SpaceMethod {
             | Self::ReparentSpace { space, .. }
             | Self::SetWorktreeAccess { space, .. }
             | Self::ReleaseWorktree { space, .. }
-            | Self::SendReplica { space, .. }
+            | Self::SendReplica {
+                asked: crate::model::AskedReplica::OfSpace(space),
+                ..
+            }
             | Self::IssueScope { space }
             | Self::RevokeScope { space, .. }
             | Self::SpaceEnvironment { space }
@@ -539,7 +553,9 @@ impl SpaceMethod {
             | Self::FindWorktree { .. }
             | Self::WorktreeSetup { .. }
             | Self::ListWorktrees
+            | Self::SendReplica { .. }
             | Self::ChangeDirectory { .. }
+            | Self::EnterWorktree { .. }
             | Self::ResolveSet { .. }
             | Self::StatusLines { .. }
             | Self::SelectorCandidates { .. } => None,

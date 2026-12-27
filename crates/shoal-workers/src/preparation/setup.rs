@@ -15,7 +15,7 @@ use crate::{
 };
 use shoal_core::removal::UnsavedWork;
 use shoal_ids::worktree_ids::WorktreeId;
-use shoal_protocol::hub::SelectedMachine;
+use shoal_protocol::hub::{Location, SelectedMachine};
 use shoal_protocol::model::{WorktreeSelector, setup_command};
 
 pub struct SetUp {
@@ -99,10 +99,10 @@ pub async fn setup_workspace(
     prepare_settled(paths, frontend, workspace, setup_steps(post_setup)).await
 }
 
-/// Runs in the space the daemon of `machine`, else of this machine, picks
-/// to reach the worktree, which that machine numbered. A worktree that
-/// space holds without working there ends at a failure, since deleting or
-/// accepting it would act on the space.
+/// Runs in the space the daemon of `machine`, else of the machine that has
+/// the worktree, picks to reach it, on the machine that picked it. A
+/// worktree that space holds without working there ends at a failure, since
+/// deleting or accepting it would act on the space.
 pub async fn setup_worktree(
     paths: &CommandPaths,
     frontend: &impl Frontend,
@@ -110,14 +110,24 @@ pub async fn setup_worktree(
     machine: Option<SelectedMachine>,
     post_setup: bool,
 ) -> Result<Option<SetUp>> {
-    let numbered_by = match machine {
+    let asked = match machine {
         Some(machine) => paths.clone().for_listing(machine),
         None => paths.clone(),
     };
-    let setup = crate::client::spaces::worktree_setup(&numbered_by, worktree).await?;
+    let setup = crate::client::spaces::worktree_setup(&asked, worktree).await?;
     let steps = setup_steps(post_setup);
     match setup.worktree {
-        Some(held) => (set_up_held(paths, frontend, &setup.workspace, held, steps).await).map(Some),
+        Some(held) => {
+            let there = match setup.machine {
+                Some(home) => asked.for_listing(SelectedMachine {
+                    name: home.name,
+                    location: Location::Other(home.id),
+                    online: true,
+                }),
+                None => asked,
+            };
+            (set_up_held(&there, frontend, &setup.workspace, held, steps).await).map(Some)
+        }
         None => prepare_settled(paths, frontend, &setup.workspace, steps).await,
     }
 }

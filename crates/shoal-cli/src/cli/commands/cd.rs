@@ -1,4 +1,4 @@
-use anyhow::{Result, ensure};
+use anyhow::Result;
 
 use crate::cli::{
     args::{space_arg::ItemSpace, workspace::CdArgs},
@@ -39,10 +39,7 @@ pub(in crate::cli::commands) async fn change_directory(
     to: DirectoryTarget,
     by_item: &ItemSpace,
 ) -> Result<i32> {
-    ensure!(
-        by_item.pr.is_none() && by_item.issue.is_none(),
-        "--pr and --issue select a space, which a worktree or checkout replaces"
-    );
+    by_item.ensure_unused(&"a worktree or checkout")?;
     let change = (crate::client::spaces::change_directory(to))
         .send(&ctx.paths)
         .await?;

@@ -184,6 +184,7 @@ impl Spaces {
             held_by: Some(Holder {
                 space: holder.clone(),
                 access: crate::model::Access::Write,
+                hold: Some(crate::model::WorktreeHold::default()),
                 builds_on: None,
                 replica: None,
             }),

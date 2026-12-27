@@ -163,3 +163,113 @@ fn a_replica_goes_with_the_release_of_the_last_space_with_access_to_it() {
         "new\n"
     );
 }
+
+/// The number of the home's worktree, which names it on both machines.
+fn numbered(machines: &Machines) -> String {
+    worktree_of(&machines.hub, &machines.home)
+}
+
+/// The worktree `space` works in, as `base` numbers it.
+fn worktree_of(base: &Base, space: &str) -> String {
+    let listed = base.ok(&["worktree", "ls"]);
+    let works = |accessor: &Value| accessor["id"] == space && accessor["works_there"] == true;
+    let worktree = (listed.as_array().unwrap().iter())
+        .find(|listed| (listed["accessors"].as_array().into_iter().flatten()).any(works))
+        .unwrap_or_else(|| panic!("{space} works in none of {listed}"));
+    format!("w{}", worktree["worktree"]["number"])
+}
+
+/// The path of the replica `selector` names on the laptop.
+fn laptop_replica(machines: &Machines, selector: &str) -> PathBuf {
+    let listed = machines.laptop.ok(&["worktree", "ls"]);
+    let number: u64 = selector[1..].parse().unwrap();
+    let replica = (listed.as_array().unwrap().iter())
+        .find(|listed| listed["worktree"]["number"] == number)
+        .unwrap_or_else(|| panic!("no {selector} on the laptop: {listed}"));
+    PathBuf::from(replica["worktree"]["path"].as_str().unwrap())
+}
+
+fn has_home_files(path: &std::path::Path) -> bool {
+    fs::read_to_string(path.join("untracked.txt")).is_ok_and(|text| text == "new\n")
+}
+
+#[test]
+fn a_joining_machine_s_worktrees_get_numbers_no_other_machine_s_have() {
+    let machines = machines();
+    let desk = workspace(&machines.laptop, "desk");
+
+    let home = numbered(&machines);
+    wait_for("the desk's own number", || {
+        (worktree_of(&machines.laptop, &desk) != home).then_some(())
+    });
+    let found = machines
+        .laptop
+        .run(&["worktree", "read", &home, "-s", &desk]);
+    assert!(found.status.success(), "{}", printed(&found));
+    assert!(has_home_files(&laptop_replica(&machines, &home)));
+}
+
+#[test]
+fn cd_enters_a_replica_of_a_worktree_whose_home_is_another_machine() {
+    let machines = machines();
+    let home = numbered(&machines);
+
+    let entered = machines.laptop.ok(&["cd", &home]);
+
+    let replica = laptop_replica(&machines, &home);
+    assert_eq!(
+        entered["enters"]["path"],
+        replica.to_str().unwrap(),
+        "{entered}"
+    );
+    assert!(has_home_files(&replica));
+}
+
+#[test]
+fn setup_finds_a_worktree_on_its_home_machine() {
+    let machines = machines();
+    let path = home_path(&machines.hub, &machines.home);
+    fs::remove_file(path.join(".setup-ran")).unwrap();
+
+    let set_up = machines.laptop.run(&["setup", &numbered(&machines)]);
+
+    assert!(set_up.status.success(), "{}", printed(&set_up));
+    assert!(path.join(".setup-ran").exists());
+}
+
+#[test]
+fn setup_of_a_worktree_the_user_holds_runs_on_its_home_machine() {
+    let machines = machines();
+    let repo = machines.hub.repo.to_str().unwrap();
+    let added = machines.hub.ok(&["worktree", "add", "held", "--repo", repo]);
+    let path = PathBuf::from(added["path"].as_str().unwrap());
+    let listed = machines.hub.ok(&["worktree", "ls"]);
+    let number = (listed.as_array().unwrap().iter())
+        .find(|listed| listed["worktree"]["path"] == added["path"])
+        .map(|listed| listed["worktree"]["number"].clone())
+        .unwrap_or_else(|| panic!("{listed}"));
+    let worktree = format!("w{number}");
+    let home = hub_machine(&machines.hub);
+
+    for on in [&[][..], &["--machine", &home][..]] {
+        fs::remove_file(path.join(".setup-ran")).unwrap();
+        wait_for("the setup of the held worktree", || {
+            let set_up = machines.laptop.run(&[&["setup", &worktree], on].concat());
+            let ok = set_up.status.success();
+            // Until the hub lists the new worktree.
+            let unlisted = String::from_utf8_lossy(&set_up.stderr).contains("no worktree");
+            assert!(ok || unlisted, "{}", printed(&set_up));
+            ok.then_some(())
+        });
+        assert!(path.join(".setup-ran").exists());
+    }
+
+    fs::write(path.join("setup.sh"), "#!/bin/sh\nexit 1\n").unwrap();
+    let failed = machines.laptop.run(&["setup", &worktree]);
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(!failed.status.success());
+    assert!(
+        stderr.contains(&format!("shoal setup {worktree} --machine")),
+        "{stderr}"
+    );
+}

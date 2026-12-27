@@ -63,8 +63,9 @@ const REQUESTS: &[&str] = &[
     r#"{"reparent_space":{"space":"7","parent":"0"}}"#,
     r#"{"set_worktree_access":{"space":"3","worktree":{"number":7},"access":"read","hold":{"reason":"reviews it"}}}"#,
     r#"{"release_worktree":{"space":"3","worktree":{"number":7}}}"#,
-    r#"{"send_replica":{"space":"3","to":"laptop","held":["0b8c2f52-3a1e-4f61-9d2a-6f1e2b3c4d5e"]}}"#,
+    r#"{"send_replica":{"asked":{"of_space":"3"},"to":"laptop","held":["0b8c2f52-3a1e-4f61-9d2a-6f1e2b3c4d5e"]}}"#,
     r#""list_worktrees""#,
+    r#"{"enter_worktree":{"worktree":{"number":7}}}"#,
     r#"{"change_directory":{"to":{"worktree":{"number":7}}}}"#,
     r#"{"space_places":{"space":"fix"}}"#,
     r#"{"check_base_workspace":{"workspace":"part","base":"fix"}}"#,
@@ -435,6 +436,19 @@ fn a_directory_change_to_a_checkout_or_back_keeps_its_json() {
         r#"{"change_directory":{"to":"previous"}}"#,
     ] {
         let method: Method = serde_json::from_str(wire).unwrap();
+        assert_eq!(serde_json::to_string(&method).unwrap(), wire);
+    }
+}
+
+#[test]
+fn a_request_for_a_replica_of_a_worktree_keeps_its_json() {
+    for access in [
+        r#""widest""#,
+        r#"{"exactly":{"access":"write","hold":false}}"#,
+    ] {
+        let asked = format!(r#"{{"of_worktree":{{"worktree":"tree","access":{access}}}}}"#);
+        let wire = format!(r#"{{"send_replica":{{"asked":{asked},"to":"laptop"}}}}"#);
+        let method: Method = serde_json::from_str(&wire).unwrap();
         assert_eq!(serde_json::to_string(&method).unwrap(), wire);
     }
 }

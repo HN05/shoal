@@ -32,10 +32,10 @@ delete the space or accept the failure. Restoring a space, or a worktree with
 
 For a workspace that another machine of the network runs, `shoal setup` and
 `shoal refresh` run setup and the post-setup hook on that machine, in its
-daemon's environment. Each machine numbers its own worktrees, so `w12` names
-this machine's worktree 12, and `shoal setup w12 --machine desktop` names
-worktree 12 of the machine `desktop`. When setup fails in another machine's
-worktree, the error names the command with that machine's `--machine`.
+daemon's environment. `shoal setup w12` runs it on this machine if it has
+worktree 12 or a replica of it, else on the worktree's home. `--machine
+desktop` runs it on the machine `desktop`. When setup fails on another
+machine, the error names the command with that machine's `--machine`.
 
 On a terminal or with `--wait`, `shoal start` waits for setup before
 entering the worktree. If you interrupt the start before setup begins,

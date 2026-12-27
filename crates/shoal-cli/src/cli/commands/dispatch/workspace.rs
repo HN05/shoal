@@ -2,7 +2,7 @@ use anyhow::{Result, ensure};
 use shoal_protocol::model::{DirectoryTarget, WorktreeSelector};
 
 use crate::cli::{
-    args::workspace::{CdTarget, SetupTarget, WorkspaceCommand, WorktreeCommand},
+    args::workspace::{CdTarget, WorkspaceCommand, WorktreeCommand, WorktreeOrSpace},
     commands::{
         cd, edit, home, refresh, restore, setup, worktree_access, worktree_add, worktree_rm,
     },
@@ -40,26 +40,33 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: WorkspaceComman
             home::home(&ctx, workspace, home::opening(args.window, args.split)).await
         }
         WorkspaceCommand::Edit(args) => {
-            let workspace = ui::given_space(&ctx, args.workspace, args.by_item).await?;
+            let space = match args.workspace {
+                Some(WorktreeOrSpace::Worktree(worktree)) => {
+                    args.by_item
+                        .ensure_unused(&format!("worktree {worktree}"))?;
+                    return edit::edit_entered(&ctx, worktree, args.args).await;
+                }
+                Some(WorktreeOrSpace::Space(space)) => Some(space),
+                None => None,
+            };
+            let workspace = ui::given_space(&ctx, space, args.by_item).await?;
             edit::edit(&ctx, workspace, args.args).await
         }
         WorkspaceCommand::Setup(args) => {
             let ctx = ctx.typed(&args);
             let space = match args.workspace {
-                Some(SetupTarget::Worktree(worktree)) => {
+                Some(WorktreeOrSpace::Worktree(worktree)) => {
                     ensure!(!args.skip, "--skip takes a space, not worktree {worktree}");
-                    ensure!(
-                        args.by_item.pr.is_none() && args.by_item.issue.is_none(),
-                        "--pr and --issue select a space, which worktree {worktree} replaces"
-                    );
+                    args.by_item
+                        .ensure_unused(&format!("worktree {worktree}"))?;
                     return setup::setup_worktree(&ctx, worktree, args.machine).await;
                 }
-                Some(SetupTarget::Space(space)) => Some(space),
+                Some(WorktreeOrSpace::Space(space)) => Some(space),
                 None => None,
             };
             ensure!(
                 args.machine.is_none(),
-                "--machine names the machine that numbered a worktree, as w12; a space's setup runs on its own machine"
+                "--machine names the machine to set up a worktree on, as w12; a space's setup runs on its own machine"
             );
             let workspace = ui::given_space(&ctx, space, args.by_item).await?;
             match args.skip {

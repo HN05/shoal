@@ -16,6 +16,7 @@ use crate::{
     follow_ups::FollowUps,
     model::{Access, SpaceRef, WorktreeAccess, WorktreeHold, WorktreeRef, Writer, WrittenWorktree},
     notifications::AlertKind,
+    replicas::records::copy_of,
 };
 
 shoal_store::stored_record! {
@@ -406,18 +407,19 @@ pub fn setting_up(
     worktree: &WorktreeId,
     preferred: Option<&SpaceId>,
 ) -> Option<SpaceId> {
-    let accessors = accessors(state, worktree);
-    let writes = |space: &SpaceId| {
-        (accessors.iter()).any(|access| access.space == *space && access.access == Access::Write)
-    };
-    if let Some(preferred) = preferred.filter(|preferred| writes(preferred)) {
+    let (accessors, copy) = (accessors(state, worktree), copy_of(state, worktree));
+    let prepares = |access: &SpaceAccess| copy.prepared_with(access.access);
+    let preferred = preferred.filter(|preferred| {
+        (accessors.iter()).any(|access| access.space == **preferred && prepares(access))
+    });
+    if let Some(preferred) = preferred {
         return Some(preferred.clone());
     }
     if let Some(worker) = shoal_store::spaces::working_in(state, worktree).next() {
         return Some(worker.id.clone());
     }
     (accessors.into_iter())
-        .find(|access| access.access == Access::Write && access.hold)
+        .find(|access| prepares(access) && copy.kept_by(access))
         .map(|access| access.space)
 }
 

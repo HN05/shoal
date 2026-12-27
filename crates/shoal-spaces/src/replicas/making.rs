@@ -8,7 +8,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::hub::Member;
-use shoal_protocol::model::{ReplicaSnapshot, SentReplica};
+use shoal_protocol::model::{AskedReplica, ReplicaSnapshot, SentReplica, WorktreeHold};
 use shoal_protocol::protocol::operations::Preparation;
 use shoal_protocol::protocol::{Body, CommitStart, CreationOptions, Operation, SpaceMethod};
 use shoal_protocol::space_names::SpaceSelector;
@@ -29,11 +29,32 @@ impl Making {
     }
 }
 
+/// How this machine took a replica the home answered for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Took {
+    /// The space has its access to the new replica.
+    Made,
+    /// This machine had it, so the space still gets its access.
+    Held,
+}
+
+/// What a home answered, while no other space here asks it.
+pub(crate) struct Answered {
+    pub(crate) home: MemberId,
+    pub(crate) sent: SentReplica,
+    _making: tokio::sync::OwnedMutexGuard<()>,
+}
+
+pub(super) struct Taken {
+    pub(super) worktree: WorktreeId,
+    /// The access the home lets the space have.
+    pub(super) access: Access,
+    pub(super) took: Took,
+}
+
 impl Spaces {
     /// Gives `reader` read access to this machine's replica of the worktree
     /// of `target`, which runs on `home`, made now if this machine has none.
-    /// Readers make one home's replicas one at a time, so one that asks while
-    /// another makes the same replica tells the home it holds it.
     pub(crate) async fn read_replica(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -41,27 +62,100 @@ impl Spaces {
         (target, home): (&SpaceSelector, &Member),
         caller: &Caller,
     ) -> Result<WorktreeId> {
-        let making = self.making_replicas.from(&home.id);
-        let _making = making.lock().await;
-        let sent = self
-            .ask_for_replica(&**daemon, target, home, caller)
-            .await?;
-        let SentReplica { worktree, snapshot } = sent;
-        match snapshot {
-            None => self.read_held_replica(reader, &worktree).await?,
-            Some(snapshot) => {
-                let made = (worktree.clone(), snapshot);
-                self.make_replica(daemon, reader, home, made, caller)
-                    .await?;
-            }
+        let asked = AskedReplica::OfSpace(target.clone());
+        let taken = (self.take_replica(daemon, reader, home, (asked, None), caller)).await?;
+        if taken.took == Took::Held {
+            self.read_held_replica(reader, &taken.worktree).await?;
         }
-        Ok(worktree)
+        Ok(taken.worktree)
+    }
+
+    /// Asks the machine `home` for the worktree `asked` names. Spaces take one
+    /// home's replicas one at a time, so one that asks while another makes
+    /// the same replica tells the home it holds it.
+    pub(crate) async fn ask_home(
+        &self,
+        daemon: &dyn Daemon,
+        home: &Member,
+        asked: AskedReplica,
+        caller: &Caller,
+    ) -> Result<Answered> {
+        let making = self.making_replicas.from(&home.id).lock_owned().await;
+        let sent = self.ask_for_replica(daemon, asked, home, caller).await?;
+        Ok(Answered {
+            home: home.id.clone(),
+            sent,
+            _making: making,
+        })
+    }
+
+    /// Records the replica the home `answered` with, which `space` has the
+    /// answer's access to and holds as `hold` says. Its worktree is still to
+    /// be made and set up.
+    pub(crate) async fn record_replica(
+        &self,
+        daemon: &dyn Daemon,
+        space: &SpaceId,
+        hold: Option<WorktreeHold>,
+        (home, worktree, access): (&MemberId, &WorktreeId, Access),
+        snapshot: &ReplicaSnapshot,
+    ) -> Result<()> {
+        let replica = records::StoredReplica {
+            worktree_id: worktree.clone(),
+            home: home.clone(),
+            head: snapshot.head.clone(),
+            branch: snapshot.branch.clone(),
+            files: snapshot.files.clone(),
+        };
+        let holder = Holder {
+            space: space.clone(),
+            access,
+            hold,
+            builds_on: None,
+            replica: Some(replica),
+        };
+        (self.create_replica(daemon, holder, (worktree, snapshot))).await
+    }
+
+    /// This machine's replica of the worktree `asked` names, whose home is
+    /// `home`. One made now comes with the access `space` asked for and the
+    /// hold on it.
+    pub(super) async fn take_replica(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        space: &SpaceId,
+        home: &Member,
+        (asked, hold): (AskedReplica, Option<WorktreeHold>),
+        caller: &Caller,
+    ) -> Result<Taken> {
+        let answered = self.ask_home(&**daemon, home, asked, caller).await?;
+        let SentReplica {
+            worktree,
+            access,
+            snapshot,
+        } = &answered.sent;
+        let took = match snapshot {
+            None => Took::Held,
+            Some(snapshot) => {
+                let replica = (&answered.home, worktree, *access);
+                self.record_replica(&**daemon, space, hold, replica, snapshot)
+                    .await?;
+                (self.set_up_replica(daemon, space, worktree.clone(), caller)).await?;
+                Took::Made
+            }
+        };
+        let (worktree, access) = (worktree.clone(), *access);
+        Ok(Taken {
+            worktree,
+            access,
+            took,
+        })
     }
 
     async fn ask_for_replica(
         &self,
         daemon: &dyn Daemon,
-        target: &SpaceSelector,
+        asked: AskedReplica,
         home: &Member,
         caller: &Caller,
     ) -> Result<SentReplica> {
@@ -69,7 +163,7 @@ impl Spaces {
             .context("this machine is in no hub, so it makes no replicas")?;
         let held = records::replicas_of(&self.store.state(), &home.id);
         let asked = SpaceMethod::SendReplica {
-            space: target.clone(),
+            asked,
             to: this.id,
             held,
         };
@@ -97,25 +191,10 @@ impl Spaces {
             .await
     }
 
-    /// The reader holds the replica it makes, which goes with the last
-    /// space with access to it. Its setup runs once it is made.
-    async fn make_replica(
-        &self,
-        daemon: &Arc<dyn Daemon>,
-        reader: &SpaceId,
-        home: &Member,
-        (worktree, snapshot): (WorktreeId, ReplicaSnapshot),
-        caller: &Caller,
-    ) -> Result<()> {
-        (self.create_replica(&**daemon, reader, home, (&worktree, &snapshot))).await?;
-        self.set_up_replica(daemon, reader, worktree, caller).await
-    }
-
     async fn create_replica(
         &self,
         daemon: &dyn Daemon,
-        reader: &SpaceId,
-        home: &Member,
+        holder: Holder,
         (worktree, snapshot): (&WorktreeId, &ReplicaSnapshot),
     ) -> Result<()> {
         let repository = (daemon.repositories())
@@ -127,18 +206,7 @@ impl Spaces {
                 number: Some(snapshot.number),
             }),
             files: Some(snapshot.files.clone()),
-            held_by: Some(Holder {
-                space: reader.clone(),
-                access: Access::Read,
-                builds_on: None,
-                replica: Some(records::StoredReplica {
-                    worktree_id: worktree.clone(),
-                    home: home.id.clone(),
-                    head: snapshot.head.clone(),
-                    branch: snapshot.branch.clone(),
-                    files: snapshot.files.clone(),
-                }),
-            }),
+            held_by: Some(holder),
             pending: true,
             options: CreationOptions {
                 name: Some(snapshot.name.clone()),
@@ -158,7 +226,7 @@ impl Spaces {
     async fn set_up_replica(
         &self,
         daemon: &Arc<dyn Daemon>,
-        reader: &SpaceId,
+        space: &SpaceId,
         worktree: WorktreeId,
         caller: &Caller,
     ) -> Result<()> {
@@ -167,7 +235,7 @@ impl Spaces {
             post_setup: true,
             ..Preparation::default()
         };
-        let holder = SpaceSelector::id(reader);
+        let holder = SpaceSelector::id(space);
         let workspace = self.workspace_at(&holder, Some(&worktree)).await?;
         let prepared = (&workspace, Some(worktree));
         (self.start_preparation(daemon, prepared, setup, None, caller)).await?;
