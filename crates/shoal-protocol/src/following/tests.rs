@@ -3,9 +3,35 @@ use serde_json::{Value, json};
 use super::*;
 
 fn pace(path: &str, shown: Value) -> Pace {
+    #[derive(serde::Deserialize)]
+    struct Read {
+        entity: Entity,
+        line: Option<Line>,
+    }
     let paths = Path::parse_all(path).unwrap();
-    let shown: Vec<EntityView> = serde_json::from_value(shown).unwrap();
-    Pace::of(&paths, &shown)
+    let shown: Vec<Read> = serde_json::from_value(shown).unwrap();
+    let shown = shown.iter().map(|read| Shown {
+        entity: &read.entity,
+        line: read.line.as_ref(),
+        state: read.line.is_some(),
+    });
+    Pace::of(&paths, shown)
+}
+
+#[test]
+fn a_member_left_unless_a_source_that_fails_since_may_have_it() {
+    let hub = ["the hub is offline".to_owned()];
+    let held = || [("one", &[][..]), ("two", &hub[..]), ("three", &[][..])];
+    let gone = |partial: &[String]| {
+        let held = held();
+        let held = held.iter().map(|(member, partial)| (member, *partial));
+        left(held, |member| *member == "three", partial)
+            .into_iter()
+            .copied()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(gone(&[]), ["one", "two"]);
+    assert_eq!(gone(&hub), ["two"]);
 }
 
 fn space(prs: Value) -> Value {
@@ -34,15 +60,9 @@ fn paths_through_what_a_forge_holds_spare_it() {
 fn a_space_spares_the_forge_once_it_links_prs() {
     let entity = json!({"kind": "space", "id": "three", "name": "api"});
     let lined = |prs| json!([{"entity": entity, "line": space(prs)}]);
-    let detailed = |prs| {
-        let line = json!({"selector": "s3", "line": space(prs)});
-        json!([{"entity": entity, "details": {"overview": {"line": line}}}])
-    };
     let prs = || json!([{"selector": "pr7", "state": {}}]);
     assert_eq!(pace("s", lined(json!([]))), RECORDS);
     assert_eq!(pace("s", lined(prs())), FORGE);
-    assert_eq!(pace("s3", detailed(json!([]))), RECORDS);
-    assert_eq!(pace("s3", detailed(prs())), FORGE);
 }
 
 #[test]

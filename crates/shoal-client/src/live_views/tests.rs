@@ -1,3 +1,4 @@
+use serde_json::{Value, json};
 use shoal_daemon::test_daemon::TestDaemon;
 use shoal_protocol::entities::Entity;
 use shoal_protocol::protocol::{ErrorCode, RemoteError, SpaceChange};
@@ -100,6 +101,29 @@ async fn an_entity_named_by_its_selector_ends_the_view_once_it_is_gone() {
         }
     };
     assert!(crate::connection::not_found(&ended), "{ended:#}");
+}
+
+#[test]
+fn a_space_shown_with_its_details_shows_the_prs_its_line_does() {
+    let paths = Path::parse_all("s3").unwrap();
+    let pace = |prs: Value, detailed: bool| {
+        let line = json!({
+            "kind": "space", "name": "api", "chat": false, "status": "working", "prs": prs,
+        });
+        let mut view = json!({"entity": {"kind": "space", "id": "three", "name": "api"}});
+        match detailed {
+            true => {
+                let line = json!({"selector": "s3", "line": line});
+                view["details"] = json!({"overview": {"line": line}});
+            }
+            false => view["line"] = line,
+        }
+        let view: EntityView = serde_json::from_value(view).unwrap();
+        Pace::of(&paths, [shown(&view)])
+    };
+    let prs = || json!([{"selector": "pr7", "state": {}}]);
+    assert_eq!(pace(prs(), true), pace(prs(), false));
+    assert_ne!(pace(prs(), true), pace(json!([]), true));
 }
 
 #[test]

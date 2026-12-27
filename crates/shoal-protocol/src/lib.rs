@@ -33,6 +33,7 @@ pub mod env;
 pub mod events;
 pub mod executions;
 pub mod files;
+pub mod following;
 pub mod gateway;
 pub mod handed_runs;
 pub mod hub;

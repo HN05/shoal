@@ -1,19 +1,44 @@
+//! How what paths reach is followed by reading it again: when to, and which
+//! members left meanwhile. A live view and a saved watch both follow so.
 use std::time::Duration;
 
-use shoal_protocol::entities::Entity;
-use shoal_protocol::status_lines::Line;
 use shoal_selectors::{Entities, Kind, Member, Path, Query, Section, Selector, Set};
 
-use crate::output::view::{Details, EntityView};
+use crate::entities::Entity;
+use crate::status_lines::Line;
 
-/// When a live view reads again.
+/// Of the members `held`, each with the sources that listed only part of
+/// theirs when one last listed it, those that are not `listed` now and left:
+/// a source that fails since then may still have them.
+pub fn left<'h, T>(
+    held: impl IntoIterator<Item = (&'h T, &'h [String])>,
+    listed: impl Fn(&T) -> bool,
+    partial: &[String],
+) -> Vec<&'h T> {
+    (held.into_iter())
+        .filter(|(member, _)| !listed(member))
+        .filter(|(_, before)| partial.iter().all(|source| before.contains(source)))
+        .map(|(member, _)| member)
+        .collect()
+}
+
+/// When what paths reach is read again.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Pace {
+pub struct Pace {
     /// How long after a read the next one starts at the earliest, which
     /// lets a burst of commits settle.
     pub apart: Duration,
     /// How long it goes without a commit before it reads.
     pub idle: Duration,
+}
+
+/// What a read showed of an entity, as far as its pace goes.
+#[derive(Debug, Clone, Copy)]
+pub struct Shown<'a> {
+    pub entity: &'a Entity,
+    pub line: Option<&'a Line>,
+    /// Whether it showed the entity's state, in its line or its details.
+    pub state: bool,
 }
 
 const RECORDS: Pace = Pace {
@@ -28,9 +53,9 @@ const FORGE: Pace = Pace {
 };
 
 impl Pace {
-    /// The pace of a view of `paths`, which showed `shown` last.
-    pub fn of(paths: &[Path], shown: &[EntityView]) -> Self {
-        match paths.iter().any(path_asks_forge) || shown.iter().any(view_asks_forge) {
+    /// The pace of reads of `paths`, the last of which gave `shown`.
+    pub fn of<'a>(paths: &[Path], shown: impl IntoIterator<Item = Shown<'a>>) -> Self {
+        match paths.iter().any(path_asks_forge) || shown.into_iter().any(asked_forge) {
             true => FORGE,
             false => RECORDS,
         }
@@ -74,17 +99,12 @@ fn on_forge(kind: Kind) -> bool {
     }
 }
 
-/// Whether reading what `view` shows asked a forge.
-fn view_asks_forge(view: &EntityView) -> bool {
-    let line = match &view.details {
-        Some(Details::Overview(overview)) => Some(&overview.line.line),
-        _ => view.line.as_ref(),
-    };
-    let shows_state = line.is_some() || view.details.is_some();
-    match (&view.entity, line) {
+/// Whether reading what `shown` holds asked a forge.
+fn asked_forge(shown: Shown<'_>) -> bool {
+    match (shown.entity, shown.line) {
         (Entity::Item { .. } | Entity::ItemPost { .. } | Entity::PrReview { .. }, _) => true,
         // Its line counts its open PRs.
-        (Entity::Repository { .. }, _) => shows_state,
+        (Entity::Repository { .. }, _) => shown.state,
         (Entity::Space { .. }, Some(Line::Space(space))) => !space.prs.is_empty(),
         (
             Entity::Space { .. }

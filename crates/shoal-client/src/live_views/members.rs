@@ -1,6 +1,7 @@
 use anyhow::Result;
 use serde_json::Value;
 use shoal_protocol::entities::Entity;
+use shoal_protocol::following::left;
 use shoal_selectors::Selector;
 
 use crate::output::view::{EntityView, LiveChange, Views};
@@ -31,12 +32,6 @@ impl Member {
             shown: serde_json::to_value(view)?,
             partial: partial.to_vec(),
         })
-    }
-
-    /// Whether a source that fails since it was last listed may still have
-    /// it.
-    fn may_remain(&self, partial: &[String]) -> bool {
-        partial.iter().any(|source| !self.partial.contains(source))
     }
 }
 
@@ -69,11 +64,14 @@ impl Members {
         let sources = views.partial;
         let listed = (views.views.into_iter()).map(|view| Listed::of(view, &sources));
         let listed = listed.collect::<Result<Vec<_>>>()?;
-        let (kept, gone) =
-            (std::mem::take(&mut self.members).into_iter()).partition::<Vec<_>, _>(|held| {
-                let is_listed = listed.iter().any(|now| now.member.entity.is(&held.entity));
-                is_listed || held.may_remain(&sources)
-            });
+        let held = (self.members.iter()).map(|held| (&held.entity, held.partial.as_slice()));
+        let is_listed = |entity: &Entity| listed.iter().any(|now| now.member.entity.is(entity));
+        let gone: Vec<Entity> = left(held, is_listed, &sources)
+            .into_iter()
+            .cloned()
+            .collect();
+        let (gone, kept) = (std::mem::take(&mut self.members).into_iter())
+            .partition::<Vec<_>, _>(|held| gone.iter().any(|gone| gone.is(&held.entity)));
         changes.extend(gone.into_iter().map(|member| LiveChange::Removed {
             selector: member.selector,
             entity: member.entity,

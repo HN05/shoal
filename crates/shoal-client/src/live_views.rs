@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use shoal_protocol::change_log::Sequence;
+use shoal_protocol::following::{Pace, Shown};
 use shoal_protocol::protocol::OverviewMethod;
 
 use crate::clock::{Instant, sleep, timeout_at};
@@ -12,12 +13,10 @@ use crate::connection::{
     Daemon, after_restart, await_reply, is_unreachable, not_found, scope_denied, stream_closed,
 };
 use crate::entity_views::{self, Unread, ViewRequest};
-use crate::output::view::{LiveChange, Views};
+use crate::output::view::{Details, EntityView, LiveChange, Views};
 use members::Members;
-use pace::Pace;
 
 mod members;
-mod pace;
 
 /// How many times as long as a read took the next one waits, so that a slow
 /// one, such as of many diffs, does not keep the machine busy.
@@ -57,7 +56,7 @@ impl<D: Daemon> LiveView<D> {
                 commit,
                 started,
                 took: started.elapsed(),
-                pace: Pace::of(&view.paths, &views.views),
+                pace: Pace::of(&view.paths, views.views.iter().map(shown)),
             },
             daemon,
             view,
@@ -75,7 +74,7 @@ impl<D: Daemon> LiveView<D> {
             let (started, read) = self.read().await?;
             let changes = match read {
                 Ok(views) => {
-                    self.last.pace = Pace::of(&self.view.paths, &views.views);
+                    self.last.pace = Pace::of(&self.view.paths, views.views.iter().map(shown));
                     self.members.advance(views)?
                 }
                 Err(error) => self.members.unread(format!(
@@ -129,6 +128,18 @@ impl<D: Daemon> LiveView<D> {
 fn passes(error: &anyhow::Error) -> bool {
     let unanswered = is_unreachable(error) || stream_closed(error) || scope_denied(error);
     !unanswered && !not_found(error)
+}
+
+fn shown(view: &EntityView) -> Shown<'_> {
+    let line = match &view.details {
+        Some(Details::Overview(overview)) => Some(&overview.line.line),
+        _ => view.line.as_ref(),
+    };
+    Shown {
+        entity: &view.entity,
+        line,
+        state: line.is_some() || view.details.is_some(),
+    }
 }
 
 async fn commit_other_than(daemon: &impl Daemon, after: Option<Sequence>) -> Result<Sequence> {
