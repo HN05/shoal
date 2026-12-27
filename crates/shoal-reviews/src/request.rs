@@ -482,7 +482,7 @@ fn reviewer_parent(subject: &Subject, caller: &Caller) -> SpaceId {
 /// the best profile of the review mode's agent tiers.
 fn reviewer_agent(asked: Option<Agent>, settings: &Effective) -> Result<Agent> {
     let review = shoal_protocol::config::modes::ModeName::REVIEW;
-    let tiers = settings.agent_choice(&review, &Default::default()).tiers;
+    let tiers = (settings.agent_choice(&review, &Default::default(), None)).tiers;
     let ranked = || tiers.agents().next().cloned();
     (asked.or_else(|| settings.review.agent.clone()))
         .or_else(ranked)

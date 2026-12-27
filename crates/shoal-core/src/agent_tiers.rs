@@ -1,9 +1,12 @@
 //! The agent tiers a space's launches choose their profile from: the
 //! space's own, else its mode's, else `[agents]`'s.
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-pub use shoal_protocol::agent_tiers::{AgentTier, AgentTiers, ProfileSwitch, SpaceAgentSettings};
+pub use shoal_protocol::agent_tiers::{
+    AgentFamily, AgentTier, AgentTiers, ProfileSwitch, SpaceAgentSettings,
+};
 
 use crate::agent::Agent;
 use crate::config::{Effective, modes::ModeName, options::Options};
@@ -20,30 +23,57 @@ pub struct ModeAgents {
     pub ranking: Option<AgentTiers>,
     pub switch: Option<ProfileSwitch>,
     pub switch_after_minutes: Option<u64>,
+    /// Avoid the family of the agent of the space above.
+    pub avoid_parent_family: Option<bool>,
 }
 
 /// The agent tiers in effect for one space, with what it may switch to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentChoice {
+    /// Each tier with its avoided profiles last.
     pub tiers: AgentTiers,
+    avoided: BTreeSet<Agent>,
     pub switch: ProfileSwitch,
     /// How far off a limit's reset must be before an agent leaves its
     /// profile's harness or tier for it.
     pub switch_after: Duration,
 }
 
+impl AgentChoice {
+    /// Whether `agent` is of a family the space avoids, so it comes after
+    /// the rest of its tier.
+    fn avoids(&self, agent: &Agent) -> bool {
+        self.avoided.contains(agent)
+    }
+}
+
 impl Effective {
     /// The agent tiers of a space in `mode` with `own` settings: each key
     /// the space's own, else its mode's, else `[agents]`'s. Without any
-    /// tiers, `agents.default` is the one tier.
-    pub fn agent_choice(&self, mode: &ModeName, own: &SpaceAgentSettings) -> AgentChoice {
+    /// tiers, `agents.default` is the one tier. The space avoids the
+    /// families of its own settings, and in a mode that says so that of
+    /// `parent`, the agent of the space above.
+    pub fn agent_choice(
+        &self,
+        mode: &ModeName,
+        own: &SpaceAgentSettings,
+        parent: Option<&Agent>,
+    ) -> AgentChoice {
         let mode = (self.modes.get(mode.as_str())).map(|mode| &mode.agents);
         let mode = mode.cloned().unwrap_or_default();
         let tiers = (own.tiers.clone()).or(mode.ranking);
         let tiers = tiers.map_or_else(|| self.agent_tiers(), |tiers| self.or_default(tiers));
         let minutes = (mode.switch_after_minutes).unwrap_or(self.agents.switch_after_minutes);
+        let parent = parent.filter(|_| mode.avoid_parent_family == Some(true));
+        let mut families = own.avoid.clone();
+        families.extend(parent.and_then(|parent| self.family(parent)));
+        let avoided: BTreeSet<Agent> = (tiers.agents())
+            .filter(|agent| (self.family(agent)).is_some_and(|family| families.contains(&family)))
+            .cloned()
+            .collect();
         AgentChoice {
-            tiers,
+            tiers: with_last(&tiers, &avoided),
+            avoided,
             switch: (own.switch).or(mode.switch).unwrap_or(self.agents.switch),
             switch_after: Duration::from_secs(minutes.saturating_mul(60)),
         }
@@ -68,6 +98,30 @@ impl Effective {
         let tool = self.tools.get(agent.name())?;
         tool.lineage().last().map(String::as_str)
     }
+
+    /// The family of `agent`: the one its profile or a base sets, else its
+    /// harness.
+    fn family(&self, agent: &Agent) -> Option<AgentFamily> {
+        let set = self.tools.get(agent.name())?.family.clone();
+        set.or_else(|| self.harness(agent)?.parse().ok())
+    }
+}
+
+/// The agent of the space above whose family a launch that names `model` but
+/// no agent may avoid: none with a model, which only one harness takes, so
+/// that harness must not depend on who runs above.
+pub fn avoidable_parent<'a>(parent: Option<&'a Agent>, model: Option<&str>) -> Option<&'a Agent> {
+    parent.filter(|_| model.is_none())
+}
+
+/// `tiers` with the profiles of `last` at the end of their tiers.
+fn with_last(tiers: &AgentTiers, last: &BTreeSet<Agent>) -> AgentTiers {
+    let ordered = |tier: &AgentTier| {
+        let mut agents = tier.agents().to_vec();
+        agents.sort_by_key(|agent| last.contains(agent));
+        AgentTier::new(agents)
+    };
+    AgentTiers::new(tiers.tiers().iter().map(ordered).collect())
 }
 
 /// What a launch chooses its profile by.
@@ -78,14 +132,15 @@ pub struct Standing<'a> {
     pub running: &'a dyn Fn(&Agent) -> usize,
 }
 
-/// The profile a launch takes from `tiers`: of the highest tier with an
+/// The profile a launch takes under `choice`: of the highest tier with an
 /// available profile, the one with the fewest running agents, the first
-/// of the tier on a tie.
-pub fn launch_profile(tiers: &AgentTiers, standing: &Standing<'_>) -> Option<Agent> {
-    (tiers.tiers().iter()).find_map(|tier| {
+/// of the tier on a tie. An avoided profile is taken only when no other of
+/// its tier is available.
+pub fn launch_profile(choice: &AgentChoice, standing: &Standing<'_>) -> Option<Agent> {
+    (choice.tiers.tiers().iter()).find_map(|tier| {
         (tier.agents().iter())
             .filter(|agent| (standing.available)(agent))
-            .min_by_key(|agent| (standing.running)(agent))
+            .min_by_key(|agent| (choice.avoids(agent), (standing.running)(agent)))
             .cloned()
     })
 }
@@ -112,7 +167,8 @@ pub struct Candidate {
 
 /// The profiles an agent on `current` may switch to under `choice`, in the
 /// order it tries them: those of its harness and tier; the rest of its
-/// tier; then each lower tier, its harness first. An agent on a profile
+/// tier; then each lower tier, its harness first. Within each kind, the
+/// avoided ones come last, as `choice` orders them. An agent on a profile
 /// outside the tiers counts every tier as lower, and none switches back to
 /// a higher tier. `harness` names each profile's harness.
 pub fn switch_candidates(

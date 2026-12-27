@@ -5,7 +5,7 @@ use std::{
 
 use anyhow::{Context, Result};
 
-use super::{MODES_DIR, RULES_DIR, ensure_configurable};
+use super::{MODES_DIR, ModeChange, RULES_DIR, ensure_configurable};
 use crate::config::repo::RepoConfig;
 
 pub type Files = BTreeMap<String, PathBuf>;
@@ -52,7 +52,7 @@ fn fill_with(
 ) -> Result<Files> {
     let mut files = Files::new();
     for (name, path) in markdown_files(directories, MODES_DIR, reject)? {
-        if let Err(error) = ensure_configurable(&name.as_str().into()) {
+        if let Err(error) = ensure_configurable(&name.as_str().into(), ModeChange::Mode) {
             reject(&path, FileError::Invalid(error))?;
             continue;
         }

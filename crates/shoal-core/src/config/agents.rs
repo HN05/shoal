@@ -16,6 +16,7 @@ macro_rules! agent_options {
             #[option(labels)]
             #[serde(skip_serializing_if="shoal_protocol::labels::Labels::is_empty")]
             pub(crate) labels: shoal_protocol::labels::Labels,
+            pub(crate) family: Option<shoal_protocol::agent_tiers::AgentFamily>,
             $($(#[$attr])* pub(crate) $field: $ty,)*
         }
 
@@ -49,14 +50,14 @@ macro_rules! agent_options {
 
         impl Profile {
             fn describe(&self) -> Agent {
-                Agent { $($field: self.$field.to_owned(),)* }
+                Agent { family: self.family.clone(), $($field: self.$field.to_owned(),)* }
             }
         }
 
         impl AgentSettings {
             pub(crate) fn describe(&self) -> Agents {
                 Agents {
-                    defaults: Agent { $($field: self.$field.to_owned(),)* },
+                    defaults: Agent { family: None, $($field: self.$field.to_owned(),)* },
                     profiles: describe(&self.profiles),
                 }
             }

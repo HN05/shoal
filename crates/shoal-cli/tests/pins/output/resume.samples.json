@@ -429,6 +429,10 @@
         },
         "removed": {
           "agent_settings": {
+            "avoid": [
+              "claude",
+              "codex"
+            ],
             "switch": "any",
             "tiers": [
               [

@@ -475,5 +475,24 @@
     "origin": "source",
     "outcome": "launching",
     "scope": "global"
+  },
+  {
+    "at": 1700000800,
+    "id": 23,
+    "launch": {
+      "key": null,
+      "launch": {
+        "agent_settings": {
+          "avoid": [
+            "claude",
+            "codex"
+          ]
+        }
+      }
+    },
+    "name": "tiered-5",
+    "origin": "source",
+    "outcome": "launching",
+    "scope": "global"
   }
 ]

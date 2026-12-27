@@ -56,6 +56,35 @@ pub struct ModeConfig {
     pub label: Option<String>,
 }
 
+impl ModeConfig {
+    /// Whether the layer sets nothing of the mode besides its agents.
+    fn sets_only_agents(&self) -> bool {
+        let Self {
+            worktree,
+            implements,
+            branch,
+            repository,
+            builds,
+            rules,
+            instructions,
+            focus,
+            idle_wake_minutes,
+            permissions,
+            agents: _,
+            weight,
+            label,
+        } = self;
+        let flags = [worktree, implements, branch, repository, builds, focus];
+        flags.into_iter().all(Option::is_none)
+            && rules.is_empty()
+            && instructions.is_none()
+            && idle_wake_minutes.is_none()
+            && permissions.is_empty()
+            && weight.is_none()
+            && label.is_none()
+    }
+}
+
 /// A mode no layer gives a `worktree` opens one exactly when it has a
 /// repository.
 fn worktree_or_repository(worktree: Option<bool>, mode: &ModeConfig) -> Result<bool> {
@@ -171,7 +200,8 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
 
 /// The reviewer's mode: a light agent in a workspace at the commit it
 /// reviews, told how to write a review, whose style the `review` rule
-/// gives. Shoal's review requests rely on its shape, so no layer changes it.
+/// gives, from another family than the agent whose work it reviews. Shoal's
+/// review requests rely on its shape, so layers change only its agents.
 fn review_mode() -> ModeConfig {
     ModeConfig {
         worktree: Some(true),
@@ -184,7 +214,10 @@ fn review_mode() -> ModeConfig {
         focus: None,
         idle_wake_minutes: None,
         permissions: PermissionsConfig::default(),
-        agents: Default::default(),
+        agents: crate::agent_tiers::ModeAgents {
+            avoid_parent_family: Some(true),
+            ..Default::default()
+        },
         weight: Some(Weight::Light),
         label: None,
     }
@@ -232,7 +265,14 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
 pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     for (name, mode) in &config.modes {
         crate::config_error::at(&["modes", name], crate::validate::name("mode", name))?;
-        crate::config_error::at(&["modes", name], ensure_configurable(&name.as_str().into()))?;
+        let changes = match mode.sets_only_agents() {
+            true => ModeChange::Agents,
+            false => ModeChange::Mode,
+        };
+        crate::config_error::at(
+            &["modes", name],
+            ensure_configurable(&name.as_str().into(), changes),
+        )?;
         if let Some(ranking) = &mode.agents.ranking {
             crate::config_error::at(&["modes", name, "agents", "ranking"], ranking.validate())?;
         }
@@ -271,11 +311,26 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     Ok(())
 }
 
-fn ensure_configurable(name: &ModeName) -> Result<()> {
+/// What a layer changes of a mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ModeChange {
+    /// Only its `[modes.<name>.agents]`.
+    Agents,
+    Mode,
+}
+
+/// Refuse to change a mode Shoal relies on. The review mode's agents choose
+/// the reviewer, which leaves what the review requests rely on.
+fn ensure_configurable(name: &ModeName, changes: ModeChange) -> Result<()> {
     ensure!(
-        *name != ModeName::REVIEW && !name.is_built_in_space_mode(),
+        !name.is_built_in_space_mode(),
         "mode {name} is built in, and config cannot change it; give your own mode \
          another name to keep it"
+    );
+    ensure!(
+        *name != ModeName::REVIEW || changes == ModeChange::Agents,
+        "mode {name} is built in, and config can change only [modes.{name}.agents]; give your \
+         own mode another name to keep it"
     );
     Ok(())
 }

@@ -6,11 +6,12 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use anyhow::Result;
-use shoal_core::agent_tiers::{Standing, launch_profile};
+use shoal_core::agent_tiers::{AgentChoice, Standing, avoidable_parent, launch_profile};
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::agent::Agent;
-use shoal_protocol::agent_tiers::{AgentTiers, SpaceAgentSettings};
+use shoal_protocol::agent_tiers::SpaceAgentSettings;
 use shoal_store::State;
 
 use super::store::QueuedRow;
@@ -59,6 +60,7 @@ struct Ranked {
     agent: Agent,
     /// Its own settings over its space's.
     own: SpaceAgentSettings,
+    space: Option<SpaceId>,
     /// The model it asks for over the configured one.
     model: Option<String>,
     /// It forks a session, or names a model, which only its agent's
@@ -83,14 +85,21 @@ impl Agents {
             return Ok(());
         }
         let mut read = HashMap::new();
+        let mut parents = HashMap::new();
         for launch in &ranked {
             self.cached_settings(daemon, &mut read, &launch.repository)
                 .await;
+            if let Some(space) = &launch.space
+                && let Some(agent) = self.agent_above(daemon, space).await?
+            {
+                parents.insert(space.clone(), agent);
+            }
         }
         let now = UnixTime::now();
         let profile = |launch: &Ranked, running: &HashMap<Agent, usize>| {
             let settings = read.get(&launch.repository)?.as_ref()?;
-            self.profile_for(settings, launch, running, now)
+            let parent = (launch.space.as_ref()).and_then(|space| parents.get(space));
+            self.profile_for(settings, (launch, parent), running, now)
         };
         let chosen = assign(&ranked, running_profiles(&state), profile);
         for (launch, agent) in &chosen {
@@ -102,23 +111,40 @@ impl Agents {
         self.record_profiles(chosen).await
     }
 
+    /// The agent the space above the space `id` runs, or last ran; none
+    /// at the top, and for a space another machine runs.
+    pub(crate) async fn agent_above(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+    ) -> Result<Option<Agent>> {
+        let parent = shoal_store::parent_records::link(&self.store.state(), id)
+            .and_then(|link| link.parent_id.clone().unless_root());
+        match parent {
+            Some(parent) => daemon.spaces().agent_of(&parent).await,
+            None => Ok(None),
+        }
+    }
+
     /// The profile `launch` takes under `settings`, with `running` agents
-    /// of each, if any is available at `now`.
+    /// of each, if any is available at `now`. `parent` is the agent of the
+    /// space above.
     fn profile_for(
         &self,
         settings: &Effective,
-        launch: &Ranked,
+        (launch, parent): (&Ranked, Option<&Agent>),
         running: &HashMap<Agent, usize>,
         now: UnixTime,
     ) -> Option<Agent> {
-        let choice = settings.agent_choice(&launch.mode, &launch.own);
+        let parent = avoidable_parent(parent, launch.model.as_deref());
+        let choice = settings.agent_choice(&launch.mode, &launch.own, parent);
         let harness = |agent: &Agent| settings.harness(agent).map(str::to_owned);
         let available = |agent: &Agent| {
             shoal_core::agents::ensure_known(agent, settings).is_ok()
                 && !self.failed_profiles.failed(agent, now)
                 && !self.usage_limited(settings, (agent, launch.model.clone()), now)
         };
-        ranked_profile(&choice.tiers, launch, &harness, &available, running)
+        ranked_profile(&choice, launch, &harness, &available, running)
     }
 
     /// The settings of `repository`, or the global ones without one, read
@@ -176,11 +202,11 @@ fn assign(
     chosen
 }
 
-/// The profile `launch` takes from `tiers` with `running` agents of each:
+/// The profile `launch` takes under `choice` with `running` agents of each:
 /// an `available` one, of its own harness, as `harness` names it, when it
 /// must keep it.
 fn ranked_profile(
-    tiers: &AgentTiers,
+    choice: &AgentChoice,
     launch: &Ranked,
     harness: &dyn Fn(&Agent) -> Option<String>,
     available: &dyn Fn(&Agent) -> bool,
@@ -193,7 +219,7 @@ fn ranked_profile(
         available: &fits,
         running: &running,
     };
-    launch_profile(tiers, &standing)
+    launch_profile(choice, &standing)
 }
 
 /// The ranked launches of `rows`, in their order.
@@ -218,6 +244,7 @@ fn ranked_launches(state: &State, rows: &[QueuedRow]) -> Vec<Ranked> {
                 mode: (row.mode.clone()).unwrap_or(ModeName::DEFAULT),
                 agent: row.agent.clone(),
                 own: plan.agent_settings().clone().over(space),
+                space: row.workspace.clone(),
                 model: row.model.clone(),
                 keeps_harness: plan.forks() || plan.model().is_some(),
                 row: index,

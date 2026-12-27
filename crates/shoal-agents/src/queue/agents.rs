@@ -41,7 +41,8 @@ impl Agents {
             .workspace_settings_with_templates(&workspace)
             .await?;
         let launcher = crate::terminal::launcher_program(&settings, self.config.inherited());
-        let mut launch = resolve_launch(launch, (&settings, launcher))?;
+        let parent = self.agent_above(daemon, &workspace.id).await?;
+        let mut launch = resolve_launch(launch, parent.as_ref(), (&settings, launcher))?;
         if let Some(issue) = assigned_issue(&workspace) {
             launch.default_issue(issue);
         }

@@ -1,5 +1,3 @@
-use shoal_protocol::agent_tiers::AgentTier;
-
 use super::*;
 
 /// `work` and `personal` are Claude Code profiles, `codex` a Codex one.
@@ -8,10 +6,18 @@ fn harness(agent: &Agent) -> Option<String> {
     Some(if claude { "claude" } else { "codex" }.to_owned())
 }
 
-fn tiers(written: &[&[&str]]) -> AgentTiers {
-    let tier =
-        |names: &&[&str]| AgentTier::new(names.iter().map(|name| Agent::from(*name)).collect());
-    AgentTiers::new(written.iter().map(tier).collect())
+/// The choice of a launch below a space that runs `parent`, whose family it
+/// avoids, among the `written` tiers of these profiles.
+fn choice(written: &[&[&str]], parent: Option<&str>) -> AgentChoice {
+    let text = format!(
+        "[agents]\nranking = {written:?}\n[agents.profiles.work]\nbase = 'claude'\n\
+         [agents.profiles.personal]\nbase = 'claude'\n"
+    );
+    let settings = crate::config::Config::from_toml(&text)
+        .and_then(|config| config.resolve(&Default::default()))
+        .unwrap();
+    let parent = parent.map(Agent::from);
+    settings.agent_choice(&ModeName::REVIEW, &Default::default(), parent.as_ref())
 }
 
 fn launch(entry: &str, agent: &str, keeps_harness: bool) -> Ranked {
@@ -21,6 +27,7 @@ fn launch(entry: &str, agent: &str, keeps_harness: bool) -> Ranked {
         mode: ModeName::DEFAULT,
         agent: agent.into(),
         own: SpaceAgentSettings::default(),
+        space: None,
         model: None,
         keeps_harness,
         row: 0,
@@ -35,13 +42,21 @@ fn assigned(
     unavailable: &[&str],
     running: &[(&str, usize)],
 ) -> Vec<(String, String)> {
-    let tiers = tiers(written);
+    assigned_under(&choice(written, None), launches, unavailable, running)
+}
+
+fn assigned_under(
+    choice: &AgentChoice,
+    launches: &[Ranked],
+    unavailable: &[&str],
+    running: &[(&str, usize)],
+) -> Vec<(String, String)> {
     let available = |agent: &Agent| !unavailable.contains(&agent.name());
     let running = (running.iter())
         .map(|(agent, count)| (Agent::from(*agent), *count))
         .collect();
     let profile = |launch: &Ranked, running: &HashMap<Agent, usize>| {
-        ranked_profile(&tiers, launch, &harness, &available, running)
+        ranked_profile(choice, launch, &harness, &available, running)
     };
     (assign(launches, running, profile).into_iter())
         .map(|(launch, agent)| (launch.entry.to_string(), agent.name().to_owned()))
@@ -83,4 +98,14 @@ fn a_launch_without_an_available_profile_keeps_its_own() {
     let launches = [launch("q1", "work", false)];
     let kept = assigned(&[&["work", "codex"]], &launches, &["work", "codex"], &[]);
     assert!(kept.is_empty(), "{kept:?}");
+}
+
+#[test]
+fn a_launch_that_avoids_its_parents_family_falls_back_to_it() {
+    let launches = [launch("q1", "work", false)];
+    let choice = choice(&[&["work", "personal", "codex"]], Some("work"));
+    let busy = assigned_under(&choice, &launches, &[], &[("codex", 3)]);
+    assert_eq!(busy, pairs(&[("q1", "codex")]));
+    let fallen_back = assigned_under(&choice, &launches, &["codex"], &[("work", 1)]);
+    assert_eq!(fallen_back, pairs(&[("q1", "personal")]));
 }

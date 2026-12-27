@@ -17,6 +17,7 @@ fn own(profile: &str) -> SpaceAgentSettings {
             Agent::unchecked(profile.to_owned()),
         ])])),
         switch: Some(ProfileSwitch::Harness),
+        ..SpaceAgentSettings::default()
     }
 }
 

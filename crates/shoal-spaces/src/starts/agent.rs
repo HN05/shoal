@@ -11,6 +11,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::{StartIssue, home::Home};
 use crate::{
+    agent::Agent,
     agents::{check_queued_launch, resolve_launch},
     config::{Effective, modes::ModeName},
     forge::items::reference::ItemInput,
@@ -35,8 +36,10 @@ pub struct Preparing<L = QueuedLaunch> {
 }
 
 impl Preparing<LaunchRequest> {
+    /// Resolve the agent it asks for below a space that runs `parent`.
     pub(crate) async fn resolved(
         self,
+        parent: Option<&Agent>,
         inherited: &shoal_core::env::Environment,
         settings: impl AsyncFnOnce() -> Result<Effective>,
     ) -> Result<Preparing> {
@@ -59,7 +62,8 @@ impl Preparing<LaunchRequest> {
                 if let Some(waiting) = waiting {
                     check_queued_launch(waiting, (&settings, launcher))?;
                 }
-                let resolved = agent.map(|agent| resolve_launch(*agent, (&settings, launcher)));
+                let resolved =
+                    agent.map(|agent| resolve_launch(*agent, parent, (&settings, launcher)));
                 resolved.transpose()?.map(Box::new)
             }
         };
@@ -118,7 +122,8 @@ impl Spaces {
         parent: &shoal_ids::space_ids::SpaceId,
         preparing: Preparing<LaunchRequest>,
     ) -> Result<Preparing> {
-        (preparing.resolved(self.config.inherited(), async || {
+        let above = self.agent_of_parent(parent).await?;
+        (preparing.resolved(above.as_ref(), self.config.inherited(), async || {
             self.home_settings(daemon, home, parent).await
         }))
         .await

@@ -53,8 +53,17 @@ commit it reviews, without a branch, setup or
 merging and opening issues or PRs, where `[permissions]` sets none of those
 keys.
 
-Config cannot change the review mode. A repository adds to what a reviewer
-is told with `.shoal/rules/review.md`.
+Config changes only the mode's agents. By default they
+[avoid the family](agents.md#avoid-an-agent-family) of the agent whose work
+they review. Set `ranking` to give reviewers tiers of their own, or
+`avoid_parent_family = false` to review with any family:
+
+```toml
+[modes.review.agents]
+ranking = [["codex", "claude"]]
+```
+
+A repository adds to what a reviewer is told with `.shoal/rules/review.md`.
 `shoal start --mode review` starts a new reviewer, as
 [`shoal review request`](reviews.md#request-a-review) does. A start's mode
 picker never offers the review mode, since a reviewer needs what it reviews.

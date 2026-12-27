@@ -60,6 +60,15 @@ impl Spaces {
         Ok(stored.agent())
     }
 
+    /// The agent of the space `parent`, which the space below it may avoid;
+    /// none for space 0.
+    pub(crate) async fn agent_of_parent(&self, parent: &SpaceId) -> Result<Option<Agent>> {
+        match parent.clone().unless_root() {
+            Some(parent) => self.agent_of(&parent).await,
+            None => Ok(None),
+        }
+    }
+
     pub async fn saved_entries(&self, id: &SpaceId) -> Result<Vec<SavedEntry>> {
         let (space, records) = (id.to_owned(), self.records.clone());
         Ok(records.saved().of_space(&self.store.state(), &space))

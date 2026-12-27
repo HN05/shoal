@@ -154,6 +154,7 @@ pub struct SetArgs {
             "remove_blocker",
             "agent_tiers",
             "agent_switch",
+            "agent_avoid",
             "agent_defaults",
         ]
     )]
@@ -176,9 +177,9 @@ pub struct SetArgs {
     pub recursive: bool,
     #[command(flatten)]
     pub agent_settings: crate::cli::args::AgentSettingsArgs,
-    /// Drop the space's own agent tiers and switch, so it follows its
-    /// mode's.
-    #[arg(long, conflicts_with_all = ["agent_tiers", "agent_switch"])]
+    /// Drop the space's own agent tiers, switch and avoided families, so it
+    /// follows its mode's.
+    #[arg(long, conflicts_with_all = ["agent_tiers", "agent_switch", "agent_avoid"])]
     pub agent_defaults: bool,
 }
 

@@ -156,6 +156,24 @@ The gate has no mode, so `[gate] ranking` stands in for a mode's tiers. It
 keeps one fallback: the next profile of its tiers that can be the gate. A
 one-shot run has no turn to switch, so it takes the order alone.
 
+### Avoided families
+
+The harness is the wrong measure of a different agent, since users may run one
+model behind several harnesses or count two models as one agent. A profile's
+`family` says what the user counts as the same. Switching still prefers the
+same harness, which decides whether a session resumes, so families only order
+profiles that are otherwise equal.
+
+Avoidance orders a tier and never removes a profile from it. A reviewer of the
+author's family is worth more than none, and a strong profile of that family
+more than a weaker tier's. So the choice of tiers comes with its avoided
+profiles last, and whatever reads the choice honors it.
+
+The parent's family is read when a launch is resolved, on each queue pass until
+it starts, and when the agent switches. The parent may switch while a launch
+waits. A running agent keeps its profile, since a change would cost its
+session.
+
 ### Switching a limited agent
 
 A switch costs a restore, or for another harness a new session, so it happens

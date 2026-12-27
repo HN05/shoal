@@ -190,9 +190,12 @@
 # The forge label of the issues and PRs `shoal start` starts in this mode
 # when it names none; no two modes may share one.
 # label = "needs-plan"
-# Its own ranking, switch and switch_after_minutes, over those of [agents].
+# Its own ranking, switch and switch_after_minutes, over those of [agents], and
+# whether its agents prefer another family than that of the parent's agent, as
+# the review mode's do.
 # [modes.plan.agents]
 # ranking = ["claude-work"]
+# avoid_parent_family = false
 
 # Each AI tool's launch settings, merged option by option with a repository's.
 # [agents.profiles.claude]

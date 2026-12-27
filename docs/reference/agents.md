@@ -407,6 +407,37 @@ shoal set s12 --agent-defaults    # Back to the mode's
 `--agent-tier` takes a comma-separated tier, repeated for each tier, best
 first. A start's settings become the space's once its agent starts.
 
+### Avoid an agent family
+
+A family groups the profiles you count as the same agent. A profile's family
+is its harness unless it, or a base, sets one. For example, count a Claude
+model that runs behind another harness as Claude:
+
+```toml
+[agents.profiles.claude-proxied]
+base = "codex"
+family = "claude"
+```
+
+A space that avoids a family takes that family's profiles last within each
+tier. An avoided profile still comes before a lower tier, and the space never
+waits for another one: when no other profile of the tier is available, it
+takes the avoided one.
+
+- `--agent-avoid FAMILY` on `shoal start` and `shoal set` avoids a family,
+  repeated for more. `shoal set --agent-defaults` drops it with the space's
+  other agent settings.
+- `avoid_parent_family = true` in `[modes.<name>.agents]` avoids the family of
+  the parent space's agent, which runs there or ran last. The
+  [`review` mode](modes.md#the-review-mode) sets it, so Codex reviews Claude
+  Code's work and Claude Code reviews Codex's when one tier holds both. A
+  top-level space, or one whose parent is on another machine, avoids nothing
+  this way. Neither does a start that names a `--model` without `--agent`,
+  since the model fits only one harness.
+
+Shoal reads the families when an agent launches or switches, so an agent that
+runs keeps its profile when they change.
+
 ### Switch when a profile runs out
 
 An agent switches to another profile only when it has a turn to run: its turn
@@ -425,6 +456,9 @@ order:
    under the other profile at once;
 2. the other profiles of its tier;
 3. each lower tier, the agent's harness first.
+
+Within each kind, the profiles of an
+[avoided family](#avoid-an-agent-family) come last.
 
 The second and third kinds switch only when the limit's reset lies further
 away than `switch_after_minutes`, or when the user's message waits. An agent

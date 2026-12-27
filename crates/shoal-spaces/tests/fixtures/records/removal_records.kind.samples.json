@@ -2235,6 +2235,42 @@
     "space_id": "space-28"
   },
   {
+    "agent_settings": {
+      "avoid": [
+        "claude",
+        "codex"
+      ]
+    },
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "avoid": [
+            "claude",
+            "codex"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-29",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58,
+    "space_id": "space-29"
+  },
+  {
     "cause": "manual",
     "links": {
       "issues": [],
@@ -2243,7 +2279,7 @@
       "related": []
     },
     "mode": "review",
-    "name": "space-29",
+    "name": "space-30",
     "parent": {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"
@@ -2255,6 +2291,6 @@
       "worktree_id": "work-14"
     },
     "removed_at": 59,
-    "space_id": "space-29"
+    "space_id": "space-30"
   }
 ]

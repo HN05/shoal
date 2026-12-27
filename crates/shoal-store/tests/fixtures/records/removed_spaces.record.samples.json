@@ -2206,6 +2206,41 @@
     "removed_at": 58
   },
   {
+    "agent_settings": {
+      "avoid": [
+        "claude",
+        "codex"
+      ]
+    },
+    "cause": "manual",
+    "launch": {
+      "launch": {
+        "agent": "claude",
+        "agent_settings": {
+          "avoid": [
+            "claude",
+            "codex"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      }
+    },
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "chat",
+    "name": "space-29",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 58
+  },
+  {
     "cause": "manual",
     "links": {
       "issues": [],
@@ -2214,7 +2249,7 @@
       "related": []
     },
     "mode": "review",
-    "name": "space-29",
+    "name": "space-30",
     "parent": {
       "id": "00000000-0000-0000-0000-000000000000",
       "name": "user"

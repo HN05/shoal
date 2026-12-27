@@ -114,7 +114,10 @@ impl Spaces {
                 .repository_settings_with_templates(&repository)
                 .await
         };
-        let preparing = (preparing.resolved(self.config.inherited(), settings)).await?;
+        let parent = shoal_store::parent_records::parent_id(&self.store.state(), &workspace.id)?;
+        let above = self.agent_of_parent(&parent).await?;
+        let inherited = self.config.inherited();
+        let preparing = (preparing.resolved(above.as_ref(), inherited, settings)).await?;
         let recorded = Recorded {
             space: workspace.into(),
             reused: true,

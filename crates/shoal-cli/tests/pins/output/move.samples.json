@@ -1672,6 +1672,10 @@
               "prerequisite": "prerequisite 0",
               "record": {
                 "agent_settings": {
+                  "avoid": [
+                    "claude",
+                    "codex"
+                  ],
                   "switch": "any",
                   "tiers": [
                     [

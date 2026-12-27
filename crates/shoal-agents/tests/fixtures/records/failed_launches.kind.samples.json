@@ -233,5 +233,26 @@
       }
     },
     "space_id": "chat-8"
+  },
+  {
+    "agent": "claude",
+    "created_at": 1795721037,
+    "env": {},
+    "error": "setup failed",
+    "failed_at": 1795721040,
+    "id": "failed-9",
+    "name": "fix-login",
+    "plan": {
+      "launch": {
+        "agent_settings": {
+          "avoid": [
+            "claude",
+            "codex"
+          ]
+        },
+        "ranked": true
+      }
+    },
+    "space_id": "chat-9"
   }
 ]

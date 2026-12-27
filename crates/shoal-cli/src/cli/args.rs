@@ -147,6 +147,11 @@ pub struct AgentSettingsArgs {
     /// tiers, only those of its own harness, or off to wait.
     #[arg(long, value_name = "SWITCH")]
     pub agent_switch: Option<shoal_protocol::agent_tiers::ProfileSwitch>,
+    /// Take a profile of this family only when no other of its tier is
+    /// available; repeat for more families. A profile's family is its
+    /// harness unless config sets one.
+    #[arg(long = "agent-avoid", value_name = "FAMILY")]
+    pub agent_avoid: Vec<shoal_protocol::agent_tiers::AgentFamily>,
 }
 
 impl AgentSettingsArgs {
@@ -156,6 +161,7 @@ impl AgentSettingsArgs {
         shoal_protocol::agent_tiers::SpaceAgentSettings {
             tiers,
             switch: self.agent_switch,
+            avoid: self.agent_avoid.iter().cloned().collect(),
         }
     }
 }

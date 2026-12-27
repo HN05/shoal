@@ -52,6 +52,9 @@
       ],
       "type": "object"
     },
+    "AgentFamily": {
+      "type": "string"
+    },
     "AgentRestart": {
       "properties": {
         "change": {
@@ -5922,6 +5925,13 @@
     },
     "SpaceAgentSettings": {
       "properties": {
+        "avoid": {
+          "items": {
+            "$ref": "#/$defs/AgentFamily"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
         "switch": {
           "anyOf": [
             {

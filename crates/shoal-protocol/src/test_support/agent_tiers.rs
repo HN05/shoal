@@ -12,23 +12,31 @@ pub fn tiers() -> AgentTiers {
     ])
 }
 
-/// Settings with tiers alone, a switch alone, and each switch beside tiers.
+/// Settings with tiers alone, a switch alone, each switch beside tiers, and
+/// avoided families alone.
 pub fn settings() -> Vec<SpaceAgentSettings> {
     let switched = |switch| SpaceAgentSettings {
         tiers: Some(tiers()),
         switch: Some(switch),
+        ..Default::default()
     };
     vec![
         SpaceAgentSettings {
             tiers: Some(tiers()),
-            switch: None,
+            ..Default::default()
         },
         SpaceAgentSettings {
-            tiers: None,
             switch: Some(ProfileSwitch::Harness),
+            ..Default::default()
         },
         switched(ProfileSwitch::Any),
         switched(ProfileSwitch::Harness),
         switched(ProfileSwitch::Off),
+        SpaceAgentSettings {
+            avoid: ["claude", "codex"]
+                .map(|family| family.parse().expect("a valid family"))
+                .into(),
+            ..Default::default()
+        },
     ]
 }

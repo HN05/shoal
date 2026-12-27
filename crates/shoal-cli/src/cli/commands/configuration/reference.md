@@ -706,6 +706,10 @@ env = { CLAUDE_CONFIG_DIR = "~/.claude-direct" }
 env_remove = ["ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY"]
 proxy = "retry"         # Shoal's retries without claude's gateway
 
+[agents.profiles.sonnet]
+base = "claude"
+family = "claude"       # The profiles you count as the same agent; default: its harness
+
 [agents.profiles.happy]
 enabled = false         # Offer happy-claude and happy-codex
 ```
@@ -755,6 +759,10 @@ Shoal substitutes placeholders once and keeps user arguments literal.
   run reported.
 - A tool without `gate_resume`, or whose runs report no session, starts a new
   session each time.
+- `family` groups the profiles you count as the same agent, so a space that
+  [avoids a family](../../../../../../docs/reference/agents.md#avoid-an-agent-family)
+  avoids them all. It defaults to the nearest base's family, else to the
+  profile's harness, the tool at the end of its bases. Only a profile takes it.
 - `base` names another agent. A profile inherits its base's integration and
   options. Bases can have bases. Shoal rejects cycles and skips a shared
   `base` on its own target.
@@ -818,6 +826,7 @@ push = "propose"
 
 [modes.review-fixer.agents]
 ranking = ["codex"]      # Over [agents] ranking for the mode's spaces
+avoid_parent_family = true # Prefer another family than the parent's agent; default false
 
 [rules.worker]
 text = "Follow repository instructions in {workspace} at {path}."
@@ -825,8 +834,9 @@ text = "Follow repository instructions in {workspace} at {path}."
 
 A mode decides what an agent is told and what the space it starts has.
 [Modes](../../../../../../docs/reference/modes.md#modes) lists the modes
-and rules Shoal ships. `worker` always opens a worktree, and the built-in
-`review`, `root` and `system` modes cannot be configured.
+and rules Shoal ships. `worker` always opens a worktree. The built-in `root`
+and `system` modes cannot be configured, and of `review` only
+`[modes.review.agents]` can.
 
 - `implements` tells Shoal that the agent carries out its issue. Only
   `worker` and `coordinate` enable it by default.
@@ -864,7 +874,9 @@ and rules Shoal ships. `worker` always opens a worktree, and the built-in
 - `permissions` takes the keys of [`[permissions]`](#permissions).
 - `agents` takes `ranking`, `switch` and `switch_after_minutes`, each over
   [`[agents]`](#agent)'s for the mode's spaces. A space's own `--agent-tier`
-  and `--agent-switch` override the mode's.
+  and `--agent-switch` override the mode's. With `avoid_parent_family = true`,
+  its agents avoid the [family](../../../../../../docs/reference/agents.md#avoid-an-agent-family)
+  of the parent space's agent. Only the `review` mode sets it by default.
 
 `[rules.<name>]` sets a rule's `text`, which any mode can list.
 

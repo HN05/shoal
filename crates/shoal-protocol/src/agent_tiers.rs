@@ -1,5 +1,7 @@
 //! The agent tiers a launch chooses its profile from, and which other
 //! profiles a running agent may switch to when its own runs out.
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_states::states;
@@ -94,6 +96,35 @@ impl AgentTiers {
     }
 }
 
+/// A name that groups the profiles a user counts as the same agent.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String", into = "String")]
+#[schemars(with = "String")]
+pub struct AgentFamily(String);
+
+impl std::str::FromStr for AgentFamily {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> anyhow::Result<Self> {
+        name.to_owned().try_into()
+    }
+}
+
+impl TryFrom<String> for AgentFamily {
+    type Error = anyhow::Error;
+
+    fn try_from(name: String) -> anyhow::Result<Self> {
+        crate::validate::lowercase_name("agent family", &name)?;
+        Ok(Self(name))
+    }
+}
+
+impl From<AgentFamily> for String {
+    fn from(family: AgentFamily) -> Self {
+        family.0
+    }
+}
+
 states!(
     /// Which profiles a running agent whose own profile ran out may switch
     /// to.
@@ -115,11 +146,14 @@ pub struct SpaceAgentSettings {
     pub tiers: Option<AgentTiers>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub switch: Option<ProfileSwitch>,
+    /// The families whose profiles come last in their tiers.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub avoid: BTreeSet<AgentFamily>,
 }
 
 impl SpaceAgentSettings {
     pub fn is_empty(&self) -> bool {
-        self.tiers.is_none() && self.switch.is_none()
+        self.tiers.is_none() && self.switch.is_none() && self.avoid.is_empty()
     }
 
     /// Each key of `self`, else of `under`.
@@ -127,6 +161,10 @@ impl SpaceAgentSettings {
         Self {
             tiers: self.tiers.or(under.tiers),
             switch: self.switch.or(under.switch),
+            avoid: match self.avoid.is_empty() {
+                true => under.avoid,
+                false => self.avoid,
+            },
         }
     }
 }
@@ -139,7 +177,7 @@ pub enum AgentSettingsChange {
     Unchanged,
     /// Set the keys it gives, keeping the others.
     Set(SpaceAgentSettings),
-    /// Drop both, so the space follows its mode's.
+    /// Drop them all, so the space follows its mode's.
     Defaults,
 }
 

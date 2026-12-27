@@ -3,6 +3,9 @@
     "Agent": {
       "type": "string"
     },
+    "AgentFamily": {
+      "type": "string"
+    },
     "AgentTier": {
       "anyOf": [
         {
@@ -36,6 +39,13 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "avoid": {
+      "items": {
+        "$ref": "#/$defs/AgentFamily"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "space_id": {
       "$ref": "#/$defs/SpaceId"
     },

@@ -20,7 +20,7 @@ fn config_may_change_the_configure_mode_and_define_a_setup_mode() {
 }
 
 #[test]
-fn config_cannot_change_the_review_mode() {
+fn config_changes_only_the_agents_of_the_review_mode() {
     let refused = crate::config::repo::parse("[modes.review]\nweight = 'heavy'\n")
         .and_then(|layer| super::validate(&layer))
         .unwrap_err();
@@ -29,6 +29,9 @@ fn config_cannot_change_the_review_mode() {
         "{refused:#}"
     );
     assert!(ensure_startable(&ModeName::REVIEW).is_ok());
+    let agents = "[modes.review.agents]\nranking = ['codex']\navoid_parent_family = false\n";
+    let layer = crate::config::repo::parse(agents).unwrap();
+    super::validate(&layer).unwrap();
 }
 
 #[test]

@@ -362,6 +362,29 @@
     }
   },
   {
+    "entry_id": "entry-14",
+    "queued": {
+      "entry": {
+        "agent": "claude",
+        "created_at": 1795721037,
+        "name": "fix-login"
+      },
+      "env": {},
+      "kind": "launch",
+      "plan": {
+        "launch": {
+          "agent_settings": {
+            "avoid": [
+              "claude",
+              "codex"
+            ]
+          },
+          "ranked": true
+        }
+      }
+    }
+  },
+  {
     "entry_id": "cause-0",
     "queued": {
       "automatic": true,

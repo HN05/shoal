@@ -2971,5 +2971,27 @@
     },
     "workspace_id": "work-33",
     "worktree_id": "work-33"
+  },
+  {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "avoid": [
+            "claude",
+            "codex"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    },
+    "waits": {
+      "for": "disk"
+    },
+    "workspace_id": "work-34",
+    "worktree_id": "work-34"
   }
 ]

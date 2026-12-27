@@ -312,6 +312,10 @@
         ],
         "type": "object"
       },
+      "AgentFamily": {
+        "description": "A name that groups the profiles a user counts as the same agent.",
+        "type": "string"
+      },
       "AgentRestart": {
         "properties": {
           "change": {
@@ -376,7 +380,7 @@
           },
           {
             "const": "defaults",
-            "description": "Drop both, so the space follows its mode's.",
+            "description": "Drop them all, so the space follows its mode's.",
             "type": "string"
           }
         ]
@@ -17926,6 +17930,14 @@
       "SpaceAgentSettings": {
         "description": "The agent settings a space has of its own, over its mode's.",
         "properties": {
+          "avoid": {
+            "description": "The families whose profiles come last in their tiers.",
+            "items": {
+              "$ref": "#/components/schemas/AgentFamily"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "switch": {
             "allOf": [
               {
@@ -20598,7 +20610,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.40"
+    "version": "0.41"
   },
   "methods": [
     {

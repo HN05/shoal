@@ -56,10 +56,13 @@ impl Spaces {
 }
 
 /// The best profile of the agent tiers `launch` takes under `settings`,
-/// which the queue may swap for another of them.
+/// which the queue may swap for another of them, such as one of another
+/// family than the parent's agent.
 pub(in crate::launches) fn first_ranked(launch: &Launch, settings: &Effective) -> Option<Agent> {
     let mode = launch.mode.clone().unwrap_or(ModeName::DEFAULT);
-    let tiers = settings.agent_choice(&mode, &launch.agent_settings).tiers;
+    let tiers = settings
+        .agent_choice(&mode, &launch.agent_settings, None)
+        .tiers;
     tiers.agents().next().cloned()
 }
 

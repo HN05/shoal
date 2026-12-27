@@ -75,6 +75,8 @@ macro_rules! agent {
     ($($(#[$attr:meta])* $field:ident: $ty:ty,)*) => {
         #[derive(Debug, Default)]
         pub(crate) struct Agent {
+            /// The family of a profile, which `[agents]` cannot share.
+            pub(crate) family: Option<shoal_protocol::agent_tiers::AgentFamily>,
             $(pub(crate) $field: $ty,)*
         }
     };

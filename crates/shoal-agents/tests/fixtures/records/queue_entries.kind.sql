@@ -58,6 +58,7 @@ INSERT INTO queue_entries(entry_id,record) VALUES ('entry-10','{"entry":{"agent"
 INSERT INTO queue_entries(entry_id,record) VALUES ('entry-11','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"any"},"ranked":true}}}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('entry-12','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"harness"},"ranked":true}}}');
 INSERT INTO queue_entries(entry_id,record) VALUES ('entry-13','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"off"},"ranked":true}}}');
+INSERT INTO queue_entries(entry_id,record) VALUES ('entry-14','{"entry":{"agent":"claude","created_at":1795721037,"name":"fix-login"},"env":{},"kind":"launch","plan":{"launch":{"agent_settings":{"avoid":["claude","codex"]},"ranked":true}}}');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (1,'entry-0','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (2,'entry-1','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (3,'entry-2','launch','queued');
@@ -115,5 +116,6 @@ INSERT INTO agent_queue(seq,id,kind,state) VALUES (55,'entry-10','launch','queue
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (56,'entry-11','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (57,'entry-12','launch','queued');
 INSERT INTO agent_queue(seq,id,kind,state) VALUES (58,'entry-13','launch','queued');
+INSERT INTO agent_queue(seq,id,kind,state) VALUES (59,'entry-14','launch','queued');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('work',1,0,'{"name":"work","created_at":0}');
 COMMIT;

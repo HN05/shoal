@@ -86,7 +86,9 @@ impl Agents {
             now,
             user_waits,
         };
-        let Some(to) = self.switch_target(&settings, space, agent, &limited) else {
+        let parent = self.agent_above(daemon, &space.id).await?;
+        let running = (agent, parent.as_ref());
+        let Some(to) = self.switch_target(&settings, space, running, &limited) else {
             return Ok(Switched::Waits(limit));
         };
         let note = switch_note(agent, &to.agent, limit);
@@ -199,12 +201,12 @@ impl Agents {
     }
 
     /// The profile `limited` moves the agent of `space`, which runs `agent`,
-    /// to under `settings`, if any.
+    /// to under `settings`, if any. `parent` is the agent of the space above.
     fn switch_target(
         &self,
         settings: &Effective,
         space: &Space,
-        agent: &Agent,
+        (agent, parent): (&Agent, Option<&Agent>),
         limited: &Limited,
     ) -> Option<Candidate> {
         // As the conversion that carries the switch out restarts the agent.
@@ -213,7 +215,7 @@ impl Agents {
             None => ModeName::CHAT,
         });
         let own = crate::agent_settings::get(&self.store.state(), &space.id);
-        let choice = settings.agent_choice(&mode, &own);
+        let choice = settings.agent_choice(&mode, &own, parent);
         let harness = |agent: &Agent| settings.harness(agent).map(str::to_owned);
         let candidates = switch_candidates(&choice, agent, &harness);
         let available = |agent: &Agent| {

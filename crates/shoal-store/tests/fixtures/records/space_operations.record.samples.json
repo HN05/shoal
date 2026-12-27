@@ -5745,6 +5745,23 @@
     }
   },
   {
+    "steps": {
+      "agent": {
+        "agent": "claude",
+        "agent_settings": {
+          "avoid": [
+            "claude",
+            "codex"
+          ]
+        },
+        "prompt": null,
+        "ranked": true
+      },
+      "post_setup": true,
+      "setup": true
+    }
+  },
+  {
     "execution": "e10",
     "taking": {
       "agent": "claude-personal",

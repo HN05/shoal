@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result, ensure};
 use super::{Launch, added, agent_integration, agent_off, detached, launch_proxy, model_args};
 use crate::{
     agent::{Agent, ModelChoice},
+    agent_tiers::avoidable_parent,
     config::Effective,
     named_commands::Commands,
     protocol::operations::{LaunchRequest, QueuedLaunch},
@@ -159,9 +160,11 @@ pub const NO_AGENT: &str = "no agent selected; pass --agent or set agents.rankin
 
 /// The launch `request` asks for under `settings`: run by the agent it
 /// names, else by the first profile of its space's agent tiers that can
-/// run it, which the queue chooses again before it starts.
+/// run it, which the queue chooses again before it starts. `parent` is the
+/// agent of the space above.
 pub fn resolve_launch(
     request: LaunchRequest,
+    parent: Option<&Agent>,
     (settings, launcher): (&Effective, Option<&'static str>),
 ) -> Result<QueuedLaunch> {
     if let Some(agent) = request.agent.clone() {
@@ -170,7 +173,8 @@ pub fn resolve_launch(
         return Ok(launch);
     }
     let mode = (request.mode.clone()).unwrap_or(crate::config::modes::ModeName::DEFAULT);
-    let tiers = settings.agent_choice(&mode, &request.agent_settings).tiers;
+    let parent = avoidable_parent(parent, request.model.model.as_deref());
+    let tiers = (settings.agent_choice(&mode, &request.agent_settings, parent)).tiers;
     let mut refusals = (tiers.agents()).map(|agent| {
         let launch = request.clone().run_by(agent.clone());
         check_queued_launch(&launch, (settings, launcher)).map(|()| launch)

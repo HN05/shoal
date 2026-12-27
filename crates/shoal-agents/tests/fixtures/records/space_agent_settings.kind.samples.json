@@ -45,5 +45,12 @@
       ],
       "sonnet"
     ]
+  },
+  {
+    "avoid": [
+      "claude",
+      "codex"
+    ],
+    "space_id": "space-5"
   }
 ]

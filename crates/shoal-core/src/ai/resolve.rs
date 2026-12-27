@@ -34,6 +34,8 @@ pub struct Tool {
     instructions_file: Option<InstructionsChoice>,
     /// The tool's name, then its base, its base's base and so on.
     lineage: Vec<String>,
+    /// The family its profile or a base sets.
+    pub(crate) family: Option<shoal_protocol::agent_tiers::AgentFamily>,
     pub retry: bool,
     pub(crate) proxy: crate::proxy::Choice,
     configured_prompt_cache: Option<Duration>,
@@ -181,6 +183,7 @@ fn tool(entries: &Agents, name: &str) -> Tool {
         skill_dir: skill_directory(&configured, builtin),
         instructions_file: instructions_file(&configured, builtin),
         lineage: lineage.iter().map(|name| (*name).to_owned()).collect(),
+        family: configured.iter().find_map(|agent| agent.family.clone()),
         retry: retries(&configured, integration),
         proxy: proxy(&configured, integration),
         configured_prompt_cache: configured

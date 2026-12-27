@@ -157,6 +157,10 @@ fn agent_tiers_parse_best_first_and_defaults_drop_them() -> Result<()> {
         "sonnet",
         "--agent-switch",
         "harness",
+        "--agent-avoid",
+        "claude",
+        "--agent-avoid",
+        "gpt",
     ])?;
     let AgentSettingsChange::Set(settings) = agent_settings_change(&args) else {
         panic!("tiers and a switch set the space's agent settings");
@@ -167,12 +171,16 @@ fn agent_tiers_parse_best_first_and_defaults_drop_them() -> Result<()> {
         settings.switch,
         Some(shoal_protocol::agent_tiers::ProfileSwitch::Harness)
     );
+    let avoid = serde_json::to_string(&settings.avoid).unwrap();
+    assert_eq!(avoid, r#"["claude","gpt"]"#);
     let defaults = parse(&["s12", "--agent-defaults"])?;
     assert_eq!(
         agent_settings_change(&defaults),
         AgentSettingsChange::Defaults
     );
     assert!(parse(&["--agent-defaults", "--agent-tier", "codex"]).is_err());
+    assert!(parse(&["--agent-defaults", "--agent-avoid", "claude"]).is_err());
     assert!(parse(&["--agent-tier", "Not An Agent"]).is_err());
+    assert!(parse(&["--agent-avoid", "Not A Family"]).is_err());
     Ok(())
 }

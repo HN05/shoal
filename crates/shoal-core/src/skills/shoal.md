@@ -184,9 +184,11 @@ worktree without an agent of its own, add one your space holds with
 
 `--agent-tier A,B`, repeated best first, gives the new space its own tiers,
 and `--agent-switch any|harness|off` which profiles its agent may switch to
-once its own runs out of usage. `shoal set` takes both, and
-`set --agent-defaults` drops them. A switched agent continues on the other
-profile, and its coordinator hears of the switch.
+once its own runs out of usage. `--agent-avoid FAMILY`, repeatable, takes that
+family's profiles only when no other of their tier is available. A profile's
+family is its harness, such as `claude`, unless config sets one. `shoal set`
+takes all three, and `set --agent-defaults` drops them. A switched agent
+continues on the other profile, and its coordinator hears of the switch.
 
 `--model` and `--effort` override the named profile for one launch. Set
 `agents.effort` for all agents that accept it or `agents.profiles.codex.effort`

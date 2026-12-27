@@ -201,10 +201,12 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-ranked-3',99,0,'{
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (99,'space-ranked-3','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"harness"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-ranked-4',100,0,'{"name":"space-ranked-4","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (100,'space-ranked-4','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"tiers":[["claude-work","codex"],"sonnet"],"switch":"off"},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
-INSERT INTO spaces(id,number,disposable,record) VALUES ('space-resuming-0',101,0,'{"name":"space-resuming-0","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (101,'space-resuming-0','to_agent','waiting','{"execution":"e10","taking":{"agent":"claude-personal","mode":"chat","model":{},"narrowing":{},"resumes":"s1"}}',1);
-INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-0',102,0,'{"name":"space-directory-0","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (102,'space-directory-0','to_directory','waiting','{"execution":"e11","worktree":"w12","mode":"review","held":true}',1);
-INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-1',103,0,'{"name":"space-directory-1","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (103,'space-directory-1','to_directory','waiting','{"execution":"e12","releasing":"work","restart":{"execution":"e12"}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-ranked-5',101,0,'{"name":"space-ranked-5","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (101,'space-ranked-5','preparation','starting','{"steps":{"agent":{"agent":"claude","agent_settings":{"avoid":["claude","codex"]},"prompt":null,"ranked":true},"post_setup":true,"setup":true}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-resuming-0',102,0,'{"name":"space-resuming-0","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (102,'space-resuming-0','to_agent','waiting','{"execution":"e10","taking":{"agent":"claude-personal","mode":"chat","model":{},"narrowing":{},"resumes":"s1"}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-0',103,0,'{"name":"space-directory-0","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (103,'space-directory-0','to_directory','waiting','{"execution":"e11","worktree":"w12","mode":"review","held":true}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-1',104,0,'{"name":"space-directory-1","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (104,'space-directory-1','to_directory','waiting','{"execution":"e12","releasing":"work","restart":{"execution":"e12"}}',1);
 COMMIT;
