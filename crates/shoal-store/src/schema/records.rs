@@ -19,11 +19,10 @@ pub enum RecordEdit {
         kind: &'static str,
         rewrite: fn(&mut Value) -> Result<()>,
     },
-    /// Removes each record whose text `field` starts with `prefix`.
+    /// Removes each record `discards` picks.
     Discard {
         kind: &'static str,
-        field: &'static str,
-        prefix: &'static str,
+        discards: fn(&Value) -> bool,
     },
     /// Removes every record of a kind its schema no longer has.
     Retire { kind: &'static str },
@@ -70,9 +69,7 @@ impl RecordEdit {
 
     fn discards(&self, record: &Value) -> bool {
         match self {
-            Self::Discard { field, prefix, .. } => {
-                (record[*field].as_str()).is_some_and(|text| text.starts_with(prefix))
-            }
+            Self::Discard { discards, .. } => discards(record),
             Self::Retire { .. } => true,
             Self::Field { .. } | Self::Rewrite { .. } | Self::Derive { .. } => false,
         }

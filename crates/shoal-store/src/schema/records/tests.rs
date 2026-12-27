@@ -124,7 +124,7 @@ fn a_rename_onto_a_field_the_record_holds_fails() {
 }
 
 #[test]
-fn a_discard_removes_the_records_whose_field_has_its_prefix() -> Result<()> {
+fn a_discard_removes_the_records_it_picks() -> Result<()> {
     let packed = |target: &str| -> Result<Vec<u8>> {
         let mut body = Vec::new();
         rmpv::encode::write_value(&mut body, &record(&[("target", Value::from(target))]))?;
@@ -136,8 +136,7 @@ fn a_discard_removes_the_records_whose_field_has_its_prefix() -> Result<()> {
     ]);
     let discard = RecordEdit::Discard {
         kind: "notes",
-        field: "target",
-        prefix: "hold/",
+        discards: |record| record["target"].as_str() == Some("hold/review"),
     };
     migrate_records(&mut records, &[&discard])?;
     assert_eq!(

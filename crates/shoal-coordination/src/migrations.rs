@@ -80,8 +80,9 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0019_no_hold_requests.sql"),
         Some(Step::Records(&[RecordEdit::Discard {
             kind: "access_requests",
-            field: "target",
-            prefix: "hold/",
+            discards: |request| {
+                (request["target"].as_str()).is_some_and(|target| target.starts_with("hold/"))
+            },
         }])),
     ),
     (
@@ -89,8 +90,10 @@ const MIGRATIONS: &[Migration] = &[
         include_str!("migrations/0020_no_user_holds.sql"),
         Some(Step::Records(&[RecordEdit::Discard {
             kind: "access_requests",
-            field: "target",
-            prefix: "action/user_holds",
+            discards: |request| {
+                (request["target"].as_str())
+                    .is_some_and(|target| target.starts_with("action/user_holds"))
+            },
         }])),
     ),
 ];
