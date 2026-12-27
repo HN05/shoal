@@ -287,7 +287,8 @@ async fn a_stacked_worktree_whose_space_a_chat_absorbed_still_leaves_its_merged_
     let worktree = &merged.upper.repository.worktree.id;
     let upper = manager.spaces.workspace_in(&chat.id, worktree).await;
     assert_eq!(upper.unwrap().checkout.base_ref(), Some("refs/heads/main"));
-    let told = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&chat.id));
+    let state = manager.store.state();
+    let told = shoal_daemon_base::alerts::unread_of(&state, Some(&chat.id));
     let path = merged.upper.path.to_str().unwrap();
     let rebase = (told.iter())
         .filter(|alert| alert.kind() == AlertKind::BaseChanged)

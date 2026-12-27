@@ -225,7 +225,7 @@ fn a_thread_and_an_alert_name_the_party_they_concern() {
         from: Party::Space {
             selector: "s3".parse().unwrap(),
         },
-        to: Party::User,
+        to: vec![Party::User],
         read: false,
         message: "Network is back".into(),
     });

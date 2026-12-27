@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "alert_id": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "attachments": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "for_user": {
+      "type": "boolean"
+    },
+    "in_chat": {
+      "type": "boolean"
+    },
+    "read": {
+      "type": "boolean"
+    },
+    "recipient_id": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "wakes": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "alert_id",
+    "recipient_id",
+    "read",
+    "wakes",
+    "for_user"
+  ],
+  "title": "Receipt",
+  "type": "object"
+}

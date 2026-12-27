@@ -21,6 +21,11 @@ fn attaching(paths: &[&str]) -> NewAlert {
     }
 }
 
+/// The copies the user's alert `id` attaches.
+fn kept_attachments(state: &State, id: i64) -> Vec<PathBuf> {
+    received(state, id, None).unwrap().attachments().to_vec()
+}
+
 /// A file another machine keeps.
 fn relayed() -> SentFile {
     SentFile {
@@ -45,7 +50,10 @@ async fn an_alert_keeps_its_copies_in_order_and_its_relayed_files_after_them() {
             };
             let id = insert(tx, None, &alert, false)?;
             let state = tx.state();
-            Ok((attachments(&state, id), shown(&tx.read(), every(&state))?))
+            Ok((
+                kept_attachments(&state, id),
+                shown(&tx.read(), every(&state))?,
+            ))
         })
         .await
         .unwrap();
@@ -74,7 +82,7 @@ async fn an_alert_s_copies_and_deliveries_follow_its_new_number() {
             record_delivery(tx, &alert, id);
             numbering::renumber(tx, id, 40);
             let state = tx.state();
-            Ok((attachments(&state, 40), delivered(&state, &alert)))
+            Ok((kept_attachments(&state, 40), delivered(&state, &alert)))
         })
         .await
         .unwrap();
@@ -99,7 +107,10 @@ async fn a_delivery_goes_with_the_alert_that_stands_for_it() {
         .await
         .unwrap();
     let id = delivered(&store.state(), &alert).unwrap();
-    store.write(move |tx| Ok(delete(tx, [id]))).await.unwrap();
+    store
+        .write(move |tx| Ok(delete_for(tx, None, [id])))
+        .await
+        .unwrap();
     assert_eq!(delivered(&store.state(), &alert), None);
 }
 

@@ -13798,7 +13798,7 @@
           },
           {
             "additionalProperties": false,
-            "description": "The agents of these spaces, one alert to each but the sender's\nown, such as the members of a set `spaces/resolve_set` gave.",
+            "description": "The agents of these spaces but the sender's own, one alert that\neach receives, such as the members of a set `spaces/resolve_set` gave.",
             "properties": {
               "kind": {
                 "const": "spaces",
@@ -19796,6 +19796,21 @@
         },
         "type": "object"
       },
+      "UnreachedMachine": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "machine": {
+            "$ref": "#/components/schemas/Machine"
+          }
+        },
+        "required": [
+          "machine",
+          "error"
+        ],
+        "type": "object"
+      },
       "Unrecordable": {
         "oneOf": [
           {
@@ -20204,6 +20219,55 @@
           "state",
           "checkout",
           "setup_skipped"
+        ],
+        "type": "object"
+      },
+      "Withdrawn": {
+        "description": "An alert its sender withdrew: from whom, and the machines whose members\nmay still read it.",
+        "properties": {
+          "id": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "read_by": {
+            "items": {
+              "$ref": "#/components/schemas/AlertRecipient"
+            },
+            "type": "array"
+          },
+          "spaces": {
+            "description": "The spaces that had not read it.",
+            "items": {
+              "$ref": "#/components/schemas/AlertRecipient"
+            },
+            "type": "array"
+          },
+          "unreached": {
+            "description": "Machines the withdrawal did not reach, for which it can run again.",
+            "items": {
+              "$ref": "#/components/schemas/UnreachedMachine"
+            },
+            "type": "array"
+          },
+          "user": {
+            "description": "Whether the user had not read it.",
+            "type": "boolean"
+          },
+          "waiting": {
+            "description": "Offline machines, which withdraw it once they connect.",
+            "items": {
+              "$ref": "#/components/schemas/Machine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "message"
         ],
         "type": "object"
       },
@@ -20785,7 +20849,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.43"
+    "version": "0.44"
   },
   "methods": [
     {
@@ -24518,7 +24582,7 @@
       }
     },
     {
-      "description": "Withdraw an alert the caller sent, until its recipient reads it. The\nspace it went to finds it on that space's machine.",
+      "description": "Withdraw an alert the caller sent from each recipient that has not read\nit, on every machine, or from `space` alone, which finds it on that\nspace's machine.",
       "errors": [
         {
           "code": 1,
@@ -24569,7 +24633,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Alert"
+          "$ref": "#/components/schemas/Withdrawn"
         }
       },
       "x-shoal-client": "shoal_client::alerts::withdraw",

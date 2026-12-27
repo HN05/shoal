@@ -1,0 +1,26 @@
+{
+  "$defs": {
+    "DeliveryId": {
+      "type": "string"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "delivery": {
+      "$ref": "#/$defs/DeliveryId"
+    },
+    "withdrawn_at": {
+      "$ref": "#/$defs/UnixTime"
+    }
+  },
+  "required": [
+    "delivery",
+    "withdrawn_at"
+  ],
+  "title": "WithdrawnCopy",
+  "type": "object"
+}

@@ -94,7 +94,7 @@ fn cells(line: &StatusLine, palette: Palette) -> Cells {
         ),
         Line::Thread(thread) => (thread.name.clone(), thread_state(thread, palette)),
         Line::Alert(alert) => (
-            format!("from {} to {}", party(&alert.from), party(&alert.to)),
+            format!("from {} to {}", party(&alert.from), parties(&alert.to)),
             alert_state(alert),
         ),
         Line::Approval(approval) => (approval.name.clone(), approval_state(approval)),
@@ -266,6 +266,11 @@ fn alert_state(alert: &AlertLine) -> String {
 
 fn approval_state(approval: &ApprovalLine) -> String {
     approval.status.to_string()
+}
+
+fn parties(parties: &[Party]) -> String {
+    let named: Vec<String> = parties.iter().map(party).collect();
+    named.join(", ")
 }
 
 fn party(party: &Party) -> String {

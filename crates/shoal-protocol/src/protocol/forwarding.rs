@@ -85,6 +85,12 @@ impl ThreadNumber {
 }
 
 impl Operation {
+    /// Whether only the machines keep each other in step with it, so nobody
+    /// hears of it should it expire or fail in the hub's queue.
+    pub fn unheard(&self) -> bool {
+        matches!(self, Self::Alert(AlertMethod::ReturnCopy { .. }))
+    }
+
     /// Leave out what belongs to the caller's machine before the request
     /// goes to another, such as an approval's environment and a launch's
     /// directory and terminal. A launch is marked as forwarded.

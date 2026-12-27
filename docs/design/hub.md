@@ -546,6 +546,12 @@ while an alert is unread. Delay reuse after read or withdrawal so a
 recent number cannot immediately name another alert. Drop old read
 copies on reuse and order listings by recording order.
 
+A copy of [an alert to a set](coordination.md#alerts-to-many-agents) takes the
+number its owner holds. The machine that keeps the copy leaves it out of its
+reports, and gives the number to nothing else until it has returned the copy.
+The owner holds the number until each machine returned its copy or the alert
+is withdrawn there.
+
 ### Open items
 
 The hub's machine reads the open issues and PRs of the repositories that

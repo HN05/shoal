@@ -89,30 +89,32 @@ fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
 
 /// The ID of an unread alert to the user identical to `alert`.
 fn identical_unread(state: &State, alert: &NewAlert) -> Option<i64> {
-    let candidates = (alerts::unread_of(state, None).into_iter())
-        .filter(|kept| kept.says(alert) && kept.subject() == alert.about.subject.as_deref())
-        .map(|kept| (kept.id, ()))
-        .collect();
-    let identical = alerts::attaching_same(state, alert, candidates);
-    identical.map(|(id, ())| id)
+    let identical = (alerts::unread_of(state, None).into_iter()).find(|kept| {
+        kept.says(alert)
+            && kept.subject() == alert.about.subject.as_deref()
+            && kept.attachments() == alert.attachments
+    });
+    identical.map(|kept| kept.id)
 }
 
 /// Delete the unread notification of `kind` recording `message` for the
 /// space `space_id`, so the user is not shown an event that no longer
 /// applies. Returns whether there was one.
 pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> bool {
-    let retracted = (alerts::unread_of(&tx.state(), None).into_iter()).filter(|kept| {
+    let state = tx.state();
+    let retracted = (alerts::unread_of(&state, None).into_iter()).filter(|kept| {
         kept.space_id.as_ref() == Some(space_id) && kept.kind() == kind && kept.message() == message
     });
-    alerts::delete(tx, retracted.map(|kept| kept.id))
+    alerts::delete_for(tx, None, retracted.map(|kept| kept.id))
 }
 
 /// Delete the unread notification of `kind` about the request `subject`.
 /// Returns whether there was one.
 pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> bool {
-    let retracted = (alerts::unread_of(&tx.state(), None).into_iter())
+    let state = tx.state();
+    let retracted = (alerts::unread_of(&state, None).into_iter())
         .filter(|kept| kept.kind() == kind && kept.subject() == Some(subject));
-    alerts::delete(tx, retracted.map(|kept| kept.id))
+    alerts::delete_for(tx, None, retracted.map(|kept| kept.id))
 }
 
 /// What follows an alert recorded in the transaction of another change,
@@ -220,7 +222,7 @@ impl Notifications {
                 }
                 let state = tx.state();
                 let deleted = (marks.deleted.iter()).filter(|marked| users_at(&state, marked));
-                alerts::delete(tx, deleted.map(|marked| marked.id));
+                alerts::delete_for(tx, None, deleted.map(|marked| marked.id));
                 Ok(())
             })
             .await?;
@@ -355,7 +357,8 @@ impl Notifications {
 
     /// Unread notifications about the workspace or chat `space_id`.
     pub async fn unread_of_space(&self, space_id: &SpaceId) -> Result<u64> {
-        let unread = alerts::unread_of(&self.store.state(), None).into_iter();
+        let state = self.store.state();
+        let unread = alerts::unread_of(&state, None).into_iter();
         let about = unread.filter(|kept| kept.space_id.as_ref() == Some(space_id));
         Ok(about.count() as u64)
     }
@@ -380,7 +383,7 @@ impl Notifications {
                 let state = tx.state();
                 let users = alerts::of_recipient(&state, None);
                 let cleared = users.len() as u64;
-                alerts::delete(tx, users.into_iter().map(|kept| kept.id));
+                alerts::delete_for(tx, None, users.into_iter().map(|kept| kept.id));
                 Ok(Cleared { cleared })
             })
             .await
@@ -395,8 +398,7 @@ pub fn kept(db: &Read<'_>) -> Result<Vec<Alert>> {
 
 /// Whether `marked` names the user's alert at its place.
 fn users_at(state: &State, marked: &MarkedAlert) -> bool {
-    alerts::get(state, marked.id)
-        .is_some_and(|kept| kept.seq == marked.seq && kept.recipient().is_none())
+    alerts::received(state, marked.id, None).is_some_and(|kept| kept.seq == marked.seq)
 }
 
 /// `here` and `elsewhere` in the order they were recorded.

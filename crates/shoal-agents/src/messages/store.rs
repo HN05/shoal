@@ -8,7 +8,8 @@ use super::{Queued, RecordCopies, WakingUnread};
 use crate::daemon::Records;
 use shoal_daemon_base::{
     alerts::{
-        self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Refused, Sender, Unread,
+        self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Received, Refused, Sender,
+        Unread, sharing,
     },
     notifications::{self, gives_way},
 };
@@ -23,6 +24,8 @@ use shoal_protocol::alerts::MarkedAlert;
 /// unread alert that does not wake the agent wakes it once queued again
 /// as one that wakes. An alert that came by the same delivery from
 /// another machine, read or not, stands for it while this machine keeps it.
+/// An alert to a set of spaces takes the place of an identical unread one
+/// instead, so that every member has it under one number.
 /// A refusal fails, and the caller's transaction rolls back what it
 /// recorded.
 pub(crate) fn insert(
@@ -52,11 +55,21 @@ pub(crate) fn offer(
     if let Some(id) = alerts::delivered(&tx.state(), alert) {
         return Ok(Ok(Queued { id, new: false }));
     }
+    if let Some(id) = joined_already(&tx.state(), space_id, alert) {
+        return Ok(Ok(Queued { id, new: false }));
+    }
     let queued = insert_new(tx, records, space_id, alert, for_user, copied)?;
     if let Ok(queued) = &queued {
         alerts::record_delivery(tx, alert, queued.id);
     }
     Ok(queued)
+}
+
+/// The number of the alert that `alert` joins, once the space `space_id`
+/// receives it.
+fn joined_already(state: &State, space_id: &SpaceId, alert: &NewAlert) -> Option<i64> {
+    let id = alerts::at_place(state, alert.joins?)?.id;
+    alerts::received(state, id, Some(space_id)).map(|_| id)
 }
 
 /// Queue `alert` as [`offer`] does, for a delivery no alert stands for.
@@ -77,15 +90,19 @@ fn insert_new(
         copied(tx, space_id)?;
         ensure_fits(&tx.read(), space_id)?;
     }
+    if let (Some((earlier, _)), Some(place)) = (pending, alert.joins) {
+        let id = sharing::join_instead(tx, earlier, space_id, alert, place, for_user)?;
+        return Ok(Ok(Queued { id, new: true }));
+    }
     if let Some((id, woke)) = pending {
         if woke || !alert.wakes {
             return Ok(Ok(Queued { id, new: false }));
         }
-        alerts::mark_waking(tx, id);
+        alerts::mark_waking(tx, id, space_id);
         return Ok(Ok(Queued { id, new: true }));
     }
     match room_for(&tx.read(), space_id, alert)? {
-        Ok(displaced) => alerts::delete(tx, displaced),
+        Ok(displaced) => alerts::delete_for(tx, Some(space_id), displaced),
         Err(refused) => return Ok(Err(refused)),
     };
     let id = alerts::insert(tx, Some(space_id), alert, for_user)?;
@@ -103,7 +120,7 @@ fn room_for(
     let mut unread = unread_in_order(db.state(), space_id);
     let mut displaced = Vec::new();
     while let Some(refused) = refusal_beside(db, &unread, space_id, alert)? {
-        let Some(oldest) = unread.iter().position(|kept| gives_way(kept)) else {
+        let Some(oldest) = unread.iter().position(gives_way) else {
             return Ok(Err(refused));
         };
         displaced.push(unread.remove(oldest).id);
@@ -115,7 +132,7 @@ fn room_for(
 /// many as one may hold, or would take more than its agent receives at once.
 fn refusal_beside(
     db: &Read<'_>,
-    unread: &[&alerts::Kept],
+    unread: &[alerts::Received<'_>],
     space_id: &SpaceId,
     alert: &NewAlert,
 ) -> Result<Option<Refused>> {
@@ -131,11 +148,9 @@ fn refusal_beside(
 /// The ID of an unread alert to the space `space_id` identical to `alert`,
 /// with whether it wakes the agent.
 fn identical_unread(state: &State, space_id: &SpaceId, alert: &NewAlert) -> Option<(i64, bool)> {
-    let candidates = (alerts::unread_of(state, Some(space_id)).into_iter())
-        .filter(|kept| kept.says(alert))
+    (alerts::unread_of(state, Some(space_id)).into_iter())
+        .find(|kept| kept.says(alert) && kept.attachments() == alert.attachments)
         .map(|kept| (kept.id, kept.wakes))
-        .collect();
-    alerts::attaching_same(state, alert, candidates)
 }
 
 /// Fail when a space whose unread alerts hold any of the files at `paths`,
@@ -145,7 +160,7 @@ pub fn ensure_holders_fit(db: &Read<'_>, paths: &[PathBuf]) -> Result<()> {
     let holding = (alerts::every(db.state()).into_iter())
         .filter(|kept| !kept.read && kept.attachments().iter().any(|path| paths.contains(path)));
     let holders: std::collections::BTreeSet<&SpaceId> =
-        holding.filter_map(alerts::Kept::recipient).collect();
+        holding.filter_map(|kept| kept.recipient()).collect();
     holders
         .into_iter()
         .try_for_each(|space_id| ensure_fits(db, space_id))
@@ -203,7 +218,7 @@ fn all_unread(db: &Read<'_>, space_id: &SpaceId) -> Result<Unread> {
 }
 
 /// The unread alerts of the space `space_id`, oldest first.
-fn unread_in_order<'s>(state: &'s State, space_id: &SpaceId) -> Vec<&'s alerts::Kept> {
+fn unread_in_order<'s>(state: &'s State, space_id: &SpaceId) -> Vec<Received<'s>> {
     let kept = alerts::of_recipient(state, Some(space_id)).into_iter();
     kept.filter(|kept| !kept.read).collect()
 }
@@ -211,7 +226,7 @@ fn unread_in_order<'s>(state: &'s State, space_id: &SpaceId) -> Vec<&'s alerts::
 /// Which unread alerts that wake the agent of the space `space_id` wait
 /// for it.
 pub fn waking_unread(state: &State, space_id: &SpaceId) -> WakingUnread {
-    let waking: Vec<&alerts::Kept> = (unread_in_order(state, space_id).into_iter())
+    let waking: Vec<Received<'_>> = (unread_in_order(state, space_id).into_iter())
         .filter(|kept| kept.wakes)
         .collect();
     if waking.iter().any(|kept| !answers_nothing(kept)) {
@@ -271,7 +286,7 @@ pub fn every_unread(db: &Read<'_>) -> Result<Vec<Alert>> {
 pub fn hand_to_user(tx: &Write<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
     let mut last = None;
     for kept in for_user_unread(&tx.state(), space_id) {
-        let recorded = notifications::insert(tx, &kept.clone().resent())?;
+        let recorded = notifications::insert(tx, &kept.resent())?;
         let original = MarkedAlert {
             id: kept.id,
             seq: kept.seq,
@@ -286,8 +301,8 @@ pub fn hand_to_user(tx: &Write<'_>, space_id: &SpaceId) -> Result<Option<i64>> {
 
 /// The unread alerts of the space `space_id` that the user would have
 /// received without its agent, oldest first.
-fn for_user_unread(state: &State, space_id: &SpaceId) -> Vec<alerts::Kept> {
+fn for_user_unread<'s>(state: &'s State, space_id: &SpaceId) -> Vec<Received<'s>> {
     let unread = alerts::of_recipient(state, Some(space_id)).into_iter();
     let for_user = unread.filter(|kept| !kept.read && kept.for_user);
-    for_user.cloned().collect()
+    for_user.collect()
 }

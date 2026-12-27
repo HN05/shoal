@@ -103,7 +103,7 @@ impl Deriving<'_> {
             let derived = self.approval(&key)?;
             everything.push((Affected::Approval(key), derived));
         }
-        for kept in shoal_daemon_base::alerts::every(state) {
+        for kept in shoal_daemon_base::alerts::records(state) {
             everything.push((Affected::Alert(kept.id), self.alert(kept.id)?));
         }
         Ok(everything)
@@ -187,19 +187,17 @@ impl Deriving<'_> {
         Ok(derived)
     }
 
-    /// An alert, read or not, which belongs to the space it is for, none
-    /// for the user's.
+    /// An alert as each recipient here has it, read or not, which belongs
+    /// to the recipient's space, or to none for the user's.
     fn alert(&self, id: i64) -> Result<Derived> {
         let mut derived = Derived::default();
-        let Some(kept) = shoal_daemon_base::alerts::get(self.read.state(), id) else {
-            return Ok(derived);
-        };
-        let recipient = kept.recipient().cloned();
-        let Some(alert) = shoal_daemon_base::alerts::shown(self.read, [kept])?.pop() else {
-            return Ok(derived);
-        };
-        derived.files.extend(kept.attachments().iter().cloned());
-        derived.add(Record::Alert(alert), recipient.into_iter().collect())?;
+        let state = self.read.state();
+        for received in shoal_daemon_base::alerts::receipts(state, id) {
+            let alert = shoal_daemon_base::alerts::shown_alert(state, &received);
+            derived.files.extend(received.attachments().iter().cloned());
+            let spaces = received.recipient().cloned().into_iter().collect();
+            derived.add(Record::Alert(alert), spaces)?;
+        }
         Ok(derived)
     }
 }

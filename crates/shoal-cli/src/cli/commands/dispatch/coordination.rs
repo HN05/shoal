@@ -31,7 +31,7 @@ pub(in crate::cli::commands) async fn run(
             AlertCommand::Withdraw(args) => {
                 let ctx = ctx.typed(&args);
                 let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-                alerts::withdraw(&ctx, args.id, None, space).await
+                alerts::withdraw(&ctx, args.id, space).await
             }
             AlertCommand::Clear(args) => alerts::clear(&ctx.typed(&args)).await,
         },

@@ -1,6 +1,6 @@
 use anyhow::{Context as _, Result, bail};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::alerts::Sender;
+use shoal_protocol::alerts::{Alert, Sender};
 use shoal_protocol::item_numbers::ItemNumber;
 use shoal_protocol::status_lines::{
     AlertLine, ApprovalLine, Party, PostLine, ReviewLine, ThreadLine,
@@ -112,9 +112,10 @@ impl Describing<'_> {
 
     pub(super) async fn alert(&self, number: u64) -> Result<AlertLine> {
         let alerts = self.daemon.alerts().held(self.caller).await?;
-        let alert = (alerts.into_iter())
-            .find(|alert| alert.id.unsigned_abs() == number)
-            .with_context(|| format!("alert {number} is gone"))?;
+        let received: Vec<&Alert> = (alerts.iter())
+            .filter(|alert| alert.id.unsigned_abs() == number)
+            .collect();
+        let alert = (received.first()).with_context(|| format!("alert {number} is gone"))?;
         let from = match (alert.sender, alert.number) {
             (Sender::User, _) => Party::User,
             (Sender::Shoal, _) => Party::Shoal,
@@ -125,21 +126,13 @@ impl Describing<'_> {
                 name: (alert.space.as_ref()).map_or_else(String::new, ToString::to_string),
             },
         };
-        let to = match &alert.recipient {
-            None => Party::User,
-            Some(recipient) => match recipient.number {
-                Some(number) => Party::Space {
-                    selector: Selector::Space(number),
-                },
-                None => Party::Unnumbered {
-                    name: recipient.label(),
-                },
-            },
-        };
         Ok(AlertLine {
             from,
-            to,
-            read: alert.read,
+            to: received
+                .iter()
+                .map(|alert| recipient_party(alert))
+                .collect(),
+            read: received.iter().all(|alert| alert.read),
             message: (alert.rendered_message().lines().next())
                 .unwrap_or_default()
                 .to_owned(),
@@ -164,5 +157,19 @@ impl Describing<'_> {
             name: request.name,
             status: request.status,
         })
+    }
+}
+
+fn recipient_party(alert: &Alert) -> Party {
+    match &alert.recipient {
+        None => Party::User,
+        Some(recipient) => match recipient.number {
+            Some(number) => Party::Space {
+                selector: Selector::Space(number),
+            },
+            None => Party::Unnumbered {
+                name: recipient.label(),
+            },
+        },
     }
 }

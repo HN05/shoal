@@ -30,7 +30,8 @@ async fn lead_and_child(manager: &Fixture) -> (Workspace, Workspace) {
 }
 
 fn unread(manager: &Fixture, recipient: Option<&SpaceId>) -> Vec<(AlertKind, String, bool)> {
-    let kept = shoal_daemon_base::alerts::unread_of(&manager.store.state(), recipient);
+    let state = manager.store.state();
+    let kept = shoal_daemon_base::alerts::unread_of(&state, recipient);
     let resent = kept.into_iter().map(|alert| alert.resent());
     resent
         .map(|alert| (alert.kind, alert.message, alert.wakes))

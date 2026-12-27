@@ -297,7 +297,7 @@ async fn every(
             .collect(),
         Kind::Alert => {
             let alerts = daemon.alerts().held(caller).await?;
-            alerts.iter().map(steps::alert).collect()
+            steps::numbered_alerts(alerts.iter())
         }
         owned => anyhow::bail!("every {owned} belongs to an owner"),
     })

@@ -2,6 +2,7 @@ use anyhow::Result;
 use shoal_daemon_base::claims::ClaimKind;
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
 use shoal_protocol::{
+    alerts::{Sent, selector},
     hub::{
         link::{Call, Reply},
         notices::{Fallback, Notice},
@@ -247,8 +248,23 @@ pub(super) fn refusal(reply: &Reply) -> Option<String> {
         .filter_map(|frame| serde_json::from_value::<Response>(frame.clone()).ok());
     responses.find_map(|response| match response.body {
         Body::Error { message, .. } => Some(message),
+        Body::Sent(sent) => unreached(&sent),
         _ => None,
     })
+}
+
+/// Why each member that a set's alert did not reach has none.
+fn unreached(sent: &Sent) -> Option<String> {
+    let refused = (sent.reached.refused.iter())
+        .map(|refused| format!("{}: {}", refused.space.label(), refused.error));
+    let missing = (sent.reached.missing.iter())
+        .map(|missing| format!("{}: {}", missing.space, missing.error));
+    let each: Vec<String> = refused.chain(missing).collect();
+    let alert = match sent.alerts.as_slice() {
+        [number] => format!("alert {}", selector(*number)),
+        _ => "the alert".to_owned(),
+    };
+    (!each.is_empty()).then(|| format!("{alert} did not reach {}", each.join("; ")))
 }
 
 #[derive(Debug, PartialEq, Eq)]

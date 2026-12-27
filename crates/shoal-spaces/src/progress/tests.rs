@@ -640,7 +640,8 @@ async fn block(manager: &Fixture, space: &crate::model::Space, number: u32) -> F
 }
 
 fn user_alerts(manager: &Fixture) -> Vec<(AlertKind, String)> {
-    let kept = shoal_daemon_base::alerts::unread_of(&manager.store.state(), None);
+    let state = manager.store.state();
+    let kept = shoal_daemon_base::alerts::unread_of(&state, None);
     let resent = kept.into_iter().map(|alert| alert.resent());
     resent.map(|alert| (alert.kind, alert.message)).collect()
 }

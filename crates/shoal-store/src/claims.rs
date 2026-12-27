@@ -135,6 +135,10 @@ shoal_states::states! {
         /// Removing a CI job's containers, from reading its record to
         /// recording what the removal left, by the job's space ID.
         JobContainers => "job_containers",
+        /// Sending an alert's copies to the other machines of a set's
+        /// members against withdrawing them, so a withdrawal asks each
+        /// machine, by the alert's place.
+        AlertCopies => "alert_copies",
     }
 }
 

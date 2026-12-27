@@ -267,7 +267,9 @@ impl ListedOn {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MarkedOn {
+    /// The machine that has this space, whoever each alert is for.
     Space(SpaceSelector),
+    /// The machine that listed them, for the space whose alerts they are.
     Listed(ListedOn),
 }
 
@@ -360,19 +362,64 @@ pub struct Sent {
     pub reached: Reached,
 }
 
-impl Sent {
-    /// Add what `other`, one alert of the same message, sent.
-    pub fn add(&mut self, other: Sent) {
-        self.alerts.extend(other.alerts);
-        self.user |= other.user;
-        self.passed_up |= other.passed_up;
-        let (reached, other) = (&mut self.reached, other.reached);
-        reached.now.extend(other.now);
-        reached.on_start.extend(other.on_start);
-        reached.without_agent.extend(other.without_agent);
-        reached.refused.extend(other.refused);
-        reached.missing.extend(other.missing);
+/// The copy of an alert that a machine keeps for the members of a set it
+/// has: the number the machine `owner` gave the alert, and the delivery that
+/// every request about the copy names it by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AlertCopy {
+    pub number: i64,
+    pub delivery: shoal_ids::delivery_ids::DeliveryId,
+    pub owner: shoal_ids::member_ids::MemberId,
+}
+
+/// Whom a withdrawal took an alert back from on one machine, and who had
+/// read it, which keeps it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TakenBack {
+    /// The spaces that had not read it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<AlertRecipient>,
+    /// Whether the user had not read it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub user: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read_by: Vec<AlertRecipient>,
+}
+
+impl TakenBack {
+    /// Whether it took the alert back from anyone.
+    pub fn any(&self) -> bool {
+        self.user || !self.spaces.is_empty()
     }
+
+    /// Add whom another machine took the alert back from.
+    pub fn add(&mut self, other: TakenBack) {
+        self.spaces.extend(other.spaces);
+        self.user |= other.user;
+        self.read_by.extend(other.read_by);
+    }
+}
+
+/// An alert its sender withdrew: from whom, and the machines whose members
+/// may still read it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Withdrawn {
+    pub id: i64,
+    pub message: String,
+    #[serde(flatten)]
+    pub taken: TakenBack,
+    /// Offline machines, which withdraw it once they connect.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waiting: Vec<crate::hub::Machine>,
+    /// Machines the withdrawal did not reach, for which it can run again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unreached: Vec<UnreachedMachine>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct UnreachedMachine {
+    pub machine: crate::hub::Machine,
+    pub error: String,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -395,6 +442,21 @@ pub struct Reached {
 }
 
 impl Reached {
+    /// Whether the alert waits for the agent of any space, or for one to
+    /// start there.
+    pub fn any(&self) -> bool {
+        !(self.now.is_empty() && self.on_start.is_empty() && self.without_agent.is_empty())
+    }
+
+    /// Add the spaces that another machine sent the same alert to.
+    pub fn add(&mut self, other: Reached) {
+        self.now.extend(other.now);
+        self.on_start.extend(other.on_start);
+        self.without_agent.extend(other.without_agent);
+        self.refused.extend(other.refused);
+        self.missing.extend(other.missing);
+    }
+
     pub fn is_empty(&self) -> bool {
         self.now.is_empty()
             && self.on_start.is_empty()

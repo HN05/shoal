@@ -278,5 +278,14 @@
     "subjects": [
       "job_containers"
     ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 32,
+    "kind": "alert_copies",
+    "mode": "shared",
+    "subjects": [
+      "alert_copies"
+    ]
   }
 ]

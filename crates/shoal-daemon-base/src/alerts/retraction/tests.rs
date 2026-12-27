@@ -1,6 +1,6 @@
+use super::super::Kept;
 use super::*;
 use anyhow::Result;
-use record::Kept;
 use shoal_store::test_support::{migrated_with, write_with};
 
 const USER: &str = SpaceId::ROOT;
@@ -8,7 +8,7 @@ const USER: &str = SpaceId::ROOT;
 /// The alerts left.
 fn left(tx: &Write<'_>) -> Vec<i64> {
     let state = tx.state();
-    record::every(&state).iter().map(|kept| kept.id).collect()
+    record::records(&state).iter().map(|kept| kept.id).collect()
 }
 
 #[test]

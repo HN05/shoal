@@ -386,7 +386,8 @@ async fn a_named_reset_replaces_the_output_and_records_the_measured_bytes() -> a
             && shoal_protocol::log::LogEntry::Event(item.clone()).is_entry()
     });
     assert!(logged, "{events:?}");
-    let alerts = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&ws.id));
+    let state = manager.store.state();
+    let alerts = shoal_daemon_base::alerts::unread_of(&state, Some(&ws.id));
     let reset = alerts
         .iter()
         .find(|alert| alert.kind() == AlertKind::OutputsReset)

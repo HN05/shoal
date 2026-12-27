@@ -23,8 +23,8 @@ use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_ids::repository_ids::{RepositoryId, RepositoryNumber};
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
-use shoal_protocol::alerts::Alert;
 use shoal_protocol::alerts::Sender;
+use shoal_protocol::alerts::{Alert, AlertRecipient};
 use shoal_protocol::approvals::{ApprovalRequest, OutsideReach};
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
 use shoal_protocol::list_status::ListStatus;
@@ -211,6 +211,21 @@ fn alert_naming_four(number: i64, space: &str) -> Alert {
         references: vec![serde_json::from_value(four).expect("a mention's JSON reads back")],
         ..alert(number, space, true)
     }
+}
+
+/// The alert `number` from the space `from` as the members of a set received
+/// it: `to` names each member, and whether it read the alert.
+pub(crate) fn alert_to_set(number: i64, from: &str, to: &[(&str, u32, bool)]) -> Vec<Alert> {
+    (to.iter())
+        .map(|&(id, space, read)| Alert {
+            recipient: Some(AlertRecipient {
+                number: Some(space.into()),
+                id: id.into(),
+                name: None,
+            }),
+            ..alert(number, from, read)
+        })
+        .collect()
 }
 
 fn removed_proposal() -> ApprovalRequest {

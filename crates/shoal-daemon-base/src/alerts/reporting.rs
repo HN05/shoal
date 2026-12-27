@@ -6,12 +6,14 @@ use shoal_store::{
 
 use super::{
     numbering::{self, NumberingKind, UnconfirmedKind},
+    receipts::{self, ReceiptKind},
     record::KeptKind,
 };
 
-pub fn interests() -> [Interest; 3] {
+pub fn interests() -> [Interest; 4] {
     [
         Interest::all::<KeptKind>(),
+        Interest::all::<ReceiptKind>(),
         Interest::all::<UnconfirmedKind>(),
         Interest::all::<Spares>(),
     ]
@@ -40,6 +42,9 @@ pub enum Change {
 pub fn change(kind: &str, key: &Key) -> Option<Change> {
     match kind {
         KeptKind::NAME => Some(Change::Alert(key.as_str().parse().expect("alert number"))),
+        ReceiptKind::NAME => Some(Change::Alert(
+            receipts::alert_of(key).expect("alert number"),
+        )),
         UnconfirmedKind::NAME => Some(Change::Confirmation(
             key.as_str().parse().expect("alert number"),
         )),

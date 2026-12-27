@@ -56,6 +56,30 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
     assert_eq!(all.iter().filter(|n| !n.read).count(), 2);
 }
 
+#[tokio::test]
+async fn pruning_keeps_a_read_alert_that_another_machine_may_have_unread() {
+    use crate::alerts::{get, insert, sharing};
+    let (_temp, notifications) = notifications().await;
+    let left = (notifications.store)
+        .write(|tx| {
+            let alert = NewAlert::shoal(AlertKind::AgentExited, About::default(), "exit".into());
+            let read = [
+                insert(tx, None, &alert, false)?,
+                insert(tx, None, &alert, false)?,
+            ];
+            mark_read_where(tx, |_| true);
+            let place = get(&tx.state(), read[0]).unwrap().seq;
+            sharing::send_to_machine(tx, place, &"laptop".into(), "here:1".into())?;
+            for _ in 0..RETAINED {
+                insert(tx, None, &alert, false)?;
+            }
+            Ok(read.map(|id| get(&tx.state(), id).is_some()))
+        })
+        .await
+        .unwrap();
+    assert_eq!(left, [true, false]);
+}
+
 /// An unread alert to the user that the machine `machine` keeps, recorded
 /// at `created_at`.
 fn kept_on(machine: &str, id: i64, created_at: i64) -> Alert {
@@ -166,7 +190,7 @@ fn mark_read_where(db: &shoal_store::Write<'_>, marked: impl Fn(i64) -> bool) {
     let state = db.state();
     for kept in crate::alerts::of_recipient(&state, None) {
         if marked(kept.id) {
-            kept.clone().marked_read().seed(db);
+            kept.to_seed().marked_read().seed(db);
         }
     }
 }

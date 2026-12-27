@@ -37,7 +37,7 @@ async fn age_messages(manager: &Manager, workspace: &Workspace, seconds: i64) {
             let ago = std::time::Duration::from_secs(seconds as u64);
             for kept in shoal_daemon_base::alerts::of_recipient(&state, Some(&id)) {
                 let created_at = kept.created_at - ago;
-                kept.clone().recorded_at(created_at).seed(db);
+                kept.to_seed().recorded_at(created_at).seed(db);
             }
             Ok(())
         })

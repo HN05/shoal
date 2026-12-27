@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_store::{Key, State, Write};
 
-use super::{deliveries, places, record};
+use super::{deliveries, places, receipts, record, sharing};
 use crate::time::UnixTime;
 
 shoal_store::stored_record! {
@@ -82,19 +82,21 @@ pub fn saw(tx: &Write<'_>, number: i64) {
     raise(tx, |numbering| numbering.seen = numbering.seen.max(number));
 }
 
-/// Delete the read alert numbered `number` that was recorded before
-/// `before`, as once the hub gives that number again. An alert recorded
+/// Delete the alert numbered `number` that needs its number no more and was
+/// recorded before `before`, as once the hub gives that number again. An
+/// alert recorded
 /// since took the number after the hub gave it, so it stays.
 pub fn displace(tx: &Write<'_>, number: i64, before: UnixTime) {
-    let displaced =
-        record::get(&tx.state(), number).is_some_and(|kept| kept.read && kept.created_at < before);
+    let state = tx.state();
+    let displaced = record::get(&state, number)
+        .is_some_and(|kept| !sharing::holds_number(&state, kept) && kept.created_at < before);
     if displaced {
         record::delete(tx, [number]);
     }
 }
 
-/// Give the alert `from` the number `to`, with the deliveries it stands
-/// for, unless an alert here holds `to` already; whether it did.
+/// Give the alert `from` the number `to`, with its receipts and the
+/// deliveries it stands for, unless an alert here holds `to` already; whether it did.
 pub fn renumber(tx: &Write<'_>, from: i64, to: i64) -> bool {
     let state = tx.state();
     if record::get(&state, to).is_some() {
@@ -105,6 +107,7 @@ pub fn renumber(tx: &Write<'_>, from: i64, to: i64) -> bool {
     };
     kept.id = to;
     record::put(tx, kept);
+    receipts::renumber(tx, from, to);
     deliveries::renumber(tx, from, to);
     record::delete(tx, [from]);
     took(tx, to);
@@ -224,7 +227,7 @@ fn free_spare(state: &State, numbering: &Numbering) -> Option<i64> {
 /// The number above every one this machine took, holds, keeps as a spare
 /// or saw another machine's alert take.
 fn above_known(state: &State, numbering: &Numbering) -> i64 {
-    let held = (record::every(state).iter()).map(|kept| kept.id).max();
+    let held = (record::records(state).iter()).map(|kept| kept.id).max();
     let spare = numbering.spares.iter().copied().max();
     let known = [Some(numbering.taken), Some(numbering.seen), held, spare];
     known.into_iter().flatten().max().unwrap_or(0) + 1

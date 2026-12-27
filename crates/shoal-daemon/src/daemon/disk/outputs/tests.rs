@@ -435,7 +435,8 @@ async fn disk_cleanup_resets_outputs_before_the_agent_finishes_stopping() -> any
             && matches!(item.details.event, SpaceEvent::OutputsReset { .. })
     });
     assert!(logged, "{events:?}");
-    let alerts = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&ws.id));
+    let state = manager.store.state();
+    let alerts = shoal_daemon_base::alerts::unread_of(&state, Some(&ws.id));
     let reset = alerts
         .iter()
         .find(|a| a.kind() == AlertKind::OutputsReset)

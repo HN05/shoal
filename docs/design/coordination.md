@@ -12,9 +12,14 @@ and cleanup unchanged.
 ### Routing
 
 One alert record serves both user notifications and messages to agents.
-Its kind, sender and recipient determine how it travels. Give every kind
+Its kind, sender and recipients determine how it travels. Give every kind
 one [`Audience`](../../crates/shoal-daemon-base/src/notifications/audience.rs):
 the coordinator of the space it is about, this machine, or the user alone.
+
+The alert holds what the sender said: its kind, sender, text, references and
+the space it is about. A receipt for each recipient holds what became of it
+there: whether it was read, whether it wakes, and its copies of the files. An
+alert without a receipt is deleted.
 
 - Route up to the nearest [coordinator](spaces.md#coordinators). When
   that walk ends at the user, deliver only kinds intended for space 0.
@@ -156,13 +161,15 @@ results belong in [attached files](#attached-files).
 
 ### Withdrawal
 
-The sender may withdraw an alert while it is unread. Once it is read, it
-cannot: deleting it would not unsay it, and a correction does.
+The sender may withdraw an alert from each recipient that has not read it.
+Whoever read it keeps it: deleting it would not unsay it, and a correction
+does. Withdrawal deletes the unread receipts, and the alert with the last one.
 
 ### Collapsing and retention
 
-Identical unread alerts collapse into one until read, repeated polled
-conflicts among them.
+A recipient's identical unread alerts collapse into one until read, repeated
+polled conflicts among them. An alert to a set takes the place of the
+identical one a member has, so that one number still withdraws it for all.
 
 Each cleanup sweep deletes the user's alerts, read or unread, once they are
 older than the retention period. An alert left unread that long no longer
@@ -175,9 +182,10 @@ An alert's holders are its sender and its recipient, as a
 [thread's](#thread-lifetime) are. A space-sent alert records the sending
 space as the space it is about. Removing a space leaves its alerts in place,
 so a restore brings them back. Forgetting a space that sent or received an
-alert, at the end of the space's restore window, deletes the alert, unless
-its other party is a space a restore may still bring back. An alert to the
-user stays for the retention period instead.
+alert, at the end of the space's restore window, deletes that space's receipt,
+or the receipts of what it sent, unless the other party is a space a restore
+may still bring back. An alert to the user stays for the retention period
+instead.
 
 Scoped processes read the user's alerts only as their `notifications`
 permission allows.
@@ -230,12 +238,53 @@ An alert goes to many agents through a [set](cli.md#sets) of spaces, such as
 selector names exactly whom it reaches and the sender filters by state. The
 CLI resolves the set and lists its members before it asks, and the request
 names each member, so the alert reaches the spaces the sender confirmed. The
-daemon sends to each member as to one space, so a member on another machine
-receives it through the hub. It checks the sender's scope for each member, and
-a member it refuses leaves the others their alert.
+daemon checks the sender's scope for each member, and a member it refuses
+leaves the others their alert.
 
-Each member receives an alert of its own. A set that names a space without
-an agent holds the alert there for an agent that starts, as one space does.
+The members receive one alert with one number, so the sender withdraws it
+without a list of numbers. A set that names a space without an agent holds the
+alert there for an agent that starts, as one space does.
+
+Members on another machine read a copy of the alert, which their machine keeps
+under the same number. The sender's machine owns the alert:
+
+- It waits for the hub to confirm the number before it sends a copy, since
+  a copy cannot be renumbered with it. When the hub does not answer in time,
+  it refuses those members.
+- It records the machine and a delivery ID before it sends the copy. A
+  request that fails may still have arrived, so a withdrawal also asks that
+  machine.
+- A withdrawal names the copy by its delivery ID, not its number, which the
+  hub may have given to another alert since. A withdrawal can overtake its copy,
+  such as one the hub still holds for a machine that just reconnected, so a
+  machine remembers the deliveries withdrawn there and drops a copy that comes
+  after. [`set_alerts.qnt`](../../crates/shoal-coordination/specs/set_alerts.qnt)
+  checks these orders.
+- The hub holds a copy and its withdrawal for a machine that is offline. The
+  withdrawal may wait, unlike one of a single recipient's alert: it takes back
+  only what nobody read by the time it arrives, and the command says which
+  machine it waits for. The sender hears of each member that a held copy did
+  not reach.
+- A machine records a copy with all its recipients at once, so once none of
+  them has it unread, none will. The machine then returns the copy: it tells
+  the owner who read it, and tries again until the owner or the hub has taken
+  that. Until then the owner keeps the alert, whatever its age, so its sender
+  can still withdraw it.
+- A held copy that never gets recorded, as when it expires at the hub, is never
+  returned. The sender hears of it, and the owner keeps the alert until the
+  sender withdraws it.
+- The owner keeps an alert that waits for a machine even after it forgets the
+  space that sent it. A member there may still have it unread, and its number
+  must name no other alert until then. It cannot tell such an alert from one
+  whose held copy was never recorded, so one that its sender left without
+  withdrawing stays until that machine leaves the network.
+- A machine that leaves the network returns nothing either. The owner checks
+  every hour, and at each withdrawal, for machines the hub no longer lists, and
+  stops waiting for them. A hub that cannot be asked releases none.
+
+A withdrawal run on a machine that keeps only a copy goes to the owner. The
+owner sends no files to other machines, whose agents could not read them, so
+an alert with files is refused for members there.
 
 A workspace being removed takes no alert. Removal decides from the alerts the
 workspace has and deletes them with it.

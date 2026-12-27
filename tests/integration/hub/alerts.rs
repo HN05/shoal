@@ -324,3 +324,104 @@ fn a_machine_listing_marks_only_the_users_shown_alerts_and_keeps_offline_copies(
         assert!(message.contains("machine laptop is offline"), "{message}");
     }
 }
+
+#[test]
+fn an_alert_to_a_set_across_machines_keeps_one_number_and_is_withdrawn_from_each() {
+    let hub = machine(true, "app");
+    let laptop = machine(false, "app");
+    let laptop_id = join(&laptop, &hub, "laptop");
+    let here = workspace(&hub, "here");
+    let (there, reading) = (workspace(&laptop, "there"), workspace(&laptop, "reading"));
+    for remote in [&there, &reading] {
+        listed(&hub, remote, &laptop_id);
+    }
+    let to = json!({"spaces": {"spaces": [here, there, reading]}});
+    let sent = hub.request(json!({"send_alert": {"to": to, "message": "Rebase onto main"}}));
+    let [number] = &sent["data"]["alerts"].as_array().unwrap()[..] else {
+        panic!("{sent}");
+    };
+    for (machine, space) in [(&hub, &here), (&laptop, &there), (&laptop, &reading)] {
+        let alerts = space_alerts(machine, space);
+        assert_eq!(with_text(&alerts, "Rebase onto main")["id"], *number);
+    }
+    let shown = laptop.ok(&["alert", "list", "--space", &reading]);
+    with_text(shown.as_array().unwrap(), "Rebase onto main");
+
+    // The laptop keeps a copy alone, so its withdrawal goes to the hub's
+    // machine, which numbers the alert.
+    let withdrawn = laptop.request(json!({"withdraw_alert": {"id": number}}));
+    let ids = |spaces: &Value| -> HashSet<String> {
+        (spaces.as_array().into_iter().flatten())
+            .map(|space| space["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    assert_eq!(
+        ids(&withdrawn["data"]["spaces"]),
+        HashSet::from([here.clone(), there.clone()]),
+        "{withdrawn}"
+    );
+    assert_eq!(
+        ids(&withdrawn["data"]["read_by"]),
+        HashSet::from([reading.clone()]),
+        "{withdrawn}"
+    );
+    assert!(space_alerts(&hub, &here).is_empty());
+    assert!(space_alerts(&laptop, &there).is_empty());
+    let kept = space_alerts(&laptop, &reading);
+    assert_eq!(with_text(&kept, "Rebase onto main")["read"], true);
+}
+
+#[test]
+fn an_offline_machine_drops_a_withdrawn_alert_once_it_connects() {
+    let hub = machine(true, "app");
+    let laptop = machine(false, "app");
+    let laptop_id = join(&laptop, &hub, "laptop");
+    let (here, there) = (workspace(&hub, "here"), workspace(&laptop, "there"));
+    listed(&hub, &there, &laptop_id);
+    let to = json!({"spaces": {"spaces": [here, there]}});
+    let send = |text: &str| {
+        let sent = hub.request(json!({"send_alert": {"to": to, "message": text}}));
+        sent["data"]["alerts"][0]
+            .as_i64()
+            .unwrap_or_else(|| panic!("{sent}"))
+    };
+    let withdrawn = send("Withdrawn while offline");
+    super::selection::offline(&hub, &laptop);
+    let answer = hub.request(json!({"withdraw_alert": {"id": withdrawn}}));
+    assert_eq!(answer["data"]["waiting"][0]["name"], "laptop", "{answer}");
+    let kept = send("Sent while offline");
+    reroute(&laptop, None);
+    let alerts = wait_for("the alert sent while the laptop was offline", || {
+        let alerts = space_alerts(&laptop, &there);
+        (alerts.iter())
+            .any(|alert| alert["message"] == "Sent while offline")
+            .then_some(alerts)
+    });
+    let numbers: Vec<_> = alerts.iter().map(|alert| alert["id"].clone()).collect();
+    assert_eq!(numbers, [json!(kept)], "{alerts:?}");
+}
+
+#[test]
+fn a_sender_hears_who_read_its_alert_on_a_machine_that_went_offline() {
+    let hub = machine(true, "app");
+    let laptop = machine(false, "app");
+    let laptop_id = join(&laptop, &hub, "laptop");
+    let (here, there) = (workspace(&hub, "here"), workspace(&laptop, "there"));
+    listed(&hub, &there, &laptop_id);
+    let to = json!({"spaces": {"spaces": [here, there]}});
+    let sent = hub.request(json!({"send_alert": {"to": to, "message": "Rebase onto main"}}));
+    let number = &sent["data"]["alerts"][0];
+    laptop.ok(&["alert", "list", "--space", &there]);
+    wait_for("the hub's machine to hear that the laptop read it", || {
+        let log = String::from_utf8(hub.run(&["daemon", "dump"]).stdout).unwrap();
+        (log.lines())
+            .any(|entry| entry.contains("read_by") && entry.contains(&there))
+            .then_some(())
+    });
+    super::selection::offline(&hub, &laptop);
+    let withdrawn = hub.request(json!({"withdraw_alert": {"id": number}}));
+    let data = &withdrawn["data"];
+    assert_eq!(data["spaces"][0]["id"], here, "{withdrawn}");
+    assert_eq!(data["read_by"][0]["id"], there, "{withdrawn}");
+    assert!(data["waiting"].is_null(), "{withdrawn}");
+}

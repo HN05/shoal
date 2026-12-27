@@ -119,6 +119,9 @@ impl Influencing for AlertMethod {
             }
             | Self::ListAlerts { .. }
             | Self::AlertInChat { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. }
             | Self::WithdrawAlert { .. }
             | Self::MarkAlertsRead { .. }
             | Self::ClearAlerts

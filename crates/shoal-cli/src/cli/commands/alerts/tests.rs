@@ -1,4 +1,5 @@
 use crate::time::UnixTime;
+use shoal_protocol::alerts::{AlertRecipient, TakenBack, Withdrawn};
 
 #[test]
 fn terminal_notification_is_one_osc_9_sequence_without_control_characters() {
@@ -80,5 +81,90 @@ fn another_machine_s_alert_names_that_machine() {
     assert_eq!(
         super::terminal_notification(&notification),
         "\x1b]9;Shoal fix-login on desk: claude exited\x07"
+    );
+}
+
+fn space(number: u32, name: &str) -> AlertRecipient {
+    AlertRecipient {
+        number: Some(number.into()),
+        id: name.into(),
+        name: Some(name.into()),
+    }
+}
+
+fn desk() -> shoal_protocol::hub::Machine {
+    shoal_protocol::hub::Machine {
+        id: "m".to_owned().into(),
+        name: "desk".into(),
+    }
+}
+
+fn withdrawn(taken: TakenBack) -> Withdrawn {
+    Withdrawn {
+        id: 7,
+        message: "Rebase onto main".into(),
+        taken,
+        waiting: Vec::new(),
+        unreached: Vec::new(),
+    }
+}
+
+#[test]
+fn a_withdrawal_from_one_recipient_is_one_line() {
+    let from_user = TakenBack {
+        user: true,
+        ..TakenBack::default()
+    };
+    let from_space = TakenBack {
+        spaces: vec![space(3, "fix-login")],
+        ..TakenBack::default()
+    };
+    for taken in [from_user, from_space] {
+        assert_eq!(
+            super::withdrawal(&withdrawn(taken)),
+            ["Withdrew alert a7: Rebase onto main"]
+        );
+    }
+}
+
+#[test]
+fn a_withdrawal_from_a_set_names_who_keeps_it_and_which_machines_are_left() {
+    let result = Withdrawn {
+        waiting: vec![desk()],
+        ..withdrawn(TakenBack {
+            spaces: vec![space(3, "fix-login")],
+            read_by: vec![space(4, "fix-logout")],
+            user: false,
+        })
+    };
+    assert_eq!(
+        super::withdrawal(&result),
+        [
+            "Withdrew alert a7: Rebase onto main",
+            "Taken back from:",
+            "  s3 fix-login",
+            "Already read in:",
+            "  s4 fix-logout",
+            "desk is offline and withdraws it once it connects.",
+        ]
+    );
+}
+
+#[test]
+fn a_withdrawal_no_machine_took_says_the_alert_stays() {
+    let unreached = shoal_protocol::alerts::UnreachedMachine {
+        machine: desk(),
+        error: "the hub did not answer".into(),
+    };
+    let result = Withdrawn {
+        unreached: vec![unreached],
+        ..withdrawn(TakenBack::default())
+    };
+    assert_eq!(
+        super::withdrawal(&result),
+        [
+            "Alert a7 not withdrawn: Rebase onto main",
+            "Not withdrawn on desk: the hub did not answer",
+        ]
     );
 }

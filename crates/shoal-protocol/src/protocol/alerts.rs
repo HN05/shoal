@@ -1,6 +1,7 @@
 use crate::{alerts::MarkedOn, references::WrittenIn, space_names::SpaceSelector};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 
 use super::{Forwarding, Lifetime, Target};
 
@@ -68,6 +69,30 @@ pub enum AlertMethod {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         wake: bool,
     },
+    /// From the machine that numbers the alert `copy` stands for: keep the
+    /// copy for the members `spaces` of its set, which this machine has.
+    SendCopy {
+        copy: crate::alerts::AlertCopy,
+        spaces: Vec<SpaceId>,
+        message: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        wake: bool,
+    },
+    /// From the machine that sent a copy by `delivery`: withdraw it for each
+    /// recipient here that has not read it.
+    WithdrawCopy {
+        delivery: DeliveryId,
+    },
+    /// From `machine`, which keeps the copy this machine sent by `delivery`:
+    /// nobody there has it unread, and `read_by` read it.
+    ReturnCopy {
+        delivery: DeliveryId,
+        machine: shoal_ids::member_ids::MemberId,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        read_by: Vec<crate::alerts::AlertRecipient>,
+    },
+    /// Withdraw an alert for every recipient that has not read it, or for
+    /// the one that `shown` or `space` names.
     WithdrawAlert {
         id: i64,
         /// Where a list showed the alert, which the withdrawal then takes
@@ -93,6 +118,9 @@ impl AlertMethod {
             | Self::ClearAlerts
             | Self::SendAlert { .. }
             | Self::AlertInChat { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. }
             | Self::WithdrawAlert { .. } => Lifetime::Reply,
         }
     }
@@ -116,7 +144,8 @@ pub enum AlertTarget {
         space: SpaceSelector,
     },
     /// The members of a set of spaces, as the sender resolved and
-    /// confirmed it: one alert to each, but the sender's own space.
+    /// confirmed it: one alert that each receives, but the sender's own
+    /// space.
     Spaces {
         spaces: Vec<SpaceSelector>,
     },
@@ -131,6 +160,9 @@ impl AlertMethod {
             | Self::WatchAlerts { .. }
             | Self::SendAlert { .. }
             | Self::AlertInChat { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. }
             | Self::WithdrawAlert { .. } => false,
         }
     }
@@ -143,6 +175,9 @@ impl AlertMethod {
             | Self::ClearAlerts
             | Self::SendAlert { .. }
             | Self::AlertInChat { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. }
             | Self::WithdrawAlert { .. } => false,
         }
     }
@@ -152,9 +187,14 @@ impl AlertMethod {
     /// A message or a withdrawal goes to the recipient's machine, and a
     /// message waits for it while it is offline. The user's alerts stay
     /// here, since every machine keeps the other machines' copies.
+    /// So does a copy of an alert to a set, its withdrawal and its return,
+    /// in the order they were sent.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::SendAlert { .. } => Forwarding::Queued,
+            Self::SendAlert { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. } => Forwarding::Queued,
             Self::ListAlerts { .. } | Self::WithdrawAlert { .. } | Self::MarkAlertsRead { .. } => {
                 Forwarding::Online
             }
@@ -188,6 +228,9 @@ impl AlertMethod {
             Self::AlertInChat { .. } => None,
             Self::ListAlerts { .. }
             | Self::SendAlert { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. }
             // One that a list showed acts on the machine that listed it,
             // which the space may have left since.
             | Self::WithdrawAlert { .. }

@@ -1,8 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use shoal_daemon_base::alerts::{
-    self, Kept, numbering,
+    self, Kept, Received, numbering,
     reporting::{self, Change},
+    sharing,
 };
 use shoal_protocol::{
     alerts::Alert,
@@ -17,7 +18,11 @@ type Dependency = (&'static str, Key);
 #[derive(Default)]
 pub(super) struct Snapshot {
     kept: BTreeSet<i64>,
-    unread: BTreeSet<i64>,
+    /// Those of `kept` that are copies, whose numbers another machine
+    /// reports.
+    copies: BTreeSet<i64>,
+    /// Those this machine numbers that still need their number.
+    held: BTreeSet<i64>,
     unconfirmed: BTreeSet<i64>,
     spares: Option<Vec<i64>>,
     users: BTreeMap<i64, Alert>,
@@ -36,7 +41,7 @@ impl Snapshot {
             machine,
             ..Self::default()
         };
-        for kept in alerts::every(state) {
+        for kept in alerts::records(state) {
             snapshot.insert(state, kept);
         }
         snapshot
@@ -49,7 +54,7 @@ impl Snapshot {
     pub(super) fn numbers(&self) -> AlertsReport {
         let Some(spares) = &self.spares else {
             return AlertsReport {
-                unconfirmed: self.kept.iter().copied().collect(),
+                unconfirmed: self.kept.difference(&self.copies).copied().collect(),
                 ..Default::default()
             };
         };
@@ -60,7 +65,7 @@ impl Snapshot {
                 .filter(|id| !self.kept.contains(id))
                 .collect(),
             unconfirmed: self.unconfirmed.iter().copied().collect(),
-            held: self.unread.difference(&self.unconfirmed).copied().collect(),
+            held: self.held.difference(&self.unconfirmed).copied().collect(),
             users: None,
         }
     }
@@ -189,7 +194,8 @@ impl Snapshot {
 
     fn remove(&mut self, id: i64) -> Option<Alert> {
         self.kept.remove(&id);
-        self.unread.remove(&id);
+        self.copies.remove(&id);
+        self.held.remove(&id);
         for key in self.inputs.remove(&id).unwrap_or_default() {
             if let Some(ids) = self.dependents.get_mut(&key) {
                 ids.remove(&id);
@@ -203,16 +209,18 @@ impl Snapshot {
 
     fn insert(&mut self, state: &State, kept: &Kept) {
         self.kept.insert(kept.id);
-        if !kept.read {
-            self.unread.insert(kept.id);
+        if kept.is_copy() {
+            self.copies.insert(kept.id);
+        } else if sharing::holds_number(state, kept) {
+            self.held.insert(kept.id);
         }
-        if kept.recipient().is_some() {
+        let Some(users) = alerts::received(state, kept.id, None) else {
             return;
-        }
-        let mut alert = alerts::shown_alert(state, kept);
+        };
+        let mut alert = alerts::shown_alert(state, &users);
         alert.files_kept_on(&self.machine);
         self.users.insert(kept.id, alert);
-        let inputs = dependencies(kept);
+        let inputs = dependencies(&users);
         for input in &inputs {
             self.dependents
                 .entry(input.clone())
@@ -223,7 +231,7 @@ impl Snapshot {
     }
 }
 
-fn dependencies(kept: &Kept) -> Vec<Dependency> {
+fn dependencies(kept: &Received<'_>) -> Vec<Dependency> {
     let space = kept
         .space_id
         .iter()

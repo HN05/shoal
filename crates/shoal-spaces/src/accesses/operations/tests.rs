@@ -205,7 +205,8 @@ async fn the_last_holders_release_removes_the_worktree_and_tells_its_readers() {
         listed.iter().all(|listed| listed.worktree.id != *worktree),
         "{listed:?}"
     );
-    let told = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&reader.id));
+    let state = manager.store.state();
+    let told = shoal_daemon_base::alerts::unread_of(&state, Some(&reader.id));
     let kinds: Vec<AlertKind> = (told.into_iter())
         .map(|alert| alert.resent().kind)
         .collect();

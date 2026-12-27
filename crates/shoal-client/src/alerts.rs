@@ -1,5 +1,5 @@
 use shoal_protocol::alerts::{
-    Alert, AlertCursor, Cleared, ListedOn, MarkedAlert, MarkedOn, Sent, ShownAlert,
+    Alert, AlertCursor, Cleared, ListedOn, MarkedAlert, MarkedOn, Sent, ShownAlert, Withdrawn,
 };
 
 use shoal_protocol::hub::Location;
@@ -166,7 +166,7 @@ pub async fn withdraw(
     shown: Option<ShownAlert>,
     space: Option<SpaceSelector>,
     from: Option<SpaceSelector>,
-) -> Result<Alert> {
+) -> Result<Withdrawn> {
     let method = AlertMethod::WithdrawAlert {
         id,
         shown,

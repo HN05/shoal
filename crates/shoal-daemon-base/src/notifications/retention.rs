@@ -76,7 +76,7 @@ fn forget_before(
         let from = repository.and_then(|repository| kept_from.get(repository));
         from.is_some_and(|from| kept.created_at < *from)
     });
-    alerts::delete(tx, expired.map(|kept| kept.id));
+    alerts::delete_for(tx, None, expired.map(|kept| kept.id));
 }
 
 #[cfg(test)]

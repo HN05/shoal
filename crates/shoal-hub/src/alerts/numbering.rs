@@ -26,11 +26,12 @@ pub(crate) fn reported(state: &State) -> AlertsReport {
         };
     }
     let spares = (numbers_here::spares(state).into_iter())
-        .filter(|spare| !alerts_here::exists(state, *spare))
+        .filter(|spare| alerts_here::get(state, *spare).is_none())
         .collect();
     let unconfirmed = numbers_here::unconfirmed(state);
-    let mut held: Vec<i64> = (alerts_here::every(state).into_iter())
-        .filter(|kept| !kept.read && !unconfirmed.contains(&kept.id))
+    let mut held: Vec<i64> = (alerts_here::records(state).into_iter())
+        .filter(|kept| !kept.is_copy() && alerts_here::sharing::holds_number(state, kept))
+        .filter(|kept| !unconfirmed.contains(&kept.id))
         .map(|kept| kept.id)
         .collect();
     held.sort_unstable();
@@ -42,8 +43,10 @@ pub(crate) fn reported(state: &State) -> AlertsReport {
     }
 }
 
+/// The numbers of the alerts here that no other machine numbers.
 fn alert_numbers(state: &State) -> Vec<i64> {
-    let mut numbers: Vec<i64> = (alerts_here::every(state).iter())
+    let mut numbers: Vec<i64> = (alerts_here::records(state).iter())
+        .filter(|kept| !kept.is_copy())
         .map(|kept| kept.id)
         .collect();
     numbers.sort_unstable();
@@ -134,11 +137,12 @@ fn renumber(
     records: &dyn Records,
     AlertRenumbering { from, to }: AlertRenumbering,
 ) -> Result<Option<Renumbered>> {
-    let unread_sent = (alerts_here::get(&tx.state(), from))
-        .filter(|kept| !kept.read && kept.sender == Sender::Space)
+    let state = tx.state();
+    let unread_sent = (alerts_here::get(&state, from))
+        .filter(|kept| alerts_here::unread(&state, from) && kept.sender == Sender::Space)
         .and_then(|kept| Some((kept.space_id.clone()?, kept.message().to_owned())));
     let renumbered = records.alerts().renumber_alert(tx, from, to)?;
-    if !alerts_here::exists(&tx.state(), from) {
+    if alerts_here::get(&tx.state(), from).is_none() {
         numbers_here::confirm(tx, from);
     }
     if !renumbered {

@@ -141,7 +141,8 @@ fn handed_over_by_laptop() -> Departed {
 }
 
 fn space_moved_alerts(manager: &Fixture, id: &SpaceId) -> Vec<String> {
-    alerts::unread_of(&manager.store.state(), Some(id))
+    let state = manager.store.state();
+    alerts::unread_of(&state, Some(id))
         .into_iter()
         .filter(|kept| kept.kind() == AlertKind::SpaceMoved)
         .map(|kept| kept.message().to_owned())

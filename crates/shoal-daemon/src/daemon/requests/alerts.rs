@@ -119,7 +119,43 @@ pub(super) async fn handle(
                 manager
                     .coordination
                     .withdraw_alert(&**manager, &acting, space.as_ref(), id, shown);
-            Body::Alert(withdrawn.await?)
+            Body::Withdrawn(withdrawn.await?)
+        }
+        AlertMethod::SendCopy {
+            copy,
+            spaces,
+            message,
+            wake,
+        } => {
+            let members: Vec<SpaceSelector> = spaces.iter().map(SpaceSelector::id).collect();
+            super::influences::record_set_message(manager, caller, &members).await?;
+            let outgoing = Outgoing {
+                wake,
+                ..Outgoing::text(message)
+            };
+            let sent = (manager.coordination)
+                .keep_copy(&**manager, caller, copy, spaces, outgoing)
+                .await?;
+            manager
+                .agents
+                .record_users_message(&**manager, caller, &sent.reached)
+                .await;
+            Body::Sent(sent)
+        }
+        AlertMethod::WithdrawCopy { delivery } => Body::TakenBack(
+            (manager.coordination)
+                .withdraw_kept_copy(caller, delivery)
+                .await?,
+        ),
+        AlertMethod::ReturnCopy {
+            delivery,
+            machine,
+            read_by,
+        } => {
+            (manager.coordination)
+                .take_returned_copy(caller, delivery, machine, read_by)
+                .await?;
+            Body::Ok
         }
         AlertMethod::MarkAlertsRead {
             alerts,
@@ -147,6 +183,9 @@ impl Checked for AlertMethod {
             | Self::WatchAlerts { .. }
             | Self::SendAlert { .. }
             | Self::AlertInChat { .. }
+            | Self::SendCopy { .. }
+            | Self::WithdrawCopy { .. }
+            | Self::ReturnCopy { .. }
             | Self::WithdrawAlert { .. } => None,
         }
     }
@@ -196,6 +235,9 @@ impl Scoped for AlertMethod {
                 ..
             }
             | AlertMethod::MarkAlertsRead { .. }
+            | AlertMethod::SendCopy { .. }
+            | AlertMethod::WithdrawCopy { .. }
+            | AlertMethod::ReturnCopy { .. }
             | AlertMethod::WithdrawAlert { .. } => None,
         })
     }
@@ -208,6 +250,9 @@ impl Scoped for AlertMethod {
             | AlertMethod::WatchAlerts { .. }
             | AlertMethod::SendAlert { .. }
             | AlertMethod::AlertInChat { .. }
+            | AlertMethod::SendCopy { .. }
+            | AlertMethod::WithdrawCopy { .. }
+            | AlertMethod::ReturnCopy { .. }
             | AlertMethod::WithdrawAlert { .. } => Need::Control,
         }
     }

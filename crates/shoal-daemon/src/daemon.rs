@@ -487,6 +487,23 @@ pub async fn run(
                 .await
         },
     );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "read alert copies",
+        |manager| async move { manager.coordination.keep_returning_copies(&*manager).await },
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "alert copies on departed machines",
+        |manager| async move {
+            manager
+                .coordination
+                .keep_releasing_departed(&*manager)
+                .await
+        },
+    );
     spawn_supervised(&mut background, &manager, "lost hook reports", |manager| {
         lost_reports::run(manager.agents.clone(), manager)
     });
