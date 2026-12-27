@@ -32,6 +32,7 @@ pub mod resume_here;
 pub mod secrets;
 pub mod settings;
 pub mod starts;
+pub mod user_commands;
 pub mod watchers;
 pub mod wrapper_requests;
 

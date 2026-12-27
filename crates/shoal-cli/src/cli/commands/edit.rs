@@ -13,9 +13,10 @@ use crate::{
     client::output::Text,
     protocol::ConfigTarget,
 };
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     config::answers::NamedCommand,
-    model::{EnteredWorktree, WorktreeSelector},
+    model::{EnteredWorktree, Space, WorktreeRef, WorktreeSelector},
     space_names::SpaceSelector,
 };
 
@@ -38,6 +39,10 @@ pub(in crate::cli::commands) async fn edit(
     args: Vec<OsString>,
 ) -> Result<i32> {
     let Some(target) = ui::worktree_target(ctx, workspace).await? else {
+        let action = "Open the editor in";
+        if let Some(found) = ui::confirmed_containing_worktree(ctx, action).await? {
+            return edit_entered(ctx, WorktreeSelector::Id(found.id), args).await;
+        }
         let refusal = "name a workspace, or run shoal edit inside a worktree";
         let picked = ui::pick_enterable_worktree(ctx, refusal).await?;
         return edit_worktree(ctx, picked, args).await;
@@ -74,6 +79,9 @@ pub(in crate::cli::commands) async fn edit_entered(
 
 /// Open a worktree as the space with access to it.
 async fn edit_worktree(ctx: &Context, picked: EnteredWorktree, args: Vec<OsString>) -> Result<i32> {
+    if picked.space.is_root() {
+        return edit_as_the_user(ctx, &picked.worktree, args).await;
+    }
     let space = SpaceSelector::Id(picked.space);
     if configures_edit(ctx, &space).await? {
         let opened = (space, &picked.worktree);
@@ -81,6 +89,24 @@ async fn edit_worktree(ctx: &Context, picked: EnteredWorktree, args: Vec<OsStrin
     }
     let command = editor_command(ctx, picked.worktree.path.into(), args)?;
     shoal_workers::execution::run_command(ctx.caller(), space, command, None).await
+}
+
+async fn edit_as_the_user(
+    ctx: &Context,
+    worktree: &WorktreeRef,
+    args: Vec<OsString>,
+) -> Result<i32> {
+    let user = SpaceSelector::id(&SpaceId::root());
+    let inspection = crate::client::workspaces::inspect_in(user, Some(worktree.id.clone()))
+        .send(&ctx.paths)
+        .await?;
+    let space = Space::from(inspection.workspace);
+    let configured = configured::command_of(ctx, ConfigTarget::chat(&space), EDIT).await?;
+    let command = match configured {
+        Some(argv) => crate::named_commands::expand_in_worktree(EDIT, &argv, worktree, args)?,
+        None => editor_command(ctx, worktree.path.clone().into(), args)?,
+    };
+    shoal_workers::user_commands::run(ctx.caller(), space, command).await
 }
 
 async fn configures_edit(ctx: &Context, space: &SpaceSelector) -> Result<bool> {

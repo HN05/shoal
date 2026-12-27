@@ -125,3 +125,95 @@ fn the_user_s_new_worktree_is_set_up_and_names_its_retry_when_that_fails() {
         "{stderr}"
     );
 }
+
+#[test]
+fn the_user_s_editor_opens_a_picked_worktree_they_hold() {
+    let fixture = Fixture::new();
+    let repo = fixture.repo.to_str().unwrap();
+    let held = fixture.ok(&["worktree", "add", "held", "--repo", repo]);
+    let root = fixture.root.path();
+    install_test_script(root.join("bin/fzf"), "#!/bin/sh\nhead -n 1\n");
+    let editor = root.join("editor");
+    let script =
+        "#!/bin/sh\nprintf '%s\\n' \"$PWD\" \"$TMPDIR\" \"$@\" > \"$HOME/edited\"\nexit 7\n";
+    install_test_script(&editor, script);
+    let mut edit = fixture.command();
+    edit.env_remove("VISUAL")
+        .env("EDITOR", &editor)
+        .env("TMPDIR", root)
+        .args(["edit", "--", "--flag"]);
+
+    let (output, transcript) = fixture.interactive_command(edit.current_dir(root), "");
+
+    assert_eq!(output.status.code(), Some(7), "{transcript}");
+    let path = held["path"].as_str().unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("edited")).unwrap(),
+        format!("{path}\n{}\n{path}\n--flag\n", root.display())
+    );
+}
+
+#[test]
+fn the_user_s_picked_worktree_opens_in_the_repository_s_edit_command_and_environment() {
+    let fixture = Fixture::new();
+    commit_resource_config(
+        &fixture.repo,
+        "[commands]\nedit = ['sh', '-c', 'echo \"$GREETING $1 $PWD\" > \"$HOME/edited\"', 'edit', '{branch}']\n\
+         [env]\nGREETING = 'hello'\n",
+    );
+    let repo = fixture.repo.to_str().unwrap();
+    let held = fixture.ok(&["worktree", "add", "held", "--repo", repo]);
+
+    let (output, rows) = fixture.pick(&["edit"], "0", "");
+
+    assert!(output.status.success(), "{}\n{rows}", printed(&output));
+    assert_eq!(
+        fs::read_to_string(fixture.root.path().join("edited")).unwrap(),
+        format!("hello held {}\n", held["path"].as_str().unwrap())
+    );
+}
+
+#[test]
+fn the_user_s_editor_finds_the_tools_a_build_preset_adds_first() {
+    let fixture = Fixture::new();
+    commit_resource_config(
+        &fixture.repo,
+        "[commands]\nedit = ['sh', '-c', 'printf %s \"${PATH%%:*}|$SHOAL_PATH_PREFIX\" > \"$HOME/edited\"']\n\
+         [setup]\npresets = ['xcode']\n",
+    );
+    let repo = fixture.repo.to_str().unwrap();
+    fixture.ok(&["worktree", "add", "held", "--repo", repo, "--skip-setup"]);
+
+    let (output, rows) = fixture.pick(&["edit"], "0", "");
+
+    assert!(output.status.success(), "{}\n{rows}", printed(&output));
+    let edited = fs::read_to_string(fixture.root.path().join("edited")).unwrap();
+    let (first, prefix) = edited.split_once('|').unwrap();
+    assert!(
+        first.contains("preset.xcode-files") && first.ends_with("/bin"),
+        "{edited}"
+    );
+    assert_eq!(prefix, "");
+}
+
+#[test]
+fn edit_inside_a_worktree_the_user_holds_opens_that_worktree() {
+    let fixture = Fixture::new();
+    let repo = fixture.repo.to_str().unwrap();
+    fixture.ok(&["worktree", "add", "other", "--repo", repo]);
+    let held = fixture.ok(&["worktree", "add", "held", "--repo", repo]);
+    let path = held["path"].as_str().unwrap();
+    let inside = Path::new(path).join("inside");
+    fs::create_dir(&inside).unwrap();
+
+    let output = (fixture.command())
+        .env_remove("VISUAL")
+        .env("EDITOR", "printf %s")
+        .current_dir(&inside)
+        .arg("edit")
+        .output()
+        .unwrap();
+
+    assert!(output.status.success(), "{}", printed(&output));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), path);
+}

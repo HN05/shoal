@@ -148,25 +148,32 @@ pub async fn worktree_here_for(
         .with_context(|| format!("no worktree {selector}"))
 }
 
-async fn containing_or_picked(ctx: &Context, action: &str) -> Result<WorktreeRef> {
-    let directory = current_directory()?;
-    let found = match &directory {
-        Some(directory) => {
-            let found =
-                crate::client::spaces::find_worktree(&ctx.paths, None, Some(directory.clone()));
-            found.await?
-        }
-        None => None,
+/// The worktree that contains the current directory, whichever spaces have
+/// access to it, which a terminal confirms for `action`.
+pub async fn confirmed_containing_worktree(
+    ctx: &Context,
+    action: &str,
+) -> Result<Option<WorktreeRef>> {
+    let Some(directory) = current_directory()? else {
+        return Ok(None);
     };
-    if let (Some(found), Some(directory)) = (found, &directory) {
-        if ctx.interactive() {
-            let question = format!(
-                "{action} {} containing {}?",
-                found.label(),
-                directory.display()
-            );
-            ensure!(super::offer(ctx, &question)?, "cancelled");
-        }
+    let found = crate::client::spaces::find_worktree(&ctx.paths, None, Some(directory.clone()));
+    let Some(found) = found.await? else {
+        return Ok(None);
+    };
+    if ctx.interactive() {
+        let question = format!(
+            "{action} {} containing {}?",
+            found.label(),
+            directory.display()
+        );
+        ensure!(super::offer(ctx, &question)?, "cancelled");
+    }
+    Ok(Some(found))
+}
+
+async fn containing_or_picked(ctx: &Context, action: &str) -> Result<WorktreeRef> {
+    if let Some(found) = confirmed_containing_worktree(ctx, action).await? {
         return Ok(found);
     }
     let refusal = "no worktree contains this directory; name the worktree, as w12";

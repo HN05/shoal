@@ -180,7 +180,10 @@ the same directory for each retry and for commands that share an outer
 admission. If the directory disappears, spawning fails.
 
 `shoal edit` runs through the same wrapper. The editor thus gets the
-workspace's scope and port variables, and counts as activity.
+workspace's scope and port variables, and counts as activity. For a worktree
+the user has access to as [space 0](spaces.md#space-0), the CLI starts the
+editor itself. Space 0 has no scope, ports or idle cleanup for a tracked
+execution to serve.
 
 ## Commands that wait for memory
 

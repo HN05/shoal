@@ -81,7 +81,7 @@ async fn defines(ctx: &Context, workspace: &SpaceId, name: &str) -> Result<bool>
     Ok(command_of(ctx, target, name).await?.is_some())
 }
 
-async fn command_of(
+pub(super) async fn command_of(
     ctx: &Context,
     target: ConfigTarget,
     name: &str,

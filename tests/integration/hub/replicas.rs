@@ -226,6 +226,26 @@ fn cd_enters_a_replica_of_a_worktree_whose_home_is_another_machine() {
 }
 
 #[test]
+fn edit_opens_the_user_s_replica_of_a_worktree_whose_home_is_another_machine() {
+    let machines = machines();
+    let home = numbered(&machines);
+
+    let edited = (machines.laptop.command())
+        .env_remove("VISUAL")
+        .env("EDITOR", "printf %s")
+        .args(["edit", &home])
+        .output()
+        .unwrap();
+
+    assert!(edited.status.success(), "{}", printed(&edited));
+    let replica = laptop_replica(&machines, &home);
+    assert_eq!(
+        String::from_utf8_lossy(&edited.stdout),
+        replica.to_str().unwrap()
+    );
+}
+
+#[test]
 fn a_space_writes_a_replica_until_its_home_is_removed_while_the_machine_was_offline() {
     let mut machines = machines();
     let home = numbered(&machines);
