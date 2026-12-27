@@ -68,7 +68,7 @@ pub(crate) fn tell(untold: &Untold<'_>, access: impl Fn(&Identity) -> Access) ->
         return None;
     }
     let mut message = match untold.catching_up {
-        true => "What your saved watches saw while this space was done:".to_owned(),
+        true => "What your saved watches saw while this space was done or removed:".to_owned(),
         false => "Your saved watches saw changes:".to_owned(),
     };
     let mut shown = 0;

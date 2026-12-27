@@ -58,6 +58,11 @@ pub enum Identity {
 }
 
 impl Identity {
+    /// Whether another machine knows it by another identity, if at all.
+    pub(crate) fn is_of_one_machine(&self) -> bool {
+        matches!(self, Self::Alert { .. } | Self::Repository { .. })
+    }
+
     /// The space whose readers alone may read it.
     pub fn space(&self) -> Option<&SpaceId> {
         match self {

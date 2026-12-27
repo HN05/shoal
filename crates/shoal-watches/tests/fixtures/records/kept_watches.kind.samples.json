@@ -1,0 +1,1554 @@
+[
+  {
+    "changes": [
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "id": "space",
+            "kind": "space"
+          },
+          "selector": "m1",
+          "what": {
+            "kind": "added",
+            "state": "state online"
+          }
+        },
+        "number": 1,
+        "owner": "space",
+        "path": "m1"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "id": "machine",
+            "kind": "machine"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "removed"
+          }
+        },
+        "number": 2,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "id": "repository",
+            "kind": "repository"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "access_lost"
+          }
+        },
+        "number": 3,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "alert",
+            "seq": 4
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "fact": "state",
+            "from": "online",
+            "kind": "fact",
+            "to": "offline"
+          }
+        },
+        "number": 4,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "item",
+            "url": "https://forge.example/a/b/pulls/1"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "event",
+            "text": "linked: pr1"
+          }
+        },
+        "number": 5,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "thread",
+            "number": 2,
+            "space": "space"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "gap",
+            "now": "state online"
+          }
+        },
+        "number": 6,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "approval",
+            "number": 3,
+            "space": "space"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "fact": "agent",
+            "kind": "fact",
+            "to": "working"
+          }
+        },
+        "number": 7,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "thread_post",
+            "number": 5,
+            "space": "space",
+            "thread": 2
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "fact": "agent",
+            "from": "working",
+            "kind": "fact"
+          }
+        },
+        "number": 8,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "item_post",
+            "number": 6,
+            "url": "https://forge.example/a/b/pulls/1"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "removed"
+          }
+        },
+        "number": 9,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "review",
+            "number": 7,
+            "workspace": "space"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "removed"
+          }
+        },
+        "number": 10,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      },
+      {
+        "heard": {
+          "at": 4,
+          "identity": {
+            "kind": "pr_review",
+            "number": 8,
+            "url": "https://forge.example/a/b/pulls/1"
+          },
+          "name": "desk",
+          "selector": "m1",
+          "what": {
+            "kind": "removed"
+          }
+        },
+        "number": 11,
+        "owner": "space",
+        "path": "m1",
+        "watch": "watch"
+      }
+    ],
+    "delivery": {
+      "alert": {
+        "alert": {
+          "id": 5,
+          "seq": 9
+        },
+        "changes": [
+          1,
+          2
+        ]
+      },
+      "catching_up": true,
+      "dropped": 3,
+      "next": 12,
+      "owner": "space"
+    },
+    "space": "space",
+    "watches": [
+      {
+        "members": [
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "id": "space",
+              "kind": "space"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "event",
+              "last": 7,
+              "source": "machine"
+            },
+            "selector": "s1"
+          },
+          {
+            "identity": {
+              "id": "machine",
+              "kind": "machine"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "id": "repository",
+              "kind": "repository"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "alert",
+              "seq": 4
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/a/b/pulls/1"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "thread",
+              "number": 2,
+              "space": "space"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "approval",
+              "number": 3,
+              "space": "space"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "thread_post",
+              "number": 5,
+              "space": "space",
+              "thread": 2
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "item_post",
+              "number": 6,
+              "url": "https://forge.example/a/b/pulls/1"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "review",
+              "number": 7,
+              "workspace": "space"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "identity": {
+              "kind": "pr_review",
+              "number": 8,
+              "url": "https://forge.example/a/b/pulls/1"
+            },
+            "selector": "r1/pr1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/1"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "authored": [
+                  "discussion/2"
+                ],
+                "base": "0123456789abcdef0123456789abcdef01234567",
+                "checks": {
+                  "action_required": {
+                    "name": "action_required",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "action_required"
+                  },
+                  "cancelled": {
+                    "name": "cancelled",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "cancelled"
+                  },
+                  "completed": {
+                    "name": "completed",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "completed"
+                  },
+                  "error": {
+                    "name": "error",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "error"
+                  },
+                  "expected": {
+                    "name": "expected",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "expected"
+                  },
+                  "failure": {
+                    "name": "failure",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "failure"
+                  },
+                  "in_progress": {
+                    "name": "in_progress",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "in_progress"
+                  },
+                  "neutral": {
+                    "name": "neutral",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "neutral"
+                  },
+                  "pending": {
+                    "name": "pending",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "pending"
+                  },
+                  "queued": {
+                    "name": "queued",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "queued"
+                  },
+                  "requested": {
+                    "name": "requested",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "requested"
+                  },
+                  "skipped": {
+                    "name": "skipped",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "skipped"
+                  },
+                  "stale": {
+                    "name": "stale",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "stale"
+                  },
+                  "startup_failure": {
+                    "name": "startup_failure",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "startup_failure"
+                  },
+                  "success": {
+                    "name": "success",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "success"
+                  },
+                  "timed_out": {
+                    "name": "timed_out",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "timed_out"
+                  },
+                  "waiting": {
+                    "name": "waiting",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "waiting"
+                  },
+                  "warning": {
+                    "name": "warning",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "warning"
+                  }
+                },
+                "comments": {
+                  "discussion/1": {
+                    "author": "reviewer",
+                    "fingerprint": "Please rebase"
+                  },
+                  "discussion/2": {
+                    "fingerprint": "Done"
+                  }
+                },
+                "conflict": true,
+                "conflict_at": {
+                  "base": "0123456789abcdef0123456789abcdef01234567",
+                  "head": "0123456789abcdef0123456789abcdef01234567"
+                },
+                "conflict_message": "The branch conflicts with main",
+                "details": {
+                  "assignees": [
+                    "agent"
+                  ],
+                  "base": "main",
+                  "body": "Closes #12",
+                  "draft": false,
+                  "labels": [
+                    "bug"
+                  ],
+                  "milestone": "v1",
+                  "title": "Fix login"
+                },
+                "errors": {
+                  "checks": "the forge timed out"
+                },
+                "failed_jobs": [
+                  {
+                    "name": "rust",
+                    "step": "cargo test"
+                  },
+                  {
+                    "name": "docs"
+                  }
+                ],
+                "finish": "attempt-2",
+                "head": "0123456789abcdef0123456789abcdef01234567",
+                "held": {
+                  "head": "0123456789abcdef0123456789abcdef01234567",
+                  "updates": [
+                    {
+                      "check": {
+                        "name": "rust",
+                        "result": "failure"
+                      },
+                      "delivery": "delivery-1",
+                      "kind": "ci_completed",
+                      "message": "CI failed",
+                      "url": "https://forge.example/team/repo/pulls/12",
+                      "workspace": "child"
+                    },
+                    {
+                      "kind": "comment",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "merge_conflict",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "closed",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "merged",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "reopened",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "edited",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "lookup_failed",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "base_merged",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "kind": "assigned",
+                      "message": "The PR changed",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "pending",
+                        "result": "pending"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "queued",
+                        "result": "queued"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "in_progress",
+                        "result": "in_progress"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "waiting",
+                        "result": "waiting"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "requested",
+                        "result": "requested"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "expected",
+                        "result": "expected"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "completed",
+                        "result": "completed"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "success",
+                        "result": "success"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "neutral",
+                        "result": "neutral"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "skipped",
+                        "result": "skipped"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "warning",
+                        "result": "warning"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "failure",
+                        "result": "failure"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "error",
+                        "result": "error"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "timed_out",
+                        "result": "timed_out"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "startup_failure",
+                        "result": "startup_failure"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "cancelled",
+                        "result": "cancelled"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "action_required",
+                        "result": "action_required"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    },
+                    {
+                      "check": {
+                        "name": "stale",
+                        "result": "stale"
+                      },
+                      "kind": "ci_completed",
+                      "message": "CI finished",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    }
+                  ]
+                },
+                "kind": "pr",
+                "merge_commit": "0123456789abcdef0123456789abcdef01234567",
+                "own_change_at": 3,
+                "reported": {
+                  "checks": 5
+                },
+                "reported_conflict": {
+                  "base": "",
+                  "head": "0123456789abcdef0123456789abcdef01234567"
+                }
+              },
+              "state": "open"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/2"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "details": {
+                  "assignees": [],
+                  "body": "",
+                  "labels": [],
+                  "title": "Flaky test"
+                },
+                "errors": {},
+                "kind": "issue",
+                "reported": {}
+              },
+              "state": "closed"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/3"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "details": {
+                  "assignees": [],
+                  "blocked_by": [
+                    "https://forge.example/team/repo/issues/3"
+                  ],
+                  "body": "",
+                  "labels": [],
+                  "title": "Flaky test"
+                },
+                "errors": {},
+                "kind": "issue",
+                "reported": {}
+              },
+              "state": "failed"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/4"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "failed_jobs": [
+                  {
+                    "ending": "cut_off",
+                    "failed_tests": {
+                      "names": [
+                        "app tests::login"
+                      ],
+                      "unlisted": 2
+                    },
+                    "name": "rust"
+                  },
+                  {
+                    "ending": "cancelled",
+                    "failed_tests": {
+                      "names": [
+                        "tests::lint"
+                      ]
+                    },
+                    "name": "lint"
+                  },
+                  {
+                    "ending": "reported",
+                    "name": "docs"
+                  }
+                ],
+                "kind": "run",
+                "reported": {}
+              }
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/5"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "kind": "branch",
+                "reported": {}
+              }
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/6"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "reported": {}
+              }
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/7"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "reported": {}
+              },
+              "state": "merged"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/8"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "reported": {}
+              },
+              "state": "waiting"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/9"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "reported": {}
+              },
+              "state": "running"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/10"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "reported": {}
+              },
+              "state": "finished"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/11"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "reported": {}
+              },
+              "state": "cancelled"
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/12"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {
+                  "reviews:3": {
+                    "author": "ann",
+                    "fingerprint": "{\"body\":\"Fix it\",\"dismissed\":false,\"stale\":false,\"state\":\"REQUEST_CHANGES\"}"
+                  }
+                },
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "kind": "pr",
+                "reported": {},
+                "unread_sources": [
+                  "inline"
+                ]
+              }
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/13"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {
+                  "shoal/review": {
+                    "description": "1/1 commit reviewed, 1 finding open: s3/t9",
+                    "name": "shoal/review",
+                    "revision": "0123456789abcdef0123456789abcdef01234567",
+                    "state": "failure"
+                  }
+                },
+                "comments": {},
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "held": {
+                  "head": "0123456789abcdef0123456789abcdef01234567",
+                  "updates": [
+                    {
+                      "check": {
+                        "description": "1/1 commit reviewed, 1 finding open: s3/t9",
+                        "name": "shoal/review",
+                        "result": "failure"
+                      },
+                      "kind": "ci_completed",
+                      "message": "shoal/review: failure",
+                      "url": "https://forge.example/team/repo/pulls/12"
+                    }
+                  ]
+                },
+                "kind": "pr",
+                "reported": {}
+              }
+            },
+            "selector": "s1"
+          },
+          {
+            "behind": true,
+            "facts": {
+              "state": "done"
+            },
+            "identity": {
+              "kind": "item",
+              "url": "https://forge.example/team/repo/pulls/14"
+            },
+            "late": true,
+            "name": "Named",
+            "partial": [
+              "machine 2"
+            ],
+            "position": {
+              "kind": "item",
+              "record": {
+                "checks": {},
+                "comments": {
+                  "discussion:3": {
+                    "author": "kim",
+                    "fingerprint": "Removed",
+                    "notice": "The merge queue removed the `merge` label"
+                  }
+                },
+                "conflict": null,
+                "conflict_at": {
+                  "base": "",
+                  "head": ""
+                },
+                "errors": {},
+                "kind": "pr",
+                "reported": {}
+              }
+            },
+            "selector": "s1"
+          }
+        ],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "watch",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "id": "machine",
+            "kind": "machine"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": false,
+          "created_at": 3,
+          "id": "new",
+          "on": [
+            "added"
+          ],
+          "owner": "00000000-0000-0000-0000-000000000000",
+          "path": "m:offline"
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 0",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "id": "space",
+            "kind": "space"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 1",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "id": "machine",
+            "kind": "machine"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 2",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "id": "repository",
+            "kind": "repository"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 3",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "alert",
+            "seq": 4
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 4",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "item",
+            "url": "https://forge.example/a/b/pulls/1"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 5",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "thread",
+            "number": 2,
+            "space": "space"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 6",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "approval",
+            "number": 3,
+            "space": "space"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 7",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "thread_post",
+            "number": 5,
+            "space": "space",
+            "thread": 2
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 8",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "item_post",
+            "number": 6,
+            "url": "https://forge.example/a/b/pulls/1"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 9",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "review",
+            "number": 7,
+            "workspace": "space"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      },
+      {
+        "members": [],
+        "watch": {
+          "begun": true,
+          "created_at": 1,
+          "id": "rooted 10",
+          "on": [
+            "added",
+            "removed",
+            "changed"
+          ],
+          "owner": "space",
+          "path": "m1/s:-done",
+          "root": {
+            "kind": "pr_review",
+            "number": 8,
+            "url": "https://forge.example/a/b/pulls/1"
+          },
+          "suspended": {
+            "completions": 1,
+            "since": 2
+          },
+          "unread": [
+            "machine 2"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "changes": [],
+    "delivery": {
+      "catching_up": false,
+      "dropped": 0,
+      "next": 1,
+      "owner": "00000000-0000-0000-0000-000000000000"
+    },
+    "reopened": true,
+    "space": "00000000-0000-0000-0000-000000000000",
+    "watches": []
+  }
+]

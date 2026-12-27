@@ -153,6 +153,7 @@ impl Spaces {
             "threads": threads,
             "queued": queued,
             "runs": runs,
+            "watches": self.records.saved_watches().watch_state(&self.store.state(), &space.id),
         }))
     }
 }

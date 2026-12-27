@@ -449,6 +449,48 @@ impl Fixture {
         self.others.done.lock().unwrap().remove(&self.owner);
     }
 
+    /// Remove the space at `at`, live or before its restore ended.
+    pub(crate) async fn remove(&self, at: i64) {
+        self.undo();
+        let at = shoal_protocol::time::UnixTime::from_seconds(at);
+        self.write(move |tx, owner| {
+            seeds::removal_record(tx, owner, None);
+            crate::keep(tx, owner, at);
+            seeds::forget_space(tx, owner)
+        })
+        .await;
+    }
+
+    /// Bring the space back as far as the end of its removal record.
+    pub(crate) async fn reopen(&self) {
+        self.write(|tx, owner| {
+            crate::reopen(tx, owner);
+            seeds::forget_removal_record(tx, owner);
+            seeds::bare_space(tx, owner)
+        })
+        .await;
+    }
+
+    /// End the restore of the space.
+    pub(crate) async fn give_back(&self) {
+        self.write(|tx, owner| {
+            crate::restore(tx, owner);
+            Ok(())
+        })
+        .await;
+    }
+
+    async fn write(
+        &self,
+        change: impl FnOnce(&Write<'_>, &SpaceId) -> Result<()> + Send + 'static,
+    ) {
+        let owner = self.owner.clone();
+        (self.watches.store)
+            .write(move |tx| change(tx, &owner))
+            .await
+            .unwrap();
+    }
+
     /// Whether the space takes no alert.
     pub(crate) fn deafen(&self, deaf: bool) {
         *self.others.deaf.lock().unwrap() = deaf;

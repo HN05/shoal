@@ -100,6 +100,7 @@ impl Spaces {
         );
         self.restore_progress(id, removed.progress.as_deref())
             .await?;
+        self.restore_watches(id).await?;
         let session_files = self
             .restore_agents(daemon, &removed, id, &mut warnings)
             .await;
@@ -125,6 +126,16 @@ impl Spaces {
             warnings,
             taken_over: None,
         })
+    }
+
+    async fn restore_watches(&self, id: &SpaceId) -> Result<()> {
+        let (records, id) = (self.records.clone(), id.clone());
+        (self.store)
+            .write(move |tx| {
+                records.saved_watches().restore_watches(tx, &id);
+                Ok(())
+            })
+            .await
     }
 
     async fn keep_carried_launch(&self, daemon: &dyn Daemon, removed: &RemovedSpace) -> Result<()> {

@@ -59,6 +59,7 @@ pub(crate) fn record_opened(
 pub fn record(tx: &Write<'_>, records: &dyn Records, space: &NewSpace<'_>) -> Result<SpaceNumber> {
     ensure_worktree_has_repository(tx, space.id, space.repository_id)?;
     let number = new_number(tx, records.numbers(), space)?;
+    records.saved_watches().reopen_watches(tx, space.id);
     let removed = restore::records::take(tx, space.id);
     let agent_started = removed.is_some_and(|removed| removed.agent_started);
     insert(tx, space, number, agent_started)?;

@@ -74,6 +74,7 @@ use shoal_protocol::state::ExecutionState;
 use shoal_protocol::state::Sleep;
 use shoal_protocol::status::IssueStatus;
 use shoal_protocol::time::UnixTime;
+use shoal_protocol::transfer::PackedWatches;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::tree::OwnAgents;
 
@@ -1195,6 +1196,40 @@ pub trait SavedWatchRecords: Send + Sync {
     /// Stop the watches of the space `id`, which is done, until its
     /// completion is undone.
     fn suspend_watches(&self, tx: &Write<'_>, id: &SpaceId, now: UnixTime);
+
+    /// Keep the watches of the space `id` with its removal record, which
+    /// `tx` recorded.
+    fn keep_watches(&self, tx: &Write<'_>, id: &SpaceId, now: UnixTime);
+
+    /// Keep the watches of the space `id` beyond its removal record, which
+    /// its restore is about to take.
+    fn reopen_watches(&self, tx: &Write<'_>, id: &SpaceId);
+
+    /// Give the space `id`, whose restore gave it its links, the watches
+    /// kept of it.
+    fn restore_watches(&self, tx: &Write<'_>, id: &SpaceId);
+
+    /// The watches of the space `id`, live or removed, for a package.
+    fn pack_watches(
+        &self,
+        state: &State,
+        id: &SpaceId,
+        now: UnixTime,
+    ) -> Result<Option<PackedWatches>>;
+
+    /// Keep the watches a package brought with the removal record of the
+    /// space `id`.
+    fn unpack_watches(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        watches: PackedWatches,
+        now: UnixTime,
+    ) -> Result<()>;
+
+    /// What a package of the space `id` would be out of date without: what
+    /// it watches and how far it heard of that.
+    fn watch_state(&self, state: &State, id: &SpaceId) -> serde_json::Value;
 }
 
 #[interface]

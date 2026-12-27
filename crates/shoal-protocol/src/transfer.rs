@@ -77,7 +77,15 @@ pub struct PackagedSpace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle: Option<u64>,
     pub record: RemovedSpace,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watches: Option<PackedWatches>,
 }
+
+/// The saved watches of a space with what each last saw, as `shoal-watches`
+/// packs them. Only the same release reads them.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(transparent)]
+pub struct PackedWatches(pub serde_json::Value);
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Sessions {

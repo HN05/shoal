@@ -277,6 +277,11 @@ fn space_import(
         bundle: (parts.bundles.get(id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),
         session_files: session_files(parts, &space),
+        // A copy is another space, and the original goes on watching.
+        watches: match manifest.copy {
+            Some(_) => None,
+            None => packaged.watches.clone(),
+        },
         space,
         copy: manifest.copy.is_some(),
         copies: BTreeMap::new(),

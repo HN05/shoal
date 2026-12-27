@@ -433,6 +433,12 @@ pub fn set_workspace_error(db: &Write<'_>, id: &SpaceId, error: Option<&str>) ->
     update_workspace(db, id, |row| row.record.error = error.map(str::to_owned))
 }
 
+/// As its expiry leaves the store.
+pub fn forget_removal_record(db: &Write<'_>, id: &SpaceId) {
+    let writer = crate::removed_spaces::RemovedSpaceWriter::new();
+    db.remove(&writer, &Key::new(id.as_str()));
+}
+
 /// Leaves the spaces that worked there.
 pub fn forget_worktree(db: &Write<'_>, id: &shoal_ids::worktree_ids::WorktreeId) {
     db.remove(&WorkspaceWriter::new(), &Key::new(id.as_str()));

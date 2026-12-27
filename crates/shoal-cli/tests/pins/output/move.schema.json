@@ -490,6 +490,16 @@
         },
         "sessions": {
           "$ref": "#/$defs/Sessions"
+        },
+        "watches": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PackedWatches"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3074,6 +3084,16 @@
               "type": "null"
             }
           ]
+        },
+        "watches": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PackedWatches"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3426,6 +3446,7 @@
       ],
       "type": "object"
     },
+    "PackedWatches": {},
     "Percent": {
       "format": "double",
       "type": "number"

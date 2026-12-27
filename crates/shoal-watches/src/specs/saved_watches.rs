@@ -6,16 +6,18 @@ use serde::{Deserialize, Serialize};
 use shoal_core::test_support::replay::{AwaitedAction, AwaitedReplay, Picks};
 use shoal_daemon_base::alerts::kept_unread;
 use shoal_ids::watch_ids::WatchId;
+use shoal_store::State;
 
+use crate::carry;
 use crate::evaluate::Look;
-use crate::records::{self, Position, SentAlert, StoredWatch, What};
+use crate::records::{self, Position, SentAlert, StoredChange, StoredDelivery, StoredWatch, What};
 use crate::stand_in::{Fixture, path};
 
 mod tests;
 
 /// The entity the watch follows.
 const ENTITY: &str = "three";
-const DONE_LONG_AGO: i64 = 1;
+const LONG_AGO: i64 = 1;
 
 #[derive(Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -87,8 +89,20 @@ enum Access {
     Unknown,
 }
 
+/// What the store has of the space's watch, in its records or beside its
+/// removal record.
+#[derive(Default)]
+struct Stored {
+    watch: Option<StoredWatch>,
+    members: Vec<records::Member>,
+    changes: Vec<StoredChange>,
+    delivery: Option<StoredDelivery>,
+}
+
 struct Code {
     fixture: Fixture,
+    /// Whether the space is removed, or its restore has yet to end.
+    away: bool,
     look: Option<Look>,
     happened: i64,
     /// Every watch the space saved, the oldest first.
@@ -101,14 +115,13 @@ struct Code {
 
 impl Code {
     fn observe(&self) -> Result<Spec> {
-        let owner = &self.fixture.owner;
         let state = self.fixture.watches.store.state();
-        let watch = records::watches_of(&state, owner).into_iter().next();
-        let members = watch.map(|watch| records::members_of(&state, &watch.id));
-        let delivery = records::delivery(&state, owner);
+        let stored = self.stored(&state);
+        let delivery =
+            (stored.delivery).unwrap_or_else(|| StoredDelivery::new(self.fixture.owner.clone()));
         Ok(Spec {
-            watch: self.watch(watch)?,
-            member: match members.unwrap_or_default().first() {
+            watch: self.watch(stored.watch.as_ref())?,
+            member: match stored.members.first() {
                 None => Followed::NoMember,
                 Some(member) => Followed::Follows(Member {
                     cursor: match member.position {
@@ -118,7 +131,7 @@ impl Code {
                     behind: member.behind,
                 }),
             },
-            waiting: (records::changes_of(&state, owner).into_iter())
+            waiting: (stored.changes.iter())
                 .map(|waits| Ok((waits.number, change(&waits.heard.what)?)))
                 .collect::<Result<_>>()?,
             number: delivery.next,
@@ -131,6 +144,35 @@ impl Code {
             heard: self.heard.clone(),
             repeated: self.repeated,
         })
+    }
+
+    fn stored(&self, state: &State) -> Stored {
+        let owner = &self.fixture.owner;
+        if self.away {
+            assert!(records::watches_of(state, owner).is_empty());
+            let kept = carry::kept_of(state, owner).cloned();
+            return kept.map_or_else(Stored::default, |mut kept| {
+                let watched = kept.watches.pop();
+                Stored {
+                    members: (watched.iter())
+                        .flat_map(|watched| watched.members.clone())
+                        .collect(),
+                    watch: watched.map(|watched| watched.watch),
+                    changes: kept.changes,
+                    delivery: Some(kept.delivery),
+                }
+            });
+        }
+        assert!(carry::kept_of(state, owner).is_none());
+        let watch = records::watches_of(state, owner).into_iter().next();
+        Stored {
+            members: watch.map_or_else(Vec::new, |watch| records::members_of(state, &watch.id)),
+            watch: watch.cloned(),
+            changes: (records::changes_of(state, owner).into_iter())
+                .cloned()
+                .collect(),
+            delivery: Some(records::delivery(state, owner)),
+        }
     }
 
     fn watch(&self, stored: Option<&StoredWatch>) -> Result<Saved> {
@@ -178,6 +220,7 @@ fn start() -> LocalBoxFuture<'static, Result<Code>> {
         fixture.world.reach("s", &[ENTITY]);
         Ok(Code {
             fixture,
+            away: false,
             look: None,
             happened: 0,
             saved: Vec::new(),
@@ -304,7 +347,7 @@ fn read<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
 
 fn complete<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
     async {
-        code.fixture.done(DONE_LONG_AGO).await;
+        code.fixture.done(LONG_AGO).await;
         Ok(())
     }
     .boxed_local()
@@ -315,17 +358,47 @@ fn undo<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
     taken()
 }
 
+/// Removing it again before its restore ends takes the same steps.
+fn remove<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
+    async {
+        code.fixture.remove(LONG_AGO).await;
+        code.away = true;
+        Ok(())
+    }
+    .boxed_local()
+}
+
+fn reopen<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
+    async {
+        code.fixture.reopen().await;
+        Ok(())
+    }
+    .boxed_local()
+}
+
+fn give_back<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
+    async {
+        code.fixture.give_back().await;
+        code.away = false;
+        Ok(())
+    }
+    .boxed_local()
+}
+
 fn restart<'a>(code: &'a mut Code, _: &'a Picks) -> Taken<'a> {
     async {
         code.look = None;
         code.fixture.restart().await;
+        let watches = &code.fixture.watches;
+        watches.finish_restores().await?;
+        code.away &= !shoal_store::spaces::exists(&watches.store.state(), &code.fixture.owner);
         Ok(())
     }
     .boxed_local()
 }
 
 fn replay() -> AwaitedReplay<Code, Spec> {
-    let actions: [(&str, AwaitedAction<Code>); 16] = [
+    let actions: [(&str, AwaitedAction<Code>); 20] = [
         ("init", |_, _| taken()),
         ("happen", happen),
         ("expire", expire),
@@ -341,6 +414,10 @@ fn replay() -> AwaitedReplay<Code, Spec> {
         ("read", read),
         ("complete", complete),
         ("undo", undo),
+        ("remove", remove),
+        ("removeAgain", remove),
+        ("reopen", reopen),
+        ("giveBack", give_back),
         ("restart", restart),
     ];
     AwaitedReplay::new(

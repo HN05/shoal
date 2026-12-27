@@ -148,6 +148,7 @@ pub(super) fn workspace_import(
         repository: Some((&repo.id).into()),
         bundle: (import.bundles.get(&workspace.space_id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),
+        watches: packaged.watches.clone(),
         space: workspace,
         copy: import.manifest.copy.is_some(),
         session_files: session_files.to_vec(),

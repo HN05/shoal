@@ -24,6 +24,7 @@ use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::{BlockerKind, ExecutionState};
+use shoal_protocol::transfer::PackedWatches;
 use shoal_spaces::daemon::{
     AgentRecord, AgentSettingsRecords, AgentTurn, AlertRecords, DemoRecords, Dropped,
     ExecutionRecords, JobRecords, LeaseRecords, LinkRecords, NumberRecords, PoolRecords,
@@ -275,6 +276,41 @@ impl WakeRecords for SpaceRecords {
 impl SavedWatchRecords for SpaceRecords {
     fn suspend_watches(&self, tx: &Write<'_>, id: &SpaceId, now: UnixTime) {
         shoal_watches::suspend(tx, id, now);
+    }
+
+    fn keep_watches(&self, tx: &Write<'_>, id: &SpaceId, now: UnixTime) {
+        shoal_watches::keep(tx, id, now);
+    }
+
+    fn reopen_watches(&self, tx: &Write<'_>, id: &SpaceId) {
+        shoal_watches::reopen(tx, id);
+    }
+
+    fn restore_watches(&self, tx: &Write<'_>, id: &SpaceId) {
+        shoal_watches::restore(tx, id);
+    }
+
+    fn pack_watches(
+        &self,
+        state: &State,
+        id: &SpaceId,
+        now: UnixTime,
+    ) -> Result<Option<PackedWatches>> {
+        shoal_watches::pack(state, id, now)
+    }
+
+    fn unpack_watches(
+        &self,
+        tx: &Write<'_>,
+        id: &SpaceId,
+        watches: PackedWatches,
+        now: UnixTime,
+    ) -> Result<()> {
+        shoal_watches::unpack(tx, id, watches, now)
+    }
+
+    fn watch_state(&self, state: &State, id: &SpaceId) -> serde_json::Value {
+        shoal_watches::heard_so_far(state, id)
     }
 }
 

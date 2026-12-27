@@ -273,6 +273,7 @@ impl PackagedSpaceExt for PackagedSpace {
             prerequisite: None,
             bundle: None,
             record: moved(removed),
+            watches: None,
         }
     }
 

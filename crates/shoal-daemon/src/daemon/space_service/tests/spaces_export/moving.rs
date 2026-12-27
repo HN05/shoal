@@ -845,6 +845,7 @@ async fn an_import_that_records_nothing_says_so() {
         repository: Some(crate::repository::Selector::from("no-such-repository")),
         bundle: None,
         prerequisite: None,
+        watches: None,
         space: packaged.record.clone(),
         copy: false,
         session_files: Vec::new(),

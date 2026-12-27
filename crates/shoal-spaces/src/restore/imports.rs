@@ -4,6 +4,7 @@ use crate::scope::Caller;
 use shoal_ids::{move_tickets::MoveTicket, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::repository::Selector;
 use shoal_protocol::transcripts::CarriedSessionFile;
+use shoal_protocol::transfer::PackedWatches;
 use shoal_refs::CommitId;
 use shoal_store::Write;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,7 @@ pub struct SpaceImport {
     pub space: RemovedSpace,
     pub copy: bool,
     pub session_files: Vec<CarriedSessionFile>,
+    pub watches: Option<PackedWatches>,
     /// The copies stand in for the originals as its parent and, for a workspace
     /// on its parent's branch, as the branch it builds on.
     pub copies: BTreeMap<SpaceId, SpaceId>,
@@ -43,6 +45,12 @@ pub struct SpaceImport {
     /// though they open only after this import.
     pub recorded: BTreeSet<SpaceId>,
     pub claim: Claim,
+}
+
+/// What the package carries of the space beside its removal record.
+struct Carried {
+    notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
+    watches: Option<PackedWatches>,
 }
 
 impl Spaces {
@@ -228,7 +236,10 @@ impl Spaces {
                 recording,
                 &import.session_files,
                 ticket,
-                import.notice_sequence,
+                Carried {
+                    notice_sequence: import.notice_sequence,
+                    watches: import.watches,
+                },
             )
             .await?;
         let taken_over = taken_over.map(|taken_over| newer_copy::keeping(taken_over, kept));
@@ -449,7 +460,7 @@ impl Spaces {
         (removed, kept): (RemovedSpace, Option<Checkpoint>),
         session_files: &[CarriedSessionFile],
         ticket: Option<&MoveTicket>,
-        notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
+        carried: Carried,
     ) -> Result<(RemovedSpace, Option<CheckpointNumber>)> {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
@@ -461,7 +472,11 @@ impl Spaces {
             let kept = record_import(tx, (record, kept), ticket.as_ref())?;
             records
                 .notices()
-                .continue_notice_sequence(tx, &id, notice_sequence)?;
+                .continue_notice_sequence(tx, &id, carried.notice_sequence)?;
+            if let Some(watches) = carried.watches {
+                let now = UnixTime::now();
+                (records.saved_watches()).unpack_watches(tx, &id, watches, now)?;
+            }
             Ok(kept)
         };
         match self.store.write(recording).await {

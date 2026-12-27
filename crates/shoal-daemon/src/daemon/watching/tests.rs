@@ -168,6 +168,29 @@ async fn a_done_space_catches_up_once_its_completion_is_undone() {
 }
 
 #[tokio::test]
+async fn a_restored_space_catches_up_with_the_watches_its_removal_kept() {
+    let (_root, manager) = manager().await;
+    let lead = space(&manager, "lead", None).await;
+    let work = space(&manager, "work", None).await;
+    let selector = SpaceSelector::id(&lead.id);
+
+    let _keeping = Keeping::of(&manager);
+    save(&manager, &lead.id, "s").await;
+    baseline(&manager, &lead.id).await;
+    remove(&manager, &lead).await;
+    rename(&manager, &work, "first").await;
+
+    let restored = (manager.spaces).restore_space(&*manager, &selector, None, Caller::root());
+    restored.await.unwrap();
+    let message = first_told(&manager, &lead.id).await;
+    assert!(
+        message.starts_with("What your saved watches saw"),
+        "{message}"
+    );
+    assert!(message.contains("renamed: first"), "{message}");
+}
+
+#[tokio::test]
 async fn a_set_tells_of_the_spaces_that_come_to_it_and_leave_it() {
     let (_root, manager) = manager().await;
     configure(&manager, "[cleanup.done]\nenabled = false\n").await;

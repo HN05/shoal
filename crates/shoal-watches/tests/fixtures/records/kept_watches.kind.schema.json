@@ -1,0 +1,1212 @@
+{
+  "$defs": {
+    "BranchName": {
+      "type": "string"
+    },
+    "Check": {
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "state",
+        "revision"
+      ],
+      "type": "object"
+    },
+    "CheckResult": {
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/CheckState"
+        }
+      },
+      "required": [
+        "name",
+        "result"
+      ],
+      "type": "object"
+    },
+    "CheckState": {
+      "enum": [
+        "pending",
+        "queued",
+        "in_progress",
+        "waiting",
+        "requested",
+        "expected",
+        "completed",
+        "success",
+        "neutral",
+        "skipped",
+        "warning",
+        "failure",
+        "error",
+        "timed_out",
+        "startup_failure",
+        "cancelled",
+        "action_required",
+        "stale"
+      ],
+      "type": "string"
+    },
+    "CommitId": {
+      "type": "string"
+    },
+    "Entry": {
+      "properties": {
+        "author": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "notice": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fingerprint"
+      ],
+      "type": "object"
+    },
+    "FactChange": {
+      "properties": {
+        "fact": {
+          "type": "string"
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fact"
+      ],
+      "type": "object"
+    },
+    "FailedJob": {
+      "properties": {
+        "ending": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/JobEnding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "failed_tests": {
+          "$ref": "#/$defs/FailedTests"
+        },
+        "name": {
+          "type": "string"
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "FailedTests": {
+      "properties": {
+        "names": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "unlisted": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "names"
+      ],
+      "type": "object"
+    },
+    "Heard": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        },
+        "what": {
+          "$ref": "#/$defs/What"
+        }
+      },
+      "required": [
+        "identity",
+        "selector",
+        "what",
+        "at"
+      ],
+      "type": "object"
+    },
+    "HeldPasses": {
+      "properties": {
+        "head": {
+          "type": "string"
+        },
+        "updates": {
+          "items": {
+            "$ref": "#/$defs/Update"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "updates"
+      ],
+      "type": "object"
+    },
+    "Identity": {
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "kind": {
+              "const": "space",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/MemberId"
+            },
+            "kind": {
+              "const": "machine",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RepositoryId"
+            },
+            "kind": {
+              "const": "repository",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "alert",
+              "type": "string"
+            },
+            "seq": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "seq"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item",
+              "type": "string"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "approval",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "thread_post",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "space": {
+              "$ref": "#/$defs/SpaceId"
+            },
+            "thread": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "space",
+            "thread",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item_post",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "review",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "workspace": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "workspace",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "pr_review",
+              "type": "string"
+            },
+            "number": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "url": {
+              "$ref": "#/$defs/ItemRef"
+            }
+          },
+          "required": [
+            "kind",
+            "url",
+            "number"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ItemDetails": {
+      "properties": {
+        "assignees": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "base": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BranchName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blocked_by": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "body": {
+          "type": "string"
+        },
+        "draft": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "milestone": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "body",
+        "labels",
+        "assignees"
+      ],
+      "type": "object"
+    },
+    "ItemRef": {
+      "type": "string"
+    },
+    "JobEnding": {
+      "enum": [
+        "reported",
+        "cancelled",
+        "cut_off"
+      ],
+      "type": "string"
+    },
+    "KeptWatch": {
+      "properties": {
+        "members": {
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "type": "array"
+        },
+        "watch": {
+          "$ref": "#/$defs/StoredWatch"
+        }
+      },
+      "required": [
+        "watch",
+        "members"
+      ],
+      "type": "object"
+    },
+    "MarkedAlert": {
+      "properties": {
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "seq": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "seq"
+      ],
+      "type": "object"
+    },
+    "Member": {
+      "properties": {
+        "behind": {
+          "type": "boolean"
+        },
+        "facts": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "late": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "partial": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "selector": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "required": [
+        "identity",
+        "selector"
+      ],
+      "type": "object"
+    },
+    "MemberId": {
+      "type": "string"
+    },
+    "MergeRevision": {
+      "properties": {
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "head",
+        "base"
+      ],
+      "type": "object"
+    },
+    "Path": {
+      "type": "string"
+    },
+    "Position": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "event",
+              "type": "string"
+            },
+            "last": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "source",
+            "last"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "item",
+              "type": "string"
+            },
+            "record": {
+              "$ref": "#/$defs/WatchRecord"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SnapshotState"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "record"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RepositoryId": {
+      "type": "string"
+    },
+    "Selector": {
+      "type": "string"
+    },
+    "SentAlert": {
+      "properties": {
+        "alert": {
+          "$ref": "#/$defs/MarkedAlert"
+        },
+        "changes": {
+          "items": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "alert",
+        "changes"
+      ],
+      "type": "object"
+    },
+    "SnapshotKind": {
+      "enum": [
+        "issue",
+        "pr",
+        "run",
+        "branch"
+      ],
+      "type": "string"
+    },
+    "SnapshotState": {
+      "enum": [
+        "open",
+        "closed",
+        "merged",
+        "waiting",
+        "running",
+        "failed",
+        "finished",
+        "cancelled"
+      ],
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    },
+    "StoredChange": {
+      "properties": {
+        "heard": {
+          "$ref": "#/$defs/Heard"
+        },
+        "number": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "owner": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "path": {
+          "$ref": "#/$defs/Path"
+        },
+        "watch": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WatchId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "owner",
+        "number",
+        "path",
+        "heard"
+      ],
+      "type": "object"
+    },
+    "StoredDelivery": {
+      "properties": {
+        "alert": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SentAlert"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "catching_up": {
+          "default": false,
+          "type": "boolean"
+        },
+        "dropped": {
+          "default": 0,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "next": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "owner": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "owner",
+        "next",
+        "dropped",
+        "catching_up"
+      ],
+      "type": "object"
+    },
+    "StoredWatch": {
+      "properties": {
+        "begun": {
+          "default": false,
+          "type": "boolean"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "id": {
+          "$ref": "#/$defs/WatchId"
+        },
+        "on": {
+          "$ref": "#/$defs/WatchedChanges"
+        },
+        "owner": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "path": {
+          "$ref": "#/$defs/Path"
+        },
+        "root": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Identity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suspended": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Suspension"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unread": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "owner",
+        "path",
+        "on",
+        "created_at",
+        "begun"
+      ],
+      "type": "object"
+    },
+    "Suspension": {
+      "properties": {
+        "completions": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "since": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "since",
+        "completions"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    },
+    "Update": {
+      "properties": {
+        "check": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CheckResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/UpdateKind"
+        },
+        "message": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "workspace": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "url",
+        "kind",
+        "message"
+      ],
+      "type": "object"
+    },
+    "UpdateKind": {
+      "enum": [
+        "comment",
+        "ci_completed",
+        "merge_conflict",
+        "closed",
+        "merged",
+        "reopened",
+        "edited",
+        "lookup_failed",
+        "base_merged",
+        "assigned"
+      ],
+      "type": "string"
+    },
+    "WatchId": {
+      "type": "string"
+    },
+    "WatchRecord": {
+      "properties": {
+        "authored": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Check"
+          },
+          "type": "object"
+        },
+        "comments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": "object"
+        },
+        "conflict": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "conflict_at": {
+          "$ref": "#/$defs/MergeRevision",
+          "default": {
+            "base": "",
+            "head": ""
+          }
+        },
+        "conflict_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "details": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ItemDetails"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errors": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "failed_jobs": {
+          "items": {
+            "$ref": "#/$defs/FailedJob"
+          },
+          "type": "array"
+        },
+        "finish": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "held": {
+          "$ref": "#/$defs/HeldPasses"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnapshotKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merge_commit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommitId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "own_change_at": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnixTime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reported": {
+          "additionalProperties": {
+            "$ref": "#/$defs/UnixTime"
+          },
+          "default": {},
+          "type": "object"
+        },
+        "reported_conflict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MergeRevision"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unread_sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "comments",
+        "checks",
+        "conflict",
+        "conflict_at",
+        "errors",
+        "reported"
+      ],
+      "type": "object"
+    },
+    "WatchedChange": {
+      "enum": [
+        "added",
+        "removed",
+        "changed"
+      ],
+      "type": "string"
+    },
+    "WatchedChanges": {
+      "items": {
+        "$ref": "#/$defs/WatchedChange"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "What": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "added",
+              "type": "string"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "state"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "removed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "access_lost",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/FactChange",
+          "properties": {
+            "kind": {
+              "const": "fact",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "event",
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "gap",
+              "type": "string"
+            },
+            "now": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "now"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "changes": {
+      "items": {
+        "$ref": "#/$defs/StoredChange"
+      },
+      "type": "array"
+    },
+    "delivery": {
+      "$ref": "#/$defs/StoredDelivery"
+    },
+    "reopened": {
+      "type": "boolean"
+    },
+    "space": {
+      "$ref": "#/$defs/SpaceId"
+    },
+    "watches": {
+      "items": {
+        "$ref": "#/$defs/KeptWatch"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "space",
+    "watches",
+    "changes",
+    "delivery"
+  ],
+  "title": "KeptWatches",
+  "type": "object"
+}

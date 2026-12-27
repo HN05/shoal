@@ -1,5 +1,6 @@
 use shoal_store::schema::{ABSENT_AT_FLOOR, Migration, Schema};
 
+use crate::carry::KeptKind;
 use crate::records::{ChangeKind, DeliveryKind, MemberKind, WatchKind};
 
 pub static SCHEMA: Schema = Schema {
@@ -15,6 +16,7 @@ pub static SCHEMA: Schema = Schema {
         MemberKind::INFO,
         ChangeKind::INFO,
         DeliveryKind::INFO,
+        KeptKind::INFO,
     ],
 };
 

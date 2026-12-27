@@ -13,6 +13,7 @@ use crate::{
     transfer::{Carrying, ExportedSpace, Manifest, MoveDestination, SessionSource},
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::time::UnixTime;
 use shoal_protocol::transcripts::Environments;
 
 mod bundles;
@@ -276,7 +277,7 @@ impl Spaces {
         sessions.retain(|found| !is_kept(found));
         sessions.extend(kept);
         let mut manifest = manifest;
-        self.carry_notice_sequences(&mut manifest);
+        self.carry_stored(&mut manifest)?;
         let bundles = bundles::deliver_all(repos, &mut manifest).await?;
         let paths = bundles.iter().map(bundles::Bundle::path).collect();
         let (manifest, left_out) = crate::transfer::export(manifest, sessions, paths, file).await?;
@@ -284,14 +285,19 @@ impl Spaces {
         Ok((manifest, warnings))
     }
 
-    fn carry_notice_sequences(&self, manifest: &mut Manifest) {
+    /// What the package takes from the store as it is written.
+    fn carry_stored(&self, manifest: &mut Manifest) -> Result<()> {
         let state = self.store.state();
+        let now = UnixTime::now();
         for packaged in crate::transfer::packaged_mut(manifest) {
             packaged.notice_sequence = self
                 .records
                 .notices()
                 .notice_sequence(&state, &packaged.record.space_id);
+            let watches = self.records.saved_watches();
+            packaged.watches = watches.pack_watches(&state, &packaged.record.space_id, now)?;
         }
+        Ok(())
     }
 
     /// A session left out gets a warning, and starts over on the importing

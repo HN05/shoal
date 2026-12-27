@@ -1099,6 +1099,7 @@ async fn a_root_move_takes_the_session_files_kept_for_chats_without_a_repository
         repository: None,
         bundle: None,
         prerequisite: None,
+        watches: None,
         space: record,
         copy: false,
         session_files: vec![carried],

@@ -97,6 +97,7 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
         space: PackagedSpace {
             notice_sequence: Default::default(),
             prerequisite: None,
+            watches: None,
             bundle: None,
             record: moved(record.clone()),
         },
@@ -284,6 +285,7 @@ fn manifest_with_sessions() -> Manifest {
         space: PackagedSpace {
             notice_sequence: Default::default(),
             prerequisite: None,
+            watches: None,
             bundle: None,
             record: moved(workspace),
         },

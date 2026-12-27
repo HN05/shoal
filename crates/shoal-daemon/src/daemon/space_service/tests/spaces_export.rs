@@ -101,6 +101,7 @@ fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,
         prerequisite: None,
+        watches: None,
         space: chat,
         copy: false,
         session_files: Vec::new(),

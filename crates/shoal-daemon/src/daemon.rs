@@ -755,6 +755,13 @@ async fn start(
     {
         log!("{error:#}");
     }
+    let watches = manager.watches.finish_restores();
+    if let Err(error) = startup
+        .step("resuming the watches of interrupted restores", watches)
+        .await
+    {
+        log!("{error:#}");
+    }
     let gate = manager.gate.recover_gate_runs(&*manager);
     if let Err(error) = startup.step("stopping interrupted gate runs", gate).await {
         log!("{error:#}");

@@ -1,14 +1,22 @@
 // How a space hears once of what a watch saw of an entity, across
-// completions, their undo and restarts of the daemon.
+// completions, their undo, removals, restores and restarts of the daemon.
 //
 // A look reads the entity, then records what it read in one transaction.
 // Between the two, the space can be done, its completion undone and the
-// watch saved anew.
+// watch saved anew. It can also be removed and restored.
+//
+// A removal keeps what the watch has beside the removal record. A restore
+// takes that record first and gives the space its watch once it has its
+// links again. The daemon can end between the two.
 //
 // Retention keeps an event far longer than a look takes, so events expire
-// here only while the space is done and no look runs.
+// here only while nothing reads for the space and no look runs.
 module saved_watches {
   type Access = Reads | Refused | Unknown
+
+  // A restore took the removal record of a reopened space and has yet to
+  // give it its watch.
+  type Presence = Live | Removed | Reopened
 
   // A change that waits for the space.
   type Change = Happened(int) | Gap | Added | AccessLost
@@ -41,10 +49,11 @@ module saved_watches {
   var access: Access
 
   var done: bool
+  var presence: Presence
   // Whether nothing takes an alert for the space.
   var deaf: bool
 
-  // What the daemon stores.
+  // What the daemon stores, for the space or beside its removal record.
   var watch: Saved
   var member: Followed
   var waiting: int -> Change
@@ -64,9 +73,10 @@ module saved_watches {
   var owed: Set[int]
   var lost: Set[int]
   var gaps: Set[int]
-  // The catch-ups the space was sent since it was last done.
+  // The catch-ups the space was sent since it was last done or removed.
   var catchUps: int
-  // The newest event as its completion was last undone.
+  // The newest event as its completion was last undone or its last restore
+  // ended.
   var undone: int
 
   pure def suspended(w: Saved): bool = match w {
@@ -134,6 +144,7 @@ module saved_watches {
     expired' = 0,
     access' = Reads,
     done' = false,
+    presence' = Live,
     deaf' = false,
     watch' = NoWatch,
     member' = NoMember,
@@ -153,7 +164,9 @@ module saved_watches {
   }
 
   action sameEntity = all { happened' = happened, expired' = expired, access' = access }
-  action sameSpace = all { done' = done, deaf' = deaf, undone' = undone }
+  action sameSpace = all {
+    done' = done, presence' = presence, deaf' = deaf, undone' = undone,
+  }
   action sameWatch = all { watch' = watch, member' = member, ids' = ids }
   action sameChanges = all { waiting' = waiting, number' = number }
   action sameTold = all {
@@ -162,6 +175,9 @@ module saved_watches {
   }
   action sameOwed = all { owed' = owed, lost' = lost, gaps' = gaps }
   action sameStore = all { sameWatch, sameChanges, sameTold, sameOwed }
+
+  // Whether nothing reads for the space or tells it of anything.
+  val away = done or presence != Live
 
   val unheard = {
     val unread = match member {
@@ -181,7 +197,7 @@ module saved_watches {
   }
 
   action expire = all {
-    done,
+    away,
     look == NoLook,
     expired < happened,
     happened' = happened,
@@ -204,6 +220,7 @@ module saved_watches {
     now != deaf,
     deaf' = now,
     done' = done,
+    presence' = presence,
     undone' = undone,
     sameEntity, sameStore,
     look' = look,
@@ -211,7 +228,7 @@ module saved_watches {
 
   // Nothing would tell a done space of changes, so it saves no watch.
   action save = all {
-    not(done),
+    not(away),
     watch == NoWatch,
     watch' = Watching({ id: ids + 1, begun: false, suspended: 0 }),
     ids' = ids + 1,
@@ -222,6 +239,7 @@ module saved_watches {
 
   // An explicit unwatch forgets what waits, but an alert already sent stays.
   action unwatch = all {
+    presence == Live,
     watch != NoWatch,
     watch' = NoWatch,
     ids' = ids,
@@ -237,7 +255,7 @@ module saved_watches {
 
   action beginLook(answered: bool): bool = all {
     look == NoLook,
-    not(done),
+    not(away),
     watch != NoWatch,
     look' = Looking({
       watch: watch, last: happened, expired: expired, access: access, answered: answered,
@@ -281,7 +299,7 @@ module saved_watches {
     | Looking(read) => all {
       look' = NoLook,
       sameEntity, sameSpace,
-      if (done or read.watch != watch) sameStore
+      if (away or read.watch != watch) sameStore
       else match watch {
         | NoWatch => sameStore
         | Watching(w) => {
@@ -318,23 +336,20 @@ module saved_watches {
     | _ => all { false, sameEntity, sameSpace, sameStore, look' = look }
   }
 
-  action complete = all {
-    not(done),
-    done' = true,
-    deaf' = deaf,
-    undone' = undone,
+  // The space takes back what it has not read.
+  val untold = match told {
+    | Heard(alert) => waiting.without(alert.changes)
+    | _ => waiting
+  }
+
+  action suspend = all {
     watch' = match watch {
       | NoWatch => NoWatch
       | Watching(w) => Watching({ ...w, suspended: w.suspended + 1 })
     },
     ids' = ids,
     member' = member,
-    // The space takes back what it has not read.
-    waiting' = match told {
-      | Heard(alert) => waiting.without(alert.changes)
-      | _ => waiting
-    },
-    number' = number,
+    waiting' = untold,
     told' = Nothing,
     // The look that ends this suspension catches up anew.
     catchingUp' = false,
@@ -345,19 +360,75 @@ module saved_watches {
     look' = look,
   }
 
+  action complete = all {
+    not(away),
+    done' = true,
+    presence' = presence,
+    deaf' = deaf,
+    undone' = undone,
+    suspend,
+    number' = number,
+  }
+
+  // A restored space is not done. One that has no watch and nothing to hear
+  // of leaves nothing.
+  action remove = {
+    val keeps = watch != NoWatch or untold.keys() != Set()
+    all {
+      presence == Live,
+      done' = false,
+      presence' = Removed,
+      deaf' = deaf,
+      undone' = undone,
+      suspend,
+      number' = if (keeps) number else 1,
+    }
+  }
+
+  // The space is removed again before its restore ends.
+  action removeAgain = all {
+    presence == Reopened,
+    turnPresence(Removed),
+  }
+
+  action reopen = all {
+    presence == Removed,
+    turnPresence(Reopened),
+  }
+
+  action giveBack = all {
+    presence == Reopened,
+    turnPresence(Live),
+  }
+
+  action turnPresence(now: Presence): bool = all {
+    presence' = now,
+    done' = done,
+    deaf' = deaf,
+    undone' = if (now == Live) happened else undone,
+    sameEntity, sameStore,
+    look' = look,
+  }
+
   action undo = all {
     done,
     done' = false,
+    presence' = presence,
     deaf' = deaf,
     undone' = happened,
     sameEntity, sameStore,
     look' = look,
   }
 
-  // A daemon that starts again loses the look its last one made.
+  // A daemon that starts again loses the look its last one made and ends
+  // the restore that one began.
   action restart = all {
-    look != NoLook,
-    sameEntity, sameSpace, sameStore,
+    look != NoLook or presence == Reopened,
+    presence' = if (presence == Reopened) Live else presence,
+    undone' = if (presence == Reopened) happened else undone,
+    done' = done,
+    deaf' = deaf,
+    sameEntity, sameStore,
     look' = NoLook,
   }
 
@@ -374,15 +445,15 @@ module saved_watches {
 
   // What interrupts the watch comes rarely, so that most traces get far.
   action step = any {
-    any { happen, expire, show, hear, save, begin, record, read, undo },
-    any { happen, expire, show, hear, save, begin, record, read, undo },
-    any { happen, expire, show, hear, save, begin, record, read, undo },
-    any { happen, expire, show, hear, save, begin, record, read, undo },
-    any { hide, deafen, unwatch, complete, restart, beginUnanswered },
+    any { happen, expire, show, hear, save, begin, record, read, undo, reopen, giveBack },
+    any { happen, expire, show, hear, save, begin, record, read, undo, reopen, giveBack },
+    any { happen, expire, show, hear, save, begin, record, read, undo, reopen, giveBack },
+    any { happen, expire, show, hear, save, begin, record, read, undo, reopen, giveBack },
+    any { hide, deafen, unwatch, complete, remove, removeAgain, restart, beginUnanswered },
   }
 
-  // Nothing wakes a space that is done.
-  val silentWhileDone = done implies not(isUnread(told))
+  // Nothing wakes a space that is done or removed.
+  val silentWhileAway = away implies not(isUnread(told))
 
   val toldOnce = not(repeated)
 
@@ -402,11 +473,11 @@ module saved_watches {
   // The look that ends a suspension reads all that happened during it.
   val catchUpIsWhole = match member {
     | NoMember => true
-    | Follows(m) => done or suspended(watch) or m.behind or m.cursor >= undone
+    | Follows(m) => away or suspended(watch) or m.behind or m.cursor >= undone
   }
 
   val invariants = all {
-    silentWhileDone, toldOnce, nothingForgotten, gapsAreTold, oneCatchUp,
+    silentWhileAway, toldOnce, nothingForgotten, gapsAreTold, oneCatchUp,
     catchUpIsWhole,
   }
 
@@ -476,6 +547,27 @@ module saved_watches {
       .then(complete).then(happen).then(undo).then(hear)
       .then(beginUnanswered).then(record).expect(isUnread(told) and catchUps == 0)
       .then(read).then(lookOnce).expect(isUnread(told) and catchUps == 1)
+
+  run removedTest =
+    watching
+      .then(happen).then(lookOnce).then(remove)
+      .expect(told == Nothing and events(waiting) == Set(1))
+      .then(happen).then(reopen).then(restart)
+      .then(lookOnce)
+      .expect(told == Unread({ changes: Set(1, 2), shown: Set(1, 2) }) and catchUps == 1)
+
+  // A look from before the removal tells nothing after the restore.
+  run staleRemovalTest =
+    watching
+      .then(happen).then(begin).then(remove).then(reopen).then(giveBack)
+      .then(record).expect(told == Nothing and suspended(watch))
+      .then(lookOnce).expect(events(waiting) == Set(1) and catchUps == 1)
+
+  run removedAgainTest =
+    watching
+      .then(happen).then(lookOnce).then(complete).then(remove).then(reopen).then(removeAgain)
+      .then(reopen).then(giveBack).then(lookOnce)
+      .expect(events(waiting) == Set(1) and isUnread(told))
 
   run refusedAlertTest =
     watching

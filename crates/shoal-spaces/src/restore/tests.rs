@@ -1617,6 +1617,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
         repository: Some((&repo.id).into()),
         bundle: None,
         prerequisite: None,
+        watches: None,
         space: manager.spaces.removed_space(&selector).await.unwrap(),
         copy: false,
         session_files: Vec::new(),

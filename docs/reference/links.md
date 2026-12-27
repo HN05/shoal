@@ -376,6 +376,9 @@ not read and what it missed meanwhile. A watch that Shoal cannot read then
 reports once it can. Where Shoal cannot tell everything that happened, the
 alert says so and gives the current state.
 
+The watches of a removed space come back with `shoal restore`, and a move
+takes them along. Both report what the space missed in the same way.
+
 ## Unlink items
 
 ```sh

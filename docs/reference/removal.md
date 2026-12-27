@@ -264,8 +264,9 @@ A scoped caller lists the checkpoints of any workspace it
 
 ### Removal records
 
-Ordinary removal saves the parent, links, priority, mode and agent recovery
-data. Commands cannot resume. A pending launch retains its blockers.
+Ordinary removal saves the parent, links, priority, mode,
+[saved watches](links.md#saved-watches) and agent recovery data. Commands
+cannot resume. A pending launch retains its blockers.
 Workspace records expire with the checkpoint. Chat records last
 `retention_days`. Disposable spaces and already deleted worktrees lack
 the usual recovery data.

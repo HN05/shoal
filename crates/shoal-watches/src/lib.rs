@@ -7,6 +7,7 @@ use shoal_daemon_base::gates::Gates;
 use shoal_daemon_base::slow_record::SlowRecord;
 use shoal_store::Store;
 
+mod carry;
 pub mod daemon;
 mod deliver;
 mod evaluate;
@@ -26,6 +27,7 @@ mod stand_in;
 mod tell;
 pub mod turns;
 
+pub use carry::{heard_so_far, keep, pack, reopen, restore, unpack};
 pub use deliver::suspend;
 pub use migrations::SCHEMA;
 pub use records::{Member, Position};

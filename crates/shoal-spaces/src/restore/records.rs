@@ -101,9 +101,12 @@ impl Spaces {
         };
         let removed = for_removal(keeping_held(&self.store.state(), removed));
         let record = removed.clone();
+        let records = self.records.clone();
         self.store
             .write(move |db| {
                 self::record(db, &record);
+                let watches = records.saved_watches();
+                watches.keep_watches(db, &record.space_id, UnixTime::now());
                 Ok(())
             })
             .await?;

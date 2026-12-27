@@ -327,7 +327,7 @@ async fn undoing_done_tells_what_waited_and_what_was_missed_once() {
     assert_eq!(
         fixture.told().await,
         [concat!(
-            "What your saved watches saw while this space was done:\n",
+            "What your saved watches saw while this space was done or removed:\n",
             "s3 \"three\":\n  linked: unread\n  linked: missed\n  unlinked: missed\n",
             "s4 \"four\": no longer in s"
         )]
@@ -380,7 +380,7 @@ async fn a_history_that_expired_is_a_gap_with_what_is_known_now() {
     assert_eq!(
         fixture.told().await,
         [concat!(
-            "What your saved watches saw while this space was done:\n",
+            "What your saved watches saw while this space was done or removed:\n",
             "s3 \"three\": Shoal may have missed changes; now state in progress"
         )]
     );
@@ -398,7 +398,7 @@ async fn a_catch_up_redacts_what_the_space_lost_access_to_meanwhile() {
     assert_eq!(
         told,
         [concat!(
-            "What your saved watches saw while this space was done:\n",
+            "What your saved watches saw while this space was done or removed:\n",
             "You can no longer read 1 entity they followed."
         )]
     );

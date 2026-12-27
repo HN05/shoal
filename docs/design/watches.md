@@ -108,5 +108,20 @@ other. If the space is done again first, its catch-up starts over.
 
 The [model](../../crates/shoal-watches/specs/saved_watches.qnt) checks that
 nothing is told twice, forgotten or told while the space is done, across
-restarts, repeated completions and lost access. Its traces replay against
-the store.
+restarts, repeated completions, removals, restores and lost access. Its
+traces replay against the store.
+
+## Removed and moved
+
+A removal suspends the space's watches as `done` does and keeps them beside
+its removal record. They go when the record expires. A restore gives them back
+once the space has its links again, which its watches may read, and the space
+catches up in one alert. The next start of the daemon finishes a restore that
+was cut short.
+
+A package takes them to another machine. Machines number their own
+repositories, so the package names the origin of each repository that a path
+starts from, and the watch follows the repository registered there with that
+origin. Without one, the watch ends and says so, as does a watch of an alert,
+which only its own machine has. A copy gets no watches, since the original
+keeps watching.
