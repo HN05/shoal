@@ -219,7 +219,7 @@ fn removal_takes_the_project_down_with_its_volumes_even_without_its_worktree() {
     fs::remove_dir_all(deleted["path"].as_str().unwrap()).unwrap();
 
     fixture.ok(&["rm", "--wait", &fixture.id("removed"), "--yes"]);
-    fixture.remove_deleted("deleted");
+    fixture.remove_deleted(&deleted);
     for project in &projects {
         assert_eq!(commands(&fixture, project), ["up", "down"]);
     }

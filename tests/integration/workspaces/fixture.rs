@@ -213,18 +213,19 @@ impl Fixture {
         PathBuf::from(failed["path"].as_str().unwrap())
     }
 
-    /// Removes the workspace `name`, whose directory the test deleted. The
-    /// daemon may notice the deletion and remove it first.
-    pub(crate) fn remove_deleted(&self, name: &str) {
-        let id = self.id(name);
-        let output = self.run(&["rm", "--wait", &id, "--yes"]);
+    /// Removes `workspace`, whose directory the test deleted. The daemon may
+    /// notice the deletion and remove it first, after which its name finds
+    /// nothing, so this takes the record `add` answered with.
+    pub(crate) fn remove_deleted(&self, workspace: &Value) {
+        let id = workspace["id"].as_str().unwrap();
+        let output = self.run(&["rm", "--wait", id, "--yes"]);
         if output.status.success() {
             return;
         }
         let refusal = String::from_utf8_lossy(&output.stderr);
         assert!(names_a_removal(&refusal), "{}", printed(&output));
         wait_until("the daemon's removal", || {
-            !self.run(&["status", &id]).status.success()
+            !self.run(&["status", id]).status.success()
         });
     }
 

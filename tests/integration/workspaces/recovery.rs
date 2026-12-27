@@ -689,20 +689,19 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
 #[test]
 fn deleted_worktrees_are_forgotten_even_when_their_metadata_is_unverifiable() {
     let fixture = Fixture::new();
-    let mut paths = Vec::new();
-    for name in ["deleted", "moved"] {
+    let [deleted, moved] = ["deleted", "moved"].map(|name| {
         let workspace = fixture.add(name);
         unmark_owner(&workspace);
-        paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
-    }
-    fs::remove_dir_all(&paths[0]).unwrap();
+        workspace
+    });
+    fs::remove_dir_all(deleted["path"].as_str().unwrap()).unwrap();
     let elsewhere = fixture.root.path().join("elsewhere");
     git(
         &fixture.repo,
         &[
             "worktree",
             "move",
-            paths[1].to_str().unwrap(),
+            moved["path"].as_str().unwrap(),
             elsewhere.to_str().unwrap(),
         ],
     );
@@ -715,7 +714,7 @@ fn deleted_worktrees_are_forgotten_even_when_their_metadata_is_unverifiable() {
             .success()
     );
     assert!(elsewhere.join("tracked").exists());
-    fixture.remove_deleted("deleted");
+    fixture.remove_deleted(&deleted);
     let names: Vec<_> = fixture
         .ok(&["list"])
         .as_array()
@@ -868,7 +867,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         "work",
     );
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
-    fixture.remove_deleted("explicit");
+    fixture.remove_deleted(&workspace);
     assert!(!git(&fixture.repo, &["rev-parse", "refs/heads/explicit"]).is_empty());
 
     let missing_parent = fixture.add("missing-parent");
@@ -893,7 +892,7 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
         &["worktree", "remove", missing_path.to_str().unwrap()],
     );
     fs::remove_dir_all(missing_path.parent().unwrap()).unwrap();
-    fixture.remove_deleted("missing-parent");
+    fixture.remove_deleted(&missing_parent);
     assert!(!git(&fixture.repo, &["rev-parse", "refs/heads/missing-parent"]).is_empty());
 
     assert_eq!(
