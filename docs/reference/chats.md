@@ -88,9 +88,10 @@ events pass up to the next coordinator.
 
 A chat works in its repository's checkout, never in a workspace's worktree.
 To debug, audit or review a workspace's live work, committed and uncommitted,
-start the chat with `--read WORKSPACE`, or have a running chat
-[read](workspaces.md#read-another-spaces-worktree) it. `--in` in a mode that
-sets `worktree = false` is refused and names `--read`.
+start the chat with `--read WORKSPACE`, or have a running chat get
+[read access](workspaces.md#give-a-space-access-to-a-worktree) with
+`shoal worktree read`. `--in` in a mode that sets `worktree = false` is
+refused and names `--read`.
 
 ## Give a chat a worktree
 
