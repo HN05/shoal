@@ -57,7 +57,7 @@ async fn each_event_tallies_its_store_steps_without_the_wait_for_the_event() {
     advance(Duration::from_secs(600)).await;
 
     let (release, held) = std::sync::mpsc::channel();
-    let mut busy = Box::pin(agents.store.read(move |_| Ok(held.recv()?)));
+    let mut busy = Box::pin(agents.store.write(move |_| Ok(held.recv()?)));
     assert_pending(&mut busy).await;
     let stopped = ExecutionEvent::CommandStopped {
         argv: vec!["make".into()],
