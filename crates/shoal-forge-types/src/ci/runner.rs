@@ -10,6 +10,9 @@ use crate::{
     numbers::{JobId, PullNumber, RunId},
 };
 
+mod labels;
+pub use labels::JobLabels;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WaitingJob {
     pub handle: String,
@@ -17,7 +20,7 @@ pub struct WaitingJob {
     pub id: JobId,
     pub run: RunId,
     pub name: String,
-    pub labels: Vec<String>,
+    pub labels: JobLabels,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

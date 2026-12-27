@@ -4,7 +4,7 @@ use std::{
 };
 
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::forge::items::reference::ItemRef;
+use shoal_protocol::forge::{ci::runner::JobLabels, items::reference::ItemRef};
 use shoal_protocol::hub::{
     numbering::Revision,
     pool::{HeardRevision, JobReport},
@@ -22,7 +22,7 @@ pub(crate) const REMEMBERED: Duration = Duration::from_secs(60 * 60);
 pub(crate) struct Kept {
     pub(crate) space: SpaceId,
     pub(crate) handle: String,
-    pub(crate) labels: Vec<String>,
+    pub(crate) labels: JobLabels,
     pub(crate) seen_in: Revision,
     pub(crate) claimer: Option<MemberId>,
     pub(crate) recorded_in: Option<Revision>,

@@ -19,7 +19,7 @@ use shoal_forge_types::{
     ForgeRepo,
     backends::ForgeKind,
     capability::Capability,
-    ci::runner::{JobRun, WaitingJob},
+    ci::runner::{JobLabels, JobRun, WaitingJob},
     numbers::{JobId, RunId, RunnerId},
     raw::HttpMethod,
 };
@@ -251,12 +251,23 @@ impl ForgeRepo {
         self.kind().runner_label(label)
     }
 
+    /// `labels` as the forge matches them, such as GitHub's whatever their
+    /// case.
+    pub fn job_labels(&self, labels: &[String]) -> JobLabels {
+        (labels.iter())
+            .map(|label| self.runner_label(label))
+            .collect()
+    }
+
     pub async fn waiting_jobs(
         &self,
         account: &Account,
         labels: &[String],
     ) -> Result<Vec<WaitingJob>> {
         let mut jobs = self.kind().waiting_jobs(self, account, labels).await?;
+        for job in &mut jobs {
+            job.labels = self.job_labels(&job.labels);
+        }
         jobs.sort_by_key(|job| job.id);
         Ok(jobs)
     }
@@ -311,7 +322,11 @@ impl ForgeRepo {
         run: RunId,
         runner: RunnerId,
     ) -> Result<Option<WaitingJob>> {
-        self.kind().runner_job(self, account, run, runner).await
+        let job = self.kind().runner_job(self, account, run, runner).await?;
+        Ok(job.map(|job| WaitingJob {
+            labels: self.job_labels(&job.labels),
+            ..job
+        }))
     }
 
     pub async fn job_taker(&self, account: &Account, job: &WaitingJob) -> Result<JobTaker> {

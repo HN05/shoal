@@ -74,3 +74,27 @@ fn runner_labels_compare_as_each_forge_matches_them() {
     let forgejo = on(ForgeKind::Forgejo);
     assert_ne!(forgejo.runner_label("Shoal"), forgejo.runner_label("SHOAL"));
 }
+
+#[test]
+fn a_job_s_labels_are_the_set_its_forge_matches() {
+    let on = |kind| ForgeRepo::on(kind, "forge.example".into(), "team/repo", "https").unwrap();
+    let labels = |forge: &ForgeRepo, names: &[&str]| {
+        forge.job_labels(
+            &names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let github = on(ForgeKind::GitHub);
+    assert_eq!(
+        labels(&github, &["Shoal", "linux", "SHOAL"]),
+        labels(&github, &["Linux", "shoal"])
+    );
+    let forgejo = on(ForgeKind::Forgejo);
+    assert_ne!(labels(&forgejo, &["Shoal"]), labels(&forgejo, &["shoal"]));
+    assert_eq!(
+        labels(&forgejo, &["shoal", "linux", "shoal"]),
+        labels(&forgejo, &["linux", "shoal"])
+    );
+}

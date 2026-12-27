@@ -51,7 +51,7 @@ fn pool() -> impl Strategy<Value = Vec<Kept>> {
                 job.recorded_in = recorded_in.map(rev);
                 job.links = links;
                 if gpu {
-                    job.labels = labels(&["gpu"]);
+                    job.labels = labels(&["gpu"]).into();
                 }
                 job
             })

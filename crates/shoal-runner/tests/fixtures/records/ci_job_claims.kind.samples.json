@@ -115,8 +115,8 @@
       "job": {
         "id": 9,
         "labels": [
-          "shoal",
-          "large"
+          "large",
+          "shoal"
         ],
         "name": "release",
         "run": 5

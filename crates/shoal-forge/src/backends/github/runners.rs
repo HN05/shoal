@@ -153,7 +153,7 @@ fn queued_job(value: &Value) -> Result<Option<WaitingJob>> {
         id,
         run: RunId::new(value["run_id"].as_u64().context("Actions job has no run")?),
         name: text(&value["name"]).context("Actions job has no name")?,
-        labels: names(&value["labels"]),
+        labels: names(&value["labels"]).into(),
     }))
 }
 
@@ -250,7 +250,7 @@ async fn runner_job(
         id,
         run,
         name: text(&job["name"]).context("Actions job has no name")?,
-        labels: names(&job["labels"]),
+        labels: names(&job["labels"]).into(),
     }))
 }
 

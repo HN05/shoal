@@ -20068,6 +20068,7 @@
             "type": "string"
           },
           "labels": {
+            "description": "Sorted, each once.",
             "items": {
               "type": "string"
             },

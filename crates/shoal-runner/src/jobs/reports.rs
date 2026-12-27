@@ -143,7 +143,7 @@ impl Runner {
                 continue;
             };
             self.relink_job(&present, &repository.id, &mut job).await;
-            job.job.labels = labels_as_matched(poll.forge, &job.job.labels);
+            job.job.labels = poll.forge.job_labels(&job.job.labels);
             jobs.push(ReportedJob {
                 job,
                 local: here.and_then(|(_, local)| local.clone()),
@@ -202,9 +202,12 @@ fn local_job(state: &shoal_store::State, space: &SpaceId, admitted: bool) -> Opt
     })
 }
 
+/// The hub knows no forge, so it compares the labels as the forge would.
 pub(super) fn runner_labels_as_matched(forge: &ForgeRepo, labels: &RunnerLabels) -> RunnerLabels {
     RunnerLabels {
-        names: labels_as_matched(forge, &labels.names),
+        names: (labels.names.iter())
+            .map(|label| forge.runner_label(label))
+            .collect(),
         workspace_containers: labels.workspace_containers,
     }
 }
@@ -212,15 +215,7 @@ pub(super) fn runner_labels_as_matched(forge: &ForgeRepo, labels: &RunnerLabels)
 /// Labels compare as `forge` matches them, such as GitHub's whatever their
 /// case.
 pub(super) fn takes_as_matched(forge: &ForgeRepo, labels: &RunnerLabels, job: &[String]) -> bool {
-    runner_labels_as_matched(forge, labels).take(&labels_as_matched(forge, job))
-}
-
-/// The hub knows no forge, so it compares the labels as the forge would.
-pub(super) fn labels_as_matched(forge: &ForgeRepo, labels: &[String]) -> Vec<String> {
-    labels
-        .iter()
-        .map(|label| forge.runner_label(label))
-        .collect()
+    runner_labels_as_matched(forge, labels).take(&forge.job_labels(job))
 }
 
 #[cfg(test)]

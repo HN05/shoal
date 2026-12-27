@@ -45,7 +45,7 @@ fn job() -> WaitingJob {
         id: JobId::new(7),
         run: RunId::new(3),
         name: "rust".into(),
-        labels: vec!["shoal".into()],
+        labels: vec!["shoal".into()].into(),
     }
 }
 

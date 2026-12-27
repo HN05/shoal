@@ -54,14 +54,14 @@ async fn queued_jobs_of_active_runs_wait_when_the_runner_has_their_labels() {
                 id: JobId::new(9),
                 run: RunId::new(2),
                 name: "rust".into(),
-                labels: vec!["shoal".into(), "macos".into()],
+                labels: vec!["macos".into(), "shoal".into()].into(),
             },
             WaitingJob {
                 handle: "11".into(),
                 id: JobId::new(11),
                 run: RunId::new(1),
                 name: "rust".into(),
-                labels: vec!["Shoal".into()],
+                labels: vec!["shoal".into()].into(),
             },
         ]
     );
@@ -161,7 +161,7 @@ async fn a_job_runs_a_just_in_time_runner_from_a_copy_of_the_installation() {
         id: JobId::new(11),
         run: RunId::new(1),
         name: "rust".into(),
-        labels: vec!["shoal".into()],
+        labels: vec!["shoal".into()].into(),
     };
     let launch = JobLaunch {
         runner: None,

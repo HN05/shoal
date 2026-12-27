@@ -53,7 +53,7 @@ fn kept(handle: &str, seen_in: u64) -> Kept {
     Kept {
         space: SpaceId::from(format!("space-{handle}")),
         handle: handle.to_owned(),
-        labels: labels(&["shoal"]),
+        labels: labels(&["shoal"]).into(),
         seen_in: rev(seen_in),
         claimer: None,
         recorded_in: None,
@@ -135,7 +135,7 @@ fn a_stale_report_still_sees_what_it_lists() {
 #[test]
 fn a_report_that_could_not_list_a_job_leaves_it() {
     let mut other = kept("other-labels", 5);
-    other.labels = labels(&["gpu"]);
+    other.labels = labels(&["gpu"]).into();
     let merge = merge(&report(40, &["shoal"], &[]), &[other], &HashSet::new());
     assert!(merge.removed.is_empty(), "{merge:?}");
 }
@@ -295,7 +295,7 @@ fn a_report_releases_a_lost_grant_its_poll_could_not_list() {
     let mut granted = kept("relabelled", 5);
     granted.claimer = Some(desk());
     granted.recorded_in = Some(rev(5));
-    granted.labels = labels(&["gpu"]);
+    granted.labels = labels(&["gpu"]).into();
     let relabelled = merge(&report(40, &["shoal"], &[]), &[granted], &HashSet::new());
     assert_eq!(relabelled.released, spaces(&["relabelled"]));
 }

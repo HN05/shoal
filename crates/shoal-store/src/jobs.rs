@@ -1,6 +1,6 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_forge_types::ci::runner::{JobRun, WaitingJob};
+use shoal_forge_types::ci::runner::{JobLabels, JobRun, WaitingJob};
 use shoal_forge_types::numbers::{JobId, RunId};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::QueuedJob;
@@ -82,7 +82,7 @@ struct StoredWaitingJob {
     id: JobId,
     run: RunId,
     name: String,
-    labels: Vec<String>,
+    labels: JobLabels,
 }
 
 #[cfg(test)]
