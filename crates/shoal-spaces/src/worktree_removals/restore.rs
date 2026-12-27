@@ -19,6 +19,7 @@ use crate::time::UnixTime;
 use crate::workspace::commits::{NewPlace, NewRecord};
 use crate::workspace::creation::ReplacedChat;
 use crate::workspace::{Holder, outputs};
+use crate::worktree_numbers::Identity;
 
 mod plan;
 
@@ -271,7 +272,7 @@ impl Spaces {
         };
         let new = NewRecord {
             id: Some(space.id.clone()),
-            worktree: Some(removed.worktree_id.clone()),
+            worktree: Some(Identity::unnumbered(removed.worktree_id.clone())),
             path: None,
             place,
         };
@@ -308,6 +309,7 @@ impl Spaces {
             head: removed.head.clone(),
             builds_on: removed.builds_on,
             setup_skipped: removed.setup_skipped,
+            number: None,
         })
     }
 }

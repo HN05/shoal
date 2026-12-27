@@ -15,6 +15,7 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::{WorktreeCopy, records};
 use crate::workspace::{Holder, NewWorkspace};
+use crate::worktree_numbers::Identity;
 use crate::{Spaces, daemon::Daemon, model::Access, scope::Caller};
 
 /// One lock for each home, which readers hold while they make its replicas.
@@ -121,7 +122,10 @@ impl Spaces {
             .register_repository(snapshot.origin.clone().into(), None, None)
             .await?;
         let new = NewWorkspace {
-            worktree: Some(worktree.clone()),
+            worktree: Some(Identity {
+                id: worktree.clone(),
+                number: Some(snapshot.number),
+            }),
             files: Some(snapshot.files.clone()),
             held_by: Some(Holder {
                 space: reader.clone(),

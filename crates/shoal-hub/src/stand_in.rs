@@ -29,7 +29,7 @@ use crate::{
         Agents, AlertRecords, Approvals, Apps, CutOffJobs, Daemon, Devices, Dispatch, Files,
         GlobalConfig, GrantedAssignees, LinkRecords, Messages, OpenItemReads, Packages,
         PooledAssignees, PooledJobs, Queue, QueueView, Records, Registrations, Scopes, Seeds,
-        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Summaries,
+        Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Summaries, WorktreeRecords,
     },
 };
 
@@ -53,6 +53,7 @@ mod signals;
 mod space_records;
 mod spaces;
 pub(crate) mod summaries;
+mod worktree_records;
 
 pub(crate) const HANG: Duration = Duration::from_secs(60);
 
@@ -547,6 +548,10 @@ impl Records for SuppliedRecords {
 
     fn spaces(&self) -> &dyn SpaceRecords {
         &space_records::NoSpaceRecords
+    }
+
+    fn worktrees(&self) -> &dyn WorktreeRecords {
+        &worktree_records::NoWorktrees
     }
 
     fn alerts(&self) -> &dyn AlertRecords {

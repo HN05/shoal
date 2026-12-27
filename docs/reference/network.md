@@ -537,6 +537,14 @@ A space that `shoal move --machine` or `--ssh` moves between the network's
 machines keeps its number. A space that `shoal move -o` wrote takes a new
 number when it is imported after its source is gone.
 
+## Worktree numbers across machines
+
+Worktrees have one sequence on the network too, so `w12` names the same
+worktree on every machine, and a machine's
+[replica](workspaces.md#give-a-space-access-to-a-worktree) of it. When a
+worktree's number changes, as when a machine joins with worktrees of its own,
+the spaces with access to it get a `worktree_renumbered` alert.
+
 ## One machine per space
 
 The hub lists a space ID under one machine, the first that reported it. A

@@ -1,0 +1,43 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "number": {
+      "$ref": "#/$defs/WorktreeNumber"
+    },
+    "origin": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "removed": {
+      "type": "boolean"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "member_id",
+    "worktree_id",
+    "number"
+  ],
+  "title": "StoredHome",
+  "type": "object"
+}

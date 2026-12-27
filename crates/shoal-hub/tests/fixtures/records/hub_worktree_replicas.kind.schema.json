@@ -1,0 +1,29 @@
+{
+  "$defs": {
+    "MemberId": {
+      "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "home": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "member_id": {
+      "$ref": "#/$defs/MemberId"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "member_id",
+    "worktree_id",
+    "home"
+  ],
+  "title": "StoredReplica",
+  "type": "object"
+}

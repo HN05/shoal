@@ -1,6 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use rmpv::Value;
 
 use super::{EACH, FieldChange, Schema, Step};
@@ -103,7 +103,13 @@ impl RecordEdit {
 pub(crate) fn migrate(kept: &mut Kept, kinds: &[&'static dyn KindInfo]) -> Result<bool> {
     let mut migrated = false;
     let mut derivations = Vec::new();
+    let mut listed = BTreeSet::new();
     for info in kinds {
+        ensure!(
+            listed.insert(info.name()),
+            "record kind {} is listed twice, which would make its edits twice",
+            info.name()
+        );
         let after = kept.versions.get(info.name()).copied();
         let edits = edits_after(info.schema(), info.name(), after);
         if edits.is_empty() {

@@ -10,6 +10,7 @@ use shoal_protocol::hub::{
     Member,
     directory::{Conflict, Directory, KeptRemoved, RegisteredRepository, Report, SpaceOwner},
     numbering::{Numbering, Revision},
+    worktrees::WorktreesReport,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::State;
@@ -30,6 +31,7 @@ pub(crate) mod space_claims;
 pub(crate) mod stored;
 pub(crate) mod takeovers;
 mod tickets;
+pub(crate) mod worktrees;
 
 pub(super) use records::{forget, listed_spaces, listed_under, owner};
 
@@ -96,12 +98,20 @@ pub(crate) struct Held {
     pub(crate) present: Vec<SpaceId>,
 }
 
+/// What a machine registers and has besides its spaces; none for what is as it
+/// last reported it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Inventory {
+    pub(crate) repositories: Option<Vec<RegisteredRepository>>,
+    pub(crate) worktrees: Option<WorktreesReport>,
+}
+
 impl Hub {
     pub(super) async fn record_report(
         &self,
         daemon: &dyn Daemon,
         (member, report, notice_floor): (&MemberId, Report, u64),
-        (mut held, repositories): (Held, Option<Vec<RegisteredRepository>>),
+        (mut held, inventory): (Held, Inventory),
         heard: Option<Revision>,
     ) -> Result<Numbering> {
         let member = member.clone();
@@ -110,7 +120,7 @@ impl Hub {
             "the report's notice sequence is out of range"
         );
         let reported = reported_spaces(&report);
-        let (conflicts, overlaps, numbering, handovers) = (self.store)
+        let (conflicts, overlaps, numbering, handovers, stale) = (self.store)
             .write(move |tx| {
                 crate::notices::observe(tx, notice_floor);
                 let refresh_completions = completion_owners::discard_stale(
@@ -125,9 +135,12 @@ impl Hub {
                     release_abandoned_claims(tx, &member, &held, heard)?;
                 }
                 let handovers = claims::record_arrivals(tx, &member, &reported)?.and(returns);
-                if let Some(repositories) = &repositories {
+                if let Some(repositories) = &inventory.repositories {
                     repositories::replace(tx, &member, repositories)?;
                 }
+                let stale = (inventory.worktrees.as_ref())
+                    .map(|worktrees| worktrees::replace(tx, &member, worktrees))
+                    .unwrap_or_default();
                 numbers::replace_held(tx, &member)?;
                 numbers::settle_reserved(tx, &member)?;
                 let accepted_restores = records::keep(tx, &member, &held.kept);
@@ -145,12 +158,14 @@ impl Hub {
                     accepted_restores,
                     refresh_completions,
                     repositories: repositories::numbers_of(&tx.state(), &member),
+                    worktrees: worktrees::numbering_of(&tx.state(), &member),
                     ..numbers::kept_for(tx, &member, answered_in)?
                 };
-                Ok((conflicts, overlaps, numbering, handovers))
+                Ok((conflicts, overlaps, numbering, handovers, stale))
             })
             .await?;
         self.follow_up(handovers);
+        self.ask_for_reports(stale).await?;
         self.delete_ended_packages().await;
         self.alert_conflicts(daemon, conflicts).await?;
         self.alert_overlaps(daemon, overlaps).await?;
@@ -302,7 +317,11 @@ impl Hub {
         }
     }
 
-    async fn local_member(&self, daemon: &dyn Daemon, id: &MemberId) -> Result<Option<Member>> {
+    pub(crate) async fn local_member(
+        &self,
+        daemon: &dyn Daemon,
+        id: &MemberId,
+    ) -> Result<Option<Member>> {
         let members = self.local_hub_overview(daemon).await?.members;
         Ok(members.into_iter().find(|member| member.id == *id))
     }

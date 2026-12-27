@@ -1,0 +1,20 @@
+{
+  "$defs": {
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "number": {
+      "$ref": "#/$defs/WorktreeNumber"
+    }
+  },
+  "required": [
+    "number"
+  ],
+  "title": "StoredSpare",
+  "type": "object"
+}

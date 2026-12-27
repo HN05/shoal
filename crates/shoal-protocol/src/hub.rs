@@ -31,6 +31,7 @@ pub mod shared_config;
 pub mod shared_repositories;
 pub mod sharing;
 pub mod upstream_limits;
+pub mod worktrees;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]

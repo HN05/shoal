@@ -12,7 +12,9 @@ use shoal_protocol::{
 use shoal_selectors::Selector;
 use shoal_store::{Key, State, Write};
 
-use crate::{Hub, daemon::Daemon, daemon::Records, log, reports::LISTED_WAIT};
+use crate::{
+    Hub, daemon::Daemon, daemon::Records, daemon::RenumberedWorktree, log, reports::LISTED_WAIT,
+};
 
 shoal_store::stored_record! {
     pub(crate) HubNumberingKind(HubNumbering) kind hub_numbering {
@@ -97,12 +99,13 @@ impl Hub {
     pub async fn take_numbering(&self, daemon: &dyn Daemon, numbering: Numbering) -> Result<()> {
         let repositories = numbering.repositories.clone();
         let records = self.records.clone();
-        let (renumbered, reserved) = (self.store)
+        let (renumbered, reserved, worktrees) = (self.store)
             .write(move |tx| {
                 keep_spares(tx, &numbering)?;
                 let renumbered = renumber(tx, &*records, &numbering.renumbered)?;
                 let reserved = renumber_reserved(tx, &*records, &numbering.reserved)?;
-                Ok((renumbered, reserved))
+                let worktrees = records.worktrees().take_numbers(tx, &numbering.worktrees);
+                Ok((renumbered, reserved, worktrees))
             })
             .await?;
         for space in renumbered {
@@ -110,6 +113,9 @@ impl Hub {
         }
         for moved in reserved {
             self.announce_reserved_renumbering(daemon, &moved).await;
+        }
+        for worktree in worktrees {
+            self.announce_worktree_renumbering(daemon, &worktree).await;
         }
         let registrations = daemon.registrations();
         registrations.take_repository_numbers(repositories).await
@@ -128,6 +134,26 @@ impl Hub {
         );
         let kind = AlertKind::SpaceRenumbered;
         self.notify(daemon, About::named(None), kind, message).await;
+    }
+
+    async fn announce_worktree_renumbering(
+        &self,
+        daemon: &dyn Daemon,
+        renumbered: &RenumberedWorktree,
+    ) {
+        let RenumberedWorktree { from, to, spaces } = renumbered;
+        let message = format!(
+            "Worktree w{from} is w{to} now, since every machine of the network gives a worktree the same number"
+        );
+        let kind = AlertKind::WorktreeRenumbered;
+        self.notify(daemon, About::named(None), kind, message.clone())
+            .await;
+        for space in spaces.iter().filter(|space| !space.is_root()) {
+            let told = daemon.messages().message(space, kind, message.clone());
+            if let Err(error) = told.await {
+                log!("hub: could not tell space {space} the new number of w{from}: {error:#}");
+            }
+        }
     }
 
     async fn announce_renumbering(&self, daemon: &dyn Daemon, space: &Renumbered) {
@@ -234,10 +260,15 @@ impl Hub {
         &self,
         change: impl FnOnce(&Write<'_>) -> Result<()> + Send + 'static,
     ) -> Result<()> {
+        let records = self.records.clone();
         let forgot = (self.store)
             .write(move |tx| {
                 change(tx)?;
-                forget_unless_joined(tx)
+                let forgot = forget_unless_joined(tx)?;
+                if forgot {
+                    records.worktrees().forget_numbers(tx);
+                }
+                Ok(forgot)
             })
             .await?;
         if forgot {

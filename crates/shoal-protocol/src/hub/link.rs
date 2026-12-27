@@ -346,6 +346,9 @@ pub enum Call {
         /// for it; none when they are as it last reported them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         repositories: Option<Vec<super::directory::RegisteredRepository>>,
+        /// Its worktrees; none when they are as it last reported them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        worktrees: Option<super::worktrees::WorktreesReport>,
         /// When the machine sent it, by its own clock, which the hub
         /// carries the report's times over to its own by.
         sent_at: UnixTime,
@@ -588,6 +591,15 @@ pub enum Call {
     /// took it away from there.
     /// Answered with [`Reply::Owner`].
     Owner { space: SpaceId },
+    /// The home of the worktree `worktree`, if any machine reported it.
+    /// Answered with [`Reply::Worktree`].
+    FindWorktree {
+        worktree: crate::model::WorktreeSelector,
+    },
+    /// The hub's call to a machine whose replicas another machine's report
+    /// changed, for a new report, whose answer names them. Answered with
+    /// [`Reply::Delivered`].
+    ReportAgain,
     /// Where a start of `request`, made on the calling machine, goes among
     /// the hub's machines, to the pool only where it is `poolable`; the hub
     /// takes the caller's machine as its own. Answered with
@@ -884,6 +896,8 @@ impl Call {
             | Self::Unconfirmed { .. }
             | Self::Directory
             | Self::Repositories
+            | Self::FindWorktree { .. }
+            | Self::ReportAgain
             | Self::Place { .. }
             | Self::OpenModes { .. }
             | Self::ReportJobs { .. }
@@ -938,6 +952,7 @@ pub enum Reply {
     Availability(Classified),
     Directory(Directory),
     Owner(Option<super::directory::SpaceOwner>),
+    Worktree(Option<super::worktrees::WorktreeHome>),
     Placed(Option<super::placement::Placing>),
     Modes(Vec<crate::placement::snapshot::Mode>),
     Claimed {

@@ -1,0 +1,14 @@
+[
+  {
+    "member_id": "laptop",
+    "number": 1,
+    "origin": "forge.example/team/app",
+    "worktree_id": "tree-0"
+  },
+  {
+    "member_id": "laptop",
+    "number": 2,
+    "removed": true,
+    "worktree_id": "tree-1"
+  }
+]

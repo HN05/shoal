@@ -89,6 +89,7 @@ pub mod workspace;
 pub mod workspace_files;
 pub mod workspace_usage;
 mod worktree_merges;
+pub mod worktree_numbers;
 pub(crate) mod worktree_removals;
 mod worktree_selection;
 

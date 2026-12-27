@@ -114,6 +114,7 @@ mod upstream_limits;
 mod value_fetches;
 mod values;
 mod view;
+mod worktree_homes;
 
 use daemon::Daemon;
 pub use removal::BelowElsewhere;

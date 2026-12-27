@@ -2772,6 +2772,16 @@
           "type": "array",
           "uniqueItems": true
         },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "setup_skipped": {
           "type": "boolean"
         }

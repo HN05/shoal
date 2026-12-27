@@ -13,6 +13,7 @@ use shoal_ids::device_ids::DeviceId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
+use shoal_ids::worktree_ids::WorktreeNumber;
 use shoal_interface_derive::interface;
 use shoal_protocol::approvals::action::{ActionDecision, ActionProposal};
 use shoal_protocol::hub::notices::HandBack;
@@ -32,6 +33,7 @@ use shoal_protocol::{
         pool::{CarriedLogin, PooledTask},
         reruns::{CutOffJob, CutOffRerun, RerunJob},
         routing::ChainedMode,
+        worktrees::{WorktreeNumbering, WorktreesReport},
     },
     model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningBuild, Space},
     placement::snapshot::{Capacity, Demand, SeedProgress},
@@ -526,6 +528,7 @@ pub trait CutOffJobs: Send + Sync {
 /// on the store's thread, so they are not futures.
 pub trait Records: Send + Sync {
     fn spaces(&self) -> &dyn SpaceRecords;
+    fn worktrees(&self) -> &dyn WorktreeRecords;
     fn alerts(&self) -> &dyn AlertRecords;
     fn waiting(&self) -> &dyn WaitingRecords;
     fn links(&self) -> &dyn LinkRecords;
@@ -573,6 +576,31 @@ pub trait SpaceRecords: Send + Sync {
 
     fn renumber_reserved(&self, tx: &Write<'_>, from: SpaceNumber, to: SpaceNumber)
     -> Result<bool>;
+}
+
+#[interface]
+pub trait WorktreeRecords: Send + Sync {
+    fn report(&self, state: &State) -> WorktreesReport;
+
+    /// What [`Self::report`] reads.
+    fn interests(&self) -> Vec<Interest>;
+
+    /// Take the hub's numbers, and return the worktrees whose number changed.
+    fn take_numbers(
+        &self,
+        tx: &Write<'_>,
+        numbering: &WorktreeNumbering,
+    ) -> Vec<RenumberedWorktree>;
+
+    fn forget_numbers(&self, tx: &Write<'_>);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RenumberedWorktree {
+    pub from: WorktreeNumber,
+    pub to: WorktreeNumber,
+    /// Those with access to it.
+    pub spaces: Vec<SpaceId>,
 }
 
 #[interface]

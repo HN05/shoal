@@ -122,6 +122,10 @@ impl Hub {
                 };
                 (self.take_name(&calls, told).await).map(|()| Reply::Delivered)
             }
+            Call::ReportAgain => {
+                self.reported.ask();
+                Ok(Reply::Delivered)
+            }
             call => self.answer_hub_call(&*daemon, call).await,
         };
         (crate::session::reply(answered), Some(operation))

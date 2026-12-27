@@ -67,6 +67,7 @@ impl Spaces {
         }
         Ok(ReplicaSnapshot {
             origin,
+            number: workspace.repository.worktree.number,
             name: workspace.name.clone(),
             head: snapshot.head,
             branch: snapshot.branch,

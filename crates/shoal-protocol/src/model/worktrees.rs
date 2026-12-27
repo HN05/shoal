@@ -275,6 +275,7 @@ pub struct SentReplica {
 pub struct ReplicaSnapshot {
     /// The URL a machine without the repository clones it from.
     pub origin: String,
+    pub number: WorktreeNumber,
     /// The space working there or holding it, whose name the replica takes.
     pub name: SpaceName,
     pub head: shoal_refs::CommitId,

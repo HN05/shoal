@@ -126,6 +126,7 @@ impl Hub {
                 capacity,
                 medians,
                 repositories,
+                worktrees,
                 sent_at,
                 heard,
             } => {
@@ -143,7 +144,11 @@ impl Hub {
                     kept,
                     present,
                 };
-                let held = (held, repositories);
+                let inventory = directory::Inventory {
+                    repositories,
+                    worktrees,
+                };
+                let held = (held, inventory);
                 Reply::Reported(
                     self.record_report(&**daemon, (&member.id, report, notice_floor), held, heard)
                         .await?,
@@ -310,6 +315,9 @@ impl Hub {
                 self.local_space_owner(&**daemon, &space, &member.id)
                     .await?,
             ),
+            Call::FindWorktree { worktree } => {
+                Reply::Worktree(self.local_worktree_home(&**daemon, &worktree).await?)
+            }
             Call::Forward {
                 machine,
                 request,
@@ -459,6 +467,7 @@ impl Hub {
             | Call::Expired { .. }
             | Call::Availability { .. }
             | Call::Named { .. }
+            | Call::ReportAgain
             | Call::Retire { .. }
             | Call::RecordGrants { .. }
             | Call::Continue { .. }
@@ -470,7 +479,7 @@ impl Hub {
             | Call::DevicesRevoked { .. }
             | Call::Shared { .. } => {
                 anyhow::bail!(
-                    "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, rollouts, shared items and value commands to machines"
+                    "only the hub passes requests, expiries, availability, names, retirements, grants, hand-overs, reruns, rollouts, requests for reports, shared items and value commands to machines"
                 )
             }
         })

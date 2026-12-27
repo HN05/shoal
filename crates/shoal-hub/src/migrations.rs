@@ -14,6 +14,7 @@ use crate::directory::records::KeptRemovedKind;
 use crate::directory::repositories::{RepositoryKind, RepositoryNumberKind};
 use crate::directory::space_claims::{RevisionKind, SpaceClaimKind};
 use crate::directory::stored::{CopyKind, ListingKind};
+use crate::directory::worktrees::{HomeKind, ReplicaKind, SpareKind as WorktreeSpareKind};
 use crate::escalation::EscalationKind;
 use crate::identity::HubKeyKind;
 use crate::known_tree::KnownTree;
@@ -84,6 +85,9 @@ pub static SCHEMA: Schema = Schema {
         CompletionOwnerKind::INFO,
         crate::pending_restores::PendingRestoreKind::INFO,
         KeptRemovedKind::INFO,
+        HomeKind::INFO,
+        WorktreeSpareKind::INFO,
+        ReplicaKind::INFO,
         NumberKind::INFO,
         ReservedKind::INFO,
         RepositoryKind::INFO,

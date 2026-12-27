@@ -18,6 +18,7 @@ use super::{
         COPIES_OF, COPIES_ON, CopyKind, CopyWriter, LISTED_UNDER, ListingKind, ListingWriter,
         Stored, StoredCopy, StoredListing, copy_key,
     },
+    worktrees,
 };
 use crate::follow_ups::FollowUps;
 use crate::members::record::HubMemberKind;
@@ -90,6 +91,7 @@ pub(crate) fn forget(tx: &Write<'_>, member: &MemberId) -> Result<()> {
     keep(tx, member, &KeptRemoved::default());
     numbers::forget(tx, member)?;
     repositories::forget(tx, member)?;
+    worktrees::forget(tx, member);
     for space in held(&tx.state(), member) {
         release(tx, member, &space)?;
     }

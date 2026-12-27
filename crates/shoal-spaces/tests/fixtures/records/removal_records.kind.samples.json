@@ -247,6 +247,7 @@
       "labels": [
         "benchmark"
       ],
+      "number": 7,
       "setup_skipped": true
     }
   },

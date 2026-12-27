@@ -1,5 +1,5 @@
 use anyhow::{Result, ensure};
-use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
+use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::Write;
 use shoal_store::workspace_records::{
     StoredCheckout, StoredHead, StoredWorkspace, WorkspaceRow, WorkspaceWriter,
@@ -30,7 +30,8 @@ pub(super) fn record_worktree(
 ) -> Result<()> {
     let id = record.repository.worktree.id.clone();
     ensure_worktree_absent(&tx.state(), &id)?;
-    let number = worktree_number(&tx.state(), &id);
+    let carried = Some(record.repository.worktree.number).filter(|number| number.get() > 0);
+    let number = crate::worktree_numbers::number_for(&tx.state(), &id, carried);
     let labels = crate::restore::records::kept_labels(&tx.state(), &record.id, &id);
     record.identify_worktree(id, number);
     let observed = StoredWorkspace {
@@ -62,14 +63,6 @@ pub(super) fn record_worktree(
     crate::accesses::records::grant(tx, &record.id, worktree, access, hold);
     crate::worktree_removals::records::give_back(tx, worktree);
     Ok(())
-}
-
-fn worktree_number(state: &shoal_store::State, id: &WorktreeId) -> WorktreeNumber {
-    use crate::worktree_removals::records;
-    match records::read(state, id) {
-        Some(removed) => removed.number,
-        None => store::spaces::free_worktree_number(state, records::numbers(state)),
-    }
 }
 
 #[cfg(test)]

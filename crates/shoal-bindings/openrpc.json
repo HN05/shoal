@@ -799,7 +799,8 @@
           "worktree_merged",
           "watch_changed",
           "work_stopped",
-          "job_cut_off"
+          "job_cut_off",
+          "worktree_renumbered"
         ],
         "type": "string"
       },
@@ -9078,6 +9079,14 @@
             },
             "type": "array",
             "uniqueItems": true
+          },
+          "number": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorktreeNumber"
+              }
+            ],
+            "description": "The number it takes along to another machine."
           },
           "setup_skipped": {
             "type": "boolean"
@@ -20853,7 +20862,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.44"
+    "version": "0.45"
   },
   "methods": [
     {

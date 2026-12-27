@@ -301,7 +301,7 @@ async fn a_completion_snapshot_before_a_restore_claim_cannot_release_dependents(
         hub.record_report(
             &daemon,
             (&own, Report::Whole(Vec::new()), 0),
-            (held, None),
+            (held, Default::default()),
             heard,
         )
         .await

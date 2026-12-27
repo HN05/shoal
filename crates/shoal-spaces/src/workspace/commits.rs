@@ -2,11 +2,11 @@ use crate::Spaces;
 use crate::config::modes::BuildOutputs;
 use crate::daemon::Daemon;
 use crate::forge::numbers::PullNumber;
+use crate::worktree_numbers::Identity;
 use anyhow::{Context, Result};
 use shoal_daemon_base::workspace_heads::current_head;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use shoal_ids::worktree_ids::WorktreeId;
 use shoal_refs::{BranchName, CommitId};
 use std::path::PathBuf;
 
@@ -52,7 +52,7 @@ impl RecordedJobWorkspace {
 
 pub struct NewRecord {
     pub id: Option<SpaceId>,
-    pub worktree: Option<WorktreeId>,
+    pub worktree: Option<Identity>,
     /// Where the worktree goes; a directory named after where it starts
     /// otherwise.
     pub path: Option<std::path::PathBuf>,
@@ -546,7 +546,7 @@ impl Spaces {
         let head = Head::Commit(at);
         let mut workspace = Workspace::record(id, repo.id.clone(), name, path, head, state);
         if let Some(worktree) = new.worktree {
-            workspace.repository.worktree.id = worktree;
+            workspace.identify_worktree(worktree.id, worktree.number.unwrap_or_default());
         }
         workspace.checkout = Checkout::Pending {
             base: Some(base),

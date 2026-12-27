@@ -77,6 +77,7 @@ pub(crate) fn kept_worktree(
         head: worktree.head.clone(),
         builds_on: worktree.builds_on,
         setup_skipped: worktree.setup_skipped,
+        number: None,
     }))
 }
 

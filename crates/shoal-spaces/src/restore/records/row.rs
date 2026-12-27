@@ -2,7 +2,7 @@ use crate::forge::numbers::PullNumber;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_ids::worktree_ids::WorktreeId;
+use shoal_ids::worktree_ids::{WorktreeId, WorktreeNumber};
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{LastSession, StoppedAgent};
 use shoal_protocol::handed_runs::KeptRun;
@@ -314,6 +314,8 @@ struct StoredWorktree {
     builds_on: Option<PullNumber>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     setup_skipped: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    number: Option<WorktreeNumber>,
 }
 
 impl StoredWorktree {
@@ -325,6 +327,7 @@ impl StoredWorktree {
             head,
             builds_on,
             setup_skipped,
+            number,
         } = kept;
         let checkpoint = StoredCheckpoint::from(checkpoint);
         Self {
@@ -334,6 +337,7 @@ impl StoredWorktree {
             head,
             builds_on,
             setup_skipped,
+            number,
         }
     }
 
@@ -345,6 +349,7 @@ impl StoredWorktree {
             head,
             builds_on,
             setup_skipped,
+            number,
         } = self;
         let checkpoint = Checkpoint::from(checkpoint);
         KeptWorktree {
@@ -354,6 +359,7 @@ impl StoredWorktree {
             head,
             builds_on,
             setup_skipped,
+            number,
         }
     }
 }

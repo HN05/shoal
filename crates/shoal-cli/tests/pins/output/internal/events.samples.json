@@ -5224,11 +5224,21 @@
     "type": "shoal"
   },
   {
+    "created_at": 1795900385,
+    "id": 385,
+    "kind": "machine_news",
+    "news": {
+      "kind": "worktree_renumbered",
+      "message": "Memory use is high on desk"
+    },
+    "type": "shoal"
+  },
+  {
     "bytes": 1073741824,
     "cause": "requested",
-    "created_at": 1795900385,
+    "created_at": 1795900386,
     "error": null,
-    "id": 385,
+    "id": 386,
     "kind": "outputs_reset",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -5241,9 +5251,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900386,
+    "created_at": 1795900387,
     "error": "cannot submit prompt",
-    "id": 386,
+    "id": 387,
     "kind": "wake_failed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -5256,9 +5266,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900387,
+    "created_at": 1795900388,
     "error": null,
-    "id": 387,
+    "id": 388,
     "item_activity": {
       "kind": "pr",
       "update": {

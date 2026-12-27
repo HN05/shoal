@@ -281,7 +281,9 @@ async fn verifying_a_worktree_leaves_a_marker_that_names_it_alone() -> Result<()
     let id = shoal_ids::space_ids::SpaceId::generate();
     let new = crate::workspace::NewWorkspace {
         id: Some(id.clone()),
-        worktree: Some(id.as_str().into()),
+        worktree: Some(crate::worktree_numbers::Identity::unnumbered(
+            id.as_str().into(),
+        )),
         ..Default::default()
     };
     let workspace = (manager.spaces)

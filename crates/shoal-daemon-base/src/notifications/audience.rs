@@ -77,6 +77,7 @@ fn of_kind(kind: AlertKind) -> Audience {
         | AlertKind::LeaseTaken
         | AlertKind::AlertRenumbered
         | AlertKind::SpaceRenumbered
+        | AlertKind::WorktreeRenumbered
         | AlertKind::AgentSwitched
         | AlertKind::AgentLimited
         | AlertKind::ApprovalRequested

@@ -7,6 +7,7 @@ use shoal_daemon_base::seed_starts::SeedStart;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::worktree_numbers::Identity;
 use crate::{
     config::{
         Config,
@@ -46,7 +47,7 @@ pub struct NewWorkspace<'a> {
     /// A taken name refuses instead of getting a suffix.
     pub exact_branch: bool,
     pub id: Option<SpaceId>,
-    pub worktree: Option<WorktreeId>,
+    pub worktree: Option<Identity>,
     pub number: Option<SpaceNumber>,
     /// Leaves the worktree to the preparation, which creates it through
     /// [`crate::Spaces::create_pending_worktree`], so the record returns before
@@ -289,7 +290,7 @@ impl Spaces {
             workspace.number = number;
         }
         if let Some(worktree) = worktree {
-            workspace.repository.worktree.id = worktree;
+            workspace.identify_worktree(worktree.id, worktree.number.unwrap_or_default());
         }
         let mode = converts
             .as_ref()

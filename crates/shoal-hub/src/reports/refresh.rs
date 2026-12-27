@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use shoal_protocol::{
     hub::directory::{RegisteredRepository, Report},
+    hub::worktrees::WorktreesReport,
     placement::speeds::Medians,
 };
 
@@ -20,6 +21,7 @@ pub(super) struct Reporting {
     pub sent: Sent,
     pub held: Held,
     pub registered: Vec<RegisteredRepository>,
+    pub worktrees: WorktreesReport,
     pub medians: Option<Medians>,
 }
 
@@ -35,6 +37,7 @@ impl Hub {
         // A measurement that ran beside the read may have missed the origins.
         self.capacity_changed();
         reporting.registered = self.registrations(daemon).await?;
+        reporting.worktrees = self.worktrees();
         let derived = self.space_summaries(daemon, None).await?;
         reporting.sent.replace(derived)?;
         Ok(())
@@ -62,6 +65,20 @@ impl Hub {
         }
         reporting.registered = registered.clone();
         Ok(Some(registered))
+    }
+
+    /// The worktrees, when they differ from those last sent.
+    pub(super) fn refresh_worktrees(&self, reporting: &mut Reporting) -> Option<WorktreesReport> {
+        let worktrees = self.worktrees();
+        if worktrees == reporting.worktrees {
+            return None;
+        }
+        reporting.worktrees = worktrees.clone();
+        Some(worktrees)
+    }
+
+    fn worktrees(&self) -> WorktreesReport {
+        self.records.worktrees().report(&self.store.state())
     }
 
     /// Derive again the summaries of `spaces` and of the spaces whose

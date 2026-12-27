@@ -37,6 +37,9 @@ impl Records for Inputs {
     fn spaces(&self) -> &dyn SpaceRecords {
         &Absent
     }
+    fn worktrees(&self) -> &dyn crate::daemon::WorktreeRecords {
+        &Absent
+    }
     fn alerts(&self) -> &dyn AlertRecords {
         &Absent
     }

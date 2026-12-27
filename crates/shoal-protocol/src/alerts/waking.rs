@@ -20,6 +20,7 @@ impl AlertKind {
             | Self::LeaseTaken
             | Self::AlertRenumbered
             | Self::SpaceRenumbered
+            | Self::WorktreeRenumbered
             | Self::AgentSwitched
             | Self::AgentLimited => false,
             Self::ApprovalRequested

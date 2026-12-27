@@ -1,6 +1,7 @@
 //! What the hub needs of the rest of the daemon, which [`Manager`] gives
 //! it.
 use shoal_daemon_base::callers::reach::{Need, Question, Reach};
+use shoal_spaces::worktree_numbers;
 use shoal_store::{
     Key, Read, State, Write,
     space_records::SpaceKind,
@@ -16,8 +17,8 @@ use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::open_items::Following;
 use shoal_hub::daemon::{
     Agents, AlertRecords, Approvals, Apps, Daemon, Dispatch, Files, GlobalConfig, Messages,
-    OpenItemReads, Packages, QueueView, Receiver, Records, Registrations, Scopes, Settings,
-    Signals, SpacePermissions, SpaceRecords, Spaces, Summaries,
+    OpenItemReads, Packages, QueueView, Receiver, Records, Registrations, RenumberedWorktree,
+    Scopes, Settings, Signals, SpacePermissions, SpaceRecords, Spaces, Summaries, WorktreeRecords,
 };
 
 use shoal_ids::device_ids::DeviceId;
@@ -30,7 +31,12 @@ use shoal_protocol::{
     approvals::ApprovalRequest,
     config::permissions::Permissions,
     files::SentFile,
-    hub::{directory::KeptRemoved, numbering::RepositoryNumbering, routing::ChainedMode},
+    hub::{
+        directory::KeptRemoved,
+        numbering::RepositoryNumbering,
+        routing::ChainedMode,
+        worktrees::{WorktreeNumbering, WorktreesReport},
+    },
     model::{QueueEntry, Repository, Space},
     protocol::{AppMethod, Request},
     space_names::SpaceName,
@@ -660,6 +666,10 @@ impl Records for HubRecords {
         self
     }
 
+    fn worktrees(&self) -> &dyn WorktreeRecords {
+        self
+    }
+
     fn alerts(&self) -> &dyn AlertRecords {
         self
     }
@@ -763,6 +773,34 @@ impl SpaceRecords for HubRecords {
         to: SpaceNumber,
     ) -> Result<bool> {
         approvals::renumber_reserved(tx, from, to)
+    }
+}
+
+impl WorktreeRecords for HubRecords {
+    fn report(&self, state: &State) -> WorktreesReport {
+        worktree_numbers::report(state)
+    }
+
+    fn interests(&self) -> Vec<Interest> {
+        worktree_numbers::report_interests()
+    }
+
+    fn take_numbers(
+        &self,
+        tx: &Write<'_>,
+        numbering: &WorktreeNumbering,
+    ) -> Vec<RenumberedWorktree> {
+        (worktree_numbers::take(tx, numbering).into_iter())
+            .map(|renumbered| RenumberedWorktree {
+                from: renumbered.from,
+                to: renumbered.to,
+                spaces: renumbered.spaces,
+            })
+            .collect()
+    }
+
+    fn forget_numbers(&self, tx: &Write<'_>) {
+        worktree_numbers::forget_spares(tx);
     }
 }
 

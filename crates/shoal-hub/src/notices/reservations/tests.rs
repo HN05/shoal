@@ -201,7 +201,12 @@ async fn report_import(
     let report = shoal_protocol::hub::directory::Report::Whole(vec![listing]);
     let floor = super::super::floor(&next.store.state());
     let numbering = hub
-        .record_report(daemon, (laptop, report, floor), (held, None), None)
+        .record_report(
+            daemon,
+            (laptop, report, floor),
+            (held, Default::default()),
+            None,
+        )
         .await?;
     next.acknowledge_restores(
         numbering.accepted_restores,

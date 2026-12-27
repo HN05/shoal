@@ -126,8 +126,11 @@ pub(crate) fn forget(tx: &Write<'_>, id: &WorktreeId) {
     tx.remove(&RemovedWorktreeWriter::new(), &Key::new(id.as_str()));
 }
 
-pub(crate) fn numbers(state: &State) -> impl Iterator<Item = WorktreeNumber> + '_ {
-    (state.all::<RemovedWorktreeKind>()).map(|removed| removed.number)
+pub(crate) fn renumber(tx: &Write<'_>, id: &WorktreeId, number: WorktreeNumber) {
+    if let Some(removed) = read(&tx.state(), id) {
+        let removed = RemovedWorktree { number, ..removed };
+        tx.put(&RemovedWorktreeWriter::new(), removed);
+    }
 }
 
 pub(crate) fn numbered(state: &State, number: WorktreeNumber) -> Option<RemovedWorktree> {

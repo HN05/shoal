@@ -154,6 +154,7 @@ pub(super) fn kept_for(
         reserved: renumbered_reserved(&tx.state(), member),
         answered_in,
         repositories: Vec::new(),
+        worktrees: Default::default(),
     })
 }
 

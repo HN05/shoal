@@ -2335,6 +2335,16 @@
           "type": "array",
           "uniqueItems": true
         },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WorktreeNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "setup_skipped": {
           "type": "boolean"
         }
@@ -2376,6 +2386,11 @@
     },
     "WorktreeId": {
       "type": "string"
+    },
+    "WorktreeNumber": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

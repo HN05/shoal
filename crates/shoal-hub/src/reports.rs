@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -14,7 +14,7 @@ use shoal_ids::{
 };
 use shoal_protocol::{
     hub::{
-        directory::{RegisteredRepository, Report},
+        directory::Report,
         link::{Call, Reply},
         numbering::Revision,
         placement::{Unreportable, Unreported},
@@ -27,7 +27,13 @@ use tokio::{
 };
 
 use super::session::Calls;
-use crate::{Hub, daemon::Daemon, directory::Held, log, time::UnixTime};
+use crate::{
+    Hub,
+    daemon::Daemon,
+    directory::{Held, Inventory},
+    log,
+    time::UnixTime,
+};
 
 mod capacity;
 mod inputs;
@@ -38,7 +44,7 @@ mod sent;
 pub(crate) mod summaries;
 
 use capacity::Measured;
-use inputs::{Inputs, Spaces};
+use inputs::Inputs;
 use refresh::Reporting;
 
 pub(crate) const SETTLE: Duration = Duration::from_millis(500);
@@ -144,7 +150,7 @@ impl Reported {
         self.taken.subscribe()
     }
 
-    fn ask(&self) -> u64 {
+    pub(crate) fn ask(&self) -> u64 {
         let before = self.begun();
         self.asked.notify_one();
         before
@@ -164,8 +170,13 @@ impl Hub {
         let spaces = self.space_summaries(daemon, None).await?;
         let report = Report::Whole(spaces);
         let floor = crate::notices::floor(&self.store.state());
-        self.record_report(daemon, (&own, report, floor), (held, None), None)
-            .await?;
+        self.record_report(
+            daemon,
+            (&own, report, floor),
+            (held, Inventory::default()),
+            None,
+        )
+        .await?;
         Ok(())
     }
 
@@ -198,7 +209,11 @@ impl Hub {
                 reporting.sent.whole(),
                 unsent(&mut measured, &mut reporting.medians),
             );
-            let holds = (reporting.held.clone(), Some(reporting.registered.clone()));
+            let inventory = Inventory {
+                repositories: Some(reporting.registered.clone()),
+                worktrees: Some(reporting.worktrees.clone()),
+            };
+            let holds = (reporting.held.clone(), inventory);
             let (answered, renumbered) = self.report(daemon, sink, report, (holds, None)).await?;
             (self.reported).took(read, reporting.sent.ids(), renumbered);
             anyhow::Ok(answered)
@@ -214,8 +229,7 @@ impl Hub {
             let quiet = reported.min(refreshed) + QUIET;
             let mut pending = inputs.next(self, daemon, &mut measured, quiet).await?;
             if pending.quiet {
-                (pending.spaces, pending.holds, pending.registrations) =
-                    (Spaces::Every, true, true);
+                pending.every();
                 refreshed = Instant::now();
             }
             let pass = async {
@@ -226,6 +240,10 @@ impl Hub {
                 };
                 let repositories = match pending.registrations {
                     true => self.refresh_registrations(daemon, &mut reporting).await?,
+                    false => None,
+                };
+                let worktrees = match pending.worktrees {
+                    true => self.refresh_worktrees(&mut reporting),
                     false => None,
                 };
                 // The capacity lists what each registration can launch.
@@ -240,13 +258,18 @@ impl Hub {
                     || changes.is_some()
                     || held.is_some()
                     || repositories.is_some()
+                    || worktrees.is_some()
                 {
                     let changes = changes.unwrap_or_else(|| Report::Changes {
                         changed: Vec::new(),
                         removed: Vec::new(),
                     });
                     let report = (changes, unsent(&mut measured, &mut reporting.medians));
-                    let holds = ((reporting.held.clone(), repositories), Some(answered));
+                    let inventory = Inventory {
+                        repositories,
+                        worktrees,
+                    };
+                    let holds = ((reporting.held.clone(), inventory), Some(answered));
                     let renumbered;
                     (answered, renumbered) = self.report(daemon, sink, report, holds).await?;
                     (self.reported).took(read, reporting.sent.ids(), renumbered);
@@ -278,12 +301,40 @@ impl Hub {
         Ok(())
     }
 
+    /// Whether the hub took a report of this machine begun after the call, so
+    /// it knows every worktree recorded before it.
+    pub async fn reported_now(&self) -> bool {
+        self.wait_for_report(|_| true).await
+    }
+
     async fn wait_for_report(&self, matches: impl Fn(&HashSet<SpaceId>) -> bool) -> bool {
         let mut taken = self.reported.taken.subscribe();
         let before = self.reported.ask();
         let report = taken
             .wait_for(|taken| taken.read > before && taken.spaces.as_deref().is_some_and(&matches));
         matches!(tokio::time::timeout(LISTED_WAIT, report).await, Ok(Ok(_)))
+    }
+
+    /// Has the machines `members` report again, since the answers to their
+    /// last reports are out of date. One it cannot reach reports as it
+    /// connects.
+    pub(crate) async fn ask_for_reports(&self, members: BTreeSet<MemberId>) -> Result<()> {
+        if members.is_empty() {
+            return Ok(());
+        }
+        let own = self.own_member().await?;
+        for member in members {
+            if member == own {
+                self.reported.ask();
+            } else if let Some(calls) = self.links.calls(&member) {
+                tokio::spawn(async move {
+                    if let Err(error) = calls.call(Call::ReportAgain).await {
+                        log!("hub: could not ask {member} for a report: {error:#}");
+                    }
+                });
+            }
+        }
+        Ok(())
     }
 
     pub(super) async fn report_own_spaces(&self, daemon: &dyn Daemon) {
@@ -359,10 +410,7 @@ impl Hub {
         daemon: &dyn Daemon,
         sink: &Sink<'_>,
         (report, measured): (Report, Measured),
-        ((held, repositories), heard): (
-            (Held, Option<Vec<RegisteredRepository>>),
-            Option<Revision>,
-        ),
+        ((held, inventory), heard): ((Held, Inventory), Option<Revision>),
     ) -> Result<(Revision, Renumbered)> {
         let Measured {
             capacity,
@@ -376,7 +424,7 @@ impl Hub {
         let mut numbering = match sink {
             Sink::Hub(own) => {
                 self.keep_capacity((own, None), &report, capacity, medians);
-                let held = (held, repositories);
+                let held = (held, inventory);
                 (self.record_report(daemon, (own, report, notice_floor), held, heard)).await?
             }
             Sink::Link(calls) => {
@@ -389,7 +437,8 @@ impl Hub {
                     present: held.present,
                     capacity,
                     medians,
-                    repositories,
+                    repositories: inventory.repositories,
+                    worktrees: inventory.worktrees,
                     sent_at: UnixTime::now(),
                     heard,
                 };

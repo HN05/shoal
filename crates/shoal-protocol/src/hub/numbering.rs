@@ -26,6 +26,8 @@ pub struct Numbering {
     pub answered_in: Revision,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repositories: Vec<RepositoryNumbering>,
+    #[serde(default)]
+    pub worktrees: super::worktrees::WorktreeNumbering,
 }
 
 /// A point in the order of the hub's claims and answers, which only grows

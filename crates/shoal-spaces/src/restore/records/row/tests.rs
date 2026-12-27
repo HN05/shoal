@@ -141,7 +141,7 @@ pub(super) fn samples() -> Vec<StoredRemoval> {
                 "labels": ["benchmark"],
                 "checkpoint": checkpoint(1, "removal", 200),
                 "base": {"commit": "c".repeat(40), "reference": "refs/heads/main"},
-                "branch": "topic", "setup_skipped": true,
+                "branch": "topic", "setup_skipped": true, "number": 7,
             },
         }),
         json!({

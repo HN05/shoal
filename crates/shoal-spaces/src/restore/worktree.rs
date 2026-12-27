@@ -2,6 +2,7 @@ use crate::Spaces;
 use crate::config::modes::BuildOutputs;
 use crate::daemon::Daemon;
 use crate::workspace::outputs;
+use crate::worktree_numbers::Identity;
 use shoal_ids::space_ids::SpaceId;
 use shoal_refs::BranchName;
 
@@ -30,7 +31,7 @@ impl Spaces {
     ) -> Result<()> {
         let new = NewRecord {
             id: Some(removed.space_id.clone()),
-            worktree: Some(removed.kept_worktree()?.checkpoint.worktree_id.clone()),
+            worktree: Some(identity(removed.kept_worktree()?)),
             path: None,
             place: NewPlace::below(parent),
         };
@@ -65,7 +66,7 @@ impl Spaces {
                 ..Default::default()
             },
             id: Some(removed.space_id.clone()),
-            worktree: Some(preparation.worktree_id.clone()),
+            worktree: Some(Identity::unnumbered(preparation.worktree_id.clone())),
             parent,
             outputs: BuildOutputs::of(!preparation.without_outputs),
             ..Default::default()
@@ -389,6 +390,13 @@ impl Spaces {
         .await
         .is_ok();
         Ok((exists.then(|| commit.clone())).map(String::from))
+    }
+}
+
+fn identity(kept: &crate::model::KeptWorktree) -> Identity {
+    Identity {
+        id: kept.checkpoint.worktree_id.clone(),
+        number: kept.number,
     }
 }
 

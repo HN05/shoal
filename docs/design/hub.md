@@ -835,6 +835,23 @@ A machine log subscription carries only the log. The relay checks the
 caller's scope while the stream runs. The receiving daemon checks the
 vouch at startup, since the vouch expires with the first frame.
 
+### Worktree numbers
+
+The hub numbers worktrees as it numbers spaces, so `w12` names one worktree
+on every machine. Each machine reports the worktrees it is the home of, with
+their numbers, those its removal records keep, and its replicas with their
+homes. The hub answers with their numbers, a few spare ones for the machine's
+next worktrees, and the replicas that lost their home. The worktree that held
+a clashing number first keeps it. A machine tells the spaces with access to a
+worktree when its number changes.
+
+A machine finds a worktree it lacks through the hub, which answers with the
+home. A replica lost its home once the home reported to this hub without the
+worktree. Until then the hub says nothing of it, so a hub that has yet to
+hear from the home ends no replica. The hub answers an offline machine once it
+reconnects.
+[worktrees.qnt](../../crates/shoal-hub/specs/worktrees.qnt) models this order.
+
 ### Views of another machine's space
 
 `shoal view` of another machine's space stays with the caller's daemon,

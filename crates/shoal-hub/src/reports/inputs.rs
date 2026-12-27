@@ -20,6 +20,7 @@ pub(super) struct Inputs {
     summaries: Watch,
     holds: Watch,
     registrations: Watch,
+    worktrees: Watch,
     /// Threads show where another machine fetches their files.
     machine_name: Watch,
     agents: watch::Receiver<u64>,
@@ -37,10 +38,18 @@ pub(super) struct Pending {
     pub spaces: Spaces,
     pub holds: bool,
     pub registrations: bool,
+    pub worktrees: bool,
     pub measured: bool,
     pub asked: bool,
     /// The periodic pass, which reads every input again and reports.
     pub quiet: bool,
+}
+
+impl Pending {
+    pub fn every(&mut self) {
+        self.spaces = Spaces::Every;
+        (self.holds, self.registrations, self.worktrees) = (true, true, true);
+    }
 }
 
 /// The spaces whose summaries a pass derives again.
@@ -101,6 +110,7 @@ impl Inputs {
             summaries,
             holds: hub.store.watch_records(holds),
             registrations: hub.store.watch_records([Interest::all::<RepositoryKind>()]),
+            worktrees: (hub.store).watch_records(hub.records.worktrees().interests()),
             machine_name: hub.store.watch_records([sink.machine_name_interest()]),
             agents: daemon.signals().watch_agents(),
             commands: daemon.signals().watch_waiting_commands(),
@@ -132,6 +142,7 @@ impl Inputs {
             () = self.summaries.ready() => Woken::Store,
             () = self.holds.ready() => Woken::Store,
             () = self.registrations.ready() => Woken::Store,
+            () = self.worktrees.ready() => Woken::Store,
             () = self.machine_name.ready() => Woken::Store,
             changed = self.agents.changed() => changed.map(|()| Woken::Tracked)?,
             changed = self.commands.changed() => changed.map(|()| Woken::Tracked)?,
@@ -159,6 +170,7 @@ impl Inputs {
         pending.spaces.take(self.summaries.drain());
         pending.holds |= self.holds.drain().is_some();
         pending.registrations |= self.registrations.drain().is_some();
+        pending.worktrees |= self.worktrees.drain().is_some();
         if self.machine_name.drain().is_some() {
             pending.spaces = Spaces::Every;
         }

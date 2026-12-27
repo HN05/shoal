@@ -91,6 +91,7 @@ impl Spaces {
         // The package carries its sessions' files from where its agents keep
         // them.
         record.session_files = Vec::new();
+        self.carry_worktree_number(&mut record);
         Ok(record)
     }
 

@@ -589,7 +589,8 @@ not recreate them.
 ## Replicas
 
 A replica is one machine's copy of a worktree whose home is another
-machine. It has the home's worktree ID and a number of its own machine.
+machine. It has the home's worktree ID and
+[number](hub.md#worktree-numbers).
 Its record names the home and the snapshot it was made from. The home
 lists the machines with a replica, which file sync (#5265) will update.
 

@@ -27,7 +27,7 @@ pub(super) fn alerts() -> Vec<Kept> {
     let from_user = Kept {
         sender: Sender::User,
         references: shoal_protocol::test_support::references::mentions(),
-        ..seeded(104, "Rebase onto main")
+        ..seeded(1000, "Rebase onto main")
     };
     let sent = Shared::Sent {
         delivery: DeliveryId::from("desk:1"),

@@ -5,6 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_ids::worktree_ids::WorktreeNumber;
 use shoal_refs::{BranchName, CommitId};
 
 shoal_states::states!(EventCause {
@@ -214,6 +215,9 @@ pub struct KeptWorktree {
     pub builds_on: Option<crate::forge::numbers::PullNumber>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub setup_skipped: bool,
+    /// The number it takes along to another machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<WorktreeNumber>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

@@ -415,6 +415,7 @@ impl Spaces {
         let disposable = removed.disposable;
         let kept = removed.kept_worktree_mut()?;
         kept.checkpoint.worktree_id = WorktreeId::generate();
+        kept.number = None;
         let name = match kept.head.clone() {
             Head::Branch(branch) => {
                 let branch = self.copy_branch(repo, branch.as_str()).await?;

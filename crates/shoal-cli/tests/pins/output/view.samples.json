@@ -20929,6 +20929,16 @@
                       "branch": "fix-login",
                       "path": "/src/shoal/fix-login"
                     }
+                  },
+                  {
+                    "created_at": 1795900385,
+                    "id": 385,
+                    "kind": "machine_news",
+                    "news": {
+                      "kind": "worktree_renumbered",
+                      "message": "Memory use is high on desk"
+                    },
+                    "type": "shoal"
                   }
                 ],
                 "section": "log"

@@ -45,7 +45,18 @@ impl Spaces {
         space: &Space,
     ) -> Result<RemovedSpace> {
         let checkpoint = self.move_checkpoint(daemon, space).await?;
-        (self.present_removal_record(daemon, &space.id, checkpoint, EventCause::Manual)).await
+        let mut record =
+            (self.present_removal_record(daemon, &space.id, checkpoint, EventCause::Manual))
+                .await?;
+        self.carry_worktree_number(&mut record);
+        Ok(record)
+    }
+
+    pub(super) fn carry_worktree_number(&self, record: &mut RemovedSpace) {
+        if let Some(kept) = &mut record.worktree {
+            let worktree = &kept.checkpoint.worktree_id;
+            kept.number = shoal_store::spaces::worktree_number(&self.store.state(), worktree);
+        }
     }
 
     pub(super) async fn manifest_of(

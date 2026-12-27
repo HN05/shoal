@@ -10,7 +10,6 @@ use shoal_protocol::hub::directory::{Report, SpaceSummary};
 use super::Sent;
 use crate::{
     Hub,
-    directory::Held,
     stand_in::{self, StandIn},
     time::UnixTime,
 };
@@ -39,7 +38,7 @@ pub(crate) async fn report(hub: &Hub, member: &str, ids: &[&str]) {
     (hub.record_report(
         &StandIn::default(),
         (&member, Report::Whole(spaces), 0),
-        (Held::default(), None),
+        Default::default(),
         None,
     ))
     .await

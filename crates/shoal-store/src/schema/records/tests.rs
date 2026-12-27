@@ -207,3 +207,19 @@ fn a_derivation_makes_its_kind_from_the_records_of_others() -> Result<()> {
     assert_eq!(made, serde_json::json!({ "notes": 2, "first": "Hello" }));
     Ok(())
 }
+
+#[test]
+fn a_kind_listed_twice_is_refused() {
+    let kinds = crate::test_kinds::SCHEMAS[0].kinds;
+    let twice = [kinds, &kinds[..1]].concat();
+    let kept = || Kept {
+        sequence: crate::log::Sequence::START,
+        versions: BTreeMap::new(),
+        records: BTreeMap::new(),
+    };
+
+    migrate(&mut kept(), kinds).unwrap();
+    let refused = migrate(&mut kept(), &twice).unwrap_err().to_string();
+
+    assert!(refused.contains(kinds[0].name()), "{refused}");
+}

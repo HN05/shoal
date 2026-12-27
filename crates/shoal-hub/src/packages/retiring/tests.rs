@@ -1,5 +1,4 @@
 use super::*;
-use crate::directory::Held;
 use crate::{
     packages::tests::{hub, kept, report, send},
     stand_in::StandIn,
@@ -274,7 +273,7 @@ async fn a_takeover_whose_claim_was_abandoned_ends_once_its_machine_s_link_opens
     (hub.record_report(
         &StandIn::default(),
         abandoned,
-        (Held::default(), None),
+        Default::default(),
         Some(heard),
     ))
     .await
