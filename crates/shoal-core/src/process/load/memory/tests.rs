@@ -386,3 +386,15 @@ fn zram_beside_disk_swap_counts_as_zram() {
     assert!(!lists_zram(&disk));
     assert!(!lists_zram(SWAPS_HEADER));
 }
+
+#[test]
+fn swap_on_disk_and_zram_are_sized_apart_whatever_is_used() {
+    let sizes = SwapSizes {
+        disk: 10_000 << 10,
+        zram: 8000 << 10,
+    };
+    assert_eq!(swap_sizes_in(&swaps(0)).unwrap(), sizes);
+    assert_eq!(swap_sizes_in(&swaps(4000)).unwrap(), sizes);
+    let none = swap_sizes_in(SWAPS_HEADER).unwrap();
+    assert_eq!(none, SwapSizes::default());
+}

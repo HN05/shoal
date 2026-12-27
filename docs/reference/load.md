@@ -51,7 +51,9 @@ with `memory.overrun_gib` or `memory.overrun_minutes`.
 
 On Linux, Shoal measures whether builds that share memory through swap get more
 done together than in turn. While they do, `full` waits past its ten minutes.
-Setting `memory.overrun_minutes` ends the wait at that time regardless.
+Setting `memory.overrun_minutes` ends the wait at that time regardless. `full`
+also starts builds that need swap, unless the running ones keep reading swapped
+memory back or such overlaps recently slowed work on this machine.
 
 The daemon log says after each overrun whether sharing memory helped, and at
 what pace the builds ran.

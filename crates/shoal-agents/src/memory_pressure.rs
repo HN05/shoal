@@ -8,13 +8,14 @@ use std::{
 
 use shoal_schedule::{
     headroom::{Headroom, Room},
-    overlap::{self, Flows, Runs},
+    overlap::{self, Flows, Runs, Seen},
     pressure::{Assessment, Flow, Host, Judge, Shortage, Side, Work},
 };
 
 use crate::config::overload::Overload;
 use crate::overload::sample_gap;
 use crate::process::load::{self, MemoryPressure, MemoryReading, WorkMemory};
+use crate::time::UnixTime;
 use crate::{Agents, capacity};
 
 #[derive(Debug, Default)]
@@ -25,6 +26,8 @@ pub struct Judged(Mutex<Option<Sampled>>);
 pub(crate) struct Sampled {
     pub judged: Assessment,
     pub headroom: Headroom,
+    /// None while memory is not known to be short.
+    pub overlap: Option<Seen>,
 }
 
 impl Judged {
@@ -55,6 +58,22 @@ impl Agents {
         self.memory_judged
             .standing(Instant::now(), sample_gap(settings))
             .map(|sampled| sampled.headroom)
+    }
+
+    /// What sharing memory through swap did to the running work by the latest
+    /// sample, none once the next is overdue under `settings`.
+    fn overlap_seen(&self, settings: &Overload) -> Option<Seen> {
+        self.memory_judged
+            .standing(Instant::now(), sample_gap(settings))
+            .and_then(|sampled| sampled.overlap)
+    }
+
+    /// Whether admission may plan work into swap: not while the running work
+    /// reads back what was evicted, nor while the latest overlaps this machine
+    /// measured hurt.
+    pub(crate) fn may_plan_overlap(&self, settings: &Overload) -> bool {
+        let hurt = (self.measured()).map_or_else(Vec::new, |it| it.hurt(UnixTime::now()));
+        overlap::may_plan(self.overlap_seen(settings), &hurt)
     }
 }
 

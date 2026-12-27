@@ -4,7 +4,9 @@ use super::*;
 
 const MIB: u64 = 1 << 20;
 
-fn pause(at: Instant, held: u64, freed: u64, millis: u64) -> Relief {
+const NOW: UnixTime = UnixTime::from_seconds(1_798_000_000);
+
+fn pause(at: UnixTime, held: u64, freed: u64, millis: u64) -> Relief {
     Relief {
         at,
         action: Action::Pause,
@@ -35,7 +37,7 @@ fn thrice(relief: Relief) -> Reliefs {
 /// without any.
 #[test]
 fn swap_decides_what_a_pause_frees_in_time() {
-    let now = Instant::now();
+    let now = NOW;
     let frees = |freed, millis, seconds| {
         let reliefs = thrice(pause(now, 501, freed, millis));
         reliefs.frees_within(wanted(501, seconds), now).unwrap() / MIB
@@ -48,7 +50,7 @@ fn swap_decides_what_a_pause_frees_in_time() {
 
 #[test]
 fn a_stop_frees_everything_once_its_slowest_exit_passed_and_nothing_before() {
-    let now = Instant::now();
+    let now = NOW;
     let mut reliefs = Reliefs::default();
     for millis in [100, 2000, 300] {
         reliefs.count(Relief {
@@ -70,7 +72,7 @@ fn a_stop_frees_everything_once_its_slowest_exit_passed_and_nothing_before() {
 
 #[test]
 fn a_pause_cut_short_slows_the_prediction_without_limiting_its_share() {
-    let now = Instant::now();
+    let now = NOW;
     let mut reliefs = thrice(pause(now, 100, 90, 1000));
     reliefs.count(Relief {
         finished: false,
@@ -84,7 +86,7 @@ fn a_pause_cut_short_slows_the_prediction_without_limiting_its_share() {
 
 #[test]
 fn pauses_that_were_all_cut_short_predict_nothing_and_push_out_no_other() {
-    let now = Instant::now();
+    let now = NOW;
     let cut = Relief {
         finished: false,
         ..pause(now, 4096, 1024, 16_000)
@@ -100,7 +102,7 @@ fn pauses_that_were_all_cut_short_predict_nothing_and_push_out_no_other() {
 
 #[test]
 fn nobody_plans_on_what_was_not_measured_alike_and_lately() {
-    let now = Instant::now();
+    let now = NOW;
     let mut reliefs = Reliefs::default();
     for count in 0..3 {
         assert_eq!(reliefs.frees_within(wanted(100, 9), now), None, "{count}");
@@ -121,12 +123,13 @@ fn nobody_plans_on_what_was_not_measured_alike_and_lately() {
     for wanted in other {
         assert_eq!(reliefs.frees_within(wanted, now), None, "{wanted:?}");
     }
-    assert_eq!(reliefs.frees_within(wanted(100, 9), now + STANDS_FOR), None);
+    let later = UnixTime::from_seconds(now.seconds() + 7 * 24 * 3600);
+    assert_eq!(reliefs.frees_within(wanted(100, 9), later), None);
 }
 
 #[test]
 fn the_worst_of_the_latest_measurements_decides() {
-    let now = Instant::now();
+    let now = NOW;
     let mut reliefs = Reliefs::default();
     reliefs.count(pause(now, 100, 10, 1000));
     (1..KEPT).for_each(|_| reliefs.count(pause(now, 100, 90, 1000)));
@@ -146,7 +149,7 @@ proptest! {
         held in 0..8192u64,
         seconds in 0..120u64,
     ) {
-        let now = Instant::now();
+        let now = NOW;
         let mut reliefs = thrice(pause(now, 1, 1, 0));
         for (held, freed, millis, finished) in measured {
             reliefs.count(Relief {

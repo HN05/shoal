@@ -1564,6 +1564,7 @@ impl Agents {
         let counted = capacity::Agents::count(activities.iter().copied());
         let swap = SwapCover {
             free: self.host.disk_swap_free(),
+            plans: self.may_plan_overlap(overload),
             reserved: Reserved::of(&counted),
         };
         let machine = &self.config.current().machine;
@@ -1670,7 +1671,16 @@ impl Reserved {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct SwapCover {
     pub free: u64,
+    /// Whether admission may plan work into it, as sharing memory that way
+    /// is not known to hurt.
+    pub plans: bool,
     pub reserved: Reserved,
+}
+
+impl SwapCover {
+    fn planned(self, machine: &config::machine::Machine) -> config::overload::OverrunMargin {
+        machine.planned_overrun(if self.plans { self.free } else { 0 })
+    }
 }
 
 /// The bytes of the running work's pooled margins that free swap on disk
@@ -1685,7 +1695,7 @@ pub(crate) fn covered_reserve(machine: &config::machine::Machine, swap: SwapCove
 /// overruns: up to what the overrun margin leaves once swap holds the
 /// margins.
 pub(crate) fn lent_to_builds(machine: &config::machine::Machine, swap: SwapCover) -> u64 {
-    let margin = machine.planned_overrun(swap.free).bytes;
+    let margin = swap.planned(machine).bytes;
     (swap.reserved.central).min(margin.saturating_sub(covered_reserve(machine, swap)))
 }
 
@@ -1697,7 +1707,7 @@ pub(crate) fn planned_overrun(
     swap: SwapCover,
     lent: u64,
 ) -> Overrun {
-    let margin = machine.planned_overrun(swap.free);
+    let margin = swap.planned(machine);
     let held = covered_reserve(machine, swap).saturating_add(lent);
     Overrun::of(margin.bytes.saturating_sub(held), margin.lasts)
 }

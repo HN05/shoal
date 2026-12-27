@@ -30,7 +30,11 @@ fn run_short(fixture: &Fixture) {
         host: Room::Bytes(0),
         work: Room::Unlimited,
     };
-    (fixture.agents.memory_judged).publish(Some(Sampled { judged, headroom }));
+    (fixture.agents.memory_judged).publish(Some(Sampled {
+        judged,
+        headroom,
+        overlap: None,
+    }));
 }
 
 /// Admit a command and wait until it is counted at `memory`.

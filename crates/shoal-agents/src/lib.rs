@@ -49,6 +49,7 @@ pub mod lease_holders;
 pub mod long_run_alerts;
 pub mod lost_reports;
 pub mod machine_sleep;
+mod measurements;
 pub mod memory_pressure;
 pub mod messages;
 mod migrations;
@@ -135,7 +136,6 @@ pub struct Agents {
     /// The busy CPU the overload monitor reads for job admission.
     busy_cpu: busy_cpu::BusyCpu,
     memory_judged: memory_pressure::Judged,
-    reliefs: reliefs::Measured,
     /// What the agent queue keeps in memory.
     agent_queue: queue::AgentQueue,
     agent_time: queue::demand::LatestAgentTime,
@@ -225,7 +225,6 @@ impl Agents {
             shutdown_stopped: Default::default(),
             busy_cpu: Default::default(),
             memory_judged: Default::default(),
-            reliefs: Default::default(),
             agent_queue: Default::default(),
             agent_time: Default::default(),
             presences: Default::default(),

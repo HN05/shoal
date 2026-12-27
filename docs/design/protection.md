@@ -155,8 +155,11 @@ None forbids planning on that memory, such as starting work because a pause
 could make room. It never holds back an emergency stop, which then goes by
 what the work holds.
 
-The measurements are kept in memory, so a restarted daemon learns anew. Today
-nothing decides by them: they are for planning stops and overlap.
+The store keeps the measurements, since stops for memory pressure come days
+apart and a daemon restarts more often. They stand only for the RAM and swap
+they were taken with: once either changes in size, or swap moves between disk
+and zram, the machine learns anew. A sixteenth more or less is no change, since
+what the kernel reserves of RAM differs from boot to boot.
 
 ## Overruns
 
@@ -173,11 +176,12 @@ limit overruns, and no zram takes swapped pages into RAM first, the excess
 goes to swap rather than RAM. The machine is then safe without a prediction,
 and time adds no risk: wait while swap fills less than the byte budget and
 stall stays low. Keep the stop level's share of the limit free in swap, so
-the slice and the rest of the machine never meet a full swap. A long build near its limit would otherwise be stopped and
-rerun into the same usage. Hold admission meanwhile. Once waiting
-is unsafe, compare eligible runs at the same point in stop order. Prefer
-the least lost work that frees enough. If none suffices, free the most.
-Resample after acting because predicted savings can be wrong.
+the slice and the rest of the machine never meet a full swap. A long build near
+its limit would otherwise be stopped and rerun into the same usage. Hold
+admission meanwhile. Once waiting is unsafe, compare eligible runs at the same
+point in stop order. Prefer the least lost work that frees enough. If none
+suffices, free the most. Resample after acting because predicted savings can be
+wrong.
 
 ### Overlap
 
@@ -224,6 +228,11 @@ the user's `overrun_*` settings end the wait whatever the answer. An overlap
 that hurts is not stopped sooner for it: the answer is recorded and logged, and
 #6446 decides what to stop. A run alone can wait the same way, but shares
 memory with no other, so no answer is recorded for it.
+
+Only `full` plans new work into swap. It does not while the running work reads
+back what was evicted, nor where at least half of the latest three overlaps
+measured on this machine hurt. Those are stored with
+[what actions freed](#what-an-action-frees), and expire like them.
 
 Known limits:
 

@@ -250,7 +250,11 @@ impl Sampler {
         let runs = self.agents.agent_queue.overlapping();
         let overlap = memory_pressure::overlap_sample(&judged, readings.memory.as_ref(), runs);
         let overlap = self.overlap.observe(overlap);
-        (self.agents.memory_judged).publish(Some(Sampled { judged, headroom }));
+        (self.agents.memory_judged).publish(Some(Sampled {
+            judged,
+            headroom,
+            overlap,
+        }));
         if let Some(reading) = &readings.memory {
             self.pressure_log
                 .observe(now, reading, swap_in, judged.pressure);

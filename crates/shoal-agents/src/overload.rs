@@ -15,6 +15,7 @@ use tokio::{
     time::Instant,
 };
 
+use crate::measurements::Overlapped;
 use crate::process::load::{self, MemoryPressure};
 
 use crate::Agents;
@@ -318,6 +319,15 @@ async fn keep_origins(agents: &Agents, mut origins: mpsc::Receiver<Vec<Origin>>)
 async fn keep_overruns(agents: &Agents, mut ended: mpsc::Receiver<overruns::OverrunRecord>) {
     while let Some(overrun) = ended.recv().await {
         let now = UnixTime::now();
+        if let Some(overlap) = overrun.overlap {
+            let overlap = Overlapped {
+                at: now,
+                hurt: overlap == overruns::OverlapSeen::Hurt,
+            };
+            agents
+                .keep_measured(move |measured| measured.overlapped(overlap))
+                .await;
+        }
         let kept = (agents.store)
             .write(move |tx| {
                 overruns::record(tx, &overrun, now);

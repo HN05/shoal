@@ -15,7 +15,7 @@ use anyhow::Result;
 use shoal_protocol::env::{Environment, TEST_FIXED_HOST};
 
 use crate::process::load::{
-    self, CpuTicks, Memory, MemoryLevels, MemoryPressure, MemoryReading, WorkLimit,
+    self, CpuTicks, Memory, MemoryLevels, MemoryPressure, MemoryReading, SwapSizes, WorkLimit,
 };
 
 /// The source of the daemon's readings, whose clones share it. Each reading
@@ -209,6 +209,11 @@ impl HostReadings {
             Source::Machine => load::pause_room().unwrap_or(0),
             Source::Fixed(host) => host.pause_room.load(Ordering::SeqCst),
         }
+    }
+
+    /// The swap the machine has, whatever is free of it.
+    pub fn swap_sizes(&self) -> Result<SwapSizes> {
+        self.read(load::swap_sizes, Ok(SwapSizes::default()))
     }
 
     /// The bytes of swap on disk that memory running past admission's plan

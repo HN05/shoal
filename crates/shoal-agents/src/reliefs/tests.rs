@@ -4,7 +4,7 @@ use shoal_schedule::{
 };
 
 use super::*;
-use crate::memory_pressure::Sampled;
+use crate::{memory_pressure::Sampled, process::load::Memory};
 
 fn judged(host: Shortage, work: Option<Shortage>) -> Assessment {
     Assessment {
@@ -29,6 +29,7 @@ async fn nobody_plans_on_memory_before_enough_actions_freed_some() {
             host: Room::Unread,
             work: Room::Unread,
         },
+        overlap: None,
     }));
     for _ in 0..3 {
         assert_eq!(frees(), None);
@@ -39,8 +40,14 @@ async fn nobody_plans_on_memory_before_enough_actions_freed_some() {
             took: Duration::from_secs(1),
             finished: true,
         };
-        agents.acted(acting, outcome);
+        agents.acted(acting, outcome).await;
     }
     assert_eq!(frees(), Some(75));
     assert_eq!(agents.frees_within(Action::Stop, 100, minute), None);
+    // A daemon that starts later reads them, unless the RAM changed.
+    agents.host.set_memory(Memory {
+        total: 64 << 30,
+        available: 64 << 30,
+    });
+    assert_eq!(frees(), None);
 }

@@ -1,0 +1,44 @@
+[
+  {
+    "machine": {
+      "disk_swap": 17179869184,
+      "ram": 34359738368,
+      "zram": 0
+    },
+    "overlaps": [
+      {
+        "at": 1798000600,
+        "hurt": true
+      }
+    ],
+    "reliefs": [
+      {
+        "action": "pause",
+        "at": 1798000000,
+        "finished": true,
+        "freed": 3221225472,
+        "held": 4294967296,
+        "short": true,
+        "took_ms": 19060
+      },
+      {
+        "action": "stop",
+        "at": 1798000000,
+        "finished": true,
+        "freed": 3221225472,
+        "held": 4294967296,
+        "short": true,
+        "took_ms": 19060
+      },
+      {
+        "action": "throttle",
+        "at": 1798000000,
+        "finished": true,
+        "freed": 3221225472,
+        "held": 4294967296,
+        "short": true,
+        "took_ms": 19060
+      }
+    ]
+  }
+]

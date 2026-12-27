@@ -2490,6 +2490,7 @@ fn swap_covers_the_margins_and_full_lends_the_rest_of_its_margin_to_builds() {
     for ((load, free, margins, central), expected) in cases {
         let machine = under(load);
         let swap = SwapCover {
+            plans: true,
             free: free * GIB,
             reserved: Reserved {
                 margins: margins * GIB,
@@ -2502,6 +2503,22 @@ fn swap_covers_the_margins_and_full_lends_the_rest_of_its_margin_to_builds() {
         let figures = (covered / GIB, lent / GIB, planned / GIB);
         assert_eq!(figures, expected, "{load}: {swap:?}");
     }
+}
+
+#[test]
+fn swap_that_hurt_holds_margins_but_no_planned_work() {
+    let machine = under("full");
+    let swap = SwapCover {
+        free: 8 * GIB,
+        plans: false,
+        reserved: Reserved {
+            margins: 3 * GIB,
+            central: 2 * GIB,
+        },
+    };
+    assert_eq!(covered_reserve(&machine, swap), 3 * GIB);
+    assert_eq!(lent_to_builds(&machine, swap), 0);
+    assert_eq!(planned_overrun(&machine, swap, 0).bytes, 0);
 }
 
 mod recorded;

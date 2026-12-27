@@ -2,10 +2,9 @@
 //! measured lately predicts the next one: what a pause frees depends on its
 //! swap and on whether memory was short.
 
-use std::{
-    collections::VecDeque,
-    time::{Duration, Instant},
-};
+use std::{collections::VecDeque, time::Duration};
+
+use shoal_protocol::time::UnixTime;
 
 /// How many measurements of one kind the prediction reads, the latest first.
 /// Those cut short are a kind of their own, so they push out none that ran
@@ -18,7 +17,7 @@ const ENOUGH: usize = 3;
 
 /// How long a measurement stands. Stops for memory pressure come days apart,
 /// and a machine's swap changes more rarely still.
-const STANDS_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
+pub const STANDS_FOR: Duration = Duration::from_secs(7 * 24 * 3600);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
@@ -32,7 +31,7 @@ pub enum Action {
 /// What one action came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Relief {
-    pub at: Instant,
+    pub at: UnixTime,
     pub action: Action,
     /// Whether memory was short as it began. macOS frees little of a paused
     /// process before then.
@@ -103,14 +102,19 @@ impl Reliefs {
     /// The bytes that `action` is sure to free of `held` within `within`: the
     /// least of what was measured. None while too little was: then nobody may
     /// plan on any, but an emergency stop goes ahead by what the work holds.
-    pub fn frees_within(&self, wanted: Wanted, now: Instant) -> Option<u64> {
+    pub fn frees_within(&self, wanted: Wanted, now: UnixTime) -> Option<u64> {
         self.spread(wanted, now).map(|spread| spread.least)
     }
 
-    pub fn spread(&self, wanted: Wanted, now: Instant) -> Option<Spread> {
+    /// The oldest first.
+    pub fn iter(&self) -> impl Iterator<Item = &Relief> {
+        self.0.iter()
+    }
+
+    pub fn spread(&self, wanted: Wanted, now: UnixTime) -> Option<Spread> {
         let (finished, cut): (Vec<&Relief>, Vec<&Relief>) = (self.0.iter())
             .filter(|kept| (kept.action, kept.short) == (wanted.action, wanted.short))
-            .filter(|kept| now.saturating_duration_since(kept.at) < STANDS_FOR)
+            .filter(|kept| now.duration_since(kept.at) < STANDS_FOR)
             .partition(|kept| kept.finished);
         if finished.len() < ENOUGH {
             return None;
@@ -120,6 +124,17 @@ impl Reliefs {
             least: finished.iter().chain(&cut).map(frees).min()?,
             most: finished.iter().map(frees).max()?,
         })
+    }
+}
+
+/// Those measured before, the oldest first.
+impl FromIterator<Relief> for Reliefs {
+    fn from_iter<I: IntoIterator<Item = Relief>>(measured: I) -> Self {
+        let mut reliefs = Self::default();
+        measured
+            .into_iter()
+            .for_each(|relief| reliefs.count(relief));
+        reliefs
     }
 }
 

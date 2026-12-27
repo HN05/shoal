@@ -2,11 +2,12 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use shoal_ids::queue_entry_ids::QueueEntryId;
-use shoal_schedule::overlap::{Flows, Observer, Run, Runs, Sample, Seen, Spent};
+use shoal_schedule::overlap::{self, Flows, Observer, Run, Runs, Sample, Seen, Spent};
 use shoal_schedule::pressure::Flow;
 use tokio::time::Instant;
 
 use super::{Machine, State};
+use crate::overload::overruns::{OverlapSeen, OverrunRecord};
 
 /// What the simulated kernel counts, by which the daemon's own judgement
 /// tells whether the runs gain from sharing memory through swap.
@@ -17,6 +18,24 @@ pub(super) struct Overlapping {
     /// The CPU time each command and seed build spent.
     spent: HashMap<QueueEntryId, Duration>,
     past_ram: u64,
+    seen: Option<Seen>,
+    /// Whether each of the latest measured overlaps hurt.
+    hurt: Vec<bool>,
+}
+
+impl Overlapping {
+    pub(super) fn may_plan(&self) -> bool {
+        overlap::may_plan(self.seen, &self.hurt)
+    }
+
+    pub(super) fn ended(&mut self, overrun: &OverrunRecord) {
+        let Some(overlap) = overrun.overlap else {
+            return;
+        };
+        self.hurt.push(overlap == OverlapSeen::Hurt);
+        let surplus = self.hurt.len().saturating_sub(overlap::KEPT);
+        self.hurt.drain(..surplus);
+    }
 }
 
 impl Machine {
@@ -50,7 +69,8 @@ impl Machine {
             }),
             short: Some(self.overlapping.past_ram > 0),
         };
-        self.overlapping.observer.observe(sample)
+        self.overlapping.seen = self.overlapping.observer.observe(sample);
+        self.overlapping.seen
     }
 
     /// Count over `step` the CPU time of the runs, each of which demands its

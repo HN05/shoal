@@ -85,6 +85,7 @@ fn an_overdue_assessment_excuses_nothing() {
     judged.publish(Some(Sampled {
         judged: judge(&mut Judge::default(), at, None, &settings),
         headroom: headroom(at, None, &settings),
+        overlap: None,
     }));
     assert!(judged.standing(at + POLL, POLL).is_some());
     assert!(judged.standing(at + POLL * 2, POLL).is_none());
@@ -160,4 +161,39 @@ fn an_overlap_needs_every_sides_counts() {
     let work = Some(WorkMemory::Unread);
     assert_eq!(flows(&MemoryReading { work, ..read }), None);
     assert_eq!(flows(&MemoryReading { flow: None, ..read }), None);
+}
+
+#[tokio::test]
+async fn admission_plans_no_work_into_swap_once_that_hurt() {
+    let fixture = crate::stand_in::Fixture::new().await;
+    let agents = &fixture.agents;
+    let settings = Overload::default();
+    assert!(agents.may_plan_overlap(&settings));
+
+    let at = Instant::now();
+    let publish = |reads_back| {
+        agents.memory_judged.publish(Some(Sampled {
+            judged: judge(&mut Judge::default(), at, None, &settings),
+            headroom: headroom(at, None, &settings),
+            overlap: Some(Seen {
+                overlap: overlap::Overlap::Unknown(overlap::Unclear::Pace),
+                pace: None,
+                reads_back: Some(reads_back),
+                runs: 2,
+            }),
+        }));
+    };
+    publish(true);
+    assert!(!agents.may_plan_overlap(&settings), "pages come back");
+    publish(false);
+    assert!(agents.may_plan_overlap(&settings));
+
+    let hurt = crate::measurements::Overlapped {
+        at: UnixTime::now(),
+        hurt: true,
+    };
+    agents
+        .keep_measured(move |measured| measured.overlapped(hurt))
+        .await;
+    assert!(!agents.may_plan_overlap(&settings));
 }

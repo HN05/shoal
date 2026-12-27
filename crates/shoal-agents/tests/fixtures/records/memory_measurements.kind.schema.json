@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "Machine": {
+      "properties": {
+        "disk_swap": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ram": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "zram": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ram",
+        "disk_swap",
+        "zram"
+      ],
+      "type": "object"
+    },
+    "Overlapped": {
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "hurt": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "at",
+        "hurt"
+      ],
+      "type": "object"
+    },
+    "StoredAction": {
+      "enum": [
+        "pause",
+        "stop",
+        "throttle"
+      ],
+      "type": "string"
+    },
+    "StoredRelief": {
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/StoredAction"
+        },
+        "at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "finished": {
+          "type": "boolean"
+        },
+        "freed": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "held": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "short": {
+          "type": "boolean"
+        },
+        "took_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "at",
+        "action",
+        "short",
+        "held",
+        "freed",
+        "took_ms",
+        "finished"
+      ],
+      "type": "object"
+    },
+    "UnixTime": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "machine": {
+      "$ref": "#/$defs/Machine"
+    },
+    "overlaps": {
+      "items": {
+        "$ref": "#/$defs/Overlapped"
+      },
+      "type": "array"
+    },
+    "reliefs": {
+      "items": {
+        "$ref": "#/$defs/StoredRelief"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "machine",
+    "reliefs",
+    "overlaps"
+  ],
+  "title": "Stored",
+  "type": "object"
+}

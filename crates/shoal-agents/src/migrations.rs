@@ -16,6 +16,7 @@ use crate::executions::stop_requests::StopRequestKind;
 use crate::first_turns::EmptyPromptKind;
 use crate::handed_runs::RunKind;
 use crate::idle_wakes::sleep::SleepKind;
+use crate::measurements::MeasuredKind;
 use crate::oom_kills::KillKind;
 use crate::outside_memory::OriginKind;
 use crate::overload::overruns::OverrunKind;
@@ -84,6 +85,7 @@ pub static SCHEMA: Schema = Schema {
         EmptyPromptKind::INFO,
         OriginKind::INFO,
         OverrunKind::INFO,
+        MeasuredKind::INFO,
         RunKind::INFO,
         SettingsKind::INFO,
     ],

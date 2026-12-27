@@ -1,17 +1,12 @@
 //! Keeps what this machine's pauses and stops freed, for whoever plans on
 //! memory that another one is to free. `docs/design/protection.md` gives the
 //! rule under What an action frees.
-use std::{
-    sync::Mutex,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
-use shoal_schedule::relief::{Action, Relief, Reliefs, Wanted};
+use shoal_protocol::time::UnixTime;
+use shoal_schedule::relief::{Action, Relief, Wanted};
 
 use crate::{Agents, memory_pressure::is_short};
-
-#[derive(Debug, Default)]
-pub(crate) struct Measured(Mutex<Reliefs>);
 
 /// An action under way, with what its measurement needs from its start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,7 +41,7 @@ impl Agents {
     }
 
     /// Keep what came of `acting`.
-    pub(crate) fn acted(&self, acting: Acting, outcome: Outcome) {
+    pub(crate) async fn acted(&self, acting: Acting, outcome: Outcome) {
         let Outcome {
             held,
             freed,
@@ -54,7 +49,7 @@ impl Agents {
             finished,
         } = outcome;
         let relief = Relief {
-            at: Instant::now(),
+            at: UnixTime::now(),
             action: acting.action,
             short: acting.short,
             held,
@@ -62,7 +57,8 @@ impl Agents {
             took,
             finished,
         };
-        (self.reliefs.0.lock().expect("reliefs do not panic")).count(relief);
+        self.keep_measured(move |measured| measured.reliefs.count(relief))
+            .await;
     }
 
     /// The bytes that `action` on work holding `held` bytes in RAM is sure to
@@ -77,8 +73,7 @@ impl Agents {
             held,
             within,
         };
-        let reliefs = self.reliefs.0.lock().expect("reliefs do not panic");
-        reliefs.frees_within(wanted, Instant::now())
+        (self.measured()?.reliefs).frees_within(wanted, UnixTime::now())
     }
 }
 

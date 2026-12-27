@@ -80,6 +80,9 @@ impl Machine {
         };
         let followed = overruns.follow(now, Some(&sample), allowance, rides);
         self.overruns.overruns = overruns;
+        if let Some(ended) = &followed.ended {
+            self.overlapping.ended(ended);
+        }
         Overrunning {
             riding: followed.riding,
             left: followed.left,

@@ -337,6 +337,25 @@ pub(crate) fn pause_room() -> Result<u64> {
     Ok(0)
 }
 
+/// How much swap the machine has, on disk and in zram, which holds its pages
+/// in RAM. It says what a pause pushes memory out to, whatever is free of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SwapSizes {
+    pub disk: u64,
+    pub zram: u64,
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn swap_sizes() -> Result<SwapSizes> {
+    swap_sizes_in(&read_swaps()?)
+}
+
+/// None on macOS, which adds and removes swap files as it needs them.
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn swap_sizes() -> Result<SwapSizes> {
+    Ok(SwapSizes::default())
+}
+
 /// The bytes of swap on disk free now, beside any zram device, which
 /// memory running past admission's plan may fill without failing work:
 /// none without swap on disk, or off Linux. Zram holds its pages in RAM.
@@ -411,28 +430,71 @@ pub fn swap_in_rate(previous: u64, current: u64, elapsed: std::time::Duration) -
 /// leaving out zram devices, which keep what they swap in RAM.
 #[cfg(any(target_os = "linux", test))]
 fn disk_swap_free_in(text: &str) -> Result<u64> {
-    let mut free = 0u64;
-    for line in text.lines().skip(1).filter(|line| !line.trim().is_empty()) {
-        let mut fields = line.split_whitespace();
-        let (Some(name), Some(_kind), Some(size), Some(used)) =
-            (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
-            anyhow::bail!("invalid swap line {line:?}");
-        };
-        let kib = |value: &str| -> Result<u64> {
-            let value: u64 = value.parse()?;
-            value.checked_mul(1024).context("swap reading overflow")
-        };
-        let (size, used) = (kib(size)?, kib(used)?);
-        ensure!(used <= size, "invalid swap use of {name}");
-        if is_zram(name) {
-            continue;
-        }
-        free = free
-            .checked_add(size - used)
-            .context("swap reading overflow")?;
-    }
-    Ok(free)
+    let on_disk = |device: &SwapDevice| !device.zram;
+    total(
+        devices_in(text)?
+            .iter()
+            .filter(|device| on_disk(device))
+            .map(|device| device.size - device.used),
+    )
+}
+
+/// The sizes of the swap that `/proc/swaps`'s `text` lists.
+#[cfg(any(target_os = "linux", test))]
+fn swap_sizes_in(text: &str) -> Result<SwapSizes> {
+    let devices = devices_in(text)?;
+    let sizes = |zram| {
+        total(
+            (devices.iter())
+                .filter(|device| device.zram == zram)
+                .map(|device| device.size),
+        )
+    };
+    Ok(SwapSizes {
+        disk: sizes(false)?,
+        zram: sizes(true)?,
+    })
+}
+
+#[cfg(any(target_os = "linux", test))]
+struct SwapDevice {
+    zram: bool,
+    size: u64,
+    used: u64,
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn devices_in(text: &str) -> Result<Vec<SwapDevice>> {
+    let lines = text.lines().skip(1).filter(|line| !line.trim().is_empty());
+    lines.map(device_in).collect()
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn device_in(line: &str) -> Result<SwapDevice> {
+    let mut fields = line.split_whitespace();
+    let (Some(name), Some(_kind), Some(size), Some(used)) =
+        (fields.next(), fields.next(), fields.next(), fields.next())
+    else {
+        anyhow::bail!("invalid swap line {line:?}");
+    };
+    let kib = |value: &str| -> Result<u64> {
+        let value: u64 = value.parse()?;
+        value.checked_mul(1024).context("swap reading overflow")
+    };
+    let (size, used) = (kib(size)?, kib(used)?);
+    ensure!(used <= size, "invalid swap use of {name}");
+    Ok(SwapDevice {
+        zram: is_zram(name),
+        size,
+        used,
+    })
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn total(mut bytes: impl Iterator<Item = u64>) -> Result<u64> {
+    bytes
+        .try_fold(0u64, u64::checked_add)
+        .context("swap reading overflow")
 }
 
 #[cfg(any(target_os = "linux", test))]

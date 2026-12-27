@@ -395,12 +395,12 @@ impl Link {
                             log!("{}", pause_line(&admission.id(), (held.0, freed.0), ram));
                         }
                         if let Some((acting, ram)) = pausing.zip(ram) {
-                            agents.acted(acting, paused(ram, true));
+                            agents.acted(acting, paused(ram, true)).await;
                         }
                     }
                     Some(Ok(RunReport::PauseCut { ram })) => {
                         if let Some(acting) = pausing {
-                            agents.acted(acting, paused(ram, false));
+                            agents.acted(acting, paused(ram, false)).await;
                         }
                     }
                     Some(Ok(RunReport::Registered { execution })) => {
@@ -415,7 +415,7 @@ impl Link {
                                 took: acting.elapsed(),
                                 finished: true,
                             };
-                            agents.acted(acting, outcome);
+                            agents.acted(acting, outcome).await;
                         }
                         if let RunReport::Ran { curve, .. } = &ran {
                             admission.ended_with(curve);

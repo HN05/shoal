@@ -76,6 +76,7 @@ impl Machine {
         let counted = capacity::Agents::count(self.activities());
         limits::SwapCover {
             free: self.free_swap().unwrap_or(0),
+            plans: self.overlapping.may_plan(),
             reserved: limits::Reserved::of(&counted),
         }
     }
