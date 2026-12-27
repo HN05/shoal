@@ -22311,6 +22311,18 @@
                 "section": "cleanup"
               }
             }
+          },
+          {
+            "section": "cleanup",
+            "shown": {
+              "content": {
+                "error": "cleanup_error 4",
+                "reason": {
+                  "reason": "stacked_base"
+                },
+                "section": "cleanup"
+              }
+            }
           }
         ],
         "selector": "s3"
@@ -23667,6 +23679,17 @@
               "content": {
                 "reason": {
                   "reason": "merge_runs"
+                },
+                "section": "cleanup"
+              }
+            }
+          },
+          {
+            "section": "cleanup",
+            "shown": {
+              "content": {
+                "reason": {
+                  "reason": "stacked_base"
                 },
                 "section": "cleanup"
               }

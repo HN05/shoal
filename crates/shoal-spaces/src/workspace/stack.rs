@@ -15,7 +15,7 @@ use shoal_protocol::state::SpaceOperationKind;
 
 use crate::{
     git,
-    model::{Workspace, WorkspaceRef, WrittenWorktree},
+    model::{Access, Workspace, WorkspaceRef, WrittenWorktree},
     {events::SpaceEvent, store},
 };
 
@@ -32,6 +32,12 @@ impl Spaces {
             .any(|other| {
                 other.base().and_then(|base| base.reference.as_deref()) == Some(reference.as_str())
             }))
+    }
+
+    /// Each worktree that others build on, with every space that writes it but
+    /// works elsewhere, such as one that absorbed the space that worked there.
+    pub fn bases_held_elsewhere(&self) -> Vec<(SpaceId, WorktreeId)> {
+        held_elsewhere(&self.store.state())
     }
 
     pub async fn branch_owner(&self, id: &SpaceId, branch: &BranchName) -> Result<Option<SpaceId>> {
@@ -61,15 +67,18 @@ pub struct BaseChoice {
 impl BaseChoice {
     /// The worktree of the workspace `base` and its local branch.
     pub(super) fn workspace(state: &State, base: &SpaceId) -> Result<Self> {
-        let worktree = base_worktree(state, base)?;
-        let branch = (shoal_store::spaces::workspace_row(state, base))
-            .and_then(WorkspaceRow::branch)
-            .ok_or_else(|| {
-                let shown = shoal_store::spaces::shown(state, base);
-                anyhow::anyhow!("base workspace {shown} has no branch to build on")
-            })?;
+        Self::worktree(state, &base_worktree(state, base)?)
+    }
+
+    fn worktree(state: &State, base: &WorktreeId) -> Result<Self> {
+        let row = shoal_store::spaces::worktree_row(state, base)
+            .ok_or_else(|| Refusal::new(Reason::NotFound, format!("no worktree {base}")))?;
+        let branch = row.branch().ok_or_else(|| {
+            let number = row.worktree_number;
+            anyhow::anyhow!("base worktree {number} has no branch to build on")
+        })?;
         Ok(Self {
-            worktree: Some(worktree),
+            worktree: Some(base.clone()),
             reference: git::local_ref(branch),
             merged_head: None,
         })
@@ -104,7 +113,8 @@ pub(super) fn choose_base(
     choice: &BaseChoice,
     cause: EventCause,
 ) -> Result<()> {
-    move_if(tx, id, |_| true, choice);
+    let worktree = base_worktree(&tx.state(), id)?;
+    move_if(tx, &worktree, |_| true, choice);
     record_base_changed(tx, id, cause)
 }
 
@@ -121,7 +131,8 @@ pub(super) fn ensure_acyclic(state: &State, id: &SpaceId, base: &SpaceId) -> Res
 pub fn stack_on(tx: &Write<'_>, id: &SpaceId, base: &SpaceId, cause: EventCause) -> Result<()> {
     ensure_acyclic(&tx.state(), id, base)?;
     let base = base_worktree(&tx.state(), base)?;
-    link_if(tx, id, |_| true, Some(&base));
+    let worktree = base_worktree(&tx.state(), id)?;
+    link_if(tx, &worktree, |_| true, Some(&base));
     record_base_changed(tx, id, cause)
 }
 
@@ -139,30 +150,26 @@ pub fn stack_unless_stacked(
     stack_on(tx, id, base, cause)
 }
 
-/// Where a restack moves a workspace off its merged base.
+/// Where a restack moves a worktree off its merged base.
 pub struct Restacked<'a> {
-    /// A workspace to stack on, whose branch the workspace then compares
-    /// with.
-    pub new_base: Option<&'a SpaceId>,
-    /// The branch to compare with without a new base workspace.
+    /// A worktree to stack on, whose branch the moved one then compares with.
+    pub new_base: Option<&'a WorktreeId>,
+    /// The branch to compare with without a new base worktree.
     pub target: &'a str,
     pub merged_head: &'a CommitId,
 }
 
-/// Moves the workspace only while it still builds on `base`.
+/// Moves the worktree only while it still builds on `base`.
 pub fn replace_base(
     tx: &Write<'_>,
-    id: &SpaceId,
-    base: &SpaceId,
+    id: &WorktreeId,
+    base: &WorktreeId,
     restacked: &Restacked<'_>,
     cause: EventCause,
 ) -> Result<bool> {
     let state = tx.state();
-    let Some(base) = shoal_store::spaces::worktree_of(&state, base) else {
-        return Ok(false);
-    };
     let mut to = match restacked.new_base {
-        Some(new_base) => BaseChoice::workspace(&state, new_base)?,
+        Some(new_base) => BaseChoice::worktree(&state, new_base)?,
         None => BaseChoice {
             worktree: None,
             reference: restacked.target.to_owned(),
@@ -170,14 +177,14 @@ pub fn replace_base(
         },
     };
     to.merged_head = Some(restacked.merged_head.clone());
-    let changed = move_if(tx, id, |current| current == Some(&base), &to);
+    let changed = move_if(tx, id, |current| current == Some(base), &to);
     if changed {
-        record_base_changed(tx, id, cause)?;
+        record_worktree_base_changed(tx, id, cause)?;
     }
     Ok(changed)
 }
 
-/// The workspaces stacked on a going worktree take its place: its base
+/// The worktrees stacked on a going one take its place: its base
 /// worktree and the ref it compares with.
 pub fn pass_on_base(tx: &Write<'_>, going: &WorktreeId) -> Result<()> {
     let state = tx.state();
@@ -192,17 +199,42 @@ pub fn pass_on_base(tx: &Write<'_>, going: &WorktreeId) -> Result<()> {
             merged_head: None,
         })
     });
-    let stacked: Vec<SpaceId> = (shoal_store::spaces::stacked_on(&state, &going.id).into_iter())
-        .filter_map(|stacked| Some(shoal_store::spaces::worker(&state, stacked)?.id.clone()))
+    let stacked: Vec<WorktreeId> = (shoal_store::spaces::stacked_on(&state, &going.id).into_iter())
+        .map(|stacked| stacked.id.clone())
         .collect();
     for stacked in &stacked {
         match &inherited {
             Some(choice) => move_if(tx, stacked, |_| true, choice),
             None => link_if(tx, stacked, |_| true, base.as_ref()),
         };
-        record_base_changed(tx, stacked, EventCause::Removed)?;
+        record_worktree_base_changed(tx, stacked, EventCause::Removed)?;
     }
     Ok(())
+}
+
+fn held_elsewhere(state: &State) -> Vec<(SpaceId, WorktreeId)> {
+    (shoal_store::spaces::ids(state).into_iter())
+        .flat_map(|id| {
+            let bases = held_bases(state, &id);
+            bases.into_iter().map(move |base| (id.clone(), base))
+        })
+        .collect()
+}
+
+fn held_bases(state: &State, id: &SpaceId) -> Vec<WorktreeId> {
+    let own = shoal_store::spaces::worktree_of(state, id);
+    (crate::accesses::records::worktree_ids(state, id, Access::Write).into_iter())
+        .filter(|written| own.as_ref() != Some(written))
+        .filter(|written| !shoal_store::spaces::stacked_on(state, written).is_empty())
+        .collect()
+}
+
+/// Whether the removal of the space `id` would take a worktree that others
+/// build on and the space only holds.
+pub(crate) fn takes_held_base(state: &State, id: &SpaceId) -> bool {
+    let bases = held_bases(state, id);
+    let taken = std::slice::from_ref(id);
+    !crate::accesses::records::taken_by_step(state, id, taken, &bases).is_empty()
 }
 
 fn base_worktree(state: &State, base: &SpaceId) -> Result<WorktreeId> {
@@ -212,12 +244,12 @@ fn base_worktree(state: &State, base: &SpaceId) -> Result<WorktreeId> {
 
 fn link_if(
     tx: &Write<'_>,
-    id: &SpaceId,
+    id: &WorktreeId,
     from: impl FnOnce(Option<&WorktreeId>) -> bool,
     base: Option<&WorktreeId>,
 ) -> bool {
     let mut moved = false;
-    crate::spaces::records::update_workspace(tx, id, |row| {
+    crate::spaces::records::update_worktree(tx, id, |row| {
         if from(row.base_worktree_id.as_ref()) {
             row.base_worktree_id = base.cloned();
             moved = true;
@@ -228,17 +260,28 @@ fn link_if(
 
 fn move_if(
     tx: &Write<'_>,
-    id: &SpaceId,
+    id: &WorktreeId,
     from: impl FnOnce(Option<&WorktreeId>) -> bool,
     to: &BaseChoice,
 ) -> bool {
     let mut moved = false;
-    crate::spaces::records::update_workspace(tx, id, |row| {
+    crate::spaces::records::update_worktree(tx, id, |row| {
         if from(row.base_worktree_id.as_ref()) {
             moved = to.apply(row);
         }
     });
     moved
+}
+
+/// In the log of the space that works there, while one does.
+fn record_worktree_base_changed(tx: &Write<'_>, id: &WorktreeId, cause: EventCause) -> Result<()> {
+    let state = tx.state();
+    let worker = shoal_store::spaces::worktree_row(&state, id)
+        .and_then(|row| shoal_store::spaces::worker(&state, row));
+    match worker {
+        Some(worker) => record_base_changed(tx, &worker.id, cause),
+        None => Ok(()),
+    }
 }
 
 fn record_base_changed(db: &Write<'_>, id: &SpaceId, cause: EventCause) -> Result<()> {

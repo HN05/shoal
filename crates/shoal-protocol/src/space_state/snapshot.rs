@@ -68,6 +68,9 @@ pub struct ClaimRecords {
     pub push_request: bool,
     pub converting: bool,
     pub merge_runs: bool,
+    /// It watches PRs, and its removal would take a worktree it works outside
+    /// of and others are stacked on.
+    pub stacked_base: bool,
     pub queued_launch: bool,
     pub completed_ancestor: Option<CompletedAncestor>,
     pub pr_watch: bool,

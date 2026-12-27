@@ -267,6 +267,12 @@
       },
       {
         "reason": {
+          "reason": "stacked_base"
+        },
+        "space": "fix-login"
+      },
+      {
+        "reason": {
           "reason": "task"
         },
         "space": "seed build"

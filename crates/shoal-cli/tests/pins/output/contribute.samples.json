@@ -3107,6 +3107,9 @@
             "claim": "merge_runs"
           },
           {
+            "claim": "stacked_base"
+          },
+          {
             "claim": "queued_agent"
           },
           {
@@ -5092,6 +5095,9 @@
               },
               {
                 "claim": "merge_runs"
+              },
+              {
+                "claim": "stacked_base"
               },
               {
                 "claim": "queued_agent"

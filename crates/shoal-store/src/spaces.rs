@@ -125,14 +125,18 @@ pub fn base_workspace(state: &State, id: &SpaceId) -> Option<SpaceId> {
     Some(worker(state, worktree_row(state, base)?)?.id.clone())
 }
 
-/// Through each base in turn. A line of bases that leads back into itself
-/// ends the walk.
 pub fn builds_on(state: &State, workspace: &SpaceId, on: &SpaceId) -> bool {
     let (Some(start), Some(on)) = (worktree_of(state, workspace), worktree_of(state, on)) else {
         return false;
     };
-    let mut line = vec![start];
-    while line.last() != Some(&on) {
+    worktree_builds_on(state, &start, &on)
+}
+
+/// Through each base in turn. A line of bases that leads back into itself
+/// ends the walk.
+pub fn worktree_builds_on(state: &State, start: &WorktreeId, on: &WorktreeId) -> bool {
+    let mut line = vec![start.clone()];
+    while line.last() != Some(on) {
         let at = line
             .last()
             .expect("the line starts at the workspace's worktree");

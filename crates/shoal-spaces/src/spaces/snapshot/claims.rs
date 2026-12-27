@@ -18,6 +18,7 @@ pub(super) struct Claims {
     push_request: HashSet<SpaceId>,
     converting: HashSet<SpaceId>,
     merge_runs: HashSet<SpaceId>,
+    stacked_base: HashSet<SpaceId>,
     queued_launch: HashSet<SpaceId>,
     pr_watch: HashSet<SpaceId>,
     issue: HashSet<SpaceId>,
@@ -35,6 +36,7 @@ impl Claims {
             pr_proposal: proposals::pull_pending_among(db, among)?,
             push_request: proposals::push_pending_among(db, among)?,
             converting: converting(db.state())?,
+            stacked_base: stacked_bases(db.state(), records, among),
             merge_runs: links.awaiting_merge_runs(db.state(), among)?,
             queued_launch: records.queue().queued_launches(db.state(), among),
             pr_watch: links.watching_prs(db.state(), among)?,
@@ -53,6 +55,7 @@ impl Claims {
             push_request: self.push_request.contains(id),
             converting: self.converting.contains(id),
             merge_runs: self.merge_runs.contains(id),
+            stacked_base: self.stacked_base.contains(id),
             queued_launch: self.queued_launch.contains(id),
             pr_watch: self.pr_watch.contains(id),
             issue: self.issue.contains(id),
@@ -68,6 +71,14 @@ fn running_commands(state: &State, among: &Among) -> Result<HashSet<SpaceId>> {
         .filter(|execution| execution.agent.is_none())
         .map(|execution| execution.space_id)
         .collect())
+}
+
+fn stacked_bases(state: &State, records: &dyn Records, among: &Among) -> HashSet<SpaceId> {
+    (among.ids().iter())
+        .filter(|id| crate::workspace::stack::takes_held_base(state, id))
+        .filter(|id| records.links().awaits_pr_merges(state, id))
+        .cloned()
+        .collect()
 }
 
 fn converting(state: &shoal_store::State) -> Result<HashSet<SpaceId>> {

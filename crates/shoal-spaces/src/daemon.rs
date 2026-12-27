@@ -1165,6 +1165,9 @@ pub trait LinkRecords: Send + Sync {
 
     fn watching_prs(&self, state: &State, among: &Among) -> Result<HashSet<SpaceId>>;
 
+    /// Whether it waits for PRs to merge, rather than had a merge acknowledged.
+    fn awaits_pr_merges(&self, state: &State, id: &SpaceId) -> bool;
+
     fn remove_issue_links(
         &self,
         state: &State,

@@ -7,7 +7,7 @@ use shoal_coordination::alerts::Up;
 use shoal_daemon_base::alerts::Refused;
 use shoal_daemon_base::notifications::{Alerted, Source};
 use shoal_daemon_base::signals::{Wake, Wakes};
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_links::daemon::{
     AlertRecords, ApprovalRecords, BaseMove, BaseRecords, ConflictRecords, ProposalKind,
     ReadyMarkRecords, Records, SpaceRecords, TreeRecords,
@@ -83,7 +83,7 @@ impl ReadyMarkRecords for LinkRecords {
 }
 
 impl BaseRecords for LinkRecords {
-    fn change_base(&self, tx: &Write<'_>, id: &SpaceId, moved: &BaseMove<'_>) -> Result<bool> {
+    fn change_base(&self, tx: &Write<'_>, id: &WorktreeId, moved: &BaseMove<'_>) -> Result<bool> {
         let restacked = workspace::stack::Restacked {
             new_base: moved.new_base,
             target: moved.target,

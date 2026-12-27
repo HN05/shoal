@@ -188,6 +188,10 @@ impl LinkRecords for SpaceRecords {
         Ok(shoal_links::pr::registered_among(state, among))
     }
 
+    fn awaits_pr_merges(&self, state: &State, id: &SpaceId) -> bool {
+        !shoal_links::pr::watched_prs(state, id).is_empty()
+    }
+
     fn remove_issue_links(
         &self,
         state: &State,

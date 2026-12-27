@@ -3,9 +3,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use shoal_core::test_support::{commit_as, git, git_with_identity};
-use shoal_ids::repository_ids::RepositoryId;
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_links::stack::Restack;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::test_support::seeds;
@@ -13,12 +14,20 @@ use shoal_store::test_support::seeds;
 use crate::{
     daemon::{
         Manager,
-        test_support::{manager, repository},
+        notifications::AlertKind,
+        scope::Caller,
+        test_support::{chat, manager, repository},
+        workspace_files::Attacher,
     },
     model::{EventCause, Workspace},
     removal::{InspectionPolicy, UnsavedWork},
 };
+use shoal_protocol::absorb::Absorb;
+use shoal_protocol::assignments::Done;
+use shoal_protocol::links::pr::{Action, Registration, RegistrationKind};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_state::{Claim, SpaceState};
+use shoal_protocol::subscriptions::records::Record;
 
 struct Merged {
     lower: Workspace,
@@ -131,17 +140,21 @@ fn rebase(merged: &Merged, onto: &str) {
 async fn restack(manager: &Manager, merged: &Merged, target: &str, new_base: Option<&Workspace>) {
     let lower = workspace(manager, &merged.lower).await;
     let target = BranchName::from(target);
+    let worktree = merged.upper.repository.worktree.id.clone();
+    let stacked = (lower.stacked_worktrees.iter())
+        .find(|stacked| stacked.worktree.id == worktree)
+        .unwrap();
     let restack = Restack {
         base: &lower,
         head: &merged.merged,
         merged_heads: &[BranchName::from("lower")],
         target: &target,
-        new_base: new_base.map(|base| base.id.clone()),
+        new_base: new_base.map(|base| base.repository.worktree.id.clone()),
         cause: EventCause::Pr,
         account: &manager.forges.user_account(),
     };
     (manager.links)
-        .restack(manager, &merged.upper.id, &restack)
+        .restack(manager, stacked, &restack)
         .await
         .unwrap();
 }
@@ -256,6 +269,179 @@ async fn a_merge_into_a_remaining_base_stacks_on_it_and_compares_with_its_branch
     assert_eq!(series(&manager, &upper).await, merged.own);
     rebase(&merged, "below");
     assert_eq!(series(&manager, &upper).await, merged.own);
+}
+
+#[tokio::test]
+async fn a_stacked_worktree_whose_space_a_chat_absorbed_still_leaves_its_merged_base() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = registered(&manager, &checkout).await;
+    let merged = merged(&manager, &repo, ("main", &checkout), &["upper-one"]).await;
+    let chat = chat(&manager, "coordinator", "chat", None, None).await;
+    absorb(&manager, &merged.upper, &chat.id).await;
+
+    restack(&manager, &merged, "main", None).await;
+
+    let lower = workspace(&manager, &merged.lower).await;
+    assert_eq!(lower.stacked_worktrees, []);
+    let worktree = &merged.upper.repository.worktree.id;
+    let upper = manager.spaces.workspace_in(&chat.id, worktree).await;
+    assert_eq!(upper.unwrap().checkout.base_ref(), Some("refs/heads/main"));
+    let told = shoal_daemon_base::alerts::unread_of(&manager.store.state(), Some(&chat.id));
+    let path = merged.upper.path.to_str().unwrap();
+    let rebase = (told.iter())
+        .filter(|alert| alert.kind() == AlertKind::BaseChanged)
+        .find(|alert| alert.message().contains(path));
+    assert!(rebase.is_some(), "the chat learns where to rebase");
+}
+
+async fn without_grace(manager: &Manager, repo: &RepositoryId) {
+    manager
+        .write_local_config(repo, Some("[cleanup]\ngrace_minutes = 0\n".into()))
+        .await
+        .unwrap();
+}
+
+async fn absorb(manager: &Arc<Manager>, space: &Workspace, into: &SpaceId) {
+    let request = Absorb {
+        space: SpaceSelector::id(&space.id),
+        into: Some(SpaceSelector::id(into)),
+        force: true,
+    };
+    (manager.spaces)
+        .absorb_space(&manager.daemon(), &request, Caller::root())
+        .await
+        .unwrap();
+    drop(manager.gates.quiesce().await);
+}
+
+async fn done(manager: &Manager, id: &SpaceId) {
+    let selector = SpaceSelector::id(id);
+    (manager.spaces)
+        .mark_space_done(manager, &selector, Done::default(), &Attacher::User)
+        .await
+        .unwrap();
+}
+
+async fn register(manager: &Manager, id: &SpaceId, registration: Registration) {
+    let id = id.clone();
+    (manager.store)
+        .write(move |tx| {
+            shoal_links::pr::store_registration(tx, &id, Some(&registration));
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+fn watch(merged_head: Option<CommitId>, error: Option<&str>) -> Registration {
+    Registration {
+        kind: RegistrationKind::Watch {
+            urls: vec!["https://forge.example/team/repo/pulls/1".parse().unwrap()],
+            merged_head,
+        },
+        error: error.map(str::to_owned),
+    }
+}
+
+async fn unstack(manager: &Manager, stacked: &Workspace) {
+    let selector = SpaceSelector::id(&stacked.id);
+    (manager.spaces)
+        .set_base_workspace(manager, &selector, Some("main".into()))
+        .await
+        .unwrap();
+}
+
+fn kept_for_a_stack(state: &SpaceState) -> bool {
+    state.retention.contains(&Claim::StackedBase)
+}
+
+async fn stays_for_a_stack(manager: &Manager, id: &SpaceId) -> bool {
+    let selector = SpaceSelector::id(id);
+    let space = manager.spaces.space(&selector).await.unwrap();
+    kept_for_a_stack(&space.space_state)
+}
+
+#[tokio::test]
+async fn a_holder_stays_until_the_stack_of_its_held_base_moves() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = registered(&manager, &checkout).await;
+    without_grace(&manager, &repo).await;
+    let merged = merged(&manager, &repo, ("main", &checkout), &["upper-one"]).await;
+    let holder = create(&manager, &repo, "holder", "main").await;
+    absorb(&manager, &merged.lower, &holder.id).await;
+    let selector = SpaceSelector::id(&holder.id);
+    (manager.links)
+        .set_pr(&*manager, &selector, Action::Acknowledge)
+        .await
+        .unwrap();
+    assert!(!stays_for_a_stack(&manager, &holder.id).await);
+    done(&manager, &holder.id).await;
+    // Its PRs merged, but the repository has no origin to look them up at
+    // again, so the stack cannot move.
+    let earlier = watch(Some(head(&holder.path)), Some("an earlier sweep's error"));
+    register(&manager, &holder.id, earlier).await;
+
+    let error = manager.sweep_prs().await.unwrap_err();
+
+    assert!(format!("{error:#}").contains("stacked on it"), "{error:#}");
+    let mut pass = shoal_daemon_base::failures::SweepFailures::default();
+    pass.step("PR cleanup", Err(error));
+    let alerted = pass.spaces().any(|failed| failed.alerts);
+    assert!(!alerted, "a failed lookup alerts nobody");
+    assert!(holder.path.exists());
+    assert!(stays_for_a_stack(&manager, &holder.id).await);
+    let registration = manager.links.pr_registration(&holder.id).unwrap().unwrap();
+    assert_eq!(registration.error, None, "its own sweep went on");
+    unstack(&manager, &merged.upper).await;
+    manager.sweep_prs().await.unwrap();
+    assert!(!holder.path.exists(), "nothing builds on its bases");
+}
+
+#[tokio::test]
+async fn a_done_chat_that_watches_a_pr_stays_while_worktrees_build_on_a_base_it_holds() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = registered(&manager, &checkout).await;
+    without_grace(&manager, &repo).await;
+    let merged = merged(&manager, &repo, ("main", &checkout), &["upper-one"]).await;
+    let chat = chat(&manager, "coordinator", "chat", None, None).await;
+    absorb(&manager, &merged.lower, &chat.id).await;
+    register(&manager, &chat.id, watch(None, None)).await;
+    done(&manager, &chat.id).await;
+    manager.view.current().await.unwrap();
+
+    manager.spaces.sweep_completed(&*manager).await.unwrap();
+
+    assert!(stays_for_a_stack(&manager, &chat.id).await);
+    unstack(&manager, &merged.upper).await;
+    let view = manager.view.current().await.unwrap();
+    let shown = (view.records.members()).find_map(|member| match &member.record {
+        Record::Space(record) if record.space.id == chat.id => Some(&record.space.space_state),
+        _ => None,
+    });
+    assert!(!kept_for_a_stack(shown.unwrap()));
+    manager.spaces.sweep_completed(&*manager).await.unwrap();
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_done_chat_that_watches_no_pr_goes_with_a_base_it_holds() {
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = registered(&manager, &checkout).await;
+    without_grace(&manager, &repo).await;
+    let merged = merged(&manager, &repo, ("main", &checkout), &["upper-one"]).await;
+    let chat = chat(&manager, "coordinator", "chat", None, None).await;
+    absorb(&manager, &merged.lower, &chat.id).await;
+    done(&manager, &chat.id).await;
+
+    manager.spaces.sweep_completed(&*manager).await.unwrap();
+
+    assert!(manager.spaces.find_space(&chat.id).await.unwrap().is_none());
+    let upper = workspace(&manager, &merged.upper).await;
+    assert_eq!(upper.base_worktree, None);
 }
 
 #[tokio::test]

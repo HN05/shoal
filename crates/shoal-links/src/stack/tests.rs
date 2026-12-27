@@ -11,7 +11,7 @@ struct Bases {
 }
 
 impl BaseRecords for Bases {
-    fn change_base(&self, _: &Write<'_>, _: &SpaceId, _: &BaseMove<'_>) -> Result<bool> {
+    fn change_base(&self, _: &Write<'_>, _: &WorktreeId, _: &BaseMove<'_>) -> Result<bool> {
         Ok(!self.moved)
     }
 }
@@ -26,7 +26,8 @@ fn restack(moved: bool, tell: Tell) -> FollowUps {
     let tx = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let stacked = Stacked {
         id: SpaceId::from("stacked"),
-        base: SpaceId::from("base"),
+        worktree: WorktreeId::from("stacked"),
+        base: WorktreeId::from("base"),
         new_base: None,
         target: "refs/remotes/origin/main".into(),
         merged_head: "abc".into(),

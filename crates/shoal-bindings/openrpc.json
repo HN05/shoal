@@ -2271,6 +2271,18 @@
           {
             "properties": {
               "claim": {
+                "const": "stacked_base",
+                "type": "string"
+              }
+            },
+            "required": [
+              "claim"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "claim": {
                 "const": "queued_agent",
                 "type": "string"
               }
@@ -2608,6 +2620,18 @@
             "properties": {
               "reason": {
                 "const": "merge_runs",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "reason": {
+                "const": "stacked_base",
                 "type": "string"
               }
             },
@@ -17605,6 +17629,10 @@
               }
             ]
           },
+          "cleanup_error": {
+            "default": null,
+            "type": "string"
+          },
           "cleanup_reason": {
             "$ref": "#/components/schemas/CleanupReason"
           },
@@ -19752,10 +19780,6 @@
               }
             ],
             "description": "Boxed to keep the response small."
-          },
-          "cleanup_error": {
-            "default": null,
-            "type": "string"
           },
           "containers": {
             "allOf": [

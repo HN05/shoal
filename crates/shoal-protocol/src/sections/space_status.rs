@@ -54,7 +54,6 @@ impl Content {
             waiting_jobs: status.waiting_jobs,
             ..SpaceUsage::default()
         };
-        let mut cleanup_error = None;
         if let SpaceDetail::Workspace(worktree) = status.space {
             let worktree = *worktree;
             leases.ports = worktree.ports;
@@ -63,7 +62,6 @@ impl Content {
             leases.containers = worktree.containers;
             usage.leftovers = worktree.leftovers;
             usage.leftover_count = worktree.leftover_count;
-            cleanup_error = worktree.cleanup_error;
         }
         vec![
             Self::Progress { progress },
@@ -80,7 +78,7 @@ impl Content {
                 at: status.cleanup_at,
                 completion: status.completion,
                 pr_watch: status.pr_cleanup,
-                error: cleanup_error,
+                error: status.cleanup_error,
             })),
         ]
     }

@@ -27,12 +27,49 @@ impl Manager {
     /// workspace does not skip the others.
     pub async fn sweep_prs(&self) -> Result<()> {
         let mut failed = crate::daemon::cleanup::SpaceFailures::default();
+        // The space that holds a base stays until the base's stack moved, so
+        // one that can go then goes in this sweep.
+        for (holder, base) in self.spaces.bases_held_elsewhere() {
+            // The worktree or the space's access may have gone since.
+            let Ok(held) = self.spaces.workspace_in(&holder, &base).await else {
+                continue;
+            };
+            match self.advance_held_base(&held).await {
+                Ok(None) => {}
+                Ok(Some(lookup)) => {
+                    failed.push_passing(&held.id, &held.name, &lookup.context(STACK_ERROR));
+                }
+                Err(error) => failed.push(&held.id, &held.name, &error.context(STACK_ERROR)),
+            }
+        }
         for listed in self.spaces.list_workspaces().await? {
             if let Err(error) = self.sweep_listed_prs(&listed).await {
                 failed.push(&listed.id, &listed.name, &error);
             }
         }
         failed.into_result()
+    }
+
+    /// Advances the stack of a worktree whose watched PR a space holds that
+    /// works elsewhere. The worktree stays. A failed merge lookup, which the
+    /// next sweep repeats, is `Ok(Some(_))`.
+    async fn advance_held_base(&self, listed: &Workspace) -> Result<Option<anyhow::Error>> {
+        if self.links.pr_registration(&listed.id)?.is_none() || self.pr_sweep_skips(listed).await? {
+            return Ok(None);
+        }
+        let _guard = self.claim_stack(listed).await?;
+        let held = (self.spaces)
+            .workspace_in(&listed.id, &listed.repository.worktree.id)
+            .await?;
+        if !ready_for_sweep(&held, listed) {
+            return Ok(None);
+        }
+        let Some(registration) = self.links.pr_registration(&held.id)? else {
+            return Ok(None);
+        };
+        (self.links)
+            .advance_held_stack(self, &held, &registration.kind)
+            .await
     }
 
     async fn sweep_listed_prs(&self, listed: &Workspace) -> Result<()> {
@@ -80,8 +117,7 @@ impl Manager {
     /// workspaces stacked on it, while it is ready. One that had a workspace
     /// stacked on it since the listing waits for the next sweep.
     async fn claim_for_pr_sweep(&self, listed: &Workspace) -> Result<Option<(Workspace, Claim)>> {
-        let stacked = listed.stacked_writers().map(|stacked| &stacked.id);
-        let guard = self.claims.space_items(stacked.chain([&listed.id])).await?;
+        let guard = self.claim_stack(listed).await?;
         let Some(workspace) = self
             .spaces
             .find_space(&listed.id)
@@ -90,10 +126,13 @@ impl Manager {
         else {
             return Ok(None);
         };
-        let unchanged = (workspace.stacked_worktrees.iter())
-            .all(|stacked| listed.stacked_worktrees.contains(stacked));
-        let ready = workspace.state == crate::state::WorkspaceState::Ready;
-        Ok((ready && unchanged).then_some((workspace, guard)))
+        Ok(ready_for_sweep(&workspace, listed).then_some((workspace, guard)))
+    }
+
+    async fn claim_stack(&self, base: &Workspace) -> Result<Claim> {
+        let stacked = (base.stacked_worktrees.iter()).flat_map(|stacked| &stacked.writers);
+        let ids = stacked.map(|writer| &writer.id).chain([&base.id]);
+        self.claims.space_items(ids).await
     }
 
     /// Advance the workspace's stack and remove it once its watched PRs are
@@ -275,6 +314,13 @@ impl Manager {
         );
         Ok(true)
     }
+}
+
+/// Whether the base is ready and nothing was stacked on it since `listed`.
+fn ready_for_sweep(base: &Workspace, listed: &Workspace) -> bool {
+    let unchanged =
+        (base.stacked_worktrees.iter()).all(|stacked| listed.stacked_worktrees.contains(stacked));
+    unchanged && base.state == crate::state::WorkspaceState::Ready
 }
 
 /// Look up each watched PR concurrently from the workspace's origin

@@ -664,6 +664,18 @@
         {
           "properties": {
             "claim": {
+              "const": "stacked_base",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
               "const": "queued_agent",
               "type": "string"
             }

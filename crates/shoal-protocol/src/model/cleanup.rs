@@ -18,6 +18,7 @@ pub enum CleanupReason {
     AgentRunning,
     Converting,
     MergeRuns,
+    StackedBase,
     Task,
     PrWatch,
     AncestorCompleted {
@@ -65,6 +66,7 @@ impl std::fmt::Display for CleanupReason {
             Self::AgentRunning => f.write_str("Agent running"),
             Self::Converting => f.write_str("Agent restarting after a conversion"),
             Self::MergeRuns => f.write_str("Waiting for CI runs of the merge"),
+            Self::StackedBase => f.write_str("Worktrees stacked on one that would go with it"),
             Self::Task => f.write_str("Goes once its task ends"),
             Self::PrWatch => f.write_str("Waiting for watched PRs to merge"),
             Self::AncestorCompleted { workspace } => {

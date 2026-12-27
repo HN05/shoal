@@ -40,7 +40,6 @@ impl Spaces {
             Ok(diff) => (Some(diff), None),
             Err(error) => (None, Some(format!("{error:#}"))),
         };
-        let cleanup_error = self.workspace_cleanup_problem(&workspace.id);
         let setup_finished = setup_finished(&self.store.state(), &workspace.id)?;
         workspace.usage = self.workspace_usage(&workspace.id);
         workspace.job = daemon.runner().space_job(&workspace.id).await?;
@@ -69,7 +68,6 @@ impl Spaces {
             setup_finished,
             diff,
             diff_error,
-            cleanup_error,
             leftover_count,
             leftovers,
             sync,

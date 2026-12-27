@@ -1270,6 +1270,18 @@
         {
           "properties": {
             "reason": {
+              "const": "stacked_base",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "task",
               "type": "string"
             }

@@ -353,7 +353,7 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
     let failed = sweep(&manager, &mut timers).await.unwrap_err();
     assert!(failed.general().is_none(), "{failed}");
     assert_eq!(
-        failed.spaces().map(|(id, ..)| id).collect::<Vec<_>>(),
+        failed.spaces().map(|space| space.id).collect::<Vec<_>>(),
         [invalid.id.as_str()]
     );
     assert!(invalid.path.exists());

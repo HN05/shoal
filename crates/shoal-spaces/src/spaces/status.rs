@@ -64,6 +64,7 @@ impl Spaces {
         };
         let cleanup_reason = self.cleanup_reason(daemon, &space).await;
         let cleanup_at = self.cleanup_at(&space.id);
+        let cleanup_error = self.workspace_cleanup_problem(&space.id);
         let records = self.space_records(daemon, &space.id).await?;
         let space = self.space_detail(daemon, space).await?;
         let attention = self.attention(daemon, &space).await?;
@@ -83,6 +84,7 @@ impl Spaces {
             permissions_error,
             cleanup_reason,
             cleanup_at,
+            cleanup_error,
             jobs,
             waiting_jobs,
             queued_agent,

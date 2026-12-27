@@ -408,7 +408,8 @@ Any space can take the accesses, such as a chat, a workspace of another
 repository or one without a worktree. It goes on working where it worked. The
 worktree the absorbed space worked in stays with its branch and its
 uncommitted files, and other spaces keep their access to it. A workspace
-stacked on its branch stays stacked there.
+stacked on its branch stays stacked there, and moves on
+[as before](workspaces.md#stacked-workspaces) once the branch's PR merges.
 
 Absorb withdraws the absorbed space's pending PR proposals and push requests.
 Its issue proposals stay with the repository.
@@ -527,6 +528,7 @@ These keep a workspace from idle cleanup:
 - open [threads](threads.md),
 - pending PR proposals and push requests,
 - the CI runs of a merge the space follows,
+- worktrees stacked on [a base it holds](#bases-a-space-holds),
 - failed checks,
 - a space below it, here or on another machine.
 
@@ -570,6 +572,20 @@ These also keep it from idle cleanup:
 Merged cleanup removes a chat whose agent has been stopped for its
 `idle_minutes` and that has no space below it. Cleanup after `shoal done`
 removes a done chat and stops its agent.
+
+### Bases a space holds
+
+A space can write a worktree while it works elsewhere, such as one it
+[absorbed](#absorb-a-space). Automatic cleanup keeps a space that watches PRs
+while its removal would take such a worktree and others are stacked on it. That
+covers cleanup after `shoal done`, of chats too. The merge of the worktree's PR
+[moves them](workspaces.md#stacked-workspaces), and the space can then go. While
+they cannot move, the space's `cleanup` section shows why.
+
+The space stays even when none of the PRs it watches comes from that worktree's
+branch. Move the stacked workspaces with `shoal branch base set`, or unlink the
+PRs, to let it go. A space that watches no PR goes, and the worktrees stacked on
+its base take that base's own base.
 
 ### Grace period
 
@@ -617,6 +633,7 @@ These also keep it:
 - where Shoal follows [merge runs](links.md#merge-runs), a merge of its PR
   that Shoal has not yet seen,
 - the default branch's CI runs of its merge, until they finish,
+- worktrees stacked on [a base it holds](#bases-a-space-holds),
 - workspaces stacked on it, and any space below it, here or on another
   machine.
 

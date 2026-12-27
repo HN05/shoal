@@ -28,6 +28,7 @@ fn claims_come_in_the_order_cleanup_checks_them() {
             push_request: true,
             converting: true,
             merge_runs: true,
+            stacked_base: true,
             queued_launch: true,
             completed_ancestor: Some(CompletedAncestor {
                 id: SpaceId::generate(),
@@ -59,6 +60,7 @@ fn claims_come_in_the_order_cleanup_checks_them() {
             "push_request",
             "converting",
             "merge_runs",
+            "stacked_base",
             "queued_agent",
             "agent_running",
             "agent_saved",

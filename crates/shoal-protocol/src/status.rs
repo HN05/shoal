@@ -51,6 +51,8 @@ pub struct SpaceStatus {
     pub cleanup_reason: CleanupReason,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cleanup_at: Option<crate::time::UnixTime>,
+    #[serde(default)]
+    pub cleanup_error: Option<String>,
     /// The spaces of the CI jobs running for the space's PR or branch.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jobs: Vec<Space>,
@@ -187,8 +189,6 @@ pub struct WorktreeStatus {
     pub setup_finished: bool,
     pub diff: Option<DiffSummary>,
     pub diff_error: Option<String>,
-    #[serde(default)]
-    pub cleanup_error: Option<String>,
     #[serde(default)]
     pub leftover_count: usize,
     #[serde(default)]

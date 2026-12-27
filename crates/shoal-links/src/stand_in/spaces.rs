@@ -5,7 +5,7 @@ use shoal_forge_types::{
     items::{link::Selection, reference::ItemRef},
     numbers::PullNumber,
 };
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::{
     model::{Selected, Space, Workspace},
     space_names::SpaceSelector,
@@ -74,6 +74,14 @@ impl Spaces for StandIn {
         let found = self.workspaces.iter().find(|workspace| workspace.id == *id);
         let workspace = found.cloned().context(NOT_RECORDED);
         Box::pin(async { workspace })
+    }
+
+    fn workspace_in<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        _: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        self.workspace_by_id(id)
     }
 
     fn workspaces_within<'a>(

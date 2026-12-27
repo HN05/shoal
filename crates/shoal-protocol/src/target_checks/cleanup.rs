@@ -51,6 +51,9 @@ pub enum Retention {
     /// The space looks for the default branch's CI runs for a merge it
     /// watched, or follows one that has not finished.
     MergeRuns,
+    /// Its PR watch has yet to move the worktrees stacked on one it would take
+    /// along.
+    StackedBase,
     /// The space is a task's, which goes once its task ends.
     Task,
 }
@@ -80,6 +83,7 @@ impl Retention {
             Claim::PushRequest => Some(Self::PushRequest),
             Claim::Converting => Some(Self::Converting),
             Claim::MergeRuns => Some(Self::MergeRuns),
+            Claim::StackedBase => Some(Self::StackedBase),
             Claim::QueuedAgent => Some(Self::QueuedAgent),
             Claim::AgentRunning
             | Claim::AgentSaved
@@ -106,6 +110,7 @@ impl From<Retention> for CleanupReason {
             Retention::QueuedAgent => Self::QueuedAgent,
             Retention::Converting => Self::Converting,
             Retention::MergeRuns => Self::MergeRuns,
+            Retention::StackedBase => Self::StackedBase,
             Retention::Task => Self::Task,
         }
     }
@@ -122,6 +127,7 @@ impl std::fmt::Display for Retention {
             Self::QueuedAgent => "its agent waits to start",
             Self::Converting => "its agent restarts after a conversion",
             Self::MergeRuns => "it waits for CI runs of its merge",
+            Self::StackedBase => "worktrees are stacked on one that would go with it",
             Self::Task => "its task waits or runs",
         })
     }
@@ -169,6 +175,7 @@ pub fn verdict(claim: &Claim, rule: Rule, state: &SpaceState) -> Verdict {
         | Claim::PushRequest
         | Claim::Converting
         | Claim::MergeRuns
+        | Claim::StackedBase
         | Claim::QueuedAgent => Retention::of(claim).map_or(Verdict::Ignored, |retention| {
             Verdict::Keeps(retention.into())
         }),

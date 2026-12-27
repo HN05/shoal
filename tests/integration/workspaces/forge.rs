@@ -1608,26 +1608,42 @@ cat "$HOME/release" > /dev/null
 
 #[test]
 fn merged_base_prs_retarget_and_restack_the_workspaces_stacked_on_them_on_github() {
-    restack_on_merge(true, &[(1, "lower", "main")], "lower");
+    restack_on_merge(true, &[(1, "lower", "main")], "lower", None);
 }
 
 #[test]
 fn merged_base_prs_retarget_and_restack_the_workspaces_stacked_on_them_on_forgejo() {
-    restack_on_merge(false, &[(1, "lower", "main")], "lower");
+    restack_on_merge(false, &[(1, "lower", "main")], "lower", None);
 }
 
 #[test]
 fn a_base_pr_from_another_branch_retargets_the_prs_stacked_on_it() {
-    restack_on_merge(false, &[(1, "lower-stacked", "main")], "lower-stacked");
+    restack_on_merge(
+        false,
+        &[(1, "lower-stacked", "main")],
+        "lower-stacked",
+        None,
+    );
 }
 
 #[test]
 fn chained_base_prs_retarget_the_prs_stacked_on_them_past_every_merged_branch() {
     let chain = [(1, "lower", "main"), (3, "lower-2", "lower")];
-    restack_on_merge(false, &chain, "lower-2");
+    restack_on_merge(false, &chain, "lower-2", None);
 }
 
-fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &str) {
+#[test]
+fn the_pr_of_an_absorbed_base_restacks_the_workspaces_stacked_on_it() {
+    restack_on_merge(false, &[(1, "lower", "main")], "lower", Some("taker"));
+}
+
+/// `absorber` takes the base's PRs and worktree before they merge.
+fn restack_on_merge(
+    github: bool,
+    lower_prs: &[(u64, &str, &str)],
+    upper_base: &str,
+    absorber: Option<&str>,
+) {
     let mut fixture = Fixture::with_config(Some(
         "machine.forges.\"github.com\".user_token = \"secret123\"\n\
              machine.forges.\"forge.example\".user_token = \"secret123\"\n\
@@ -1684,10 +1700,17 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     }
     write_pr(2, "Open", "upper", upper_base);
     fixture.ok(&["link", "pr2", "assigned", "--space", &fixture.id("upper")]);
+    if let Some(absorber) = absorber {
+        fixture.add(absorber);
+        let (lower, into) = (fixture.id("lower"), fixture.id(absorber));
+        fixture.ok(&["absorb", &lower, "--into", &into, "--force"]);
+        wait_removed(&fixture, "lower");
+    }
     fixture.restart();
+    let holder = absorber.unwrap_or("lower");
     assert_eq!(
         fixture.space(&fixture.id("upper"))["base_worktree"]["writers"][0]["name"],
-        "lower"
+        holder
     );
 
     for &(number, head_branch, base) in lower_prs {
@@ -1720,6 +1743,7 @@ fn restack_on_merge(github: bool, lower_prs: &[(u64, &str, &str)], upper_base: &
     let update = watch_for_update(&fixture, "upper", "base_merged");
     let message = update["message"].as_str().unwrap();
     assert!(message.contains(head), "{message}");
+    assert!(message.contains("lower"), "{message}");
     let events = fixture
         .command()
         .args(["--json", "internal", "events"])

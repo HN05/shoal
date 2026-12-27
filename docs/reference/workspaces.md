@@ -1151,6 +1151,11 @@ command, and the agent rebases and force-pushes its branch. Shoal retargets
 the PR through the forge's API with your [token](issues.md#logins) for that
 host. The update reports a failed request.
 
+A space can write a base worktree while it works elsewhere, such as one that
+[absorbed](removal.md#absorb-a-space) the space that worked there. The merge of
+the PRs it watches from that worktree's branch then moves the worktrees stacked
+on it the same way. Its other PRs don't count.
+
 A workspace that you rebased yourself after its base merged may still compare
 with the merged branch, so its diff and reviews include commits of the branch
 it now builds on. Name that branch to repair it, such as

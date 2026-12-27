@@ -190,15 +190,15 @@ impl Health {
             failure
         });
         let mut previous = std::mem::take(&mut self.workspaces);
-        for (id, name, error) in failures.spaces() {
-            let failure = Failure::continued(previous.remove(id), now, error);
-            if !failure.notified {
+        for failed in failures.spaces() {
+            let failure = Failure::continued(previous.remove(failed.id), now, failed.error);
+            if failed.alerts && !failure.notified {
                 unreported.push(Unreported {
-                    workspace: Some((id.to_owned(), name.to_owned())),
+                    workspace: Some((failed.id.to_owned(), failed.name.to_owned())),
                     error: failure.error.clone(),
                 });
             }
-            self.workspaces.insert(id.to_owned(), failure);
+            self.workspaces.insert(failed.id.to_owned(), failure);
         }
         unreported
     }

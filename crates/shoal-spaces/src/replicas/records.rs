@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::worktree_ids::WorktreeId;
+use shoal_protocol::subscriptions::changes::Affected;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::workspace_records::WorkspaceKind;
@@ -22,6 +23,10 @@ shoal_store::stored_record! {
 
         fn key(replica: &StoredReplica) -> Key {
             Key::new(replica.worktree_id.as_str())
+        }
+
+        fn affects(_state: &State, replica: &StoredReplica) -> Vec<Affected> {
+            vec![Affected::Worktree(replica.worktree_id.clone())]
         }
     }
     schema = crate::SCHEMA;

@@ -96,6 +96,24 @@ fn health_keeps_workspace_failures_to_their_workspace() {
     assert_eq!(health.workspace_problem(&SpaceId::from("quay")), None);
 }
 
+#[test]
+fn a_passing_failure_shows_in_its_space_and_alerts_nobody() {
+    let mut health = Health::default();
+    let (now, quay) = (health.started, SpaceId::from("quay"));
+    let mut failures = SpaceFailures::default();
+    failures.push_passing(&quay, &"quay".into(), &anyhow::anyhow!("forge unreachable"));
+    let mut pass = SweepFailures::default();
+    pass.step("PR cleanup", failures.into_result());
+
+    assert_eq!(health.record(now, &pass.into_result()), []);
+
+    let problem = health.workspace_problem(&quay).unwrap();
+    assert!(problem.ends_with("forge unreachable"), "{problem}");
+    let lasting = failed("PR cleanup", Some("quay"), "bad config");
+    let reported = unreported(Some("quay"), "PR cleanup: bad config");
+    assert_eq!(health.record(now, &lasting), [reported]);
+}
+
 #[tokio::test]
 async fn failing_passes_notify_once_and_show_where_they_belong() {
     use crate::stand_in::repository;
@@ -143,14 +161,14 @@ async fn failing_passes_notify_once_and_show_where_they_belong() {
     );
     let status = manager
         .spaces
-        .worktree_status(&*manager, &SpaceSelector::id(&failing.id))
+        .space_status(&*manager, &SpaceSelector::id(&failing.id))
         .await
         .unwrap();
     let error = status.cleanup_error.unwrap();
     assert!(error.ends_with("idle agents: bad config"), "{error}");
     let status = manager
         .spaces
-        .worktree_status(&*manager, &SpaceSelector::id(&other.id))
+        .space_status(&*manager, &SpaceSelector::id(&other.id))
         .await
         .unwrap();
     assert_eq!(status.cleanup_error, None);
@@ -159,7 +177,7 @@ async fn failing_passes_notify_once_and_show_where_they_belong() {
     assert_eq!(manager.spaces.cleanup_problem(), None);
     let status = manager
         .spaces
-        .worktree_status(&*manager, &SpaceSelector::id(&failing.id))
+        .space_status(&*manager, &SpaceSelector::id(&failing.id))
         .await
         .unwrap();
     assert_eq!(status.cleanup_error, None);

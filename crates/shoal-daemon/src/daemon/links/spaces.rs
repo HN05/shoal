@@ -17,7 +17,7 @@ use crate::{
     },
     model::{ConflictCheck, Selected, Space, Workspace},
 };
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
 
@@ -64,6 +64,14 @@ impl Spaces for Manager {
 
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>> {
         Box::pin(self.spaces.workspace_by_id(id))
+    }
+
+    fn workspace_in<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>> {
+        Box::pin(self.spaces.workspace_in(id, worktree))
     }
 
     fn workspaces_within<'a>(

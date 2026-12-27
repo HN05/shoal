@@ -19,7 +19,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::{
     delivery_ids::DeliveryId, execution_ids::ExecutionId, repository_ids::RepositoryId,
-    space_ids::SpaceId,
+    space_ids::SpaceId, worktree_ids::WorktreeId,
 };
 use shoal_interface_derive::interface;
 use shoal_protocol::item_numbers::ItemNumber;
@@ -93,6 +93,13 @@ pub trait Spaces: Send + Sync {
     fn workspace<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Workspace>>;
 
     fn workspace_by_id<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<Workspace>>;
+
+    /// The worktree as the space `id`, which has access to it, sees it.
+    fn workspace_in<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        worktree: &'a WorktreeId,
+    ) -> BoxFuture<'a, Result<Workspace>>;
 
     fn workspaces_within<'a>(
         &'a self,
@@ -371,16 +378,15 @@ pub trait ReadyMarkRecords: Send + Sync {
 #[interface]
 pub trait BaseRecords: Send + Sync {
     /// Returns false once the workspace no longer builds on `moved.from`.
-    fn change_base(&self, tx: &Write<'_>, id: &SpaceId, moved: &BaseMove<'_>) -> Result<bool>;
+    fn change_base(&self, tx: &Write<'_>, id: &WorktreeId, moved: &BaseMove<'_>) -> Result<bool>;
 }
 
-/// A restack's move of a workspace off its merged base `from`.
+/// A restack's move of a worktree off its merged base `from`.
 pub struct BaseMove<'a> {
-    pub from: &'a SpaceId,
-    /// A workspace to stack on, whose branch the workspace then compares
-    /// with.
-    pub new_base: Option<&'a SpaceId>,
-    /// The ref to compare with without a new base workspace.
+    pub from: &'a WorktreeId,
+    /// A worktree to stack on, whose branch the moved one then compares with.
+    pub new_base: Option<&'a WorktreeId>,
+    /// The ref to compare with without a new base worktree.
     pub target: &'a str,
     pub merged_head: &'a CommitId,
     pub cause: EventCause,

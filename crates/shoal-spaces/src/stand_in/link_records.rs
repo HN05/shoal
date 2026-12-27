@@ -51,6 +51,10 @@ impl LinkRecords for NothingLinked {
         Ok(HashSet::new())
     }
 
+    fn awaits_pr_merges(&self, _: &State, _: &SpaceId) -> bool {
+        false
+    }
+
     fn remove_issue_links(&self, _: &State, _: &SpaceId) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
         Ok(Default::default())
     }
@@ -95,6 +99,10 @@ impl LinkRecords for AssignedIssue {
 
     fn watching_prs(&self, _: &State, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
+    }
+
+    fn awaits_pr_merges(&self, _: &State, _: &SpaceId) -> bool {
+        false
     }
 
     fn remove_issue_links(&self, _: &State, _: &SpaceId) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {
@@ -166,6 +174,10 @@ impl LinkRecords for AssignedPull {
 
     fn watching_prs(&self, _: &State, _: &Among) -> Result<HashSet<SpaceId>> {
         Ok(HashSet::new())
+    }
+
+    fn awaits_pr_merges(&self, _: &State, _: &SpaceId) -> bool {
+        false
     }
 
     fn remove_issue_links(&self, _: &State, _: &SpaceId) -> Result<(Vec<Dropped>, Vec<ItemRef>)> {

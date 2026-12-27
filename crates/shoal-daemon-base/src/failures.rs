@@ -16,15 +16,27 @@ struct SpaceFailure {
     id: SpaceId,
     name: SpaceName,
     error: String,
+    alerts: bool,
 }
 
 impl SpaceFailures {
     /// Record that the step failed in the space `id`, named `name`.
     pub fn push(&mut self, id: &SpaceId, name: &SpaceName, error: &anyhow::Error) {
+        self.record(id, name, error, true);
+    }
+
+    /// As [`Self::push`] for a failure a later pass clears on its own, such as
+    /// a forge out of reach: the space shows it, and nobody is alerted.
+    pub fn push_passing(&mut self, id: &SpaceId, name: &SpaceName, error: &anyhow::Error) {
+        self.record(id, name, error, false);
+    }
+
+    fn record(&mut self, id: &SpaceId, name: &SpaceName, error: &anyhow::Error, alerts: bool) {
         self.0.push(SpaceFailure {
             id: id.to_owned(),
             name: name.clone(),
             error: format!("{error:#}"),
+            alerts,
         });
     }
 
@@ -60,6 +72,16 @@ pub struct SweepFailures {
 struct Failed {
     name: SpaceName,
     errors: Vec<String>,
+    alerts: bool,
+}
+
+/// What failed in one space during a pass.
+pub struct FailedSpace<'a> {
+    pub id: &'a SpaceId,
+    pub name: &'a SpaceName,
+    pub error: String,
+    /// Whether the user hears of it.
+    pub alerts: bool,
 }
 
 impl SweepFailures {
@@ -74,7 +96,9 @@ impl SweepFailures {
                     let failed = self.spaces.entry(failure.id).or_insert(Failed {
                         name: failure.name,
                         errors: Vec::new(),
+                        alerts: false,
                     });
+                    failed.alerts |= failure.alerts;
                     failed.errors.push(format!("{step}: {}", failure.error));
                 }
             }
@@ -94,9 +118,13 @@ impl SweepFailures {
         (!self.general.is_empty()).then(|| self.general.join("; "))
     }
 
-    /// The ID, name and failures of each space with failures.
-    pub fn spaces(&self) -> impl Iterator<Item = (&SpaceId, &SpaceName, String)> {
-        (self.spaces.iter()).map(|(id, failed)| (id, &failed.name, failed.errors.join("; ")))
+    pub fn spaces(&self) -> impl Iterator<Item = FailedSpace<'_>> {
+        (self.spaces.iter()).map(|(id, failed)| FailedSpace {
+            id,
+            name: &failed.name,
+            error: failed.errors.join("; "),
+            alerts: failed.alerts,
+        })
     }
 
     /// The failures of the space `id`.
@@ -111,7 +139,7 @@ impl fmt::Display for SweepFailures {
         let failures: Vec<_> = (self.general.iter().cloned())
             .chain(
                 self.spaces()
-                    .map(|(_, name, errors)| format!("{name}: {errors}")),
+                    .map(|failed| format!("{}: {}", failed.name, failed.error)),
             )
             .collect();
         f.write_str(&failures.join("; "))

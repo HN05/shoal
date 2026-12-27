@@ -7,16 +7,20 @@ use shoal_forge::{
 };
 use shoal_forge_types::{
     PullRequest,
-    items::{link::ItemKind, reference::ItemRef},
+    items::{
+        link::{ItemKind, LinkKind},
+        reference::ItemRef,
+    },
     updates::{Update, UpdateKind},
 };
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::{
     links::pr::RegistrationKind,
     model::{EventCause, Workspace, WrittenWorktree},
 };
 use shoal_refs::{BranchName, CommitId};
-use shoal_store::Write;
+use shoal_store::{State, Write};
+use std::path::Path;
 
 use crate::{
     Links,
@@ -34,9 +38,65 @@ impl Links {
         base: &Workspace,
         registration: &RegistrationKind,
     ) -> Result<Option<anyhow::Error>> {
-        let RegistrationKind::Watch { urls, .. } = registration else {
+        match registration {
+            RegistrationKind::Watch { urls, .. } => self.advance(daemon, base, urls).await,
+            RegistrationKind::Acknowledgement { .. } => Ok(None),
+        }
+    }
+
+    /// As [`Self::advance_stack`] for a base the watching space writes without
+    /// working there: its other PRs say nothing about that branch.
+    pub async fn advance_held_stack(
+        &self,
+        daemon: &dyn Daemon,
+        base: &Workspace,
+        registration: &RegistrationKind,
+    ) -> Result<Option<anyhow::Error>> {
+        let (RegistrationKind::Watch { urls, .. }, Some(branch)) = (registration, base.branch())
+        else {
             return Ok(None);
         };
+        let urls = match self.pulls_from(base, urls, branch).await {
+            Ok(urls) => urls,
+            Err(error) => {
+                return Ok(Some(
+                    error.context(format!("could not check which PRs come from {branch}")),
+                ));
+            }
+        };
+        if urls.is_empty() {
+            return Ok(None);
+        }
+        self.advance(daemon, base, &urls).await
+    }
+
+    async fn pulls_from(
+        &self,
+        base: &Workspace,
+        urls: &[ItemRef],
+        branch: &BranchName,
+    ) -> Result<Vec<ItemRef>> {
+        let forge = (self.guarded_forge(&base.path, "PR lookup needs an origin remote")).await?;
+        let account = self.forges.user_account();
+        let mut found = Vec::new();
+        for url in urls {
+            // The space may watch PRs of other repositories too.
+            let Ok(pull) = ItemRef::in_repository(&forge, LinkKind::Pr, &url.clone().into()) else {
+                continue;
+            };
+            if forge.pull_request(&account, &pull).await?.head == *branch {
+                found.push(url.clone());
+            }
+        }
+        Ok(found)
+    }
+
+    async fn advance(
+        &self,
+        daemon: &dyn Daemon,
+        base: &Workspace,
+        urls: &[ItemRef],
+    ) -> Result<Option<anyhow::Error>> {
         if base.stacked_worktrees.is_empty() {
             return Ok(None);
         }
@@ -74,7 +134,7 @@ impl Links {
         // those stacked when it read `base`, so one stacked since waits.
         let stacked = daemon
             .spaces()
-            .workspace_by_id(&base.id)
+            .workspace_in(&base.id, &base.repository.worktree.id)
             .await?
             .repository
             .worktree
@@ -91,13 +151,13 @@ impl Links {
             merged_heads: &merged_heads,
             target: &target,
             new_base: (base.base_worktree.as_ref())
-                .and_then(WrittenWorktree::writer)
-                .map(|writer| writer.id.clone()),
+                .filter(|below| !below.writers.is_empty())
+                .map(|below| below.worktree.id.clone()),
             cause: EventCause::Pr,
             account: &self.forges.user_account(),
         };
-        for stacked in stacked.iter().filter_map(WrittenWorktree::writer) {
-            self.restack(daemon, &stacked.id, &restack).await?;
+        for stacked in &stacked {
+            self.restack(daemon, stacked, &restack).await?;
         }
         Ok(None)
     }
@@ -129,7 +189,7 @@ impl Links {
     pub async fn restack(
         &self,
         daemon: &dyn Daemon,
-        stacked: &SpaceId,
+        stacked: &WrittenWorktree,
         restack: &Restack<'_>,
     ) -> Result<()> {
         let Restack {
@@ -139,8 +199,13 @@ impl Links {
             target,
             ..
         } = *restack;
-        let workspace = daemon.spaces().workspace_by_id(stacked).await?;
+        let Some((told, works_there)) = restacker(&self.store.state(), stacked) else {
+            return Ok(());
+        };
+        let worktree = &stacked.worktree.id;
+        let workspace = daemon.spaces().workspace_in(&told, worktree).await?;
         self.verify_checked(daemon, &workspace).await?;
+        let elsewhere = (!works_there).then_some(&*workspace.path);
         let items = crate::linked::assigned_items(&self.store.state(), &workspace.id, None)?;
         let mut updates = Vec::new();
         let mut retargeted = Vec::new();
@@ -159,14 +224,20 @@ impl Links {
             if let Some(Retarget::Done { from }) = &outcome {
                 retargeted.push((url.clone(), Edited::retarget(from, target)));
             }
-            updates.push(base_merged_update(&url, restack, outcome));
+            // The other items of a space that works elsewhere are not stacked.
+            if works_there || outcome.is_some() {
+                updates.push(base_merged_update(&url, restack, outcome, elsewhere));
+            }
         }
         let target = self.comparison_ref(&workspace, restack).await?;
         self.ensure_base_unchanged(daemon, base, head).await?;
-        let message = updates.is_empty().then(|| base_merged_message(restack, ""));
+        let message = updates
+            .is_empty()
+            .then(|| base_merged_message(restack, "", elsewhere));
         let stacked = Stacked {
             id: workspace.id,
-            base: base.id.clone(),
+            worktree: worktree.clone(),
+            base: base.repository.worktree.id.clone(),
             new_base: restack.new_base.clone(),
             target,
             merged_head: head.clone(),
@@ -275,6 +346,15 @@ impl Links {
     }
 }
 
+/// The space a restack of the worktree acts through and tells, and whether it
+/// works there: the one that does, or else the first that writes it.
+fn restacker(state: &State, stacked: &WrittenWorktree) -> Option<(SpaceId, bool)> {
+    let worker = shoal_store::spaces::working_in(state, &stacked.worktree.id).next();
+    worker
+        .map(|worker| (worker.id.clone(), true))
+        .or_else(|| Some((stacked.writer()?.id.clone(), false)))
+}
+
 fn merged_into(pulls: &[PullRequest]) -> Option<BranchName> {
     let outside = |pull: &&PullRequest| !pulls.iter().any(|other| other.head == pull.base);
     let last = pulls.iter().rev().find(outside).or(pulls.last());
@@ -286,7 +366,7 @@ pub struct Restack<'a> {
     pub head: &'a CommitId,
     pub merged_heads: &'a [BranchName],
     pub target: &'a BranchName,
-    pub new_base: Option<SpaceId>,
+    pub new_base: Option<WorktreeId>,
     pub cause: EventCause,
     pub account: &'a Account,
 }
@@ -302,9 +382,11 @@ struct Tell {
 }
 
 struct Stacked {
+    /// The space told of the move.
     id: SpaceId,
-    base: SpaceId,
-    new_base: Option<SpaceId>,
+    worktree: WorktreeId,
+    base: WorktreeId,
+    new_base: Option<WorktreeId>,
     target: String,
     merged_head: CommitId,
     cause: EventCause,
@@ -325,6 +407,7 @@ fn base_merged_update(
     url: &ItemRef,
     restack: &Restack<'_>,
     retargeted: Option<Retarget>,
+    elsewhere: Option<&Path>,
 ) -> Update {
     let target = restack.target;
     let retargeted = match retargeted {
@@ -337,18 +420,33 @@ fn base_merged_update(
     Update {
         url: url.to_string(),
         kind: UpdateKind::BaseMerged,
-        message: base_merged_message(restack, &retargeted),
+        message: base_merged_message(restack, &retargeted, elsewhere),
         delivery: uuid::Uuid::new_v4().to_string(),
         check: None,
         workspace: None,
     }
 }
 
-fn base_merged_message(restack: &Restack<'_>, retargeted: &str) -> String {
+/// `elsewhere` is the stacked worktree's path, for a space that works in
+/// another.
+fn base_merged_message(
+    restack: &Restack<'_>,
+    retargeted: &str,
+    elsewhere: Option<&Path>,
+) -> String {
     let (target, head) = (restack.target, restack.head);
-    let base = &restack.base.name;
+    let base = restack.base;
+    let base = match base.branch() {
+        Some(branch) if branch.as_str() != base.name.as_str() => {
+            format!("{} ({branch})", base.name)
+        }
+        _ => base.name.to_string(),
+    };
+    let place = elsewhere.map_or_else(String::new, |path| format!(" in {}", path.display()));
     let rebase = format!("git fetch {REMOTE} && git rebase --onto {REMOTE}/{target} {head}");
-    format!("Base workspace {base} merged into {target}{retargeted}. Rebase onto it: {rebase}")
+    format!(
+        "Base workspace {base} merged into {target}{retargeted}. Rebase onto it{place}: {rebase}"
+    )
 }
 
 /// Does nothing once the workspace no longer builds on its old base: another
@@ -367,7 +465,7 @@ fn record_restack(
     let id = &stacked.id;
     if let Some(new_base) = &stacked.new_base {
         ensure!(
-            !shoal_store::spaces::builds_on(&tx.state(), new_base, id),
+            !shoal_store::spaces::worktree_builds_on(&tx.state(), new_base, &stacked.worktree),
             "the workspace's new base builds on it; stacking it there would make a cycle"
         );
     }
@@ -378,7 +476,7 @@ fn record_restack(
         merged_head: &stacked.merged_head,
         cause: stacked.cause,
     };
-    if !records.bases().change_base(tx, id, &moved)? {
+    if !records.bases().change_base(tx, &stacked.worktree, &moved)? {
         return Ok(FollowUps::default());
     }
     let mut follow_ups = FollowUps::default();

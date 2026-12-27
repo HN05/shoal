@@ -1302,6 +1302,9 @@ unless `[cleanup.done] enabled = false`, and `--cleanup` overrides it.
   on the default branch, or on the branch it builds on.
 - A done chat goes whatever PRs it watches.
 
+A space that watches PRs stays while worktrees are stacked on one it writes but
+does not work in, and that would go with it.
+
 Holds, threads it opened that wait, and pending proposals or pushes keep a
 space. Shoal keeps a record of each removed space, except a disposable one,
 with a workspace's checkpoint and branch, and `shoal restore` reopens it. A space's
