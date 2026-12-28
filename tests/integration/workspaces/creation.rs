@@ -73,7 +73,7 @@ fn failed_creation_cannot_adopt_an_unrelated_worktree_at_its_reserved_path() {
 #[test]
 fn add_issue_takes_the_repository_of_the_current_checkout_or_workspace() {
     let fixture = Fixture::with_config(Some(
-        "[agents.profiles.reviewer]\ncommand = ['printf', '%s', '{prompt}']\n",
+        "[agents.profiles.reviewer]\ncommand = ['printf', '%s', '{prompt}']\n[modes.worker]\nworktree = true\n",
     ));
     forge_origin(&fixture);
     let bin = fixture.root.path().join("issue-bin");
@@ -1188,7 +1188,7 @@ fn setup_interruption_preserves_work_and_blocks_concurrent_execution() {
 
 #[test]
 fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(WORKTREE_AT_START));
     let bin = fixture.root.path().join("issue-bin");
     for tool in ["codex", "claude"] {
         let script = bin.join(tool);
@@ -1318,7 +1318,9 @@ fn add_from_issue_reads_the_forge_and_passes_context_to_agents() {
 
 #[test]
 fn add_item_finds_the_repository_and_starts_the_default_agent() {
-    let fixture = Fixture::with_config(Some("agents.default = 'claude'\n"));
+    let fixture = Fixture::with_config(Some(
+        "agents.default = 'claude'\n[modes.worker]\nworktree = true\n",
+    ));
     let other = fixture.root.path().join("other");
     git(
         &fixture.repo,
@@ -1640,7 +1642,7 @@ fn issue_lookup_errors_never_create_a_workspace() {
 #[test]
 fn issues_reopen_their_branch_and_report_conflicts_before_picking_an_agent() {
     let fixture = Fixture::with_config(Some(
-        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n[modes.worker]\nworktree = true\n",
     ));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(34, "Fix API timeout", ""));
@@ -2399,7 +2401,7 @@ fn a_workspace_at_a_commit_runs_its_own_agent_whose_commits_keep_it() {
 
 #[test]
 fn a_start_outside_a_space_makes_top_level_workspaces() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(WORKTREE_AT_START));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
     let repo = fixture.repo.to_str().unwrap();

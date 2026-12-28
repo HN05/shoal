@@ -7,6 +7,7 @@ pub type ModeShapes = BTreeMap<String, ModeShape>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ModeShape {
+    /// Whether its agent works in one, whoever opens it.
     pub worktree: bool,
     pub branch: bool,
     pub repository: bool,

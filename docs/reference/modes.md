@@ -12,7 +12,7 @@ Idle wake intervals are in minutes.
 
 | Mode | Kind | Rules | Instructions | Focus | Idle wake |
 |---|---|---|---|---|---|
-| `worker` | workspace | `work`, `worker` | [implement the subject](../../crates/shoal-core/src/config/modes/worker.md) | unset | 60 |
+| `worker` | chat until its agent adds a worktree | `work`, `worker` | [implement the subject](../../crates/shoal-core/src/config/modes/worker.md) | unset | 60 |
 | `chat` | chat | `work`, `chat` | none | `true` | unset |
 | `plan` | chat | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
 | `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
@@ -111,9 +111,25 @@ Use `--read` for a separate space with access to a workspace. Use
 `--in` to start [that workspace's own agent](agents.md#start-a-workspaces-own-agent).
 Chat modes cannot use `--in`.
 
-A workspace mode that normally creates a branch can begin as a chat
-when you supply no workspace source. Use `shoal worktree add` once you
-know the branch. Branchless modes such as audit can start at a commit.
+The mode's [`worktree`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
+key says who opens the space's worktree on a start from an issue or a task:
+
+| `worktree` | On an issue | On a task |
+|---|---|---|
+| `"agent"`, as in `worker` | The agent adds it | The agent adds it |
+| `true` | The start opens it, on a branch named after the issue | The agent adds it |
+| `false` | None | None |
+
+An agent that adds its worktree starts in the repository's checkout, where
+[Shoal refuses its edits](chats.md#start-a-chat). It reads its assignment, runs
+`shoal worktree add` with the branch it picks and goes on there once its turn
+ends. Its worktree starts from the start's `--base`, if any.
+
+An existing branch, a PR, a CI run with a branch, `--branch` and `--copy` open
+the worktree at once in either mode. So do `--path`, `--git-profile` and
+`--skip-setup` beside an issue, an issue whose branch or workspace exists, and
+an issue start whose `--base` space has no branch yet, which waits for it.
+Branchless modes such as audit start at a commit.
 
 ### Without `--mode`
 

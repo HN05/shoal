@@ -26,7 +26,7 @@ pub fn ensure_fits(
         };
     }
     let replaces = launch.replace.then_some("--replace");
-    let hint = "start it in a mode that opens a worktree, such as -m worker";
+    let hint = "start it in a mode that works in a worktree, such as -m worker";
     let Some(flag) = worktree_flags(launch).first().copied().or(replaces) else {
         return Ok(());
     };

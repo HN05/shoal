@@ -32,16 +32,18 @@ hooks and the ownership checks of an existing branch apply to every form.
 ### Issues
 
 An issue link, `shoal start <number>`, or `--issue`/`-i` with a number or URL
-opens an open issue's workspace. A number names an issue in the repository
+starts work on an open issue. A number names an issue in the repository
 `--repo` names, else that of the current registered checkout or workspace, else
 one a terminal picks. `--issue` also takes `--branch`. A start on [an issue another space works](links.md#an-issue-another-space-works)
 asks first, and `-y`/`--yes` starts it anyway.
 
-The workspace already associated with the issue reopens. Otherwise the start
-opens the issue's branch as an existing `--branch` opens, or creates it. The
-branch is `<number>-<words>`: up to three title words, without filler such as
-"a" and "the", within 32 characters. A title without ASCII words gives
-`issue-<number>`. A failed lookup or ownership check creates nothing.
+The workspace already associated with the issue reopens, and an existing branch
+of the issue opens as `--branch` opens it. Otherwise the start leaves the
+worktree [to its agent](modes.md#start-in-a-mode), as in `worker`, or creates
+the issue's branch in a mode with `worktree = true`. The issue's branch is
+`<number>-<words>`: up to three title words, without filler such as "a" and
+"the", within 32 characters. A title without ASCII words gives `issue-<number>`.
+A failed lookup or ownership check creates nothing.
 
 The agent's [first message](modes.md#what-an-agent-is-told) includes the
 issue before any task you give with `--prompt`.
@@ -330,8 +332,8 @@ waits for [setup](setup.md). Use `--skip-setup` to defer it and
   With neither argument, Shoal uses the linked issue. New branch names
   get a suffix on collision.
 * Use `--base` for a starting ref or space. It defaults to the `--base` the
-  space was started with, else to the default branch. Use `--at` for a detached checkout.
-  Use `--path` for a new directory and `--git-profile` for a
+  space was started with, else to the default branch. Use `--at` for a
+  detached checkout, `--path` for a new directory and `--git-profile` for a
   [Git profile](repo.md#git-profiles).
 * Use [`--copy`](create.md#copies) for current files or add `--checkpoint`
   for a saved state. A path such as `../old` copies a linked worktree.

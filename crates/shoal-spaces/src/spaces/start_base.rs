@@ -68,6 +68,19 @@ impl Spaces {
         }
     }
 
+    /// Whether `base` names a space that has no branch to build on yet.
+    pub(crate) async fn awaits_base(&self, repo: &Repository, base: Option<&str>) -> Result<bool> {
+        let Some(base) = base else {
+            return Ok(false);
+        };
+        Ok(match self.named_base(&repo.id, base).await? {
+            NamedBase::Ref(_) => false,
+            NamedBase::Space(space) => {
+                matches!(self.base_branch_of(&space).await?, BaseBranch::Waiting(_))
+            }
+        })
+    }
+
     /// The base the start of `id` recorded, once a worktree can build on it.
     pub(crate) async fn recorded_base(
         &self,

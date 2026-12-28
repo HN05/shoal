@@ -195,16 +195,18 @@ continues on the other profile, and its coordinator hears of the switch.
 for Codex. A profile inherits from its `base` before taking shared settings.
 
 The mode decides the kind of space. `--mode` picks the mode, else the mode
-whose `label` the issue or PR carries, else `worker`. `worker` starts in a
-workspace; `chat`, `plan` and `coordinate` start in a chat. `audit` audits the
+whose `label` the issue or PR carries, else `worker`. `worker` works in a
+worktree: a branch, PR or copy opens it at the start, and on an issue or a
+task its agent starts in the checkout and adds it with `shoal worktree add`.
+A mode with `worktree = true` opens it for an issue too. `chat`, `plan` and
+`coordinate` have none. Shoal refuses the edit tools of an agent without a
+worktree in the repository's checkout. `audit` audits the
 code with the focus its task names, such as `--prompt "focus: testing"`, and opens
 issues for what it finds. `configure` writes Shoal's config with the user, for
 the machine's global config or the repository its task names, as in
-`shoal start -m configure --prompt "Configure my-project"`. A start that
-names no branch, issue, PR or copy begins as a chat in its mode. `shoal worktree add`
-gives it a worktree once the work is known. A mode with `branch = false`
-instead starts a workspace at `--base`, else the default branch's head,
-without a branch or setup.
+`shoal start -m configure --prompt "Configure my-project"`. A mode with
+`branch = false` instead starts a workspace at `--base`, else the default
+branch's head, without a branch or setup.
 
 `--name` names the new space. Without it, the space takes the title of its
 issue or PR, else its branch. `--base` takes a Git ref or a space, by number

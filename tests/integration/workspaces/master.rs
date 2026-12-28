@@ -287,7 +287,7 @@ fn a_master_session_creates_a_branch_in_the_checkout_it_runs_in() {
 
 #[test]
 fn a_master_session_creates_an_issue_branch_in_the_checkout_it_runs_in() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(WORKTREE_AT_START));
     fixture.add_github_origin();
     fixture.script_github(&super::forge::github_issue(
         12,

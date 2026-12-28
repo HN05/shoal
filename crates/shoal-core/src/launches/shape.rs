@@ -27,8 +27,8 @@ impl From<ModeSpace> for LaunchSpace {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpaceSource<'a> {
-    /// The default mode always exists and always opens a worktree on a
-    /// branch, so it reads no settings.
+    /// The default mode always exists and its agents always work in a
+    /// worktree on a branch, so it reads no settings.
     Decided(ModeSpace),
     Workspace(&'a SpaceSelector),
     Modes,

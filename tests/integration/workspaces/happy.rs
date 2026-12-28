@@ -221,7 +221,7 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
 
 #[test]
 fn happy_issue_prompts_reach_claude_as_arguments_and_codex_as_its_first_message() {
-    let fixture = Fixture::with_config(Some(HAPPY_ENABLED));
+    let fixture = Fixture::with_config(Some(&format!("{HAPPY_ENABLED}{WORKTREE_AT_START}")));
     let config_dir = fixture.root.path().join(".config/shoal");
     fs::create_dir_all(config_dir.join("rules")).unwrap();
     fs::write(config_dir.join("rules/worker.md"), "General {workspace}").unwrap();

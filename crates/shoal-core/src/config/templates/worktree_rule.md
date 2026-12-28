@@ -1,0 +1,1 @@
+Your mode works in a worktree, and edits nothing in the checkout. Once you know what the work is, and before you change any files, run `shoal worktree add <branch>`, with a branch named by the repository's rules, or `shoal worktree add` to name it after your issue. Then end your turn: Shoal restarts you in the new worktree, carrying on with this conversation.

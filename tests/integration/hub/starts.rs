@@ -225,7 +225,15 @@ fn a_coordinator_reads_a_blocked_remote_childs_issue_before_worktree_creation() 
     let repo = machines.hub.repo.to_str().unwrap();
     let started = start_in_coordinator(
         &machines,
-        &[repo, "--issue", "7", "--add-blocker", &blocker],
+        &[
+            repo,
+            "--branch",
+            "uploads",
+            "--issue",
+            "7",
+            "--add-blocker",
+            &blocker,
+        ],
     );
     assert!(started.status.success(), "{}", printed(&started));
     let child = on_laptop(&machines, "Fix uploads", "workspace");

@@ -1,6 +1,7 @@
 use super::*;
 use crate::config::hooks::HookCommand;
 use crate::config::hooks::HookKind;
+use crate::config::modes::ModeWorktree;
 use crate::config::{self, repo::parse};
 use serde_json::Value;
 
@@ -159,12 +160,12 @@ fn a_mode_naming_an_undefined_rule_is_refused() {
     .resolve()
     .unwrap();
     let mode = &settings.modes["triage"];
-    assert!(mode.worktree);
+    assert_eq!(mode.worktree, ModeWorktree::ByAgent);
     assert_eq!(mode.instructions, "");
     let settings = stack("", "[modes.plan]\nworktree = true\n", "")
         .resolve()
         .unwrap();
-    assert!(settings.modes["plan"].worktree);
+    assert_eq!(settings.modes["plan"].worktree, ModeWorktree::AtStart);
     assert_eq!(settings.modes["plan"].rules, ["work", "chat", "plan"]);
 }
 
@@ -219,7 +220,7 @@ fn only_a_chat_mode_may_have_no_repository() {
     let settings = stack("", "", "").resolve().unwrap();
     let orchestrate = &settings.modes[modes::ModeName::ORCHESTRATE.as_str()];
     assert!(!orchestrate.repository);
-    assert!(!orchestrate.worktree);
+    assert_eq!(orchestrate.worktree, ModeWorktree::None);
     modes::check(&settings.modes, &settings.rules).unwrap();
     for (config, refused) in [
         (
@@ -228,6 +229,7 @@ fn only_a_chat_mode_may_have_no_repository() {
         ),
         ("[modes.inbox]\nworktree = true\nrepository = false\n", true),
         ("[modes.orchestrate]\nworktree = true\n", true),
+        ("[modes.orchestrate]\nworktree = 'agent'\n", true),
     ] {
         let settings = stack(config, "", "").resolve();
         let checked = settings.and_then(|settings| modes::check(&settings.modes, &settings.rules));
@@ -244,8 +246,8 @@ fn a_mode_without_a_worktree_setting_follows_its_repository() {
     )
     .resolve()
     .unwrap();
-    assert!(!settings.modes["inbox"].worktree);
-    assert!(settings.modes["fixer"].worktree);
+    assert_eq!(settings.modes["inbox"].worktree, ModeWorktree::None);
+    assert_eq!(settings.modes["fixer"].worktree, ModeWorktree::ByAgent);
     modes::check(&settings.modes, &settings.rules).unwrap();
 }
 
@@ -900,7 +902,7 @@ fn agents_never_receive_a_secret_a_webhook_signs_with() {
 fn the_audit_mode_starts_a_light_workspace_at_a_commit() {
     let settings = stack("", "", "").resolve().unwrap();
     let audit = &settings.modes[modes::ModeName::AUDIT.as_str()];
-    assert!(audit.worktree && !audit.branch);
+    assert!(audit.worktree == ModeWorktree::AtStart && !audit.branch);
     assert_eq!(audit.weight, modes::Weight::Light);
     assert_eq!(audit.rules.last().map(String::as_str), Some("audit"));
     modes::check(&settings.modes, &settings.rules).unwrap();

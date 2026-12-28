@@ -1399,9 +1399,45 @@ fn a_chats_agent_adds_a_workspace_for_an_issue_it_reads_in_its_chat() {
     let error = fs::read_to_string(home.join("add.err")).unwrap();
     let report: Value = serde_json::from_str(added.lines().next().unwrap_or_default())
         .unwrap_or_else(|_| panic!("{added}\n{error}"));
-    assert_eq!(report["name"], "Clarify retries", "{added}");
+    assert_eq!(report["space"]["name"], "Clarify retries", "{added}");
     let worker = fixture.space(&fixture.id("Clarify retries"));
     assert_eq!(worker["parent"]["name"], "planning", "{worker}");
+}
+
+#[test]
+fn a_workers_agent_starts_on_its_issue_in_the_checkout_and_adds_its_worktree() {
+    let fixture = Fixture::new();
+    fixture.add_github_origin();
+    fixture.script_github(&github_issue(12, "Clarify retries", "Retry twice."));
+    let home = fixture.root.path();
+    install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
+    install_test_script(
+        home.join("bin/claude"),
+        format!(
+            "#!/bin/sh\npwd -P > \"$HOME/started-in\"\n'{}' --json worktree add retry-twice > \"$HOME/add.json\" 2> \"$HOME/add.err\"\n",
+            support::shoal_binary()
+        ),
+    );
+    let (output, transcript) = fixture.terminal_command(
+        fixture.command().current_dir(&fixture.repo).args([
+            "start", "--mode", "worker", "--issue", "12", "--base", "HEAD", "--agent", "claude",
+            "--here",
+        ]),
+        "",
+        true,
+    );
+    assert!(
+        output.status.success(),
+        "{}\n{transcript}",
+        printed(&output)
+    );
+    let error = fs::read_to_string(home.join("add.err")).unwrap();
+    let started_in = fs::read_to_string(home.join("started-in")).unwrap();
+    let checkout = fs::canonicalize(&fixture.repo).unwrap();
+    assert_eq!(started_in.trim_end(), checkout.to_str().unwrap());
+    let worker = fixture.space(&fixture.id("Clarify retries"));
+    assert_eq!(worker["branch"], "retry-twice", "{worker}\n{error}");
+    assert_eq!(worker["mode"], "worker", "{worker}");
 }
 
 #[test]

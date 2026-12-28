@@ -1,1 +1,0 @@
-This chat's mode works in a workspace. Once you know what the work is, and before you change any files, run `shoal worktree add <branch>`, or `shoal worktree add --issue <number>` for an issue, to give this chat a worktree of its own; Shoal restarts you there, carrying on with this conversation, once your turn ends.

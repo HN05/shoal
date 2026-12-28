@@ -44,6 +44,38 @@ impl Creation {
             && self.pull_head.is_none()
             && self.copy.is_none()
     }
+
+    /// Whether the agent can open the worktree itself: the start's issue
+    /// alone names the new branch, and nothing says how to open it.
+    pub fn agent_can_open(&self) -> bool {
+        let Self {
+            path,
+            branch,
+            existing,
+            base: _,
+            git_profile,
+            pr,
+            options,
+            pull_head,
+            copy,
+            typed,
+            files,
+            at_commit,
+        } = self;
+        let new_branch = branch.is_some() && !typed && !at_commit;
+        let elsewhere = existing.is_some() || pr.is_some() || pull_head.is_some();
+        let copies = copy.is_some() || files.is_some();
+        let opened_with = path.is_some() || git_profile.is_some() || options.skip_setup;
+        new_branch && !elsewhere && !copies && !opened_with
+    }
+
+    /// The agent names the branch in the issue's place.
+    pub fn left_to_agent(self) -> Self {
+        Self {
+            branch: None,
+            ..self
+        }
+    }
 }
 
 /// What a start does about the worktree of its space.

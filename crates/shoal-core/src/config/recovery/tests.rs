@@ -306,7 +306,7 @@ fn an_invalid_mode_combination_preserves_the_modes_other_settings() -> Result<()
     let config = super::super::Config::load_with_templates(&paths)?;
     let settings = config.resolve(&Default::default())?;
     let mode = settings.modes.get("triage").context("missing mode")?;
-    assert!(!mode.worktree);
+    assert_eq!(mode.worktree, crate::config::modes::ModeWorktree::None);
     assert!(!mode.repository);
     assert_eq!(mode.instructions, "Sort issues.");
     assert_eq!(config.diagnostics.len(), 1, "{:?}", config.diagnostics);
@@ -555,13 +555,8 @@ fn a_higher_layer_keeps_its_siblings_when_a_lower_reference_is_skipped() -> Resu
     };
     let settings = Config::default().resolve(&layers)?;
     assert!(!settings.sleep.enabled);
-    assert!(
-        !settings
-            .modes
-            .get("local")
-            .context("missing local mode")?
-            .worktree
-    );
+    let local = settings.modes.get("local").context("missing local mode")?;
+    assert_eq!(local.worktree, crate::config::modes::ModeWorktree::None);
     assert!(!settings.modes.contains_key("z"));
     assert_eq!(
         settings

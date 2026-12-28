@@ -571,6 +571,10 @@ fn forget_stub(db: &mut rusqlite::Connection, space: &str) {
 pub const STUB_AGENT: &str =
     "\n[agents.profiles.stub]\ncommand = ['true']\nresume_command = ['true']\n";
 
+/// Config for a test about a workspace an issue start opens, which `worker`
+/// otherwise leaves to its agent.
+pub const WORKTREE_AT_START: &str = "[modes.worker]\nworktree = true\n";
+
 /// `shoal start` with `args` and the stub agent, returning once the
 /// workspace is set up.
 pub fn stub_start<'a>(args: &[&'a str]) -> Vec<&'a str> {

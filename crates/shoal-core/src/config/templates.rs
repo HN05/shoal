@@ -15,12 +15,12 @@ const WORKSPACE_FACTS: &str = include_str!("templates/facts/workspace.md");
 const COMMIT_WORKSPACE_FACTS: &str = include_str!("templates/facts/commit_workspace.md");
 const FORK_PULL_WORKSPACE_FACTS: &str = include_str!("templates/facts/fork_pull_workspace.md");
 const CHECKOUT_CHAT_FACTS: &str = include_str!("templates/facts/checkout_chat.md");
+const CHECKOUT_WORK_FACTS: &str = include_str!("templates/facts/checkout_work.md");
 const ROOT_CHAT_FACTS: &str = include_str!("templates/facts/root_chat.md");
 const SPACE_RULES: &str = include_str!("templates/space_rules.md");
-/// What the agent of a chat in a repository's checkout whose mode works in a
-/// workspace is told after the space rules, as a start without a branch
-/// begins.
-const CONVERT_RULE: &str = include_str!("templates/convert_rule.md");
+/// What the agent of a space in a repository's checkout whose mode works in a
+/// worktree is told after the space rules, until it adds that worktree.
+const WORKTREE_RULE: &str = include_str!("templates/worktree_rule.md");
 const COMMANDS_RULE: &str = include_str!("templates/commands_rule.md");
 
 /// Whether a rule's text repeats the opening of the facts of a space, as a
@@ -32,6 +32,7 @@ pub(crate) fn repeats_guidance(template: &str) -> bool {
         COMMIT_WORKSPACE_FACTS,
         FORK_PULL_WORKSPACE_FACTS,
         CHECKOUT_CHAT_FACTS,
+        CHECKOUT_WORK_FACTS,
         ROOT_CHAT_FACTS,
     ]
     .map(|facts| facts.lines().next().unwrap_or_default());
@@ -151,9 +152,9 @@ fn system_text(
     fields: &Fields,
 ) -> Result<String> {
     let resolved = modes::get(&settings.modes, mode)?;
-    let mut system = vec![facts(place).to_owned(), SPACE_RULES.to_owned()];
-    if converts_to_workspace(place, resolved) {
-        system.push(CONVERT_RULE.to_owned());
+    let mut system = vec![facts(place, resolved).to_owned(), SPACE_RULES.to_owned()];
+    if adds_its_worktree(place, resolved) {
+        system.push(WORKTREE_RULE.to_owned());
     }
     if let Place::Workspace { .. } = place {
         system.push(commands_rule(settings));
@@ -206,10 +207,9 @@ fn commands_rule(settings: &Settings) -> String {
     }
 }
 
-/// Whether the agent at `place` in `mode` is a chat in a repository's
-/// checkout whose mode works in a workspace, which it becomes once the work
-/// is known.
-fn converts_to_workspace(place: Place<'_>, mode: &modes::Mode) -> bool {
+/// Whether the agent at `place` in `mode` is in a repository's checkout, and
+/// adds the worktree its mode works in once it knows the work.
+fn adds_its_worktree(place: Place<'_>, mode: &modes::Mode) -> bool {
     let in_checkout = matches!(
         place,
         Place::Chat {
@@ -217,10 +217,13 @@ fn converts_to_workspace(place: Place<'_>, mode: &modes::Mode) -> bool {
             ..
         }
     );
-    in_checkout && mode.worktree
+    in_checkout && mode.worktree.works_in_one()
 }
 
-fn facts(place: Place<'_>) -> &'static str {
+fn facts(place: Place<'_>, mode: &modes::Mode) -> &'static str {
+    if adds_its_worktree(place, mode) {
+        return CHECKOUT_WORK_FACTS;
+    }
     match place {
         Place::Workspace { workspace, .. } => match fork_pull(workspace) {
             Some(_) => FORK_PULL_WORKSPACE_FACTS,

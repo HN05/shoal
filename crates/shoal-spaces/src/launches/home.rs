@@ -1,5 +1,6 @@
-//! A launch that names no branch or issue starts without a worktree, and its
-//! agent adds one once it knows the work, from the base the launch names.
+//! A launch that names no branch, and no issue in a mode that opens a worktree
+//! at its start, begins without one. Its agent adds the worktree once it knows
+//! the work, from the base the launch names.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -10,7 +11,7 @@ use super::{
     space::{Placed, Placement},
 };
 use crate::{
-    config::modes::BuildOutputs,
+    config::modes::{self, BuildOutputs, ModeName, ModeWorktree},
     forge::items::reference::ItemInput,
     model::{Repository, Workspace},
     scope::Caller,
@@ -114,7 +115,14 @@ impl Spaces {
                 .await;
         }
         if shape.worktree {
-            return self.settle_workspace(daemon, launch, reading, caller).await;
+            let settling = self.settle_workspace(daemon, launch, reading, caller);
+            return match settling.await? {
+                Settling::New(settled) => {
+                    let settled = self.leave_to_agent(daemon, *settled, &shape.mode);
+                    Ok(Settling::New(Box::new(settled.await?)))
+                }
+                existing @ Settling::Existing(_) => Ok(existing),
+            };
         }
         launches::ensure_begins_as_chat(launch)?;
         if !shape.repository {
@@ -133,6 +141,42 @@ impl Spaces {
             creation: None,
             issue,
         })))
+    }
+
+    /// A mode whose agent adds its worktree itself leaves it what the start
+    /// does not already decide. The start still opens one whose base space has
+    /// no branch yet, since preparations wait for that branch.
+    async fn leave_to_agent(
+        &self,
+        daemon: &dyn Daemon,
+        settled: Settled,
+        mode: &ModeName,
+    ) -> Result<Settled> {
+        let Settled {
+            repo: Some(repo),
+            creation: Some(creation),
+            issue,
+        } = settled
+        else {
+            return Ok(settled);
+        };
+        let left = creation.agent_can_open()
+            && !self.awaits_base(&repo, creation.base.as_deref()).await?
+            && {
+                let settings = daemon
+                    .settings()
+                    .repository_settings_with_templates(&repo.id)
+                    .await?;
+                modes::get(&settings.modes, mode)?.worktree == ModeWorktree::ByAgent
+            };
+        Ok(Settled {
+            repo: Some(repo),
+            creation: Some(match left {
+                true => creation.left_to_agent(),
+                false => creation,
+            }),
+            issue,
+        })
     }
 
     async fn settle_at_commit(

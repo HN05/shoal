@@ -10,7 +10,9 @@ use shoal_protocol::placement::snapshot as placement;
 
 use crate::config::{options::Options, permissions::PermissionsConfig, repo::RepoConfig};
 
-pub use shoal_protocol::config::modes::{BuildOutputs, ModeName, ModeShape, ModeShapes};
+pub use shoal_protocol::config::modes::{
+    BuildOutputs, ModeName, ModeShape, ModeShapes, ModeWorktree,
+};
 pub use shoal_protocol::placement::snapshot::Weight;
 
 pub const REVIEW_RULE: &str = "review";
@@ -26,8 +28,8 @@ pub(super) const RULES_DIR: &str = "rules";
 #[serde(default, deny_unknown_fields)]
 #[options(resolved = Mode)]
 pub struct ModeConfig {
-    #[option(resolve = worktree_or_repository -> bool)]
-    pub(crate) worktree: Option<bool>,
+    #[option(resolve = worktree_or_repository -> ModeWorktree)]
+    pub worktree: Option<ModeWorktree>,
     #[option(default = false)]
     pub implements: Option<bool>,
     /// False opens a new workspace at a commit, without a branch or setup.
@@ -74,8 +76,9 @@ impl ModeConfig {
             weight,
             label,
         } = self;
-        let flags = [worktree, implements, branch, repository, builds, focus];
+        let flags = [implements, branch, repository, builds, focus];
         flags.into_iter().all(Option::is_none)
+            && worktree.is_none()
             && rules.is_empty()
             && instructions.is_none()
             && idle_wake_minutes.is_none()
@@ -85,10 +88,16 @@ impl ModeConfig {
     }
 }
 
-/// A mode no layer gives a `worktree` opens one exactly when it has a
-/// repository.
-fn worktree_or_repository(worktree: Option<bool>, mode: &ModeConfig) -> Result<bool> {
-    Ok(worktree.or(mode.repository).unwrap_or(true))
+/// The agent of a mode no layer gives a `worktree` adds one exactly when the
+/// mode has a repository.
+fn worktree_or_repository(
+    worktree: Option<ModeWorktree>,
+    mode: &ModeConfig,
+) -> Result<ModeWorktree> {
+    Ok(worktree.unwrap_or(match mode.repository {
+        Some(false) => ModeWorktree::None,
+        Some(true) | None => ModeWorktree::ByAgent,
+    }))
 }
 
 #[derive(Debug, Default, Clone, Deserialize, Serialize, Options)]
@@ -105,7 +114,10 @@ pub struct RuleConfig {
 /// terminal, only the worker is woken while it stays idle, and the modes
 /// that only read code take no build outputs.
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
-    let mode = |name: &ModeName, worktree, shared: &[ModeName], instructions: &str| ModeConfig {
+    let mode = |name: &ModeName,
+                worktree: ModeWorktree,
+                shared: &[ModeName],
+                instructions: &str| ModeConfig {
         worktree: Some(worktree),
         implements: (name == &ModeName::DEFAULT || name == &ModeName::COORDINATE).then_some(true),
         branch: None,
@@ -122,7 +134,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
         agents: Default::default(),
         // The chats wait for the user, not for the machine, also when a
         // layer has them open a worktree.
-        weight: Some(match worktree {
+        weight: Some(match worktree.works_in_one() {
             false => Weight::Light,
             true => Weight::Heavy,
         }),
@@ -140,7 +152,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
                 idle_wake_minutes: Some(WORKER_IDLE_WAKE_MINUTES),
                 ..mode(
                     &ModeName::DEFAULT,
-                    true,
+                    ModeWorktree::ByAgent,
                     &[],
                     include_str!("modes/worker.md"),
                 )
@@ -148,7 +160,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
         ),
         (
             ModeName::CHAT.into(),
-            focused(mode(&ModeName::CHAT, false, &[], "")),
+            focused(mode(&ModeName::CHAT, ModeWorktree::None, &[], "")),
         ),
         (
             ModeName::PLAN.into(),
@@ -156,7 +168,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
                 builds: Some(false),
                 ..focused(mode(
                     &ModeName::PLAN,
-                    false,
+                    ModeWorktree::None,
                     &chat,
                     include_str!("modes/plan.md"),
                 ))
@@ -166,7 +178,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
             ModeName::COORDINATE.into(),
             mode(
                 &ModeName::COORDINATE,
-                false,
+                ModeWorktree::None,
                 &chat,
                 include_str!("modes/coordinate.md"),
             ),
@@ -175,14 +187,14 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
             ModeName::ORCHESTRATE.into(),
             ModeConfig {
                 repository: Some(false),
-                ..focused(mode(&ModeName::ORCHESTRATE, false, &chat, ""))
+                ..focused(mode(&ModeName::ORCHESTRATE, ModeWorktree::None, &chat, ""))
             },
         ),
         (
             ModeName::CONFIGURE.into(),
             ModeConfig {
                 repository: Some(false),
-                ..focused(mode(&ModeName::CONFIGURE, false, &chat, ""))
+                ..focused(mode(&ModeName::CONFIGURE, ModeWorktree::None, &chat, ""))
             },
         ),
         (ModeName::REVIEW.into(), review_mode()),
@@ -192,7 +204,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
                 branch: Some(false),
                 builds: Some(false),
                 weight: Some(Weight::Light),
-                ..mode(&ModeName::AUDIT, true, &[], "")
+                ..mode(&ModeName::AUDIT, ModeWorktree::AtStart, &[], "")
             },
         ),
     ])
@@ -204,7 +216,7 @@ pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {
 /// review requests rely on its shape, so layers change only its agents.
 fn review_mode() -> ModeConfig {
     ModeConfig {
-        worktree: Some(true),
+        worktree: Some(ModeWorktree::AtStart),
         implements: None,
         branch: None,
         repository: None,
@@ -261,7 +273,7 @@ pub(crate) fn built_in_rules() -> BTreeMap<String, RuleConfig> {
 }
 
 /// The mode and rule names one layer writes, which name their files, and
-/// the default mode's worktree, which it always opens.
+/// the default mode's worktree, which its agents always work in.
 pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
     for (name, mode) in &config.modes {
         crate::config_error::at(&["modes", name], crate::validate::name("mode", name))?;
@@ -289,10 +301,10 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
         &format!("modes.{default}.worktree"),
         default_mode
             .and_then(|mode| mode.worktree)
-            .is_none_or(|worktree| worktree),
+            .is_none_or(ModeWorktree::works_in_one),
         format_args!(
-            "modes.{default}.worktree must be true: shoal start without --mode opens a \
-         worktree; define another mode for chats"
+            "modes.{default}.worktree must be true or \"agent\": the agents shoal start \
+         launches without --mode work in a worktree; define another mode for chats"
         ),
     )?;
     crate::config_error::ensure(
@@ -362,7 +374,7 @@ pub fn get<'a, M>(modes: &'a BTreeMap<String, M>, name: &ModeName) -> Result<&'a
 
 pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
     let shape = |mode: &Mode| ModeShape {
-        worktree: mode.worktree,
+        worktree: mode.worktree.works_in_one(),
         branch: mode.branch,
         repository: mode.repository,
         weight: mode.weight,
@@ -376,7 +388,7 @@ pub fn shapes(modes: &BTreeMap<String, Mode>) -> ModeShapes {
 pub fn placed(modes: &BTreeMap<String, Mode>) -> Vec<placement::Mode> {
     let placed = |(name, mode): (&String, &Mode)| placement::Mode {
         name: name.clone(),
-        worktree: mode.worktree,
+        worktree: mode.worktree.works_in_one(),
         branch: mode.branch,
         repository: mode.repository,
         label: mode.label.clone(),
@@ -448,7 +460,7 @@ pub(crate) fn check_rules(
         }
         crate::config_error::ensure_combination(
             &[&["modes", name, "worktree"], &["modes", name, "repository"]],
-            mode.repository || !mode.worktree,
+            mode.repository || !mode.worktree.works_in_one(),
             format_args!(
                 "modes.{name}.repository = false needs worktree = false: a worktree belongs to a \
              repository"

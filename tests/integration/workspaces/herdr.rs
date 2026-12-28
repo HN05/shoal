@@ -409,7 +409,7 @@ fn herdr_reports_issue_lookup_errors_before_the_agent_picker() {
 #[test]
 fn herdr_tabs_take_the_name_of_their_space() {
     let fixture = Fixture::with_config(Some(
-        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n",
+        "[agents.profiles.pi]\ncommand = ['sh', '-c', 'exit 0']\n[modes.worker]\nworktree = true\n",
     ));
     fixture.add_github_origin();
     fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "project"]);

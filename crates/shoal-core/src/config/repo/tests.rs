@@ -428,15 +428,40 @@ fn cache_names_are_lowercase_identifiers() {
 }
 
 #[test]
-fn the_default_mode_always_opens_a_worktree() {
+fn the_default_modes_agents_always_work_in_a_worktree() {
     let error = parse("[modes.worker]\nworktree = false\n")
         .unwrap_err()
         .to_string();
     assert!(
-        error.starts_with("modes.worker.worktree must be true"),
+        error.starts_with("modes.worker.worktree must be true or \"agent\""),
         "{error}"
     );
-    parse("[modes.worker]\nworktree = true\n[modes.talk]\nworktree = false\n").unwrap();
+    for worktree in ["true", "'agent'"] {
+        parse(&format!("[modes.worker]\nworktree = {worktree}\n")).unwrap();
+    }
+}
+
+#[test]
+fn a_modes_worktree_is_true_agent_or_false() {
+    use crate::config::modes::ModeWorktree;
+    for (written, expected) in [
+        ("true", ModeWorktree::AtStart),
+        ("'agent'", ModeWorktree::ByAgent),
+        ("false", ModeWorktree::None),
+    ] {
+        let config = parse(&format!("[modes.talk]\nworktree = {written}\n")).unwrap();
+        assert_eq!(config.modes["talk"].worktree, Some(expected), "{written}");
+        let shown = toml::Value::try_from(expected).unwrap().to_string();
+        assert_eq!(shown.replace('"', "'"), written);
+    }
+    for refused in ["'start'", "1"] {
+        let error = parse(&format!("[modes.talk]\nworktree = {refused}\n")).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("expected true, \"agent\" or false"),
+            "{error}"
+        );
+    }
 }
 
 #[test]

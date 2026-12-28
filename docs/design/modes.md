@@ -15,8 +15,24 @@ Read configured labels when [settling a start](spaces.md#settling-a-start).
 Several matching labels require a choice. Refuse an ambiguous unattended
 start instead of assigning work based on label order.
 
-A branchless mode can work at a commit without setup. A branch-based
-start without a source can begin as a chat until the work is known.
+A branchless mode can work at a commit without setup.
+
+### Who opens the worktree
+
+An agent that has read its issue names a better branch than its title gives,
+and may find that the work needs no worktree. The key `worktree = "agent"`
+thus leaves the worktree to it, as `worker` does. `true` opens the worktree at
+the start, for a repository that wants setup done before its agent runs.
+`false` gives none.
+
+A mode that sets no `worktree` gets `"agent"` when it has a repository.
+`false` would turn a custom mode that omits the key into a chat that refuses
+`--branch`.
+
+Both `true` and `"agent"` say the mode works in a worktree. Placement reads
+that and never who opens it, since a worker needs a machine that keeps the
+repository's worktrees before it has one.
+
 `--in` requires a worktree mode because it starts the existing workspace's
 own agent. Use `--read` for a separate space that needs access.
 

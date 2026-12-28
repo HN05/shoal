@@ -176,6 +176,8 @@
 # [rules.worker]
 # text = "Follow repository instructions in {workspace} at {path}."
 # [modes.plan]
+# Who opens its agent's worktree: true at the start, "agent" the agent itself
+# with `shoal worktree add`, false none.
 # worktree = false
 # implements = false
 # rules = ["chat"]

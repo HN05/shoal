@@ -746,7 +746,7 @@ fn start_branch_opens_or_creates_its_branch_as_typed() {
 
 #[test]
 fn an_issue_start_reopening_a_busy_workspace_is_refused() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(WORKTREE_AT_START));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(37, "Sort the queue", "Body."));
     let repo = fixture.repo.to_str().unwrap();
@@ -792,7 +792,7 @@ fn an_issue_start_reopening_a_busy_workspace_is_refused() {
 
 #[test]
 fn start_in_starts_the_worker_on_its_workspaces_closed_issue() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(WORKTREE_AT_START));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(37, "Sort the queue", "Body."));
     let repo = fixture.repo.to_str().unwrap();
@@ -1930,7 +1930,9 @@ fn codex_launches_trust_checkout_shared_repository_directory_and_external_worksp
 
 #[test]
 fn agent_picker_selects_agents_or_cancels_and_offers_no_agentless_start() {
-    let fixture = Fixture::with_config(Some("[agents.profiles.none]\ncommand = ['agent-probe']\n"));
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.none]\ncommand = ['agent-probe']\n[modes.worker]\nworktree = true\n",
+    ));
     fixture.add_github_origin();
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -2136,7 +2138,7 @@ fn cli_agent_command_defaults_can_be_replaced_at_launch() {
 #[test]
 fn custom_agents_launch_with_layered_prompts_scope_and_notifications() {
     let fixture = Fixture::with_config(Some(
-        "agents.default = 'helper'\nrules.worker.text = 'Follow {branch}'\n[agents.profiles.helper]\ncommand = ['missing-global-launcher']\n",
+        "agents.default = 'helper'\nrules.worker.text = 'Follow {branch}'\n[agents.profiles.helper]\ncommand = ['missing-global-launcher']\n[modes.worker]\nworktree = true\n",
     ));
     let bin = fixture.root.path().join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -2485,7 +2487,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
     fs::write(
         &saved,
         "[agents.profiles.helper]\ncommand = ['fake-agent', '--prompt={prompt}']\n\
-         [modes.triage]\nrules = ['triage']\ninstructions = 'Label #{issue.number}.'\n\
+         [modes.triage]\nworktree = true\nrules = ['triage']\ninstructions = 'Label #{issue.number}.'\n\
          [rules.triage]\ntext = 'Triage {branch}'\n",
     )
     .unwrap();
@@ -2903,7 +2905,7 @@ fn remove_guidance(text: &str) -> String {
 
 fn labelled_issues() -> Fixture {
     let fixture = Fixture::with_config(Some(
-        "[modes.plan]\nlabel = 'needs-plan'\n[modes.worker]\nlabel = 'planned'\n",
+        "[modes.plan]\nlabel = 'needs-plan'\n[modes.worker]\nworktree = true\nlabel = 'planned'\n",
     ));
     forge_origin(&fixture);
     for (number, title, labels) in [
@@ -3417,9 +3419,13 @@ fn a_blocked_codex_start_delivers_the_issue_and_task_in_one_prompt() {
     let args = fs::read_to_string(fixture.root.path().join("chat-args")).unwrap();
     let args = strip_shoal_arguments(&args, '\0');
     let prompts = args.split_terminator('\0').collect::<Vec<_>>();
-    let [prompt] = prompts.as_slice() else {
-        panic!("expected one Codex prompt, got {prompts:?}");
+    let ["-c", instructions, prompt] = prompts.as_slice() else {
+        panic!("expected the instructions and one Codex prompt, got {prompts:?}");
     };
+    assert!(
+        instructions.starts_with("developer_instructions="),
+        "{instructions}"
+    );
     assert!(prompt.contains("Keep the order stable."), "{prompt}");
     assert!(
         prompt.ends_with(&format!("\n\n{task}\n\nWork on #37.")),
@@ -3430,7 +3436,7 @@ fn a_blocked_codex_start_delivers_the_issue_and_task_in_one_prompt() {
 #[test]
 fn a_queued_issue_start_reopens_its_workspace_by_any_repository_name() {
     let fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'trap \"exit 0\" TERM; while :; do sleep 1; done']\n[agents.profiles.counter]\ncommand = ['sh', '-c', 'echo run >> \"$HOME/counted\"']\n[modes.worker]\nworktree = true\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     fixture.add_github_origin();
@@ -3887,7 +3893,7 @@ fn a_branch_links_start_refuses_a_missing_branch_before_prompting() {
 
 #[test]
 fn an_issue_start_refuses_a_workspace_that_cannot_reopen_before_prompting() {
-    let fixture = Fixture::new();
+    let fixture = Fixture::with_config(Some(WORKTREE_AT_START));
     fixture.add_github_origin();
     fixture.script_github(&github_issue(37, "Sort the queue", "Body."));
     let repo = fixture.repo.to_str().unwrap();

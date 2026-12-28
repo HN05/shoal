@@ -809,7 +809,7 @@ default = "codex"   # "claude" (macOS), "codex" or "t3"; no default
 ```toml
 [modes.review-fixer]
 implements = true
-worktree = true          # false: a chat, without a worktree of its own; unset follows repository
+worktree = "agent"       # Or true or false; "agent" when unset, false without a repository
 branch = true            # false: a workspace at a commit, without a branch or setup
 repository = true        # false: a chat without a repository
 builds = true            # false: its agents only read, so new worktrees take no warmed outputs
@@ -833,21 +833,34 @@ text = "Follow repository instructions in {workspace} at {path}."
 
 A mode decides what an agent is told and what the space it starts has.
 [Modes](../../../../../../docs/reference/modes.md#modes) lists the modes
-and rules Shoal ships. `worker` always opens a worktree. The built-in `root`
+and rules Shoal ships. `worker` always works in a worktree. The built-in `root`
 and `system` modes cannot be configured, and of `review` only
 `[modes.review.agents]` can.
 
 - `implements` tells Shoal that the agent carries out its issue. Only
   `worker` and `coordinate` enable it by default.
-- `worktree` decides whether a start opens a worktree for the space, which
-  makes it a workspace. When no layer sets it, it follows `repository`.
+- `worktree` decides whether the mode's agents work in a worktree, and who
+  opens it:
+  - `true`: the start opens it, for an issue on a branch named after the
+    issue. A start on a task alone has no branch name, so its agent adds the
+    worktree.
+  - `"agent"`: a start on an issue or a task opens none. The agent reads its
+    assignment, then
+    [adds its worktree](../../../../../../docs/reference/chats.md#give-a-chat-a-worktree).
+    A start that says where the worktree goes, such as `--branch`, `--pr` or
+    `--copy`, still opens it.
+  - `false`: the agent has none, and works in a chat.
+
+  When no layer sets it, it is `"agent"` for a mode with a repository, and
+  `false` for one without. `worker` takes `true` or `"agent"`, its default.
 - `branch = false` starts a new workspace at a commit: at `--base`, else at
   the default branch's head, without a branch or setup, as a
   [workspace at a commit](../../../../../../docs/reference/create.md#workspaces-at-a-commit).
   A start in such a mode refuses what names or places a branch, such as
-  `--branch`, an issue, `--pr` or `--copy`. `worker` always starts on a branch.
+  `--branch`, an issue, `--pr` or `--copy`. The start opens the worktree, also
+  with `worktree = "agent"`. `worker` always works on a branch.
 - `repository = false` starts a chat without a repository. Only the global
-  config sets it. An explicit `worktree = true` beside it is refused.
+  config sets it. A `worktree` of `true` or `"agent"` beside it is refused.
 - `builds = false` says the mode's agents neither build nor run tests. Its new
   worktrees start without warmed caches' outputs and never wait for a warming,
   as [workspaces that only read](../../../../../../docs/reference/setup.md#workspaces-that-only-read)

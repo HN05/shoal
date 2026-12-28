@@ -162,6 +162,23 @@ fn every_space_gets_its_facts_and_the_space_rules_before_its_modes_rules() {
     }
 }
 
+#[test]
+fn an_agent_whose_mode_works_in_a_worktree_is_told_to_add_one_only_without_one() {
+    let settings = settings("[modes.start]\nworktree = true\n");
+    let repo = repository();
+    let checkout = chat(ChatHome::Checkout(&repo), Delivery::Pushed);
+    let told = |mode: &str, place| {
+        let brief = brief(&settings, &mode.into(), place, Some(&issue())).unwrap();
+        assert!(!brief.system.contains('{'), "{}", brief.system);
+        brief.system.contains("shoal worktree add <branch>")
+    };
+    for mode in ["worker", "start"] {
+        assert!(told(mode, checkout), "{mode}");
+        assert!(!told(mode, worker(Delivery::Pushed)), "{mode}");
+    }
+    assert!(!told("chat", checkout));
+}
+
 fn last_line(instructions: &str) -> &str {
     instructions.trim_end().lines().last().unwrap()
 }
@@ -275,7 +292,7 @@ fn a_repository_extends_each_built_in_mode_through_a_rule_of_its_name() {
     };
     for (name, mode) in modes::built_in_modes() {
         let place = match (mode.worktree, mode.repository) {
-            (Some(true), _) => worker(Delivery::Pushed),
+            (Some(worktree), _) if worktree.works_in_one() => worker(Delivery::Pushed),
             (_, Some(false)) => root,
             _ => chat(ChatHome::Checkout(&repo), Delivery::Pushed),
         };

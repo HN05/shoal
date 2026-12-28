@@ -328,6 +328,157 @@ async fn a_pending_worktree_keeps_the_checkout_modes_issue_blockers() {
     assert!(!entry.blockers.contains(&issue), "{entry:?}");
 }
 
+/// An issue start in `mode`, and whether it opened a worktree.
+async fn started_on_issue(
+    forge: &Forge,
+    mode: &str,
+    change: impl FnOnce(&mut Launch),
+) -> (Launched, bool) {
+    let started = forge.start(|launch| {
+        launch.mode = Some(mode.into());
+        launch.issue = Some(ItemChoice::Named("43".parse().unwrap()));
+        launch.claim = shoal_protocol::links::issue::Claim::Shared;
+        change(launch);
+    });
+    let started = started.await.unwrap();
+    let opened = started.space.worktree().is_some();
+    (started, opened)
+}
+
+/// Start a tracked agent in `space`; it runs while the returned execution
+/// lives.
+async fn run_agent(
+    manager: &Manager,
+    space: &crate::model::Space,
+) -> crate::daemon::executions::StartedExecution {
+    let execution = (manager.agents)
+        .begin_agent_execution(manager, space.id.as_str())
+        .await
+        .unwrap();
+    let agent = shoal_protocol::executions::TrackedAgent::named("claude");
+    (manager.agents)
+        .track_agent(
+            manager,
+            &execution.plan.id,
+            &agent,
+            &space.id,
+            &space.name,
+            false,
+            std::time::Duration::ZERO,
+        )
+        .await;
+    execution
+}
+
+#[tokio::test]
+async fn a_worker_starts_on_its_issue_in_the_checkout_and_adds_its_own_worktree() {
+    use crate::protocol::{CreationOptions, WorktreeStart};
+    let forge = Forge::new().await;
+    git(&forge.repo.path, &["branch", "release"]);
+    let (started, opened) = started_on_issue(&forge, "worker", |launch| {
+        launch.base = Some("release".into());
+    })
+    .await;
+    assert!(!opened, "{:?}", started.space);
+    assert_eq!(
+        started.space.links.issues[0].url.to_string(),
+        forge.issue(43)
+    );
+    let _agent = run_agent(&forge.manager, &started.space).await;
+
+    let added = shoal_spaces::workspace::added::AddedWorktree {
+        repository: None,
+        sent_from: None,
+        linked_from: None,
+        start: WorktreeStart::Branch {
+            branch: Some("fix/43".into()),
+            base: None,
+        },
+        path: None,
+        git_profile: None,
+        issue: None,
+        options: CreationOptions::default(),
+    };
+    let selector = SpaceSelector::id(&started.space.id);
+    let added = (forge.manager.spaces)
+        .add_worktree_for(
+            &forge.manager.daemon(),
+            Some(&selector),
+            added,
+            None,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(added.workspace.id, started.space.id);
+    let branch = added.workspace.branch().unwrap();
+    assert_eq!(branch.as_str(), "fix/43");
+    let base = added.workspace.checkout.base_ref();
+    assert_eq!(base, Some("refs/heads/release"));
+}
+
+#[tokio::test]
+async fn a_worker_on_a_base_space_without_a_branch_waits_for_it_with_its_worktree() {
+    use crate::model::PreparationWait;
+    let forge = Forge::new().await;
+    let base = forge.start(|launch| launch.mode = Some("chat".into()));
+    let base = base.await.unwrap().space;
+    let (started, opened) = started_on_issue(&forge, "worker", |launch| {
+        // Issue 43's own blocker would be named before the base.
+        launch.issue = Some(ItemChoice::Named("44".parse().unwrap()));
+        launch.base = Some(shoal_selectors::Selector::from(base.number).to_string());
+    })
+    .await;
+    assert!(opened, "{:?}", started.space);
+    let waits = Some(PreparationWait::Base {
+        space: base.name.to_string(),
+    });
+    assert_eq!(started.space.worktree().unwrap().preparation_waits, waits);
+
+    let forge = Forge::new().await;
+    let base = Some("main".into());
+    let ready = (forge.manager)
+        .create_workspace(&forge.repo.id, "ready".into(), base, None, None)
+        .await
+        .unwrap();
+    let (started, opened) = started_on_issue(&forge, "worker", |launch| {
+        launch.base = Some(shoal_selectors::Selector::from(ready.number).to_string());
+    })
+    .await;
+    assert!(!opened, "{:?}", started.space);
+}
+
+#[tokio::test]
+async fn a_mode_that_opens_its_worktree_at_start_names_it_after_the_issue() {
+    let forge = Forge::new().await;
+    std::fs::write(
+        forge.repo.path.join(".shoal.toml"),
+        "[modes.worker]\nworktree = true\n",
+    )
+    .unwrap();
+    let (started, opened) = started_on_issue(&forge, "worker", |_| ()).await;
+    assert!(opened);
+    let branch = started.space.worktree().unwrap().branch().unwrap();
+    assert!(branch.as_str().contains("43"), "{branch}");
+}
+
+#[tokio::test]
+async fn an_issue_start_that_says_how_to_open_the_worktree_opens_it() {
+    let forge = Forge::new().await;
+    let (_, opened) = started_on_issue(&forge, "worker", |launch| {
+        launch.branch = Some("typed".into());
+    })
+    .await;
+    assert!(opened, "--branch");
+
+    let forge = Forge::new().await;
+    let (_, opened) = started_on_issue(&forge, "worker", |launch| {
+        launch.skip_setup = true;
+    })
+    .await;
+    assert!(opened, "--skip-setup");
+}
+
 #[tokio::test]
 async fn a_global_markdown_mode_can_start_on_an_issue_and_in_an_assigned_workspace() {
     use shoal_protocol::launches::SpaceChoice;
