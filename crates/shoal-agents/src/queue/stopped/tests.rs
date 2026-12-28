@@ -112,15 +112,16 @@ async fn new_and_kept_restores_reopen_before_settling() {
         )
         .await
         .unwrap();
-    let start = StoppedStart::Queued;
+    let asked = (StoppedStart::Queued, Asker::Resume);
     let reopened = ForeignFollowUps::new(Reopened(space.id.clone()));
     let expected = FollowUps::call(Call::Reopened(reopened)).and(FollowUps::settle(&space.id));
     for _ in 0..2 {
         let (_, effects) = fixture
             .agents
-            .record_stopped_restore(daemon, &space, &execution, BTreeMap::new(), start)
+            .record_stopped_restore(daemon, &space, &execution, BTreeMap::new(), asked)
             .await
-            .unwrap();
+            .unwrap()
+            .expect("a resume's restore is recorded");
         assert_eq!(effects, expected);
     }
 }

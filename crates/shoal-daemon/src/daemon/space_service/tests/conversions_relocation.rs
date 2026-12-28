@@ -1,8 +1,6 @@
-use crate::daemon::conversions::relocation::fake::resumed;
 use crate::daemon::scope::Caller;
 use shoal_core::test_support::stalls::guard;
 
-/// Notified once a relocation pass has listed the pending conversions.
 use crate::{
     config::modes::ModeName,
     daemon::{
@@ -121,7 +119,7 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
         .unwrap();
 
     process.wait().unwrap();
-    assert_eq!(resumed(&manager.paths), std::slice::from_ref(&workspace.id));
+    assert!(restore_queued(&manager, &workspace.id).await);
     let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
@@ -186,7 +184,7 @@ async fn a_working_agent_finishes_its_turn_where_it_runs() {
         .await
         .unwrap();
 
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
     assert!(
         manager
             .coordination
@@ -227,7 +225,7 @@ async fn an_agent_waits_where_it_runs_while_the_workspaces_setup_failed() {
         .await
         .unwrap();
 
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
     assert!(
         manager
             .coordination
@@ -258,7 +256,7 @@ async fn a_stop_of_the_workspace_keeps_the_converting_agents_session() {
     .unwrap();
 
     process.wait().unwrap();
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
     let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
     let [last] = sessions.as_slice() else {
         panic!("one last session to continue: {sessions:?}");
@@ -337,7 +335,7 @@ async fn the_relocation_restarts_no_agent_a_stop_handed_over() {
         .await
         .unwrap();
 
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
 async fn converting_workspace_with_last_session(
@@ -382,7 +380,7 @@ async fn converting_workspace_with_last_session(
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    record_chat_conversion(manager, &workspace, chat).await;
+    crate::daemon::test_support::record_chat_conversion(manager, &workspace, chat).await;
 
     workspace
 }
@@ -466,26 +464,6 @@ async fn restore_queued(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -
         .any(|entry| entry.space_id.as_ref() == Some(id))
 }
 
-/// Record that `workspace` becomes `chat` once its agent's turn ends.
-async fn record_chat_conversion(
-    manager: &Manager,
-    workspace: &Workspace,
-    chat: crate::daemon::conversions::pending::ConvertedChat,
-) {
-    let (id, pending) = (
-        workspace.id.clone(),
-        crate::daemon::conversions::Pending::Chat(crate::daemon::conversions::pending::ToChat {
-            chat: Box::new(chat),
-            held: false,
-            leaving: None,
-        }),
-    );
-    (manager.store)
-        .write(move |tx| crate::daemon::conversions::pending::record(tx, &id, &pending))
-        .await
-        .unwrap();
-}
-
 #[tokio::test]
 async fn a_stop_keeps_the_chat_a_workspace_becomes_down() {
     let (root, manager) = manager().await;
@@ -506,7 +484,7 @@ async fn a_stop_keeps_the_chat_a_workspace_becomes_down() {
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    record_chat_conversion(&manager, &workspace, chat).await;
+    crate::daemon::test_support::record_chat_conversion(&manager, &workspace, chat).await;
     let selector = SpaceSelector::id(&workspace.id);
     let keep = crate::protocol::QueuedLaunches::Keep;
     (manager
@@ -553,35 +531,22 @@ async fn a_stop_while_the_relocation_waits_keeps_the_chat_down() {
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    record_chat_conversion(&manager, &workspace, chat).await;
-    // A stop holds the hand-overs until released.
-    let (held, holding) = tokio::sync::oneshot::channel();
-    let (release, released) = tokio::sync::oneshot::channel::<()>();
-    let stop = tokio::spawn({
-        let manager = manager.clone();
-        async move {
-            let stopping = async {
-                held.send(()).unwrap();
-                released.await.ok();
-            };
-            manager.spaces.conversion_handovers.hold(stopping).await;
-        }
-    });
-    holding.await.unwrap();
+    crate::daemon::test_support::record_chat_conversion(&manager, &workspace, chat).await;
+    let stop = (manager.claims.handovers([&workspace.id])).await.unwrap();
     let relocating = tokio::spawn({
         let manager = manager.clone();
         async move { manager.spaces.relocate_finished_turns(&*manager).await }
     });
-    // The relocation lists the conversion, then waits for the hand-overs,
-    // which a stop holds while it holds the conversion.
-    manager.spaces.conversion_handovers.waited().await;
+    // The relocation found the conversion due and waits for the hand-over,
+    // which the stop claims while it holds the conversion.
+    let refused = manager.claims.refused.notified();
+    guard("the relocation's wait for the hand-over", refused).await;
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| crate::daemon::conversions::pending::hold(tx, &id))
         .await
         .unwrap();
-    release.send(()).unwrap();
-    stop.await.unwrap();
+    stop.release().await.unwrap();
 
     relocating.await.unwrap().unwrap();
 
@@ -787,7 +752,7 @@ async fn the_agent_waits_for_its_workspaces_post_setup_hook() {
         .await
         .unwrap();
 
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
     assert!(
         manager
             .coordination
@@ -836,7 +801,7 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
 
     // Stopped with its session kept for shoal resume, not restarted.
     process.wait().unwrap();
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
     assert!(
         manager
             .coordination
@@ -883,7 +848,7 @@ async fn a_failed_hook_outlasts_its_operations_record() {
         .unwrap();
 
     process.wait().unwrap();
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
     assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
 }
 
@@ -1008,5 +973,5 @@ async fn a_hand_over_a_failed_stop_left_waits_for_the_post_setup_hook() {
 
     let handing_over = Some(Step::ToWorkspace(ToWorkspaceState::HandingOver));
     assert_eq!(conversion_step(&manager, &workspace.id).await, handing_over);
-    assert!(resumed(&manager.paths).is_empty());
+    assert!(!restore_queued(&manager, &workspace.id).await);
 }

@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::Absent;
 use shoal_daemon_base::blockers::Readiness;
 use shoal_forge_types::items::reference::ItemInput;
-use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -14,11 +14,30 @@ use shoal_protocol::progress::Blocker;
 use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::state::BlockerKind;
+use tokio::sync::{Notify, Semaphore};
 
-use crate::daemon::Queue;
+use crate::daemon::{Queue, Restarting};
 
 #[derive(Default)]
-pub(crate) struct Empty;
+pub(crate) struct Empty {
+    /// Holds a preparation before it is recorded.
+    pub(crate) before_preparation: Option<Arc<Paused>>,
+}
+
+/// Holds whatever comes here until the test adds a permit.
+pub(crate) struct Paused {
+    pub(crate) reached: Notify,
+    pub(crate) goes_on: Semaphore,
+}
+
+impl Default for Paused {
+    fn default() -> Self {
+        Self {
+            reached: Notify::new(),
+            goes_on: Semaphore::new(0),
+        }
+    }
+}
 
 impl Queue for Empty {
     fn agents_suspended(&self) -> bool {
@@ -128,7 +147,13 @@ impl Queue for Empty {
     }
 
     fn ensure_takes_worker<'a>(&'a self, _: &'a Space) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            if let Some(paused) = &self.before_preparation {
+                paused.reached.notify_one();
+                let _permit = paused.goes_on.acquire().await?;
+            }
+            Ok(())
+        })
     }
 
     fn queue_agent<'a>(
@@ -141,12 +166,12 @@ impl Queue for Empty {
         Queue::queue_agent(&Absent, workspace, launch, blockers, pr)
     }
 
-    fn start_stopped_restore<'a>(
+    fn start_converted_agent<'a>(
         &'a self,
         workspace: &'a SpaceSelector,
-        execution: &'a ExecutionId,
+        restarting: Restarting,
         env: BTreeMap<String, String>,
-    ) -> BoxFuture<'a, Result<QueueEntry>> {
-        Queue::start_stopped_restore(&Absent, workspace, execution, env)
+    ) -> BoxFuture<'a, Result<Option<QueueEntry>>> {
+        Queue::start_converted_agent(&Absent, workspace, restarting, env)
     }
 }

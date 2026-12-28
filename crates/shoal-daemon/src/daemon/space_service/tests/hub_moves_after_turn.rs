@@ -176,7 +176,7 @@ async fn a_move_after_a_turn_refuses_to_part_a_wait_queued_meanwhile() {
 
     manager
         .spaces
-        .start_moves_after_turns(&*manager)
+        .start_moves_after_turns(&*manager, &Default::default())
         .await
         .unwrap();
 
@@ -221,7 +221,7 @@ async fn a_failed_record_after_a_turn_starts_no_worker_and_tells_the_mover() {
         .unwrap();
     manager
         .spaces
-        .start_moves_after_turns(&*manager)
+        .start_moves_after_turns(&*manager, &Default::default())
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&chat.id));

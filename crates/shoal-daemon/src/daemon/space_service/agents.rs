@@ -21,7 +21,7 @@ use shoal_protocol::protocol::operations::{LaunchRequest, QueuedLaunch};
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 use shoal_protocol::state::BlockerKind;
-use shoal_spaces::daemon::CallerAgent;
+use shoal_spaces::daemon::{CallerAgent, Restarting};
 
 use crate::daemon::{
     Manager,
@@ -358,16 +358,21 @@ impl shoal_spaces::daemon::Queue for Manager {
         )
     }
 
-    fn start_stopped_restore<'a>(
+    fn start_converted_agent<'a>(
         &'a self,
         workspace: &'a SpaceSelector,
-        execution: &'a ExecutionId,
+        restarting: Restarting,
         env: BTreeMap<String, String>,
-    ) -> BoxFuture<'a, Result<QueueEntry>> {
-        Box::pin(
-            self.agents
-                .start_stopped_restore(self, workspace, execution, env),
-        )
+    ) -> BoxFuture<'a, Result<Option<QueueEntry>>> {
+        let Restarting {
+            conversion,
+            execution,
+        } = restarting;
+        Box::pin(async move {
+            (self.agents)
+                .start_converted_restore(self, workspace, (conversion, &execution), env)
+                .await
+        })
     }
 }
 

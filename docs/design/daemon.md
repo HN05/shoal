@@ -279,7 +279,9 @@ succeeded just before a crash.
 
 A single transaction already orders conflicting writes. Across I/O, use
 the existing lifecycle reservation or take a stored claim before starting.
-Acquire all subjects together to avoid deadlock. Shared claims coexist,
+Acquire all subjects together to avoid deadlock. Where work under a claim
+calls an operation that takes the same one, pass an authority that names the
+claim, so the store can check which subjects it covers. Shared claims coexist,
 exclusive claims exclude all others. Keep gates for external effects such
 as Git and for coordinating exits.
 

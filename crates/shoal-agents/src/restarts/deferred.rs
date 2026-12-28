@@ -2,7 +2,7 @@
 //! ends, in the line for sequential ones, and dropping one whose agent
 //! stopped or exited first. A restart that fails with no request left to
 //! answer reaches the coordinator that asked for it, or else the user.
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use anyhow::Result;
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
@@ -50,12 +50,18 @@ enum Begun {
 impl Agents {
     /// Act on each recorded restart whose agent can restart now, or that
     /// it ended: one in the line joins it, and any other restarts at once;
-    /// and answer the requests whose restart went with its space.
-    pub async fn restart_finished_turns(self: &Arc<Self>, daemon: &Arc<dyn Daemon>) -> Result<()> {
+    /// and answer the requests whose restart went with its space. Those of
+    /// `converting` wait, since their agents may be replaced now.
+    pub async fn restart_finished_turns(
+        self: &Arc<Self>,
+        daemon: &Arc<dyn Daemon>,
+        converting: &HashSet<SpaceId>,
+    ) -> Result<()> {
         self.answer_orphaned_waiters().await?;
         let recorded = super::record::all(&self.store.state())?;
         let agents = self.running_agents().await?;
-        for recorded in recorded {
+        let free = |recorded: &Recorded| !converting.contains(&recorded.space_id);
+        for recorded in recorded.into_iter().filter(free) {
             let id = &recorded.space_id;
             match self.standing(&recorded, &agents).await? {
                 Standing::Waits => {}

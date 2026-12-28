@@ -95,6 +95,10 @@ shoal_states::states! {
         /// Admitting an agent to a space, until it is tracked, against
         /// recording the space's conversion, by space ID.
         AgentAdmission => "agent_admission",
+        /// Handing a space's agent over for a conversion, until its next
+        /// agent is admitted, against stopping the space, repairing it and
+        /// removing it or its repository, by space ID.
+        AgentHandover => "agent_handover",
         /// The agent queue's admission against what changes its entries,
         /// under one subject.
         QueueAdmission => "queue_admission",

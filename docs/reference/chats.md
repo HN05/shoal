@@ -147,8 +147,17 @@ chat without a repository.
 Shoal checks the tool as `shoal start` checks it, before anything changes.
 `convert agent` refuses the space's own tool.
 
-A running agent hands over once its turn ends, as a chat's agent moves into a
-new worktree. A stopped or asleep agent hands over at once.
+The command returns once Shoal recorded the conversion. A running agent hands
+over once its turn ends, as a chat's agent moves into a new worktree. A
+stopped or asleep agent hands over without waiting for a turn.
+
+### Follow a conversion
+
+`shoal view` of a space that converts shows a `converts` row: what it turns
+into and what it waits for, which is its worktree, its setup, a repair of a
+failed setup, or the agent's turn. A `runs` row names each request and
+background pass that acts on the space now, and what holds up one that waits.
+`--json` gives them as `conversion` and `running_units`.
 
 ### Sessions the new tool reads
 

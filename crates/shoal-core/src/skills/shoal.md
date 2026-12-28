@@ -353,9 +353,11 @@ links, threads, files and progress. An agent converts its own space and the
 spaces below it.
 
 `convert agent <tool>` hands the space's work to another agent tool, once the
-running agent's turn ends, or at once for a stopped or asleep agent. Shoal attaches the
-space's sessions to it as `handoff` files. The new tool starts a new session
-that is told where they are, then its mode's instructions and the text after
+running agent's turn ends, or without waiting for a turn from a stopped or
+asleep agent. The command returns once the conversion is recorded, and
+`shoal view` shows it as `converts` until it ends. Shoal attaches the space's
+sessions to it as `handoff` files. The new tool starts a new session that is
+told where they are, then its mode's instructions and the text after
 `--`. It keeps the space's mode unless `--mode` names another. `--model`,
 `--effort` and `--permission` set what the new agent runs with.
 

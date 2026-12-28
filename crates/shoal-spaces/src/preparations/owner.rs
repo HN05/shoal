@@ -40,7 +40,7 @@ impl PreparationOwner {
             Ending::Prepared | Ending::Failed(_) => None,
         };
         let prepared = (&self.workspace, self.worktree.as_ref());
-        let ended = spaces.end_preparation(prepared, &lost.worker, ending, queued);
+        let ended = spaces.end_preparation(prepared, ending, queued);
         Ok(Recovery::Finish(ended.await))
     }
 }

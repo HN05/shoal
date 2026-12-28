@@ -16,6 +16,7 @@ use super::decide::{Decision, Effect, Event, Next};
 use super::handoff::Taking;
 use super::record::ChatRow;
 use super::steps::{Step, ToAgentSteps, ToChatSteps, ToDirectorySteps, ToWorkspaceSteps};
+use crate::daemon::Restarting;
 use crate::follow_ups::FollowUps;
 use crate::space_operations::{SpaceOperation, SpaceOperationRecord, SpaceOperations};
 use crate::{
@@ -121,11 +122,33 @@ impl ToDirectory {
 
 impl Pending {
     pub fn restarts_agent(&self) -> bool {
+        let hook_failed = matches!(self, Self::Workspace(to) if to.hook_failure.is_some());
+        !hook_failed && !self.held()
+    }
+
+    pub fn restart(&self) -> Option<&Restart> {
         match self {
-            Self::Workspace(to) => to.hook_failure.is_none() && !to.held,
-            Self::Chat(ToChat { held, .. })
+            Self::Workspace(ToWorkspace { restart, .. })
+            | Self::Agent(ToAgent { restart, .. })
+            | Self::Directory(ToDirectory { restart, .. }) => restart.as_deref(),
+            Self::Chat(_) => None,
+        }
+    }
+
+    /// The execution whose agent the conversion carries on.
+    fn carries_on(&self) -> Option<&ExecutionId> {
+        match self {
+            Self::Chat(ToChat { chat, .. }) => Some(&chat.execution),
+            _ => self.restart().map(|restart| &restart.execution),
+        }
+    }
+
+    pub(crate) fn held(&self) -> bool {
+        match self {
+            Self::Workspace(ToWorkspace { held, .. })
+            | Self::Chat(ToChat { held, .. })
             | Self::Agent(ToAgent { held, .. })
-            | Self::Directory(ToDirectory { held, .. }) => !held,
+            | Self::Directory(ToDirectory { held, .. }) => *held,
         }
     }
 
@@ -228,6 +251,18 @@ pub fn conversion(state: &State, id: &SpaceId) -> Result<Option<Conversion>> {
 
 pub fn pending(state: &State, id: &SpaceId) -> Result<Option<Pending>> {
     Ok(conversion(state, id)?.map(|conversion| conversion.pending))
+}
+
+/// Whether the conversion `restarting` names still restarts the agent of the
+/// space `id` from the execution it names, which a stop that held the agent
+/// keeps it from.
+pub fn restarts(state: &State, id: &SpaceId, restarting: &Restarting) -> Result<bool> {
+    Ok(conversion(state, id)?.is_some_and(|conversion| {
+        conversion.id == restarting.conversion
+            && conversion.step.restarts()
+            && conversion.pending.restarts_agent()
+            && conversion.pending.carries_on() == Some(&restarting.execution)
+    }))
 }
 
 pub fn all_conversions(state: &State) -> Result<Vec<(SpaceId, Conversion)>> {
@@ -435,16 +470,9 @@ pub fn record_agent_switch(
     id: &SpaceId,
     execution: ExecutionId,
     taking: Taking,
-) -> Result<FollowUps> {
+) -> Result<(OperationId, FollowUps)> {
     ensure_runs(tx, id, &execution, "convert it again")?;
-    let pending = Pending::Agent(ToAgent {
-        execution,
-        taking: Box::new(taking),
-        held: false,
-        restart: None,
-    });
-    record(tx, id, &pending)?;
-    Ok(waits_for_turn())
+    record_switch(tx, id, execution, taking)
 }
 
 /// No agent starts there until the space's sessions are copied.
@@ -453,14 +481,24 @@ pub fn record_stopped_switch(
     id: &SpaceId,
     execution: ExecutionId,
     taking: Taking,
-) -> Result<()> {
+) -> Result<(OperationId, FollowUps)> {
+    record_switch(tx, id, execution, taking)
+}
+
+fn record_switch(
+    tx: &Write<'_>,
+    id: &SpaceId,
+    execution: ExecutionId,
+    taking: Taking,
+) -> Result<(OperationId, FollowUps)> {
     let pending = Pending::Agent(ToAgent {
         execution,
         taking: Box::new(taking),
         held: false,
         restart: None,
     });
-    record(tx, id, &pending).map(drop)
+    let conversion = record(tx, id, &pending)?;
+    Ok((conversion, waits_for_turn()))
 }
 
 /// Records only while the agent's execution runs, so its turn's end moves it.

@@ -3,6 +3,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::{Space, SpaceTask};
 use crate::notifications::AlertKind;
+use crate::stops::HandoverHold;
 use crate::{
     removal::RemovalResult,
     {conversions::pending::ConvertedChat, follow_ups::FollowUps},
@@ -17,6 +18,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         chat: &ConvertedChat,
+        handovers: HandoverHold,
     ) -> Result<RemovalResult> {
         let removal = Removal::Converted {
             to: ConvertedTo::Chat(Chat {
@@ -24,6 +26,7 @@ impl Spaces {
                 narrowing: chat.narrowing,
                 restart: Some(&chat.execution),
             }),
+            handovers,
         };
         (self.remove_space(daemon, id, removal).await?).workspace_result()
     }
@@ -36,6 +39,7 @@ impl Spaces {
     ) -> Result<RemovalResult> {
         let removal = Removal::Converted {
             to: ConvertedTo::Chat(chat),
+            handovers: HandoverHold::Free,
         };
         (self.remove_space(daemon, id, removal).await?).workspace_result()
     }
@@ -43,6 +47,7 @@ impl Spaces {
     pub async fn return_job_workspace(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<()> {
         let removal = Removal::Converted {
             to: ConvertedTo::Task(SpaceTask::CiJob),
+            handovers: HandoverHold::Free,
         };
         (self.remove_space(daemon, id, removal).await?).workspace_result()?;
         Ok(())

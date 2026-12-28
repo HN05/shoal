@@ -165,6 +165,15 @@
   {
     "daemon_run": "run",
     "id": 19,
+    "kind": "agent_handover",
+    "mode": "shared",
+    "subjects": [
+      "agent_handover"
+    ]
+  },
+  {
+    "daemon_run": "run",
+    "id": 20,
     "kind": "queue_admission",
     "mode": "shared",
     "subjects": [
@@ -173,7 +182,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 20,
+    "id": 21,
     "kind": "review_request",
     "mode": "shared",
     "subjects": [
@@ -182,7 +191,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 21,
+    "id": 22,
     "kind": "restart_decision",
     "mode": "shared",
     "subjects": [
@@ -191,7 +200,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 22,
+    "id": 23,
     "kind": "restart_action",
     "mode": "shared",
     "subjects": [
@@ -200,7 +209,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 23,
+    "id": 24,
     "kind": "membership",
     "mode": "shared",
     "subjects": [
@@ -209,7 +218,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 24,
+    "id": 25,
     "kind": "member_name",
     "mode": "shared",
     "subjects": [
@@ -218,7 +227,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 25,
+    "id": 26,
     "kind": "hub_delivery",
     "mode": "shared",
     "subjects": [
@@ -227,7 +236,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 26,
+    "id": 27,
     "kind": "shared_round",
     "mode": "shared",
     "subjects": [
@@ -236,7 +245,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 27,
+    "id": 28,
     "kind": "package_upload",
     "mode": "shared",
     "subjects": [
@@ -245,7 +254,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 28,
+    "id": 29,
     "kind": "operation_step",
     "mode": "shared",
     "subjects": [
@@ -254,7 +263,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 29,
+    "id": 30,
     "kind": "saved_work",
     "mode": "shared",
     "subjects": [
@@ -263,7 +272,7 @@
   },
   {
     "daemon_run": "run",
-    "id": 30,
+    "id": 31,
     "kind": "job_containers",
     "mode": "shared",
     "subjects": [

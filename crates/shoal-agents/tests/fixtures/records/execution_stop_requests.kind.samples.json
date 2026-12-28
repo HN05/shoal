@@ -11,7 +11,6 @@
       "kind": "repair"
     },
     "execution_id": "stop-1",
-    "handovers_held": true,
     "save": "nothing"
   },
   {
@@ -33,7 +32,6 @@
       "kind": "conversion"
     },
     "execution_id": "stop-4",
-    "handovers_held": true,
     "keeps_place": true,
     "save": "nothing"
   },

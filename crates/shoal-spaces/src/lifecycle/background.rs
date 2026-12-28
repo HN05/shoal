@@ -117,7 +117,7 @@ fn manual(unsaved: &UnsavedWork) -> Removal<'_> {
         unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     }

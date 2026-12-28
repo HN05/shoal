@@ -12,6 +12,7 @@ use crate::{
     scope::Caller,
 };
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::operations::OperationId;
 
 impl Spaces {
     pub async fn convert_agent(
@@ -53,12 +54,13 @@ impl Spaces {
         )?;
         self.ensure_taking_held(daemon, &space.id, &taking, caller)
             .await?;
-        let at_once = self.switch_agent(daemon, &space, taking).await?;
+        let switching = self.switch_agent(daemon, &space, taking).await?;
         Ok(AgentSwitch {
             space,
             from,
             to,
-            at_once,
+            operation: switching.operation.into(),
+            after_turn: switching.after_turn,
         })
     }
 
@@ -80,62 +82,46 @@ impl Spaces {
         .await
     }
 
-    /// The hand-overs are held throughout, so the relocation, which takes a
-    /// recorded switch over from the end of a turn, never runs it too.
+    /// Records the switch, which the relocation carries out once the running
+    /// agent's turn ends, or at once for a stopped or asleep one. Under the
+    /// space's admission claim, so no agent starts there before its sessions
+    /// are copied.
     pub(super) async fn switch_agent(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         taking: Taking,
-    ) -> Result<bool> {
-        let handovers = &self.conversion_handovers;
-        handovers
-            .hold(self.switch_held(daemon, space, taking))
-            .await
-    }
-
-    /// Call once the hand-overs are held. The switch of a stopped or asleep
-    /// agent is recorded first, under the space's admission claim, so no agent
-    /// starts there while its sessions are copied.
-    async fn switch_held(
-        &self,
-        daemon: &dyn Daemon,
-        space: &Space,
-        taking: Taking,
-    ) -> Result<bool> {
+    ) -> Result<Switching> {
         let id = space.id.clone();
         let admissions = self.claims.agent_admission(&id).await?;
-        if let Some(execution) = self.running_agent(daemon, &id).await? {
-            let follow_ups = (self.store)
-                .write(move |tx| super::pending::record_agent_switch(tx, &id, execution, taking))
-                .await?;
-            drop(admissions);
-            self.follow_up(daemon, follow_ups).await?;
-            return Ok(false);
-        }
-        daemon.agents().ensure_replaceable(space).await?;
-        let saved = crate::spaces::sessions::newest_saved(&self.saved_entries(&id).await?);
-        let execution = (saved.map(|saved| saved.execution)).unwrap_or_else(ExecutionId::generate);
-        let (space, recorded, switching) = (id.clone(), execution.clone(), taking.clone());
-        (self.store)
-            .write(move |tx| super::pending::record_stopped_switch(tx, &space, recorded, switching))
-            .await?;
+        let running = self.running_agent(daemon, &id).await?;
+        let after_turn = running.is_some();
+        let (operation, follow_ups) = match running {
+            Some(execution) => {
+                (self.store)
+                    .write(move |tx| {
+                        super::pending::record_agent_switch(tx, &id, execution, taking)
+                    })
+                    .await?
+            }
+            None => {
+                daemon.agents().ensure_replaceable(space).await?;
+                let saved = crate::spaces::sessions::newest_saved(&self.saved_entries(&id).await?);
+                let execution =
+                    (saved.map(|saved| saved.execution)).unwrap_or_else(ExecutionId::generate);
+                (self.store)
+                    .write(move |tx| {
+                        super::pending::record_stopped_switch(tx, &id, execution, taking)
+                    })
+                    .await?
+            }
+        };
         drop(admissions);
-        // An attach follows the agent across the switch until its restore
-        // runs.
-        let _moving = self.relocating.mark(&id);
-        let switched = async {
-            (self.switch_after_turn(daemon, &id, &execution, taking)).await?;
-            self.restart_handed_over(daemon, &id).await
-        }
-        .await;
-        if switched.is_err() {
-            let space = id.clone();
-            (self.store)
-                .write(move |tx| super::pending::forget(tx, &space))
-                .await?;
-        }
-        switched.map(|()| true)
+        self.follow_up(daemon, follow_ups).await?;
+        Ok(Switching {
+            operation,
+            after_turn,
+        })
     }
 
     pub(crate) async fn running_agent(
@@ -147,6 +133,13 @@ impl Spaces {
             .find(|agent| agent.space_id == *id && agent.agent.is_some())
             .map(|agent| agent.execution))
     }
+}
+
+/// A recorded switch of a space's agent.
+pub(super) struct Switching {
+    operation: OperationId,
+    /// It waits for the turn of the running agent to end.
+    after_turn: bool,
 }
 
 pub(super) fn taking(

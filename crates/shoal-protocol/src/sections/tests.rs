@@ -112,6 +112,7 @@ fn chat_status() -> crate::status::SpaceStatus {
         proxy_retry: None,
         machine: None,
         tokens: None,
+        conversion: None,
         running_units: Vec::new(),
     }
 }

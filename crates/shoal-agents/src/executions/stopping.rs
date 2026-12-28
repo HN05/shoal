@@ -26,7 +26,9 @@ use std::collections::HashSet;
 use tokio::time::{Instant, sleep};
 
 use crate::daemon::Daemon;
+use shoal_daemon_base::claims::handovers::Handovers;
 use shoal_daemon_base::jobs::JobStop;
+use shoal_daemon_base::stops::HandoverHold;
 pub use shoal_daemon_base::stops::{Save, StopPolicy, StopRequest};
 
 /// What a `shoal stop` of a space asks beyond stopping its agents.
@@ -126,6 +128,14 @@ enum Keep {
     /// Last sessions, which stay down until `shoal resume`, cancelling
     /// the waiting and starting launches as `launches` says.
     LastSessions { launches: QueuedLaunches },
+}
+
+impl Keep {
+    /// Whether an agent a conversion restarts stays down too, whatever
+    /// carries the conversion on.
+    fn holds_conversion(self) -> bool {
+        matches!(self, Self::LastSessions { .. })
+    }
 }
 
 impl Agents {
@@ -333,32 +343,76 @@ impl Agents {
         policy: StopPolicy,
         keep: Keep,
     ) -> Result<Vec<QueueEntry>> {
+        let id = daemon.spaces().space(selector).await?.id;
+        // Held until the space stopped, so no conversion starts an agent
+        // there meanwhile.
+        let claimed = match request.handovers {
+            HandoverHold::Free => Some(self.claim_stop(daemon, &id, keep).await?),
+            // It waits for nothing of the space's: whatever its caller holds
+            // may be what that waits for.
+            within => self.claims.handover_within(&id, within).await?,
+        };
+        let request = match &claimed {
+            Some(claimed) => request.within(HandoverHold::Within(claimed.authority())),
+            None => request,
+        };
         let stopping = Stopping {
             request: &request,
             protected,
             policy,
             keep,
         };
-        match daemon.spaces().space(selector).await?.into_workspace() {
+        // Read once claimed: a conversion that ended meanwhile may have
+        // changed what the space is.
+        let space = daemon.spaces().space(&SpaceSelector::id(&id)).await?;
+        let stopped = self.stop_claimed_space(daemon, space, stopping).await;
+        if let Some(claimed) = claimed {
+            claimed.release().await?;
+        }
+        stopped
+    }
+
+    /// Claim the hand-over of the space `id` for a stop, once no conversion
+    /// makes a worktree there.
+    async fn claim_stop(&self, daemon: &dyn Daemon, id: &SpaceId, keep: Keep) -> Result<Handovers> {
+        let holds = keep.holds_conversion();
+        loop {
+            (daemon.conversions().begin_converting_stop(id, holds)).await?;
+            let claimed = self.claims.handovers([id]).await?;
+            if !daemon.conversions().makes_worktree(id).await? {
+                return Ok(claimed);
+            }
+            claimed.release().await?;
+        }
+    }
+
+    /// [`Self::stop_space_executions`] of `space`, within its hand-over.
+    async fn stop_claimed_space(
+        &self,
+        daemon: &dyn Daemon,
+        space: Space,
+        stopping: Stopping<'_>,
+    ) -> Result<Vec<QueueEntry>> {
+        match space.into_workspace() {
             Ok(workspace) => {
                 self.stop_workspace_executions(daemon, workspace, stopping)
                     .await
             }
             Err(chat) => {
-                // A stop that keeps the agent down until shoal resume keeps
-                // the agent tool taking its work over down too.
-                let holds = matches!(stopping.keep, Keep::LastSessions { .. });
-                daemon
-                    .conversions()
-                    .stop_converting_agent(&chat.id, holds, stopping.request.handovers)
-                    .await?;
+                let holds = stopping.keep.holds_conversion();
                 let stopped = self.stop_and_keep(daemon, &chat.id, stopping).await;
+                // One recorded before its agent stopped goes on only once
+                // this stop releases the hand-over.
+                let held = match holds {
+                    true => (daemon.conversions().hold_converting_agent(&chat.id)).await,
+                    false => Ok(()),
+                };
                 self.follow_up(
                     daemon,
                     FollowUps::call(Call::ReleaseStopped(chat.id.clone(), chat.name.clone())),
                 )
                 .await;
-                stopped
+                held.and(stopped)
             }
         }
     }
@@ -371,15 +425,11 @@ impl Agents {
         workspace: Workspace,
         stopping: Stopping<'_>,
     ) -> Result<Vec<QueueEntry>> {
-        // A stop that keeps the agents down until shoal resume keeps the
-        // chat a conversion makes of the workspace down too.
-        let holds = matches!(stopping.keep, Keep::LastSessions { .. });
         // Setup is no agent's, so a workspace still preparing after a
         // conversion has only the converting agent to stop.
         if workspace.state == WorkspaceState::Preparing
-            && daemon
-                .conversions()
-                .stop_converting_agent(&workspace.id, holds, stopping.request.handovers)
+            && (daemon.conversions())
+                .stop_converting_agent(&workspace.id)
                 .await?
         {
             return Ok(Vec::new());
@@ -399,10 +449,10 @@ impl Agents {
         let result = async {
             // Once reserved, so a conversion recorded meanwhile, which needs
             // a ready workspace, is found here.
-            daemon
-                .conversions()
-                .stop_converting_agent(&workspace.id, holds, stopping.request.handovers)
-                .await?;
+            if stopping.keep.holds_conversion() {
+                (daemon.conversions().hold_converting_agent(&workspace.id)).await?;
+            }
+            (daemon.conversions().stop_converting_agent(&workspace.id)).await?;
             self.stop_and_keep(daemon, &workspace.id, stopping).await
         }
         .await;

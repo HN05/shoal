@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::conversion_status::ConversionStatus;
 use crate::model::{
     Access, CheckoutSync, CopiedFrom, Head, PreparationWait, QueuedJob, RepositoryPart, Space,
     SpaceRef, WorktreeAccess, WrittenWorktree,
@@ -23,6 +24,8 @@ pub struct SpaceFields {
     pub disposable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Box<WorktreeFields>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conversion: Option<ConversionStatus>,
     /// The daemon's work for it that runs now, the oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub running_units: Vec<RunningUnit>,
@@ -74,6 +77,7 @@ impl SpaceFields {
         };
         Self {
             worktree,
+            conversion: status.conversion.clone(),
             running_units: status.running_units.clone(),
             ..space
         }
@@ -88,6 +92,7 @@ impl SpaceFields {
                 .collect(),
             disposable: space.disposable,
             worktree: None,
+            conversion: None,
             running_units: Vec::new(),
         }
     }

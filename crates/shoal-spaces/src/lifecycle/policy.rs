@@ -2,7 +2,7 @@ use crate::daemon::BelowElsewhere;
 use crate::model::EventCause;
 use crate::refusal::{Reason, Refusal};
 use crate::space_processes::WorktreeTies;
-use crate::stops::{HandoverHold, StopPolicy};
+use crate::stops::{HandoverAuthority, HandoverHold, StopPolicy};
 use crate::{
     cleanup::{Rule, Snapshot},
     removal::{InspectionPolicy, NOTHING, RemovalCheck, UnsavedWork},
@@ -37,8 +37,9 @@ pub enum Removal<'a> {
         inspection: InspectionPolicy,
         taking: Option<&'a [SpaceId]>,
         /// The repository's removal holds the Git gate, under which no creation
-        /// or setup starts, and waited for the creations under way to end.
-        for_repository: bool,
+        /// or setup starts, waited for the creations under way to end and
+        /// claims the hand-overs of the spaces it takes.
+        for_repository: Option<HandoverAuthority>,
         moved: Option<&'a BTreeMap<SpaceId, CheckpointNumber>>,
         /// The space lives on on another machine a move or a takeover gave it,
         /// so what other machines keep of it stays.
@@ -70,6 +71,7 @@ pub enum Removal<'a> {
     },
     Converted {
         to: ConvertedTo<'a>,
+        handovers: HandoverHold,
     },
     ForAll,
 }
@@ -114,7 +116,7 @@ impl<'a> Removal<'a> {
     pub(super) fn cause(self) -> EventCause {
         match self {
             Self::Manual {
-                for_repository: true,
+                for_repository: Some(_),
                 ..
             } => EventCause::Repository,
             Self::Manual { .. } => EventCause::Manual,
@@ -236,7 +238,7 @@ impl<'a> Removal<'a> {
                 moved,
                 lives_on,
                 ..
-            } => !for_repository && moved.is_none() && !lives_on,
+            } => for_repository.is_none() && moved.is_none() && !lives_on,
             Removal::Merged { .. }
             | Removal::Completed { .. }
             | Removal::Automatic { .. }
@@ -271,7 +273,8 @@ impl<'a> Removal<'a> {
         matches!(
             self,
             Removal::Converted {
-                to: ConvertedTo::Chat(_)
+                to: ConvertedTo::Chat(_),
+                ..
             }
         )
     }
@@ -328,14 +331,11 @@ impl<'a> Removal<'a> {
 
     pub(super) fn handover_hold(self) -> HandoverHold {
         match self {
-            Removal::Converted {
-                to: ConvertedTo::Chat(_),
-            }
-            | Removal::Manual {
-                for_repository: true,
+            Removal::Manual {
+                for_repository: Some(handovers),
                 ..
-            } => HandoverHold::Held,
-            Removal::Parent { handovers, .. } => handovers,
+            } => HandoverHold::Within(handovers),
+            Removal::Parent { handovers, .. } | Removal::Converted { handovers, .. } => handovers,
             _ => HandoverHold::Free,
         }
     }

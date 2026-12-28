@@ -317,6 +317,20 @@ impl Spaces {
         crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 
+    /// Wait until the creation of the workspace's worktree ended, which no
+    /// longer waits for a seed.
+    pub(crate) async fn end_creation(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &Workspace,
+    ) -> Result<()> {
+        let worktree = &workspace.repository.worktree.id;
+        if self.claims.creating(worktree).await? {
+            daemon.seeds().stop_seed_wait(&workspace.id);
+        }
+        self.claims.wait_for_creation(worktree).await
+    }
+
     pub(super) async fn reserve_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -328,7 +342,7 @@ impl Spaces {
         let holds_git = matches!(
             removal,
             Removal::Manual {
-                for_repository: true,
+                for_repository: Some(_),
                 ..
             }
         );
@@ -354,10 +368,7 @@ impl Spaces {
     ) -> Result<(Workspace, Option<Gate>)> {
         let worktree = &workspace.repository.worktree.id;
         loop {
-            if self.claims.creating(worktree).await? {
-                daemon.seeds().stop_seed_wait(&workspace.id);
-            }
-            self.claims.wait_for_creation(worktree).await?;
+            self.end_creation(daemon, workspace).await?;
             let current = self.reread(workspace).await?;
             if !current.checkout.is_pending() {
                 return Ok((current, None));

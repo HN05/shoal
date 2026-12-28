@@ -32,9 +32,6 @@ pub(crate) struct StoredStopRequest {
     execution_id: ExecutionId,
     cause: EndCause,
     save: StoredSave,
-    /// The stop runs within a hold of the conversions' hand-overs.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    handovers_held: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     keeps_place: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -62,7 +59,8 @@ impl StoredStopRequest {
         let StopRequest {
             cause,
             save,
-            handovers,
+            // It ends with the stop that shows it.
+            handovers: _,
             keeps_place,
             announced,
         } = request.clone();
@@ -76,7 +74,6 @@ impl StoredStopRequest {
             execution_id: execution_id.clone(),
             cause,
             save,
-            handovers_held: handovers == HandoverHold::Held,
             keeps_place,
             announced,
         }
@@ -92,10 +89,7 @@ impl StoredStopRequest {
         StopRequest {
             cause: self.cause.clone(),
             save,
-            handovers: match self.handovers_held {
-                true => HandoverHold::Held,
-                false => HandoverHold::Free,
-            },
+            handovers: HandoverHold::Free,
             keeps_place: self.keeps_place,
             announced: self.announced,
         }

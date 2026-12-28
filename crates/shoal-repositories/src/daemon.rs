@@ -13,11 +13,12 @@ use shoal_daemon_base::containers::{JobRuntime, RuntimeAnswer, WorkspaceContaine
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_daemon_base::root_moves::{OutsideChat, Running};
 use shoal_daemon_base::run_usage::RunUsage;
+use shoal_daemon_base::stops::HandoverAuthority;
 use shoal_ids::{cache_claim_ids::CacheClaimId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_interface_derive::interface;
 use shoal_protocol::runs::Tokens;
 use shoal_protocol::{
-    model::{Repository, RepositoryRemoval, Space, SyncedRepository, Workspace},
+    model::{Repository, Space, SyncedRepository, Workspace},
     scope_tokens::ScopeToken,
     space_names::SpaceSelector,
     state::WorkspaceState,
@@ -66,12 +67,12 @@ pub trait Removals: Send + Sync {
         workspace: &'a Workspace,
     ) -> BoxFuture<'a, Result<()>>;
 
-    fn remove_for_repository<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
-
-    fn hold_handovers<'a>(
+    /// Removes the space `id`, whose agents stop within `handovers`.
+    fn remove_for_repository<'a>(
         &'a self,
-        work: BoxFuture<'a, Result<Option<RepositoryRemoval>>>,
-    ) -> BoxFuture<'a, Result<Option<RepositoryRemoval>>>;
+        id: &'a SpaceId,
+        handovers: HandoverAuthority,
+    ) -> BoxFuture<'a, Result<()>>;
 }
 
 #[interface]

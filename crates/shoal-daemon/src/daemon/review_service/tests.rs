@@ -665,7 +665,12 @@ async fn a_workspace_that_becomes_a_chat_cancels_the_pending_reviews_of_its_work
     };
 
     (manager.spaces)
-        .convert_worktree_to_chat(manager.as_ref(), &fixture.workspace.id, &converted)
+        .convert_worktree_to_chat(
+            manager.as_ref(),
+            &fixture.workspace.id,
+            &converted,
+            shoal_daemon_base::stops::HandoverHold::Free,
+        )
         .await
         .unwrap();
 

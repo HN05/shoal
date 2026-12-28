@@ -247,7 +247,12 @@ async fn a_worker_whose_agent_saved_its_session_moves_back_into_its_restored_wor
         narrowing: Default::default(),
     };
     (manager.spaces)
-        .convert_worktree_to_chat(&*manager, &workspace.id, &chat)
+        .convert_worktree_to_chat(
+            &*manager,
+            &workspace.id,
+            &chat,
+            shoal_daemon_base::stops::HandoverHold::Free,
+        )
         .await
         .unwrap();
 
@@ -321,7 +326,12 @@ async fn the_worktree_goes_with_a_checkpoint_and_the_space_stays_a_chat() {
 
     manager
         .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &chat)
+        .convert_worktree_to_chat(
+            &*manager,
+            &workspace.id,
+            &chat,
+            shoal_daemon_base::stops::HandoverHold::Free,
+        )
         .await
         .unwrap();
 
@@ -391,9 +401,12 @@ async fn a_workspace_that_becomes_a_chat_keeps_only_the_chats_own_token() {
         narrowing: Default::default(),
     };
 
-    (manager
-        .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &chat))
+    (manager.spaces.convert_worktree_to_chat(
+        &*manager,
+        &workspace.id,
+        &chat,
+        shoal_daemon_base::stops::HandoverHold::Free,
+    ))
     .await
     .unwrap();
 
@@ -474,7 +487,12 @@ async fn a_workspace_built_on_after_the_command_keeps_its_worktree() {
 
     let refused = manager
         .spaces
-        .convert_worktree_to_chat(&*manager, &base.id, &chat)
+        .convert_worktree_to_chat(
+            &*manager,
+            &base.id,
+            &chat,
+            shoal_daemon_base::stops::HandoverHold::Free,
+        )
         .await
         .unwrap_err();
 
@@ -560,9 +578,12 @@ async fn a_failed_conversion_leaves_the_workspace_its_record_and_checkpoints() {
     // after its record is saved.
     let path = workspace.path.to_str().unwrap();
     git(&repo.path, &["worktree", "lock", path]);
-    let converted = (manager
-        .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &chat))
+    let converted = (manager.spaces.convert_worktree_to_chat(
+        &*manager,
+        &workspace.id,
+        &chat,
+        shoal_daemon_base::stops::HandoverHold::Free,
+    ))
     .await;
     git(&repo.path, &["worktree", "unlock", path]);
     assert!(converted.is_err());

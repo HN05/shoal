@@ -63,7 +63,7 @@ impl Spaces {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
                 taking: Some(&[]),
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: true,
             };

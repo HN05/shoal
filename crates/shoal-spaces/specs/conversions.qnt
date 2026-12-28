@@ -168,15 +168,15 @@ module conversions {
   // Models `OperationStep`.
   type Holder = Free | ConversionStep | MoveWorker
 
-  // Models `restart_in_workspace`, `tell_failed_hook`, `Follows`.
+  // Models `Follows`.
   type After = RestartAgent | TellHook | KeepStopped
 
-  // Models `Handovers`.
+  // What the holder of the space's `ClaimKind::AgentHandover` does.
+  // `HandOverTask(false)` is a stop's, which restarts nothing.
   type Task =
     | NoTask
-    | Creation
     | Undo
-    | HandOverTask(After)
+    | HandOverTask(bool)
     | HandOffTask
     | SwitchTask
     | DirectoryTask
@@ -184,7 +184,7 @@ module conversions {
 
   pure def handsOver(t: Task): bool = match t { | HandOverTask(_) => true | _ => false }
 
-  pure def afterOf(t: Task): After = match t { | HandOverTask(after) => after | _ => KeepStopped }
+  pure def restartsAfter(t: Task): bool = match t { | HandOverTask(restarts) => restarts | _ => true }
 
   type State = {
     kind: Kind,
@@ -195,10 +195,17 @@ module conversions {
     pending: Pending,
     claim: Holder,
     task: Task,
+    // Models `ClaimKind::Creation`.
     creating: bool,
+    // Models `Spaces::opening_worktrees`.
+    opening: bool,
+    // `undo_failed_worktree` waits for the hand-over.
+    undoing: bool,
+    // `begin_converting_stop` recorded the stop, which waits for the creation
+    // and the hand-over.
+    stopping: bool,
+    // The recorded preparation of the space itself, 0 without one.
     preparing: int,
-    followed: bool,
-    ending: Ending,
     operations: int,
     agent: Run,
     place: Place,
@@ -213,17 +220,16 @@ module conversions {
 
   var s: State
 
-  pure val NO_ENDING: Ending = { operation: 0, hookFails: false }
-
-  action init = all {
-    s' = {
-      kind: Chat, presence: P::Ready, worktree: false, moving: false,
-      step: NoConversion, pending: NO_PENDING, claim: Free, task: NoTask,
-      creating: false, preparing: 0, followed: false, ending: NO_ENDING, operations: 0,
-      agent: Working, place: Checkout, why: NotStopped, forked: false, userStopped: false,
-      startedElsewhere: false,
-    },
+  pure val WORKING_CHAT: State = {
+    kind: Chat, presence: P::Ready, worktree: false, moving: false,
+    step: NoConversion, pending: NO_PENDING, claim: Free, task: NoTask,
+    creating: false, opening: false, undoing: false, stopping: false,
+    preparing: 0, operations: 0,
+    agent: Working, place: Checkout, why: NotStopped, forked: false, userStopped: false,
+    startedElsewhere: false,
   }
+
+  action init = all { s' = WORKING_CHAT }
 
   // Models `pending::change`.
   def decided(e: Event): State = {
@@ -236,7 +242,12 @@ module conversions {
   // Models `turn_ended`.
   def turnEnded: bool = s.agent != Working
 
-  // Models `convert_to_workspace`, `create_converted`.
+  // Models `follows`, `pending::restarts`.
+  def follows: After =
+    if (s.pending.hookFailed) TellHook else if (s.pending.held) KeepStopped else RestartAgent
+
+  // Models `convert_to_workspace`, `create_converted`. The creation claims no
+  // hand-over: nothing hands the agent over before the worktree is ready.
   action convertsToWorkspace = all {
     s.kind == Chat,
     s.presence == P::Ready,
@@ -245,44 +256,63 @@ module conversions {
     agentRuns,
     s' = { ...s,
       kind: Workspace, presence: P::Preparing(P::SettingUp), worktree: false,
-      step: ToWorkspace(Creating), pending: NO_PENDING,
-      task: Creation, creating: true,
+      step: ToWorkspace(Creating), pending: NO_PENDING, creating: true, opening: true,
     },
   }
 
-  // Models `finish_materialization`, `begin_recorded`, `record_preparation`.
-  action creationMakesWorktree = all {
+  def preparationStarts: State = {
+    val operation = s.operations + 1
+    { ...decided(PreparationStarted(operation)), preparing: operation, operations: operation }
+  }
+
+  // Models `finish_materialization`. A worktree that needs no setup is ready
+  // at once, though its post-setup hook is still to run. A retry makes its
+  // worktree within the preparation it recorded.
+  action creationMakesWorktree(needsSetup: bool): bool = all {
     s.creating,
     P::isPreparing(s.presence),
-    val operation = s.operations + 1
-    val recorded = decided(PreparationStarted(operation))
-    s' = { ...recorded,
+    val made = if (s.opening) s else preparationStarts
+    s' = { ...made,
       worktree: true, creating: false,
-      preparing: operation, followed: true, operations: operation,
-      task: if (s.task == Creation) NoTask else s.task,
+      presence: if (needsSetup) s.presence else P::Ready,
     },
   }
 
-  // Models `fail_creation`.
-  action creationFails = all {
+  // Models `begin_recorded`, `record_preparation`.
+  action preparationRecorded = all {
+    s.opening,
+    not(s.creating),
+    not(s.moving),
+    s.kind == Workspace,
+    P::isPreparing(s.presence) or s.presence == P::Ready,
+    s' = { ...preparationStarts, opening: false },
+  }
+
+  // Models an error of `begin_recorded`, which ends the request.
+  action openingFails = all {
+    s.opening,
+    not(s.creating),
+    s' = { ...s, opening: false },
+  }
+
+  // Models `fail_creation`, which may leave part of the worktree.
+  action creationFails(leaves: bool): bool = all {
     s.creating,
     P::isPreparing(s.presence) or s.presence == P::Failed,
     val failed = decided(WorktreeFailed)
     s' = { ...failed,
-      presence: P::Failed, creating: false,
-      task: if (s.task == Creation) Undo else s.task,
+      presence: P::Failed, worktree: leaves, creating: false, opening: false, undoing: true,
     },
   }
 
   // Models `undo_failed_worktree`, `begin_step`.
   action undoBegins = all {
-    s.task == Undo,
-    s.claim == Free,
-    s.step != NoConversion,
-    if (begins(s.step, s.pending, Proceed, GiveChatBack))
-      s' = { ...decided(Proceed), claim: ConversionStep }
+    s.undoing,
+    s.task == NoTask,
+    if (s.claim == Free and begins(s.step, s.pending, Proceed, GiveChatBack))
+      s' = { ...decided(Proceed), undoing: false, claim: ConversionStep, task: Undo }
     else
-      s' = { ...s, task: NoTask },
+      s' = { ...s, undoing: false },
   }
 
   // Models `hold_given_back`.
@@ -330,56 +360,46 @@ module conversions {
     s' = undoFailed,
   }
 
-  // Models `prepare`, `fail_preparation`.
-  action preparationEnds(setupFails: bool, hookFails: bool): bool = all {
+  // Models `prepare`, `fail_setup`: the worktree is set up, with its
+  // post-setup hook still to run, or its setup failed.
+  action setupEnds(fails: bool): bool = all {
     s.preparing != 0,
     s.presence == P::Preparing(P::SettingUp),
     not(s.creating),
-    s' = { ...s,
-      presence: if (setupFails) P::Failed else P::Ready,
-      preparing: 0,
-      ending: if (s.followed) { operation: s.preparing, hookFails: hookFails and not(setupFails) }
-        else NO_ENDING,
-    },
+    s' = { ...s, presence: if (fails) P::Failed else P::Ready },
   }
 
-  // Models `keep_preparation_end`, `record_prepared`.
-  action preparationEndKept = all {
-    s.ending != NO_ENDING,
-    s.task == NoTask,
-    s' = { ...decided(PreparationEnded(s.ending)), ending: NO_ENDING },
+  // Models `operation::apply`, `tell_conversion`: the conversion learns the
+  // end in the write that removes the preparation's record.
+  action preparationEnds(hookFails: bool): bool = all {
+    s.preparing != 0,
+    not(P::isPreparing(s.presence)),
+    val ending = { operation: s.preparing, hookFails: hookFails and s.presence == P::Ready }
+    s' = { ...decided(PreparationEnded(ending)), preparing: 0 },
   }
 
   // Models `claim_pending_worktree`, `lifecycle::move_to`.
   action setupRetried = all {
     s.kind == Workspace,
-    s.presence == P::Failed or (P::isPreparing(s.presence) and s.preparing == 0),
+    s.presence == P::Failed or P::isPreparing(s.presence),
+    s.preparing == 0,
     not(s.creating),
-    s.ending == NO_ENDING,
-    val retried = decided(PreparationRetried)
-    if (s.worktree)
-      val operation = s.operations + 1
-      s' = { ...retried,
-        presence: P::Preparing(P::SettingUp),
-        preparing: operation, followed: true, operations: operation,
-      }
-    else
-      s' = { ...retried, presence: P::Preparing(P::SettingUp), creating: true },
+    // The request takes a retry's preparation for its own.
+    not(s.opening),
+    val operation = s.operations + 1
+    val retried = { ...decided(PreparationRetried),
+      presence: P::Preparing(P::SettingUp), operations: operation,
+    }
+    if (s.worktree) s' = { ...retried, preparing: operation }
+    else s' = { ...retried, creating: true },
   }
 
-  // Models `preparation_over`.
-  def preparationOver: bool = or {
-    s.pending.preparation == 0,
-    not(s.followed),
-    s.preparing != s.pending.preparation and s.ending.operation != s.pending.preparation,
-  }
-
-  // Models `step_due`, `hand_over_due`.
+  // Models `waits`, `step_due`.
   def due: Effect = if (restarting(s.step)) Restart else match s.step {
     | NoConversion => NoEffect
     | ToWorkspace(w) =>
       if (w == Undoing) GiveChatBack
-      else if (s.presence == P::Ready and (w == Prepared or preparationOver) and turnEnded) HandOver
+      else if (s.presence == P::Ready and not(s.opening) and s.preparing == 0 and turnEnded) HandOver
       else NoEffect
     | ToChat(_) => if (turnEnded) HandOver else NoEffect
     | ToAgent(_) => if (turnEnded) HandOver else NoEffect
@@ -387,20 +407,14 @@ module conversions {
   }
 
   def relocationTask(begun: State): Task = match begun.step {
-    | ToWorkspace(w) =>
-      if (w == Undoing) Undo
-      else HandOverTask(
-        if (begun.pending.hookFailed) TellHook
-        else if (begun.pending.held) KeepStopped
-        else RestartAgent
-      )
+    | ToWorkspace(w) => if (w == Undoing) Undo else HandOverTask(true)
     | ToChat(_) => HandOffTask
     | ToAgent(_) => SwitchTask
     | ToDirectory(_) => DirectoryTask
     | NoConversion => NoTask
   }
 
-  // Models `relocate_finished_turns`, `relocate`.
+  // Models `relocate`.
   action relocationBegins = all {
     s.task == NoTask,
     s.claim == Free,
@@ -414,7 +428,7 @@ module conversions {
   // Models `relocate_to_workspace`.
   action handOverFailsBeforeItsEnd = all {
     s.task != NoTask,
-    s.task != Creation and s.task != Undo,
+    s.task != Undo,
     s.claim == ConversionStep,
     s.step != NoConversion,
     s' = { ...s, task: NoTask, claim: Free },
@@ -432,7 +446,7 @@ module conversions {
     s' = { ...s,
       forked: true, place: Worktree,
       agent: if (stops) Stopped else s.agent,
-      why: if (afterOf(s.task) == KeepStopped) UserStop else if (stops) ConversionStop else s.why,
+      why: if (not(restartsAfter(s.task))) UserStop else if (stops) ConversionStop else s.why,
     },
   }
 
@@ -453,7 +467,7 @@ module conversions {
     s.step == ToWorkspace(HandingOver),
     handsOver(s.task),
     handedOver,
-    s' = recordsRestart(afterOf(s.task) != KeepStopped),
+    s' = recordsRestart(restartsAfter(s.task)),
   }
 
   // Models `restart_handed_over`, `report_failed_relocation`.
@@ -461,7 +475,7 @@ module conversions {
     s.claim == ConversionStep,
     s.step == ToWorkspace(RestartingThere),
     handsOver(s.task),
-    val after = afterOf(s.task)
+    val after = follows
     s' = { ...s,
       task: Forgetting,
       userStopped: s.userStopped or (after == KeepStopped and s.agent == Stopped),
@@ -526,17 +540,24 @@ module conversions {
     },
   }
 
+  // Models `queue_restart`, whose write reads whether a stop held the agent.
+  def restarted: State = {
+    val stopped = s.agent == Stopped
+    val restarts = stopped and not(s.pending.held)
+    { ...s,
+      task: Forgetting,
+      agent: if (restarts) Queued else s.agent,
+      userStopped: if (restarts) false else s.userStopped or stopped,
+      why: if (restarts) NotStopped else if (stopped) UserStop else s.why,
+    }
+  }
+
   // Models `restart_in_chat`.
   action handOffEnds = all {
     s.claim == ConversionStep,
     s.step == ToChat(Restarting),
     s.task == HandOffTask,
-    val restarts = not(s.pending.held) and s.agent == Stopped
-    s' = { ...s,
-      task: Forgetting, forked: true, place: Checkout,
-      agent: if (restarts) Queued else s.agent,
-      why: if (restarts) NotStopped else s.why,
-    },
+    s' = { ...restarted, forked: true, place: Checkout },
   }
 
   // Models `report_failed_relocation`, `lifecycle::abandoned`.
@@ -559,6 +580,27 @@ module conversions {
     s.presence == P::Ready,
     agentRuns,
     s' = { ...s, step: ToAgent(Waiting), pending: NO_PENDING },
+  }
+
+  // Models `record_stopped_switch`.
+  action convertsStoppedToAgent = all {
+    s.step == NoConversion,
+    s.task == NoTask,
+    not(s.moving),
+    s.presence == P::Ready,
+    s.agent == Stopped,
+    s' = { ...s, step: ToAgent(Waiting), pending: NO_PENDING },
+  }
+
+  // Models `Event::Cancel`.
+  action cancels = all {
+    s.claim == Free,
+    s.step != NoConversion,
+    val cancelled = decided(Cancel)
+    s' = { ...cancelled,
+      why: if (cancelled.step == NoConversion and s.agent == Stopped and s.why == ConversionStop) Told
+        else s.why,
+    },
   }
 
   // Models `save_taking`.
@@ -584,17 +626,23 @@ module conversions {
     s' = recordsRestart(true),
   }
 
+  // Models `report_failed_relocation`.
+  action switchFails = all {
+    s.claim == ConversionStep,
+    s.step == ToAgent(HandingOff),
+    s.task == SwitchTask,
+    s' = { ...s,
+      step: NoConversion, pending: NO_PENDING, task: NoTask, claim: Free,
+      why: if (s.agent == Stopped and s.why == ConversionStop) Told else s.why,
+    },
+  }
+
   // Models `restart_handed_over`.
   action switchEnds = all {
     s.claim == ConversionStep,
     s.step == ToAgent(Restarting),
     s.task == SwitchTask,
-    val restarts = not(s.pending.held) and s.agent == Stopped
-    s' = { ...s,
-      task: Forgetting,
-      agent: if (restarts) Queued else s.agent,
-      why: if (restarts) NotStopped else s.why,
-    },
+    s' = restarted,
   }
 
   // Models `restart_handed_over`.
@@ -671,17 +719,23 @@ module conversions {
     s.claim == ConversionStep,
     s.step == ToDirectory(Restarting),
     s.task == DirectoryTask,
-    val restarts = not(s.pending.held) and s.agent == Stopped
-    s' = { ...s,
-      task: Forgetting,
-      agent: if (restarts) Queued else s.agent,
-      why: if (restarts) NotStopped else s.why,
-    },
+    s' = restarted,
   }
 
-  // Models `stop_converting_agent`, `settle_for_stop`, `stop_and_keep`.
-  action userStops = all {
+  // Models `begin_converting_stop`, `hold_converting_agent`: recorded before
+  // the stop waits for whatever carries the conversion on.
+  action stopRecorded = all {
+    s.presence != P::Removed,
+    s.agent != Away,
+    s' = { ...decided(Held), stopping: true },
+  }
+
+  // Models `stop_claimed_space`, `stop_converting_agent`, `stop_and_keep`,
+  // which holds the conversion again, since one may have been recorded since.
+  action stopCarriedOut = all {
+    s.stopping,
     s.task == NoTask,
+    not(s.creating),
     s.presence != P::Removed,
     not(P::isRemoving(s.presence)),
     s.agent != Away,
@@ -690,22 +744,22 @@ module conversions {
       | ToWorkspace(_) => s.claim == Free and begins(s.step, s.pending, Proceed, HandOver)
       | _ => false
     }
-    // Models `hold_converting_agent`.
     val handingOver = decide(held.step, held.pending, Proceed)
     if (handsOver)
       s' = { ...held,
         step: nextStep(held.step, handingOver), pending: nextPending(held.step, handingOver),
-        claim: ConversionStep, task: HandOverTask(KeepStopped),
+        stopping: false, claim: ConversionStep, task: HandOverTask(false),
       }
     else
-      s' = { ...held, agent: Stopped, why: UserStop, userStopped: true },
+      s' = { ...held, stopping: false, agent: Stopped, why: UserStop, userStopped: true },
   }
 
   // Models `reserve_space`.
   action userResumes = all {
     s.agent == Stopped,
     not(P::isRemoving(s.presence)),
-    s.task != HandOverTask(KeepStopped),
+    not(s.stopping),
+    s.task != HandOverTask(false),
     s' = { ...s, agent: Queued, why: NotStopped, userStopped: false },
   }
 
@@ -737,7 +791,7 @@ module conversions {
     not(s.creating),
     s' = { ...s,
       presence: P::Removed, worktree: false, step: NoConversion, pending: NO_PENDING,
-      agent: Away, why: NotStopped, userStopped: false, ending: NO_ENDING,
+      agent: Away, why: NotStopped, userStopped: false, opening: false, undoing: false, stopping: false,
     },
   }
 
@@ -769,7 +823,7 @@ module conversions {
     s' = { ...s,
       moving: false, claim: Free, presence: P::Removed, worktree: false,
       step: NoConversion, pending: NO_PENDING,
-      agent: Away, why: NotStopped, userStopped: false, ending: NO_ENDING,
+      agent: Away, why: NotStopped, userStopped: false, opening: false, undoing: false, stopping: false,
     },
   }
 
@@ -783,31 +837,54 @@ module conversions {
     },
   }
 
+  // Another space takes the removed one's place, so a trace goes on.
+  action spaceReplaced(hasWorktree: bool): bool = all {
+    s.presence == P::Removed,
+    s' = { ...WORKING_CHAT,
+      operations: s.operations, worktree: hasWorktree,
+      kind: if (hasWorktree) Workspace else Chat,
+      place: if (hasWorktree) Worktree else Checkout,
+    },
+  }
+
   action daemonRestarts = all {
     s' = { ...s,
-      claim: Free, task: NoTask, creating: false,
-      followed: false, ending: NO_ENDING,
+      claim: Free, task: NoTask, creating: false, opening: false, undoing: false, stopping: false,
       presence: if (P::isRemoving(s.presence)) P::Failed else s.presence,
     },
+  }
+
+  // What interrupts a conversion comes seldom, so that most run to their end.
+  action interruption = any {
+    handOverFailsBeforeItsEnd,
+    handOffFails,
+    switchFails,
+    directoryMoveFails,
+    cancels,
+    stopRecorded,
+    removes,
+    moveTakes,
+    daemonRestarts,
   }
 
   action step = {
     nondet a = Set(true, false).oneOf()
     nondet b = Set(true, false).oneOf()
+    nondet interrupts = 1.to(6).oneOf()
     any {
       convertsToWorkspace,
-      creationMakesWorktree,
-      creationFails,
+      creationMakesWorktree(a),
+      preparationRecorded,
+      creationFails(a),
       undoBegins,
+      giveBackFails,
       giveBackHolds,
       giveBackRemovesWorktree,
       giveBackRestoresChat,
-      giveBackFails,
-      preparationEnds(a, b),
-      preparationEndKept,
+      setupEnds(a),
+      preparationEnds(b),
       setupRetried,
       relocationBegins,
-      handOverFailsBeforeItsEnd,
       handOverStopsAgent,
       handOverRecordsRestart,
       handOverEnds(a),
@@ -816,8 +893,8 @@ module conversions {
       handOffRemovesWorktree,
       handOffCommits,
       handOffEnds,
-      handOffFails,
       convertsToAgent,
+      convertsStoppedToAgent,
       switchSavesTool,
       switchRecordsRestart,
       switchEnds,
@@ -825,20 +902,22 @@ module conversions {
       changesStoppedDirectory,
       directoryMoveSaves,
       directoryMoves,
-      directoryMoveFails,
       directoryMoveEnds,
       restartForgets,
-      userStops,
+      stopCarriedOut,
       userResumes,
       agentAdmitted,
       turnEnds,
       turnStarts,
-      removes,
-      moveTakes,
       moveSweeps,
       moveEnds,
       moveStays,
-      daemonRestarts,
+      spaceReplaced(a),
+      all { interrupts == 1, interruption },
+      // Its request soon goes on, so few traces would otherwise see it fail.
+      all { interrupts <= 2, openingFails },
+      // A move ends soon, so few traces would otherwise exit during one.
+      all { s.claim == MoveWorker, daemonRestarts },
     }
   }
 
@@ -867,6 +946,9 @@ module conversions {
 
   val aUserStopStands = s.userStopped implies not(agentRuns or s.agent == Queued)
 
+  val aConversionRestartsNoAgentBeforeItsPreparation =
+    s.opening implies s.step != ToWorkspace(RestartingThere)
+
   val invariants = and {
     aChatHasNoWorktree,
     aConversionMatchesTheKind,
@@ -875,17 +957,19 @@ module conversions {
     theAgentRunsInTheDirectoryItsSpaceWorksIn,
     aConversionStrandsNoAgent,
     aUserStopStands,
+    aConversionRestartsNoAgentBeforeItsPreparation,
   }
 
   action prepared = init
     .then(turnEnds)
     .then(convertsToWorkspace)
-    .then(creationMakesWorktree)
+    .then(creationMakesWorktree(true))
+    .then(preparationRecorded)
 
   run aChatBecomesAWorkspaceTest =
     prepared
-      .then(preparationEnds(false, false))
-      .then(preparationEndKept)
+      .then(setupEnds(false))
+      .then(preparationEnds(false))
       .expect(s.step == ToWorkspace(Prepared))
       .then(relocationBegins)
       .then(handOverStopsAgent)
@@ -895,11 +979,22 @@ module conversions {
       .then(agentAdmitted)
       .expect(s.kind == Workspace and s.agent == Working and s.place == Worktree and s.forked == false)
 
+  run aReadyWorktreeWaitsForItsPreparationTest =
+    init
+      .then(turnEnds)
+      .then(convertsToWorkspace)
+      .then(creationMakesWorktree(false))
+      .expect(s.presence == P::Ready and due == NoEffect)
+      .then(preparationRecorded)
+      .expect(due == NoEffect)
+      .then(preparationEnds(true))
+      .expect(due == HandOver and s.pending.hookFailed)
+
   run aFailedWorktreeGivesTheChatBackTest =
     init
       .then(convertsToWorkspace)
-      .then(creationFails)
-      .expect(s.step == ToWorkspace(Undoing) and s.task == Undo)
+      .then(creationFails(false))
+      .expect(s.step == ToWorkspace(Undoing) and s.undoing)
       .then(undoBegins)
       .then(giveBackHolds)
       .then(giveBackRestoresChat)
@@ -908,18 +1003,18 @@ module conversions {
   run aRetryTakesOverFromAnUndoTest =
     init
       .then(convertsToWorkspace)
-      .then(creationFails)
+      .then(creationFails(false))
       .then(setupRetried)
       .expect(s.step == ToWorkspace(Repairing))
       .then(undoBegins)
       .expect(s.task == NoTask and s.claim == Free)
-      .then(creationMakesWorktree)
+      .then(creationMakesWorktree(true))
       .expect(s.kind == Workspace and s.step == ToWorkspace(Repairing))
 
   run aFailedUndoWaitsForRepairTest =
     init
       .then(convertsToWorkspace)
-      .then(creationFails)
+      .then(creationFails(false))
       .then(undoBegins)
       .then(giveBackHolds)
       .then(giveBackFails)
@@ -928,7 +1023,7 @@ module conversions {
   run aRestartRepeatsTheUndoTest =
     init
       .then(convertsToWorkspace)
-      .then(creationFails)
+      .then(creationFails(false))
       .then(undoBegins)
       .then(giveBackHolds)
       .then(daemonRestarts)
@@ -940,17 +1035,18 @@ module conversions {
 
   run aCancelledSetupWaitsForTheRepairTest =
     prepared
-      .then(preparationEnds(true, false))
-      .then(preparationEndKept)
+      .then(setupEnds(true))
+      .then(preparationEnds(false))
       .expect(s.presence == P::Failed and due == NoEffect)
       .then(setupRetried)
-      .then(preparationEnds(false, false))
+      .then(setupEnds(false))
+      .then(preparationEnds(false))
       .expect(due == HandOver)
 
   run aFailedHookStopsTheAgentTest =
     prepared
-      .then(preparationEnds(false, true))
-      .then(preparationEndKept)
+      .then(setupEnds(false))
+      .then(preparationEnds(true))
       .then(relocationBegins)
       .then(handOverStopsAgent)
       .then(handOverRecordsRestart)
@@ -961,8 +1057,10 @@ module conversions {
   run aStopHandsTheAgentOverWhileItPreparesTest =
     init
       .then(convertsToWorkspace)
-      .then(creationMakesWorktree)
-      .then(userStops)
+      .then(creationMakesWorktree(true))
+      .then(preparationRecorded)
+      .then(stopRecorded)
+      .then(stopCarriedOut)
       .then(handOverStopsAgent)
       .then(handOverRecordsRestart)
       .expect(s.step == NoConversion and s.agent == Stopped and s.place == Worktree
@@ -984,7 +1082,8 @@ module conversions {
   action stoppedBeforeChat = init
     .then(all { s' = { ...s, kind: Workspace, presence: P::Ready, worktree: true, place: Worktree } })
     .then(convertsToChat)
-    .then(userStops)
+    .then(stopRecorded)
+      .then(stopCarriedOut)
 
   run aResumeBeforeTheHandOffRestartsTheAgentInTheChatTest =
     stoppedBeforeChat
@@ -1043,14 +1142,15 @@ module conversions {
 
   run aStopWhileAMoveHoldsTheSpaceStandsTest =
     prepared
-      .then(preparationEnds(false, false))
-      .then(preparationEndKept)
+      .then(setupEnds(false))
+      .then(preparationEnds(false))
       .then(moveTakes)
-      .then(userStops)
+      .then(stopRecorded)
+      .then(stopCarriedOut)
       .expect(s.pending.held and s.step == ToWorkspace(Prepared))
       .then(moveStays)
       .then(relocationBegins)
-      .expect(s.task == HandOverTask(KeepStopped))
+      .expect(s.pending.held)
       .then(handOverStopsAgent)
       .then(handOverRecordsRestart)
       .expect(s.step == NoConversion and s.agent == Stopped and s.userStopped and s.place == Worktree)
@@ -1099,7 +1199,8 @@ module conversions {
   run aStopHoldsTheAgentThatChangesDirectoryTest =
     init
       .then(changesDirectory)
-      .then(userStops)
+      .then(stopRecorded)
+      .then(stopCarriedOut)
       .then(relocationBegins)
       .then(directoryMoveSaves)
       .then(directoryMoves)
@@ -1111,7 +1212,8 @@ module conversions {
 
   run aStoppedAgentsSpaceMovesAtOnceAndItsAgentStaysStoppedTest =
     init
-      .then(userStops)
+      .then(stopRecorded)
+      .then(stopCarriedOut)
       .then(changesStoppedDirectory)
       .expect(s.claim == ConversionStep and s.agent == Stopped)
       .then(directoryMoveSaves)
@@ -1131,4 +1233,95 @@ module conversions {
       .then(directoryMoveFails)
       .expect(s.step == NoConversion and s.agent == Stopped and s.why == Told
         and not(s.startedElsewhere))
+
+  run aStopWaitsForTheCreationItMeetsTest =
+    init
+      .then(convertsToWorkspace)
+      .then(stopRecorded)
+      .expect(s.pending.held)
+      .then(stopCarriedOut)
+      .fail()
+
+  run aStopDuringTheHandOffKeepsTheAgentDownTest =
+    init
+      .then(convertsToAgent)
+      .then(turnEnds)
+      .then(relocationBegins)
+      .then(switchSavesTool)
+      .then(stopRecorded)
+      .then(switchRecordsRestart)
+      .expect(s.step == NoConversion and s.agent == Stopped)
+      .then(stopCarriedOut)
+      .expect(s.agent == Stopped and s.userStopped)
+
+  run aStopAheadOfTheRestartKeepsItOutOfTheQueueTest =
+    switchRecorded
+      .then(stopRecorded)
+      .then(switchEnds)
+      .expect(s.agent == Stopped and s.why == UserStop)
+
+  run aStopTakesTheRestartOutOfTheQueueTest =
+    switchRecorded
+      .then(switchEnds)
+      .then(stopRecorded)
+      .then(restartForgets)
+      .then(stopCarriedOut)
+      .expect(s.step == NoConversion and s.agent == Stopped and s.userStopped)
+      .then(agentAdmitted)
+      .fail()
+
+  action settingUp = prepared
+    .then(setupEnds(false))
+
+  run theHandOverWaitsForThePostSetupHookTest =
+    settingUp
+      .then(daemonRestarts)
+      .expect(due == NoEffect)
+      .then(preparationEnds(false))
+      .expect(due == HandOver)
+
+  run aPreparationThatEndsAfterItsConversionChangesNothingTest =
+    prepared
+      .then(stopRecorded)
+      .then(stopCarriedOut)
+      .then(handOverStopsAgent)
+      .then(handOverRecordsRestart)
+      .then(setupEnds(false))
+      .then(preparationEnds(true))
+      .expect(s.step == NoConversion and s.agent == Stopped and s.why == UserStop)
+
+  run aRemovalEndsTheConversionTest =
+    init
+      .then(convertsToAgent)
+      .then(removes)
+      .expect(s.step == NoConversion)
+      .then(relocationBegins)
+      .fail()
+
+  run aRemovalWaitsForTheHandOffTest =
+    init
+      .then(convertsToAgent)
+      .then(turnEnds)
+      .then(relocationBegins)
+      .then(removes)
+      .fail()
+
+  run aCancelledSwitchLeavesTheAgentAsItWasTest =
+    init
+      .then(convertsToAgent)
+      .then(cancels)
+      .expect(s.step == NoConversion and s.agent == Working and not(s.forked))
+
+  run aStoppedAgentsWorkGoesOverAtOnceTest =
+    init
+      .then(stopRecorded)
+      .then(stopCarriedOut)
+      .then(convertsStoppedToAgent)
+      .expect(due == HandOver)
+      .then(relocationBegins)
+      .then(switchSavesTool)
+      .then(switchRecordsRestart)
+      .then(switchEnds)
+      .then(restartForgets)
+      .expect(s.agent == Queued and not(s.userStopped))
 }

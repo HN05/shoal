@@ -63,8 +63,6 @@ pub mod moves;
 pub mod opened_elsewhere;
 mod operations;
 pub mod ownership;
-#[cfg(any(test, feature = "test-support"))]
-mod per_daemon;
 pub mod preparations;
 mod private_caches;
 pub mod progress;
@@ -118,8 +116,11 @@ pub struct Spaces {
     pub publications: progress::Publications,
     pub usage: workspace::usage::Usage,
     pub leftovers: leftovers::Leftovers,
-    pub conversion_handovers: conversions::Handovers,
-    pub relocating: conversions::Relocating,
+    pub relocating: conversions::SpaceMarks,
+    /// Those a conversion gives a worktree, until its preparation is recorded,
+    /// which may follow a worktree that is ready already. A daemon that exits
+    /// before then leaves none to wait for.
+    opening_worktrees: conversions::SpaceMarks,
     pub space_removals: removing::Removing,
     pub completed_owners: removing::Removing,
     grace_pass: Arc<cleanup::grace::GracePass>,
@@ -181,8 +182,8 @@ impl Spaces {
             publications: Default::default(),
             usage: Default::default(),
             leftovers: Default::default(),
-            conversion_handovers: Default::default(),
             relocating: Default::default(),
+            opening_worktrees: Default::default(),
             space_removals,
             completed_owners: Default::default(),
             grace_pass: Default::default(),

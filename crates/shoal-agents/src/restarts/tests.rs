@@ -276,7 +276,10 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     // Nothing restarts while the turn goes on.
     fixture
         .agents
-        .restart_finished_turns(&(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>))
+        .restart_finished_turns(
+            &(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>),
+            &Default::default(),
+        )
         .await
         .unwrap();
     assert!(!*execution.stop.borrow());
@@ -288,7 +291,10 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     .unwrap();
     fixture
         .agents
-        .restart_finished_turns(&(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>))
+        .restart_finished_turns(
+            &(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>),
+            &Default::default(),
+        )
         .await
         .unwrap();
     let mut stop = execution.stop.clone();
@@ -308,7 +314,10 @@ async fn a_restart_waiting_for_the_turn_is_recorded_until_the_turn_ends() {
     assert_eq!(recorded(&fixture).await.len(), 1);
     fixture
         .agents
-        .restart_finished_turns(&(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>))
+        .restart_finished_turns(
+            &(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>),
+            &Default::default(),
+        )
         .await
         .unwrap();
     run_again(&fixture, &execution.plan.id).await;
@@ -680,7 +689,10 @@ async fn a_request_after_the_restart_settled_restarts_the_agent_again_once_it_ru
 
     fixture
         .agents
-        .restart_finished_turns(&(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>))
+        .restart_finished_turns(
+            &(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>),
+            &Default::default(),
+        )
         .await
         .unwrap();
     while !fixture.agents.restarting(&id).await {
@@ -773,7 +785,10 @@ async fn the_end_of_a_recorded_restart_keeps_an_identical_newer_one() {
     .unwrap();
     fixture
         .agents
-        .restart_finished_turns(&(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>))
+        .restart_finished_turns(
+            &(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>),
+            &Default::default(),
+        )
         .await
         .unwrap();
     let mut stop = execution.stop.clone();
@@ -858,7 +873,10 @@ async fn a_request_whose_restart_went_with_its_space_is_answered() {
         .unwrap();
     fixture
         .agents
-        .restart_finished_turns(&(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>))
+        .restart_finished_turns(
+            &(fixture.daemon.clone() as Arc<dyn crate::daemon::Daemon>),
+            &Default::default(),
+        )
         .await
         .unwrap();
     let outcome = second.await.unwrap().unwrap();

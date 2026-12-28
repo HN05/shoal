@@ -3,6 +3,8 @@
 //! of an execution that disconnected.
 use shoal_protocol::agent_ends::EndCause;
 
+pub use crate::claims::handovers::{HandoverAuthority, HandoverHold};
+
 /// The proof required after stopping a disconnected execution. Both policies
 /// signal only native identity-verified processes and reject owned survivors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,15 +32,6 @@ pub struct StopRequest {
     /// Shoal announces the removal that asked the stop, so the agent's end
     /// needs no alert of its own.
     pub announced: bool,
-}
-
-/// Whether a stop runs within a hold of the conversions' hand-overs, as the
-/// stops a conversion, a repair or a repository's removal makes do. Handing
-/// over the agent of a converting space then takes them no more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandoverHold {
-    Free,
-    Held,
 }
 
 /// What a stop saves for `shoal resume`.
@@ -106,9 +99,9 @@ impl StopRequest {
         Self::requested(EndCause::TakenOver, Save::Everything)
     }
 
-    /// The stop a repair makes, within the hand-overs it holds.
+    /// The stop a repair makes.
     pub fn repair() -> Self {
-        Self::requested(EndCause::Repair, Save::Nothing).within(HandoverHold::Held)
+        Self::requested(EndCause::Repair, Save::Nothing)
     }
 
     /// The stop before the system or the daemon shuts down, for `cause`.
@@ -118,20 +111,16 @@ impl StopRequest {
 
     /// The agent of a space that moves into another directory, such as a
     /// chat that became a workspace, whose session its conversion keeps to
-    /// continue there, within the hand-overs the conversion holds.
+    /// continue there. Only the agent's executions take it, which hand
+    /// nothing over.
     pub fn conversion() -> Self {
-        Self::requested(EndCause::Conversion, Save::Nothing)
-            .within(HandoverHold::Held)
-            .keeping_place()
+        Self::requested(EndCause::Conversion, Save::Nothing).keeping_place()
     }
 
     /// The agent of a space whose work another agent tool takes over from
-    /// the copies of its sessions the handoff made, within the hand-overs
-    /// the handoff holds.
+    /// the copies of its sessions the handoff made.
     pub fn handoff() -> Self {
-        Self::requested(EndCause::Handoff, Save::Nothing)
-            .within(HandoverHold::Held)
-            .keeping_place()
+        Self::requested(EndCause::Handoff, Save::Nothing).keeping_place()
     }
 
     /// This stop of an agent that continues in the place it ran in.

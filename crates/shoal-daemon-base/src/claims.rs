@@ -20,6 +20,7 @@ use crate::signals::Signals;
 use crate::slow_record;
 use takers::{Taker, Takers};
 
+pub mod handovers;
 pub mod records;
 mod takers;
 #[cfg(test)]

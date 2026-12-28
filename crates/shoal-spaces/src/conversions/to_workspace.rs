@@ -64,15 +64,13 @@ impl Spaces {
             }
             None => Vec::new(),
         };
-        // Held until the preparation is recorded, which the relocation then
-        // waits for.
         let making = self.make_converted(daemon, converting, conversion, env, caller);
-        let mut started = self.conversion_handovers.hold(making).await?;
+        let mut started = making.await?;
         started.warnings.extend(warnings);
         Ok(started)
     }
 
-    /// Call once the hand-overs are held.
+    /// The space hands its agent over only once the preparation ended.
     async fn make_converted(
         &self,
         daemon: &Arc<dyn Daemon>,
@@ -88,6 +86,7 @@ impl Spaces {
             options,
             ..
         } = conversion;
+        let opening = self.opening_worktrees.mark(&converting.chat.id);
         let placed = (path, git_profile.as_deref());
         let created = self.create_converted(&**daemon, converting, head, placed, options);
         let workspace = created.await?;
@@ -115,7 +114,8 @@ impl Spaces {
         let follow_ups = (self.store)
             .write(move |tx| super::pending::record_preparation(tx, &id, &operation))
             .await?;
-        // The relocation that wakes waits for the hand-overs this holds.
+        // Before the wake that has the conversion looked at again.
+        drop(opening);
         self.follow_up(&**daemon, follow_ups).await?;
         Ok(started)
     }

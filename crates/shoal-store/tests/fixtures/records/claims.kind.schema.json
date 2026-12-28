@@ -24,6 +24,7 @@
         "report_order",
         "place",
         "agent_admission",
+        "agent_handover",
         "queue_admission",
         "review_request",
         "restart_decision",

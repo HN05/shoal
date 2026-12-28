@@ -44,7 +44,6 @@ mod links;
 mod outside_chats;
 mod queue;
 mod queue_records;
-mod removals;
 mod runner;
 mod space_files;
 mod space_records;
@@ -313,7 +312,6 @@ impl Supplied {
 }
 
 pub(crate) fn unused(daemon: &mut Supplied) {
-    daemon.removals = Box::new(removals::NoHandovers);
     daemon.worktrees = Box::new(worktrees::Owned);
     daemon.outside_chats = Box::new(outside_chats::NoChats);
     daemon.imports = Box::new(imports::NoImports);

@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use futures_util::FutureExt;
 use shoal_core::{config, repository::Selector};
+use shoal_daemon_base::claims::handovers::{HandoverAuthority, Handovers};
 use shoal_daemon_base::claims::{Claim, ClaimKind, records as claims};
 use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::log;
@@ -41,6 +41,8 @@ struct Progress {
 #[derive(Clone, Copy)]
 pub(crate) struct RemovalRun<'a> {
     pub(crate) registry: &'a Claim,
+    /// Covers every space the removal takes.
+    pub(crate) handovers: HandoverAuthority,
     pub(crate) unattended: bool,
     pub(crate) foreign_worktrees: ForeignWorktrees,
 }
@@ -50,11 +52,13 @@ struct Creation {
     worker: Option<SpaceId>,
 }
 
-/// What a removal holds: the registry claim, so registration cannot adopt
-/// or allocate a path meanwhile, the repository's fetch and Git gates, which
-/// also serialize it with workspace creation, branch refresh and
+/// What a removal holds: the hand-overs of the spaces it takes, so no
+/// conversion starts an agent in them, the registry claim, so registration
+/// cannot adopt or allocate a path meanwhile, the repository's fetch and Git
+/// gates, which also serialize it with workspace creation, branch refresh and
 /// reconciliation, and its stopped seed.
 struct Held {
+    handovers: Handovers,
     registry: Claim,
     _path: Gate,
     _fetch: Gate,
@@ -70,20 +74,14 @@ impl Repositories {
         foreign_worktrees: ForeignWorktrees,
     ) -> Result<RepositoryRemoval> {
         let selector = selector.into();
-        // Removing a workspace hands over the agent of a chat that became it,
-        // so the hand-overs come first, before the gates, as a conversion
-        // takes them before the Git gate.
-        let removal = async {
-            let (repo, held) = self.lock_for_removal(selector).await?;
-            let run = RemovalRun {
-                registry: &held.registry,
-                unattended: false,
-                foreign_worktrees,
-            };
-            self.remove_locked(daemon, repo, run).await.map(Some)
+        let (repo, held) = self.lock_for_removal(selector).await?;
+        let run = RemovalRun {
+            registry: &held.registry,
+            handovers: held.handovers.authority(),
+            unattended: false,
+            foreign_worktrees,
         };
-        let removed = daemon.removals().hold_handovers(removal.boxed()).await?;
-        removed.context("the repository's removal removed nothing")
+        self.remove_locked(daemon, repo, run).await
     }
 
     /// One that fails is logged and stays for a retry, and the others go on.
@@ -123,20 +121,17 @@ impl Repositories {
         daemon: &dyn Daemon,
         id: &RepositoryId,
     ) -> Result<Option<RepositoryRemoval>> {
-        // The hand-overs first, as [`Self::remove`] takes them.
-        let removal = async {
-            let (repo, held) = self.lock_for_removal(id.into()).await?;
-            let run = RemovalRun {
-                registry: &held.registry,
-                unattended: true,
-                foreign_worktrees: ForeignWorktrees::Refuse,
-            };
-            if !self.contribution_removal_due(&repo, run).await? {
-                return Ok(None);
-            }
-            self.remove_locked(daemon, repo, run).await.map(Some)
+        let (repo, held) = self.lock_for_removal(id.into()).await?;
+        let run = RemovalRun {
+            registry: &held.registry,
+            handovers: held.handovers.authority(),
+            unattended: true,
+            foreign_worktrees: ForeignWorktrees::Refuse,
         };
-        daemon.removals().hold_handovers(removal.boxed()).await
+        if !self.contribution_removal_due(&repo, run).await? {
+            return Ok(None);
+        }
+        self.remove_locked(daemon, repo, run).await.map(Some)
     }
 
     /// A removal that finds something left is withdrawn, so the repository takes
@@ -165,9 +160,31 @@ impl Repositories {
             .await
     }
 
+    /// Removing a workspace hands over the agent of a chat that became it, so
+    /// the hand-overs of every space the removal takes come first, together.
+    /// A space opened or moved below them before the gates closed is planned
+    /// again; one that comes later still fails the removal, which is retried,
+    /// rather than waits here.
     async fn lock_for_removal(&self, selector: Selector) -> Result<(Repository, Held)> {
+        let id = self.repository(selector).await?.id;
+        loop {
+            let planned = crate::contents::spaces_removed_with(&self.store.state(), &id);
+            let handovers = self.claims.handovers(&planned).await?;
+            let (repo, held) = self.close_for_removal(&id, handovers).await?;
+            let taken = crate::contents::spaces_removed_with(&self.store.state(), &id);
+            if taken.is_subset(&planned) {
+                return Ok((repo, held));
+            }
+        }
+    }
+
+    async fn close_for_removal(
+        &self,
+        id: &RepositoryId,
+        handovers: Handovers,
+    ) -> Result<(Repository, Held)> {
         let registry = self.claims.registry().await?;
-        let repo = self.repository(selector).await?;
+        let repo = self.repository(id).await?;
         loop {
             let seed = self.pause_seed_build(&repo.id).await;
             let path = self.gates.lock_repository_path(&repo.id).await;
@@ -182,6 +199,7 @@ impl Repositories {
                 continue;
             }
             let held = Held {
+                handovers,
                 registry,
                 _path: path,
                 _fetch: fetch,
@@ -320,7 +338,7 @@ impl Repositories {
             };
             daemon
                 .removals()
-                .remove_for_repository(&id)
+                .remove_for_repository(&id, run.handovers)
                 .await
                 .with_context(|| {
                     format!("remove space {}; repository retained for retry", space.name)

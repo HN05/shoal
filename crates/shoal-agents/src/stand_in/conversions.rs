@@ -10,12 +10,19 @@ use super::Recorded;
 use crate::daemon::Conversions;
 
 impl Conversions for Recorded {
-    fn stop_converting_agent<'a>(
-        &'a self,
-        _: &'a SpaceId,
-        _: bool,
-        _: HandoverHold,
-    ) -> BoxFuture<'a, Result<bool>> {
+    fn begin_converting_stop<'a>(&'a self, _: &'a SpaceId, _: bool) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn makes_worktree<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(async { Ok(false) })
+    }
+
+    fn hold_converting_agent<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn stop_converting_agent<'a>(&'a self, _: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(async { Ok(false) })
     }
 

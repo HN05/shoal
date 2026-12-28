@@ -13,6 +13,7 @@ use crate::{
     protocol::AgentChange,
     state::AgentState,
 };
+use shoal_core::test_support::stalls::guard;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::files::FileSource;
 use shoal_protocol::space_names::SpaceSelector;
@@ -97,6 +98,13 @@ async fn only_last_session(manager: &Manager, id: &SpaceId) -> LastSession {
     last.clone()
 }
 
+async fn relocate(manager: &Arc<Manager>) {
+    (manager.spaces)
+        .relocate_finished_turns(&**manager)
+        .await
+        .unwrap();
+}
+
 /// Whether a restore of the agent of the space `id` is queued.
 async fn restore_queued(manager: &Manager, id: &SpaceId) -> bool {
     let entries = manager.agents.queue_entries(manager).await.unwrap();
@@ -129,7 +137,7 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
 
 /// A switch that cannot save the agent taking over discards nothing, as
 /// it saves it in the transaction that discards the agent leaving, so the
-/// space keeps that one to resume.
+/// space keeps that one to resume and the switch is over.
 #[tokio::test]
 async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     let (root, manager) = manager().await;
@@ -150,7 +158,10 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
         to("codex", None),
         Caller::root(),
     );
-    switching.await.unwrap_err();
+    switching.await.unwrap();
+    relocate(&manager).await;
+
+    assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
 
     let last = only_last_session(&manager, &workspace.id).await;
     assert_eq!(
@@ -179,7 +190,8 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
         .await
         .unwrap();
 
-    assert!(switched.at_once);
+    assert!(!switched.after_turn);
+    relocate(&manager).await;
     assert_eq!(
         switched.from.as_ref().map(|agent| agent.name()),
         Some("claude")
@@ -234,6 +246,7 @@ async fn a_switch_to_a_profile_of_the_same_harness_resumes_the_session_there() {
         .switch_profile(&*manager, &workspace.id, to, "Its usage ran out.".into())
         .await
         .unwrap();
+    relocate(&manager).await;
 
     let copied = personal.join("projects/repo/s1.jsonl");
     assert_eq!(std::fs::read_to_string(&copied).unwrap(), "{\"turn\":1}\n");
@@ -276,7 +289,7 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
         )
         .await
         .unwrap();
-    assert!(!switched.at_once);
+    assert!(switched.after_turn);
     // Claude goes on with its turn.
     manager
         .spaces
@@ -393,6 +406,7 @@ async fn no_agent_is_admitted_while_a_switch_copies_the_sessions() {
         .write(move |tx| {
             let execution = ExecutionId::generate();
             crate::daemon::conversions::pending::record_stopped_switch(tx, &id, execution, taking)
+                .map(drop)
         })
         .await
         .unwrap();
@@ -448,4 +462,84 @@ async fn removing_a_worked_worktree_waits_for_an_agent_s_admission() {
     // No agent ran there, so the worktree goes at once.
     let goes = converting.await.unwrap();
     assert_eq!(goes, shoal_protocol::removal::WorktreeGoes::Now);
+}
+
+/// The conversion of a chat of a new repository, which goes on once the
+/// returned gate drops.
+async fn paused_conversion(
+    root: &Path,
+    manager: &Arc<Manager>,
+) -> (
+    shoal_daemon_base::gates::Gate,
+    tokio::task::JoinHandle<anyhow::Result<()>>,
+) {
+    let path = repository(root, "paused");
+    let repo = (manager.repositories)
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let talk =
+        crate::daemon::test_support::chat(manager, "talk", "worker", Some(&repo), None).await;
+    let git = manager.gates.lock_git(&repo.id).await;
+    let gate = manager.gates.git_gate(&repo.id);
+    let queued = Arc::strong_count(&gate);
+    let converting = tokio::spawn({
+        let daemon: Arc<dyn shoal_spaces::daemon::Daemon> = manager.clone();
+        let manager = manager.clone();
+        async move {
+            let conversion = shoal_spaces::conversions::WorkspaceConversion {
+                head: shoal_spaces::workspace::added::AddedHead::Branch {
+                    branch: "fix-paused".into(),
+                    base: None,
+                },
+                issue: None,
+                claim: Default::default(),
+                path: None,
+                git_profile: None,
+                options: Default::default(),
+            };
+            let selector = SpaceSelector::id(&talk.id);
+            (manager.spaces)
+                .convert_to_workspace(&daemon, &selector, conversion, None, Caller::root())
+                .await
+                .map(drop)
+        }
+    });
+    guard("the conversion at the Git gate", async {
+        while Arc::strong_count(&gate) == queued {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    (git, converting)
+}
+
+#[tokio::test]
+async fn an_agent_hands_over_while_a_conversion_of_another_repository_waits() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let (git, converting) = paused_conversion(root.path(), &manager).await;
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    transcript(root.path(), "s1", "{}\n");
+    let selector = SpaceSelector::id(&workspace.id);
+
+    let switching = (manager.spaces).convert_agent(
+        &*manager,
+        &selector,
+        None,
+        to("codex", None),
+        Caller::root(),
+    );
+    guard("the switch's record", switching).await.unwrap();
+    guard("the hand-over", relocate(&manager)).await;
+
+    let last = only_last_session(&manager, &workspace.id).await;
+    assert_eq!(last.agent.name(), "codex");
+    assert!(restore_queued(&manager, &workspace.id).await);
+    assert!(!converting.is_finished());
+    drop(git);
+    guard("the paused conversion", converting)
+        .await
+        .unwrap()
+        .ok();
 }

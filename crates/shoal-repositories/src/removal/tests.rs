@@ -208,8 +208,10 @@ async fn a_removal_a_stopped_daemon_left_finishes_when_it_resumes() -> Result<()
         .await?;
     let identity = real_directory_identity(&repo.path)?;
     let registry = repositories.claims.registry().await?;
+    let handovers = repositories.claims.handovers([]).await?;
     let run = RemovalRun {
         registry: &registry,
+        handovers: handovers.authority(),
         unattended: false,
         foreign_worktrees: ForeignWorktrees::Refuse,
     };
@@ -258,5 +260,56 @@ async fn repository_removal_ends_the_creating_workspaces_seed_wait() -> Result<(
     drop(preparing);
     creation.release().await?;
     let _locked = guard("repository removal after creation", removing).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_removal_claims_the_hand_over_of_a_child_created_while_it_waited() -> Result<()> {
+    use shoal_core::test_support::stalls::guard;
+    use shoal_ids::space_ids::SpaceId;
+    use shoal_protocol::test_support::workspace;
+    use shoal_store::test_support::seeds;
+
+    let fixture = Fixture::supplying(stand_in::unused).await;
+    let repositories = &fixture.repositories;
+    let checkout = repository(fixture.root.path(), "repo");
+    let repo = repositories
+        .register(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let worktree = fixture.root.path().join("fix");
+    let parent = workspace("parent", repo.id.as_str(), "fix", &worktree);
+    let (parent_id, late) = (parent.id.clone(), SpaceId::from("late"));
+    (repositories.store)
+        .write(move |tx| seeds::workspace(tx, &parent).map(drop))
+        .await?;
+    let held = repositories.gates.lock_git(&repo.id).await;
+    let gate = repositories.gates.git_gate(&repo.id);
+    let queued = std::sync::Arc::strong_count(&gate);
+
+    let locking = repositories.lock_for_removal((&repo.id).into());
+    tokio::pin!(locking);
+    let at_git = async {
+        while std::sync::Arc::strong_count(&gate) == queued {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::select! {
+        _ = &mut locking => anyhow::bail!("the removal passed the held Git gate"),
+        () = guard("the removal at the Git gate", at_git) => {}
+    }
+    let (child, above) = (late.clone(), parent_id.clone());
+    (repositories.store)
+        .write(move |tx| {
+            seeds::bare_space(tx, &child)?;
+            seeds::parent(tx, &child, &above)
+        })
+        .await?;
+    drop(held);
+
+    let (_, removal) = guard("the removal's locks", locking).await?;
+    let authority = removal.handovers.authority();
+    let state = repositories.store.state();
+    assert!(authority.covers(&state, &parent_id));
+    assert!(authority.covers(&state, &late));
     Ok(())
 }

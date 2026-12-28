@@ -135,7 +135,7 @@ impl Spaces {
         Ok(found)
     }
 
-    /// Runs once the agent's turn ended, with the hand-overs held. A
+    /// Runs once the agent's turn ended, with the step claimed. A
     /// worktree the space lost access to meanwhile refuses the move, which
     /// the relocation reports.
     pub(super) async fn move_directory(

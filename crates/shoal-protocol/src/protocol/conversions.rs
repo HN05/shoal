@@ -29,7 +29,11 @@ pub struct AgentSwitch {
     pub space: crate::model::Space,
     pub from: Option<Agent>,
     pub to: Agent,
-    pub at_once: bool,
+    /// The conversion recorded for it, which the space's overview names until
+    /// it ends.
+    pub operation: i64,
+    /// It waits for the running agent's turn to end.
+    pub after_turn: bool,
 }
 
 impl AgentChange {
@@ -41,9 +45,10 @@ impl AgentChange {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversionMethod {
-    /// Hand the work of `space` over to the agent tool `agent` names, once
-    /// the turn of its running agent ends, or at once for a stopped or
-    /// asleep one. Answers with [`super::Body::AgentSwitch`].
+    /// Record that the work of `space` goes over to the agent tool `agent`
+    /// names, once the turn of its running agent ends, or without waiting
+    /// for a turn from a stopped or asleep one. Answers with
+    /// [`super::Body::AgentSwitch`] once it is recorded.
     ConvertAgent {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]

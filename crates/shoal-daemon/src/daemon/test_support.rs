@@ -838,3 +838,23 @@ pub async fn export_moving(
 pub async fn marked(manager: &Manager, id: i64) -> shoal_protocol::alerts::MarkedAlert {
     shoal_daemon_base::alerts::marked(&manager.store.state(), id).unwrap()
 }
+
+/// Record that `workspace` becomes `chat` once its agent's turn ends.
+pub(crate) async fn record_chat_conversion(
+    manager: &Manager,
+    workspace: &crate::model::Workspace,
+    chat: crate::daemon::conversions::pending::ConvertedChat,
+) {
+    let (id, pending) = (
+        workspace.id.clone(),
+        crate::daemon::conversions::Pending::Chat(crate::daemon::conversions::pending::ToChat {
+            chat: Box::new(chat),
+            held: false,
+            leaving: None,
+        }),
+    );
+    (manager.store)
+        .write(move |tx| crate::daemon::conversions::pending::record(tx, &id, &pending))
+        .await
+        .unwrap();
+}

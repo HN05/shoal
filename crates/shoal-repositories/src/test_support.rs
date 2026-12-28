@@ -36,8 +36,10 @@ impl Repositories {
 
     pub async fn begin_removal(&self, id: &RepositoryId) -> Result<()> {
         let registry = self.claims.registry().await?;
+        let handovers = self.claims.handovers([]).await?;
         let run = crate::removal::RemovalRun {
             registry: &registry,
+            handovers: handovers.authority(),
             unattended: false,
             foreign_worktrees: crate::ForeignWorktrees::Refuse,
         };
@@ -47,8 +49,10 @@ impl Repositories {
     /// As a daemon that stopped during `shoal repo rm` leaves it.
     pub async fn begin_deleting_files(&self, id: &RepositoryId, identity: &str) -> Result<()> {
         let registry = self.claims.registry().await?;
+        let handovers = self.claims.handovers([]).await?;
         let run = crate::removal::RemovalRun {
             registry: &registry,
+            handovers: handovers.authority(),
             unattended: false,
             foreign_worktrees: crate::ForeignWorktrees::Refuse,
         };

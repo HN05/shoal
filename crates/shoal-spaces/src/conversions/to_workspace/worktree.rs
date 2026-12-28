@@ -38,12 +38,8 @@ impl Spaces {
         base: Option<String>,
         options: CreationOptions,
     ) -> Result<Workspace> {
-        // Held until the worktree is checked or the chat given back, so no
-        // relocation hands the chat's agent over to a workspace that goes.
-        let handovers = &self.conversion_handovers;
         let head = AddedHead::Branch { branch, base };
-        let created = self.create_converted(daemon, converting, head, (None, None), options);
-        handovers.hold(created).await
+        (self.create_converted(daemon, converting, head, (None, None), options)).await
     }
 
     pub(super) async fn create_converted(
@@ -185,21 +181,26 @@ impl Spaces {
         Ok(names.iter().any(|name| name == branch))
     }
 
+    /// Its creation recorded the undo as it failed. The relocation may carry
+    /// the undo out first, and a retry may have taken over from it since,
+    /// which then begins no step.
     async fn undo_failed_worktree(&self, daemon: &dyn Daemon, chat: &SpaceId) {
-        // Its creation recorded the undo as it failed. A retry may have
-        // taken over from it since, which then begins no step.
-        let begun = self.begin_step(chat, Event::Proceed, Effect::GiveChatBack);
-        match begun.await {
-            Ok(Some((claim, conversion))) => {
+        let undone = async {
+            // Before the Git gate that the worktree's removal takes.
+            let handover = self.claims.handovers([chat]).await?;
+            let begun = self.begin_step(chat, Event::Proceed, Effect::GiveChatBack);
+            if let Some((claim, conversion)) = begun.await? {
                 self.give_chat_back(daemon, chat, &conversion).await;
-                drop(claim);
+                claim.release().await?;
             }
-            Ok(None) => {}
-            Err(error) => crate::log!("chat {chat} not given back: {error:#}"),
+            handover.release().await
+        };
+        if let Err(error) = undone.await {
+            crate::log!("chat {chat} not given back: {error:#}");
         }
     }
 
-    /// Call with the hand-overs held and the conversion's undo step claimed.
+    /// Call with the space's hand-over and the conversion's undo step claimed.
     pub(in crate::conversions) async fn give_chat_back(
         &self,
         daemon: &dyn Daemon,

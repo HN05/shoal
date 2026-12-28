@@ -185,6 +185,8 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
         .await
         .unwrap();
     let git = manager.gates.lock_git(&repo.id).await;
+    let gate = manager.gates.git_gate(&repo.id);
+    let both_wait = std::sync::Arc::strong_count(&gate) + 2;
     let removing = tokio::spawn({
         let (manager, id) = (manager.clone(), repo.id.clone());
         async move {
@@ -215,9 +217,12 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
             .await
         }
     });
-    // Whichever comes second waits for the other's hand-overs.
-    let waiting = manager.spaces.conversion_handovers.waited();
-    guard("the removal and the conversion at the hand-overs", waiting).await;
+    guard("the removal and the conversion at the Git gate", async {
+        while std::sync::Arc::strong_count(&gate) < both_wait {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
     drop(git);
 
     let removed = guard("the removal, which waits on the conversion", removing).await;

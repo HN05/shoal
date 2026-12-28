@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
 use futures_util::future::BoxFuture;
+use shoal_daemon_base::stops::HandoverAuthority;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_repositories::{
@@ -16,7 +17,7 @@ use shoal_store::lifecycle::Reservation;
 use crate::{
     daemon::{Manager, log},
     fsutil::off_runtime,
-    model::{RepositoryRemoval, Space, Workspace},
+    model::{Space, Workspace},
     state::WorkspaceState,
 };
 
@@ -42,18 +43,15 @@ impl Removals for Manager {
         Box::pin(ensure_removable(self, workspace))
     }
 
-    fn remove_for_repository<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>> {
+    fn remove_for_repository<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        handovers: HandoverAuthority,
+    ) -> BoxFuture<'a, Result<()>> {
         Box::pin(async move {
-            self.spaces.remove_for_repository(self, id).await?;
+            (self.spaces.remove_for_repository(self, id, handovers)).await?;
             Ok(())
         })
-    }
-
-    fn hold_handovers<'a>(
-        &'a self,
-        work: BoxFuture<'a, Result<Option<RepositoryRemoval>>>,
-    ) -> BoxFuture<'a, Result<Option<RepositoryRemoval>>> {
-        Box::pin(self.spaces.conversion_handovers.hold(work))
     }
 }
 

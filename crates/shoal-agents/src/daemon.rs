@@ -61,6 +61,7 @@ use shoal_schedule::{
     stopping::{RunningDemo, RunningJob},
 };
 use shoal_store::lifecycle::{Generation, Reservation};
+use shoal_store::operations::OperationId;
 use shoal_store::tree::OwnAgents;
 use tokio::sync::watch;
 
@@ -409,15 +410,27 @@ pub trait Openings: Send + Sync {
 /// The conversions that hand a space's agent over to its new place.
 #[interface]
 pub trait Conversions: Send + Sync {
-    /// Stop the agent a conversion of the space `id` waits to hand over,
-    /// keeping it down until `shoal resume` when `holds`, within
-    /// `handovers`; whether one was.
-    fn stop_converting_agent<'a>(
+    /// Record a stop of the space `id` before it claims the space's
+    /// hand-over: keep the agent a conversion hands over down until
+    /// `shoal resume` when the stop `holds` it, and wait until the worktree
+    /// a conversion makes exists or failed.
+    fn begin_converting_stop<'a>(
         &'a self,
         id: &'a SpaceId,
         holds: bool,
-        handovers: HandoverHold,
-    ) -> BoxFuture<'a, Result<bool>>;
+    ) -> BoxFuture<'a, Result<()>>;
+
+    /// Whether a conversion makes the worktree of the space `id` now, as one
+    /// recorded since [`Self::begin_converting_stop`] may.
+    fn makes_worktree<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
+
+    /// Keep the agent a conversion of the space `id` hands over down until
+    /// `shoal resume`.
+    fn hold_converting_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<()>>;
+
+    /// Stop the agent a conversion of the space `id` waits to hand over;
+    /// whether one was. The caller claims the space's hand-over.
+    fn stop_converting_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
     /// Refuse an agent of the workspace `selector` names while it converts
     /// into a chat or a chat converts into it. The caller holds the agents'
@@ -1124,6 +1137,16 @@ pub trait SpaceRecords: Send + Sync {
         mode: &ModeName,
         narrowing: &PermissionsConfig,
     ) -> Result<()>;
+
+    /// Whether the conversion `conversion` still restarts the agent of the
+    /// space `id` from `execution`, as it does until a stop holds the agent.
+    fn conversion_restarts(
+        &self,
+        state: &State,
+        id: &SpaceId,
+        conversion: OperationId,
+        execution: &ExecutionId,
+    ) -> Result<bool>;
 
     /// Whether the space `id` hands its agent over to another one, which
     /// takes the alerts that wait.

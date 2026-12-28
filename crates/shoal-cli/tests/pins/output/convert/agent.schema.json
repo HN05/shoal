@@ -3714,7 +3714,7 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
-    "at_once": {
+    "after_turn": {
       "type": "boolean"
     },
     "from": {
@@ -3727,6 +3727,10 @@
         }
       ]
     },
+    "operation": {
+      "format": "int64",
+      "type": "integer"
+    },
     "space": {
       "$ref": "#/$defs/Space"
     },
@@ -3738,7 +3742,8 @@
     "space",
     "from",
     "to",
-    "at_once"
+    "operation",
+    "after_turn"
   ],
   "title": "AgentSwitch",
   "type": "object"

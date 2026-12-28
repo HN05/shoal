@@ -32,14 +32,14 @@ pub(super) async fn to_agent(
         .await?;
     let name = Palette::stdout(ctx.json).paint(Style::Heading, &switched.space.name);
     let to = &switched.to;
-    let text = match switched.at_once {
-        true => format!(
-            "{to} now handles {name}. The attached files contain copies of the previous agent's sessions"
-        ),
-        false => format!(
-            "{to} will take over {name} after the current turn. The attached files contain copies of the previous agent's sessions"
-        ),
+    let when = match switched.after_turn {
+        true => "after the current turn",
+        false => "now",
     };
+    let text = format!(
+        "{to} takes over {name} {when}. The attached files will contain copies of the previous agent's sessions. shoal view {number} shows how far it is",
+        number = shoal_selectors::Selector::from(switched.space.number)
+    );
     ctx.emit(&text, *switched)?;
     Ok(0)
 }

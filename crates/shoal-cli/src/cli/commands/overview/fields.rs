@@ -1,3 +1,4 @@
+use shoal_protocol::conversion_status::{ConversionKind, ConversionStatus, ConversionWait};
 use shoal_protocol::model::{CopiedFrom, Head, WorktreeAccess, WrittenWorktree};
 use shoal_protocol::running_units::RunningUnit;
 use shoal_protocol::sections::{Setup, SpaceFields, WorktreeFields};
@@ -26,6 +27,9 @@ pub(super) fn rows(fields: &SpaceFields, palette: Palette, now: UnixTime) -> Vec
     }
     if fields.disposable {
         row("disposable", "yes".to_owned());
+    }
+    if let Some(conversion) = &fields.conversion {
+        row("converts", conversion_label(conversion));
     }
     for unit in &fields.running_units {
         row("runs", running_label(unit, now));
@@ -80,6 +84,27 @@ fn worktree_rows(
     if let Some(error) = &worktree.error {
         row("error", palette.paint(Style::Error, error));
     }
+}
+
+fn conversion_label(conversion: &ConversionStatus) -> String {
+    let into = match conversion.kind {
+        ConversionKind::ToWorkspace => "into a workspace",
+        ConversionKind::ToChat => "into a chat",
+        ConversionKind::ToAgent => "to another agent",
+        ConversionKind::ToDirectory => "to another directory",
+    };
+    let waits = match conversion.waits {
+        Some(ConversionWait::Worktree) => "waits for its worktree",
+        Some(ConversionWait::Setup) => "waits for its setup",
+        Some(ConversionWait::Repair) => "waits for shoal setup to repair its setup",
+        Some(ConversionWait::Turn) => "waits for the agent's turn to end",
+        None => "under way",
+    };
+    let held = match conversion.held {
+        true => ", and its agent stays stopped",
+        false => "",
+    };
+    format!("{into}, {waits}{held}")
 }
 
 fn running_label(running: &RunningUnit, now: UnixTime) -> String {

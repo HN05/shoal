@@ -3,9 +3,11 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
 use shoal_daemon_base::Absent;
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_store::operations::OperationId;
 use shoal_store::space_records::SpaceKind;
 use shoal_store::watches::Interest;
 use shoal_store::{Key, Read, State, Write};
@@ -81,6 +83,16 @@ impl SpaceRecords for Recorded {
     }
 
     /// No agent hands over.
+    fn conversion_restarts(
+        &self,
+        _: &State,
+        _: &SpaceId,
+        _: OperationId,
+        _: &ExecutionId,
+    ) -> Result<bool> {
+        Ok(false)
+    }
+
     fn switching_agent(&self, _: &State, _: &SpaceId) -> bool {
         false
     }

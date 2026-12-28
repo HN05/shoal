@@ -4,6 +4,7 @@ use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_daemon_base::seed_starts::SeedStart;
 use shoal_protocol::agent_tiers::{AgentSettingsChange, SpaceAgentSettings};
 use shoal_store::among::Among;
+use shoal_store::operations::OperationId;
 use shoal_store::{Read, State, Write};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
@@ -574,12 +575,22 @@ pub trait Queue: Send + Sync {
         pr: Option<ItemInput>,
     ) -> BoxFuture<'a, Result<QueueEntry>>;
 
-    fn start_stopped_restore<'a>(
+    /// Restarts the agent a conversion handed over, at once. `None` once the
+    /// conversion no longer restarts it, as after a stop held it.
+    fn start_converted_agent<'a>(
         &'a self,
         workspace: &'a SpaceSelector,
-        execution: &'a ExecutionId,
+        restarting: Restarting,
         env: BTreeMap<String, String>,
-    ) -> BoxFuture<'a, Result<QueueEntry>>;
+    ) -> BoxFuture<'a, Result<Option<QueueEntry>>>;
+}
+
+/// The restart a conversion makes, which the agent queue admits only while
+/// the conversion still makes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restarting {
+    pub conversion: OperationId,
+    pub execution: ExecutionId,
 }
 
 #[interface]

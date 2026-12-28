@@ -665,9 +665,6 @@
     "execution_id": {
       "$ref": "#/$defs/ExecutionId"
     },
-    "handovers_held": {
-      "type": "boolean"
-    },
     "keeps_place": {
       "type": "boolean"
     },

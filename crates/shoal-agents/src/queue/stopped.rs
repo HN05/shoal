@@ -13,6 +13,7 @@ use shoal_ids::{
 };
 use shoal_protocol::agent_ends::EndCause;
 use shoal_selectors::Selector;
+use shoal_store::operations::OperationId;
 use shoal_store::{State, Write};
 use std::collections::{BTreeMap, HashSet};
 
@@ -62,6 +63,14 @@ enum StoppedStart {
     Queued,
     /// Regardless of the limits.
     AtOnce,
+}
+
+/// What a restore's record requires of the space in the write that queues it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asker {
+    Resume,
+    /// The conversion still restarts the agent, which no stop held meanwhile.
+    Conversion(OperationId),
 }
 
 /// A stopped agent's restore to record.
@@ -510,8 +519,11 @@ impl Agents {
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
     ) -> Result<QueueEntry> {
-        self.add_stopped_restore(daemon, workspace, execution, env, StoppedStart::Queued)
-            .await
+        let asked = (StoppedStart::Queued, Asker::Resume);
+        (self
+            .add_stopped_restore(daemon, workspace, execution, env, asked)
+            .await?)
+            .context("the resumed agent's restore was not queued")
     }
 
     /// Queue the restore as [`Manager::queue_stopped_restore`] does and
@@ -523,7 +535,27 @@ impl Agents {
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
     ) -> Result<QueueEntry> {
-        self.add_stopped_restore(daemon, workspace, execution, env, StoppedStart::AtOnce)
+        let asked = (StoppedStart::AtOnce, Asker::Resume);
+        (self
+            .add_stopped_restore(daemon, workspace, execution, env, asked)
+            .await?)
+            .context("the resumed agent's restore was not queued")
+    }
+
+    /// Start the restore of the agent `conversion` handed over in
+    /// `workspace`, saved as `execution`, as [`Self::start_stopped_restore`]
+    /// does. `None` once the conversion no longer restarts it, as after a
+    /// stop held the agent: a stop records that before it cancels what the
+    /// queue holds, so it keeps this restore out or finds it.
+    pub async fn start_converted_restore(
+        &self,
+        daemon: &dyn Daemon,
+        workspace: &SpaceSelector,
+        (conversion, execution): (OperationId, &ExecutionId),
+        env: BTreeMap<String, String>,
+    ) -> Result<Option<QueueEntry>> {
+        let asked = (StoppedStart::AtOnce, Asker::Conversion(conversion));
+        self.add_stopped_restore(daemon, workspace, execution, env, asked)
             .await
     }
 
@@ -536,8 +568,8 @@ impl Agents {
         space: &SpaceSelector,
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
-        start: StoppedStart,
-    ) -> Result<QueueEntry> {
+        asked: (StoppedStart, Asker),
+    ) -> Result<Option<QueueEntry>> {
         let space = daemon.spaces().space(space).await?;
         let id = space.id.clone();
         // Read before the restored agent reads its messages.
@@ -546,24 +578,28 @@ impl Agents {
             FollowUps::call(Call::StillBlocked(id, StillBlocked::Resumed)),
         )
         .await;
-        let (entry, follow_ups) = self
-            .record_stopped_restore(daemon, &space, execution, env, start)
+        let recorded = self
+            .record_stopped_restore(daemon, &space, execution, env, asked)
             .await?;
+        let Some((entry, follow_ups)) = recorded else {
+            return Ok(None);
+        };
         self.follow_up(daemon, follow_ups).await;
-        entry
+        entry.map(Some)
     }
 
     /// Record the restore of the agent stopped as `execution` in `space`,
     /// starting it as `start` says. Returns its entry, or why reading or
     /// starting it failed after the commit, beside the commit's follow-ups.
+    /// `None` when its asker no longer wants it.
     async fn record_stopped_restore(
         &self,
         daemon: &dyn Daemon,
         space: &Space,
         execution: &ExecutionId,
         env: BTreeMap<String, String>,
-        start: StoppedStart,
-    ) -> Result<(Result<QueueEntry>, FollowUps)> {
+        (start, asker): (StoppedStart, Asker),
+    ) -> Result<Option<(Result<QueueEntry>, FollowUps)>> {
         let agent = saved_agent(&self.store.state(), execution)
             .with_context(|| format!("{} has no stopped agent {execution}", space.name))?;
         let restore = Restore::new(Target::of(space), execution, &agent, &env, None)?;
@@ -574,17 +610,31 @@ impl Agents {
         let _gate = self.claim_admission().await?;
         let (id, completions) = (space.id.clone(), self.completions.clone());
         let reopened = reopening.space;
+        let (records, saved) = (self.records.clone(), execution.clone());
         let follow_ups = self
             .store
             .write(move |tx| {
+                if let Asker::Conversion(conversion) = asker
+                    && !(records.spaces()).conversion_restarts(
+                        &tx.state(),
+                        &id,
+                        conversion,
+                        &saved,
+                    )?
+                {
+                    return Ok(None);
+                }
                 insert(tx, &restore)?;
                 let reopened = reopen(tx, &*completions, reopened.as_ref())?;
-                Ok(reopened.and(FollowUps::settle(&id)))
+                Ok(Some(reopened.and(FollowUps::settle(&id))))
             })
             .await?;
         drop(reopening.claim);
+        let Some(follow_ups) = follow_ups else {
+            return Ok(None);
+        };
         let entry = self.start_recorded_restore(daemon, execution, start).await;
-        Ok((entry, follow_ups))
+        Ok(Some((entry, follow_ups)))
     }
 
     /// The queued restore of the agent stopped as `execution`, started as
@@ -917,10 +967,11 @@ impl Agents {
         execution: &ExecutionId,
     ) -> Result<FollowUps> {
         let space = daemon.spaces().space(space).await?;
-        let start = StoppedStart::Queued;
+        let asked = (StoppedStart::Queued, Asker::Resume);
         let recorded =
-            self.record_stopped_restore(daemon, &space, execution, BTreeMap::new(), start);
-        Ok(recorded.await?.1)
+            self.record_stopped_restore(daemon, &space, execution, BTreeMap::new(), asked);
+        let (_, follow_ups) = (recorded.await?).context("the restore was not queued")?;
+        Ok(follow_ups)
     }
 }
 

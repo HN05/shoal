@@ -5398,6 +5398,12 @@
         "details": {
           "overview": {
             "fields": {
+              "conversion": {
+                "kind": "to_agent",
+                "operation": 4,
+                "step": "waiting",
+                "waits": "turn"
+              },
               "disposable": true,
               "parent": {
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -5579,6 +5585,12 @@
         "details": {
           "overview": {
             "fields": {
+              "conversion": {
+                "kind": "to_workspace",
+                "operation": 5,
+                "step": "creating",
+                "waits": "worktree"
+              },
               "disposable": true,
               "parent": {
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
@@ -5757,6 +5769,12 @@
         "details": {
           "overview": {
             "fields": {
+              "conversion": {
+                "kind": "to_workspace",
+                "operation": 6,
+                "step": "preparing",
+                "waits": "setup"
+              },
               "parent": {
                 "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
                 "name": "laptop"
@@ -5803,6 +5821,13 @@
         "details": {
           "overview": {
             "fields": {
+              "conversion": {
+                "held": true,
+                "kind": "to_workspace",
+                "operation": 7,
+                "step": "repairing",
+                "waits": "repair"
+              },
               "disposable": true,
               "running_units": [
                 {
@@ -5854,6 +5879,11 @@
         "details": {
           "overview": {
             "fields": {
+              "conversion": {
+                "kind": "to_chat",
+                "operation": 8,
+                "step": "handing_off"
+              },
               "reads": [
                 {
                   "access": "read",
@@ -5931,6 +5961,12 @@
         "details": {
           "overview": {
             "fields": {
+              "conversion": {
+                "kind": "to_directory",
+                "operation": 9,
+                "step": "waiting",
+                "waits": "turn"
+              },
               "disposable": true,
               "worktree": {
                 "branch": "fix-login",

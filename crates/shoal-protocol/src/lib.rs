@@ -23,6 +23,7 @@ pub mod code;
 pub mod config;
 pub mod connection;
 pub mod containers;
+pub mod conversion_status;
 pub mod demos;
 pub mod devices;
 pub mod diffs;

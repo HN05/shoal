@@ -421,6 +421,30 @@ fails, try once to undo the new worktree and restore the chat. A failed undo
 leaves a failed workspace. Once a retry takes over, never run the old undo
 against the retry's files. After creation, a setup failure waits for repair.
 
+A conversion's record is its place in line. The request returns once the
+transaction checked and recorded it, and later events carry it on: the
+turn's end, a set up worktree, a failed setup or a stop. While it waits for
+one it holds no claim, so [`shoal view`](../reference/chats.md#follow-a-conversion)
+names the event instead of a request hanging on it. A worktree that needs no
+setup is ready before its post-setup hook runs, so the agent also stays where
+it is until the request recorded that preparation. Each conversion runs in
+a task of its own, since one that waits for a worktree or a claim must not
+hold back the others.
+
+Replacing an agent claims the hand-over of that space alone. A repository's
+removal or repair takes several spaces, so it claims all their hand-overs in
+one step and reads the spaces again under the claim, since a child may have
+started or a directory moved meanwhile. The holder passes the claim's
+authority to the stops it makes. An authority covers the spaces its claim
+names, so a stop of any other space cannot pass as covered.
+
+A stop records that it holds the agent down before it waits for anything.
+The conversion's launch checks that record in the transaction that queues or
+admits the agent, together with the conversion and the execution it expects
+to replace. A launch prepared before the stop is refused there, whichever
+comes first. The stop then waits for a worktree the conversion makes, since
+stopping half a creation would leave files no record names.
+
 Capture the leaving session before removing its execution. Record the restart
 in the handoff transaction and fork the session into the new directory.
 A queued or running restore prevents a duplicate restart. An explicit stop

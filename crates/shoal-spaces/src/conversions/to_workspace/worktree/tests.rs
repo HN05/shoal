@@ -650,3 +650,54 @@ async fn a_retried_creation_that_fails_once_a_retry_took_over_removes_nothing() 
         workspace.path.display()
     );
 }
+
+/// A conversion whose worktree waits for a seed build keeps nothing another
+/// hand-over needs, and the pass that carries conversions on leaves it.
+#[tokio::test]
+async fn a_conversion_that_waits_for_its_seed_claims_no_hand_over() {
+    use crate::stand_in::{CONFIG, Supplied, seeds::Paused};
+    use shoal_core::test_support::stalls::guard;
+    let paused = Paused::default();
+    let seeds = paused.clone();
+    let manager = Fixture::supplying(CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.seeds = Box::new(seeds.clone());
+    })
+    .await;
+    let repo = manager.repository("repo").await;
+    let talk = manager.chat("talk", "worker", Some(&repo), None).await;
+    manager.run_agent(&talk.id).await;
+    let converting = tokio::spawn({
+        let (daemon, chat) = (manager.daemon.clone(), talk.clone());
+        async move {
+            let converting = Converting {
+                chat,
+                mode: ModeName::DEFAULT,
+            };
+            let branch = "fix-login".into();
+            (daemon.spaces)
+                .create_converted_workspace(&*daemon, converting, branch, None, Default::default())
+                .await
+        }
+    });
+    guard("the seed's wait", paused.entered.notified()).await;
+
+    let spaces = &manager.spaces;
+    assert!(spaces.converting(&talk.id).await.unwrap());
+    assert!(spaces.makes_converted_worktree(&talk.id).await.unwrap());
+    let status = spaces.conversion_status(&*manager, &talk.id).await.unwrap();
+    assert_eq!(
+        status.and_then(|status| status.waits),
+        Some(shoal_protocol::conversion_status::ConversionWait::Worktree)
+    );
+    guard("the pass", spaces.relocate_finished_turns(&*manager.daemon))
+        .await
+        .unwrap();
+    let handover = spaces.claims.try_handovers([&talk.id]).await.unwrap();
+    let handover = handover.expect("the conversion holds no hand-over");
+    handover.release().await.unwrap();
+
+    paused.finish.notify_one();
+    let workspace = guard("the conversion", converting).await.unwrap().unwrap();
+    assert!(workspace.path.exists());
+}

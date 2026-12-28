@@ -1,5 +1,4 @@
 use super::*;
-use crate::stops::HandoverHold;
 use shoal_protocol::test_support::workspace;
 use std::path::Path;
 
@@ -63,6 +62,10 @@ fn decide(removal: Removal<'_>) -> Decisions {
         handovers: removal.handover_hold(),
         child_handovers: removal.of_child().handover_hold(),
     }
+}
+
+fn held() -> HandoverHold {
+    HandoverHold::Within(HandoverAuthority::for_test(1))
 }
 
 fn refuses(removal: Removal<'_>, check: RemovalCheck) -> bool {
@@ -160,7 +163,7 @@ impl Samples {
                 confirmed,
                 moved,
                 lives_on,
-                handovers: HandoverHold::Held,
+                handovers: held(),
                 announced,
                 deletes_all_unsaved,
             },
@@ -364,7 +367,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
                 taking: None,
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: false,
             },
@@ -376,7 +379,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 unsaved: &samples.consent,
                 inspection: InspectionPolicy::GitOnly,
                 taking: None,
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: false,
             },
@@ -396,7 +399,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 unsaved: &samples.consent,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
                 taking: Some(&samples.narrowed),
-                for_repository: false,
+                for_repository: None,
                 moved: Some(&samples.moved),
                 lives_on: true,
             },
@@ -418,7 +421,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
                 taking: None,
-                for_repository: true,
+                for_repository: Some(HandoverAuthority::for_test(1)),
                 moved: None,
                 lives_on: false,
             },
@@ -430,8 +433,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     cause: EventCause::Repository,
                 }),
                 child_cause: EventCause::Repository,
-                handovers: HandoverHold::Held,
-                child_handovers: HandoverHold::Held,
+                handovers: held(),
+                child_handovers: held(),
                 ..manual.clone()
             },
         ),
@@ -627,8 +630,8 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     cause: EventCause::Repository,
                 }),
                 child_cause: EventCause::Repository,
-                handovers: HandoverHold::Held,
-                child_handovers: HandoverHold::Held,
+                handovers: held(),
+                child_handovers: held(),
                 ..parent.clone()
             },
         ),
@@ -640,6 +643,7 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                     narrowing: Default::default(),
                     restart: None,
                 }),
+                handovers: held(),
             },
             Decisions {
                 cause: EventCause::Manual,
@@ -662,14 +666,15 @@ fn table(samples: &Samples) -> Vec<(&'static str, Removal<'_>, Decisions)> {
                 carried_through: false,
                 elsewhere: None,
                 child_cause: EventCause::Parent,
-                handovers: HandoverHold::Held,
-                child_handovers: HandoverHold::Held,
+                handovers: held(),
+                child_handovers: held(),
             },
         ),
         (
             "converted to its task",
             Removal::Converted {
                 to: ConvertedTo::Task(crate::model::SpaceTask::CiJob),
+                handovers: HandoverHold::Free,
             },
             Decisions {
                 cause: EventCause::Manual,
@@ -778,7 +783,7 @@ fn a_replica_goes_with_work_its_home_lacks_only_once_its_deletion_is_confirmed()
             unsaved,
             inspection: InspectionPolicy::GitOnly,
             taking: None,
-            for_repository: false,
+            for_repository: None,
             moved: None,
             lives_on: false,
         };

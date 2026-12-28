@@ -103,7 +103,7 @@ async fn the_system_space_is_never_selected_and_no_removal_takes_it() {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };

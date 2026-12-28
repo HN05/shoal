@@ -2530,6 +2530,57 @@
         }
       ]
     },
+    "ConversionKind": {
+      "enum": [
+        "to_workspace",
+        "to_chat",
+        "to_agent",
+        "to_directory"
+      ],
+      "type": "string"
+    },
+    "ConversionStatus": {
+      "properties": {
+        "held": {
+          "type": "boolean"
+        },
+        "kind": {
+          "$ref": "#/$defs/ConversionKind"
+        },
+        "operation": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "step": {
+          "type": "string"
+        },
+        "waits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversionWait"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "operation",
+        "kind",
+        "step"
+      ],
+      "type": "object"
+    },
+    "ConversionWait": {
+      "enum": [
+        "worktree",
+        "setup",
+        "repair",
+        "turn"
+      ],
+      "type": "string"
+    },
     "CopiedFrom": {
       "properties": {
         "checkpoint": {
@@ -11788,6 +11839,16 @@
     },
     "SpaceFields": {
       "properties": {
+        "conversion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConversionStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "disposable": {
           "type": "boolean"
         },

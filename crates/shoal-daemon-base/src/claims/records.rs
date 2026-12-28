@@ -77,6 +77,12 @@ pub fn subjects(state: &State, id: ClaimId) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether the claim `id` is one of `kind` that holds `subject`.
+pub fn covers(state: &State, id: ClaimId, kind: ClaimKind, subject: &str) -> bool {
+    (state.get::<ClaimsKind>(&claims::key(id)))
+        .is_some_and(|claim| claim.kind == kind && claim.subjects.iter().any(|s| s == subject))
+}
+
 /// Whether a claim of `kind` holds `subject`.
 pub fn held(state: &State, kind: ClaimKind, subject: &str) -> bool {
     holding(state, kind, &[subject.to_owned()]).next().is_some()

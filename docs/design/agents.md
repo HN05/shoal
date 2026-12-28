@@ -120,6 +120,10 @@ The agents' service orders what spans I/O with
 - An agent's admission claims its space until the daemon tracks the agent. A
   conversion claims it while it picks the agent that carries on and records
   itself, so no agent starts in a workspace that becomes a chat.
+- An agent's hand-over claims its space while a conversion, a stop or a
+  removal replaces or ends the agent. It comes before any other claim or gate
+  of the space, and a [conversion](spaces.md#the-agent-moves-after-its-turn)
+  that only waits holds none.
 - A restart's decision claims its space across the agent's stop. Carrying out
   a recorded restart claims it until the restart ends, so the daemon begins
   each once.

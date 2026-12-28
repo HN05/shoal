@@ -593,7 +593,7 @@ async fn unattended_removal_refuses_retention_its_sweep_missed() {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };
@@ -628,7 +628,7 @@ git --git-dir="$common" worktree add "$SHOAL_WORKSPACE_PATH" "$branch""#;
                 unsaved,
                 inspection: InspectionPolicy::GitOnly,
                 taking: None,
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: false,
             },
@@ -880,7 +880,7 @@ async fn directory_activity_distinguishes_inspection_from_removal_checks() {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
                 taking: None,
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: false,
             },
@@ -891,7 +891,7 @@ async fn directory_activity_distinguishes_inspection_from_removal_checks() {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::IncludeDirectoryProcesses,
                 taking: None,
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: false,
             },
@@ -1403,7 +1403,7 @@ async fn a_clean_confirmation_naming_children_removes_clean_only() {
         unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };
@@ -1841,7 +1841,7 @@ fn removals_below_elsewhere_keep_the_cause_of_the_removal_they_are_part_of() {
         unsaved: &UnsavedWork::All,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };
@@ -1854,7 +1854,7 @@ fn a_space_that_lives_on_elsewhere_ends_here_only_with_the_spaces_it_takes() {
         unsaved: &UnsavedWork::All,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on,
     };
@@ -1870,7 +1870,7 @@ fn manual(unsaved: &UnsavedWork, lives_on: bool) -> Removal<'_> {
         unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on,
     }
@@ -2621,7 +2621,7 @@ async fn removal_takes_a_worktree_only_spaces_below_it_hold_too() {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };
@@ -2682,7 +2682,7 @@ async fn a_parent_s_removal_takes_a_worktree_a_sibling_holds_too() {
         unsaved: &unsaved,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };
@@ -2715,7 +2715,12 @@ async fn converting_a_workspace_takes_its_worktree_from_a_child_that_holds_it() 
     hold(&manager, &child.id, &parent).await;
 
     (manager.spaces)
-        .convert_worktree_to_chat(&*manager, &parent.id, &converted_chat())
+        .convert_worktree_to_chat(
+            &*manager,
+            &parent.id,
+            &converted_chat(),
+            crate::stops::HandoverHold::Free,
+        )
         .await
         .unwrap();
 
@@ -2746,7 +2751,12 @@ async fn a_conversion_keeps_the_space_s_hold_on_another_worktree() {
     hold(&manager, &workspace.id, &other).await;
 
     (manager.spaces)
-        .convert_worktree_to_chat(&*manager, &workspace.id, &converted_chat())
+        .convert_worktree_to_chat(
+            &*manager,
+            &workspace.id,
+            &converted_chat(),
+            crate::stops::HandoverHold::Free,
+        )
         .await
         .unwrap();
 
@@ -3061,7 +3071,7 @@ async fn a_worktree_stays_until_its_removal_record_is_on_the_disk() {
         unsaved: &UnsavedWork::All,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };

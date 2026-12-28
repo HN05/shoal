@@ -2,7 +2,8 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context, Result};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
-use shoal_daemon_base::operations::supervision::{RecordedStep, worker_id};
+use shoal_daemon_base::operations::supervision::RecordedStep;
+use shoal_daemon_base::signals::Wake;
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::protocol::operations::preparation::{PreparationAction, PreparationEvent};
@@ -93,9 +94,9 @@ impl Spaces {
         }
     }
 
-    pub(crate) fn preparation_recorded(&self, workspace: &SpaceId) -> bool {
-        match operation::of_workspace(&self.store.state(), workspace) {
-            Ok(recorded) => !recorded.is_empty(),
+    pub(crate) fn preparation_under_way(&self, workspace: &SpaceId) -> bool {
+        match operation::under_way(&self.store.state(), workspace) {
+            Ok(under_way) => under_way,
             Err(error) => {
                 log!("the preparation of {workspace} not read: {error:#}");
                 false
@@ -194,18 +195,16 @@ impl Spaces {
                     PreparationEvent::Begun | PreparationEvent::Failed { .. } => None,
                 };
                 let prepared = (&workspace, worktree.as_ref());
-                let ended = (self.end_preparation(prepared, &binding.worker, ending, queued)).await;
+                let ended = (self.end_preparation(prepared, ending, queued)).await;
                 (self.operations).recorded_step(&binding, RecordedStep::Finished(ended))?;
                 Ok(PreparationAction::End)
             }
         }
     }
 
-    /// The conversion that waits for the preparation reads the end first.
     pub(super) async fn end_preparation(
         &self,
         (workspace, worktree): (&SpaceId, Option<&WorktreeId>),
-        worker: &str,
         ending: Ending,
         queued: Option<QueueEntry>,
     ) -> Ended {
@@ -226,10 +225,8 @@ impl Spaces {
                 }),
             },
         };
-        match worker_id(worker) {
-            Ok((operation, _)) => (self.keep_preparation_end(workspace, operation, &ended)).await,
-            Err(error) => log!("the end of preparation worker {worker} not kept: {error:#}"),
-        }
+        // A conversion may have waited for it.
+        self.signals.wake(Wake::Agents.into());
         ended
     }
 

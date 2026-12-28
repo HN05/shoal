@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -16,6 +17,14 @@ pub fn repository_spaces(state: &State, repository_id: &RepositoryId) -> Vec<Spa
         .map(|space| (SpaceName::from(space.name), space.id))
         .collect();
     by_name(spaces)
+}
+
+/// The spaces of the repository and those below them, whichever repository
+/// they are of, which go with them.
+pub fn spaces_removed_with(state: &State, repository_id: &RepositoryId) -> BTreeSet<SpaceId> {
+    (repository_spaces(state, repository_id).iter())
+        .flat_map(|id| store::tree::subtree(state, id))
+        .collect()
 }
 
 fn by_name(mut spaces: Vec<(SpaceName, SpaceId)>) -> Vec<SpaceId> {

@@ -3784,6 +3784,57 @@
         ],
         "type": "string"
       },
+      "ConversionKind": {
+        "enum": [
+          "to_workspace",
+          "to_chat",
+          "to_agent",
+          "to_directory"
+        ],
+        "type": "string"
+      },
+      "ConversionStatus": {
+        "properties": {
+          "held": {
+            "description": "A stop keeps the agent down once the conversion ends.",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ConversionKind"
+          },
+          "operation": {
+            "format": "int64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "waits": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConversionWait"
+              }
+            ],
+            "description": "None while a step of it runs or is about to."
+          }
+        },
+        "required": [
+          "operation",
+          "kind",
+          "step"
+        ],
+        "type": "object"
+      },
+      "ConversionWait": {
+        "enum": [
+          "worktree",
+          "setup",
+          "repair",
+          "turn"
+        ],
+        "type": "string"
+      },
       "Copied": {
         "properties": {
           "earlier_files": {
@@ -18236,6 +18287,13 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/Completion"
+              }
+            ]
+          },
+          "conversion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConversionStatus"
               }
             ]
           },

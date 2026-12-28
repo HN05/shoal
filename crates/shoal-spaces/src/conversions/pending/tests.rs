@@ -377,7 +377,7 @@ async fn a_recorded_preparation_wakes_the_relocation() {
 async fn a_switch_of_a_running_agent_wakes_the_relocation() {
     let manager = Fixture::new().await;
     let id = SpaceId::from("a");
-    let follow_ups = (manager.store)
+    let (_, follow_ups) = (manager.store)
         .write(move |tx| {
             use shoal_store::test_support::seeds;
             seeds::bare_space(tx, &id)?;
@@ -497,4 +497,43 @@ async fn a_hand_off_into_a_chat_keeps_the_leaving_agent_for_its_restart() {
         panic!("expected the chat's conversion: {:?}", read.pending);
     };
     assert_eq!(to.leaving, Some(Box::new(leaving)));
+}
+
+#[tokio::test]
+async fn a_restart_goes_on_only_for_its_conversion_and_agent_until_a_stop_holds_it() {
+    let manager = Fixture::new().await;
+    let restart = restart();
+    let recorded = restart.clone();
+    let conversion = stored_in(
+        &manager.store,
+        "w",
+        Pending::Agent(to_agent()),
+        move |tx, id| handed_over(tx, id, Some(&recorded)),
+    )
+    .await;
+    let id = SpaceId::from("w");
+    let restarting = Restarting {
+        conversion: conversion.id,
+        execution: restart.execution,
+    };
+    let stale = Restarting {
+        execution: ExecutionId::generate(),
+        ..restarting.clone()
+    };
+    let later = Restarting {
+        conversion: OperationId::from(i64::from(conversion.id) + 1),
+        ..restarting.clone()
+    };
+    let state = manager.store.state();
+    assert!(restarts(&state, &id, &restarting).unwrap());
+    assert!(!restarts(&state, &id, &stale).unwrap());
+    assert!(!restarts(&state, &id, &later).unwrap());
+
+    let held = id.clone();
+    (manager.store)
+        .write(move |tx| hold(tx, &held).map(drop))
+        .await
+        .unwrap();
+
+    assert!(!restarts(&manager.store.state(), &id, &restarting).unwrap());
 }

@@ -32,6 +32,7 @@ fn space(worktree: Option<WorktreeFields>) -> SpaceFields {
         reads: Vec::new(),
         disposable: false,
         worktree: worktree.map(Box::new),
+        conversion: None,
         running_units: Vec::new(),
     }
 }
@@ -192,6 +193,33 @@ fn a_chat_shows_only_the_fields_it_records() {
     assert_eq!(
         shown(&fields),
         [("disposable".to_owned(), "yes".to_owned())]
+    );
+}
+
+#[test]
+fn a_conversion_shows_what_it_waits_for_and_whether_its_agent_stays_stopped() {
+    let converts = |conversion: Value| {
+        let fields = SpaceFields {
+            conversion: Some(from(conversion)),
+            ..space(None)
+        };
+        field(&fields, "converts").unwrap_or_default()
+    };
+    assert_eq!(
+        converts(
+            json!({"operation": 4, "kind": "to_agent", "step": "awaiting_turn", "waits": "turn"})
+        ),
+        "to another agent, waits for the agent's turn to end"
+    );
+    assert_eq!(
+        converts(
+            json!({"operation": 4, "kind": "to_workspace", "step": "preparing", "waits": "repair", "held": true})
+        ),
+        "into a workspace, waits for shoal setup to repair its setup, and its agent stays stopped"
+    );
+    assert_eq!(
+        converts(json!({"operation": 4, "kind": "to_chat", "step": "handing_over"})),
+        "into a chat, under way"
     );
 }
 

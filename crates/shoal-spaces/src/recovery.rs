@@ -10,7 +10,7 @@ use crate::{
     model::Workspace,
     process::{execution::Processes, identity as process},
     state::WorkspaceState,
-    stops::StopRequest,
+    stops::{HandoverAuthority, HandoverHold, StopRequest},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -76,20 +76,18 @@ impl Spaces {
         Self::validate_reconcile_options(options)?;
         let queued = self.workspace(selector).await?;
         // A repair's stop hands over the agent of a chat that became the
-        // workspace, so take the hand-overs before the Git gate, as a
-        // conversion does.
-        let handovers = &self.conversion_handovers;
-        handovers
-            .hold(self.reconcile_queued(daemon, queued, options))
-            .await
+        // workspace, so its hand-over is claimed before the Git gate.
+        let handover = self.claims.handovers([&queued.id]).await?;
+        (self.reconcile_queued(daemon, queued, options, handover.authority())).await
     }
 
-    /// Call once the hand-overs are held.
+    /// Runs within the workspace's hand-over.
     async fn reconcile_queued(
         &self,
         daemon: &dyn Daemon,
         queued: Workspace,
         options: ReconcileOptions,
+        handover: HandoverAuthority,
     ) -> Result<Report> {
         // The state reservation below keeps out new executions, removal, stop
         // and resource claims during the repair.
@@ -98,7 +96,7 @@ impl Spaces {
         let workspace = self.workspace_by_id(&queued.id).await?;
         let mut report = Report::new(workspace.clone());
         let reserved = self
-            .prepare_reconcile(daemon, &workspace, options, &mut report)
+            .prepare_reconcile(daemon, &workspace, (options, handover), &mut report)
             .await?;
         let result = self
             .reconcile_reserved(daemon, &workspace, options, &mut report)
@@ -123,10 +121,10 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        options: ReconcileOptions,
+        (options, handover): (ReconcileOptions, HandoverAuthority),
         report: &mut Report,
     ) -> Result<Option<Reservation>> {
-        self.stop_for_reconcile(daemon, workspace, options, report)
+        self.stop_for_reconcile(daemon, workspace, (options, handover), report)
             .await?;
         if !options.repair {
             return Ok(None);
@@ -140,7 +138,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         workspace: &Workspace,
-        options: ReconcileOptions,
+        (options, handover): (ReconcileOptions, HandoverAuthority),
         report: &mut Report,
     ) -> Result<()> {
         if !options.stop {
@@ -156,11 +154,12 @@ impl Spaces {
             workspace.state,
             WorkspaceState::Ready | WorkspaceState::Failed
         );
+        let request = StopRequest::repair().within(HandoverHold::Within(handover));
         if running
             && quiescent
             && let Err(error) = daemon
                 .agents()
-                .stop_space(&SpaceSelector::id(&workspace.id), StopRequest::repair())
+                .stop_space(&SpaceSelector::id(&workspace.id), request)
                 .await
         {
             report.issues.push(format!("connected stop: {error:#}"));

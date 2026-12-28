@@ -7,7 +7,7 @@ use crate::{config::modes::ModeName, model::Workspace, workspace::creation::Repl
 mod cancel;
 pub mod decide;
 pub mod handoff;
-pub mod handovers;
+mod marks;
 pub mod pending;
 pub mod record;
 pub mod relocation;
@@ -17,10 +17,10 @@ pub mod to_chat;
 pub mod to_directory;
 pub mod to_profile;
 pub mod to_workspace;
+mod waits;
 
-pub use handovers::Handovers;
+pub use marks::SpaceMarks;
 pub use pending::{Conversion, Pending};
-pub use relocation::{ConversionStop, Relocating};
 pub use to_workspace::WorkspaceConversion;
 
 #[derive(Debug, Clone)]

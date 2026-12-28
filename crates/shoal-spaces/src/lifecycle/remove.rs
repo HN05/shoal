@@ -6,7 +6,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::jobs::JobStop;
 use crate::model::EventCause;
-use crate::stops::{HandoverHold, StopRequest};
+use crate::stops::{HandoverAuthority, HandoverHold, StopRequest};
 use crate::{
     model::{Completion, Space, SpaceRef, Workspace},
     process::DirectoryUsers,
@@ -84,7 +84,7 @@ impl Spaces {
             unsaved: &unsaved,
             inspection,
             taking: None,
-            for_repository: false,
+            for_repository: None,
             moved: None,
             lives_on: false,
         };
@@ -108,25 +108,26 @@ impl Spaces {
             unsaved: &unsaved,
             inspection,
             taking: Some(taking),
-            for_repository: false,
+            for_repository: None,
             moved,
             lives_on: true,
         };
         self.remove_requested(daemon, selector, removal).await
     }
 
-    /// The repository's removal holds its Git gate and waited for the creations
-    /// under way to end.
+    /// The repository's removal holds its Git gate, waited for the creations
+    /// under way to end and claims `handovers`.
     pub async fn remove_for_repository(
         &self,
         daemon: &dyn Daemon,
         id: &SpaceId,
+        handovers: HandoverAuthority,
     ) -> Result<RemovalResult> {
         let removal = Removal::Manual {
             unsaved: &UnsavedWork::All,
             inspection: InspectionPolicy::GitOnly,
             taking: None,
-            for_repository: true,
+            for_repository: Some(handovers),
             moved: None,
             lives_on: false,
         };
@@ -612,7 +613,7 @@ impl Spaces {
         cause: EventCause,
     ) -> Result<()> {
         let id = &space.id;
-        if let Removal::Converted { to } = removal {
+        if let Removal::Converted { to, .. } = removal {
             let follow_ups = self.commit_conversion(id, to).await?;
             if removal.takes_worktree_for_all() {
                 self.tell_worktree_removed(daemon, space).await;

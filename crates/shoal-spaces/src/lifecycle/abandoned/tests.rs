@@ -72,7 +72,7 @@ async fn a_removal_whose_work_ends_early_fails_its_workspace() {
         unsaved: &NOTHING,
         inspection: InspectionPolicy::GitOnly,
         taking: None,
-        for_repository: false,
+        for_repository: None,
         moved: None,
         lives_on: false,
     };

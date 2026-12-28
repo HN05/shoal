@@ -9,9 +9,12 @@ use crate::{
 };
 use anyhow::Result;
 use shoal_daemon_base::alerts::Refused;
+use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Post;
+use shoal_spaces::daemon::Restarting;
+use shoal_store::operations::OperationId;
 use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
 
@@ -63,6 +66,20 @@ impl SpaceRecords for AgentRecords {
         narrowing: &PermissionsConfig,
     ) -> Result<()> {
         spaces::records::record_mode(db, id, mode, narrowing)
+    }
+
+    fn conversion_restarts(
+        &self,
+        state: &State,
+        id: &SpaceId,
+        conversion: OperationId,
+        execution: &ExecutionId,
+    ) -> Result<bool> {
+        let restarting = Restarting {
+            conversion,
+            execution: execution.clone(),
+        };
+        crate::daemon::conversions::pending::restarts(state, id, &restarting)
     }
 
     fn switching_agent(&self, state: &State, id: &SpaceId) -> bool {

@@ -4,6 +4,7 @@ use shoal_daemon_base::operations::supervision::{Binding, worker_id};
 use shoal_ids::space_ids::SpaceId;
 use shoal_ids::worktree_ids::WorktreeId;
 use shoal_protocol::executions::ExecutionKind;
+use shoal_protocol::protocol::operations::Failure;
 use shoal_protocol::protocol::operations::preparation::{PreparationAction, PreparationEvent};
 use shoal_protocol::state::{SpaceOperationKind, WorkspaceState};
 use shoal_store::operation_kinds;
@@ -349,6 +350,7 @@ fn apply(tx: &Write<'_>, preparing: &Preparing, decision: Decision) -> Result<Ap
     let id = preparing.id;
     let state = match decision.next {
         Next::End(ending) => {
+            tell_conversion(tx, preparing, &ending)?;
             SpaceOperations::finish(tx, id);
             return Ok(Applied::Ended(ending));
         }
@@ -375,6 +377,22 @@ fn apply(tx: &Write<'_>, preparing: &Preparing, decision: Decision) -> Result<Ap
         record,
         ..preparing.clone()
     })))
+}
+
+/// The conversion that waits for the preparation learns how it ended in the
+/// write that ends it, so none hands an agent over without knowing.
+fn tell_conversion(tx: &Write<'_>, preparing: &Preparing, ending: &Ending) -> Result<()> {
+    let Some(operation) = preparing.operation()? else {
+        return Ok(());
+    };
+    if preparing.record.worktree.is_some() {
+        return Ok(());
+    }
+    let hook_failure = match ending {
+        Ending::Failed(Failure::HookFailed { message }) => Some(message.as_str()),
+        Ending::Failed(_) | Ending::Prepared => None,
+    };
+    crate::conversions::pending::record_prepared(tx, &preparing.workspace, operation, hook_failure)
 }
 
 #[cfg(test)]

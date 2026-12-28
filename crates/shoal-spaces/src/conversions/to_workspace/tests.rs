@@ -2,8 +2,9 @@ use crate::conversions::to_workspace::WorkspaceConversion;
 use crate::stand_in::Fixture;
 use crate::{model::Repository, scope::Caller};
 use shoal_core::test_support::repository;
-use shoal_core::test_support::stalls::{HANG_LIMIT, guard_within};
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::state::WorkspaceState;
 
 async fn registered(root: &std::path::Path, manager: &Fixture) -> Repository {
     let path = repository(root, "repo");
@@ -161,4 +162,60 @@ async fn a_chat_converts_to_a_worktree_with_the_build_outputs_its_mode_takes() {
         .map(|(worktree, _)| worktree.clone())
         .collect();
     assert_eq!(seeded, converted[1..]);
+}
+
+/// Its post-setup hook may still run in a worktree that needs no setup.
+#[tokio::test]
+async fn a_ready_worktree_takes_no_agent_before_its_preparation_is_recorded() {
+    use crate::conversions::steps::{Step, ToWorkspaceState};
+    use crate::stand_in::{Supplied, queue};
+    use shoal_protocol::conversion_status::ConversionWait;
+    let paused = std::sync::Arc::new(queue::Paused::default());
+    let before_preparation = Some(paused.clone());
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |supplied| {
+        Supplied::alone(supplied);
+        supplied.queue = Box::new(queue::Empty {
+            before_preparation: before_preparation.clone(),
+        });
+    })
+    .await;
+    let repo = registered(manager.root.path(), &manager).await;
+    let talk = manager.chat("talk", "worker", Some(&repo), None).await;
+    manager.run_agent(&talk.id).await;
+    let (daemon, selector) = (manager.daemon(), SpaceSelector::id(&talk.id));
+    let step = || {
+        let conversion = crate::conversions::pending::conversion(&manager.store.state(), &talk.id);
+        conversion.unwrap().map(|conversion| conversion.step)
+    };
+
+    let converting =
+        manager
+            .spaces
+            .convert_to_workspace(&daemon, &selector, conversion(), None, Caller::root());
+    let relocating = async {
+        guard("the preparation", paused.reached.notified()).await;
+        let made = manager.spaces.workspace_by_id(&talk.id).await.unwrap();
+        manager
+            .spaces
+            .relocate_finished_turn(&*manager, &talk.id)
+            .await;
+        let status = manager.spaces.conversion_status(&*manager, &talk.id).await;
+        let shown = (made.state, step(), status.unwrap().unwrap().waits);
+        paused.goes_on.add_permits(1);
+        shown
+    };
+    let (started, shown) = tokio::join!(converting, relocating);
+
+    started.unwrap();
+    let creating = Step::ToWorkspace(ToWorkspaceState::Creating);
+    assert_eq!(
+        shown,
+        (
+            WorkspaceState::Ready,
+            Some(creating),
+            Some(ConversionWait::Worktree)
+        )
+    );
+    let preparing = Step::ToWorkspace(ToWorkspaceState::Preparing);
+    assert_eq!(step(), Some(preparing));
 }

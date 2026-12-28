@@ -47,7 +47,7 @@ mod setup_mode;
 pub static SCHEMA: Schema = Schema {
     name: "agents",
     package: "crates/shoal-agents",
-    version: 38,
+    version: 39,
     floor: 19,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -214,6 +214,15 @@ const MIGRATIONS: &[Migration] = &[
         38,
         include_str!("migrations/0038_no_user_holds.sql"),
         Some(Step::Records(USER_HOLDS_RECORDS)),
+    ),
+    (
+        39,
+        include_str!("migrations/0039_stops_without_handovers.sql"),
+        Some(Step::Records(&[RecordEdit::Field {
+            kind: "execution_stop_requests",
+            path: &["handovers_held"],
+            change: FieldChange::Drop,
+        }])),
     ),
 ];
 

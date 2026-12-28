@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::model::RunningAgent;
@@ -39,9 +41,15 @@ impl Spaces {
         Ok(DeferredMove { space })
     }
 
-    pub async fn start_moves_after_turns(&self, daemon: &dyn Daemon) -> Result<()> {
+    /// Those of `converting` wait, since their agents may be replaced now.
+    pub async fn start_moves_after_turns(
+        &self,
+        daemon: &dyn Daemon,
+        converting: &HashSet<SpaceId>,
+    ) -> Result<()> {
         for (space, mut waiting) in records::all_waiting(&self.store.state()) {
-            if waiting.worker.is_some()
+            if converting.contains(&space)
+                || waiting.worker.is_some()
                 || !daemon
                     .executions()
                     .turn_ended(&space, &|agent: &RunningAgent| agent.space_id == space)

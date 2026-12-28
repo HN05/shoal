@@ -33,9 +33,12 @@ async fn converting_a_read_workspace_into_a_chat_keeps_its_reader_reading_nothin
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    (manager
-        .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &converted))
+    (manager.spaces.convert_worktree_to_chat(
+        &*manager,
+        &workspace.id,
+        &converted,
+        shoal_daemon_base::stops::HandoverHold::Free,
+    ))
     .await
     .unwrap();
 
@@ -86,9 +89,12 @@ async fn converting_a_workspace_into_a_chat_releases_its_ports_and_permits() {
         mode: crate::model::chat_mode(),
         narrowing: Default::default(),
     };
-    (manager
-        .spaces
-        .convert_worktree_to_chat(&*manager, &workspace.id, &converted))
+    (manager.spaces.convert_worktree_to_chat(
+        &*manager,
+        &workspace.id,
+        &converted,
+        shoal_daemon_base::stops::HandoverHold::Free,
+    ))
     .await
     .unwrap();
 

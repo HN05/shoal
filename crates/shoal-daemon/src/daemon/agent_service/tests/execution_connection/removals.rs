@@ -197,7 +197,7 @@ async fn a_manual_removal_still_alerts_the_coordinator_of_the_agent_it_stops() {
                 unsaved: &NOTHING,
                 inspection: InspectionPolicy::GitOnly,
                 taking: None,
-                for_repository: false,
+                for_repository: None,
                 moved: None,
                 lives_on: false,
             };
