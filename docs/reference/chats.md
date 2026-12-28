@@ -159,6 +159,12 @@ failed setup, or the agent's turn. A `runs` row names each request and
 background pass that acts on the space now, and what holds up one that waits.
 `--json` gives them as `conversion` and `running_units`.
 
+A request to a space on another machine can go unanswered and still act
+there. Do not repeat it at once. Its conversion is recorded when there is a
+`converts` row, and it can still record one while a `runs` row shows
+`convert_agent`. With neither, the request ended or its conversion finished.
+Repeat it only if the space does not have the new agent or kind yet.
+
 ### Sessions the new tool reads
 
 Shoal never converts one tool's session into another's. It copies every

@@ -461,11 +461,8 @@ fn unanswered(machine: &Member, space: &SpaceSelector, error: anyhow::Error) -> 
     if !error.is::<session::Unanswered>() {
         return error;
     }
-    let message = format!(
-        "machine {} did not answer in time ({error:#}); the request may go on there, which shoal status {space} shows",
-        machine.name
-    );
-    Refusal::new(Reason::MachineUnreachable, message).into()
+    let answerer = format!("machine {}", machine.name);
+    crate::forwarding::may_still_act(&answerer, space, &error)
 }
 
 #[cfg(test)]

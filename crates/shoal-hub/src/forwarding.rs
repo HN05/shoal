@@ -596,8 +596,22 @@ pub(crate) fn refuse_named_source(operation: &Operation) -> Result<()> {
 }
 
 fn unanswered_through_hub(space: &SpaceSelector, error: anyhow::Error) -> anyhow::Error {
+    may_still_act("the hub", space, &error)
+}
+
+/// `answerer` did not answer a request for `space` that reached it.
+pub(crate) fn may_still_act(
+    answerer: &str,
+    space: &SpaceSelector,
+    error: &anyhow::Error,
+) -> anyhow::Error {
+    let overview = match space {
+        SpaceSelector::Number(_) => format!("shoal view {space}"),
+        // Which takes no ID.
+        _ => format!("shoal view of space {space}, by its number in shoal list"),
+    };
     let message = format!(
-        "the hub did not answer in time ({error:#}); the request may go on, which shoal status {space} shows"
+        "{answerer} did not answer in time ({error:#}); the request may still act, so do not repeat it before checking {overview}, which lists the request while it runs and a conversion until it ends; with neither, repeat it only if the space does not show what it asked for"
     );
     Refusal::new(Reason::MachineUnreachable, message).into()
 }

@@ -113,3 +113,27 @@ fn a_forwarded_edit_names_a_local_queued_agent_by_its_space() {
     assert_eq!(change.add_blocker, [space.as_str(), "i3"]);
     assert_eq!(change.remove_blocker, [space.as_str()]);
 }
+
+#[test]
+fn an_unanswered_request_warns_against_repeating_it() {
+    let id = "7e0c1a52-6f7b-4d1e-9a3c-2b8f4d6e1a90";
+    let named = [
+        ("s29", "shoal view s29,"),
+        (id, "by its number in shoal list"),
+    ];
+    for (space, overview) in named {
+        let space = SpaceSelector::parse(space).unwrap();
+        let unanswered = session::Unanswered("the hub did not answer within 120s".into());
+        let Some(Err(error)) = routed_reply(&space, Err(unanswered.into())) else {
+            panic!("a request that may still act was tried another way");
+        };
+        assert_eq!(Reason::of(&error), Some(Reason::MachineUnreachable));
+        let message = format!("{error:#}");
+        assert!(message.contains("do not repeat it"), "{message}");
+        assert!(
+            message.contains("with neither, repeat it only if"),
+            "{message}"
+        );
+        assert!(message.contains(overview), "{message}");
+    }
+}
