@@ -28,6 +28,12 @@ commit runs only macos. A commit that reached main another way, such as
 through the forge's merge button, runs every job, so
 [release.py](../scripts/release.py) finds the statuses it waits for.
 
+For an unattested musl check, the Docker gate runs the same selector as
+[the Linux job](../.forgejo/scripts/musl-tests.sh). An empty selection
+reports success on Docker under the same required name. Otherwise the
+Linux job selects its tests against the base the gate checked. A dispatch,
+a missing base or a failed selection runs every musl test on Linux.
+
 The macos job builds with the features the tests' dependencies enable too. A
 release is the first to compile macOS code without them, so code that needs
 such a feature fails there. To find that earlier, dispatch
@@ -90,10 +96,10 @@ On a PR's run, the gate looks for `shoal/attest/rust` and
 [the attested action](reference/ci.md#attested-checks). Each attested job
 then runs on the runner that ci.yml's `ATTESTED_RUNNER` labels, where its
 steps skip and it passes under its own name. A missing attestation or a failed
-lookup runs the job in full. The gate reads the statuses when the run starts,
-so an attesting run that finishes after the push comes too late. scripts and
-spec (quint) always run in full. So do the merge queue's candidates, pushes
-to main and dispatches.
+lookup leaves the usual test selection in place. The gate reads the statuses
+when the run starts, so an attesting run that finishes after the push comes
+too late. scripts and spec (quint) always run. Candidates, pushes to main
+and dispatches never use attestations.
 
 The action takes any successful status of the context on the exact commit.
 Shoal posts it as the agent account, only for a run of the whole command that

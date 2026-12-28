@@ -49,8 +49,10 @@ class AttestedChecksTests(unittest.TestCase):
                 self.assertIn("if: github.event_name == 'pull_request'", step)
                 self.assertIn("continue-on-error: true", step)
                 step_id = re.search(r"id: (\w+)", step)[1]
-                self.assertIn(f"{output(check)}: ${{{{ steps.{step_id}.outputs.attested == 'true'"
-                              " && env.ATTESTED_RUNNER || 'shoal' }}", gate)
+                skip = f"steps.{step_id}.outputs.attested == 'true'"
+                if check == "musl-tests":
+                    skip = f"({skip} || steps.musl.outputs.empty == 'true')"
+                self.assertIn(f"{output(check)}: ${{{{ {skip} && env.ATTESTED_RUNNER || 'shoal' }}}}", gate)
 
     def test_each_attested_job_runs_where_the_gate_sends_it(self):
         for check in config()["ci"]["attest"].values():

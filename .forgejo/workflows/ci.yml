@@ -37,7 +37,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Where a job that an agent's run attested skips its steps.
+  # Where an attested check or an empty musl selection reports success.
   ATTESTED_RUNNER: docker
 
 jobs:
@@ -141,9 +141,11 @@ jobs:
       spec_checks: quint
       # A job runs on ATTESTED_RUNNER, skipping its steps, where an agent's
       # run attested its check on the PR's head (docs/ci.md#attested-checks).
-      # A failed or skipped lookup leaves the full run on a Shoal runner.
+      # The same runner reports an empty musl selection.
       rust_runner: ${{ steps.rust.outputs.attested == 'true' && env.ATTESTED_RUNNER || 'shoal' }}
-      musl_tests_runner: ${{ steps.musl_tests.outputs.attested == 'true' && env.ATTESTED_RUNNER || 'shoal' }}
+      musl_tests_runner: ${{ (steps.musl_tests.outputs.attested == 'true' || steps.musl.outputs.empty == 'true') && env.ATTESTED_RUNNER || 'shoal' }}
+      musl_tests_empty: ${{ steps.musl.outputs.empty }}
+      musl_tests_base: ${{ steps.musl.outputs.base }}
     steps:
       - name: Admit the checks
         run: echo "running the checks"
@@ -169,6 +171,47 @@ jobs:
         with:
           check: musl-tests
           wait: "5"
+
+      # An attestation already covers this commit. Otherwise only a successful
+      # comparison can skip Linux. An absent base runs all tests there.
+      - name: Find the base for musl tests
+        id: musl_base
+        if: steps.musl_tests.outputs.attested != 'true' && github.event_name != 'workflow_dispatch'
+        continue-on-error: true
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git init -q .
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$auth" fetch -q --depth 1 origin "$SHA"
+          git checkout -q FETCH_HEAD
+          .forgejo/scripts/fetch-base.sh
+
+      - name: Select musl tests
+        id: musl
+        if: steps.musl_base.outcome == 'success' && steps.musl_base.outputs.base != ''
+        continue-on-error: true
+        shell: bash
+        env:
+          BASE: ${{ steps.musl_base.outputs.base }}
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          set -euo pipefail
+          mode=
+          if [ "$PULL_REQUEST" = true ]; then
+            mode=--pull-request
+          fi
+          steps=$(python3 scripts/crates_checks.py --musl-tests $mode "$BASE")
+          if [ -z "$steps" ]; then
+            echo "empty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          fi
 
   rust:
     name: rust
@@ -319,26 +362,23 @@ jobs:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
     steps:
-      - name: Attested by an agent's run
+      - name: Report why no Linux build is needed
         if: needs.gate.outputs.musl_tests_runner == env.ATTESTED_RUNNER
-        run: echo "shoal/attest/musl-tests passed on ${{ github.sha }}"
-
-      - name: Base
-        id: base
-        if: needs.gate.outputs.musl_tests_runner != env.ATTESTED_RUNNER
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          REF: ${{ github.ref }}
-          SHA: ${{ github.sha }}
-          TOKEN: ${{ github.token }}
-        run: .forgejo/scripts/fetch-base.sh
+          EMPTY: ${{ needs.gate.outputs.musl_tests_empty }}
+        run: |
+          if [ "$EMPTY" = true ]; then
+            echo "the change reaches no musl test: skipping the tests"
+          else
+            echo "shoal/attest/musl-tests passed on ${{ github.sha }}"
+          fi
 
       # `shoal run musl-tests` runs the same script to attest the check.
       - name: Musl tests of the ownership module and the allocators, as the change needs (holding a target directory slot)
         if: needs.gate.outputs.musl_tests_runner != env.ATTESTED_RUNNER
         shell: bash
         env:
-          BASE: ${{ steps.base.outputs.base }}
+          BASE: ${{ needs.gate.outputs.musl_tests_base }}
           PUSH: ${{ github.event_name != 'pull_request' }}
         run: |
           if [ "$PUSH" = true ]; then
