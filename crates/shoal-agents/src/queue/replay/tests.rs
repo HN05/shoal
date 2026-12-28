@@ -86,6 +86,24 @@ fn build(space: &str, seconds: i64, gib: u64, runs_for: Duration) -> Arrival {
 }
 
 #[test]
+fn work_queued_before_the_replay_begins_arrives_as_it_does_in_its_order() {
+    let in_start_order = vec![
+        launch("second", 100),
+        launch("first", 0),
+        launch("new", 600),
+    ];
+    let mut recording = recording(20, in_start_order);
+    recording.begin_at(at(300));
+    let arrived: Vec<(&str, UnixTime)> = (recording.arrivals.iter())
+        .map(|arrival| (arrival.id.as_str(), arrival.at))
+        .collect();
+    assert_eq!(
+        arrived,
+        [("first", at(300)), ("second", at(300)), ("new", at(600))]
+    );
+}
+
+#[test]
 fn agents_start_past_a_build_that_books_its_start() {
     let mut arrivals = vec![build("lint", 0, 2, minutes(240))];
     arrivals.extend((0..8).map(|n| launch(&format!("early {n}"), 0)));

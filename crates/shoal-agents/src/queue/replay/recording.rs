@@ -88,11 +88,6 @@ impl Recorded {
     }
 }
 
-pub fn read(db: &Read<'_>, window: Duration) -> Result<Recorded> {
-    let since = latest_start(db)?.map_or(UnixTime::EPOCH, |latest| latest - window);
-    read_since(db, since)
-}
-
 pub fn latest_start(db: &Read<'_>) -> Result<Option<UnixTime>> {
     let waits = waits_since(db.state(), UnixTime::EPOCH);
     let runs = runs_since(db.state(), UnixTime::EPOCH)?;

@@ -54,6 +54,16 @@ impl Recording {
         }
     }
 
+    /// Begin at `start`: work that was queued before it arrives then, in the
+    /// order it was queued, so work that waited for days doesn't have the
+    /// replay cover those days too.
+    pub fn begin_at(&mut self, start: UnixTime) {
+        self.arrivals.sort_by_key(|arrival| arrival.at);
+        for arrival in &mut self.arrivals {
+            arrival.at = arrival.at.max(start);
+        }
+    }
+
     /// Returns how many. Protection stops a run that alone holds more than the
     /// machine's critical memory each time it starts, so its repeats would
     /// drown what a policy does with the rest.

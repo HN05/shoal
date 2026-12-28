@@ -48,15 +48,19 @@ fn main() -> Result<()> {
     let db = Connection::open_with_flags(&options.store, flags)
         .with_context(|| format!("open {}", options.store.display()))?;
     let db = shoal_store::test_support::read_with(&db, RECORDED)?;
-    let recorded = recording::read(&db, options.window)?;
+    let start = recording::latest_start(&db)?.context("the store recorded no start of work")?;
+    let start = start - options.window;
+    let recorded = recording::read_since(&db, start)?;
     let waits = Waits::recorded(&recorded.waits);
     let without_waits = recorded.without_waits();
-    let (recording, left_out) = recording::recording(recorded, options.memory, options.cpu);
+    let (recording, left_out) =
+        recording::recording_at(recorded, options.memory, options.cpu, start);
     let mut recording = Recording {
         load: options.load,
         reaction: options.reaction,
         ..recording
     };
+    recording.begin_at(start);
     if options.ramped {
         recording.ramp_growth();
     }
