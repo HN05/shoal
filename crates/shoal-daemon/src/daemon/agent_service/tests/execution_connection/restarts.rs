@@ -64,7 +64,7 @@ pub(super) async fn running(
 
 /// The identity of a process in a group of its own that has exited, which
 /// leaves its execution nothing to stop or verify.
-async fn exited_child() -> Identity {
+pub(super) async fn exited_child() -> Identity {
     let mut child = tokio::process::Command::new("sleep")
         .arg("60")
         .process_group(0)

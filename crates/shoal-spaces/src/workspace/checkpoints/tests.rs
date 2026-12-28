@@ -268,6 +268,10 @@ async fn agents_leave_no_checkpoint_while_another_lifecycle_operation_runs() {
         .unwrap();
     f.manager
         .spaces
+        .checkpoint_before_resume(&*f.manager, &f.workspace.id)
+        .await;
+    f.manager
+        .spaces
         .checkpoint_after_agent(&*f.manager, &f.workspace.id)
         .await;
     f.manager

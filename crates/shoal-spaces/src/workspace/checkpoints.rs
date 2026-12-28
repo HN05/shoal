@@ -1,5 +1,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
+use shoal_daemon_base::gates::Gate;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
@@ -46,27 +47,57 @@ impl Spaces {
             .await
     }
 
-    /// A workspace in another lifecycle operation, or removed meanwhile, takes
-    /// none. A failure is only logged.
+    /// The wrapper cannot register for restore or settle its restart until
+    /// this returns. A later snapshot could include the resumed agent's edits.
+    pub async fn checkpoint_before_resume(&self, daemon: &dyn Daemon, workspace_id: &SpaceId) {
+        let Ok(workspace) = self.workspace_by_id(workspace_id).await else {
+            return;
+        };
+        let id = workspace.repository_id();
+        let Some(git) = self.gates.try_lock_git(id) else {
+            log!(
+                "skipping checkpoint of {} before resume: {}",
+                workspace.name,
+                self.gates.git_contention(id)
+            );
+            return;
+        };
+        let repositories = daemon.repositories();
+        let selector = crate::repository::Selector::from(id);
+        if repositories.repository(selector).await.is_err()
+            || repositories.ensure_available(id).await.is_err()
+        {
+            return;
+        }
+        self.save_agent_checkpoint(daemon, &workspace, git).await;
+    }
+
     pub async fn checkpoint_after_agent(&self, daemon: &dyn Daemon, workspace_id: &SpaceId) {
         let Ok(workspace) = self.workspace_by_id(workspace_id).await else {
             return;
         };
-        // A repository move holds this gate; the workspace may have moved.
-        let Ok((_repo, _git)) = daemon
+        let Ok((_repo, git)) = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await
         else {
             return;
         };
-        let Ok(workspace) = self.workspace_by_id(workspace_id).await else {
+        self.save_agent_checkpoint(daemon, &workspace, git).await;
+    }
+
+    async fn save_agent_checkpoint(&self, daemon: &dyn Daemon, before: &Workspace, _git: Gate) {
+        // A repository move holds this gate. Check the same worktree at its current path.
+        let Ok(workspace) = self.workspace_by_id(&before.id).await else {
             return;
         };
-        if !matches!(
-            workspace.state,
-            WorkspaceState::Ready | WorkspaceState::Stopping
-        ) {
+        if workspace.repository_id() != before.repository_id()
+            || workspace.repository.worktree.id != before.repository.worktree.id
+            || !matches!(
+                workspace.state,
+                WorkspaceState::Ready | WorkspaceState::Stopping
+            )
+        {
             return;
         }
         let taken = async {

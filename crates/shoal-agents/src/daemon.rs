@@ -327,6 +327,9 @@ pub trait Hooks: Send + Sync {
 /// The checkpoints spaces keep.
 #[interface]
 pub trait Checkpoints: Send + Sync {
+    /// Save the stopped agent's work without waiting for a busy repository.
+    fn checkpoint_before_resume<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
+
     /// Keep a checkpoint of the workspace `id` after its agent exited.
     fn checkpoint_after_agent<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, ()>;
 }

@@ -215,7 +215,10 @@ repository. Taking one leaves the worktree and its index untouched.
 - on every removal of an existing worktree, except a disposable workspace's.
 
 An automatic checkpoint that would keep what the newest one keeps extends that
-one instead.
+one instead. When the agent's wrapper waits to resume or restart it and
+another Git operation holds the repository gate, Shoal logs and skips that
+checkpoint. The edits stay in the worktree without a new recovery point.
+An ordinary agent exit still waits for the gate.
 
 A checkpoint keeps HEAD only when the unsaved files include an untracked nested
 repository or a changed submodule, whose files it cannot hold. A checkpoint

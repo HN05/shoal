@@ -867,6 +867,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         .unwrap();
 }
 
+mod checkpoints;
 mod outdated_wrapper;
 mod reattachment;
 mod registration;
@@ -966,6 +967,30 @@ async fn running_agent_in(
     record: Option<&str>,
     claimed: bool,
 ) -> RunningAgent {
+    let mut run = register_agent_in(manager, workspace, false).await;
+    let mut restored_from = Vec::new();
+    if let Some(record) = record {
+        let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
+        (manager
+            .agents
+            .seed_saved_json(&**manager, &run.workspace.id, &stopped, record))
+        .await
+        .unwrap();
+        // The restore that starts it claimed it first.
+        if claimed {
+            manager.agents.claim_saved_for_test(&stopped).await.unwrap();
+        }
+        restored_from.push(stopped);
+    }
+    run.started(None, restored_from).await;
+    run
+}
+
+async fn register_agent_in(
+    manager: &Arc<Manager>,
+    workspace: crate::model::Workspace,
+    recover: bool,
+) -> RunningAgent {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
@@ -978,10 +1003,10 @@ async fn running_agent_in(
         ExecutionContext {
             worktree: None,
             space: SpaceSelector::id(&workspace.id),
-            wrapper: wrapper.clone(),
+            wrapper,
             kind: ExecutionKind::Command,
             agent: Some(TrackedAgent::named("claude")),
-            recover: false,
+            recover,
             reattach: true,
             job: false,
             jobserver: false,
@@ -1001,32 +1026,6 @@ async fn running_agent_in(
     let Body::Execution(plan) = response.body else {
         panic!("agent execution was not registered");
     };
-    let mut restored_from = Vec::new();
-    if let Some(record) = record {
-        let stopped = shoal_ids::execution_ids::ExecutionId::from("stopped");
-        (manager
-            .agents
-            .seed_saved_json(&**manager, &workspace.id, &stopped, record))
-        .await
-        .unwrap();
-        // The restore that starts it claimed it first.
-        if claimed {
-            manager.agents.claim_saved_for_test(&stopped).await.unwrap();
-        }
-        restored_from.push(stopped);
-    }
-    let started = ExecutionEvent::Started {
-        account: shoal_protocol::usage::Account::new(shoal_protocol::usage::Login::ApiKey, "work"),
-        child: None,
-        group_id: wrapper.pid,
-        restored: !restored_from.is_empty(),
-        restored_from,
-        reports_status: false,
-    };
-    protocol::write(wrapper_side.get_mut(), &started)
-        .await
-        .unwrap();
-    assert!(matches!(read(&mut wrapper_side).await, Control::Started));
     RunningAgent {
         execution: plan.id,
         workspace,
@@ -1036,6 +1035,31 @@ async fn running_agent_in(
 }
 
 impl RunningAgent {
+    async fn started(
+        &mut self,
+        child: Option<crate::process::identity::Identity>,
+        restored_from: Vec<shoal_ids::execution_ids::ExecutionId>,
+    ) {
+        self.send(&ExecutionEvent::Started {
+            account: shoal_protocol::usage::Account::new(
+                shoal_protocol::usage::Login::ApiKey,
+                "work",
+            ),
+            group_id: child
+                .as_ref()
+                .map_or_else(std::process::id, |child| child.pid),
+            child,
+            restored: !restored_from.is_empty(),
+            restored_from,
+            reports_status: false,
+        })
+        .await;
+        assert!(matches!(
+            read(&mut self.wrapper_side).await,
+            Control::Started
+        ));
+    }
+
     async fn send(&mut self, event: &ExecutionEvent) {
         protocol::write(self.wrapper_side.get_mut(), event)
             .await

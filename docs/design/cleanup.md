@@ -288,6 +288,12 @@ removal and when a copy starts. Each one but a requested one extends the newest
 checkpoint instead when it would keep the same branch, HEAD and files. An
 agent's checkpoint waits until the processes the agent left are proven stopped.
 
+A waiting wrapper cannot register for restore or settle a restart until the
+checkpoint returns. Try the repository Git gate once and skip this checkpoint
+if it is busy. Retrying later could save the resumed agent's edits as the
+stopped state. An ordinary exit still waits for the gate. In both paths keep
+the gate through publication and sync.
+
 `[cleanup.restore] archive_max_mb` caps only the checkpoint of an agent's exit
 or stop. That checkpoint's files stay in the worktree, so leaving them out
 loses nothing. Above the cap it keeps HEAD only, unless the files are a copy's
