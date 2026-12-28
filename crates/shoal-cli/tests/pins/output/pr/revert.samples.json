@@ -6750,9 +6750,6 @@
         },
         "retention": [
           {
-            "claim": "held"
-          },
-          {
             "claim": "waiting_thread"
           },
           {
