@@ -928,6 +928,7 @@ fn a_task_space_lists_as_running_while_this_machine_runs_its_build() {
     task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
     let running: crate::model::RunningBuild = serde_json::from_value(serde_json::json!({
         "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
+        "has_process": true,
         "reservation": {"holds": 0, "reserves": 0},
     }))
     .unwrap();

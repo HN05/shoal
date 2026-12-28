@@ -313,6 +313,7 @@ impl crate::daemon::Queue for OneBuild {
         let build = serde_json::from_value(serde_json::json!({
             "kind": "command", "repository_id": "repo", "space_id": "work",
             "name": "work", "runs": "test",
+            "has_process": true,
             "reservation": {"holds": 1024, "reserves": 2048},
         }));
         Box::pin(async move { Ok(vec![build.unwrap()]) })
