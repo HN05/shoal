@@ -123,7 +123,13 @@ shoal daemon slow --since 10m
 shoal daemon slow --machine m2 --json
 ```
 
-The daemon keeps the latest 1,000 units over 100 ms until it exits.
+Once a gate wait reaches one minute, the daemon logs it. The command
+lists these waits first, marked `still waiting`. The time stamp is when
+you read the wait. Its `gate_wait` step names the current holder and how
+long it has held the gate. A wait stays visible until it ends, even with
+a shorter `--since`.
+
+The daemon keeps the latest 1,000 finished units over 100 ms until it exits.
 Read them newest first. `--since` filters by end time. Select an online
 hub member by number, name or ID. A scoped caller sees work for spaces
 it can read and work without a space.

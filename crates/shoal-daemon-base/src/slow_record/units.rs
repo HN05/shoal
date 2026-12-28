@@ -1,11 +1,11 @@
 //! Units of work: timing each, with the space it acts for, and keeping
 //! the slow ones in the record.
-use std::sync::{Arc, OnceLock};
+pub use shoal_protocol::profile::ActsFor;
 
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    profile::{Span, Tally},
+    profile::{Activity, Span, Tally},
     slow_units::{THRESHOLD, UnitKind},
 };
 use tokio::time::Instant;
@@ -28,23 +28,6 @@ pub struct Unit {
 
 /// The lookup of the space a unit acts for when nothing named it.
 pub type Owner = BoxFuture<'static, Option<SpaceId>>;
-
-/// Where a unit's work records the space it acts for once it learns it,
-/// such as a request once it reads what its operation names. Clones share
-/// it.
-#[derive(Clone, Debug, Default)]
-pub struct ActsFor(Arc<OnceLock<SpaceId>>);
-
-impl ActsFor {
-    /// Record that the unit acts for `space`.
-    pub fn set(&self, space: SpaceId) {
-        let _ = self.0.set(space);
-    }
-
-    fn get(&self) -> Option<SpaceId> {
-        self.0.get().cloned()
-    }
-}
 
 /// Which time of a unit counts toward the threshold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,7 +93,13 @@ impl Timing {
     pub async fn run<F: Future>(&mut self, span: &Option<Span>, work: F) -> F::Output {
         // Boxing the work keeps nested units within a debug worker's stack.
         let tally = std::mem::take(&mut self.tally);
-        let (output, tally) = tally.within(span, Box::pin(work)).await;
+        let activity = Activity {
+            kind: self.unit.kind,
+            subject: self.unit.subject.clone(),
+            named: self.unit.space.clone(),
+            learned: self.unit.learned.clone(),
+        };
+        let (output, tally) = tally.within(span, Some(activity), Box::pin(work)).await;
         self.tally = tally;
         output
     }

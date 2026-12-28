@@ -47,15 +47,24 @@ impl Manager {
         caller: &Caller,
         since: Option<UnixTime>,
     ) -> Result<Vec<SlowUnit>> {
-        let record = &self.slow_record;
         if caller.controls_every_space() {
-            return Ok(record.read(since, |_| true));
+            return Ok(self.slow_work(since, |_| true));
         }
         let visible = (self.coordination)
             .visible_spaces(self, caller, Need::ReadControlled(Reading::Only))
             .await?;
         let reached: HashSet<SpaceId> = visible.into_iter().map(|space| space.id).collect();
-        Ok(record.read(since, |space| reached.contains(space)))
+        Ok(self.slow_work(since, |space| reached.contains(space)))
+    }
+
+    fn slow_work(
+        &self,
+        since: Option<UnixTime>,
+        reaches: impl Fn(&SpaceId) -> bool,
+    ) -> Vec<SlowUnit> {
+        let mut units = self.gates.slow_waits(&reaches);
+        units.extend(self.slow_record.read(since, reaches));
+        units
     }
 }
 

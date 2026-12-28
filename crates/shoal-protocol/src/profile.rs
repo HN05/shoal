@@ -5,8 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod activity;
 mod tally;
 
+pub use activity::{Activity, ActsFor};
 pub use tally::{Kind, SLOWEST, Source, Step, Tally};
 
 static ENABLED: OnceLock<bool> = OnceLock::new();
@@ -33,6 +35,7 @@ tokio::task_local! {
 }
 
 struct Unit {
+    activity: Option<Activity>,
     within: Option<String>,
     tally: RefCell<Tally>,
 }
@@ -54,13 +57,19 @@ pub fn span(kind: &'static str, subject: impl FnOnce() -> String) -> Option<Span
 
 #[cfg(any(test, feature = "test-support"))]
 pub async fn within<F: Future>(span: &Option<Span>, work: F) -> (F::Output, Tally) {
-    Tally::default().within(span, work).await
+    Tally::default().within(span, None, work).await
 }
 
 impl Tally {
     /// Only steps on this task contribute. Spawned tasks inherit no tally.
-    pub async fn within<F: Future>(self, span: &Option<Span>, work: F) -> (F::Output, Self) {
+    pub async fn within<F: Future>(
+        self,
+        span: &Option<Span>,
+        activity: Option<Activity>,
+        work: F,
+    ) -> (F::Output, Self) {
         let unit = Unit {
+            activity,
             within: (span.as_ref()).map(|span| format!("{} {}", span.kind, span.subject)),
             tally: RefCell::new(self),
         };

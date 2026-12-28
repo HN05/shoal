@@ -3,23 +3,22 @@
 //! changes to stored state is a [claim](crate::claims).
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
-use std::sync::Arc;
+use std::{panic::Location, sync::Arc};
 
 use anyhow::Result;
 
 use crate::protocol::{ErrorCode, Exit};
-use tokio::sync::{
-    Mutex, MutexGuard, OwnedMutexGuard, OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock,
-    RwLockReadGuard, watch,
-};
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock, RwLockReadGuard, watch};
 
-pub use held::Held;
+pub use held::Gate;
+use held::Tracked;
 use keyed::Keyed;
 
 mod held;
 mod keyed;
 #[cfg(test)]
 mod tests;
+mod waits;
 
 #[derive(Default)]
 pub struct Gates {
@@ -29,19 +28,18 @@ pub struct Gates {
     /// Whether an exit that waited holds operations off until the daemon
     /// has exited.
     exit_quiet: Arc<watch::Sender<bool>>,
-    checkpoints: Arc<Mutex<()>>,
-    simulators: Mutex<()>,
-    containers: Keyed<Mutex<()>>,
-    edits: Keyed<Mutex<()>>,
-    proposal_files: Mutex<()>,
-    git: Keyed<Mutex<()>>,
-    repository_paths: Keyed<Mutex<()>>,
-    fetches: Keyed<Mutex<()>>,
-    message_files: Keyed<Mutex<()>>,
-    forge_hosts: Keyed<Mutex<()>>,
+    waits: waits::Waits,
+    checkpoints: Arc<Tracked>,
+    simulators: Arc<Tracked>,
+    containers: Keyed<Tracked>,
+    edits: Keyed<Tracked>,
+    proposal_files: Arc<Tracked>,
+    git: Keyed<Tracked>,
+    repository_paths: Keyed<Tracked>,
+    fetches: Keyed<Tracked>,
+    message_files: Keyed<Tracked>,
+    forge_hosts: Keyed<Tracked>,
 }
-
-pub type Gate = Held<OwnedMutexGuard<()>>;
 
 /// The daemon holds back new work until it exits: a restart's next daemon
 /// takes the request, which [`ErrorCode::Exiting`] tells its client, while
@@ -125,6 +123,13 @@ impl Drop for HeldBack {
 }
 
 impl Gates {
+    pub fn slow_waits(
+        &self,
+        reaches: impl Fn(&SpaceId) -> bool,
+    ) -> Vec<shoal_protocol::slow_units::SlowUnit> {
+        self.waits.snapshots(reaches)
+    }
+
     /// Cover a background operation, so a daemon update can quiesce
     /// operations without cancelling hooks or mutations already in progress.
     pub async fn operation(&self) -> RwLockReadGuard<'_, ()> {
@@ -212,87 +217,95 @@ impl Gates {
     /// Order checkpoint records and refs against expiry, so a ref is never
     /// deleted between its record and its write. Hold it only for those
     /// steps, since removal takes checkpoints under the repository's Git gate.
-    pub async fn lock_checkpoints(&self) -> Gate {
-        held::wait("checkpoints", self.checkpoints.clone().lock_owned()).await
+    #[track_caller]
+    pub fn lock_checkpoints(&self) -> impl Future<Output = Gate> {
+        self.checkpoints
+            .clone()
+            .wait("checkpoints", &self.waits, Location::caller())
     }
 
     /// Serialize every simctl transition.
-    pub async fn lock_simulators(&self) -> Held<MutexGuard<'_, ()>> {
-        held::wait("simulators", self.simulators.lock()).await
+    #[track_caller]
+    pub fn lock_simulators(&self) -> impl Future<Output = Gate> {
+        self.simulators
+            .clone()
+            .wait("simulators", &self.waits, Location::caller())
     }
 
     /// Serialize the `compose` calls on the project of the workspace `id`,
     /// with the record each one changes.
-    pub async fn lock_containers(&self, id: &SpaceId) -> Gate {
+    #[track_caller]
+    pub fn lock_containers(&self, id: &SpaceId) -> impl Future<Output = Gate> {
         let gate = self.containers.gate(id.as_str());
-        held::wait("containers", gate.lock_owned()).await
+        gate.wait("containers", &self.waits, Location::caller())
     }
 
     /// Serialize recording the edits of the space `id`'s agent, each of
     /// which diffs against the snapshot its worktree's last one left.
-    pub async fn lock_edits(&self, id: &SpaceId) -> Gate {
+    #[track_caller]
+    pub fn lock_edits(&self, id: &SpaceId) -> impl Future<Output = Gate> {
         let gate = self.edits.gate(id.as_str());
-        held::wait("edits", gate.lock_owned()).await
+        gate.wait("edits", &self.waits, Location::caller())
     }
 
     /// [`Self::lock_simulators`] when no transition is in progress.
-    pub fn try_lock_simulators(&self) -> Option<Held<MutexGuard<'_, ()>>> {
-        let guard = self.simulators.try_lock().ok()?;
-        Some(held::hold("simulators", guard))
+    #[track_caller]
+    pub fn try_lock_simulators(&self) -> Option<Gate> {
+        self.simulators.clone().try_hold("simulators")
     }
 
     /// Order copying a proposal's files and storing it against pruning, so
     /// pruning never deletes the copies of a proposal not yet stored.
-    pub async fn lock_proposal_files(&self) -> Held<MutexGuard<'_, ()>> {
-        held::wait("proposal_files", self.proposal_files.lock()).await
+    #[track_caller]
+    pub fn lock_proposal_files(&self) -> impl Future<Output = Gate> {
+        self.proposal_files
+            .clone()
+            .wait("proposal_files", &self.waits, Location::caller())
     }
 
     /// Hold the repository's gate for ref updates and worktree creation and
     /// removal, without checking that the repository is available. Callers
     /// must not already hold it.
-    pub async fn lock_git(&self, repository_id: &RepositoryId) -> Gate {
+    #[track_caller]
+    pub fn lock_git(&self, repository_id: &RepositoryId) -> impl Future<Output = Gate> {
         let gate = self.git.gate(repository_id.as_str());
-        held::wait("git", gate.lock_owned()).await
+        gate.wait("git", &self.waits, Location::caller())
     }
 
     /// Pin the checkout path during object scans. Moves and removals
     /// take this before the fetch and Git gates.
-    pub async fn lock_repository_path(&self, id: &RepositoryId) -> Gate {
+    #[track_caller]
+    pub fn lock_repository_path(&self, id: &RepositoryId) -> impl Future<Output = Gate> {
         let gate = self.repository_paths.gate(id.as_str());
-        held::wait("repository_path", gate.lock_owned()).await
+        gate.wait("repository_path", &self.waits, Location::caller())
     }
 
+    #[track_caller]
     pub fn try_lock_repository_path(&self, id: &RepositoryId) -> Option<Gate> {
-        let guard = self
-            .repository_paths
+        self.repository_paths
             .gate(id.as_str())
-            .try_lock_owned()
-            .ok()?;
-        Some(held::hold("repository_path", guard))
+            .try_hold("repository_path")
     }
 
     /// Hold the repository's fetch gate while a sync fetches its remotes, so
     /// syncs of one repository never overlap and moving or removing its
     /// directory waits for the fetch, while commands that take only the Git
     /// gate do not. Callers take it before the Git gate.
-    pub async fn lock_fetch(&self, repository_id: &RepositoryId) -> Gate {
+    #[track_caller]
+    pub fn lock_fetch(&self, repository_id: &RepositoryId) -> impl Future<Output = Gate> {
         let gate = self.fetches.gate(repository_id.as_str());
-        held::wait("fetch", gate.lock_owned()).await
+        gate.wait("fetch", &self.waits, Location::caller())
     }
 
     /// [`Self::lock_git`] when nothing holds the gate.
+    #[track_caller]
     pub fn try_lock_git(&self, repository_id: &RepositoryId) -> Option<Gate> {
-        let guard = self
-            .git
-            .gate(repository_id.as_str())
-            .try_lock_owned()
-            .ok()?;
-        Some(held::hold("git", guard))
+        self.git.gate(repository_id.as_str()).try_hold("git")
     }
 
     /// The Git gate of `repository_id`, for tests that count who waits on it.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn git_gate(&self, repository_id: &RepositoryId) -> Arc<Mutex<()>> {
+    pub fn git_gate(&self, repository_id: &RepositoryId) -> Arc<Tracked> {
         self.git.gate(repository_id.as_str())
     }
 
@@ -301,34 +314,37 @@ impl Gates {
     /// other sends, workspace removal and moving the repository's directory,
     /// so a queued message names copies that exist where it says. Callers
     /// holding the repository's Git gate take it after that one.
-    pub async fn lock_message_files(&self, repository_id: &RepositoryId) -> Gate {
+    #[track_caller]
+    pub fn lock_message_files(&self, repository_id: &RepositoryId) -> impl Future<Output = Gate> {
         let gate = self.message_files.gate(repository_id.as_str());
-        held::wait("message_files", gate.lock_owned()).await
+        gate.wait("message_files", &self.waits, Location::caller())
     }
 
     /// [`Self::lock_message_files`] for the files of the chats without a
     /// repository, whose key no repository ID takes.
-    pub async fn lock_outside_message_files(&self) -> Gate {
+    #[track_caller]
+    pub fn lock_outside_message_files(&self) -> impl Future<Output = Gate> {
         let gate = self.message_files.gate("");
-        held::wait("message_files", gate.lock_owned()).await
+        gate.wait("message_files", &self.waits, Location::caller())
     }
 
     /// The attached-files gate of `repository_id`, for tests that count who
     /// waits on it.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn message_files_gate(&self, repository_id: &RepositoryId) -> Arc<Mutex<()>> {
+    pub fn message_files_gate(&self, repository_id: &RepositoryId) -> Arc<Tracked> {
         self.message_files.gate(repository_id.as_str())
     }
 
     /// Hold `host`'s gate, so concurrent first lookups ask a forge host once.
-    pub async fn lock_forge_host(&self, host: &str) -> Gate {
+    #[track_caller]
+    pub fn lock_forge_host(&self, host: &str) -> impl Future<Output = Gate> {
         let gate = self.forge_hosts.gate(host);
-        held::wait("forge_host", gate.lock_owned()).await
+        gate.wait("forge_host", &self.waits, Location::caller())
     }
 
     /// The gate of `host`, for tests that count who waits on it.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn forge_host_gate(&self, host: &str) -> Arc<Mutex<()>> {
+    pub fn forge_host_gate(&self, host: &str) -> Arc<Tracked> {
         self.forge_hosts.gate(host)
     }
 }

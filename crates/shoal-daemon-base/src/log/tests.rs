@@ -142,3 +142,23 @@ fn durations_show_their_two_largest_units() {
     assert_eq!(super::elapsed(Duration::from_secs(125)), "2m 5s");
     assert_eq!(super::elapsed(Duration::from_secs(7_380)), "2h 3m");
 }
+
+#[tokio::test(start_paused = true)]
+async fn the_log_names_both_sides_of_a_long_gate_wait() {
+    let gates = crate::gates::Gates::default();
+    let record = crate::slow_record::SlowRecord::default();
+    let repo = "repo".into();
+    let _held = record.pass("cleanup", gates.lock_git(&repo)).await;
+    let waiting = record.pass("checkout sync", gates.lock_git(&repo));
+    tokio::pin!(waiting);
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    tokio::time::advance(std::time::Duration::from_secs(61)).await;
+    let lines = logged(DaemonLog::default(), |_| {
+        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(waiting.as_mut().poll(&mut context).is_pending());
+    });
+    assert_eq!(
+        lines,
+        ["INFO pass checkout sync waiting 1m 1s for git held by pass cleanup for 1m 1s"]
+    );
+}

@@ -40,3 +40,95 @@ async fn a_unit_tallies_its_wait_for_a_gate_and_its_hold_by_gate_name() {
         .collect();
     assert_eq!(slowest, ["gate_wait git", "gate_hold git"]);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_git_wait_names_the_holder_and_keeps_its_place() {
+    use crate::slow_record::{SlowRecord, Unit};
+    use shoal_protocol::slow_units::UnitKind;
+    use std::time::Duration;
+
+    let gates = Gates::default();
+    let record = SlowRecord::default();
+    let repo = RepositoryId::from("repo");
+    let held = record.pass("seed build", gates.lock_git(&repo)).await;
+    let unit = Unit::new(UnitKind::Request, "request_review");
+    unit.learned.set("reviewed".into());
+    let waiting = record.timed(unit, &None, gates.lock_git(&repo));
+    tokio::pin!(waiting);
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    tokio::time::advance(Duration::from_secs(59)).await;
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    assert!(gates.slow_waits(|_| true).is_empty());
+
+    let second = record.pass("checkout sync", gates.lock_git(&repo));
+    tokio::pin!(second);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    tokio::time::advance(Duration::from_secs(2)).await;
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    assert!(gates.slow_waits(|_| false).is_empty());
+    let waits = gates.slow_waits(|id| id.as_str() == "reviewed");
+    assert_eq!(waits.len(), 1);
+    assert_eq!(waits[0].subject, "request_review still waiting");
+    assert_eq!(waits[0].total_ms, 61_000.0);
+    assert_eq!(
+        waits[0].steps[0].source,
+        "git held by pass seed build for 1m 1s"
+    );
+    drop(held);
+    assert!(futures_util::poll!(&mut second).is_pending());
+    let acquired = waiting.await;
+    assert!(gates.slow_waits(|_| true).is_empty());
+    let finished = record.newest_first();
+    assert_eq!(finished[0].steps, waits[0].steps);
+
+    tokio::time::advance(Duration::from_secs(60)).await;
+    assert!(futures_util::poll!(&mut second).is_pending());
+    let waits = gates.slow_waits(|_| true);
+    assert_eq!(
+        waits[0].steps[0].source,
+        "git held by request request_review for 1m 0s"
+    );
+    drop(acquired);
+    drop(second.await);
+    assert!(gates.slow_waits(|_| true).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_wait_for_a_try_locked_gate_disappears() {
+    use crate::slow_record::SlowRecord;
+    let gates = Gates::default();
+    let record = SlowRecord::default();
+    let repo = RepositoryId::from("repo");
+    let _held = record
+        .pass("cleanup", async { gates.try_lock_git(&repo).unwrap() })
+        .await;
+    let mut waiting = Box::pin(record.pass("checkout sync", gates.lock_git(&repo)));
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    tokio::time::advance(std::time::Duration::from_secs(60)).await;
+    assert!(futures_util::poll!(&mut waiting).is_pending());
+    let waits = gates.slow_waits(|_| true);
+    assert_eq!(
+        waits[0].steps[0].source,
+        "git held by pass cleanup for 1m 0s"
+    );
+    drop(waiting);
+    assert!(gates.slow_waits(|_| true).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timed_out_request_keeps_the_holder_in_its_slow_record() {
+    use crate::slow_record::SlowRecord;
+    use std::time::Duration;
+
+    let gates = Gates::default();
+    let record = SlowRecord::default();
+    let repo = RepositoryId::from("repo");
+    let _held = record.pass("cleanup", gates.lock_git(&repo)).await;
+    let request = tokio::time::timeout(Duration::from_secs(90), gates.lock_git(&repo));
+    assert!(record.pass("checkout sync", request).await.is_err());
+    assert!(gates.slow_waits(|_| true).is_empty());
+    let slow = record.newest_first();
+    assert_eq!(slow[0].steps[0].ms, 90_000.0);
+    let source = &slow[0].steps[0].source;
+    assert!(source.contains("git held by pass cleanup"), "{source}");
+}

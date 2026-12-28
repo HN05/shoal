@@ -142,6 +142,12 @@ needs its own timing context. Distinguish waiting for a gate or store
 thread from holding it so [slow work](../reference/daemon.md#slow-work)
 reveals contention. Attribute work to its space for access checks.
 
+Keep a gate's acquiring operation with its guard, which may pass to a
+different task. After a minute log both operations and show the live wait
+alongside the slow record. Keep polling the same acquisition so reporting
+never costs a waiter its place. Scope a wait to the waiter and show only
+the holder's operation name or acquisition site across scopes.
+
 ## Operations
 
 Run work such as setup and merges in detached workers so closing a client
