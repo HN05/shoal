@@ -3,7 +3,7 @@ use shoal_protocol::agents::GitCredential;
 
 use shoal_ids::execution_ids::ExecutionId;
 
-use crate::connection::{Daemon, Prepared, call, open, request};
+use crate::connection::{Daemon, Prepared, await_reply, call, request};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
@@ -81,20 +81,20 @@ pub async fn report_wake_end(
 /// Wait until whether the agent of `workspace` is idle with undelivered
 /// messages or queued item updates matches `due`. With `hooked`, the
 /// execution whose agent a hook of its own wakes, it counts only while that
-/// hook cannot wake it.
+/// hook cannot wake it. The wait goes on across daemon restarts, and may
+/// itself begin after one, before the wrapper reattached.
 pub async fn await_wake(
     daemon: &impl Daemon,
     workspace: SpaceSelector,
     due: bool,
     hooked: Option<ExecutionId>,
 ) -> Result<()> {
-    let method = AgentMethod::AwaitAgentWake {
-        workspace,
+    let method = || AgentMethod::AwaitAgentWake {
+        workspace: workspace.clone(),
         due,
-        hooked,
+        hooked: hooked.clone(),
     };
-    let (_stream, body) = open(daemon, method).await?;
-    body.into_result().map(drop)
+    await_reply(daemon, method, true).await.map(drop)
 }
 
 pub async fn report(daemon: &impl Daemon, report: AgentMethod) -> Result<()> {

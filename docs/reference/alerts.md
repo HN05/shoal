@@ -438,9 +438,9 @@ other than newlines and tabs, that a terminal would take as keys. Updates past
 
 Shoal does so once until Codex starts another turn. Codex's prompt hook then
 acknowledges the updates the prompt carried and delivers the rest. The wrapper
-keeps waiting across daemon upgrades. An agent that has idled since before an
-upgrade that changed the daemon's protocol restarts instead, and opens with the
-same prompt.
+keeps waiting across daemon restarts and upgrades, which the log does not count
+as failures. An agent that has idled since before an upgrade that changed the
+daemon's protocol restarts instead, and opens with the same prompt.
 If a wait or submission fails, the wrapper retries with backoff and reports
 the first failure it can to the [space log](log.md#entries). When updates
 still wait five minutes later, the space's

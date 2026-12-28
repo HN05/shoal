@@ -99,6 +99,59 @@ async fn a_relayed_request_tells_a_refusal_from_an_unreachable_daemon() {
     }
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_relayed_wait_outlasts_the_reattachment_but_not_a_lasting_refusal() {
+    use crate::protocol::{Body, Response, timing};
+
+    let root = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(root.path()), None);
+    std::fs::create_dir_all(paths.socket.parent().unwrap()).unwrap();
+    let listener = tokio::net::UnixListener::bind(&paths.socket).unwrap();
+    let refuse = |mut times: usize| {
+        let listener = &listener;
+        async move {
+            loop {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let request: serde_json::Value = crate::protocol::read(&mut stream).await.unwrap();
+                let body = if times > 0 {
+                    times -= 1;
+                    Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope")
+                } else {
+                    Body::Ok
+                };
+                let response = Response::new(request["id"].as_u64().unwrap(), body);
+                crate::protocol::write(&mut stream, &response)
+                    .await
+                    .unwrap();
+            }
+        }
+    };
+    let wait = r#"{"await_agent_wake":{"workspace":"w","due":true}}"#;
+    for (refusals, code) in [(2, 0), (usize::MAX, REFUSED)] {
+        let started = tokio::time::Instant::now();
+        tokio::select! {
+            ended = send_relayed(&paths, wait) => assert_eq!(ended.unwrap(), code),
+            () = refuse(refusals) => unreachable!("the daemon serves until the wait ends"),
+        }
+        let lasted = started.elapsed() >= timing::DAEMON_RESTART_TIMEOUT;
+        assert_eq!(lasted, code == REFUSED);
+    }
+}
+
+/// The command line continues with the installed release on this error.
+#[tokio::test]
+async fn a_relayed_wait_that_a_further_upgrade_outdates_ends_on_the_mismatch() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(root.path()), None);
+    let (_daemon, _) = daemon_speaking(&paths, crate::protocol::VERSION + 1);
+    let wait = r#"{"await_agent_wake":{"workspace":"w","due":false}}"#;
+    let error = send_relayed(&paths, wait).await.unwrap_err();
+    assert!(
+        error.is::<shoal_protocol::connection::ProtocolMismatch>(),
+        "{error:#}"
+    );
+}
+
 #[tokio::test]
 async fn an_upgrade_preserves_the_wake_wait_phase_scope_and_hook() {
     let root = tempfile::tempdir().unwrap();

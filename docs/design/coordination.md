@@ -325,17 +325,21 @@ leaves its wait unanswered. When a wake falls due, it
 the updates from its new one.
 
 The space log records a wrapper's failed wake attempt with its error. The
-agent owns the terminal, so the user may never see the wrapper's stderr. One
-failure alerts nobody, since the wrapper tries again and a daemon restart alone
-causes one. Once updates have waited five minutes after a failure, the
-coordinator gets one alert for the idle stretch, naming the command that
-recovers the agent and saying when that stops work the agent left running. None
-goes out while a restart is recorded or the user may be typing to the agent,
-which that command would interrupt. The failure is stored with the turn state,
-so a daemon restart keeps it and the next turn clears it. A wrapper that keeps
-failing reports again every five minutes, so a failure in a later idle stretch
-is known too. The log keeps one entry for each idle stretch. An outdated wrapper
-may report nothing, so the sweep that cannot replace it records the failure.
+agent owns the terminal, so the user may never see the wrapper's stderr. A wait
+that a daemon restart cut off is no failure: the client asks the next daemon
+again, as for its other waits. That daemon may refuse the scope until the
+wrapper reattaches, so only a refusal that outlasts a restart is a failure.
+
+One failure alerts nobody, since the wrapper tries again. Once updates have
+waited five minutes after a failure, the coordinator gets one alert for the idle
+stretch, naming the command that recovers the agent and saying when that stops
+work the agent left running. None goes out while a restart is recorded or the
+user may be typing to the agent, which that command would interrupt. The failure
+is stored with the turn state, so a daemon restart keeps it and the next turn
+clears it. A wrapper that keeps failing reports again every five minutes, so a
+failure in a later idle stretch is known too. The log keeps one entry for each
+idle stretch. An outdated wrapper may report nothing, so the sweep that cannot
+replace it records the failure.
 
 An outdated wrapper of an ACP agent may also never report the end of a turn. An
 older release loses the report, and a tool call whose permission request the

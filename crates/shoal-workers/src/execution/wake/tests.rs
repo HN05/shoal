@@ -57,6 +57,53 @@ async fn failed_waits_and_prompts_log_once_and_retry_until_the_agent_is_prompted
     }
 }
 
+async fn close_unanswered(listener: &UnixListener) -> serde_json::Value {
+    let (mut stream, _) = listener.accept().await.unwrap();
+    let request: serde_json::Value = protocol::read(&mut BufReader::new(&mut stream))
+        .await
+        .unwrap();
+    request["method"].clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_wait_cut_off_by_a_restart_reports_only_a_failure_of_the_new_daemon() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::new(Paths::for_test(root.path()), None);
+    std::fs::create_dir_all(paths.socket.parent().unwrap()).unwrap();
+    let listener = UnixListener::bind(&paths.socket).unwrap();
+    let space = SpaceId::from("chat");
+    let prompting = prompt_when_due(&paths, &space, None, || async { Ok(Prompt::Sent) });
+
+    let daemon = async {
+        let waiting =
+            |due| serde_json::json!({"await_agent_wake": {"workspace": "chat", "due": due}});
+        assert_eq!(close_unanswered(&listener).await, waiting(true));
+        drop(listener);
+        std::fs::remove_file(&paths.socket).unwrap();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        let listener = UnixListener::bind(&paths.socket).unwrap();
+        // A starting daemon closes the waits that reach it.
+        assert_eq!(close_unanswered(&listener).await, waiting(true));
+        let unknown = Body::error(ErrorCode::ScopeDenied, "not reattached");
+        assert_eq!(answer(&listener, unknown).await, waiting(true));
+        assert_eq!(answer(&listener, Body::Ok).await, waiting(true));
+
+        assert_eq!(close_unanswered(&listener).await, waiting(false));
+        let failed = || Body::error(ErrorCode::OperationFailed, "busy");
+        assert_eq!(answer(&listener, failed()).await, waiting(false));
+        let report = answer(&listener, Body::Ok).await;
+        let error = &report["report_wake_end"]["ended"]["failed"]["error"];
+        assert!(error.as_str().unwrap().contains("busy"), "{report}");
+        assert_eq!(answer(&listener, failed()).await, waiting(false));
+        assert_eq!(answer(&listener, Body::Ok).await, waiting(false));
+    };
+    tokio::select! {
+        () = prompting => panic!("the wrapper stopped waiting"),
+        () = daemon => (),
+        () = tokio::time::sleep(Duration::from_secs(600)) => panic!("the wait did not go on"),
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_skipped_prompt_rearms_without_waiting_for_delivery() {
     let root = tempfile::tempdir().unwrap();
