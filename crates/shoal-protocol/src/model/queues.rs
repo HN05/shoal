@@ -125,6 +125,8 @@ pub struct RunningBuild {
     pub name: crate::space_names::SpaceName,
     /// A command's key, or a CI job's name.
     pub runs: Option<String>,
+    /// Whether a step's process group or a runner execution is registered.
+    pub has_process: bool,
     pub reservation: super::Reservation,
     /// Whether another machine runs it, whose repository ID is that
     /// machine's own.

@@ -96,6 +96,7 @@ pub(crate) const IMAGE_ID: &str = "sha256:1";
 
 #[derive(Clone, Default)]
 pub(crate) struct Removing {
+    pub(crate) blocked_pull: Option<Arc<tokio::sync::Notify>>,
     pub(crate) removed: Arc<Mutex<Vec<String>>>,
 }
 
@@ -118,7 +119,13 @@ impl Containers for Removing {
     }
 
     fn pull_image<'a>(&'a self, _: &'a JobRuntime, _: &'a str) -> BoxFuture<'a, Result<()>> {
-        Box::pin(async { Ok(()) })
+        Box::pin(async {
+            if let Some(pull) = &self.blocked_pull {
+                pull.notify_one();
+                std::future::pending::<()>().await;
+            }
+            Ok(())
+        })
     }
 
     fn container_usage<'a>(

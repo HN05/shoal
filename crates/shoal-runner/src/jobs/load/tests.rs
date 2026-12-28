@@ -55,6 +55,22 @@ async fn a_job_counts_as_just_started_until_its_runner_starts() {
     assert_eq!(ages(&fixture).await.len(), 2);
     let found = ages(&fixture).await;
     assert!(found.contains(&Duration::ZERO), "{found:?}");
+    let builds = fixture
+        .runner
+        .running_builds(&*fixture.daemon())
+        .await
+        .unwrap();
+    assert_eq!(builds.len(), 2);
+    assert!(
+        builds
+            .iter()
+            .any(|build| build.space_id == claim.space_id && build.has_process)
+    );
+    assert!(
+        builds
+            .iter()
+            .any(|build| build.space_id == starting.space_id && !build.has_process)
+    );
 }
 
 #[tokio::test]

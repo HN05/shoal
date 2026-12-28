@@ -19,6 +19,12 @@ pub fn running_build_lines(
     }
     let cells = (running.iter()).map(|build| -> [Cell; 4] {
         let number = numbers.get(&build.space_id).copied();
+        let reservation = reservation_label(&build.reservation);
+        let detail = if build.has_process {
+            reservation
+        } else {
+            format!("no process, {reservation}")
+        };
         [
             number.map_or((String::new(), None), number_cell),
             (build.name.to_string(), Some(Style::Heading)),
@@ -26,7 +32,7 @@ pub fn running_build_lines(
                 build.runs.clone().unwrap_or_else(|| build.kind.to_string()),
                 None,
             ),
-            (reservation_label(&build.reservation), None),
+            (detail, None),
         ]
     });
     let rows = aligned(cells.collect(), palette);

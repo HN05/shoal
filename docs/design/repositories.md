@@ -136,10 +136,22 @@ directories leave with its worktree, and cleanup sweeps those whose
 worktree has no record. Remove the single seed of earlier releases at
 `.seed` itself, never build there.
 
-Queue builds for memory like other work. Read the tip at admission so
-one build covers changes made while waiting. Clone under a shared snapshot
-lock and replace or delete under exclusive access. Keep one spare clone
-of the current snapshot to shorten creation.
+A warming can reserve the whole machine. Refresh the image before taking
+the build slot. Hold the slot through publication but take no Git or
+snapshot lock into the queue. Use the latest tip and snapshots at
+admission so a busy branch can make progress. If the jobs or exclusive
+caches changed, ask again for the new resources.
+
+Once admitted, try the Git gate and snapshot locks without waiting. On
+contention, release admission, wait for the busy lock and let go of it
+before rejoining the queue. Restart from checkout even if the second
+checkout was blocked, since copying may have changed the outputs.
+A recheck error leaves the commit eligible at the next refresh.
+
+Release admission after the last step and container cleanup, before
+publication waits for readers. Clone under a shared snapshot lock and
+replace or delete under exclusive access. Keep one spare clone of the
+current snapshot to shorten creation.
 
 ### Kept snapshots
 

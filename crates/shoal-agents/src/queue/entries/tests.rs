@@ -19,7 +19,7 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
     };
     let repository = space.repository_id().clone();
     let queue = fixture.agents.agent_queue();
-    let _admission = queue.request_measured(&repository, None, measured, false, |_| {});
+    let admission = queue.request_measured(&repository, None, measured, false, |_| {});
     let daemon = &*fixture.daemon;
     let entries = fixture.agents.queue_entries(daemon).await.unwrap();
     let [entry] = entries.as_slice() else {
@@ -28,6 +28,20 @@ async fn a_waiting_seed_build_is_listed_under_its_task_space() {
     assert_eq!(entry.kind, QueueKind::SeedBuild);
     assert_eq!(entry.space_id.as_ref(), Some(&space.id));
     assert_eq!(entry.name, space.name);
+
+    admission.admit_now();
+    let running =
+        || super::measured::running(&fixture.agents.store.state(), queue.running_oneshots());
+    assert!(!running()[0].has_process);
+    admission.runs_as(Some(crate::queue::state::RunProcesses::Group(42)));
+    assert!(
+        running()[0].has_process,
+        "even before the first memory sample"
+    );
+    admission.runs_as(None);
+    assert!(!running()[0].has_process);
+    drop(admission);
+    assert!(running().is_empty());
 }
 
 #[tokio::test]

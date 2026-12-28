@@ -14,6 +14,7 @@ pub struct RunningOneShot {
     pub serving: Option<SpaceId>,
     pub measured: Measured,
     pub requested_at: UnixTime,
+    pub has_process: bool,
     pub reservation: Reservation,
 }
 
@@ -62,6 +63,7 @@ impl AgentQueue {
                     serving: run.serving.as_ref().map(|serving| serving.space.clone()),
                     measured: measured.clone(),
                     requested_at: run.arrival.requested_at,
+                    has_process: run.processes.is_some(),
                     reservation: run.reservation(counting),
                 })
             })

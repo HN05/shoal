@@ -344,10 +344,14 @@ A warming then waits in the [agent queue](queue.md#commands-and-seed-builds),
 just ahead of the first entry that [waits for that cache](#cache-requirements),
 or else after every other entry, until the memory its earlier warmings used
 fits, as a `shoal run` command does. Each cache's warmings keep their own
-memory estimate. Once admitted, it warms the branch's tip as it is then, or
-gives up its turn when the cache already holds that commit. Protection stops it
-after every other command, demo and agent, and before any CI job. A stopped
-warming is no failure, and runs again at the next check once readings are
+memory estimate. Once admitted, it warms the latest tip or gives up its
+turn if the cache already holds that build. If Git or a required snapshot
+is busy, it releases its reservation before waiting and queues again when
+the lock is free. Once the steps and cleanup finish, it releases memory
+before publishing the snapshot.
+
+Protection stops a warming after every other command, demo and agent,
+and before any CI job. A stopped warming is no failure, and runs again at the next check once readings are
 healthy.
 
 The `warm` command runs as `setup.command` does. Preset commands run in the

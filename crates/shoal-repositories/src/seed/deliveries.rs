@@ -29,7 +29,7 @@ use shoal_schedule::warmth::Demand;
 
 use super::{
     Layout, Snapshot,
-    builds::Plan,
+    builds::{Attempt, Interrupted, Plan},
     date_new_worktree,
     displaced::Staging,
     ensure_no_symlink,
@@ -39,7 +39,6 @@ use super::{
     starts::{Chosen, choose_snapshot, decide::differences, list_changes},
     state::Build as SeedBuild,
     waits::demands_of,
-    worktree::check_out_seed,
 };
 use crate::{Repositories, daemon::Daemon};
 
@@ -213,15 +212,17 @@ impl Repositories {
 
     /// The snapshots a warming that needs `needed` would start from now, by
     /// cache.
-    pub(super) async fn needed_builds(
+    pub(super) fn needed_builds(
         &self,
         repo: &Repository,
         needed: &[(Layout, Plan)],
-    ) -> Result<BTreeMap<String, SeedBuild>> {
+    ) -> Attempt<BTreeMap<String, SeedBuild>> {
         let mut builds = BTreeMap::new();
         for (from, needed) in needed {
             let slot = self.seed_slot(repo, from);
-            let _reading = slot.read_snapshot().await;
+            let _reading = slot
+                .try_read_snapshot()
+                .ok_or(Interrupted::Snapshot(slot))?;
             if let Some(snapshot) = usable_snapshot(from, needed)? {
                 builds.insert(needed.cache.clone(), snapshot.build());
             }
@@ -239,13 +240,15 @@ impl Repositories {
         layout: &Layout,
         (plan, tip): (&Plan, &CommitId),
         needed: &[(Layout, Plan)],
-    ) -> Result<BTreeMap<String, SeedBuild>> {
+    ) -> Attempt<BTreeMap<String, SeedBuild>> {
         let worktree = layout.worktree();
         let mut builds = BTreeMap::new();
         let mut took: Vec<(Snapshot, HashSet<String>)> = Vec::new();
         for (from, needed) in needed {
             let slot = self.seed_slot(repo, from);
-            let _reading = slot.read_snapshot().await;
+            let _reading = slot
+                .try_read_snapshot()
+                .ok_or(Interrupted::Snapshot(slot))?;
             let Some(snapshot) = usable_snapshot(from, needed)? else {
                 log!("warming {} starts without {}", plan.cache, needed.cache);
                 continue;
@@ -263,9 +266,7 @@ impl Repositories {
             }
         }
         if needed.iter().any(|(_, needed)| needed.is_copy()) {
-            let _git = self.gates.lock_git(&repo.id).await;
-            self.ensure_available(&repo.id).await?;
-            check_out_seed(repo, layout, tip).await?;
+            self.try_seed_checkout(repo, layout, tip).await?;
         }
         if took.is_empty() {
             return Ok(builds);

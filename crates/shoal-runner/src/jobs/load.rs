@@ -31,6 +31,7 @@ pub struct JobLoad {
 }
 
 struct ActiveJob {
+    has_process: bool,
     repository_id: RepositoryId,
     space_id: Option<SpaceId>,
     launched_at: Option<UnixTime>,
@@ -93,6 +94,7 @@ impl Runner {
         let starting = (admitted.into_iter())
             .filter(|(id, _, _)| !claimed_ids.contains(id))
             .map(|(_, repository_id, job)| ActiveJob {
+                has_process: false,
                 repository_id,
                 space_id: None,
                 launched_at: None,
@@ -100,18 +102,21 @@ impl Runner {
                 claimed: None,
                 band: None,
             });
-        let running = (claimed.into_iter())
-            .filter(|(job, _, claiming)| {
-                job.has_runner(&executions) || (job.execution_id.is_none() && *claiming)
-            })
-            .map(|(job, (curve, band), _)| ActiveJob {
+        let running = (claimed.into_iter()).filter_map(|(job, (curve, band), claiming)| {
+            let has_process = job.has_runner(&executions);
+            if !has_process && (job.execution_id.is_some() || !claiming) {
+                return None;
+            }
+            Some(ActiveJob {
+                has_process,
                 repository_id: job.repository_id,
                 space_id: Some(job.space_id),
                 launched_at: job.launched_at,
                 job: job.job,
                 claimed: Some((job.id, curve)),
                 band,
-            });
+            })
+        });
         Ok(starting.chain(running).collect())
     }
 
@@ -165,6 +170,7 @@ fn running_build(
         space_id,
         name,
         runs: Some(job.job.job.name.clone()),
+        has_process: job.has_process,
         reservation,
         elsewhere: false,
         repository: None,

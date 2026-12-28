@@ -13,11 +13,17 @@ machine without the hub pool.
 
 | What you see | What to check |
 | --- | --- |
+| Running | Check how much memory each admitted build holds and reserves. |
 | Starting | The agent has a place reserved while it registers. |
 | Next | This work is eligible for the next admission pass. |
 | Held | Check the machine reading above the entries, then the entry's own wait. |
 | Blocked | Check [dependencies](#blockers) and [preparation](#preparations-that-wait). |
 | Failed | Fix the reported error and [retry the launch](#failed-starts). |
+
+A running row says `no process` while Shoal has no process group or runner
+execution recorded for the build (`has_process: false` in JSON). This can
+happen during startup or between seed steps. Zero memory use alone tells
+you nothing about whether a process has started.
 
 With `--json`, look at `rank` for inherited priority and tier, and `wait`
 for the limiting resource. A machine-wide hold gives the reading and

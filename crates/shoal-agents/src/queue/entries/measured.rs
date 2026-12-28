@@ -57,6 +57,7 @@ pub(super) fn running(state: &State, oneshots: Vec<RunningOneShot>) -> Vec<Runni
             space_id,
             name,
             runs,
+            has_process: oneshot.has_process,
             reservation: oneshot.reservation,
             elsewhere: false,
             repository: None,

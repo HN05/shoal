@@ -1808,6 +1808,9 @@
         "elsewhere": {
           "type": "boolean"
         },
+        "has_process": {
+          "type": "boolean"
+        },
         "kind": {
           "$ref": "#/$defs/QueueKind"
         },
@@ -1846,6 +1849,7 @@
         "space_id",
         "name",
         "runs",
+        "has_process",
         "reservation"
       ],
       "type": "object"

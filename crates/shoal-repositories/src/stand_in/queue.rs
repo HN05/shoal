@@ -21,6 +21,7 @@ type CacheDemands = (String, Vec<Demand>);
 pub(crate) struct SeedBuilds {
     pub(crate) stop: Arc<tokio::sync::watch::Sender<bool>>,
     pub(crate) held: Arc<tokio::sync::watch::Sender<HashSet<RepositoryId>>>,
+    pub(crate) released: Arc<tokio::sync::Notify>,
     pub(crate) asked: Arc<tokio::sync::watch::Sender<usize>>,
     pub(crate) groups: Arc<Mutex<Vec<Option<u32>>>>,
     pub(crate) runs: Arc<Mutex<Vec<RunUsage>>>,
@@ -41,6 +42,7 @@ impl Default for SeedBuilds {
         Self {
             stop: Arc::new(tokio::sync::watch::channel(false).0),
             held: Arc::new(tokio::sync::watch::channel(HashSet::new()).0),
+            released: Default::default(),
             asked: Arc::new(tokio::sync::watch::channel(0).0),
             groups: Default::default(),
             runs: Default::default(),
@@ -84,6 +86,12 @@ impl SeedBuilds {
 pub(crate) struct Admission {
     builds: SeedBuilds,
     repository: RepositoryId,
+}
+
+impl Drop for Admission {
+    fn drop(&mut self) {
+        self.builds.released.notify_one();
+    }
 }
 
 impl SeedAdmission for Admission {

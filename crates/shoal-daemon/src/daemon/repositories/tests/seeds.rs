@@ -141,6 +141,68 @@ async fn new_workspaces_start_from_the_default_branch_build() {
 }
 
 #[tokio::test]
+async fn a_command_is_admitted_while_a_seed_waits_for_git() {
+    use shoal_agents::queue::state::{Measured, MeasuredKind, Serving};
+    use shoal_protocol::runs::CommandKey;
+    use std::sync::Arc;
+
+    let (temp, manager) = manager().await;
+    configure(&manager, NO_PRESSURE).await;
+    let (_, repo) = seeded(&manager, temp.path(), "#!/bin/sh\nexit 0\n").await;
+    let other = repository(temp.path(), "other");
+    let other = manager
+        .repositories
+        .register(other.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&other.id, "work".into(), None, None, None)
+        .await
+        .unwrap();
+    let git = manager.gates.lock_git(&repo.id).await;
+    let gate = manager.gates.git_gate(&repo.id);
+    let holders = Arc::strong_count(&gate);
+    let _admitting = admitting(&manager);
+    let unrelated = async {
+        guard("the seed waiting for Git", async {
+            while Arc::strong_count(&gate) == holders {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        let queue = manager.agents.agent_queue();
+        assert!(
+            queue.running_oneshots().is_empty(),
+            "the blocked seed reserved memory"
+        );
+        let serving = Serving {
+            space: workspace.id.clone(),
+            queued_after: 0,
+        };
+        let measured = Measured {
+            kind: MeasuredKind::Command(CommandKey::Named("test".into())),
+            estimate: None,
+            per_job: None,
+            needs: Default::default(),
+            exclusive: Vec::new(),
+        };
+        let mut command = queue.request_measured(&other.id, Some(serving), measured, false, |_| {});
+        guard("command admission while Git is held", command.admitted()).await;
+        let running = queue.running_oneshots();
+        assert_eq!(running.len(), 1);
+        assert_eq!(running[0].id, command.id());
+        assert!(
+            Arc::strong_count(&gate) > holders,
+            "the seed stopped waiting"
+        );
+        drop(command);
+        drop(git);
+    };
+    tokio::join!(manager.repositories.refresh_seeds(&*manager), unrelated);
+    assert!(Layout::of(&repo, "out").log().exists());
+}
+
+#[tokio::test]
 async fn a_start_releases_the_git_gate_before_its_seed_step() {
     let (temp, manager) = manager().await;
     configure(&manager, NO_PRESSURE).await;

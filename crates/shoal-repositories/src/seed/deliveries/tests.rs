@@ -235,6 +235,133 @@ fn site(repo: &Repository) -> Option<String> {
     Some(fs::read_to_string(snapshot.dir.join("outputs/site/built")).unwrap())
 }
 
+async fn shared_inputs(fixture: &Fixture) -> (PathBuf, Repository) {
+    let (checkout, repo) = warmed(fixture).await;
+    fs::write(checkout.join(".shoal.toml"),
+        "[caches.out]\nwarm = ['true']\n[caches.site]\nwarm = { cmd = ['true'], caches = ['out'] }\n").unwrap();
+    commit(&checkout, ".shoal.toml");
+    (checkout, repo)
+}
+
+#[tokio::test]
+async fn a_busy_snapshot_releases_admission_before_retrying_the_warming() {
+    use crate::seed::state::{Progress, SeedKey};
+    use shoal_core::test_support::stalls::guard;
+    use std::sync::Arc;
+
+    let fixture = Fixture::new().await;
+    let (_, repo) = shared_inputs(&fixture).await;
+    let builds = &fixture.recorded.seed_builds;
+    let seeds = fixture.repositories.seeds();
+    let key = SeedKey::new(&repo.id, "site");
+    builds.hold(&repo.id);
+    let block_recheck = async {
+        builds.asked_for(1).await;
+        assert!(seeds.pending(&key));
+        let slot = seeds.slot(&SeedKey::new(&repo.id, "out"));
+        let _writer = slot.write_snapshot().await;
+        let holders = Arc::strong_count(&slot);
+        builds.release(&repo.id);
+        guard(
+            "returning memory before the snapshot wait",
+            builds.released.notified(),
+        )
+        .await;
+        guard("the retry waiting for the required seed's slot", async {
+            while Arc::strong_count(&slot) == holders {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert_eq!(
+            *builds.asked.borrow(),
+            1,
+            "no further admission while the writer holds the snapshot"
+        );
+        assert!(builds.groups.lock().unwrap().is_empty());
+        assert_eq!(seeds.progress(&key), Some(Progress::Behind));
+        assert!(seeds.failure(&key).is_none());
+    };
+    tokio::join!(refresh(&fixture, &repo, "site"), block_recheck);
+    assert_eq!(*builds.asked.borrow(), 2);
+    assert_eq!(builds.runs.lock().unwrap().len(), 1);
+    assert_eq!(seeds.progress(&key), Some(Progress::Current));
+}
+
+#[tokio::test]
+async fn a_snapshot_published_while_queued_is_used_on_the_first_admission() {
+    let fixture = Fixture::new().await;
+    let (checkout, repo) = shared_inputs(&fixture).await;
+    let builds = &fixture.recorded.seed_builds;
+    builds.hold(&repo.id);
+    let publish = async {
+        builds.asked_for(1).await;
+        let layout = Layout::of(&repo, "out");
+        let slot = fixture.repositories.seed_slot(&repo, &layout);
+        let _writer = slot
+            .try_write_snapshot()
+            .expect("the queued seed released its inputs");
+        layout.claim().unwrap();
+        let plan = fixture
+            .repositories
+            .seed_plan(&*fixture.daemon, &repo, &layout, Fetch::Local)
+            .await
+            .unwrap();
+        let SeedPlan::Build(plan) = plan else {
+            panic!("out warms")
+        };
+        let tip = git(&checkout, &["rev-parse", "HEAD"]);
+        freeze_at(&layout, &plan, tip.trim()).await;
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture, &repo, "site"), publish);
+    assert_eq!(*builds.asked.borrow(), 1);
+    assert_eq!(builds.runs.lock().unwrap().len(), 1);
+    let site = Snapshot::open(&Layout::of(&repo, "site")).unwrap().unwrap();
+    assert!(site.build().needed.contains_key("out"));
+}
+
+#[tokio::test]
+async fn a_busy_second_checkout_restarts_with_clean_outputs() {
+    use shoal_core::test_support::stalls::guard;
+    use std::sync::Arc;
+
+    let fixture = Fixture::new().await;
+    let (_, repo) = warmed(&fixture).await;
+    if !native_cloning(fixture.root.path()) {
+        return;
+    }
+    refresh(&fixture, &repo, "out").await;
+    let builds = &fixture.recorded.seed_builds;
+    guard("out released its admission", builds.released.notified()).await;
+    let gates = &fixture.repositories.gates;
+    let gate = gates.git_gate(&repo.id);
+    let holders = Arc::strong_count(&gate);
+    let between_checkouts = async {
+        guard("the first checkout holding Git", async {
+            while Arc::strong_count(&gate) == holders {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        let _git = guard("Git after the first checkout", gates.lock_git(&repo.id)).await;
+        guard(
+            "release before the second checkout",
+            builds.released.notified(),
+        )
+        .await;
+        let cloned = Layout::of(&repo, "site").worktree().join("out/built");
+        assert_eq!(fs::read_to_string(&cloned).unwrap(), "one\n");
+        fs::write(cloned, "partial\n").unwrap();
+        assert_eq!(*builds.asked.borrow(), 2);
+        assert_eq!(builds.runs.lock().unwrap().len(), 1);
+    };
+    tokio::join!(biased; refresh(&fixture, &repo, "site"), between_checkouts);
+    assert_eq!(*builds.asked.borrow(), 3);
+    assert_eq!(builds.runs.lock().unwrap().len(), 2);
+    assert_eq!(site(&repo).as_deref(), Some("one\n"));
+}
+
 #[tokio::test]
 async fn a_warming_that_ran_before_one_it_needs_runs_again_after_it() {
     let fixture = Fixture::new().await;

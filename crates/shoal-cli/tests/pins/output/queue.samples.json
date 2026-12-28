@@ -1654,6 +1654,7 @@
     "entries": [],
     "running": [
       {
+        "has_process": true,
         "kind": "command",
         "name": "fix-login",
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -1667,6 +1668,7 @@
       },
       {
         "elsewhere": true,
+        "has_process": false,
         "kind": "job",
         "name": "rust",
         "repository": {

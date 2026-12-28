@@ -77,6 +77,102 @@ async fn seeded_as(fixture: &Fixture, name: &str, script: &str) -> (PathBuf, Rep
 }
 
 #[tokio::test]
+async fn a_seed_blocked_before_checkout_releases_admission_until_git_is_free() {
+    let fixture = Fixture::new().await;
+    let (_, repo) = seeded(&fixture, "#!/bin/sh\nexit 0\n").await;
+    let git = fixture.repositories.gates.lock_git(&repo.id).await;
+    let gate = fixture.repositories.gates.git_gate(&repo.id);
+    let holders = Arc::strong_count(&gate);
+    let builds = &fixture.recorded.seed_builds;
+    let waiting = async {
+        guard("the seed waiting for Git", async {
+            while Arc::strong_count(&gate) == holders {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        use futures_util::FutureExt as _;
+
+        assert_eq!(*builds.asked.borrow(), 1);
+        assert!(builds.released.notified().now_or_never().is_some());
+        let key = SeedKey::new(&repo.id, "out");
+        let seeds = fixture.repositories.seeds();
+        assert_eq!(seeds.progress(&key), Some(Progress::Behind));
+        assert!(!seeds.stopped_last(&key));
+        assert!(seeds.failure(&key).is_none());
+        assert!(seed_failures(&fixture).await.is_empty());
+        drop(git);
+    };
+    tokio::join!(refresh(&fixture), waiting);
+    assert_eq!(*builds.asked.borrow(), 2);
+    assert_eq!(builds.runs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_seed_releases_admission_before_waiting_to_publish_its_snapshot() {
+    let fixture = Fixture::new().await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nexit 0\n").await;
+    fs::write(
+        checkout.join(".shoal.toml"),
+        "[caches.out]\nwarm = ['./seed.sh']\n",
+    )
+    .unwrap();
+    let seeds = fixture.repositories.seeds();
+    let key = SeedKey::new(&repo.id, "out");
+    let slot = seeds.slot(&key);
+    let reader = slot.read_snapshot().await;
+    let builds = &fixture.recorded.seed_builds;
+    let reading = async {
+        use futures_util::FutureExt as _;
+
+        guard("the writer waiting to publish", async {
+            while slot.try_read_snapshot().is_some() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert!(
+            builds.released.notified().now_or_never().is_some(),
+            "publication kept the reservation"
+        );
+        assert!(matches!(
+            builds.groups.lock().unwrap().as_slice(),
+            [Some(_), None]
+        ));
+        assert!(matches!(
+            seeds.progress(&key),
+            Some(Progress::Building { .. })
+        ));
+        drop(reader);
+    };
+    tokio::join!(refresh(&fixture), reading);
+    assert_eq!(seeds.progress(&key), Some(Progress::Current));
+}
+
+#[tokio::test]
+async fn a_failed_recheck_retries_the_same_commit_on_the_next_refresh() {
+    let fixture = Fixture::new().await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nexit 0\n").await;
+    let tip = git(&checkout, &["rev-parse", "main"]);
+    let builds = &fixture.recorded.seed_builds;
+    builds.hold(&repo.id);
+    let lose_tip = async {
+        builds.asked_for(1).await;
+        git(&checkout, &["update-ref", "-d", "refs/heads/main"]);
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture), lose_tip);
+    assert!(builds.runs.lock().unwrap().is_empty());
+    assert_eq!(seed_failures(&fixture).await.len(), 1);
+    let key = SeedKey::new(&repo.id, "out");
+    assert!(fixture.repositories.seeds().failure(&key).is_none());
+
+    git(&checkout, &["update-ref", "refs/heads/main", tip.trim()]);
+    refresh(&fixture).await;
+    assert_eq!(builds.runs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn a_failed_build_is_reported_once_per_commit() {
     let fixture = Fixture::new().await;
     let (checkout, repo) = seeded(&fixture, "#!/bin/sh\necho broken\nexit 3\n").await;
@@ -126,14 +222,46 @@ async fn a_build_that_waited_builds_the_tip_at_its_admission() {
     builds.hold(&repo.id);
     let moving = async {
         builds.asked_for(1).await;
-        move_branch(&checkout);
+        let git = fixture
+            .repositories
+            .gates
+            .try_lock_git(&repo.id)
+            .expect("the queued seed must release Git");
+        for change in ["first", "second", "third"] {
+            fs::write(checkout.join("other"), change).unwrap();
+            commit(&checkout, "other");
+        }
+        drop(git);
         builds.release(&repo.id);
     };
     tokio::join!(refresh(&fixture), moving);
+    assert_eq!(*builds.asked.borrow(), 1, "branch moves cost no turns");
     let built = fs::read_to_string(Layout::of(&repo, "out").worktree().join("out/commit"));
     let tip = git(&checkout, &["rev-parse", "main"]);
     assert_eq!(built.unwrap().trim(), tip.trim());
     assert_eq!(builds.runs.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_changed_exclusive_cache_requires_a_new_admission() {
+    let fixture = Fixture::new().await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nexit 0\n").await;
+    let builds = &fixture.recorded.seed_builds;
+    builds.hold(&repo.id);
+    let change = async {
+        builds.asked_for(1).await;
+        fs::write(
+            checkout.join(".shoal.toml"),
+            "[caches.out]\naccess = 'wait'\nwarm = ['./seed.sh']\n",
+        )
+        .unwrap();
+        commit(&checkout, ".shoal.toml");
+        builds.release(&repo.id);
+    };
+    tokio::join!(refresh(&fixture), change);
+    assert_eq!(builds.runs.lock().unwrap().len(), 1);
+    let requests = builds.exclusive.lock().unwrap();
+    assert_eq!(*requests, [vec![], vec!["out".to_owned()]]);
 }
 
 #[tokio::test]
@@ -452,6 +580,33 @@ async fn the_first_refresh_removes_an_earlier_daemon_s_container_before_any_buil
     refresh(&fixture).await;
     let removed = runtime.removed.lock().unwrap().clone();
     assert_eq!(removed, [format!("shoal-seed-{}-out", repo.id)]);
+}
+
+#[tokio::test]
+async fn a_seed_image_pull_leaves_the_build_slot_free() {
+    let runtime = stand_in::containers::Removing {
+        blocked_pull: Some(Arc::default()),
+        ..Default::default()
+    };
+    let pull = runtime.blocked_pull.clone().unwrap();
+    let fixture = Fixture::supplying(move |daemon| daemon.containers = Box::new(runtime)).await;
+    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nexit 0\n").await;
+    fixture.recorded.run_job_in_containers(&"ci".into());
+    fs::write(
+        checkout.join(".shoal.toml"),
+        format!("setup.image = 'rust:1'\n{SEED}"),
+    )
+    .unwrap();
+    commit(&checkout, ".shoal.toml");
+    let refreshing = refresh(&fixture);
+    tokio::pin!(refreshing);
+    tokio::select! {
+        () = &mut refreshing => panic!("the image pull is blocked"),
+        () = guard("the image pull", pull.notified()) => {}
+    }
+    let key = SeedKey::new(&repo.id, "out");
+    let slot = fixture.repositories.seeds().slot(&key);
+    let _build = guard("the free build slot", slot.lock_build()).await;
 }
 
 #[tokio::test]

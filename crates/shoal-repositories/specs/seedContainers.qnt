@@ -2,7 +2,7 @@
 module seedContainers {
   type Holder = Free | Refresh | Build | Exclusive | Emptying
 
-  type Stage = Recover | Work | Steps | Marked | Launched | Removed
+  type Stage = Recover | Work | Queued | Checking | Copying | Waiting | Steps | Marked | Launched | Removed | Publishing
 
   var gate: Holder
   var stage: Stage
@@ -84,10 +84,48 @@ module seedContainers {
   action work = all {
     stage == Work, gate != Free,
     gate' = if (gate == Build) Build else Free,
-    stage' = if (gate == Build) Steps else Work,
+    stage' = if (gate == Build) Queued else Work,
     touchedLive' = (touchedLive or (gate != Refresh and container)),
     refreshed' = refreshed, recorded' = recorded, container' = container,
     up' = up,
+  }
+
+  // No input lock crosses the queue.
+  action admit = all {
+    gate == Build, stage == Queued,
+    stage' = Checking,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
+  // Use the latest tip and inputs. A different request needs a new turn.
+  action recheck(fits: bool): bool = all {
+    gate == Build, stage == Checking,
+    stage' = if (fits) Copying else Work,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
+  // A busy snapshot or either busy checkout gives back admission first.
+  action blocked = all {
+    gate == Build, Set(Checking, Copying).contains(stage),
+    stage' = Waiting,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
+  action retry = all {
+    gate == Build, stage == Waiting,
+    stage' = Work,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
+  action prepared = all {
+    gate == Build, stage == Copying,
+    stage' = Steps,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
   }
 
   // Models `record_launch`.
@@ -131,8 +169,18 @@ module seedContainers {
     touchedLive' = touchedLive,
   }
 
-  action endBuild = all {
+  val admitted = gate == Build and Set(Checking, Copying, Steps, Marked, Launched, Removed).contains(stage)
+
+  // Once the last step has cleaned up, publication needs only the slot.
+  action publish = all {
     gate == Build, stage == Steps,
+    stage' = Publishing,
+    gate' = gate, refreshed' = refreshed, recorded' = recorded,
+    container' = container, up' = up, touchedLive' = touchedLive,
+  }
+
+  action endBuild = all {
+    gate == Build, Set(Work, Queued, Checking, Copying, Steps, Publishing).contains(stage),
     gate' = Free,
     stage' = Work,
     refreshed' = refreshed, recorded' = recorded, container' = container,
@@ -177,11 +225,18 @@ module seedContainers {
     recoverForget,
     recovered,
     work,
+    admit,
+    recheck(false),
+    recheck(true),
+    blocked,
+    retry,
+    prepared,
     recordLaunch,
     launch,
     launchFails,
     removeStep,
     forgetStep,
+    publish,
     endBuild,
     giveUp,
     stepGivenUp,
@@ -195,8 +250,26 @@ module seedContainers {
 
   val invariants = and {
     containerRecorded,
+    (gate == Build and recorded) implies admitted,
     noTouchUnderContainer,
   }
+
+  run aBlockedCheckoutNeedsNoAdmissionTest =
+    init.then(firstRefresh).then(recovered).then(work)
+      .then(startBuild).then(recovered)
+      .expect(not(admitted) and gate == Build)
+      .then(work).then(admit)
+      .expect(admitted)
+      .then(blocked)
+      .expect(not(admitted) and stage == Waiting and invariants)
+      .then(retry).then(work).then(admit).then(recheck(true))
+      .then(blocked)
+      .expect(not(admitted) and stage == Waiting and invariants)
+      .then(retry).then(work).then(admit)
+      .then(recheck(false))
+      .expect(not(admitted) and stage == Work and invariants)
+      .then(work).then(admit).then(recheck(true)).then(prepared)
+      .expect(admitted and stage == Steps and invariants)
 
   run aBuildRemovesEachStepsContainerBeforeItEndsTest =
     init
@@ -206,10 +279,15 @@ module seedContainers {
       .then(startBuild)
       .then(recovered)
       .then(work)
+      .then(admit)
+      .then(recheck(true))
+      .then(prepared)
       .then(recordLaunch)
       .then(launch)
       .then(removeStep)
       .then(forgetStep)
+      .then(publish)
+      .expect(not(admitted) and gate == Build and invariants)
       .then(endBuild)
       .expect(gate == Free and not(container) and not(recorded) and invariants)
 
@@ -221,6 +299,9 @@ module seedContainers {
       .then(startBuild)
       .then(recovered)
       .then(work)
+      .then(admit)
+      .then(recheck(true))
+      .then(prepared)
       .then(recordLaunch)
       .then(launch)
       .then(restart)
@@ -243,6 +324,9 @@ module seedContainers {
       .then(startBuild)
       .then(recovered)
       .then(work)
+      .then(admit)
+      .then(recheck(true))
+      .then(prepared)
       .then(recordLaunch)
       .then(launch)
       .then(restart)
@@ -257,6 +341,9 @@ module seedContainers {
       .then(startBuild)
       .then(recovered)
       .then(work)
+      .then(admit)
+      .then(recheck(true))
+      .then(prepared)
       .then(recordLaunch)
       .then(launchFails)
       .then(toggle)
@@ -273,6 +360,9 @@ module seedContainers {
       .then(startBuild)
       .then(recovered)
       .then(work)
+      .then(admit)
+      .then(recheck(true))
+      .then(prepared)
       .then(recordLaunch)
       .then(launch)
       .then(restart)
