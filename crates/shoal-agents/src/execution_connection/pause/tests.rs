@@ -8,7 +8,7 @@ use crate::execution_connection::registration::register;
 use crate::execution_connection::tests::context;
 use crate::overload::Pressure;
 use crate::protocol::SubagentChange;
-use crate::stand_in::Fixture;
+use crate::stand_in::{Fixture, background_command};
 use crate::state::AgentState;
 use crate::time::UnixTime;
 use shoal_protocol::sleep::WakeTimer;
@@ -188,21 +188,11 @@ async fn a_recorded_disk_stop_paused_for_before_its_handoff_names_no_unsaved_han
     assert!(!alert.contains("handoff could not be saved"), "{alert}");
 }
 
-/// A command the agent of `execution` left running in a process group of
-/// its own.
-fn background_command(execution: &Connected) -> tokio::process::Child {
-    let mut command = shoal_core::test_support::marked_child();
-    (command.env_clear())
-        .env("SHOAL_TEST_PROCESS", "1")
-        .env(crate::env::EXECUTION_ID, execution.id.as_str());
-    shoal_core::test_support::spawn_marked_child(command.process_group(0))
-}
-
 #[tokio::test]
 async fn a_disk_stop_that_cuts_off_a_background_command_alerts_though_its_space_waits() {
     let (fixture, space, execution) = connected_agent(true).await;
     idles(&fixture, &space, &execution).await;
-    let mut command = background_command(&execution);
+    let mut command = background_command(&execution.id);
     waits(&fixture, &space).await;
     fixture
         .agents

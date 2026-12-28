@@ -303,7 +303,7 @@ impl Agents {
     }
 
     /// Keep `recorded` for later, returning the generation it takes.
-    async fn record_restart(
+    pub(crate) async fn record_restart(
         &self,
         daemon: &dyn crate::daemon::Daemon,
         recorded: &Recorded,

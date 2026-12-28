@@ -74,10 +74,10 @@ pub enum Restore {
 
 impl Restore {
     /// How an agent whose recorded stop is `protection` comes back: by
-    /// itself when its tool can `resume` a session and, for a stop that
-    /// follows it, the overload policy's `recovery` is on.
+    /// itself when its tool can `resume` a session or Shoal put it to sleep,
+    /// and, for a stop that follows it, the overload policy's `recovery` is on.
     pub fn of(protection: &Protection, resume: bool, recovery: bool) -> Self {
-        if !resume {
+        if !resume && protection.cause != EndCause::IdleSleep {
             Self::NoResumeCommand
         } else if protection.follows_overload_recovery() && !recovery {
             Self::RecoveryDisabled

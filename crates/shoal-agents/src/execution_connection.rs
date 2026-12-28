@@ -211,6 +211,9 @@ pub async fn reattach(
             return Ok(());
         }
     };
+    agents
+        .note_wrapper_protocol(&request.execution, envelope.protocol)
+        .await;
     // Only an agent's wrapper registers again, and no push runs one.
     let tier = crate::executions::tier::Runs {
         kind: ExecutionKind::Command,

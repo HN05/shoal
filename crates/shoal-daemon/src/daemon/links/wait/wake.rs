@@ -42,8 +42,9 @@ impl Manager {
     /// Return once whether the space's agent is idle with settled
     /// undelivered messages that wake it or queued updates matches `due`, so
     /// a launcher can prompt an agent that has no hook to wake it, then wait
-    /// for it to take them. With `hooked`, that execution's agent has a hook
-    /// that wakes it, so it is due only while the hook cannot, as
+    /// for it to take them. An outdated wrapper, which could not read the
+    /// updates, hears of no due wake. With `hooked`, that execution's agent has
+    /// a hook that wakes it, so it is due only while the hook cannot, as
     /// [`Self::hook_cannot_wake`] says.
     pub async fn wait_agent_wake(
         &self,
@@ -59,19 +60,8 @@ impl Manager {
         let mut changed = self.signals.watch_agents();
         loop {
             self.agents.switch_before_wake(self, &space.id).await?;
-            // One reading decides both whether messages are due and when
-            // held ones settle, which no signal announces.
-            let unread = self.agents.unread_messages(&space.id).await?;
-            let hold = self
-                .agents
-                .message_hold(self, &space, &unread.alerts)
-                .await?;
-            let messages_due = wake_messages_due(unread.wakes, hold, phase);
-            if self
-                .agent_wake_due(&space, hooked, messages_due, phase)
-                .await?
-                == due
-            {
+            let (is_due, hold) = self.read_wake(&space, hooked, phase).await?;
+            if is_due == due && !(due && self.agents.wrapper_outdated(&space.id).await) {
                 return Ok(());
             }
             // Closed channels only disable their wake; the poll interval
@@ -84,6 +74,37 @@ impl Manager {
                 () = tokio::time::sleep(POLL_INTERVAL) => {}
             }
         }
+    }
+
+    /// Whether the idle agent of `space` is due a wake, as
+    /// [`Self::wait_agent_wake`] waits for one.
+    pub(crate) async fn wake_due(
+        &self,
+        space: &Space,
+        hooked: Option<&ExecutionId>,
+    ) -> Result<bool> {
+        let (is_due, _) = self.read_wake(space, hooked, WakePhase::Arming).await?;
+        Ok(is_due)
+    }
+
+    /// Whether the agent of `space` is due a wake in `phase`, and how long
+    /// its messages still settle, which no signal announces.
+    async fn read_wake(
+        &self,
+        space: &Space,
+        hooked: Option<&ExecutionId>,
+        phase: WakePhase,
+    ) -> Result<(bool, Option<Duration>)> {
+        // One reading decides both.
+        let unread = self.agents.unread_messages(&space.id).await?;
+        let hold = (self.agents)
+            .message_hold(self, space, &unread.alerts)
+            .await?;
+        let messages_due = wake_messages_due(unread.wakes, hold, phase);
+        let is_due = self
+            .agent_wake_due(space, hooked, messages_due, phase)
+            .await?;
+        Ok((is_due, hold))
     }
 
     /// Whether messages that wake an idle agent or queued updates wait for

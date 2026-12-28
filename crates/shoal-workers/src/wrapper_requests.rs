@@ -11,7 +11,7 @@ use crate::{
         connection::{CommandPaths, Daemon as _},
     },
     installed::Executable,
-    protocol::{AgentMethod, WakeEnd},
+    protocol::{AgentMethod, ErrorCode, RemoteError, WakeEnd},
     workers::{Worker, internal_arguments},
 };
 
@@ -52,6 +52,10 @@ async fn send_from(paths: &CommandPaths, origin: &Origin, method: AgentMethod) -
     relay(paths, &origin.executable, &json).await
 }
 
+/// What the installed Shoal exits with once the daemon refused the request, so
+/// that its wrapper does not take the refusal for a daemon it cannot reach.
+const REFUSED: i32 = 3;
+
 async fn relay(paths: &CommandPaths, executable: &Executable, report: &str) -> Result<()> {
     let installed = executable
         .installed()
@@ -63,16 +67,29 @@ async fn relay(paths: &CommandPaths, executable: &Executable, report: &str) -> R
         relay.env(crate::env::SCOPE_TOKEN, scope.expose());
     }
     relay.args(internal_arguments(paths, false, worker));
-    shoal_subprocess::Run::new(relay)
-        .checked()
-        .await
-        .context("run the installed Shoal for the agent wrapper")?;
-    Ok(())
+    let program = relay.as_std().get_program().to_string_lossy().into_owned();
+    let output = shoal_subprocess::Run::new(relay).capture().await;
+    let refused = (output.as_ref()).is_ok_and(|output| output.status.code() == Some(REFUSED));
+    let sent = shoal_subprocess::checked_output(&program, output)
+        .context("run the installed Shoal for the agent wrapper");
+    match sent {
+        Err(error) if refused => Err(RemoteError {
+            code: ErrorCode::OperationFailed,
+            message: format!("{error:#}"),
+        }
+        .into()),
+        sent => sent.map(drop),
+    }
 }
 
 pub async fn send_relayed(paths: &CommandPaths, request: &str) -> Result<i32> {
-    send_direct(paths, serde_json::from_str(request)?).await?;
-    Ok(0)
+    match send_direct(paths, serde_json::from_str(request)?).await {
+        Err(error) if error.is::<RemoteError>() => {
+            eprintln!("shoal: {error:#}");
+            Ok(REFUSED)
+        }
+        sent => sent.map(|()| 0),
+    }
 }
 
 async fn send_direct(paths: &CommandPaths, method: AgentMethod) -> Result<()> {
@@ -92,9 +109,8 @@ async fn send_direct(paths: &CommandPaths, method: AgentMethod) -> Result<()> {
         | AgentMethod::ReportUpstreamLimit { .. }
         | AgentMethod::ReportUpstreamAnswered { .. }
         | AgentMethod::ReportJobContainers { .. }
-        | AgentMethod::ReportTurnFailure {
-            execution: Some(_), ..
-        }
+        | AgentMethod::SetAgentState { .. }
+        | AgentMethod::ReportTurnFailure { .. }
         | AgentMethod::ReportInput { .. }
         | AgentMethod::ReportTyping { .. } => agents::report(paths, method).await,
         _ => bail!("the proxy-report worker sends only a wrapper's requests"),

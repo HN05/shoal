@@ -29,7 +29,7 @@ async fn stopping(
 /// A command that runs in a new workspace, with this test's process as its
 /// wrapper and a child that already exited. Its wrapper stays connected
 /// while the caller keeps its stop channel. Returns its child too.
-async fn running(
+pub(super) async fn running(
     manager: &Manager,
     root: &std::path::Path,
 ) -> (Workspace, StartedExecution, Identity) {
@@ -101,14 +101,24 @@ async fn reattached(
     child: &Identity,
     agent: Option<&str>,
 ) -> (BufReader<UnixStream>, tokio::task::JoinHandle<Result<()>>) {
+    reattached_speaking(manager, plan, child, agent, false, crate::protocol::VERSION).await
+}
+
+/// [`reattached`], as a wrapper that speaks `protocol` and restores its agent
+/// when it may `recover`.
+pub(super) async fn reattached_speaking(
+    manager: &Arc<Manager>,
+    plan: &ExecutionPlan,
+    child: &Identity,
+    agent: Option<&str>,
+    recover: bool,
+    protocol: u32,
+) -> (BufReader<UnixStream>, tokio::task::JoinHandle<Result<()>>) {
     let wrapper = own_process();
     let (client, server) = UnixStream::pair().unwrap();
     let reattaching = tokio::spawn(reattach(
         server,
-        crate::protocol::Envelope {
-            protocol: crate::protocol::VERSION,
-            id: 7,
-        },
+        crate::protocol::Envelope { protocol, id: 7 },
         manager.agents.clone(),
         manager.clone(),
         Reattach {
@@ -121,7 +131,7 @@ async fn reattached(
             group_id: child.pid,
             scope_token: plan.scope_token.clone(),
             agent: agent.map(Into::into),
-            recover: false,
+            recover,
             running_ms: 0,
             awaiting_restore: None,
             between_runs: false,

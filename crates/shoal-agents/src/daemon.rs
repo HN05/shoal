@@ -757,6 +757,14 @@ pub trait Links: Send + Sync {
     /// Whether the updates the agent of the space `id` follows are recorded.
     fn agent_updates_recorded<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>>;
 
+    /// Whether the idle agent of `space` is due a wake that its hook cannot
+    /// make, when the `hooked` execution runs one that has a hook.
+    fn wake_due<'a>(
+        &'a self,
+        space: &'a Space,
+        hooked: Option<&'a ExecutionId>,
+    ) -> BoxFuture<'a, Result<bool>>;
+
     /// Whether updates wait for the agent of the space `selector` names.
     fn check_updates<'a>(
         &'a self,

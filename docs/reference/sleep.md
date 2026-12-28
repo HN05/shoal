@@ -111,6 +111,10 @@ subagent and no process outside its process group. A
 agent keeps running. `[sleep] enabled = false` keeps every idle agent running.
 The prompt cache does not change when an agent sleeps.
 
+After a Shoal upgrade, an idle [ACP agent](agents.md#acp-agents) without a
+restore command also sleeps once an update is due that its older wrapper cannot
+read. The agent queue restores it for that update.
+
 The idle stop saves the agent as [overload protection](load.md#protection-stops) does and
 records an `agent_stopped` entry in the space's [log](log.md). It alerts the
 coordinator, or you, only when nothing the space waits on will restore the

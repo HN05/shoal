@@ -248,6 +248,12 @@ impl Steps<'_, '_> {
         let (plan, skills): (_, Option<SkillDirectory>) =
             register_again(self.agents, self.daemon, id, space, tier, place).await;
         execution.skills = skills;
+        // Only the installed release, which the daemon runs, registers again.
+        if plan.is_ok() {
+            self.agents
+                .note_wrapper_protocol(&execution.id, crate::protocol::VERSION)
+                .await;
+        }
         Event::Reregistered(plan)
     }
 }

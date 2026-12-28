@@ -1,6 +1,6 @@
 use anyhow::Result;
 use shoal_daemon_base::events::{self, AgentEvent, EventKind};
-use shoal_ids::execution_ids::ExecutionId;
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
 
@@ -106,7 +106,7 @@ async fn read_first(agents: &Agents, daemon: &dyn Daemon, execution: &Connected)
     let disk = signalled_disk_stop(agents, id).await;
     let stop = stops::get(&agents.store.state(), id).or_else(|| disk.clone());
     let waits = match stop.as_ref().is_some_and(end_alerts::reads_waits) {
-        true => (agents.space_waits(daemon, space).await).unwrap_or_else(|error| {
+        true => (restored_by_waiting(agents, daemon, space).await).unwrap_or_else(|error| {
             log!("what {space} waits on unavailable to its agent's stop alert: {error:#}");
             false
         }),
@@ -129,6 +129,17 @@ async fn signalled_disk_stop(agents: &Agents, id: &ExecutionId) -> Option<Protec
     let turns = agents.protection_turns().await;
     let turn = turns.get(id).map(|turn| turn.state);
     Some(control::restored_after(&signalled, turn))
+}
+
+/// Whether an update already waits for the asleep agent of `space`, or the
+/// space waits on something that brings one.
+async fn restored_by_waiting(
+    agents: &Agents,
+    daemon: &dyn Daemon,
+    space: &SpaceId,
+) -> Result<bool> {
+    Ok(daemon.links().agent_updates_recorded(space).await?
+        || agents.space_waits(daemon, space).await?)
 }
 
 /// Record the alert of the protection stop that `paused` ends, the disk

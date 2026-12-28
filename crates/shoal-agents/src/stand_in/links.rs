@@ -4,8 +4,8 @@ use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::{Absent, callers::Caller};
 use shoal_forge_types::items::{link::LinkKind, reference::ItemInput};
-use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::model::{Relation, Workspace};
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
+use shoal_protocol::model::{Relation, Space, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
 use tokio::sync::watch;
@@ -14,6 +14,16 @@ use super::Recorded;
 use crate::daemon::Links;
 
 impl Links for Recorded {
+    fn wake_due<'a>(
+        &'a self,
+        space: &'a Space,
+        hooked: Option<&'a ExecutionId>,
+    ) -> BoxFuture<'a, Result<bool>> {
+        let asked = (space.id.clone(), hooked.cloned());
+        self.wakes_asked.lock().unwrap().push(asked);
+        self.agent_updates_recorded(&space.id)
+    }
+
     fn check_updates<'a>(&'a self, space: &'a SpaceSelector) -> BoxFuture<'a, Result<UpdateCheck>> {
         let updated = (self.updated.lock().unwrap().iter()).any(|id| space.given_id() == Some(id));
         Box::pin(async move {

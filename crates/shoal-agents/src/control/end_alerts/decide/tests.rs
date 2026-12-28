@@ -152,7 +152,7 @@ fn a_stop_mid_turn_names_a_disabled_recovery() {
 }
 
 #[test]
-fn a_recorded_stop_restores_automatically_only_with_a_resume_command() {
+fn a_recorded_stop_restores_a_sleeping_agent_and_one_with_a_resume_command() {
     let load = Protection::load(Pressure::Memory(
         shoal_protocol::test_support::pressure::IN_USE,
     ));
@@ -161,11 +161,13 @@ fn a_recorded_stop_restores_automatically_only_with_a_resume_command() {
         Restore::of(&load, false, true),
         Restore::of(&load, true, false),
         Restore::of(&idle, true, false),
+        Restore::of(&idle, false, false),
         Restore::of(&load, true, true),
     ];
     let expected = [
         Restore::NoResumeCommand,
         Restore::RecoveryDisabled,
+        Restore::Automatic,
         Restore::Automatic,
         Restore::Automatic,
     ];

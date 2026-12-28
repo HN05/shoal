@@ -278,6 +278,11 @@ Shoal to wait for updates or for the agent to take them. The wrapper keeps
 the phase of the wait so an upgrade after submission cannot prompt twice.
 Dropping the wait ends the helper when the agent exits.
 
+Such a wrapper cannot read the updates its prompt would carry, so the daemon
+leaves its wait unanswered. When a wake falls due, it
+[replaces the wrapper](agent-lifecycle.md#wrapper-upgrades), and the agent takes
+the updates from its new one.
+
 The space log records a wrapper's failed wake attempt with its error. The
 agent owns the terminal, so the user may never see the wrapper's stderr.
 
@@ -297,6 +302,11 @@ sends its updates as prompts instead: the text a delivery hook gives, from the
 same daemon source. ACP v1 delivers nothing mid-turn, so the wrapper waits for
 the wake that a wake prompt waits for: an idle agent with updates. It reports
 the woken turn before it sends the prompt, as the wake hook does.
+
+No hook reports the agent's turns, so the wrapper tries each report until a
+daemon answers, through the installed Shoal once an upgraded daemon refuses it.
+A daemon that missed the end of a turn would count the agent as working and
+never wake it.
 
 ACP v1 also takes one prompt at a time. The wrapper thus sends prompts one
 after another, so updates that arrive during a turn wait for its end and go

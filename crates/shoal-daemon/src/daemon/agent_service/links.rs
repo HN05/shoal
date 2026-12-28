@@ -3,13 +3,12 @@ use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::forge::items::link::LinkKind;
 use crate::forge::items::reference::ItemInput;
-use crate::model::Relation;
-use crate::model::Workspace;
+use crate::model::{Relation, Space, Workspace};
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Links;
 use shoal_agents::queue::wake::UpdateCheck;
-use shoal_ids::space_ids::SpaceId;
+use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::links::issue::Claim;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::CommitId;
@@ -32,6 +31,14 @@ impl Links for Manager {
 
     fn agent_updates_recorded<'a>(&'a self, id: &'a SpaceId) -> BoxFuture<'a, Result<bool>> {
         Box::pin(self.agent_updates_recorded(id))
+    }
+
+    fn wake_due<'a>(
+        &'a self,
+        space: &'a Space,
+        hooked: Option<&'a ExecutionId>,
+    ) -> BoxFuture<'a, Result<bool>> {
+        Box::pin(self.wake_due(space, hooked))
     }
 
     fn check_updates<'a>(

@@ -58,6 +58,7 @@ mod moving;
 pub mod oom_kills;
 #[cfg(target_os = "linux")]
 pub mod oom_scores;
+pub mod outdated_wrappers;
 pub mod outside_memory;
 pub mod overload;
 pub mod overload_recovery;
@@ -72,6 +73,7 @@ pub mod queue;
 pub mod queued_starts;
 mod reliefs;
 pub mod reopening;
+mod replacements;
 pub mod restart_recovery;
 pub mod restarts;
 pub mod resumes;

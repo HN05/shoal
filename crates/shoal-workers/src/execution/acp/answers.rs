@@ -20,7 +20,7 @@ const APPROVAL_POLL: Duration = Duration::from_secs(2);
 
 /// The retry delays are spread, so the agents of a restarted daemon do not all
 /// ask at once.
-fn daemon_retries() -> ExponentialBuilder {
+pub(super) fn daemon_retries() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
         .with_max_delay(RETRY_INTERVAL)

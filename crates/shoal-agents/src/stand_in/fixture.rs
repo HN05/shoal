@@ -11,7 +11,8 @@ use shoal_protocol::{
     model::{Repository, Space, Workspace},
     paths::Paths,
     scope_tokens::ScopeToken,
-    state::WorkspaceState,
+    space_names::SpaceSelector,
+    state::{AgentState, WorkspaceState},
 };
 use shoal_terminal::sessions::Host;
 
@@ -30,6 +31,16 @@ pub(crate) struct Fixture {
     pub(crate) recorded: Recorded,
     /// The hosts the places of agents run in.
     hosts: Vec<Arc<dyn Host>>,
+}
+
+/// A command the agent of `execution` left running in a process group of
+/// its own.
+pub(crate) fn background_command(execution: &ExecutionId) -> tokio::process::Child {
+    let mut command = shoal_core::test_support::marked_child();
+    (command.env_clear())
+        .env("SHOAL_TEST_PROCESS", "1")
+        .env(crate::env::EXECUTION_ID, execution.as_str());
+    shoal_core::test_support::spawn_marked_child(command.process_group(0))
 }
 
 impl Fixture {
@@ -330,6 +341,34 @@ impl Fixture {
                 workspace.error = error;
             }
         });
+    }
+
+    /// A workspace whose connected agent `name` idles, which a restart can
+    /// resume when `resumable`.
+    pub(crate) async fn idle_agent(
+        &self,
+        name: &str,
+        resumable: bool,
+    ) -> (Workspace, crate::executions::StartedExecution) {
+        use shoal_daemon_base::callers::Caller;
+        let workspace = self.workspace("agents").await;
+        let (agents, daemon, id) = (&self.agents, &*self.daemon, &workspace.id);
+        let kind = crate::executions::ExecutionKind::Command;
+        let execution = agents
+            .begin_execution(daemon, id.as_str(), None, kind, Caller::root())
+            .await
+            .unwrap();
+        let agent = shoal_protocol::executions::TrackedAgent::named(name);
+        let (run, limit) = (&execution.plan.id, std::time::Duration::ZERO);
+        agents
+            .track_agent(daemon, run, &agent, id, &workspace.name, resumable, limit)
+            .await;
+        let (selector, reporter) = (SpaceSelector::id(id), Some(run.clone()));
+        agents
+            .set_agent_state(daemon, &selector, AgentState::Idle, reporter, None)
+            .await
+            .unwrap();
+        (workspace, execution)
     }
 
     /// Record a running execution `id` in `workspace` whose wrapper

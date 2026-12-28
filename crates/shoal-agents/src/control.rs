@@ -166,6 +166,8 @@ pub struct Agent {
     started: Instant,
     recover: bool,
     stop: watch::Sender<bool>,
+    /// The release its wrapper runs.
+    pub(crate) wrapper: crate::outdated_wrappers::WrapperRelease,
     /// When Shoal last started typing into its terminal, which makes the
     /// keys it reads then Shoal's, not the user's.
     pub typed_at: Option<crate::time::UnixTime>,
@@ -207,6 +209,11 @@ impl Agent {
         }
         anyhow::ensure!(!*self.stop.borrow(), "{} is already stopping", self.name);
         Ok(())
+    }
+
+    /// Whether a restart can resume its session.
+    pub(crate) fn resumable(&self) -> bool {
+        self.recover
     }
 
     /// Whether the agent is connected and nothing is stopping it.
@@ -354,6 +361,7 @@ impl Agents {
                 .unwrap_or_else(Instant::now),
             recover,
             stop: stop.clone(),
+            wrapper: Default::default(),
             typed_at: None,
             unrecorded_stop: None,
         };
@@ -389,6 +397,7 @@ impl Agents {
             started: Instant::now(),
             recover: false,
             stop,
+            wrapper: Default::default(),
             typed_at: None,
             unrecorded_stop: None,
         };

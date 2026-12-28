@@ -62,7 +62,7 @@ use shoal_protocol::{
 
 use crate::{Agents, daemon::*};
 
-pub(crate) use fixture::Fixture;
+pub(crate) use fixture::{Fixture, background_command};
 
 /// The alerts `state` records for the user, oldest first, each by its kind,
 /// the space it names and its message.
@@ -118,6 +118,9 @@ pub(crate) struct State {
     pub(crate) state_failures: Mutex<Vec<(SpaceSelector, String)>>,
     /// The spaces an update waits for.
     pub(crate) updated: Mutex<Vec<SpaceId>>,
+    /// The spaces whose wake was asked after, each with the execution whose
+    /// hook makes it otherwise.
+    pub(crate) wakes_asked: Mutex<Vec<(SpaceId, Option<ExecutionId>)>>,
     pub(crate) check_reopen_gate: std::sync::atomic::AtomicBool,
     pub(crate) reopened: Mutex<Vec<(SpaceId, usize)>>,
     pub(crate) settled: Mutex<Vec<SpaceId>>,

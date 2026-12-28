@@ -109,8 +109,8 @@ pub struct Paused {
 /// How to save the agent `halt` paused. Its wrapper restores it when
 /// protection stopped it to restore it and the agent restores on its own.
 /// The agent queue does when a signal ended its session or the system shut
-/// down, which leaves it no wrapper but needs no user either. Otherwise the
-/// user does.
+/// down, which leaves it no wrapper but needs no user either, or when an agent
+/// its wrapper cannot restore was put to sleep. Otherwise the user does.
 pub fn decide(halt: &Halt, paused: Paused) -> Saving {
     let restorer = match halt {
         Halt::Protection { recover: true, .. } if paused.restores && paused.wrapper_known => {
@@ -118,6 +118,11 @@ pub fn decide(halt: &Halt, paused: Paused) -> Saving {
         }
         Halt::Ended { ending, .. } if paused.restores && !ending.closed => Restorer::Queue,
         Halt::Shutdown { .. } if paused.restores => Restorer::Queue,
+        // Shoal puts such an agent to sleep only for a launch to resume it.
+        Halt::Protection {
+            cause: EndCause::IdleSleep,
+            ..
+        } if !paused.restores => Restorer::Queue,
         _ => Restorer::User,
     };
     Saving {

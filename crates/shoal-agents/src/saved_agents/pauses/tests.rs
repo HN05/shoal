@@ -75,6 +75,20 @@ fn an_agent_without_a_restore_command_waits_for_the_user_whatever_stopped_it() {
 }
 
 #[test]
+fn the_queue_restores_a_sleeping_agent_its_wrapper_cannot() {
+    let sleep = Halt::Protection {
+        recover: false,
+        cause: EndCause::IdleSleep,
+    };
+    let paused = Paused {
+        restores: false,
+        ..RESTORES
+    };
+    assert_eq!(decide(&sleep, paused).restorer, Restorer::Queue);
+    assert_eq!(decide(&sleep, RESTORES).restorer, Restorer::User);
+}
+
+#[test]
 fn an_unknown_wrapper_cannot_wait_to_restore_its_agent() {
     let paused = Paused {
         wrapper_known: false,
@@ -202,8 +216,8 @@ proptest::proptest! {
 
     /// Only an agent's waiting wrapper restores one protection stopped to
     /// restore, only the agent queue one a signal or shutdown ended without
-    /// the user closing its place, and nothing but the user one that needs
-    /// the user.
+    /// the user closing its place or one put to sleep that only a launch
+    /// restores, and nothing but the user one that needs the user.
     #[test]
     fn each_restorer_takes_only_the_agents_it_can_restore(
         halt in halts(),
@@ -218,6 +232,10 @@ proptest::proptest! {
             restorer == Restorer::Wrapper,
             waits && restores && wrapper_known
         );
-        proptest::prop_assert_eq!(restorer == Restorer::Queue, ended && restores);
+        let asleep = matches!(halt, Halt::Protection { cause: EndCause::IdleSleep, .. });
+        proptest::prop_assert_eq!(
+            restorer == Restorer::Queue,
+            (ended && restores) || (asleep && !restores)
+        );
     }
 }

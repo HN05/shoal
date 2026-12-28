@@ -60,18 +60,43 @@ async fn the_relay_refuses_requests_outside_the_wrappers_allowlist() {
         None,
     );
     for report in [
-        r#"{"set_agent_state":{"workspace":"w","state":"idle"}}"#,
-        r#"{"report_turn_failure":{"workspace":"w","failure":"overloaded"}}"#,
+        r#"{"start_woken_turn":{"workspace":"w"}}"#,
+        r#"{"report_wake_end":{"space":"w","ended":"stopped"}}"#,
     ] {
         assert!(send_relayed(&paths, report).await.is_err(), "{report}");
     }
     assert!(send_relayed(&paths, "not json").await.is_err());
-    // After an upgrade, the keys an agent reads reach the daemon this way
-    // too.
+    // After an upgrade, the keys an agent reads and the turns of an ACP agent
+    // reach the daemon this way too.
     let (_daemon, methods) = daemon_speaking(&paths, crate::protocol::VERSION);
-    let input = r#"{"report_input":{"workspace":"w","execution":"e","at":1700000000}}"#;
-    assert_eq!(send_relayed(&paths, input).await.unwrap(), 0);
-    assert_eq!(*methods.lock().unwrap(), ["report_input"]);
+    for report in [
+        r#"{"report_input":{"workspace":"w","execution":"e","at":1700000000}}"#,
+        r#"{"set_agent_state":{"workspace":"w","state":"idle"}}"#,
+        r#"{"report_turn_failure":{"workspace":"w","failure":"overloaded"}}"#,
+    ] {
+        assert_eq!(send_relayed(&paths, report).await.unwrap(), 0);
+    }
+    let sent = ["report_input", "set_agent_state", "report_turn_failure"];
+    assert_eq!(*methods.lock().unwrap(), sent);
+}
+
+#[tokio::test]
+async fn a_relayed_request_tells_a_refusal_from_an_unreachable_daemon() {
+    let root = tempfile::tempdir().unwrap();
+    let paths = CommandPaths::new(crate::paths::Paths::for_test(root.path()), None);
+    let report = r#"{"set_agent_state":{"workspace":"w","state":"idle"}}"#;
+    assert!(send_relayed(&paths, report).await.is_err());
+    let (_daemon, _) = crate::test_daemon::daemon_refusing(&paths, crate::protocol::VERSION, &[0]);
+    assert_eq!(send_relayed(&paths, report).await.unwrap(), REFUSED);
+
+    let binary = root.path().join("shoal");
+    for (status, refused) in [(REFUSED, true), (1, false)] {
+        crate::test_support::install_test_script(&binary, "#!/bin/sh\nexit 1\n");
+        let origin = Executable::at(binary.clone());
+        crate::test_support::install_test_script(&binary, format!("#!/bin/sh\nexit {status}\n"));
+        let error = relay(&paths, &origin, report).await.unwrap_err();
+        assert_eq!(error.is::<RemoteError>(), refused, "{status}: {error:#}");
+    }
 }
 
 #[tokio::test]
