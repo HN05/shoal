@@ -191,7 +191,11 @@ pub async fn create_pending_worktree(
         workspace,
         worktree,
     };
-    request(daemon, method).await
+    // Seed admission can take longer than REQUEST_TIMEOUT. Abandoning this
+    // request would leave the daemon creating the worktree without a worker
+    // to run setup once it finishes.
+    let (_stream, body) = crate::connection::open(daemon, method).await?;
+    body.into_result()?.try_into()
 }
 
 /// The hook of `kind` of `workspace`'s worktree, or of `worktree` that

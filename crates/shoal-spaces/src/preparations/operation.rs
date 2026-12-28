@@ -108,6 +108,14 @@ pub fn under_way(state: &State, workspace: &SpaceId) -> Result<bool> {
     Ok((recorded.iter()).any(|preparing| preparing.record.worktree.is_none()))
 }
 
+pub fn creation_cancelled(state: &State, workspace: &SpaceId) -> Result<bool> {
+    Ok(of_workspace(state, workspace)?.iter().any(|preparing| {
+        preparing.state == PreparationState::Creating
+            && preparing.record.worktree.is_none()
+            && preparing.record.cancelled
+    }))
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Asked<'a> {
     pub(super) steps: &'a StoredSteps,

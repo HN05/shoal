@@ -64,6 +64,7 @@ pub mod test_daemon {
     };
     pub use shoal_agents::failed_wakes::Waiting as FailedWakes;
     pub use shoal_daemon_base::operations::fake;
+    pub use shoal_spaces::preparations::under_way as preparation_under_way;
 }
 
 /// Run the daemon in this process, given its state, the environment it

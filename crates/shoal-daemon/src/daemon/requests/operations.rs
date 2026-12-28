@@ -209,6 +209,9 @@ pub(super) async fn handle(
                 .cancel_conversion_waiting_on(&**manager, &entry.workspace, &operation.id)
                 .await?;
             let preparation = manager.spaces.cancel_preparation(&operation.id).await?;
+            if preparation == Some(true) {
+                manager.repositories.recheck_seed_waits();
+            }
             let merge = manager.spaces.cancel_merge(&operation.id).await?;
             let unmerge = manager.spaces.cancel_unmerge(&operation.id).await?;
             let recorded = revert.or(opening).or(push).or(preparation);

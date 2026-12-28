@@ -212,8 +212,10 @@ waits for runs after all priorities and displaces nothing.
 
 `shoal queue` names the caches an entry waits for, and when its patience
 ends. For an [exclusive cache](setup.md#exclusive-caches) it names the space or
-warming that holds it. `shoal queue start` on a launch starts the warmings it
-waits for. On a command or warming, it starts that entry at once without them,
+warming that holds it. During worktree creation, `shoal queue start` on a
+launch ends the wait for warmings and lets setup finish. At admission it
+starts the warmings the launch waits for. On a command or warming, it
+starts that entry at once without them,
 but fails while another holds an exclusive cache the entry waits for.
 
 ## Restores

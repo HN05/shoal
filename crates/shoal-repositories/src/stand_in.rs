@@ -244,6 +244,7 @@ pub(crate) struct Recorded {
     pub(crate) cache_claims: Arc<Mutex<HashSet<shoal_ids::cache_claim_ids::CacheClaimId>>>,
     /// The caches whose warmings of an earlier daemon hold exclusive caches.
     pub(crate) left_warmings: Arc<Mutex<Vec<String>>>,
+    pub(crate) cancelled_creations: Arc<Mutex<HashSet<SpaceId>>>,
     pub(crate) asked_at_once: Arc<Mutex<Vec<SpaceId>>>,
     pub(crate) on_reserve: worktrees::OnReserve,
 }

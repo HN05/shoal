@@ -21,6 +21,10 @@ use crate::{
 };
 
 impl Spaces for Manager {
+    fn creation_cancelled(&self, id: &SpaceId) -> Result<bool> {
+        shoal_spaces::preparations::creation_cancelled(&self.store.state(), id)
+    }
+
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
         Box::pin(self.spaces.space(selector))
     }

@@ -16,6 +16,10 @@ impl Recorded {
 }
 
 impl Spaces for Recorded {
+    fn creation_cancelled(&self, id: &SpaceId) -> Result<bool> {
+        Ok(self.cancelled_creations.lock().unwrap().contains(id))
+    }
+
     fn space<'a>(&'a self, selector: &'a SpaceSelector) -> BoxFuture<'a, Result<Space>> {
         let space = self.recorded(selector);
         Box::pin(async move { space.with_context(|| format!("no space {selector}")) })

@@ -168,6 +168,14 @@ A build can run for longer than the user will wait. When they ask to start
 an agent at once, take the best available snapshot even while its worktree
 already waits. A slower first build is the cost they chose.
 
+The preparation worker waits for worktree creation without the ordinary
+request timeout. Timing out would make it report a failure and end the
+preparation while the daemon still waits for a seed. Cancelling a preparation
+during creation wakes the wait. The creator takes the best available
+snapshots for a later setup and the worker stops before running setup.
+Only the current preparation's cancellation counts, so a retry can wait
+for a seed again.
+
 A preparation's patience counts from when it starts to wait, in memory. A
 daemon restart prepares the worktree anew, so its patience starts over.
 

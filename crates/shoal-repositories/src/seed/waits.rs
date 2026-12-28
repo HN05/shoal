@@ -248,6 +248,15 @@ impl Repositories {
             }
             let caches: Vec<&str> = awaited.iter().map(|awaited| &*awaited.cache).collect();
             let caches = caches.join(", ");
+            // A cancelled preparation still leaves its checkout for a later setup.
+            match daemon.spaces().creation_cancelled(&workspace.id) {
+                Ok(true) => return true,
+                Ok(false) => {}
+                Err(error) => {
+                    log!("the cancellation of {name} could not be checked: {error:#}");
+                    return true;
+                }
+            }
             if daemon.queue().asked_at_once(&workspace.id) {
                 log!("{name} starts at once, without waiting for the warming of {caches}");
                 return true;

@@ -63,6 +63,26 @@ async fn reply_with<T>(
 }
 
 #[tokio::test(start_paused = true)]
+async fn worktree_creation_can_wait_for_a_seed_past_the_request_timeout() -> Result<()> {
+    let temp = tempfile::tempdir_in("/tmp")?;
+    let paths = Paths::for_test(temp.path());
+    paths.prepare()?;
+    let listener = UnixListener::bind(&paths.socket)?;
+    let workspace = shoal_protocol::test_support::workspace("child", "repo", "branch", temp.path());
+    let selector = shoal_protocol::space_names::SpaceSelector::id(&workspace.id);
+    let creating = tokio::spawn(async move {
+        crate::workspaces::create_pending_worktree(&paths, selector, None).await
+    });
+    let (mut stream, _) = listener.accept().await?;
+    let request: Request = protocol::read(&mut stream).await?;
+    tokio::time::advance(timing::REQUEST_TIMEOUT * 2).await;
+    let reply = Response::new(request.id, Body::Workspace(workspace.clone()));
+    protocol::write(&mut stream, &reply).await?;
+    assert_eq!(creating.await??, workspace);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn awaited_replies_survive_a_daemon_restart() -> Result<()> {
     let temp = tempfile::tempdir_in("/tmp")?;
     let paths = Paths::for_test(temp.path());

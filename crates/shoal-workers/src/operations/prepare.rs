@@ -263,3 +263,6 @@ async fn leave_waiting(
         }
     }
 }
+
+#[cfg(test)]
+mod seed_wait;

@@ -257,3 +257,68 @@ async fn a_cache_s_outputs_are_no_change_for_the_caches_after_it() {
     assert!(root.join("a/link").is_symlink());
     assert_eq!(fs::read_to_string(root.join("b/built")).unwrap(), "b");
 }
+
+#[tokio::test]
+async fn cancelling_creation_takes_the_available_snapshot_without_waiting_for_a_new_one() {
+    use crate::seed::state::{Progress, SeedKey};
+    use shoal_core::test_support::stalls::guard;
+
+    let fixture = Fixture::new().await;
+    if !native_cloning(fixture.root.path()) {
+        return;
+    }
+    let checkout = repository(fixture.root.path(), "repo");
+    fs::write(checkout.join(".shoal.toml"), "setup.presets = ['cargo']\n").unwrap();
+    commit(&checkout, ".shoal.toml");
+    let old = lock(&checkout, "v1\n");
+    let repo = fixture.register(checkout.display()).await;
+    freeze_cache(&fixture, &repo, CARGO_TARGET_CACHE, &old, |seed| {
+        fs::create_dir_all(seed.join("target")).unwrap();
+        fs::write(seed.join("target/commit"), &old).unwrap();
+    })
+    .await;
+    lock(&checkout, "v2\n");
+    let workspace = fixture.record_workspace(&repo, "cancelled", None).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let settings = repositories
+        .workspace_settings(daemon, &workspace)
+        .await
+        .unwrap();
+    let seed = SeedKey::new(&repo.id, CARGO_TARGET_CACHE);
+    repositories
+        .seeds
+        .record_progress(&seed, Some(Progress::Behind));
+
+    let applying = repositories.apply_seed(
+        daemon,
+        &repo,
+        &workspace,
+        &settings,
+        SeedStart::AfterPendingBuild,
+    );
+    tokio::pin!(applying);
+    let waiting = async {
+        while repositories
+            .prepares_for_seed_build(&workspace.id)
+            .is_empty()
+        {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::select! {
+        () = &mut applying => panic!("creation missed the pending warming"),
+        () = guard("the newer warming", waiting) => {}
+    }
+    fixture
+        .recorded
+        .cancelled_creations
+        .lock()
+        .unwrap()
+        .insert(workspace.id.clone());
+    repositories.recheck_seed_waits();
+    guard("snapshot selection after cancellation", applying).await;
+    assert_eq!(
+        fs::read_to_string(workspace.path.join("target/commit")).unwrap(),
+        old
+    );
+}
