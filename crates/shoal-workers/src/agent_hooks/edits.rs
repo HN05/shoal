@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use anyhow::Result;
 use shoal_protocol::edits::{Edit, LeftOut, MAX_SNAPSHOT_FILE_BYTES, RecordedToolEdit};
 
@@ -17,6 +19,42 @@ pub async fn report(paths: &CommandPaths, integration: IntegrationKind) -> Resul
         shoal_core::outln!("{}", super::output(&event.to_string(), &context));
     }
     Ok(0)
+}
+
+/// Refuses the call of an edit tool that would write in the checkout of a
+/// space without a worktree.
+pub async fn check_writes(paths: &CommandPaths, integration: IntegrationKind) -> Result<i32> {
+    let Some(event) = super::input::event() else {
+        return Ok(0);
+    };
+    let Some(writes) = self::integration(integration).tool_writes(&event) else {
+        return Ok(0);
+    };
+    let checked = crate::client::edits::check_writes(paths, writes).await?;
+    if let Some(refused) = checked.refused {
+        let refusal =
+            crate::agents::hooks::refusal(&checkout_refusal(&refused, checked.worktree.as_deref()));
+        shoal_core::outln!("{refusal}");
+    }
+    Ok(0)
+}
+
+fn checkout_refusal(refused: &Path, worktree: Option<&Path>) -> String {
+    let instead = match worktree {
+        Some(worktree) => format!(
+            "This space's worktree is {}. End your turn: Shoal restarts you there once its setup \
+             succeeds",
+            worktree.display()
+        ),
+        None => "Run `shoal worktree add <branch>` to give this space a worktree, then end your \
+                 turn: Shoal restarts you in it"
+            .to_owned(),
+    };
+    format!(
+        "{} is in the repository's checkout, which other spaces and the user share, so agents \
+         edit nothing there. {instead}, carrying on with this conversation.",
+        refused.display()
+    )
 }
 
 fn context(recorded: &RecordedToolEdit) -> Option<String> {

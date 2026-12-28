@@ -718,8 +718,20 @@ Shoal attributes edits itself, and the agent corrects what it cannot tell.
 Detecting the writing process instead needs root, or an Apple entitlement on
 macOS. Library injection misses the system binaries that shell commands use.
 
-Agents without Shoal's hooks report no tool calls, so they get no record. A
-chat changes no files of its own.
+Agents without Shoal's hooks report no tool calls, so they get no record.
+
+### Edits in the checkout
+
+An agent of a space without a worktree works in the repository's checkout,
+which the user and every other such space share. Before one of its edit tools
+runs, a hook asks the daemon whether the files are in the checkout. The daemon
+refuses those and names `shoal worktree add`. A space that adds its worktree
+is checked until its agent moves there, which takes the end of its turn and a
+setup that succeeds. The space's temporary directory and worktrees inside the
+checkout are not part of it.
+
+The hook covers edit tools alone. What a shell command writes shows only once
+it has run.
 
 ### Edit tools
 

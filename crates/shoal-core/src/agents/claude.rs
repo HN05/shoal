@@ -160,6 +160,10 @@ impl Integration for Claude {
         edits::edit(event)
     }
 
+    fn tool_writes(&self, event: &Value) -> Option<Vec<std::path::PathBuf>> {
+        edits::writes(event)
+    }
+
     fn refusal_event(&self, event: &Value) -> Option<super::refused_calls::RefusalEvent> {
         refusals::event(event)
     }
@@ -188,7 +192,14 @@ fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
         Some(_) => subagent_hooks(&shoal),
         None => Vec::new(),
     };
-    let edits = workspace.map(|_| edit_hooks(&shoal)).into_iter().flatten();
+    let edits = match workspace {
+        Some(_) => edit_hooks(&shoal).to_vec(),
+        None => vec![hooks::checkout_writes(
+            &shoal,
+            IntegrationKind::Claude,
+            edits::WRITING,
+        )],
+    };
     let groups = hooks::messages(&shoal, IntegrationKind::Claude)
         .chain(state_hooks(&shoal))
         .chain([hooks::plan(&shoal, IntegrationKind::Claude, plan::TOOLS)])

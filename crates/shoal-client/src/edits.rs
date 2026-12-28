@@ -1,6 +1,8 @@
+use std::path::PathBuf;
+
 use anyhow::Result;
 use shoal_protocol::{
-    edits::{Edit, EditDiff, EditNumber, RecordedToolEdit, ToolEdit},
+    edits::{CheckedWrites, Edit, EditDiff, EditNumber, RecordedToolEdit, ToolEdit},
     protocol::{EditFilter, EditMethod},
     space_names::SpaceSelector,
     threads::ThreadNumber,
@@ -12,6 +14,10 @@ use crate::connection::{Daemon, pages, request};
 /// reports it; what the agent is told about it.
 pub async fn record(daemon: &impl Daemon, edit: ToolEdit) -> Result<RecordedToolEdit> {
     request(daemon, EditMethod::RecordEdit { edit }).await
+}
+
+pub async fn check_writes(daemon: &impl Daemon, paths: Vec<PathBuf>) -> Result<CheckedWrites> {
+    request(daemon, EditMethod::CheckWrites { paths }).await
 }
 
 pub async fn list(daemon: &impl Daemon, filter: EditFilter) -> Result<Vec<Edit>> {

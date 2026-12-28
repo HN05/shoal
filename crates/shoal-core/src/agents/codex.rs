@@ -114,6 +114,10 @@ impl Integration for Codex {
         edits::edit(event)
     }
 
+    fn tool_writes(&self, event: &Value) -> Option<Vec<std::path::PathBuf>> {
+        edits::writes(event)
+    }
+
     /// Ctrl-C, which quits Codex only when pressed again.
     fn interrupt_key(&self) -> Option<&'static str> {
         Some("\x03")
@@ -149,10 +153,16 @@ fn hook_groups(space: AgentSpace, shoal: &str) -> serde_json::Map<String, Value>
     let subagents = space.workspace().map(|_| hooks::subagent(shoal));
     // Codex's matchers name its tools as it chooses; the report picks the
     // calls that change files.
-    let edits = (space.workspace().into_iter()).flat_map(|_| {
-        ["PreToolUse", "PostToolUse"]
+    let edits = match space.workspace() {
+        Some(_) => ["PreToolUse", "PostToolUse"]
             .map(|event| (event, hooks::edits(shoal, IntegrationKind::Codex, None)))
-    });
+            .to_vec(),
+        None => vec![hooks::checkout_writes(
+            shoal,
+            IntegrationKind::Codex,
+            edits::WRITING,
+        )],
+    };
     let groups = hooks::messages(shoal, IntegrationKind::Codex)
         .chain(state_hooks(shoal))
         .chain([hooks::plan(shoal, IntegrationKind::Codex, plan::TOOLS)])

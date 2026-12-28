@@ -106,7 +106,13 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_what_needs_a_worktree() {
     let brief = shared["SubagentStart"].as_array_mut().unwrap().pop();
     let brief = brief.unwrap().to_string();
     assert!(brief.contains("subagent-start"), "{brief}");
-    assert_eq!(chat["hooks"], Value::Object(shared));
+    let mut hooks = chat["hooks"].as_object().unwrap().clone();
+    let before_tools = hooks["PreToolUse"].as_array_mut().unwrap();
+    let checks = |group: &Value| group.to_string().contains("internal check-writes");
+    let checked: Vec<Value> = before_tools.extract_if(.., |group| checks(group)).collect();
+    assert_eq!(checked.len(), 1);
+    assert_eq!(checked[0]["matcher"], "Edit|Write|MultiEdit|NotebookEdit");
+    assert_eq!(hooks, shared);
     assert_eq!(chat["permissions"], workspace["permissions"]);
     assert!(chat.get("autoMode").is_none(), "{chat}");
 }

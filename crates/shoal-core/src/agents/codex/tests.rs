@@ -26,10 +26,13 @@ fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
         workspace_starts.contains("subagent-start"),
         "{workspace_starts}"
     );
-    assert_eq!(
-        hook_groups(&chat),
-        without_change_reports(hook_groups(&workspace))
-    );
+    let mut in_chat = hook_groups(&chat);
+    let checked = in_chat.remove("PreToolUse").unwrap();
+    assert_eq!(checked.len(), 1);
+    assert_eq!(checked[0]["matcher"].as_str(), Some("apply_patch"));
+    let command = checked[0].to_string();
+    assert!(command.contains("internal check-writes"), "{command}");
+    assert_eq!(in_chat, without_change_reports(hook_groups(&workspace)));
     assert_eq!(other_args(&chat), other_args(&workspace));
 }
 
@@ -186,10 +189,12 @@ fn a_move_recomputes_only_the_chats_own_approvals() {
         original.keys().collect::<Vec<_>>(),
         moved.keys().collect::<Vec<_>>()
     );
-    assert_eq!(moved.len(), 10);
+    assert_eq!(moved.len(), 11);
     for (key, entry) in moved {
         assert_ne!(entry, original[&key], "{key}");
-        assert_eq!(entry, workspace[&key], "{key}");
+        // A chat checks its writes there, where a workspace records its edits.
+        let own = key.contains(":pre_tool_use:");
+        assert_eq!(entry != workspace[&key], own, "{key}");
     }
 }
 

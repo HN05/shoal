@@ -38,11 +38,7 @@ pub(super) fn hooks() -> impl Iterator<Item = (&'static str, Value)> {
 
 impl Refusal {
     fn group(&self) -> (&'static str, Value) {
-        let decision = json!({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
-            "permissionDecisionReason": self.reason,
-        }});
+        let decision = crate::agents::hooks::refusal(self.reason);
         let group = json!({
             "matcher": self.matcher,
             "hooks": [{

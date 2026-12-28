@@ -58,6 +58,9 @@ pub(in crate::cli::commands) async fn run(
         InternalCommand::Edit(EditHookArgs { integration }) => {
             agent_hooks::edits::report(&ctx.paths, integration).await
         }
+        InternalCommand::CheckWrites(CheckWritesArgs { integration }) => {
+            agent_hooks::edits::check_writes(&ctx.paths, integration).await
+        }
         InternalCommand::RefusedCall(RefusedCallArgs { integration }) => {
             agent_hooks::refused_calls::handle(integration)
         }

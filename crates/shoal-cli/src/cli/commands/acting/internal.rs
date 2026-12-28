@@ -24,6 +24,7 @@ pub(super) fn acting(command: &InternalCommand) -> Option<Acting> {
         | InternalCommand::TurnInterrupted(_)
         | InternalCommand::Plan(_)
         | InternalCommand::Edit(_)
+        | InternalCommand::CheckWrites(_)
         | InternalCommand::RefusedCall(_)
         | InternalCommand::Deliver(_)
         | InternalCommand::Wake(_)

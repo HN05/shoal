@@ -498,6 +498,7 @@ coverage! {
     }
     Edit(EditMethod) {
         RecordEdit => Excluded(HOOKS),
+        CheckWrites => Excluded(HOOKS),
         ListEdits => Exposed(&["shoal/edits/list"]),
         EditDiffs => Exposed(&["shoal/edits/diffs"]),
         ClaimEdits => Exposed(&["shoal/edits/claim"]),

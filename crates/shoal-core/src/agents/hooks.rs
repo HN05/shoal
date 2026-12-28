@@ -228,6 +228,38 @@ pub(crate) fn edits(
     group
 }
 
+/// The group that refuses a write in the checkout of a space without a
+/// worktree. A check that fails lets the tool run.
+pub(crate) fn checkout_writes(
+    shoal: &str,
+    integration: crate::ai::IntegrationKind,
+    matcher: &str,
+) -> (&'static str, Value) {
+    let command = format!(
+        "{shoal} internal check-writes --integration {} 2>/dev/null || true",
+        crate::shell::quote(&[integration.as_str()])
+    );
+    let group = json!({
+        "matcher": matcher,
+        "hooks": [{"type": "command", "command": command, "timeout": 10}],
+    });
+    ("PreToolUse", group)
+}
+
+/// What a `PreToolUse` hook prints to refuse its call.
+pub fn refusal(reason: &str) -> Value {
+    json!({"hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": reason,
+    }})
+}
+
+/// A path a tool's input names, from the directory its hook event gives.
+pub(crate) fn absolute(event: &Value, path: &str) -> std::path::PathBuf {
+    std::path::Path::new(event["cwd"].as_str().unwrap_or_default()).join(path)
+}
+
 /// How long an edit hook may take: it snapshots the worktree.
 const EDIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 

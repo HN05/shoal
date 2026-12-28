@@ -2087,6 +2087,7 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
         hooks.collect::<std::collections::BTreeSet<_>>(),
         [
             "hooks.PostToolUse",
+            "hooks.PreToolUse",
             "hooks.SessionStart",
             "hooks.Stop",
             "hooks.SubagentStart",

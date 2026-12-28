@@ -26,6 +26,11 @@ pub(super) async fn handle(
                 .record_tool_edit(&**manager, caller, edit)
                 .await?,
         ),
+        EditMethod::CheckWrites { paths } => Body::CheckedWrites(
+            (manager.coordination)
+                .check_writes(&**manager, caller, paths)
+                .await?,
+        ),
         EditMethod::ListEdits { filter } => {
             let listed = manager.coordination.edits(&**manager, caller, filter).await;
             return Ok(Answer::pages(listed, Body::Edits));
@@ -73,6 +78,7 @@ impl Checked for EditMethod {
         match self {
             Self::ClaimEdits { .. } | Self::UnclaimEdits { .. } => Some(TargetCheck::Space),
             Self::RecordEdit { .. }
+            | Self::CheckWrites { .. }
             | Self::ListEdits { .. }
             | Self::EditDiffs { .. }
             | Self::ReportEdits { .. } => None,
@@ -91,7 +97,9 @@ impl Scoped for EditMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            EditMethod::RecordEdit { .. } | EditMethod::ReportEdits { .. } => None,
+            EditMethod::RecordEdit { .. }
+            | EditMethod::CheckWrites { .. }
+            | EditMethod::ReportEdits { .. } => None,
             EditMethod::ListEdits { filter } | EditMethod::EditDiffs { filter } => {
                 match filter.thread {
                     Some(_) => None,
@@ -110,6 +118,7 @@ impl Scoped for EditMethod {
                 Need::Read(Reading::Only)
             }
             EditMethod::RecordEdit { .. }
+            | EditMethod::CheckWrites { .. }
             | EditMethod::ClaimEdits { .. }
             | EditMethod::ReportEdits { .. }
             | EditMethod::UnclaimEdits { .. } => Need::Control,

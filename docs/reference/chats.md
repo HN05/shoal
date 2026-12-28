@@ -18,6 +18,10 @@ start in a checkout or pick a repository. Use `--agent` to override the
 default. The launcher runs in the checkout and must use placeholders
 available there.
 
+Shoal refuses the edit tools of a chat's Claude Code or Codex agent in the
+checkout, which you and other chats share. The agent
+[adds a worktree](#give-a-chat-a-worktree) first.
+
 ### Instructions
 
 Use `--prompt` to [give the chat a task](agents.md#start-an-agent).

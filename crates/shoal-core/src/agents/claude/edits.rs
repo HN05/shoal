@@ -2,12 +2,27 @@
 //! `Write` and `MultiEdit` pass the edit itself, the patch Claude Code
 //! made of it, while a `Bash` command and `NotebookEdit`, whose result
 //! carries no patch, are snapshotted before and after.
+use std::path::PathBuf;
+
 use serde_json::Value;
 use shoal_protocol::edits::{Hunk, ToolEdit, header_start, split};
 
 pub(super) const SNAPSHOTTED: &str = "Bash|NotebookEdit";
 
 pub(super) const CHANGING: &str = "Bash|NotebookEdit|Edit|Write|MultiEdit";
+
+/// The tools whose input names the file they write.
+pub(super) const WRITING: &str = "Edit|Write|MultiEdit|NotebookEdit";
+
+pub(super) fn writes(event: &Value) -> Option<Vec<PathBuf>> {
+    let field = match event["tool_name"].as_str()? {
+        "Edit" | "Write" | "MultiEdit" => "file_path",
+        "NotebookEdit" => "notebook_path",
+        _ => return None,
+    };
+    let path = event["tool_input"][field].as_str()?;
+    Some(vec![crate::agents::hooks::absolute(event, path)])
+}
 
 pub(super) fn edit(event: &Value) -> Option<ToolEdit> {
     let call = || event["tool_use_id"].as_str().map(str::to_owned);

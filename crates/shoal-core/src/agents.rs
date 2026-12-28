@@ -199,6 +199,12 @@ pub trait Integration: Sync {
         None
     }
 
+    /// The files the call of an edit tool writes, by absolute path; `None`
+    /// for a call whose input names none, such as a shell command's.
+    fn tool_writes(&self, _event: &serde_json::Value) -> Option<Vec<std::path::PathBuf>> {
+        None
+    }
+
     fn refusal_event(&self, _event: &serde_json::Value) -> Option<refused_calls::RefusalEvent> {
         None
     }

@@ -83,6 +83,7 @@ fn text() -> BTreeSet<String> {
         internal::SpaceOverviewArgs,
         internal::EntityDetailsArgs,
         internal::EditHookArgs,
+        internal::CheckWritesArgs,
         internal::FollowRunArgs,
         internal::CopyIgnoredArgs,
         internal::DeliverArgs,

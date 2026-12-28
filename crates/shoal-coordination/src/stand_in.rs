@@ -123,8 +123,12 @@ impl Fixture {
     }
 
     pub(crate) async fn repository(&self, id: &str) -> RepositoryId {
-        let path = std::path::Path::new("/").join(id);
-        let registered = shoal_protocol::test_support::repository(id, &path);
+        self.repository_at(id, &std::path::Path::new("/").join(id))
+            .await
+    }
+
+    pub(crate) async fn repository_at(&self, id: &str, path: &std::path::Path) -> RepositoryId {
+        let registered = shoal_protocol::test_support::repository(id, path);
         let id = registered.id.clone();
         self.store()
             .write(move |tx| seeds::repository(tx, &registered))
@@ -237,11 +241,21 @@ impl Fixture {
         &self,
         id: &SpaceId,
         worktree: &shoal_ids::worktree_ids::WorktreeId,
+        access: (shoal_protocol::model::Access, bool),
+    ) {
+        self.accesses_at(id, worktree, std::path::Path::new("/worktree"), access);
+    }
+
+    pub(crate) fn accesses_at(
+        &self,
+        id: &SpaceId,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+        path: &std::path::Path,
         (access, hold): (shoal_protocol::model::Access, bool),
     ) {
         let given: shoal_protocol::model::WorktreeAccess =
             serde_json::from_value(serde_json::json!({
-                "worktree": {"id": worktree, "number": 1, "path": "/worktree"},
+                "worktree": {"id": worktree, "number": 1, "path": path},
                 "access": access,
                 "hold": hold.then(|| serde_json::json!({})),
             }))

@@ -16,6 +16,11 @@ pub enum EditMethod {
     RecordEdit {
         edit: ToolEdit,
     },
+    /// The first of the absolute `paths` an edit tool of the caller's agent
+    /// may not write, as its hook asks before the tool runs.
+    CheckWrites {
+        paths: Vec<std::path::PathBuf>,
+    },
     ListEdits {
         filter: EditFilter,
     },
@@ -45,7 +50,7 @@ pub enum EditMethod {
 impl EditMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ListEdits { .. } | Self::EditDiffs { .. } => true,
+            Self::CheckWrites { .. } | Self::ListEdits { .. } | Self::EditDiffs { .. } => true,
             Self::RecordEdit { .. }
             | Self::ClaimEdits { .. }
             | Self::ReportEdits { .. }
@@ -55,7 +60,7 @@ impl EditMethod {
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ListEdits { .. } | Self::EditDiffs { .. } => true,
+            Self::CheckWrites { .. } | Self::ListEdits { .. } | Self::EditDiffs { .. } => true,
             Self::RecordEdit { .. }
             | Self::ClaimEdits { .. }
             | Self::ReportEdits { .. }
@@ -69,7 +74,9 @@ impl EditMethod {
     /// to the machine of the space whose worktree the edits are in.
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::RecordEdit { .. } | Self::ReportEdits { .. } => Forwarding::Never,
+            Self::RecordEdit { .. } | Self::CheckWrites { .. } | Self::ReportEdits { .. } => {
+                Forwarding::Never
+            }
             Self::ListEdits { .. }
             | Self::EditDiffs { .. }
             | Self::ClaimEdits { .. }
@@ -79,7 +86,7 @@ impl EditMethod {
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::RecordEdit { .. } | Self::ReportEdits { .. } => None,
+            Self::RecordEdit { .. } | Self::CheckWrites { .. } | Self::ReportEdits { .. } => None,
             Self::ListEdits { filter } | Self::EditDiffs { filter } => filter.target(),
             Self::ClaimEdits { space, .. } | Self::UnclaimEdits { space, .. } => {
                 space.as_ref().map(Target::Space)

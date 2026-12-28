@@ -1,7 +1,7 @@
 use serde_json::json;
 use shoal_protocol::{code::Lines, edits::ToolEdit};
 
-use super::edit;
+use super::{edit, writes};
 
 #[test]
 fn an_edit_reports_the_hunks_of_its_structured_patch() {
@@ -55,4 +55,16 @@ fn a_created_file_adds_every_line_and_a_command_is_snapshotted() {
         Some(ToolEdit::Starts { call: call.clone() })
     );
     assert_eq!(command("PostToolUseFailure"), Some(ToolEdit::Ends { call }));
+}
+
+#[test]
+fn an_edit_tool_names_the_file_it_writes_and_a_command_names_none() {
+    let writes = |tool: &str, input: serde_json::Value| {
+        writes(&json!({"cwd": "/work", "tool_name": tool, "tool_input": input}))
+    };
+    let edited = writes("Edit", json!({"file_path": "/work/parse.rs"}));
+    assert_eq!(edited, Some(vec!["/work/parse.rs".into()]));
+    let notebook = writes("NotebookEdit", json!({"notebook_path": "a.ipynb"}));
+    assert_eq!(notebook, Some(vec!["/work/a.ipynb".into()]));
+    assert_eq!(writes("Bash", json!({"command": "touch a"})), None);
 }

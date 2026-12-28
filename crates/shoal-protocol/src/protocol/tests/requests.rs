@@ -338,6 +338,7 @@ const REQUESTS: &[&str] = &[
     r#"{"add_edits":{"thread":4,"edits":[12,{"space_number":3,"item":2,"number":"3.2"}]}}"#,
     r#"{"remove_edits":{"thread":4,"space":"fix","edits":[12]}}"#,
     r#"{"record_edit":{"edit":{"kind":"edited","path":"/work/fix/lib.rs","hunks":[{"before":3,"lines":{"start":3,"end":4},"removed":["a"],"added":["b"]}]}}}"#,
+    r#"{"check_writes":{"paths":["/work/fix/lib.rs"]}}"#,
     r#"{"list_edits":{"filter":{"thread":4,"since":2}}}"#,
     r#"{"edit_diffs":{"filter":{"space":"fix"}}}"#,
     r#"{"claim_edits":{"edits":[12],"thread":4}}"#,

@@ -60,6 +60,11 @@ pub enum InternalCommand {
     /// not tell were the agent's as hook context; Shoal's agent hooks call
     /// it before and after tool calls.
     Edit(EditHookArgs),
+    /// Refuse the call of an edit tool, whose hook event of an agent with
+    /// this integration stdin carries, that would write in the checkout of a
+    /// space without a worktree; Shoal's agent hooks call it before the tool
+    /// runs.
+    CheckWrites(CheckWritesArgs),
     /// Record a refused shell call of an agent with this integration that
     /// combines a `shoal` command with others, or print the note it needs
     /// after its batch, as the hook event on stdin says; Shoal's agent hooks
@@ -287,6 +292,13 @@ pub struct PlanArgs {
 
 #[derive(Debug, Args)]
 pub struct EditHookArgs {
+    /// The integration whose hook event stdin carries.
+    #[arg(long)]
+    pub integration: crate::ai::IntegrationKind,
+}
+
+#[derive(Debug, Args)]
+pub struct CheckWritesArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
@@ -783,6 +795,12 @@ impl LeafCommand for PlanArgs {
 impl LeafCommand for EditHookArgs {
     const PATH: &'static [&'static str] = internal!("edit");
     const EFFECT: Effect = Effect::Action;
+    type Output = Text;
+}
+
+impl LeafCommand for CheckWritesArgs {
+    const PATH: &'static [&'static str] = internal!("check-writes");
+    const EFFECT: Effect = Effect::Read;
     type Output = Text;
 }
 

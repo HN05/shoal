@@ -8,6 +8,7 @@ use records::{Made, NewEdit};
 
 mod attribution;
 pub mod baselines;
+mod checkout_writes;
 mod commands;
 pub(crate) mod destination;
 mod edit_reports;

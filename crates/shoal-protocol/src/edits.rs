@@ -53,6 +53,16 @@ pub enum ToolEdit {
     },
 }
 
+/// What the daemon says of the files an edit tool is about to write.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CheckedWrites {
+    /// The first the space may not edit.
+    pub refused: Option<std::path::PathBuf>,
+    /// The space's own worktree, where its agent has yet to move.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<std::path::PathBuf>,
+}
+
 /// What recording a tool call found that its agent is told about.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RecordedToolEdit {
