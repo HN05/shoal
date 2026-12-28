@@ -24,13 +24,24 @@ use crate::{
     turns::Turn,
 };
 
+mod unseen_turns;
+
+use unseen_turns::UnseenTurns;
+
 const SWEEP_INTERVAL: Duration = Duration::from_secs(10);
 
+/// Why a wrapper that stays wakes no agent.
+const OUTDATED: &str = "its wrapper runs an earlier Shoal release and cannot read them";
+
 pub async fn run(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) {
+    let mut unseen = UnseenTurns::default();
     loop {
         tokio::time::sleep(SWEEP_INTERVAL).await;
         let _operation = agents.gates.operation().await;
-        let sweep = agents.replace_outdated_wrappers(&*daemon);
+        let sweep = async {
+            agents.replace_outdated_wrappers(&*daemon).await;
+            (agents.tell_unseen_turns(&*daemon, &mut unseen, UnixTime::now())).await;
+        };
         agents.slow_record.pass("outdated wrappers", sweep).await;
     }
 }
@@ -82,8 +93,9 @@ impl Agents {
             .await
     }
 
-    /// Replaces each outdated wrapper whose idle agent is due a wake. A
-    /// failure in one space does not skip the others.
+    /// Replaces each outdated wrapper whose idle agent is due a wake, or
+    /// records that the wake failed. A failure in one space does not skip the
+    /// others.
     pub async fn replace_outdated_wrappers(&self, daemon: &dyn Daemon) {
         for outdated in self.outdated_wrappers().await {
             if let Err(error) = self.replace_once_due(daemon, &outdated).await {
@@ -105,7 +117,10 @@ impl Agents {
         if self.restart_recorded(id)? || self.user_may_type(daemon, id).await? {
             return Ok(());
         }
-        self.replace(daemon, &space, outdated).await.map(drop)
+        if !self.replace(daemon, &space, outdated).await? {
+            self.record_failed_wake(id.clone(), OUTDATED).await?;
+        }
+        Ok(())
     }
 
     /// Whether the agent of `outdated` is due a wake that its wrapper would

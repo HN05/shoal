@@ -58,6 +58,7 @@ dependencies = [
     "shoal-store",
     "shoal-subprocess",
     "shoal-terminal",
+    "shoal-text",
 ]
 
 [shoal-apps]

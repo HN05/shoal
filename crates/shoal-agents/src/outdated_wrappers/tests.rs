@@ -40,6 +40,12 @@ async fn replaces(fixture: &Fixture, execution: &StartedExecution) -> bool {
     !kept(fixture).is_empty() || *execution.stop.borrow()
 }
 
+fn failed_wakes(fixture: &Fixture) -> Vec<String> {
+    (turn_state::untold_failed_wakes(&fixture.agents.store.state()).into_iter())
+        .map(|(_, error)| error)
+        .collect()
+}
+
 fn kept(fixture: &Fixture) -> Vec<Recorded> {
     record::all(&fixture.agents.store.state()).unwrap()
 }
@@ -62,6 +68,7 @@ async fn a_due_wake_restarts_the_agent_of_an_outdated_wrapper_once() {
         sweep(&fixture).await;
         assert_eq!(kept(&fixture), std::slice::from_ref(&restart));
     }
+    assert!(failed_wakes(&fixture).is_empty());
     // A restart that ended without a new wrapper does not repeat.
     let selector = SpaceSelector::id(&workspace.id);
     (fixture.agents)
@@ -69,6 +76,7 @@ async fn a_due_wake_restarts_the_agent_of_an_outdated_wrapper_once() {
         .await
         .unwrap();
     assert!(!replaces(&fixture, &execution).await);
+    assert_eq!(failed_wakes(&fixture), [OUTDATED]);
 }
 
 #[tokio::test]
@@ -77,6 +85,7 @@ async fn an_outdated_wrapper_stays_until_a_wake_is_due() {
     let (_, execution) = idle_agent(&fixture, VERSION - 1, RESTARTS).await;
     fixture.recorded.updated.lock().unwrap().clear();
     assert!(!replaces(&fixture, &execution).await);
+    assert!(failed_wakes(&fixture).is_empty());
 }
 
 #[tokio::test]
@@ -96,6 +105,10 @@ async fn a_current_wrapper_and_one_that_cannot_resume_stay() {
         );
         let outdated = fixture.agents.wrapper_outdated(&workspace.id).await;
         assert_eq!(outdated, protocol != VERSION);
+        assert_eq!(!failed_wakes(&fixture).is_empty(), outdated);
+        sweep(&fixture).await;
+        let logged = crate::failed_wakes::tests::logged(&fixture, &workspace.id).await;
+        assert_eq!(logged.len(), usize::from(outdated), "{logged:?}");
     }
 }
 
@@ -150,6 +163,7 @@ async fn an_agent_whose_background_command_runs_is_replaced_once_it_ends() {
         let (_, execution) = idle_agent(&fixture, VERSION - 1, agent).await;
         let mut command = background_command(&execution.plan.id);
         assert!(!replaces(&fixture, &execution).await, "{agent:?}");
+        assert_eq!(failed_wakes(&fixture), [OUTDATED]);
 
         command.kill().await.unwrap();
         command.wait().await.unwrap();
@@ -193,6 +207,7 @@ async fn an_agent_the_user_may_type_to_restarts_once_they_message_it() {
         .await
         .unwrap();
     assert!(!replaces(&fixture, &execution).await);
+    assert!(failed_wakes(&fixture).is_empty());
 
     let (id, records) = (workspace.id.clone(), fixture.agents.records.clone());
     let alert = NewAlert {

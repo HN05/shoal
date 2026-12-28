@@ -27,6 +27,7 @@ async fn the_space_follows_its_reporting_execution_until_it_disconnects() -> Res
                 since: UnixTime::EPOCH,
                 prompt_cache_expires_at: None,
                 interrupted: false,
+                failed_wake: None,
             };
             turn_state::store::put(tx, &"chat".into(), &turn);
             Ok(())

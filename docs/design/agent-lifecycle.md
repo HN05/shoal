@@ -349,7 +349,8 @@ sleeping agent at once. The sweep needs nothing of the old wrapper, which may
 have stopped asking for wakes and may not report one it cannot make. It waits
 while the user may be typing to the agent, until they leave it or message it.
 It also waits while the agent runs a subagent or a process outside its group,
-which a new wrapper would stop.
+which a new wrapper would stop. Meanwhile the alert about failed wakes lets the
+coordinator decide.
 
 - An agent with a restore command restarts as `shoal restart --wait` does, so a
   turn that starts first runs to its end. The daemon asks once per connection,
@@ -357,7 +358,8 @@ which a new wrapper would stop.
 - An agent whose launch resumes its session, as over ACP, goes to sleep. Older
   wrappers know that stop but cannot restore the agent, so the agent queue does,
   and the update that was due wakes it.
-- Any other agent keeps its wrapper.
+- Any other agent keeps its wrapper, and the alert about failed wakes tells of
+  it.
 
 ## Interrupt
 

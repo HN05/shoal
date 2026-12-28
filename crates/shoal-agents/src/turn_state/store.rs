@@ -37,12 +37,34 @@ shoal_store::stored_record! {
             since: UnixTime::from_seconds(1_795_721_037),
             prompt_cache_expires_at: Some(UnixTime::from_seconds(1_795_721_337)),
             interrupted: true,
+            failed_wake: None,
         },
         StoredState {
             space_id: "space-1".into(),
             since: UnixTime::from_seconds(1_795_721_037),
             prompt_cache_expires_at: None,
             interrupted: false,
+            failed_wake: None,
+        },
+        StoredState {
+            space_id: "space-2".into(),
+            since: UnixTime::from_seconds(1_795_721_037),
+            prompt_cache_expires_at: None,
+            interrupted: false,
+            failed_wake: Some(FailedWake {
+                error: "terminal unavailable".into(),
+                told: false,
+            }),
+        },
+        StoredState {
+            space_id: "space-3".into(),
+            since: UnixTime::from_seconds(1_795_721_037),
+            prompt_cache_expires_at: None,
+            interrupted: false,
+            failed_wake: Some(FailedWake {
+                error: "terminal unavailable".into(),
+                told: true,
+            }),
         },
     ];
 }
@@ -86,6 +108,17 @@ pub(crate) struct StoredState {
     prompt_cache_expires_at: Option<UnixTime>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     interrupted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    failed_wake: Option<FailedWake>,
+}
+
+/// A wake the agent's wrapper could not make while it idles.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct FailedWake {
+    pub error: String,
+    /// Whether an alert told of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
 }
 
 /// A space's turn count.
@@ -113,6 +146,8 @@ pub(crate) struct Recorded {
     pub prompt_cache_expires_at: Option<UnixTime>,
     /// Whether an interrupt ended the execution's last turn.
     pub interrupted: bool,
+    /// The wake that failed since it went idle.
+    pub failed_wake: Option<FailedWake>,
 }
 
 /// What `state` records of the state core's record `reported` holds.
@@ -124,6 +159,7 @@ fn recorded_of(state: &State, reported: &StoredAgentState) -> Option<(SpaceId, R
         since: stored.since,
         prompt_cache_expires_at: stored.prompt_cache_expires_at,
         interrupted: stored.interrupted,
+        failed_wake: stored.failed_wake.clone(),
     };
     Some((reported.space_id.clone(), recorded))
 }
@@ -192,8 +228,39 @@ pub(crate) fn put(tx: &Write<'_>, id: &SpaceId, recorded: &Recorded) {
         since: recorded.since,
         prompt_cache_expires_at: recorded.prompt_cache_expires_at,
         interrupted: recorded.interrupted,
+        failed_wake: recorded.failed_wake.clone(),
     };
     tx.put(&StateWriter::new(), stored);
+}
+
+/// Keep `error`, with which a wake of the idle agent of the space `id`
+/// failed. Whether an earlier one of this idle stretch was kept.
+pub(crate) fn fail_wake(tx: &Write<'_>, id: &SpaceId, error: String) -> bool {
+    let idle = recorded(&tx.state(), id).filter(|recorded| recorded.state == AgentState::Idle);
+    let Some(mut recorded) = idle else {
+        return false;
+    };
+    let told = (recorded.failed_wake.as_ref()).is_some_and(|failed| failed.told);
+    let failed = Some(FailedWake { error, told });
+    let earlier = std::mem::replace(&mut recorded.failed_wake, failed);
+    // A sweep repeats one for as long as it lasts.
+    if earlier != recorded.failed_wake {
+        put(tx, id, &recorded);
+    }
+    earlier.is_some()
+}
+
+/// Mark the failed wake of the space `id` as told; whether it was untold.
+pub(crate) fn tell_failed_wake(tx: &Write<'_>, id: &SpaceId) -> bool {
+    let Some(mut recorded) = recorded(&tx.state(), id) else {
+        return false;
+    };
+    let Some(failed) = (recorded.failed_wake.as_mut()).filter(|failed| !failed.told) else {
+        return false;
+    };
+    failed.told = true;
+    put(tx, id, &recorded);
+    true
 }
 
 /// Forget the state the execution `id` reported, which ended.

@@ -8,5 +8,20 @@
   {
     "since": 1795721037,
     "space_id": "space-1"
+  },
+  {
+    "failed_wake": {
+      "error": "terminal unavailable"
+    },
+    "since": 1795721037,
+    "space_id": "space-2"
+  },
+  {
+    "failed_wake": {
+      "error": "terminal unavailable",
+      "told": true
+    },
+    "since": 1795721037,
+    "space_id": "space-3"
   }
 ]

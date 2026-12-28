@@ -5,6 +5,7 @@ use shoal_protocol::links::Updates;
 use crate::{
     agent_hooks::delivery::{self, Inbox},
     client::connection::CommandPaths,
+    execution::wake,
     model::ExecutionSpace,
 };
 
@@ -51,12 +52,15 @@ impl FromDaemon {
     }
 
     async fn read_updates(&self) -> Updates {
+        let mut reports = wake::FailureReports::default();
         loop {
             match self.inbox.updates(&self.paths).await {
                 Ok(updates) => return updates,
                 Err(error) => {
-                    eprintln!("shoal: cannot read the agent's updates: {error:#}");
-                    tokio::time::sleep(crate::execution::wake::RETRY_INTERVAL).await;
+                    let error = error.context("cannot read the agent's updates");
+                    eprintln!("shoal: {error:#}");
+                    reports.report(&self.paths, &self.space, &error).await;
+                    tokio::time::sleep(wake::RETRY_INTERVAL).await;
                 }
             }
         }
@@ -75,10 +79,13 @@ impl FromDaemon {
 impl Source for FromDaemon {
     fn await_due(&self) -> BoxFuture<'_, ()> {
         let (paths, space) = (&self.paths, &self.space);
-        Box::pin(crate::execution::wake::await_wake(paths, space, true, None))
+        Box::pin(wake::await_wake(paths, space, true, None))
     }
 
     fn take(&self) -> BoxFuture<'_, Option<Delivery>> {
         Box::pin(self.take_updates())
     }
 }
+
+#[cfg(test)]
+mod tests;

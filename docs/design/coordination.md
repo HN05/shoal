@@ -284,7 +284,23 @@ leaves its wait unanswered. When a wake falls due, it
 the updates from its new one.
 
 The space log records a wrapper's failed wake attempt with its error. The
-agent owns the terminal, so the user may never see the wrapper's stderr.
+agent owns the terminal, so the user may never see the wrapper's stderr. One
+failure alerts nobody, since the wrapper tries again and a daemon restart alone
+causes one. Once updates have waited five minutes after a failure, the
+coordinator gets one alert for the idle stretch, naming the command that
+recovers the agent and saying when that stops work the agent left running. None
+goes out while a restart is recorded or the user may be typing to the agent,
+which that command would interrupt. The failure is stored with the turn state,
+so a daemon restart keeps it and the next turn clears it. A wrapper that keeps
+failing reports again every five minutes, so a failure in a later idle stretch
+is known too. The log keeps one entry for each idle stretch. An outdated wrapper
+may report nothing, so the sweep that cannot replace it records the failure.
+
+An outdated wrapper of an ACP agent may also never report the end of a turn. An
+older release loses the report, and a tool call whose permission request the
+daemon refuses keeps the turn open. The daemon cannot tell either from a turn
+that goes on, so it neither stops the agent nor counts it as idle. It alerts the
+coordinator once for that wrapper, when updates have waited five minutes.
 
 Claude Code's wake hook does not run after an interrupted turn. Its wrapper
 prompts it the same way while it idles after one, and at once while it idles at

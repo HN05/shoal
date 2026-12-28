@@ -104,6 +104,17 @@ pub fn idle(state: &State) -> Vec<Idle> {
     idle.collect()
 }
 
+/// The idle agents, as [`idle`] reads them, whose failed wake no alert told
+/// of, each with its error.
+pub(crate) fn untold_failed_wakes(state: &State) -> Vec<(Idle, String)> {
+    (idle(state).into_iter())
+        .filter_map(|idle| {
+            let failed = store::recorded(state, &idle.space)?.failed_wake?;
+            (!failed.told).then_some((idle, failed.error))
+        })
+        .collect()
+}
+
 /// Whether the agent of the space `id` is still idle in the turn generation
 /// `turn`, while it can still be, as [`current`] reads it: no turn started
 /// since and no other execution reported.
@@ -753,15 +764,17 @@ impl Report {
     /// The state the space records once the report replaces `recorded`,
     /// keeping a repeated state's start. An idle agent's prompt cache
     /// expires as a turn just ended says, keeps its expiry while the same
-    /// execution stays idle, and has none otherwise. An interrupt stays
+    /// execution stays idle, and has none otherwise. A failed wake lasts as
+    /// long as that. An interrupt stays
     /// with the execution whose turn it ended.
     fn recorded_over(&self, recorded: Option<&Recorded>) -> Recorded {
         let same = |recorded: &&Recorded| recorded.execution == self.execution;
         let kept_since = recorded.filter(|recorded| recorded.state == self.state);
-        let kept_cache = recorded
-            .filter(same)
-            .filter(|recorded| recorded.state == self.state)
-            .and_then(|recorded| recorded.prompt_cache_expires_at);
+        let kept = (recorded.filter(same)).filter(|recorded| recorded.state == self.state);
+        let kept_cache = kept.and_then(|recorded| recorded.prompt_cache_expires_at);
+        let failed_wake = kept
+            .filter(|_| self.state == AgentState::Idle)
+            .and_then(|recorded| recorded.failed_wake.clone());
         let prompt_cache_expires_at = match self.state {
             AgentState::Idle => self.prompt_cache_expires_at.or(kept_cache),
             AgentState::Working | AgentState::Waiting => None,
@@ -775,6 +788,7 @@ impl Report {
             since: kept_since.map_or(self.at, |recorded| recorded.since),
             prompt_cache_expires_at,
             interrupted,
+            failed_wake,
         }
     }
 

@@ -334,6 +334,9 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "outdated wrappers", |manager| {
         shoal_agents::outdated_wrappers::run(manager.agents.clone(), manager)
     });
+    spawn_supervised(&mut background, &manager, "failed wakes", |manager| {
+        shoal_agents::failed_wakes::run(manager.agents.clone(), manager)
+    });
     spawn_supervised(&mut background, &manager, "idle sleep", idle_sleep::run);
     spawn_supervised(&mut background, &manager, "long run alerts", |manager| {
         shoal_agents::long_run_alerts::run(manager.agents.clone(), manager)

@@ -385,6 +385,10 @@ fn idle_recorded(execution: &str, cache: Option<i64>, interrupted: bool) -> Reco
         since: UnixTime::from_seconds(10),
         prompt_cache_expires_at: cache.map(UnixTime::from_seconds),
         interrupted,
+        failed_wake: Some(super::store::FailedWake {
+            error: "busy".into(),
+            told: false,
+        }),
     }
 }
 
@@ -426,6 +430,7 @@ fn another_execution_s_report_drops_the_cache_and_interrupt() {
             execution: Some("agent".into()),
             prompt_cache_expires_at: None,
             interrupted: false,
+            failed_wake: None,
             ..recorded
         }
     );
@@ -438,8 +443,8 @@ fn a_working_report_starts_anew_without_a_cache() {
     let recorded = idle_recorded("agent", Some(300), false);
     let next = report(AgentState::Working, "agent", 20).recorded_over(Some(&recorded));
     assert_eq!(
-        (next.since, next.prompt_cache_expires_at),
-        (UnixTime::from_seconds(20), None)
+        (next.since, next.prompt_cache_expires_at, next.failed_wake),
+        (UnixTime::from_seconds(20), None, None)
     );
 }
 

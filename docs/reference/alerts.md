@@ -422,7 +422,17 @@ keeps waiting across daemon upgrades. An agent that has idled since before an
 upgrade that changed the daemon's protocol restarts instead, and opens with the
 same prompt.
 If a wait or submission fails, the wrapper retries with backoff and reports
-the first failure it can to the [space log](log.md#entries).
+the first failure it can to the [space log](log.md#entries). When updates
+still wait five minutes later, the space's
+[coordinator](create.md#coordinators) gets a `recovery_blocked` alert with the
+error and the command that recovers the agent: `shoal restart`, `shoal stop`
+and `shoal resume` for an [ACP agent](agents.md#acp-agents), or `shoal attach`
+for an agent Shoal cannot resume. The alert says when that command stops work
+the agent still runs, and waits while you may be typing to the agent. An agent
+that Shoal cannot restart after such an upgrade alerts the same way. So does an
+ACP agent that was in a turn during the upgrade, once updates have waited five
+minutes, since Shoal may not see that turn end. The turn may still go on, so
+look at the agent before you stop it.
 
 Claude Code's wake hook does not follow a turn `shoal interrupt` ended.
 Shoal wakes such a Claude Code the same way while it idles after one, and at

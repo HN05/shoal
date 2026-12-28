@@ -46,6 +46,7 @@ shoal-states = { workspace = true, features = ["rusqlite"] }
 shoal-store.workspace = true
 shoal-subprocess.workspace = true
 shoal-terminal.workspace = true
+shoal-text.workspace = true
 tokio = { workspace = true, features = ["process", "rt", "sync", "time"] }
 uuid = { workspace = true, features = ["v4"] }
 

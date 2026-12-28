@@ -12,7 +12,7 @@ use super::super::{
     target_checks::{AgentEvent, Checked, TargetCheck},
 };
 use crate::{
-    protocol::{AgentMethod, Body, ExpectedTurn, WaitingUpdates, WokenTurn},
+    protocol::{AgentMethod, Body, ExpectedTurn, WaitingUpdates, WakeEnd, WokenTurn},
     state::AgentState,
     time::UnixTime,
 };
@@ -176,6 +176,11 @@ pub(super) async fn handle(
             Body::Ok
         }
         AgentMethod::ReportWakeEnd { space, ended } => {
+            if let WakeEnd::Failed { error } = &ended {
+                (manager.agents)
+                    .note_failed_wake(&**manager, &space, error)
+                    .await?;
+            }
             manager
                 .links
                 .report_wake_end(&**manager, &space, &ended)

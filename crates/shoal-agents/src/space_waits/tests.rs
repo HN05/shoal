@@ -121,6 +121,7 @@ async fn a_space_waits_for_a_space_below_whose_untracked_agent_reports() {
                     since: crate::time::UnixTime::from_seconds(1),
                     prompt_cache_expires_at: None,
                     interrupted: false,
+                    failed_wake: None,
                 },
             );
             Ok(())

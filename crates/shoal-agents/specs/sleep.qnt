@@ -9,13 +9,13 @@ module sleep {
   // still counts the agent as working.
   type State = {
     mode: Mode, pending: Set[Activity], timer: bool, working: bool, armed: bool,
-    wrapper: Release, replaced: bool, background: bool, unheard: bool,
+    wrapper: Release, replaced: bool, background: bool, unheard: bool, told: bool,
   }
   var s: State
 
   action init = s' = {
     mode: Awake, pending: Set(), timer: false, working: false, armed: false,
-    wrapper: Current, replaced: false, background: false, unheard: false,
+    wrapper: Current, replaced: false, background: false, unheard: false, told: false,
   }
 
   // idle_wakes::sleep::record
@@ -46,8 +46,20 @@ module sleep {
   action resume = all {
     s.replaced, not(s.working),
     s' = s.with("replaced", false).with("wrapper", Current).with("armed", false)
-      .with("working", due).with("pending", if (due) Set() else s.pending)
+      .with("told", false).with("working", due).with("pending", if (due) Set() else s.pending)
       .with("mode", if (due and s.mode == Turn) Awake else s.mode)
+  }
+  // outdated_wrappers::unseen_turns, for the turn of an ACP agent.
+  action tell = all {
+    s.working or s.unheard, s.wrapper != Current, s.pending.exclude(Set(Passive)) != Set(),
+    s' = s.with("told", true)
+  }
+  // The stop and the resume that the alert names.
+  action recover = all {
+    s.told, not(s.replaced),
+    s' = s.with("told", false).with("unheard", false).with("background", false)
+      .with("wrapper", Current).with("armed", false).with("mode", Awake)
+      .with("working", s.pending.exclude(Set(Passive)) != Set()).with("pending", Set())
   }
   // The wrapper runs on, and failed_wakes tells of the wake it cannot make.
   action failReplacement = all { s.replaced, s' = s.with("replaced", false) }
@@ -80,13 +92,15 @@ module sleep {
     request(Awake, false), receive(Passive), receive(Waking), receive(Timer),
     arm, skipPrompt, wake, requeueRestore, finish(true, false), finish(false, false),
     finish(false, true), hear, endBackground, restart,
-    upgrade, replace, resume, failReplacement
+    upgrade, replace, resume, failReplacement, tell, recover
   }
 
   val sleepHoldsWakes = (s.mode == Manual or s.pending == Set(Passive)) implies not(due)
   val replacementTakesTheWake = (s.replaced or s.wrapper != Current) implies not(s.armed)
   val replacementStopsNoWork = s.replaced implies not(s.background)
+  val onlyUnseenTurnsAreTold = s.told implies s.wrapper != Current
   val invariants = sleepHoldsWakes and replacementTakesTheWake and replacementStopsNoWork
+    and onlyUnseenTurnsAreTold
 
   run aSkippedPromptRearmsTest = init.then(receive(Waking)).then(arm)
     .then(skipPrompt).expect(due and not(s.armed))
@@ -132,6 +146,10 @@ module sleep {
     .then(wake).then(upgrade).then(finish(false, true)).then(receive(Waking))
     .expect(not(due) and s.pending == Set(Waking))
     .then(hear).then(replace).then(resume).expect(s.working and s.wrapper == Current)
+
+  run aTurnEndAnOlderWrapperLosesIsToldTest = init.then(receive(Waking)).then(arm).then(wake)
+    .then(upgrade).then(finish(false, true)).then(receive(Waking)).expect(not(due))
+    .then(tell).then(recover).expect(s.working and s.wrapper == Current and not(s.told))
 
   run sleepOvertakesAReplacementTest = init.then(upgrade).then(receive(Waking)).then(replace)
     .then(request(Manual, false)).then(resume)

@@ -1,9 +1,7 @@
 use anyhow::Result;
 
 use shoal_daemon_base::log;
-use shoal_protocol::{
-    events::SpaceEvent, links::Updates, protocol::WakeEnd, space_names::SpaceSelector,
-};
+use shoal_protocol::{links::Updates, protocol::WakeEnd, space_names::SpaceSelector};
 
 use crate::{Links, daemon::Daemon};
 
@@ -17,20 +15,7 @@ impl Links {
         let space = daemon.spaces().space(selector).await?;
         let name = &space.name;
         match ended {
-            WakeEnd::Failed { error } => {
-                let error = error.clone();
-                self.store
-                    .write(move |db| {
-                        shoal_store::journal::append_caused(
-                            db,
-                            &space.id,
-                            SpaceEvent::WakeFailed,
-                            None,
-                            Some(&error),
-                        )
-                    })
-                    .await?;
-            }
+            WakeEnd::Failed { error } => log!("wake of {name} failed: {error}"),
             WakeEnd::AgentExited => log!("wake hook of {name} ended: its agent exited"),
             WakeEnd::AgentUnknown => {
                 log!("wake hook of {name} ended: its agent's process could not be inspected");

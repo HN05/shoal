@@ -1,5 +1,19 @@
 {
   "$defs": {
+    "FailedWake": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "told": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "type": "object"
+    },
     "SpaceId": {
       "type": "string"
     },
@@ -10,6 +24,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "properties": {
+    "failed_wake": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FailedWake"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "interrupted": {
       "type": "boolean"
     },

@@ -6,6 +6,7 @@ use std::time::Duration;
 use anyhow::{Context as _, Result};
 use backon::ExponentialBuilder;
 use shoal_retry::Delays;
+use tokio::time::Instant;
 
 use crate::{
     agent_hooks::delivery::Inbox,
@@ -163,19 +164,41 @@ where
     F: Future<Output = Result<()>>,
 {
     let mut delays = Delays::new(wake_retries());
-    let mut reported = false;
+    let mut reports = FailureReports::default();
     let mut printed = false;
     while let Err(error) = attempt().await {
-        if !reported {
-            reported = report_failure(paths, space, &error).await;
-            if !reported && !printed {
-                eprintln!("shoal: {error:#}");
-                printed = true;
-            }
+        if !reports.report(paths, space, &error).await && !printed {
+            eprintln!("shoal: {error:#}");
+            printed = true;
         }
         tokio::time::sleep(delays.take()).await;
     }
 }
+
+/// The reports of a failure that goes on. The daemon forgets one once the
+/// agent starts a turn, and the wrapper hears of no turn, so it reports again
+/// for the agent's next idle stretch.
+#[derive(Default)]
+pub(super) struct FailureReports(Option<Instant>);
+
+impl FailureReports {
+    /// Whether the daemon has a recent report of the failure.
+    pub(super) async fn report(
+        &mut self,
+        paths: &CommandPaths,
+        space: &SpaceId,
+        failure: &anyhow::Error,
+    ) -> bool {
+        if (self.0).is_some_and(|reported| reported.elapsed() < REPORT_INTERVAL) {
+            return true;
+        }
+        let reported = report_failure(paths, space, failure).await;
+        self.0 = reported.then(Instant::now);
+        reported
+    }
+}
+
+const REPORT_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 async fn report_failure(paths: &CommandPaths, space: &SpaceId, failure: &anyhow::Error) -> bool {
     let error = shoal_text::cut_middle(&format!("{failure:#}"), 2048).into_owned();
@@ -198,4 +221,4 @@ async fn report_typing(paths: &CommandPaths, workspace: &SpaceId, execution: &Ex
 pub(super) const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
