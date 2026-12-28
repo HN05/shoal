@@ -177,6 +177,17 @@ tip during a slow fetch. Take the Git gate for the fast-forward, including
 the update of a clean checkout. A read of the default branch never starts
 a sync. See [sync limits](../reference/repo.md#default-branch-sync).
 
+Git writes a fast-forward's files and index before the branch, so a failed
+branch write leaves the whole update staged. A sync finishes it when the
+index and files equal a commit between the branch and its fetched upstream,
+and `ORIG_HEAD` names the branch's tip. Moving the branch there loses
+nothing, since that commit is already published, and touches no file.
+
+A `git reset --soft` to an older commit stages the same content, but on
+purpose. `ORIG_HEAD` tells them apart: a merge sets it to the tip it starts
+from, a reset to the commit it leaves. The reflog cannot, since Git writes it
+after the index and leaves no entry when the branch's lock fails.
+
 Prune stale tracking refs on full fetches. Otherwise cleanup could mistake
 local commits for published ones. Refresh fetches into a private ref
 because concurrent fetches overwrite `FETCH_HEAD`.

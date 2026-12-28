@@ -105,6 +105,11 @@ A sync leaves the local default branch unchanged when:
 - it has diverged from its remote;
 - it is checked out with uncommitted changes, or checked out in a workspace.
 
+A full disk or a held lock can stop a fast-forward after Git wrote the files
+and the index but before it moved the branch. The checkout then shows the
+update as staged changes, and the next sync moves the branch. A fast-forward
+that stopped while writing files leaves changes for you to clean up.
+
 A workspace's [overview](workspaces.md#overviews) shows its last sync and its
 error. Once syncs have failed for 30 minutes of the machine being awake, the
 repository joins the [inbox](workspaces.md#inbox), and one `sync_failed` alert

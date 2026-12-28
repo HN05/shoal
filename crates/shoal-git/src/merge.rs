@@ -19,20 +19,23 @@ pub async fn clean_branch(path: &Path, branch: &BranchName) -> Result<()> {
         path.display()
     );
     ensure!(
-        git_run(
-            path,
-            &[
-                "status",
-                "--porcelain",
-                "--untracked-files=all",
-                "--ignore-submodules=none"
-            ]
-        )
-        .await?
-        .is_empty(),
+        checkout_changes(path).await?.is_empty(),
         "{branch} checkout has uncommitted or untracked changes; commit or clean them first"
     );
     Ok(())
+}
+
+pub(crate) async fn checkout_changes(path: &Path) -> Result<String> {
+    git_run(
+        path,
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--ignore-submodules=none",
+        ],
+    )
+    .await
 }
 
 pub async fn unfinished_operation(checkout: &Path) -> Result<Option<&'static str>> {

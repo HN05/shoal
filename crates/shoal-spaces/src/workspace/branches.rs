@@ -13,7 +13,7 @@ use crate::{
         self,
         default_branch::DefaultBranchLookup,
         existing_branch::{Branch, ensure_not_checked_out},
-        fetch,
+        fetch, interrupted_fast_forward,
         merge::clean_branch,
         run_isolated as git_run,
     },
@@ -74,6 +74,22 @@ struct Following {
 }
 
 impl Following {
+    async fn ensure_clean(&self) -> Result<()> {
+        match &self.checkout {
+            Some(checkout) => clean_branch(checkout, &self.branch).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn finish_interrupted(&self, upstream: &CommitId) -> Result<Option<CommitId>> {
+        match &self.checkout {
+            Some(checkout) => {
+                interrupted_fast_forward::finish(checkout, &self.branch, upstream).await
+            }
+            None => Ok(None),
+        }
+    }
+
     fn pulled(self, repo: &Repository, commit: CommitId) -> PulledBranch {
         PulledBranch {
             branch: self.branch,
@@ -235,11 +251,13 @@ impl Spaces {
             Refresh::Unchanged(pulled) => return Ok(pulled),
             Refresh::Follow(following) => following,
         };
+        following.ensure_clean().await?;
         let (remote, reference) = (following.remote.as_str(), following.reference.as_str());
         let commit = fetch::with_temporary_ref(&repo.path, "pull", git_run, async |fetched| {
             let commit =
                 fetch::fetch_commit(&repo.path, remote, reference, fetched, git_run).await?;
-            self.advance(repo, &following, &commit).await
+            let from = &following.previous_commit;
+            self.advance(repo, &following, from, &commit).await
         })
         .await?;
         Ok(following.pulled(repo, commit))
@@ -260,7 +278,10 @@ impl Spaces {
             Refresh::Follow(following) => following,
         };
         let commit = fetched_upstream_commit(repo, &following).await?;
-        let commit = self.advance(repo, &following, &commit).await?;
+        let finished = following.finish_interrupted(&commit).await?;
+        following.ensure_clean().await?;
+        let from = finished.as_ref().unwrap_or(&following.previous_commit);
+        let commit = self.advance(repo, &following, from, &commit).await?;
         Ok(following.pulled(repo, commit))
     }
 
@@ -305,7 +326,6 @@ impl Spaces {
                 self.managed_workspace_at(&path).await?.is_none(),
                 "{branch} is checked out in a managed workspace; switch that workspace back to its own branch first"
             );
-            clean_branch(checkout, name).await?;
         }
         Ok(Refresh::Follow(Following {
             branch: branch.to_owned(),
@@ -321,34 +341,34 @@ impl Spaces {
         &self,
         repo: &Repository,
         following: &Following,
+        from: &CommitId,
         commit: &CommitId,
     ) -> Result<CommitId> {
         let Following {
             branch,
             local_ref,
-            previous_commit,
             checkout,
             ..
         } = following;
         ensure!(
-            git::revision(&repo.path, local_ref, git_run).await?.trim() == previous_commit,
+            git::revision(&repo.path, local_ref, git_run).await?.trim() == from,
             "{branch} changed during fetch; retry"
         );
         // A branch that is already ahead stays as it is.
         if git::is_ancestor(
             &repo.path,
             commit.as_str(),
-            previous_commit.as_str(),
+            from.as_str(),
             git::isolated_command,
         )
         .await?
         {
-            return Ok(previous_commit.clone());
+            return Ok(from.clone());
         }
         ensure!(
             git::is_ancestor(
                 &repo.path,
-                previous_commit.as_str(),
+                from.as_str(),
                 commit.as_str(),
                 git::isolated_command
             )

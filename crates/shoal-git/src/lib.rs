@@ -23,6 +23,7 @@ pub mod files;
 pub mod fold;
 pub mod fork_head;
 pub mod ignored;
+pub mod interrupted_fast_forward;
 pub mod leased_push;
 pub mod left_out;
 pub mod merge;

@@ -108,6 +108,32 @@ async fn sync_fast_forwards_main_and_a_recent_fetch_stays_fresh() {
 }
 
 #[tokio::test]
+async fn a_sync_finishes_an_interrupted_fast_forward() {
+    let f = Fixture::new().await;
+    let sync = async || {
+        f.manager
+            .repositories
+            .sync_repository(&*f.manager, &f.repo_id.clone().into())
+            .await
+    };
+    let before = git(&f.repo, &["rev-parse", "main"]);
+    f.push("interrupted\n");
+    let lock = f.repo.join(".git/refs/heads/main.lock");
+    fs::write(&lock, "").unwrap();
+    sync().await.unwrap_err();
+    fs::remove_file(lock).unwrap();
+    assert_eq!(git(&f.repo, &["rev-parse", "main"]), before);
+    assert_ne!(git(&f.repo, &["status", "--porcelain"]), "");
+
+    let pushed = f.push("later\n");
+    let synced = sync().await.unwrap().default_branch;
+    assert!(synced.updated);
+    assert_eq!(synced.previous_commit, before.trim());
+    assert_eq!(git(&f.repo, &["rev-parse", "main"]), pushed);
+    assert_eq!(git(&f.repo, &["status", "--porcelain"]), "");
+}
+
+#[tokio::test]
 async fn main_that_cannot_follow_its_remote_still_counts_as_fetched() {
     let f = Fixture::new().await;
     let pushed = f.push("remote\n");
