@@ -178,6 +178,10 @@ versions, last contact, [availability](#availability) and
 [placement data](#placement). Use `--devices` to inspect [clients and
 devices](#devices).
 
+The hub records its contact with each connected machine about once a minute
+and when the machine's link ends. If the hub stops first, a machine that stays
+away shows the last recorded contact, about a minute early at most.
+
 To rename machine 2, run `shoal network rename m2 travel`. To remove its
 access, run `shoal network revoke m2`. Check the number first.
 

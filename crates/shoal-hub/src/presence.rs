@@ -72,6 +72,7 @@ pub struct History {
 pub fn mark(tx: &Write<'_>, member: &MemberId, now: UnixTime) -> Result<()> {
     extend_span(tx, member, now)?;
     record::update(tx, member, |stored| {
+        stored.last_seen = Some(now);
         stored.present_since.get_or_insert(now);
     })?;
     Ok(())

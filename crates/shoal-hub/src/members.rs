@@ -236,16 +236,8 @@ pub fn is_id(state: &State, text: &str) -> bool {
     record::get(state, &MemberId::from(text.to_owned())).is_some()
 }
 
-pub fn seen(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
-    let now = UnixTime::now();
-    record::update(tx, id, |stored| {
-        stored.last_seen = Some(now);
-        stored.version = Some(version.to_owned());
-    })?;
-    Ok(())
-}
-
-/// The hub saw no link of the member, so when it last did stays.
+/// A refused member runs a version too, so this leaves when the hub last saw
+/// a link of the member to [`crate::presence::mark`].
 pub fn runs(tx: &Write<'_>, id: &MemberId, version: &str) -> Result<()> {
     let version = version.to_owned();
     record::update(tx, id, |stored| stored.version = Some(version))?;

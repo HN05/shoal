@@ -1,11 +1,19 @@
+use std::time::Duration;
+
 use crate::{
     identity::{Identity, KeyPair},
-    members,
+    members, presence,
     stand_in::{self, StandIn},
+    time::UnixTime,
 };
 use shoal_core::config::Config;
 use shoal_core::test_support::stalls::guard;
 use shoal_protocol::hub::link::RefusalReason;
+
+fn hub_config() -> Config {
+    let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
+    Config::from_toml(config).unwrap()
+}
 
 pub(super) async fn hub_with_laptop(
     root: &tempfile::TempDir,
@@ -14,8 +22,7 @@ pub(super) async fn hub_with_laptop(
     shoal_protocol::hub::Member,
     Identity,
 ) {
-    let config = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
-    let hub = stand_in::hub(root, Config::from_toml(config).unwrap()).await;
+    let hub = stand_in::hub(root, hub_config()).await;
     let own = hub.hub_identity().await.unwrap().public.clone();
     let identity = Identity::new(&KeyPair::generate().unwrap()).unwrap();
     let key = identity.public.clone();
@@ -101,4 +108,49 @@ async fn an_exiting_hub_refuses_another_release_as_restarting() {
         panic!("the exiting hub refused the other release with its version");
     };
     assert_eq!(refusal.reason, RefusalReason::Restarting);
+}
+
+#[tokio::test]
+async fn a_machine_that_stays_away_after_the_hub_restarts_was_last_seen_at_the_hub_s_last_mark() {
+    let root = tempfile::tempdir().unwrap();
+    let (hub, laptop, _) = hub_with_laptop(&root).await;
+    let daemon = StandIn::default();
+    let registered = hub.register_link(&daemon, &laptop, "laptop");
+    let registration = registered.await.unwrap().unwrap();
+    let opened = UnixTime::from_seconds(1);
+    let id = laptop.id.clone();
+    (hub.store)
+        .write(move |tx| presence::mark(tx, &id, opened))
+        .await
+        .unwrap();
+
+    let before_mark = UnixTime::now();
+    let marked = async {
+        while last_seen(&hub, &laptop) == Some(opened) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::select! {
+        () = hub.keep_marking_presence(&daemon) => panic!("the presence loop ended"),
+        () = guard("the hub's next presence mark", marked) => {}
+    }
+    let mark = last_seen(&hub, &laptop);
+    assert!(mark >= Some(before_mark), "{mark:?}");
+    // The hub stops before it records the link's end.
+    hub.store.shutdown().await;
+    drop(registration);
+    drop(hub);
+
+    let hub = stand_in::hub(&root, hub_config()).await;
+    hub.mark_presence().await.unwrap();
+    let overview = hub.local_hub_overview(&daemon).await.unwrap();
+    let away = (overview.members.iter()).find(|member| member.id == laptop.id);
+    let away = away.unwrap();
+    assert!(!away.connected);
+    assert_eq!(away.last_seen, mark);
+}
+
+fn last_seen(hub: &crate::Hub, member: &shoal_protocol::hub::Member) -> Option<UnixTime> {
+    let state = hub.store.state();
+    members::record::stored(&state, &member.id).and_then(|stored| stored.last_seen)
 }

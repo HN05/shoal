@@ -133,7 +133,7 @@ impl Hub {
         }
     }
 
-    async fn mark_presence(&self) -> Result<()> {
+    pub(super) async fn mark_presence(&self) -> Result<()> {
         let own = self.own_member().await?;
         let description = self.own_description().await?;
         let connected = self.links.connected();

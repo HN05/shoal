@@ -410,7 +410,7 @@ impl Hub {
     async fn member_seen(&self, member: &MemberId, version: &str) {
         let (member, version) = (member.clone(), version.to_owned());
         let seen = self.store.write(move |tx| {
-            members::seen(tx, &member, &version)?;
+            members::runs(tx, &member, &version)?;
             presence::mark(tx, &member, UnixTime::now())
         });
         if let Err(error) = seen.await {
