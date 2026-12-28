@@ -7,6 +7,7 @@ use shoal_forge_types::{
     backends::{ForgeKind, Routes},
     transport::backend::SignIn,
 };
+use shoal_http::Unreachable;
 
 #[shoal_forge_derive::forwarded(ForgeKind, dispatch)]
 pub(crate) trait RepositoryEndpoints {
@@ -41,11 +42,18 @@ pub(crate) trait LoginHint<T> {
 
 impl<T> LoginHint<T> for Result<T> {
     fn hint_login(self, backend: &(impl Backend + ?Sized)) -> Result<T> {
-        self.map_err(|error| match error.downcast_ref::<Transient>() {
-            Some(_) => error,
-            None => error.context(backend.login_hint()),
+        self.map_err(|error| {
+            if login_may_fix(&error) {
+                error.context(backend.login_hint())
+            } else {
+                error
+            }
         })
     }
+}
+
+fn login_may_fix(error: &anyhow::Error) -> bool {
+    !error.is::<Transient>() && !error.is::<Unreachable>()
 }
 
 #[cfg(test)]
