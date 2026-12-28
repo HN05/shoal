@@ -12,6 +12,7 @@ use crate::run_usage::{
     recorded::{Fixture, FixtureRun},
 };
 
+mod finish;
 mod together;
 
 const GIB: f64 = (1u64 << 30) as f64;

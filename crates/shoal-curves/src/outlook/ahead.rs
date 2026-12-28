@@ -1,15 +1,15 @@
 //! What each earlier run a run may resemble did from the point it reached,
 //! and the run's own readings where it resembles none.
-use std::ops::Range;
+use std::{ops::Range, time::Duration};
 
 use super::{
     HIGH, LIKELY,
-    ending::{Ending, EndingKind},
+    finish::{Ending, EndingKind},
     margins::Margins,
     matching::Place,
     own::{Own, Usual},
     quantile::quantile,
-    scaling::{Scaling, amount, speed},
+    scaling::{Scaling, Speed, amount},
     track::{Point, Track},
 };
 
@@ -27,8 +27,7 @@ struct Course<'a> {
     chance: f64,
     /// How many of its steps the run has done.
     done: usize,
-    /// How many of its steps the run passes in one, likely and at least.
-    speed: (f64, f64),
+    speed: Speed,
     scaling: Scaling,
     jobs: Option<u32>,
 }
@@ -84,7 +83,7 @@ impl<'a> Ahead<'a> {
                 track,
                 chance: place.chance,
                 done: place.step + usize::from(possible.started),
-                speed: jobs.map_or((1.0, 1.0), |jobs| speed(scaling.cpu, jobs, ran)),
+                speed: jobs.map_or(Speed::SAME, |jobs| Speed::at(scaling.cpu, jobs, ran)),
                 scaling,
                 jobs,
             }
@@ -134,7 +133,7 @@ impl<'a> Ahead<'a> {
     pub(super) fn steps(&self) -> usize {
         let courses = self.courses.iter().map(|course| {
             let left = course.track.points.len().saturating_sub(course.done);
-            (left as f64 / course.speed.1).ceil() as usize
+            (left as f64 / course.speed.slowest).ceil() as usize
         });
         let own = self.own.map_or(0, |(own, _)| own.steps());
         courses.max().unwrap_or(0).max(own)
@@ -201,17 +200,14 @@ impl<'a> Ahead<'a> {
         Some((scaled, chance))
     }
 
-    /// When each course ends, at the likely speed or the slowest.
-    pub(super) fn endings(&self, slowest: bool) -> Vec<Ending> {
+    /// When each course ends at the speed `at` picks, in steps of `step`.
+    pub(super) fn endings(&self, at: impl Fn(&Speed) -> f64, step: Duration) -> Vec<Ending> {
         let ending = |course: &Course<'_>| {
-            let speed = if slowest {
-                course.speed.1
-            } else {
-                course.speed.0
-            };
+            let left = (course.track.length - course.done as f64).max(0.0);
+            let after = left / at(&course.speed) * step.as_secs_f64();
             Ending {
                 chance: course.chance,
-                after: (course.track.length - course.done as f64).max(0.0) / speed,
+                after: Duration::try_from_secs_f64(after).unwrap_or(Duration::MAX),
                 kind: match course.track.whole {
                     true => EndingKind::Ends,
                     false => EndingKind::LastsPast,
@@ -239,7 +235,7 @@ impl Course<'_> {
     /// The step it is likely in `lead` steps from now, which may lie past
     /// its end.
     fn likely_step(&self, lead: usize) -> usize {
-        self.done + ((lead - 1) as f64 * self.speed.0).round() as usize
+        self.done + ((lead - 1) as f64 * self.speed.likely).round() as usize
     }
 
     /// The most of `amount` it reached around the step `lead` ahead; none
@@ -261,10 +257,10 @@ impl Course<'_> {
     /// come sooner or later by the share `timing` of that time.
     fn around(&self, lead: usize, timing: f64) -> Range<usize> {
         let ahead = (lead - 1) as f64;
-        let from = (ahead * self.speed.1 - lead as f64 * timing)
+        let from = (ahead * self.speed.slowest - lead as f64 * timing)
             .max(0.0)
             .round() as usize;
-        let to = (ahead * self.speed.0 + lead as f64 * timing).round() as usize;
+        let to = (ahead * self.speed.likely + lead as f64 * timing).round() as usize;
         let steps = self.track.points.len();
         let from = (self.done + from).min(steps);
         from..(self.done + to + 1).clamp(from, steps)

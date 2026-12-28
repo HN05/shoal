@@ -14,8 +14,8 @@ mod recording;
 pub use curve::{Curve, MAX_STEPS, Step};
 pub use fifo::FifoUse;
 pub use outlook::{
-    Band, Demand, Earlier, End, Evidence, Expected, Follower, HIGH, Learned, Lesson, Outlook, Pace,
-    Relation, Timing,
+    Band, Chance, Demand, Earlier, End, Evidence, Expected, Finish, Follower, HIGH, Learned,
+    Lesson, Outlook, Pace, Relation, Timing,
 };
 pub use prediction::{Forecast, Matcher, Prediction, Rest, waiting_profile};
 pub use profile::{PROFILE_STEP, PROFILE_STEPS, Profile};

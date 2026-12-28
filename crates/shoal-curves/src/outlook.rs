@@ -12,7 +12,7 @@ use crate::{
 
 mod ahead;
 mod demand;
-mod ending;
+mod finish;
 mod lesson;
 mod margins;
 mod matching;
@@ -24,12 +24,13 @@ mod track;
 
 use ahead::{Ahead, Amount, Possible};
 pub use demand::{Band, Demand, Pace, Timing};
-pub use ending::End;
+use finish::Endings;
+pub use finish::{Chance, End, Finish};
 pub use lesson::{Learned, Lesson};
 use margins::Margins;
 use matching::{Matching, Place};
 use own::Own;
-use scaling::Scaling;
+use scaling::{Scaling, Speed};
 use track::{Track, Vocabulary, points};
 
 /// The chance with which a run stays within a [`Band`]'s `high` in each
@@ -273,10 +274,28 @@ impl Expected {
     /// what jobs save, more of them end it no sooner, and fewer may take as
     /// much longer as they are fewer.
     pub fn end(&self, jobs: u32) -> End {
+        let likely = self.endings(jobs, |speed| speed.likely);
+        let late = self.endings(jobs, |speed| speed.slowest).ended_by(HIGH);
+        let margin = 1.0 + self.margins.timing;
+        End {
+            likely: likely.ended_by(LIKELY),
+            late: late
+                .and_then(|late| Duration::try_from_secs_f64(late.as_secs_f64() * margin).ok()),
+        }
+    }
+
+    /// The chance that the run finishes within any time at `jobs`.
+    pub fn finish(&self, jobs: u32) -> Finish {
+        Finish::new(
+            self.endings(jobs, |speed| speed.slowest),
+            self.endings(jobs, |speed| speed.fastest),
+        )
+    }
+
+    fn endings(&self, jobs: u32, at: impl Fn(&Speed) -> f64) -> Endings {
         let ahead = Ahead::at(&self.possible(), Some(jobs));
         let unknown = self.own.as_ref().map_or(0.0, |(_, unlike)| *unlike);
-        let by = |share: f64| ending::ended_by(&ahead.endings(share > LIKELY), unknown, share);
-        End::of(by, 1.0 + self.margins.timing, self.step)
+        Endings::new(ahead.endings(at, self.step), unknown)
     }
 
     /// When what is expected in the step `step` ahead may come, which is

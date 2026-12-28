@@ -6,6 +6,7 @@ use crate::{
     recording::{Cpu, Reading, Recording},
 };
 
+mod finish;
 mod margins;
 mod properties;
 mod together;

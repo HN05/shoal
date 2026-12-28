@@ -462,6 +462,9 @@ still counts by the [estimate](#expected-memory) and the
   them. While all ran at the same jobs, more jobs are taken to need more
   memory and save no time, and fewer to save no memory.
 
+`Expected::finish` gives the [chance of finishing](#chance-of-finishing)
+within any time.
+
 A demand is the run's whole use at that time, never what it adds to what it
 holds. It never falls to nothing past the evidence.
 
@@ -498,6 +501,82 @@ The forecasts have limits:
 - Commands report no programs while they run, so only CI jobs match by them
   live.
 - A first run of an unusual kind is recognized only once it differs.
+
+#### Chance of finishing
+
+`Expected::finish` weighs the possible endings at the proposed jobs, from
+where the run is now. `Finish::within` gives the chance that the run finishes
+within a time, and `Finish::by` the least time that reaches a chance. Both read
+the same estimate, so more time never lowers the chance and a higher chance
+never takes less time.
+
+- **Two bounds.** `at_least` counts the endings known to come within the time.
+  `at_most` leaves out only the courses known to last longer. What lies
+  between is unknown. A run known to last longer has 0 and 0, and one that
+  nothing tells of 0 and 1. `by` reads `at_least`.
+- **Interrupted runs.** They rule out an end until they were cut short. Then
+  their chance goes to the runs that lasted longer, or becomes unknown where
+  none did.
+- **Overruns.** A run past the end of those it resembled moves to the ones that
+  got as far. Where none did, its end is unknown, never ruled out.
+- **Jobs.** Where no earlier runs show what jobs save, fewer jobs take between
+  as long and as much longer as they are fewer. More jobs take between as long
+  and as much less as they are more. The bounds lie apart by that.
+- **The late end.** It is `by(0.9)` with the learned room in time added. That
+  room is learned from when phases held their memory, and the chances leave it
+  out. The likely end is `by(0.5)`, except that where nothing shows what fewer
+  jobs cost, it takes them to cost no time.
+- **Active time.** The time starts at the last step the forecast read, up to
+  one step of the matching ago. Callers allow for waits, pauses and slower
+  progress on a busy machine, and decide what an interruption costs.
+- **Before the start.** The chances are those of a run like the earlier ones.
+  `Evidence::unlike` says how likely it is not.
+
+`run_usage::outlooks` forecasts each recorded run from those before it, before
+it starts and after 1, 2, 5, 10 and 15 minutes, for 1, 2, 5, 10, 15 and 20
+minutes ahead. A run counts at each age it reached. The share that finished is
+a product-limit estimate too, which counts a run cut short until it was. For
+`test-affected`, the mean bounds and the share that finished were:
+
+| Active for | Runs | Within 5 minutes | Within 10 minutes | Within 20 minutes |
+|---|---|---|---|---|
+| Not started | 106 | 7%, finished 7% | 36%, finished 35% | 73%, finished 71% |
+| 1 minute | 104 | 9–10%, finished 6% | 38–40%, finished 38% | 75–86%, finished 74% |
+| 5 minutes | 94 | 27–30%, finished 30% | 44–50%, finished 46% | 81–90%, finished 83% |
+| 10 minutes | 61 | 24–29%, finished 21% | 58–70%, finished 55% | 76–93%, finished 89% |
+| 15 minutes | 39 | 51–53%, finished 44% | 67–72%, finished 67% | 77–86%, finished 86% |
+
+Over every age and time:
+
+| | `test` | `test-affected` |
+|---|---|---|
+| Forecasts of a time | 792 | 3,030 |
+| Asked past where the run was cut short | 11% | 12% |
+| Mean distance between the bounds | 5 points | 5 points |
+| Bounds more than 50 points apart | 4% | 3% |
+| Finished, outside the mean bounds by | 5 points | 1 point |
+| Finished where `at_least` was 80% or more | 92% | 85% |
+| Finished where `at_least` was 90% or more | 92% | 87% |
+| Finished where `at_most` was 20% or less | 23% | 5% |
+
+Four more forecasts, all of `test-affected` runs, found the run unfamiliar.
+Adding the learned room in time, or spreading each end around its time, brought
+the chances no closer.
+
+Limits:
+
+- A chance near 1 holds less often than it says, about nine times in ten. Few
+  earlier runs tell of rare long ones.
+- A run past its likely end finishes later than foreseen: within 10 minutes,
+  44% of such `test-affected` runs finished against 54 to 69% foreseen. One
+  that reads the same throughout looks as if it repeats the step it is in, so
+  it seems about to end for as long as it goes on
+  ([#6706](https://git.henriknordvik.com/HN05/shoal/issues/6706)).
+- `test` has 58 runs, only six of which lasted 5 minutes, so its figures for
+  running ones are rough. After 1 minute, 27 to 33% were foreseen to finish
+  within the next and none did.
+- Nearly all recorded runs that name their jobs ran at one, so nothing here
+  measures the chances at other jobs.
 
 #### Why a record leaves arguments out
 

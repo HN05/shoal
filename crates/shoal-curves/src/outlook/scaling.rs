@@ -67,16 +67,41 @@ pub(super) fn amount(exponent: Option<f64>, jobs: u32, ran: Option<u32>) -> f64 
     }
 }
 
-/// How much faster a run at `jobs` goes than one at `ran`, by the
-/// `exponent` its CPU grows with: likely, and at the slowest. Where nothing
-/// says, more jobs save no time and fewer may cost it in full.
-pub(super) fn speed(exponent: Option<f64>, jobs: u32, ran: Option<u32>) -> (f64, f64) {
-    let Some(ratio) = ratio(jobs, ran) else {
-        return (1.0, 1.0);
-    };
-    match exponent {
-        Some(exponent) => (ratio.powf(exponent), ratio.powf(exponent)),
-        None => (1.0, ratio.min(1.0)),
+/// How many steps of an earlier run a run passes in one of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Speed {
+    pub(super) slowest: f64,
+    pub(super) likely: f64,
+    pub(super) fastest: f64,
+}
+
+impl Speed {
+    /// The speed of the earlier run itself.
+    pub(super) const SAME: Self = Self::known(1.0);
+
+    const fn known(speed: f64) -> Self {
+        Self {
+            slowest: speed,
+            likely: speed,
+            fastest: speed,
+        }
+    }
+
+    /// The speed of a run at `jobs` beside one at `ran`, by the `exponent`
+    /// its CPU grows with. Where nothing says, more jobs likely save no
+    /// time and fewer likely cost none, but either may count in full.
+    pub(super) fn at(exponent: Option<f64>, jobs: u32, ran: Option<u32>) -> Self {
+        let Some(ratio) = ratio(jobs, ran) else {
+            return Self::SAME;
+        };
+        match exponent {
+            Some(exponent) => Self::known(ratio.powf(exponent)),
+            None => Self {
+                slowest: ratio.min(1.0),
+                likely: 1.0,
+                fastest: ratio.max(1.0),
+            },
+        }
     }
 }
 

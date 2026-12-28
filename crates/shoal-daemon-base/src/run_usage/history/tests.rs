@@ -157,8 +157,8 @@ proptest! {
         }
     }
 
-    /// The runs held in memory forecast every key as the same runs in the
-    /// store do.
+    /// The runs held in memory, as a replay holds them, forecast every key
+    /// as the same runs in the store do.
     #[test]
     fn runs_in_memory_forecast_as_the_same_runs_stored(runs in runs()) {
         let mut db = database();
@@ -171,7 +171,9 @@ proptest! {
 
         let says = |forecast: Forecast| {
             let outlook = match forecast.outlook() {
-                Outlook::Expected(expected) => Some((expected.demand(4), expected.end(4))),
+                Outlook::Expected(expected) => {
+                    Some((expected.demand(4), expected.end(4), expected.finish(4)))
+                }
                 Outlook::Unfamiliar => None,
             };
             (forecast.waiting_profile().cloned(), forecast.prediction(), outlook)

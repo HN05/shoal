@@ -48,6 +48,15 @@ proptest! {
         if let Some(late) = end.late {
             prop_assert!(end.likely.is_some_and(|likely| likely <= late), "{end:?}");
         }
+        let finish = outlook.finish(jobs);
+        let mut before = finish.within(Duration::ZERO);
+        for budget in (1..200).map(|steps| READ_STEP * steps) {
+            let chance = finish.within(budget);
+            prop_assert!(0.0 <= chance.at_least && chance.at_most <= 1.0, "{chance:?}");
+            prop_assert!(chance.at_least <= chance.at_most, "{chance:?}");
+            prop_assert!(before.at_least <= chance.at_least && before.at_most <= chance.at_most);
+            before = chance;
+        }
         let evidence = outlook.evidence();
         prop_assert!((0.0..=1.0 + 1e-9).contains(&evidence.unlike));
         prop_assert!(evidence.runs <= earlier.len() as f64 + 1e-6);
@@ -73,6 +82,7 @@ proptest! {
             (Outlook::Expected(one), Outlook::Expected(other)) => {
                 prop_assert_eq!(one.demand(1), other.demand(1));
                 prop_assert_eq!(one.end(1), other.end(1));
+                prop_assert_eq!(one.finish(1), other.finish(1));
             }
             (Outlook::Unfamiliar, Outlook::Unfamiliar) => {}
             _ => prop_assert!(false, "one is familiar, the other not"),
