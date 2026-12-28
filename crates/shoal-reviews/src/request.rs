@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_daemon_base::callers::{Caller, Requester as _};
 use shoal_daemon_base::claims::{ClaimKind, Wanted};
+use shoal_daemon_base::gates::REVIEW_WAIT;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
@@ -110,7 +111,12 @@ impl Reviews {
         // request of the same work, such as one after a cancel, never moves
         // the reviewer while this one does.
         let wanted = Wanted::exclusive(ClaimKind::ReviewRequest, [subject.claim_subject()]);
-        let _claim = self.claims.take(wanted).await?;
+        let _claim = tokio::time::timeout(REVIEW_WAIT, self.claims.take(wanted))
+            .await
+            .with_context(|| {
+                let seconds = REVIEW_WAIT.as_secs();
+                format!("waited {seconds} seconds for another review request for this work to finish. Check shoal review ls before retrying")
+            })??;
         let settings = subject_settings(daemon, &subject).await?;
         let agent = reviewer_agent(request.agent.clone(), &settings)?;
         let target = subject.target(request.publish);

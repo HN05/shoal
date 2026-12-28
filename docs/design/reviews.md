@@ -43,6 +43,8 @@ review the caller can wait for or cancel. Also refuse machine moves that
 would separate a pending review from the workspace it covers.
 
 Hold the [claim](daemon.md#claims) from planning through delivery.
+Bound the waits to acquire that claim and the Git gate. Never time out the
+whole request in the middle of recording a review or moving a worktree.
 A retry must distinguish a recorded request from a delivered one.
 Start a reviewer that never launched and resend a wake still recorded
 as untold, even for the same commit. A failed explicit review-mode

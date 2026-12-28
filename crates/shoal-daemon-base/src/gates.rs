@@ -20,6 +20,9 @@ mod keyed;
 mod tests;
 mod waits;
 
+/// Give callers time to inspect a live wait before ending the request.
+pub const REVIEW_WAIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 #[derive(Default)]
 pub struct Gates {
     background_operations: Arc<RwLock<()>>,
@@ -270,6 +273,10 @@ impl Gates {
     pub fn lock_git(&self, repository_id: &RepositoryId) -> impl Future<Output = Gate> {
         let gate = self.git.gate(repository_id.as_str());
         gate.wait("git", &self.waits, Location::caller())
+    }
+
+    pub fn git_contention(&self, repository: &RepositoryId) -> String {
+        self.git.gate(repository.as_str()).description("Git gate")
     }
 
     /// Pin the checkout path during object scans. Moves and removals

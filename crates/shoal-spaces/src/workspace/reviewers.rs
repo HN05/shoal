@@ -1,4 +1,5 @@
 use anyhow::{Context as _, Result};
+use shoal_daemon_base::gates::{Gate, REVIEW_WAIT};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceName;
@@ -12,9 +13,8 @@ use crate::{
     config::modes::ModeName,
     forge::PullRequest,
     git,
-    model::{Access, Workspace},
+    model::{Access, Repository, Workspace},
     protocol::{CommitStart, CreationOptions},
-    scope::Caller,
     workspace::NewWorkspace,
 };
 
@@ -27,6 +27,19 @@ pub enum ReviewerMove {
 }
 
 impl Spaces {
+    async fn lock_for_review(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &RepositoryId,
+    ) -> Result<(Repository, Gate)> {
+        let lock = daemon.repositories().lock_repository(repository.into());
+        tokio::time::timeout(REVIEW_WAIT, lock).await.with_context(|| {
+            let gate = self.gates.git_contention(repository);
+            let seconds = REVIEW_WAIT.as_secs();
+            format!("review waited {seconds} seconds for the repository's {gate}. Check shoal review ls before retrying")
+        })?
+    }
+
     /// The daemon records it for the request that passed its own checks. Its
     /// worktree waits for the preparation its reviewer's launch begins, so the
     /// request never waits for the creation, such as for a seed build.
@@ -58,8 +71,10 @@ impl Spaces {
             outputs,
             ..Default::default()
         };
-        (self.create_commit_workspace_as(daemon, repository.into(), Caller::root(), start, new))
-            .await
+        self.ensure_parent_repository(daemon, &repository.into(), &new.parent)
+            .await?;
+        let (repo, git) = self.lock_for_review(daemon, repository).await?;
+        self.create_at_start(daemon, &repo, start, new, git).await
     }
 
     /// One whose worktree is still pending starts at `commit` once created.
@@ -70,15 +85,19 @@ impl Spaces {
         id: &SpaceId,
         commit: &CommitId,
     ) -> Result<ReviewerMove> {
-        let workspace = self.workspace_by_id(id).await?;
+        let mut workspace = self.workspace_by_id(id).await?;
         if workspace.checkout.is_pending() {
             match self.move_pending_commit(&workspace, commit).await? {
                 PendingMove::Moved => return Ok(ReviewerMove::Moved),
                 PendingMove::Creating => return Ok(ReviewerMove::Creating),
-                PendingMove::Created => {}
+                PendingMove::Created => workspace = self.workspace_by_id(id).await?,
             }
         }
-        self.move_job_workspace(daemon, id, commit, None).await?;
+        let locked = self
+            .lock_for_review(daemon, workspace.repository_id())
+            .await?;
+        self.move_locked_workspace(daemon, locked, &workspace, commit, None)
+            .await?;
         Ok(ReviewerMove::Moved)
     }
 
@@ -93,8 +112,7 @@ impl Spaces {
         repository: &RepositoryId,
         pull: &PullRequest,
     ) -> Result<(CommitId, CommitId)> {
-        let selector = crate::repository::Selector::from(repository);
-        let (repo, _git) = daemon.repositories().lock_repository(selector).await?;
+        let (repo, _git) = self.lock_for_review(daemon, repository).await?;
         let base = fetch_pull_branch(&repo, "base", &pull.base).await?;
         let base = git::resolve_commit(&repo.path, &base, git::run_isolated).await?;
         // Only a fork's head needs the ref the forge serves it under; a

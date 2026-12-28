@@ -123,17 +123,6 @@ impl Spaces {
             parent,
             ..Default::default()
         };
-        (self.create_commit_workspace_as(daemon, repository, caller, start, new)).await
-    }
-
-    pub(crate) async fn create_commit_workspace_as(
-        &self,
-        daemon: &dyn Daemon,
-        repository: crate::repository::Selector,
-        caller: &Caller,
-        start: CommitStart,
-        new: NewWorkspace<'_>,
-    ) -> Result<Workspace> {
         let priority = self
             .given_priority(daemon, caller, new.options.priority)
             .await?;
@@ -414,15 +403,27 @@ impl Spaces {
         reference: Option<&str>,
     ) -> Result<()> {
         let workspace = self.workspace_by_id(id).await?;
-        let (repo, _guard) = daemon
+        let locked = daemon
             .repositories()
             .lock_repository(crate::repository::Selector::from(workspace.repository_id()))
             .await?;
+        self.move_locked_workspace(daemon, locked, &workspace, commit, reference)
+            .await
+    }
+
+    pub(super) async fn move_locked_workspace(
+        &self,
+        daemon: &dyn Daemon,
+        (repo, _guard): (Repository, gates::Gate),
+        workspace: &Workspace,
+        commit: &CommitId,
+        reference: Option<&str>,
+    ) -> Result<()> {
         let reserved = self
             .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
             .await?;
         let result = self
-            .move_reserved_job_workspace(daemon, &repo, &workspace, commit, reference)
+            .move_reserved_job_workspace(daemon, &repo, workspace, commit, reference)
             .await;
         (self.release_lifecycle(reserved, workspace.error.clone())).await?;
         result

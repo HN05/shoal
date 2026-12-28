@@ -35,6 +35,11 @@ Repeating a pending request for the same commit returns that review.
 If the reviewer is busy on another commit, wait or cancel the named
 review before trying again.
 
+If the request waits 90 seconds for the repository's Git gate or another
+request for the same work, it reports what blocked it. Check
+`shoal review ls` before retrying. [Slow work](daemon.md#slow-work)
+shows long waits for the Git gate while they happen.
+
 Choose a reviewer with `--agent codex` or another configured agent.
 Otherwise Shoal uses [`[review] agent`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#reviews),
 then the first profile in the review mode's [agent tiers](agents.md#agent-tiers).

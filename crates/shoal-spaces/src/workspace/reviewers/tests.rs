@@ -135,3 +135,37 @@ async fn a_reviewer_takes_no_seed_where_a_workspace_at_its_commit_does() {
     assert_eq!(seeded, [at_commit.repository.worktree.id]);
     assert_eq!(head(&reviewer.path), reviewed);
 }
+
+#[tokio::test]
+async fn a_review_waits_only_for_a_bounded_time_before_recording_the_reviewer() {
+    use shoal_daemon_base::slow_record::SlowRecord;
+
+    let manager = Fixture::new().await;
+    let repository = manager.repository("repo").await;
+    let reviewed = head(&repository.path);
+    let record = SlowRecord::default();
+    let held = record
+        .pass("seed build", manager.gates.lock_git(&repository.id))
+        .await;
+    let request = || {
+        manager.spaces.create_reviewer_workspace(
+            &*manager,
+            &repository.id,
+            SpaceId::root(),
+            &reviewed,
+            SpaceName::derive("Review", "review"),
+        )
+    };
+    tokio::time::pause();
+    let error = request().await.unwrap_err();
+    tokio::time::resume();
+    let message = error.to_string();
+    assert!(
+        message.contains("Git gate held by pass seed build"),
+        "{message}"
+    );
+    assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
+    drop(held);
+    let reviewer = request().await.unwrap();
+    assert!(reviewer.checkout.is_pending());
+}
