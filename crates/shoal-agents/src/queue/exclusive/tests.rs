@@ -1,4 +1,4 @@
-use shoal_core::test_support::stalls::guard;
+use shoal_core::test_support::{copy_test_binary, isolate, spawn_marked_child, stalls::guard};
 use shoal_schedule::exclusive::WhenBusy;
 
 use super::*;
@@ -72,13 +72,15 @@ async fn work_waits_for_the_holder_and_for_work_ahead_in_its_own_repository() {
 }
 
 /// A step an earlier daemon's warming left, marked with its claim.
-fn left_step(claim: &CacheClaimId) -> tokio::process::Child {
-    tokio::process::Command::new("sleep")
-        .arg("300")
-        .env(crate::env::CACHE_CLAIM, claim.as_str())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap()
+fn left_step(dir: &std::path::Path, claim: &CacheClaimId) -> tokio::process::Child {
+    let program = dir.join("step");
+    copy_test_binary(&program);
+    let mut command = tokio::process::Command::new(program);
+    isolate(command.as_std_mut(), dir);
+    command
+        .args(["--exact", "helper_tests::run_until_stopped", "--ignored"])
+        .env(crate::env::CACHE_CLAIM, claim.as_str());
+    spawn_marked_child(&mut command)
 }
 
 #[tokio::test]
@@ -86,7 +88,8 @@ async fn an_earlier_warming_s_caches_are_released_once_its_steps_are_gone() {
     let fixture = Fixture::new().await;
     let claim = claimed(&fixture, warming("release")).await;
     fixture.agents.take_over_cache_claims().await.unwrap();
-    let mut step = left_step(&claim);
+    let root = tempfile::tempdir().unwrap();
+    let mut step = left_step(root.path(), &claim);
     let repository = RepositoryId::from("repo");
 
     assert_eq!(fixture.agents.left_warmings(&repository), ["release"]);
@@ -98,7 +101,8 @@ async fn an_earlier_warming_s_caches_are_released_once_its_steps_are_gone() {
         }
     };
     guard("the release of the earlier warming's cache", released).await;
-    assert!(!step.wait().await.unwrap().success());
+    let stopped = guard("the earlier warming's step to stop", step.wait()).await;
+    assert!(!stopped.unwrap().success());
 }
 
 #[tokio::test]
