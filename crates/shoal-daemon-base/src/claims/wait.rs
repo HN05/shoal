@@ -72,6 +72,7 @@ impl Claims {
         released: &mut watch::Receiver<u64>,
     ) -> Duration {
         let started = Instant::now();
+        let _waiting = self.shown_wait(wanted);
         loop {
             released.changed().await.expect("Claims holds the sender");
             if !records::conflicts(&self.store.state(), wanted) {

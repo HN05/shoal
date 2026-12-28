@@ -7,6 +7,7 @@ use crate::model::{
     Access, CheckoutSync, CopiedFrom, Head, PreparationWait, QueuedJob, RepositoryPart, Space,
     SpaceRef, WorktreeAccess, WrittenWorktree,
 };
+use crate::running_units::RunningUnit;
 use crate::status::{SpaceDetail, SpaceStatus, WorktreeStatus};
 
 /// What a space records of itself that neither its status line, a relation
@@ -22,6 +23,9 @@ pub struct SpaceFields {
     pub disposable: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<Box<WorktreeFields>>,
+    /// The daemon's work for it that runs now, the oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running_units: Vec<RunningUnit>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -61,12 +65,17 @@ pub enum Setup {
 
 impl SpaceFields {
     pub fn of(status: &SpaceStatus) -> Self {
-        match &status.space {
-            SpaceDetail::Workspace(worktree) => Self {
-                worktree: Some(Box::new(WorktreeFields::of(worktree))),
-                ..Self::of_space(&worktree.workspace)
-            },
-            SpaceDetail::Chat { chat } => Self::of_space(chat),
+        let (space, worktree) = match &status.space {
+            SpaceDetail::Workspace(worktree) => (
+                Self::of_space(&worktree.workspace),
+                Some(Box::new(WorktreeFields::of(worktree))),
+            ),
+            SpaceDetail::Chat { chat } => (Self::of_space(chat), None),
+        };
+        Self {
+            worktree,
+            running_units: status.running_units.clone(),
+            ..space
         }
     }
 
@@ -79,6 +88,7 @@ impl SpaceFields {
                 .collect(),
             disposable: space.disposable,
             worktree: None,
+            running_units: Vec::new(),
         }
     }
 }

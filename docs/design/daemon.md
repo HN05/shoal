@@ -140,7 +140,9 @@ execution event separately and measure steps for open-ended requests.
 Keep per-task totals and the slowest steps in memory. A background pass
 needs its own timing context. Distinguish waiting for a gate or store
 thread from holding it so [slow work](../reference/daemon.md#slow-work)
-reveals contention. Attribute work to its space for access checks.
+reveals contention. Name the work that holds what a unit waits for, both in
+the log and in `shoal view` of its space, since the holder is often unrelated
+to whoever asks. Attribute work to its space for access checks.
 
 Keep a gate's acquiring operation with its guard, which may pass to a
 different task. After a minute log both operations and show the live wait

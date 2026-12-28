@@ -1,4 +1,5 @@
 //! What the current profiling unit is doing and which space it acts for.
+use super::UnitWaits;
 use crate::slow_units::UnitKind;
 use shoal_ids::space_ids::SpaceId;
 use std::sync::{Arc, OnceLock};
@@ -11,20 +12,24 @@ pub struct Activity {
     pub subject: String,
     pub named: Option<SpaceId>,
     pub learned: ActsFor,
+    pub waits: UnitWaits,
 }
 
 impl Activity {
+    /// The current unit's activity, else one named after `site`.
     pub fn current(site: &'static std::panic::Location<'static>) -> Self {
-        super::UNIT
-            .try_with(|unit| unit.activity.clone())
-            .ok()
-            .flatten()
-            .unwrap_or_else(|| Self {
-                kind: UnitKind::Pass,
-                subject: format!("at {}:{}", site.file(), site.line()),
-                named: None,
-                learned: ActsFor::default(),
-            })
+        Self::of_unit().unwrap_or_else(|| Self {
+            kind: UnitKind::Pass,
+            subject: format!("at {}:{}", site.file(), site.line()),
+            named: None,
+            learned: ActsFor::default(),
+            waits: UnitWaits::default(),
+        })
+    }
+
+    /// The current unit's activity, none outside a unit.
+    pub fn of_unit() -> Option<Self> {
+        (super::UNIT.try_with(|unit| unit.activity.clone()).ok()).flatten()
     }
 
     pub fn space(&self) -> Option<SpaceId> {

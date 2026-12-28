@@ -10623,6 +10623,35 @@
       ],
       "type": "object"
     },
+    "RunningUnit": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/UnitKind"
+        },
+        "started": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "subject": {
+          "type": "string"
+        },
+        "waits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/UnitWait"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "subject",
+        "started"
+      ],
+      "type": "object"
+    },
     "SavedWatch": {
       "properties": {
         "created_at": {
@@ -11778,6 +11807,12 @@
           },
           "type": "array"
         },
+        "running_units": {
+          "items": {
+            "$ref": "#/$defs/RunningUnit"
+          },
+          "type": "array"
+        },
         "worktree": {
           "anyOf": [
             {
@@ -12854,6 +12889,52 @@
       "required": [
         "boot",
         "id"
+      ],
+      "type": "object"
+    },
+    "UnitKind": {
+      "enum": [
+        "request",
+        "answer",
+        "refresh",
+        "pass",
+        "event"
+      ],
+      "type": "string"
+    },
+    "UnitName": {
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/UnitKind"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "subject"
+      ],
+      "type": "object"
+    },
+    "UnitWait": {
+      "properties": {
+        "gate": {
+          "type": "string"
+        },
+        "held_by": {
+          "items": {
+            "$ref": "#/$defs/UnitName"
+          },
+          "type": "array"
+        },
+        "since": {
+          "$ref": "#/$defs/UnixTime"
+        }
+      },
+      "required": [
+        "since",
+        "gate"
       ],
       "type": "object"
     },

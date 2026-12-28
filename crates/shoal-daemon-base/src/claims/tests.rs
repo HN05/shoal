@@ -2,10 +2,12 @@ use std::sync::Arc;
 
 use shoal_store::test_support::unsynced_store_with;
 
-use super::{ClaimKind, ClaimMode, Claims, Wanted};
+use super::{Claim, ClaimKind, ClaimMode, Claims, Wanted};
 use crate::signals::Signals;
+use crate::slow_record::test_support::waits_beside;
 use shoal_core::test_support::stalls::guard;
 use shoal_store::test_support::refusals::{self, Refusal};
+use tokio::sync::Notify;
 
 async fn claims() -> (tempfile::TempDir, Claims) {
     let dir = tempfile::tempdir().unwrap();
@@ -214,6 +216,59 @@ async fn a_unit_tallies_its_wait_for_a_claim_and_its_hold() {
 
     assert!(tally.total(Kind::GateWait) > Duration::ZERO);
     assert!(tally.total(Kind::GateHold) > Duration::ZERO);
+}
+
+/// What a request shows that waits through `waits` for the creation claim on
+/// `a`, which a pass takes as `taken` says.
+async fn waits_for_creation_held(
+    claims: &Claims,
+    taken: impl Future<Output = Claim>,
+    waits: impl Future<Output = ()>,
+) -> String {
+    let held = Notify::new();
+    let holds = async {
+        let _claim = taken.await;
+        held.notify_one();
+        std::future::pending().await
+    };
+    let waits = async {
+        held.notified().await;
+        waits.await;
+        panic!("the claim was released")
+    };
+    waits_beside(holds, waits, claims.refused.notified())
+        .await
+        .to_string()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_unit_that_waits_for_a_claim_names_the_unit_that_holds_it() {
+    let creation = || Wanted::exclusive(ClaimKind::Creation, ["a"]);
+    let held_by_the_pass = "creation, held by pass removal";
+
+    let (_dir, first) = claims().await;
+    let taken = async { first.take(creation()).await.unwrap() };
+    let takes = async { drop(first.take(creation()).await.unwrap()) };
+    let shown = waits_for_creation_held(&first, taken, takes).await;
+    assert_eq!(shown, held_by_the_pass);
+
+    let (_dir, second) = claims().await;
+    let worktree = "a".into();
+    let taken = async {
+        let recorded = second.try_take_recorded(creation(), |_, _| Ok(Some(())));
+        recorded.await.unwrap().expect("the claim is free").0
+    };
+    let follows = async { second.wait_for_creation(&worktree).await.unwrap() };
+    let shown = waits_for_creation_held(&second, taken, follows).await;
+    assert_eq!(shown, held_by_the_pass);
+
+    let (_dir, third) = claims().await;
+    let _unnamed = third.take(creation()).await.unwrap();
+    let elsewhere = Wanted::exclusive(ClaimKind::Creation, ["b"]);
+    let taken = async { third.take(elsewhere).await.unwrap() };
+    let takes = async { drop(third.take(creation()).await.unwrap()) };
+    let shown = waits_for_creation_held(&third, taken, takes).await;
+    assert_eq!(shown, "creation");
 }
 
 #[tokio::test]

@@ -6,13 +6,16 @@ use std::{
 };
 
 use super::waits::Waits;
-use shoal_protocol::profile::{self, Activity, Kind, Source};
+use shoal_protocol::{
+    profile::{self, Activity, Kind, Source},
+    running_units::UnitName,
+};
 use tokio::{
     sync::{Mutex as AsyncMutex, OwnedMutexGuard},
     time::Instant,
 };
 
-use crate::log;
+use crate::{log, slow_record};
 
 #[derive(Default)]
 pub struct Tracked {
@@ -60,6 +63,11 @@ impl Tracked {
         }
     }
 
+    fn held_by(&self) -> Option<UnitName> {
+        let holder = self.holder.lock().unwrap();
+        holder.as_ref().map(|holder| UnitName::from(&holder.work))
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub fn try_lock(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, tokio::sync::TryLockError> {
         self.mutex.try_lock()
@@ -77,9 +85,12 @@ impl Tracked {
         waits: &Waits,
         site: &'static Location<'static>,
     ) -> Gate {
+        let lock = self.clone();
+        let waiting = slow_record::waits_for(gate, move || lock.held_by().into_iter().collect());
         let guard = waits
             .acquire(&self, gate, site, self.mutex.clone().lock_owned())
             .await;
+        drop(waiting);
         self.hold(gate, guard, site)
     }
 

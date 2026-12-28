@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::slow_record;
+
 #[cfg(any(test, feature = "test-support"))]
 pub use subscriber::install_for_test;
 pub use subscriber::{Levels, install};
@@ -36,7 +38,12 @@ pub async fn when_slow<T>(what: &str, work: impl Future<Output = T>) -> T {
     let mut work = std::pin::pin!(work);
     tokio::select! {
         output = &mut work => return output,
-        () = tokio::time::sleep(SLOW) => log!("{what} still running after {}", elapsed(SLOW)),
+        () = tokio::time::sleep(SLOW) => {
+            let waits = (slow_record::current_wait())
+                .map(|wait| format!(", waiting for {wait}"))
+                .unwrap_or_default();
+            log!("{what} still running after {}{waits}", elapsed(SLOW));
+        }
     }
     let output = work.await;
     log!("{what} finished after {}", elapsed(started.elapsed()));

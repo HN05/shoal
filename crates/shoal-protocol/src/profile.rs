@@ -7,9 +7,11 @@ use std::{
 
 mod activity;
 mod tally;
+mod waits;
 
 pub use activity::{Activity, ActsFor};
 pub use tally::{Kind, SLOWEST, Source, Step, Tally};
+pub use waits::{UnitWaits, Waiting, current_wait, waits_for};
 
 static ENABLED: OnceLock<bool> = OnceLock::new();
 

@@ -72,6 +72,7 @@ impl Spaces {
         let waiting_jobs = daemon.runner().linked_waiting_jobs(space.id()).await?;
         let queued_agent = queued_agent(daemon, space.id()).await;
         let (turn_retry, proxy_retry) = self.agent_retries(daemon, space.id()).await?;
+        let running_units = self.slow_record.running_for(space.id());
         Ok(SpaceStatus {
             space,
             issues: records.issues,
@@ -92,6 +93,7 @@ impl Spaces {
             proxy_retry,
             machine: None,
             tokens: None,
+            running_units,
         })
     }
 

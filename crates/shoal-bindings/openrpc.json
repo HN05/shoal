@@ -16263,6 +16263,32 @@
         ],
         "type": "object"
       },
+      "RunningUnit": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/UnitKind"
+          },
+          "started": {
+            "$ref": "#/components/schemas/UnixTime"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "waits": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnitWait"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "subject",
+          "started"
+        ],
+        "type": "object"
+      },
       "RunsApproved": {
         "properties": {
           "approved": {
@@ -18284,6 +18310,13 @@
             ],
             "description": "The launch or restore of the space's agent while it waits in the\nqueue."
           },
+          "running_units": {
+            "description": "The daemon's work for the space that runs now, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/RunningUnit"
+            },
+            "type": "array"
+          },
           "tokens": {
             "allOf": [
               {
@@ -19567,6 +19600,44 @@
         ],
         "type": "string"
       },
+      "UnitName": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/UnitKind"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "subject"
+        ],
+        "type": "object"
+      },
+      "UnitWait": {
+        "description": "A wait for a gate or claim, which orders the daemon's work.",
+        "properties": {
+          "gate": {
+            "type": "string"
+          },
+          "held_by": {
+            "description": "The work that holds it, as far as the daemon knows.",
+            "items": {
+              "$ref": "#/components/schemas/UnitName"
+            },
+            "type": "array"
+          },
+          "since": {
+            "$ref": "#/components/schemas/UnixTime"
+          }
+        },
+        "required": [
+          "since",
+          "gate"
+        ],
+        "type": "object"
+      },
       "UnixTime": {
         "format": "int64",
         "type": "integer"
@@ -20610,7 +20681,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.41"
+    "version": "0.42"
   },
   "methods": [
     {

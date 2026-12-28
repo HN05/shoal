@@ -32,6 +32,7 @@ fn space(worktree: Option<WorktreeFields>) -> SpaceFields {
         reads: Vec::new(),
         disposable: false,
         worktree: worktree.map(Box::new),
+        running_units: Vec::new(),
     }
 }
 
@@ -192,4 +193,24 @@ fn a_chat_shows_only_the_fields_it_records() {
         shown(&fields),
         [("disposable".to_owned(), "yes".to_owned())]
     );
+}
+
+#[test]
+fn work_that_runs_names_what_holds_it_up() {
+    let started = NOW - Duration::from_secs(120);
+    let fields = SpaceFields {
+        running_units: vec![from(json!({
+            "kind": "request", "subject": "stop", "started": started,
+            "waits": {
+                "since": started, "gate": "agent_handover",
+                "held_by": [{"kind": "pass", "subject": "conversion"}],
+            },
+        }))],
+        ..space(None)
+    };
+    let expected = format!(
+        "request stop since {}, waiting for agent_handover, held by pass conversion",
+        started.local_ago(NOW)
+    );
+    assert_eq!(field(&fields, "runs"), Some(expected));
 }

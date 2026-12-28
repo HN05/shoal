@@ -6,6 +6,7 @@ use std::{collections::VecDeque, sync::Mutex, time::Duration};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     profile::Tally,
+    running_units::RunningUnit,
     slow_units::{SlowUnit, THRESHOLD},
     time::UnixTime,
 };
@@ -14,9 +15,13 @@ use tokio::time::Instant;
 use crate::log;
 use log_lines::LogLimit;
 
+pub use shoal_protocol::profile::{Waiting, current_wait, waits_for};
 pub use units::{ActsFor, Counted, Owner, Timing, Unit};
 
 mod log_lines;
+mod running;
+#[cfg(test)]
+pub(crate) mod test_support;
 mod units;
 
 /// How many slow units the record keeps, dropping the oldest.
@@ -28,6 +33,7 @@ const KEPT: usize = 1000;
 pub struct SlowRecord {
     units: Mutex<VecDeque<SlowUnit>>,
     lines: Mutex<LogLimit>,
+    running: running::RunningUnits,
 }
 
 impl SlowRecord {
@@ -55,6 +61,12 @@ impl SlowRecord {
             units.pop_front();
         }
         units.push_back(slow);
+    }
+
+    /// The units that act for `space` now and take long, the oldest first,
+    /// except the one that asks.
+    pub fn running_for(&self, space: &SpaceId) -> Vec<RunningUnit> {
+        self.running.of_space(space)
     }
 
     /// The units it keeps, the newest first.

@@ -1,4 +1,5 @@
 use shoal_protocol::model::{CopiedFrom, Head, WorktreeAccess, WrittenWorktree};
+use shoal_protocol::running_units::RunningUnit;
 use shoal_protocol::sections::{Setup, SpaceFields, WorktreeFields};
 use shoal_protocol::time::UnixTime;
 
@@ -25,6 +26,9 @@ pub(super) fn rows(fields: &SpaceFields, palette: Palette, now: UnixTime) -> Vec
     }
     if fields.disposable {
         row("disposable", "yes".to_owned());
+    }
+    for unit in &fields.running_units {
+        row("runs", running_label(unit, now));
     }
     rows
 }
@@ -76,6 +80,14 @@ fn worktree_rows(
     if let Some(error) = &worktree.error {
         row("error", palette.paint(Style::Error, error));
     }
+}
+
+fn running_label(running: &RunningUnit, now: UnixTime) -> String {
+    let mut text = format!("{} since {}", running.unit, running.started.local_ago(now));
+    if let Some(waits) = &running.waits {
+        text += &format!(", waiting for {waits}");
+    }
+    text
 }
 
 fn setup_label(setup: &Setup) -> String {

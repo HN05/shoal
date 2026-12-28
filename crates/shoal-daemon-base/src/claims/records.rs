@@ -29,7 +29,17 @@ pub fn take(tx: &Write, run: &DaemonRun, wanted: &Wanted) -> Option<ClaimId> {
 
 /// Whether a claim that conflicts with `wanted` holds any of its subjects.
 pub fn conflicts(state: &State, wanted: &Wanted) -> bool {
-    holding(state, wanted.kind, &wanted.subjects).any(|held| wanted.mode.conflicts_with(held.mode))
+    conflicting(state, wanted).next().is_some()
+}
+
+/// The claims that conflict with `wanted` and hold any of its subjects.
+pub(super) fn conflicting<'a>(
+    state: &'a State,
+    wanted: &'a Wanted,
+) -> impl Iterator<Item = ClaimId> + 'a {
+    holding(state, wanted.kind, &wanted.subjects)
+        .filter(|held| wanted.mode.conflicts_with(held.mode))
+        .map(|held| held.id)
 }
 
 /// Release the claim `id`, waking the waits for it. A claim already

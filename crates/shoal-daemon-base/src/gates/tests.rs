@@ -1,4 +1,5 @@
 use super::Gates;
+use crate::slow_record::test_support::waits_beside;
 use shoal_ids::repository_ids::RepositoryId;
 
 #[tokio::test]
@@ -131,4 +132,18 @@ async fn a_timed_out_request_keeps_the_holder_in_its_slow_record() {
     assert_eq!(slow[0].steps[0].ms, 90_000.0);
     let source = &slow[0].steps[0].source;
     assert!(source.contains("git held by pass cleanup"), "{source}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_unit_that_waits_for_a_gate_shows_the_unit_that_holds_it() {
+    let gates = Gates::default();
+    let repository = RepositoryId::from("repo");
+    let locks = async || {
+        let _held = gates.lock_git(&repository).await;
+        std::future::pending().await
+    };
+
+    let waits = waits_beside(locks(), locks(), async {}).await;
+
+    assert_eq!(waits.to_string(), "git, held by pass removal");
 }

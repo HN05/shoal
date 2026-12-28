@@ -17,8 +17,11 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::log;
 use crate::signals::Signals;
+use crate::slow_record;
+use takers::{Taker, Takers};
 
 pub mod records;
+mod takers;
 #[cfg(test)]
 mod tests;
 mod wait;
@@ -97,6 +100,7 @@ pub struct Claims {
     store: Store,
     signals: Arc<Signals>,
     run: DaemonRun,
+    takers: Takers,
     /// Signalled when a take finds a conflicting claim, so a test releases
     /// one only once a caller saw it held.
     #[cfg(any(test, feature = "test-support"))]
@@ -113,6 +117,7 @@ impl Claims {
             store,
             signals,
             run: DaemonRun::new(),
+            takers: Takers::default(),
             #[cfg(any(test, feature = "test-support"))]
             refused: tokio::sync::Notify::new(),
             #[cfg(any(test, feature = "test-support"))]
@@ -140,9 +145,10 @@ impl Claims {
                 kind,
                 since: Instant::now(),
                 release: Some(release),
+                taker: None,
             }))
         });
-        let taken = taken.await??;
+        let taken = taken.await??.map(|claim| self.taken_here(claim));
         #[cfg(any(test, feature = "test-support"))]
         if taken.is_none() {
             self.refused.notify_one();
@@ -185,11 +191,27 @@ impl Claims {
                     kind,
                     since: Instant::now(),
                     release: Some(release),
+                    taker: None,
                 };
                 (claim, recorded)
             }))
         });
-        taken.await?
+        let taken = taken.await??;
+        Ok(taken.map(|(claim, recorded)| (self.taken_here(claim), recorded)))
+    }
+
+    fn taken_here(&self, mut claim: Claim) -> Claim {
+        claim.taker = self.takers.add_current(claim.id);
+        claim
+    }
+
+    /// Show the current unit of work as waiting for `wanted`, with the units
+    /// that took what holds it back.
+    fn shown_wait(&self, wanted: &Wanted) -> Option<slow_record::Waiting> {
+        let (store, takers, wanted) = (self.store.clone(), self.takers.clone(), wanted.clone());
+        slow_record::waits_for(wanted.kind.as_str(), move || {
+            takers.of(records::conflicting(&store.state(), &wanted))
+        })
     }
 
     fn release(&self) -> Release {
@@ -292,6 +314,7 @@ impl Claims {
             }
             #[cfg(any(test, feature = "test-support"))]
             self.refused.notify_one();
+            let _waiting = self.shown_wait(&Wanted::exclusive(kind, [subject]));
             // The sender lives as long as the signals this holds.
             let _ = released.changed().await;
         }
@@ -354,6 +377,7 @@ pub struct Claim {
     /// When it was taken, for the hold its release counts.
     since: Instant,
     release: Option<Release>,
+    taker: Option<Taker>,
 }
 
 impl std::fmt::Debug for Claim {

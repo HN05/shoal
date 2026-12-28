@@ -71,6 +71,9 @@ pub struct SpaceStatus {
     /// The latest turn whose usage the space's agents recorded.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<crate::usage::Turn>,
+    /// The daemon's work for the space that runs now, the oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub running_units: Vec<crate::running_units::RunningUnit>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

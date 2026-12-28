@@ -6,7 +6,9 @@ use std::{
 use rustix::io::Errno;
 use shoal_core::config::daemon_log::{DaemonLog, LogLevel};
 
-use super::{Levels, subscriber::subscriber};
+use super::{Levels, SLOW, subscriber::subscriber};
+use crate::slow_record::{SlowRecord, Unit, waits_for};
+use shoal_protocol::{running_units::UnitName, slow_units::UnitKind};
 
 /// What a subscriber wrote, shared with the writers it makes.
 #[derive(Clone, Default)]
@@ -133,6 +135,31 @@ fn setting_levels_changes_what_later_events_log() {
 fn a_line_it_cannot_write_is_dropped() {
     let (subscriber, _) = subscriber(DaemonLog::default(), || Full);
     tracing::subscriber::with_default(subscriber, || crate::log!("disk full"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn long_work_that_waits_logs_what_holds_it_up() {
+    let written = Written::default();
+    let out = written.clone();
+    let (subscriber, _) = subscriber(DaemonLog::default(), move || out.clone());
+    let _logs = tracing::subscriber::set_default(subscriber);
+    let removal = UnitName {
+        kind: UnitKind::Pass,
+        subject: "removal".into(),
+    };
+    let waits = async {
+        let _waiting = waits_for("agent_handover", move || vec![removal.clone()]);
+        tokio::time::sleep(SLOW * 2).await;
+    };
+
+    let record = SlowRecord::default();
+    let cleanup = super::when_slow("pass cleanup", waits);
+    (record.timed(Unit::pass("cleanup"), &None, cleanup)).await;
+
+    let lines = written.lines();
+    let running = "INFO pass cleanup still running after 1m 0s, \
+                   waiting for agent_handover, held by pass removal";
+    assert!(lines.iter().any(|line| line == running), "{lines:?}");
 }
 
 #[test]

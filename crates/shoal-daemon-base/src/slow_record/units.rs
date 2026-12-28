@@ -5,7 +5,7 @@ pub use shoal_protocol::profile::ActsFor;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    profile::{Activity, Span, Tally},
+    profile::{Activity, Span, Tally, UnitWaits},
     slow_units::{THRESHOLD, UnitKind},
 };
 use tokio::time::Instant;
@@ -21,6 +21,7 @@ pub struct Unit {
     pub space: Option<SpaceId>,
     /// The space it acts for, once its work learns it.
     pub learned: ActsFor,
+    waits: UnitWaits,
     /// Who it acts for when nothing names its space, such as its scoped
     /// caller, read only once it was slow.
     pub owner: Option<Owner>,
@@ -47,7 +48,18 @@ impl Unit {
             counted: Counted::Elapsed,
             space: None,
             learned: ActsFor::default(),
+            waits: UnitWaits::default(),
             owner: None,
+        }
+    }
+
+    pub(super) fn activity(&self) -> Activity {
+        Activity {
+            kind: self.kind,
+            subject: self.subject.clone(),
+            named: self.space.clone(),
+            learned: self.learned.clone(),
+            waits: self.waits.clone(),
         }
     }
 
@@ -93,12 +105,7 @@ impl Timing {
     pub async fn run<F: Future>(&mut self, span: &Option<Span>, work: F) -> F::Output {
         // Boxing the work keeps nested units within a debug worker's stack.
         let tally = std::mem::take(&mut self.tally);
-        let activity = Activity {
-            kind: self.unit.kind,
-            subject: self.unit.subject.clone(),
-            named: self.unit.space.clone(),
-            learned: self.unit.learned.clone(),
-        };
+        let activity = self.unit.activity();
         let (output, tally) = tally.within(span, Some(activity), Box::pin(work)).await;
         self.tally = tally;
         output
@@ -107,6 +114,8 @@ impl Timing {
 
 impl SlowRecord {
     pub async fn timed<F: Future>(&self, unit: Unit, span: &Option<Span>, work: F) -> F::Output {
+        // Boxed as the timed work is.
+        let work = Box::pin(self.running.run(&unit, work));
         let mut timing = unit.start();
         let output = timing.run(span, work).await;
         self.record(timing).await;
