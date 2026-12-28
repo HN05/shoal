@@ -336,6 +336,8 @@ async fn a_request_returns_its_review_while_its_reviewer_waits_for_its_worktree(
     );
 }
 
+mod preparation;
+
 #[tokio::test]
 async fn a_wake_before_the_reviewers_worktree_exists_creates_it_at_the_new_head() {
     let fixture = fixture().await;

@@ -85,8 +85,7 @@ impl Spaces {
     }
 
     /// The agent waits in the queue for the preparation that creates the
-    /// worktree, as a new workspace's does. The workspace was recorded before
-    /// this launch, so its post-setup hook does not run.
+    /// worktree, as a new workspace's does.
     async fn prepare_for_worker(
         &self,
         daemon: &Arc<dyn Daemon>,

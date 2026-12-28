@@ -562,6 +562,21 @@ module preparations {
 
   val everyStep = { setup: true, links: true, hook: true, queues: true, waits: false }
 
+  // The upgrade restores the hook step before preparation resumes.
+  run aReviewerCreatedAfterRestartReportsItsSkippedSetupTest =
+    init
+      .then(beginWith({ ...everyStep, links: false, queues: false }, true, false))
+      .then(reportArrives)
+      .then(daemonRestarts)
+      .expect(recorded == Creating and pending and resumed)
+      .then(reportArrives)
+      .then(worktreeCreatedBeing(true))
+      .then(reportArrives)
+      .expect(recorded == RunningHook)
+      .then(hookRan)
+      .then(reportArrives)
+      .expect(ending == Prepared and hooks == 1 and invariants)
+
   run aCutOffCreationGoesOnTest =
     init
       .then(beginWith(everyStep, true, false))

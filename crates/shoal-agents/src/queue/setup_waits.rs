@@ -15,6 +15,7 @@ use super::store::{copy_launch_waiting, entry};
 use crate::Agents;
 use crate::config::permissions::PermissionsConfig;
 use crate::daemon::{Daemon, Records};
+use crate::follow_ups::FollowUps;
 use crate::log;
 use crate::model::{PreparationHold, PreparationWait, QueueEntry};
 use crate::state::QueueKind;
@@ -98,6 +99,26 @@ impl Agents {
             log!("returned {entry} to the agent queue to wait for the setup of {workspace}");
         }
         Ok(())
+    }
+
+    /// Release each launch that waits for a setup its workspace skips once no
+    /// preparation there is left to release it. Shoal 0.28.13 prepared
+    /// reviewers so that nothing did.
+    pub async fn release_skipped_setup_waits(&self, daemon: &dyn Daemon) {
+        let records = self.records.clone();
+        let release = (self.store).write(move |tx| release_stranded(tx, &*records));
+        let released = match release.await {
+            Ok(released) => released,
+            Err(error) => {
+                return log!("launches waiting for skipped setups not released: {error:#}");
+            }
+        };
+        for (workspace, follow_ups) in released {
+            if let Err(error) = self.start_released_at_once(daemon, &workspace).await {
+                log!("the launch in {workspace} did not start at once: {error:#}");
+            }
+            self.follow_up(daemon, follow_ups).await;
+        }
     }
 
     /// The setup of `workspace` as a launch waiting for it names it, with what
@@ -225,6 +246,22 @@ impl Agents {
             .write(move |tx| give_launches(tx, waiting, failed))
             .await
     }
+}
+
+/// A failed post-setup hook can leave a workspace ready too. Only a
+/// workspace that skipped setup is known to have no hook left to retry.
+fn release_stranded(tx: &Write<'_>, records: &dyn Records) -> Result<Vec<(SpaceId, FollowUps)>> {
+    let state = tx.state();
+    let mut released = Vec::new();
+    for workspace in blockers::records::awaited_setups(&state) {
+        let skipped = shoal_store::spaces::workspace_row(&state, &workspace)
+            .is_some_and(|row| row.setup_skipped && row.state == WorkspaceState::Ready);
+        if skipped && !records.setups().preparation_runs(&state, &workspace)? {
+            let follow_ups = blockers::release_setup_blockers(tx, &workspace);
+            released.push((workspace, follow_ups));
+        }
+    }
+    Ok(released)
 }
 
 /// Give the permissions beside it to each launch `waiting` names and each

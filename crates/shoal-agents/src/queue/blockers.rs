@@ -221,7 +221,7 @@ pub fn wait_for_setup(db: &Write<'_>, entry: &QueueEntryId, workspace: &SpaceId)
 }
 
 /// Let the launches that wait for the setup of `workspace` go.
-fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> FollowUps {
+pub(super) fn release_setup_blockers(db: &Write<'_>, workspace: &SpaceId) -> FollowUps {
     records::forget(db, BlockerKind::Setup, workspace.as_str());
     FollowUps::wake_queue()
 }

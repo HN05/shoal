@@ -282,6 +282,12 @@ Persist the next step before dispatching it. Creation, [setup](setup.md),
 PR linking and the post-setup hook precede agent admission. A failed setup
 leaves the launch waiting without consuming an agent slot.
 
+The end of the post-setup step lets the waiting launch go. So a preparation
+an agent waits for always takes that step, which runs no hook in a workspace
+that skips setup, such as a reviewer's. On upgrade from 0.28.13, restore
+the missing step in saved plans before resuming them. At startup, release
+waits for skipped setups that already finished without reporting their end.
+
 * Before queueing, treat cancellation as failure of the interrupted step.
   Once queueing begins the agent may already be running.
 * On worker loss or restart, accept reports only from the replacement.

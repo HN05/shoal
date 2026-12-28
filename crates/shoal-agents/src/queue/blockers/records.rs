@@ -1,6 +1,8 @@
 //! How the store keeps what blocks each queued entry: a record of each
 //! blocker, numbered in the order it was recorded, which goes with its
 //! entry.
+use std::collections::BTreeSet;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{queue_entry_ids::QueueEntryId, space_ids::SpaceId};
@@ -154,6 +156,13 @@ pub(crate) fn waiting_for<'s>(
 /// Whether an entry waits for the setup of `workspace`.
 pub(crate) fn setup_awaited(state: &State, workspace: &SpaceId) -> bool {
     !waiting_for(state, BlockerKind::Setup, workspace.as_str()).is_empty()
+}
+
+/// The workspaces whose setup an entry waits for.
+pub(crate) fn awaited_setups(state: &State) -> BTreeSet<SpaceId> {
+    (all(state).filter(|blocker| blocker.kind == BlockerKind::Setup))
+        .map(|blocker| SpaceId::from(blocker.target.clone()))
+        .collect()
 }
 
 /// Every blocker.

@@ -38,7 +38,8 @@ impl Spaces {
         let start = PreparationStart {
             steps: Preparation {
                 setup: workspace.state == WorkspaceState::Preparing,
-                post_setup: !recorded.reused,
+                // Its end lets an agent that awaits the preparation start.
+                post_setup: recorded.awaits_preparation || !recorded.reused,
                 pr,
                 agent: None,
                 waiting,

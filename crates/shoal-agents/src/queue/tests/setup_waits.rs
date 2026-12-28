@@ -278,6 +278,46 @@ async fn a_new_workspace_ready_at_once_holds_its_agent_until_its_preparation_let
     assert_eq!(entry.blockers, vec!["its setup".to_owned()]);
 }
 
+/// What the launch waiting for the setup of a workspace in `state` still
+/// waits for after a daemon starts, where that setup is `skipped` or not.
+async fn blockers_after_start(state: WorkspaceState, skipped: bool, runs: bool) -> Vec<String> {
+    let fixture = Fixture::new().await;
+    let workspace = preparing(&fixture).await;
+    let entry = awaiting_preparation(&fixture, &workspace, false).await;
+    fixture.set_state(&workspace.id, state, None).await;
+    let id = workspace.id.clone();
+    (fixture.agents.store)
+        .write(move |db| shoal_store::test_support::seeds::setup_skipped(db, &id, skipped))
+        .await
+        .unwrap();
+    if runs {
+        run_setup(&fixture, &workspace);
+    }
+    (fixture.agents)
+        .release_skipped_setup_waits(&*fixture.daemon)
+        .await;
+    listed(&fixture, &entry.id).await.blockers
+}
+
+#[tokio::test]
+async fn a_daemon_start_releases_a_launch_left_waiting_for_a_skipped_setup() {
+    let released = blockers_after_start(WorkspaceState::Ready, true, false).await;
+    assert!(released.is_empty(), "{released:?}");
+}
+
+#[tokio::test]
+async fn a_daemon_start_keeps_a_launch_whose_setup_can_still_release_it() {
+    // A failed post-setup hook leaves its workspace ready, for a retry.
+    for (state, skipped, runs) in [
+        (WorkspaceState::Ready, false, false),
+        (WorkspaceState::Ready, true, true),
+        (WorkspaceState::Preparing, true, false),
+    ] {
+        let blockers = blockers_after_start(state, skipped, runs).await;
+        assert_eq!(blockers, ["its setup"], "{state:?} {skipped} {runs}");
+    }
+}
+
 #[tokio::test]
 async fn a_held_start_now_is_left_to_its_holder_when_its_setup_releases_it() {
     let fixture = Fixture::new().await;

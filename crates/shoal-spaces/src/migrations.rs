@@ -29,6 +29,7 @@ use crate::workspace::merge::records::rows::MergeKind;
 mod conversion_carrying;
 mod hold_reasons;
 mod kept_worktrees;
+mod post_setup;
 mod records;
 mod set_marks;
 mod space_blockers;
@@ -36,7 +37,7 @@ mod space_blockers;
 pub static SCHEMA: Schema = Schema {
     name: "spaces",
     package: "crates/shoal-spaces",
-    version: 51,
+    version: 52,
     floor: 25,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -269,6 +270,20 @@ const MIGRATIONS: &[Migration] = &[
         51,
         include_str!("migrations/0051_no_user_holds.sql"),
         Some(Step::Records(USER_HOLDS_RECORDS)),
+    ),
+    (
+        52,
+        include_str!("migrations/0052_post_setup.sql"),
+        Some(Step::Records(&[
+            RecordEdit::Derive {
+                kind: "waiting_preparations",
+                derive: post_setup::waiting,
+            },
+            RecordEdit::Derive {
+                kind: "space_operations",
+                derive: post_setup::interrupted,
+            },
+        ])),
     ),
 ];
 

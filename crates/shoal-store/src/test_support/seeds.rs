@@ -466,6 +466,10 @@ pub fn setup_finished(db: &Write<'_>, id: &SpaceId, finished: bool) -> Result<()
     update_workspace(db, id, |row| row.setup_finished = finished)
 }
 
+pub fn setup_skipped(db: &Write<'_>, id: &SpaceId, skipped: bool) -> Result<()> {
+    update_workspace(db, id, |row| row.setup_skipped = skipped)
+}
+
 pub fn base_ref(db: &Write<'_>, id: &SpaceId, reference: &str) -> Result<()> {
     update_workspace(db, id, |row| {
         if let Some(base) = row.base_mut() {

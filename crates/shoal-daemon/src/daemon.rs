@@ -452,6 +452,12 @@ pub async fn run(
     spawn_supervised(
         &mut background,
         &manager,
+        "launches waiting for a skipped setup",
+        |manager| async move { manager.agents.release_skipped_setup_waits(&*manager).await },
+    );
+    spawn_supervised(
+        &mut background,
+        &manager,
         "interrupted unmerges",
         |manager| async move { manager.spaces.resume_unmerges(&manager.daemon()).await },
     );

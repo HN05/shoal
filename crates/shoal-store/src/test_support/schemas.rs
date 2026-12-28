@@ -113,6 +113,22 @@ pub fn package_dir(schema: &Schema) -> Result<PathBuf> {
     Ok(package)
 }
 
+/// Snapshot a fixture written in the shape that `kind` had at `version`,
+/// so reopening the store runs its later record migrations.
+pub async fn snapshot_as(store: &crate::Store, kind: &'static str, version: i64) -> Result<()> {
+    store.take_snapshot().await?;
+    store
+        .run(move |db| {
+            let changed = db.execute(
+                "UPDATE snapshots SET version=?1 WHERE kind=?2",
+                rusqlite::params![version, kind],
+            )?;
+            anyhow::ensure!(changed > 0, "the snapshot lacks {kind}");
+            Ok(())
+        })
+        .await
+}
+
 /// Encoded as an upgrade keeps them, which a test hands a
 /// [`Derive`](crate::schema::Derive) as its sources.
 pub struct SourceRecords(
