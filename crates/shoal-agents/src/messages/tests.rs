@@ -130,6 +130,53 @@ async fn a_space_holding_its_limit_of_unread_alerts_refuses_another() {
     assert_eq!(refused, Some(Refused::Full));
 }
 
+/// News of the machine, as its agents hear it.
+fn news(text: String) -> NewAlert {
+    NewAlert::shoal(AlertKind::SystemShutdown, Default::default(), text).waking(false)
+}
+
+#[tokio::test]
+async fn the_machines_oldest_news_gives_way_in_a_full_inbox() {
+    let fixture = Fixture::new().await;
+    let workspace = fixture.workspace("receiver").await;
+    let (id, records) = (workspace.id.clone(), fixture.agents.records.clone());
+    let third = MAX_UNREAD_BYTES / 3;
+    let unread = (fixture.agents.store)
+        .write(move |tx| {
+            let mut kept = Vec::new();
+            let mut offer = |alert: NewAlert| {
+                let offered = offer_in(tx, &*records, &id, &alert, false)?;
+                let state = tx.state();
+                let unread = alerts::unread_of(&state, Some(&id));
+                let texts = unread.iter().map(|kept| kept.message().to_owned());
+                kept.push((offered.err(), texts.collect::<Vec<_>>()));
+                anyhow::Ok(())
+            };
+            offer(text("first".into()))?;
+            for n in 0..MAX_UNREAD {
+                offer(news(n.to_string()))?;
+            }
+            // By their bytes, too, all the news goes before a message does.
+            offer(text("a".repeat(third)))?;
+            offer(text("b".repeat(third)))?;
+            offer(news("n".repeat(third / 2)))?;
+            offer(text("c".repeat(third / 2)))?;
+            offer(text("d".repeat(third)))?;
+            Ok(kept)
+        })
+        .await
+        .unwrap();
+    let (refused, held) = &unread[MAX_UNREAD];
+    assert_eq!((refused, held.len()), (&None, MAX_UNREAD));
+    assert_eq!((&*held[0], &*held[1]), ("first", "1"));
+    let (refused, held) = &unread[unread.len() - 2];
+    assert_eq!(refused, &None);
+    assert!(!held.iter().any(|text| text.starts_with('n')), "{held:?}");
+    let (refused, after) = unread.last().unwrap();
+    assert_eq!(refused, &Some(Refused::Oversized));
+    assert_eq!(after, held, "a refusal displaces nothing");
+}
+
 #[tokio::test]
 async fn a_backlog_beyond_the_limit_reaches_its_agent_over_several_deliveries() {
     let fixture = Fixture::new().await;

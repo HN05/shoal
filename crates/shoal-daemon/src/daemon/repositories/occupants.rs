@@ -21,7 +21,7 @@ impl Gate for Manager {
 
 impl Runner for Manager {
     fn delete_runner_of_removed<'a>(&'a self, repo: &'a Repository) -> BoxFuture<'a, Result<()>> {
-        Box::pin(self.runner.delete_runner_of_removed(repo))
+        Box::pin(self.runner.delete_runner_of_removed(self, repo))
     }
 }
 

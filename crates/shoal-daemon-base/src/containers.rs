@@ -114,9 +114,19 @@ impl std::fmt::Display for NoWorkspaceContainers {
             Self::NotLinux => "only Linux runs a workspace's steps in containers",
             Self::Rootful => {
                 "the container runtime runs as root, so the files a job wrote in its workspace \
-                 would be root's; run Docker or Podman rootless"
+                 would be root's"
             }
         })
+    }
+}
+
+impl NoWorkspaceContainers {
+    /// What the machine's owner can do about it.
+    pub fn owner_step(self) -> Option<&'static str> {
+        match self {
+            Self::Rootful => Some("Run Docker or Podman rootless"),
+            Self::NoRuntime | Self::NotLinux => None,
+        }
     }
 }
 

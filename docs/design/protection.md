@@ -331,9 +331,11 @@ the memory they really free.
 
 ## Warnings
 
-A warning gives agents a chance to reduce load. Target memory warnings at
-large consumers when samples allow it. Never depend on a warning being
-delivered before a stop. The daemon must still act if agents cannot reply.
+A warning gives agents a chance to reduce load, and tells every agent on the
+machine why its builds wait. Send it as
+[machine news](coordination.md#machine-news), once until the signal clears.
+Never depend on a warning being delivered before a stop. The daemon must
+still act if agents cannot reply.
 
 ## Disk protection
 

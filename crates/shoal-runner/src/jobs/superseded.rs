@@ -136,11 +136,11 @@ impl Runner {
         };
         let message = format!(
             "CI run {run} is for a PR that moved to a newer head, and cancelling it \
-             failed: {error:#}. It may hold the PR's checks; cancel it with \
-             shoal ci cancel {run}"
+             failed: {error:#}. It may hold the PR's checks"
         );
         let (about, kind) = (About::named(Some(name)), AlertKind::RunnerFailed);
-        let alert = NewAlert::shoal(kind, about, message);
+        let step = format!("Cancel it with shoal ci cancel {run}");
+        let alert = NewAlert::shoal(kind, about, message).for_owner(step);
         self.notifications
             .notify(daemon.coordinators(), alert)
             .await;

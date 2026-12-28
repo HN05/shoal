@@ -57,9 +57,11 @@ impl AlertRecords for Recorded {
     fn notify(
         &self,
         tx: &shoal_store::Write<'_>,
-        _: &shoal_store::tree::TrackedAgents,
+        agents: &shoal_store::tree::TrackedAgents,
         alert: shoal_daemon_base::alerts::NewAlert,
     ) -> Result<shoal_daemon_base::notifications::Alerted> {
+        let running = (alert.kind, agents.spaces().to_vec());
+        self.running_told.lock().unwrap().push(running);
         let recorded = shoal_daemon_base::notifications::insert(tx, &alert)?;
         Ok(shoal_daemon_base::notifications::Alerted {
             user: recorded.new,

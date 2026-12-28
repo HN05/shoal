@@ -125,7 +125,9 @@ paths and private directory for new worktrees to clone privately. Sharing
 a live output directory would let concurrent builds overwrite each other's
 work. A shared cache's warming fills the one live directory, whose tool
 addresses entries by content, so its snapshot keeps no outputs. A failed
-seed raises an alert and creation can proceed without it.
+seed is [machine news](coordination.md#machine-news), since every space
+created there starts without its outputs, and creation can proceed without it.
+A space that waited for the seed hears so itself.
 
 Seeds warm, publish and fail apart, so one cache's refresh or failure
 leaves the others' snapshots usable. Key their state, builds, waits, run

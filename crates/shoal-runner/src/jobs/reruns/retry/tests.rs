@@ -103,6 +103,10 @@ async fn a_temporary_refusal_or_pending_cancellation_keeps_the_retry() {
     record(&fixture, 1, None).await;
     let job = runner.stopped_jobs().await.unwrap().pop().unwrap();
     let refused = Err(anyhow::anyhow!("retry temporarily refused"));
-    assert!(!runner.rerun_settled(&job, refused).await);
-    assert!(!runner.rerun_settled(&job, Ok(JobRerun::Unfinished)).await);
+    assert!(!runner.rerun_settled(&*fixture.daemon, &job, refused).await);
+    assert!(
+        !runner
+            .rerun_settled(&*fixture.daemon, &job, Ok(JobRerun::Unfinished))
+            .await
+    );
 }

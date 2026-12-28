@@ -23,7 +23,7 @@ use crate::daemon::Daemon;
 use crate::log;
 use crate::outside_memory::{self, Origin};
 use crate::time::UnixTime;
-use crate::warnings::{self, Signal, Warning, Warnings};
+use crate::warnings::{self, Level, Signal};
 use shoal_protocol::agent_ends::{EndCause, Load};
 use shoal_protocol::pressure::PressureReading;
 
@@ -93,6 +93,9 @@ enum Recovery {
 struct Monitor {
     memory_stall: Sustained,
     cpu_warning: Sustained,
+    /// How long each signal has stayed out of its warning range.
+    memory_calm: Sustained,
+    cpu_calm: Sustained,
     healthy: Sustained,
     /// Whether the last sample was safe for recovery, across window resets.
     safe: bool,
@@ -121,6 +124,8 @@ impl Monitor {
             .is_some_and(|previous| now.duration_since(previous) > sample_gap(settings))
         {
             self.cpu_warning = Sustained::default();
+            self.memory_calm = Sustained::default();
+            self.cpu_calm = Sustained::default();
             self.healthy = Sustained::default();
             self.previous_cpu = None;
         }
@@ -155,37 +160,58 @@ impl Monitor {
         critical.or(stall.filter(|_| stalled)).map(Pressure::Memory)
     }
 
-    /// Signals past their warning thresholds, after [`Self::observe`] has
-    /// taken this sample's CPU reading. Each warns only while its signal is
-    /// enabled; a failed reading warns about nothing. `limited` says that
-    /// `memory` counts Shoal's work against its memory limit.
+    /// The signals past their warning thresholds and those back below them
+    /// for long enough to have cleared, after [`Self::observe`] has taken
+    /// this sample's CPU reading. A signal whose warnings are off has
+    /// cleared once they have been off as long; a failed reading says
+    /// neither. `limited` says that `memory` counts Shoal's work against its
+    /// memory limit.
     fn warnings(
         &mut self,
         now: Instant,
         settings: &crate::config::overload::Overload,
         memory: Option<MemoryPressure>,
         limited: bool,
-    ) -> Vec<(Signal, Warning)> {
+    ) -> Vec<(Signal, Level)> {
+        let memory = self.memory_level(now, settings, memory, limited);
+        let cpu = self.cpu_level(now, settings);
+        (memory.map(|level| (Signal::Memory, level)).into_iter())
+            .chain(cpu.map(|level| (Signal::Cpu, level)))
+            .collect()
+    }
+
+    fn memory_level(
+        &mut self,
+        now: Instant,
+        settings: &crate::config::overload::Overload,
+        memory: Option<MemoryPressure>,
+        limited: bool,
+    ) -> Option<Level> {
+        let enabled = settings.warning.enabled && settings.memory.enabled;
+        let calm = !enabled || memory.is_some_and(|memory| memory.safe);
+        let cleared = (self.memory_calm).observe(now, calm, settings.recovery.sustained_seconds);
+        if enabled && memory.is_some_and(|memory| memory.warning) {
+            return Some(Level::High(warnings::memory(settings, limited)));
+        }
+        cleared.then_some(Level::Cleared)
+    }
+
+    fn cpu_level(
+        &mut self,
+        now: Instant,
+        settings: &crate::config::overload::Overload,
+    ) -> Option<Level> {
         let warning = &settings.warning;
-        let enabled = |protection| warning.enabled && protection;
-        let cpu = self.cpu_warning.observe(
-            now,
-            enabled(settings.cpu.enabled)
-                && self
-                    .cpu_used
-                    .is_some_and(|used| used >= f64::from(warning.cpu_used_percent)),
-            warning.cpu_sustained_seconds,
-        );
-        let memory =
-            enabled(settings.memory.enabled) && memory.is_some_and(|memory| memory.warning);
-        let mut signals = Vec::new();
-        if memory {
-            signals.push((Signal::Memory, warnings::memory(settings, limited)));
+        let enabled = warning.enabled && settings.cpu.enabled;
+        let busy = (self.cpu_used).map(|used| used >= f64::from(warning.cpu_used_percent));
+        let sustained = warning.cpu_sustained_seconds;
+        let high = (self.cpu_warning).observe(now, enabled && busy == Some(true), sustained);
+        let calm = !enabled || busy == Some(false);
+        let cleared = (self.cpu_calm).observe(now, calm, sustained);
+        if high {
+            return Some(Level::High(warnings::cpu(settings)));
         }
-        if cpu {
-            signals.push((Signal::Cpu, warnings::cpu(settings)));
-        }
-        signals
+        cleared.then_some(Level::Cleared)
     }
 
     /// Advance the healthy window in the current recovery `epoch`, on
@@ -274,27 +300,41 @@ async fn stop_work(
     }
 }
 
-/// Queue the warnings the sampling thread hands over.
+/// Tell of each signal the sampling thread finds high, and end what it
+/// finds cleared.
 async fn warn_agents(
     agents: &Agents,
     daemon: &dyn Daemon,
     mut warnings: mpsc::Receiver<sampler::Warned>,
 ) {
-    // Outlives monitor resets, so a stop does not repeat earlier warnings.
-    let mut warned = Warnings::default();
-    while let Some((now, signals)) = warnings.recv().await {
+    while let Some(mut signals) = warnings.recv().await {
+        signals.retain(|(signal, level)| match level {
+            Level::High(_) => true,
+            Level::Cleared => warnings::reported(agents, *signal),
+        });
+        if signals.is_empty() {
+            continue;
+        }
         let _operation = agents.gates.operation().await;
         let warning = async {
-            for (signal, warning) in signals {
-                let warning = match signal {
-                    Signal::Memory => warning.holding(agents.agent_queue.held_for_memory()),
-                    Signal::Cpu | Signal::Disk => warning,
-                };
-                warned.warn(agents, daemon, now, signal, &warning).await;
+            for (signal, level) in signals {
+                follow_level(agents, daemon, signal, level).await;
             }
         };
         agents.slow_record.pass("overload warnings", warning).await;
     }
+}
+
+async fn follow_level(agents: &Agents, daemon: &dyn Daemon, signal: Signal, level: Level) {
+    let warning = match level {
+        Level::High(warning) => warning,
+        Level::Cleared => return warnings::clear(agents, signal, |_| false).await,
+    };
+    let warning = match signal {
+        Signal::Memory => warning.holding(agents.agent_queue.held_for_memory()),
+        Signal::Cpu | Signal::Disk => warning,
+    };
+    warnings::warn(agents, daemon, signal, &warning).await;
 }
 
 /// Keep each origin of memory outside Shoal whose horizon a sample ended,

@@ -11,6 +11,7 @@ use crate::{
     follow_ups::FollowUps,
 };
 use shoal_daemon_base::alerts::{self, About, AlertKind, NewAlert, Refused, Unread};
+use shoal_daemon_base::notifications::Recorded;
 use shoal_daemon_base::signals::Wake;
 use shoal_protocol::{alerts::MarkedAlert, space_names::SpaceSelector};
 
@@ -45,6 +46,11 @@ pub struct Queued {
 }
 
 impl Queued {
+    pub(crate) fn recorded(self) -> Recorded {
+        let Self { id, new } = self;
+        Recorded { id, new }
+    }
+
     /// What queueing it leaves to do: wake the waits for alerts when it
     /// changed what the agent receives.
     fn follow_ups(self) -> FollowUps {

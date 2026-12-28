@@ -21,6 +21,10 @@ listing when following.
 
 ## Entries
 
+Outside a space, the log also shows the machine's own events: the daemon's
+starts and stops, config reloads, cleanup runs and [machine
+news](alerts.md#machine-news).
+
 The default log highlights changes to the space and its children, agent
 starts and exits, completion, blockers, linked work, threads, approvals
 and alerts. Look for these details when diagnosing an interruption.

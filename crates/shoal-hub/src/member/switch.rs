@@ -1,5 +1,4 @@
 use shoal_core::update::way::Way;
-use shoal_daemon_base::notifications::About;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::alerts::AlertKind;
 
@@ -57,7 +56,7 @@ impl Hub {
             .await;
         let message = match installed {
             Ok(true) if !self.member.restarts() => format!(
-                "Shoal installed {version}, which the hub switched to, but this daemon runs in the foreground, so this machine stays off the hub until it runs that version: restart it"
+                "Shoal installed {version}, which the hub switched to, but this daemon runs in the foreground, so this machine stays off the hub until it runs that version"
             ),
             Ok(_) => return,
             Err(error) => {
@@ -68,7 +67,8 @@ impl Hub {
             }
         };
         log!("hub: {message}");
-        self.notify(daemon, About::named(None), AlertKind::HubRefused, message)
+        let step = "Restart the daemon";
+        self.tell_machine(daemon, AlertKind::HubRefused, message, step)
             .await;
     }
 }

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
-use shoal_daemon_base::alerts::About;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -92,7 +92,7 @@ impl Hub {
                 Outcome::Waiting => continue,
                 Outcome::Reran => reran.push(self.reran_line(&held).await),
                 Outcome::Settled => {}
-                Outcome::GivenUp(reason) => self.alert_given_up(daemon, &held, &reason).await,
+                Outcome::GivenUp(reason) => self.alert_given_up(&held, &reason).await,
             }
             let job = held.job;
             (self.store)
@@ -162,14 +162,16 @@ impl Hub {
         (self.notify(daemon, About::default(), AlertKind::JobsRerun, message)).await;
     }
 
-    async fn alert_given_up(&self, daemon: &dyn Daemon, held: &Held, reason: &str) {
+    async fn alert_given_up(&self, held: &Held, reason: &str) {
         let machine = self.member_name(&held.member).await;
         let job = &held.job;
         let message = format!(
             "CI job {}, which machine {machine} cut off, was not rerun: {reason}; rerun {} on its forge",
             job.name, job.run
         );
-        (self.notify(daemon, About::default(), AlertKind::RunnerFailed, message)).await;
+        // News of that machine rather than of the hub's.
+        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
+        self.notifications.notify_user(alert).await;
     }
 }
 

@@ -152,6 +152,20 @@ fn cpu_readings_alone_never_stop_work() {
     );
 }
 
+/// The signals `monitor` finds high at `now`, and those it finds cleared.
+fn levels(
+    monitor: &mut Monitor,
+    now: Instant,
+    settings: &crate::config::overload::Overload,
+    memory: Option<MemoryPressure>,
+) -> (Vec<Signal>, Vec<Signal>) {
+    let levels = monitor.warnings(now, settings, memory, false).into_iter();
+    let (high, cleared): (Vec<_>, Vec<_>) =
+        levels.partition(|(_, level)| matches!(level, Level::High(_)));
+    let signals = |levels: Vec<(Signal, Level)>| levels.into_iter().map(|(signal, _)| signal);
+    (signals(high).collect(), signals(cleared).collect())
+}
+
 #[test]
 fn warnings_follow_enabled_protections_and_sustained_cpu() {
     let start = Instant::now();
@@ -160,52 +174,54 @@ fn warnings_follow_enabled_protections_and_sustained_cpu() {
         ..Default::default()
     };
     let mut monitor = Monitor::default();
-    let signals = |warnings: Vec<(Signal, crate::warnings::Warning)>| {
-        warnings
-            .into_iter()
-            .map(|(signal, _)| signal)
-            .collect::<Vec<_>>()
+    let mut high = |at, settings: &_, cpu: Option<f64>, memory| {
+        monitor.cpu_used = cpu;
+        levels(&mut monitor, at, settings, memory).0
     };
     assert_eq!(
-        signals(monitor.warnings(start, &settings, Some(WARNING), false)),
+        high(start, &settings, None, Some(WARNING)),
         [Signal::Memory]
     );
-    assert!(monitor.warnings(start, &settings, None, false).is_empty());
+    assert_eq!(high(start, &settings, None, None), []);
     settings.memory.enabled = false;
-    assert!(
-        monitor
-            .warnings(start, &settings, Some(WARNING), false)
-            .is_empty()
-    );
+    assert_eq!(high(start, &settings, None, Some(WARNING)), []);
     settings.memory.enabled = true;
     settings.warning.enabled = false;
-    assert!(
-        monitor
-            .warnings(start, &settings, Some(WARNING), false)
-            .is_empty()
-    );
+    assert_eq!(high(start, &settings, None, Some(WARNING)), []);
     settings.warning.enabled = true;
 
     // CPU warns only while its warnings are enabled, after the warning
     // threshold has held for its sustained time.
     settings.cpu.enabled = true;
-    monitor.cpu_used = Some(85.0);
-    assert!(
-        monitor
-            .warnings(start, &settings, Some(CALM), false)
-            .is_empty()
-    );
+    assert_eq!(high(start, &settings, Some(85.0), Some(CALM)), []);
     let sustained = Duration::from_secs(settings.warning.cpu_sustained_seconds);
+    let later = start + sustained;
     assert_eq!(
-        signals(monitor.warnings(start + sustained, &settings, Some(CALM), false)),
+        high(later, &settings, Some(85.0), Some(CALM)),
         [Signal::Cpu]
     );
-    monitor.cpu_used = Some(79.0);
-    assert!(
-        monitor
-            .warnings(start + sustained * 2, &settings, Some(CALM), false)
-            .is_empty()
-    );
+    let later = later + sustained;
+    assert_eq!(high(later, &settings, Some(79.0), Some(CALM)), []);
+}
+
+#[test]
+fn a_signal_clears_only_after_readings_stayed_out_of_its_range() {
+    let start = Instant::now();
+    let settings = crate::config::overload::Overload::default();
+    let calm_for = Duration::from_secs(settings.recovery.sustained_seconds);
+    let mut monitor = Monitor::default();
+    let mut cleared = |at: Duration, memory| {
+        levels(&mut monitor, start + at, &settings, memory)
+            .1
+            .contains(&Signal::Memory)
+    };
+    assert!(!cleared(Duration::ZERO, Some(CALM)));
+    // Neither a high nor a missing reading is calm.
+    assert!(!cleared(calm_for / 2, Some(WARNING)));
+    assert!(!cleared(calm_for, Some(CALM)));
+    assert!(!cleared(calm_for * 3 / 2, None));
+    assert!(!cleared(calm_for * 2, Some(CALM)));
+    assert!(cleared(calm_for * 3, Some(CALM)));
 }
 
 #[test]

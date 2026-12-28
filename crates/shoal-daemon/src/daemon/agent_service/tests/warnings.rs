@@ -6,10 +6,9 @@ use crate::daemon::{
     test_support::{manager, repository},
 };
 use std::time::Duration;
-use tokio::time::Instant;
 
 #[tokio::test]
-async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
+async fn running_agents_are_warned_once_per_signal_until_it_clears() {
     let (root, manager) = manager().await;
     let repo = repository(root.path(), "repo");
     let repo = manager
@@ -64,19 +63,14 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
                 .len()
         }
     };
-    let mut warnings = Warnings::default();
-    let start = Instant::now();
-    let later = start + Duration::from_secs(60);
     track(0).await;
-    warnings
-        .warn(
-            &manager.agents,
-            &*manager,
-            start,
-            Signal::Memory,
-            &memory(&settings, false),
-        )
-        .await;
+    warn(
+        &manager.agents,
+        &*manager,
+        Signal::Memory,
+        &memory(&settings, false),
+    )
+    .await;
     let delivered = manager
         .agents
         .agent_messages(&*manager, &manager.named("first").await)
@@ -91,40 +85,37 @@ async fn running_agents_are_warned_once_per_signal_until_the_repeat_interval() {
         )
         .await
         .unwrap();
-    // Within the interval, only an agent started since is warned again,
-    // and each signal has its own interval.
+    // While pressure lasts, only an agent started since is warned, and each
+    // signal is news of its own.
     track(1).await;
-    warnings
-        .warn(
-            &manager.agents,
-            &*manager,
-            later,
-            Signal::Memory,
-            &memory(&settings, false),
-        )
-        .await;
-    warnings
-        .warn(
-            &manager.agents,
-            &*manager,
-            later,
-            Signal::Disk,
-            &disk(&settings, "1.0 GiB available at /"),
-        )
-        .await;
+    warn(
+        &manager.agents,
+        &*manager,
+        Signal::Memory,
+        &memory(&settings, false),
+    )
+    .await;
+    warn(
+        &manager.agents,
+        &*manager,
+        Signal::Disk,
+        &disk(&settings, "1".into(), "1.0 GiB available at /"),
+    )
+    .await;
     assert_eq!(count("first").await, 1);
     assert_eq!(count("second").await, 2);
     assert_eq!(count("idle").await, 0);
-    // After the interval, a persisting condition warns again.
-    let repeat = Duration::from_secs(settings.warning.repeat_minutes * 60);
-    warnings
-        .warn(
-            &manager.agents,
-            &*manager,
-            start + repeat,
-            Signal::Memory,
-            &memory(&settings, false),
-        )
-        .await;
+    // Once memory pressure clears, its return is news again.
+    assert!(reported(&manager.agents, Signal::Memory));
+    clear(&manager.agents, Signal::Memory, |_| false).await;
+    assert!(!reported(&manager.agents, Signal::Memory));
+    assert!(reported(&manager.agents, Signal::Disk));
+    warn(
+        &manager.agents,
+        &*manager,
+        Signal::Memory,
+        &memory(&settings, false),
+    )
+    .await;
     assert_eq!(count("first").await, 2);
 }

@@ -2,14 +2,13 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use shoal_core::fsutil::executables::find_executable;
-use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_forge::{
     ci::runner::{RegisteredRunner, RunnerRequests},
     transport::account::Account,
 };
 use shoal_forge_types::ForgeRepo;
 use shoal_ids::repository_ids::RepositoryId;
-use shoal_protocol::{alerts::AlertKind, model::Repository};
+use shoal_protocol::model::Repository;
 
 use crate::{Runner, daemon::Daemon};
 
@@ -68,13 +67,13 @@ impl Runner {
                 }
                 None => continue,
             };
-            if let Err(error) = result {
-                self.jobs.failed(&repository.id);
-                let message = format!(
-                    "The runner of {} could not change: {error:#}",
-                    repository.display_name()
-                );
-                self.notify_runner_failed(message).await;
+            match result {
+                Ok(()) => self.runner_changed(&repository.id).await?,
+                Err(error) => {
+                    self.jobs.failed(&repository.id);
+                    self.tell_runner_unchanged(daemon, &repository, &error)
+                        .await;
+                }
             }
         }
         Ok(())
@@ -82,17 +81,22 @@ impl Runner {
 
     /// A forge that cannot be reached leaves the runner there, which the user
     /// is told to delete.
-    pub async fn delete_runner_of_removed(&self, repository: &Repository) -> Result<()> {
+    pub async fn delete_runner_of_removed(
+        &self,
+        daemon: &dyn Daemon,
+        repository: &Repository,
+    ) -> Result<()> {
         let Some(registration) = self.runner_registration(&repository.id).await? else {
             return Ok(());
         };
         if let Err(error) = self.delete_runner(repository, &registration).await {
             let message = format!(
-                "The runner of {} stays registered at {}; delete it in the repository's Actions settings: {error:#}",
+                "The runner of {} stays registered at {}: {error:#}",
                 repository.display_name(),
                 registration.forge_repository
             );
-            self.notify_runner_failed(message).await;
+            let step = "Delete it in the repository's Actions settings";
+            self.tell_runner_needs(daemon, message, step).await;
         }
         Ok(())
     }
@@ -186,12 +190,6 @@ impl Runner {
         }
         let id = repository.id.clone();
         self.store.write(move |tx| records::forget(tx, &id)).await
-    }
-
-    async fn notify_runner_failed(&self, message: String) {
-        let kind = AlertKind::RunnerFailed;
-        let alert = NewAlert::shoal(kind, About::default(), message);
-        self.notifications.notify_user(alert).await;
     }
 }
 

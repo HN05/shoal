@@ -16,6 +16,7 @@ use shoal_core::{
 };
 use shoal_daemon_base::{
     alerts::NewAlert,
+    conditions::{self, Condition, Ongoing},
     log,
     notifications::{About, AlertKind},
     run_usage::RunUsage,
@@ -35,7 +36,7 @@ use self::decide::Refresh;
 use super::{
     Layout, SeedDir, Snapshot, Staged,
     build::{self, Build, Previous, Settings, Toolchains},
-    container::StepContainer,
+    container::{MachineAlerts, StepContainer},
     deliveries::clear_outputs,
     image::{Fetch, SeedImage, SeedPlace},
     kept,
@@ -292,11 +293,23 @@ impl Repositories {
                 return Vec::new();
             }
         };
-        if let Err(error) = self.discard_seeds(daemon, repo, &caches).await {
+        let discarded = match self.discard_seeds(daemon, repo, &caches).await {
+            Ok(()) => {
+                let subject = repo.id.to_string();
+                conditions::end_others(&self.store, Condition::SeedUnremoved, &subject, &[]).await
+            }
+            discarded => discarded,
+        };
+        if let Err(error) = discarded {
             let name = repo.display_name();
             let message = format!("Removing the unused seeds of {name} failed: {error:#}");
-            self.alert_seed_failed(daemon, About::named(None), message)
-                .await;
+            let subject = repo.id.to_string();
+            let unremoved = Ongoing::of(
+                Condition::SeedUnremoved,
+                &subject,
+                format_args!("{error:#}"),
+            );
+            self.alert_while(daemon, unremoved, message).await;
         }
         caches
     }
@@ -318,8 +331,8 @@ impl Repositories {
         if let Err(error) = self.refresh_seed(daemon, repo, cache).await {
             let name = repo.display_name();
             let message = format!("Warming {cache} for {name} failed: {error:#}");
-            self.alert_seed_failed(daemon, About::named(None), message)
-                .await;
+            let stale = stale_seed(repo, cache, format_args!("{error:#}"));
+            self.alert_while(daemon, stale, message).await;
         }
     }
 
@@ -551,26 +564,32 @@ impl Repositories {
         self.seeds
             .record_result(key, result.is_err().then_some(build));
         self.report_soft_failures(daemon, repo, &key.cache, &result?)
-            .await;
-        Ok(())
+            .await
     }
 
+    /// Follow a build that published a snapshot without the outputs of the
+    /// steps in `failures`: whatever else kept the seed stale has ended.
     async fn report_soft_failures(
         &self,
         daemon: &dyn Daemon,
         repo: &Repository,
         cache: &str,
         failures: &[StepFailure],
-    ) {
+    ) -> Result<()> {
+        let stale: Vec<Ongoing> = (failures.iter())
+            .map(|failure| stale_seed(repo, cache, failure))
+            .collect();
+        let subject = seed_subject(repo, cache);
+        conditions::end_others(&self.store, Condition::SeedStale, &subject, &stale).await?;
         let name = repo.display_name();
-        for failure in failures {
+        for (failure, stale) in failures.iter().zip(stale) {
             let message = format!(
                 "Warming {cache} for {name} kept the outputs of its other steps: {failure}; \
                  new workspaces start without its outputs"
             );
-            self.alert_seed_failed(daemon, About::named(None), message)
-                .await;
+            self.alert_while(daemon, stale, message).await;
         }
+        Ok(())
     }
 
     pub(super) async fn seed_plan(
@@ -708,10 +727,11 @@ impl Repositories {
             ),
         }
         let identity = StepIdentity::prepare(&self.paths, &*admission, &layout.worktree()).await?;
+        let alerts = self.machine_alerts(daemon);
         let container = match &plan.image {
             Some(image) => {
                 let mounts = caches.into_values();
-                let containers = (daemon.containers(), &self.seeds, &*self.notifications as _);
+                let containers = (daemon.containers(), &self.seeds, &alerts as _);
                 let seed = (&repo.id, layout);
                 Some(StepContainer::prepare(image, seed, mounts, containers).await?)
             }
@@ -862,6 +882,22 @@ impl Repositories {
             .clear_of_overload(&[self.paths.state.as_path(), layout.root()])
     }
 
+    pub(super) fn machine_alerts<'a>(&'a self, daemon: &'a dyn Daemon) -> MachineAlerts<'a> {
+        MachineAlerts {
+            notifications: &self.notifications,
+            coordinators: daemon.coordinators(),
+        }
+    }
+
+    /// Tell this machine's owner and agents of `message`, once each while the
+    /// trouble with a seed is `ongoing`.
+    async fn alert_while(&self, daemon: &dyn Daemon, ongoing: Ongoing, message: String) {
+        let alert = NewAlert::shoal(AlertKind::SeedFailed, About::named(None), message);
+        (self.notifications)
+            .notify(daemon.coordinators(), alert.while_ongoing(ongoing))
+            .await;
+    }
+
     pub(super) async fn alert_seed_failed(
         &self,
         daemon: &dyn Daemon,
@@ -873,6 +909,14 @@ impl Repositories {
             .notify(daemon.coordinators(), alert)
             .await;
     }
+}
+
+fn seed_subject(repo: &Repository, cache: &str) -> String {
+    format!("{}/{cache}", repo.id)
+}
+
+fn stale_seed(repo: &Repository, cache: &str, cause: impl std::fmt::Display) -> Ongoing {
+    Ongoing::of(Condition::SeedStale, &seed_subject(repo, cache), cause)
 }
 
 /// Run the build `plan` describes in `layout`'s worktree, after `previous`,

@@ -196,11 +196,11 @@ impl Containers for Refusing {
 }
 
 #[derive(Default)]
-struct Alerts(std::sync::Mutex<Vec<String>>);
+struct Alerts(std::sync::Mutex<Vec<(String, String)>>);
 
 impl RemovalAlerts for Alerts {
-    fn removal_fails(&self, message: String) -> BoxFuture<'_, ()> {
-        self.0.lock().unwrap().push(message);
+    fn removal_fails(&self, message: String, step: String) -> BoxFuture<'_, ()> {
+        self.0.lock().unwrap().push((message, step));
         Box::pin(async {})
     }
 }
@@ -260,7 +260,9 @@ async fn a_removal_that_keeps_failing_tells_the_user_and_ends_once_its_record_is
     let told = alerts.0.lock().unwrap().clone();
     assert_eq!(told.len(), 1, "{told:?}");
     let marker = layout.container_marker().display().to_string();
-    assert!(told[0].contains(&marker), "{}", told[0]);
+    let (message, step) = &told[0];
+    assert!(step.contains(&marker), "{step}");
+    assert!(!message.contains(&marker), "{message}");
     fs::remove_file(layout.container_marker()).unwrap();
     removal.await;
     assert_eq!(seeds.container_memory(std::time::Instant::now()), Some(0));

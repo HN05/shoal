@@ -39,6 +39,10 @@ const REMOVED: &[(&[&str], &str)] = &[
         &["machine", "forges", "*", "email"],
         "email is now user_email under [machine.forges.\"<host>\"]",
     ),
+    (
+        &["machine", "overload", "warning", "repeat_minutes"],
+        "[machine.overload.warning] repeat_minutes is gone: each agent is told of a high load once, until it drops",
+    ),
     (&["idle_stop"], "[idle_stop] enabled is now [sleep] enabled"),
     (
         &["issue", "record_blockers"],

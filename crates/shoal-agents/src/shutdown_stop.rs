@@ -14,6 +14,7 @@ use shoal_protocol::hub::packages::{Destination, Handed, Handing, Leaving};
 use tokio::time::Instant;
 
 use crate::Agents;
+use crate::alerting::Alerting;
 use crate::daemon::Daemon;
 use crate::execution::recovery::Saved;
 use crate::executions::StopRequest;
@@ -21,7 +22,7 @@ use crate::follow_ups::{Call, FollowUps};
 use crate::log;
 use crate::model::Space;
 use crate::protocol::QueuedLaunches;
-use shoal_daemon_base::alerts::AlertKind;
+use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 use shoal_daemon_base::jobs::JobStop;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -177,6 +178,8 @@ impl Agents {
         // waiting starts here before the hand-over sends it.
         self.suspend_queue(true).await;
         let leave = self.plan_leaving(daemon, shutdown).await;
+        // Read before the stop, which leaves no agent running to tell.
+        let alerting = self.alerting().await;
         // Before the stop ends them, so their ends deliver nothing here.
         let carried = leave.handed_ids();
         self.carry_runs(carried.clone()).await;
@@ -198,9 +201,21 @@ impl Agents {
         // spaces under way.
         let latch = shutdown.ends_work().then_some(finished);
         let deadline = window.deadline(started);
+        let told = Stopping {
+            shutdown,
+            alerting,
+            stopped: &stopped.spaces,
+        };
+        // A shutdown hands nothing over, and its news goes with the packages
+        // it sends the hub.
+        if shutdown.ends_work() {
+            self.tell_stop(daemon, &told, &[]).await;
+        }
         let handed = self.leave(daemon, deadline, leave).await;
         self.uncarry_stayed(daemon, carried, &handed).await;
-        (self.notify_shutdown_stop(daemon, shutdown, &stopped.spaces, &handed)).await;
+        if !shutdown.ends_work() {
+            self.tell_stop(daemon, &told, &handed).await;
+        }
         if let Some(mut finished) = latch {
             *finished = true;
         }
@@ -383,55 +398,70 @@ impl Agents {
             .await
     }
 
-    /// Tell the user what the stop of `stopped` saved, where the spaces
-    /// `handed` over went, and how the work that stays here continues.
-    async fn notify_shutdown_stop(
+    /// Tell the user, and the agents that ran as the stop began in spaces
+    /// that stay here, what it saved, where the spaces `handed` over went,
+    /// and how the work that stays here continues.
+    async fn tell_stop(
         &self,
         daemon: &dyn Daemon,
-        shutdown: Shutdown,
-        stopped: &[Space],
+        stopping: &Stopping<'_>,
         handed: &[(Space, Handed)],
     ) {
-        let moment = shutdown.moment();
-        let stopped = self.stopped_report(shutdown, stopped, handed).await;
+        let Stopping {
+            shutdown,
+            alerting,
+            stopped,
+        } = stopping;
+        let (shutdown, moment) = (*shutdown, shutdown.moment());
+        let alerting = alerting.clone().without(&went(handed));
+        let report = self.stopped_report(shutdown, stopped, handed).await;
+        let (stopped, step) = report.unzip();
         let handed =
             (!handed.is_empty()).then(|| format!("Handed over {moment}: {}", handovers(handed)));
         let told: Vec<String> = stopped.into_iter().chain(handed).collect();
         if told.is_empty() {
             return;
         }
-        let message = told.join(". ");
-        self.follow_up(
-            daemon,
-            FollowUps::notify(None, shutdown.notification(), message),
-        )
-        .await;
+        let mut news = NewAlert::shoal(shutdown.notification(), About::default(), told.join(". "));
+        news.owner_step = step.flatten();
+        let recorded = self.store.write(move |tx| alerting.notify(tx, news));
+        match recorded.await {
+            Ok(follow_ups) => self.follow_up(daemon, follow_ups).await,
+            Err(error) => log!("news of the stop {moment} not recorded: {error:#}"),
+        }
     }
 
-    /// What the user reads of the work stopped in the `stopped` spaces
-    /// before `shutdown`, and how the work of those that `handed` does not
-    /// say went elsewhere continues here; none without any.
+    /// The work stopped in the `stopped_spaces` before `shutdown`, and what
+    /// the user does to continue that of the spaces that `handed` does not
+    /// say went elsewhere, if it waits for them; none without any.
     async fn stopped_report(
         &self,
         shutdown: Shutdown,
-        stopped: &[Space],
+        stopped_spaces: &[Space],
         handed: &[(Space, Handed)],
-    ) -> Option<String> {
-        if stopped.is_empty() {
+    ) -> Option<(String, Option<String>)> {
+        if stopped_spaces.is_empty() {
             return None;
         }
-        let count = stopped.len();
+        let count = stopped_spaces.len();
         let spaces = if count == 1 { "space" } else { "spaces" };
         let moment = shutdown.moment();
-        let here = staying(stopped, handed);
+        let stopped = format!("Stopped work in {count} {spaces} {moment}");
+        let here = staying(stopped_spaces, handed);
         if here.is_empty() {
-            return Some(format!("Stopped work in {count} {spaces} {moment}"));
+            return Some((stopped, None));
         }
-        let mut continues = continuation(&self.awaiting_restore(&here).await);
-        continues.push_str(shutdown.resumes_when());
-        Some(format!(
-            "Stopped work in {count} {spaces} {moment}; {continues}"
-        ))
+        let when = shutdown.resumes_when();
+        Some(match resume_commands(&self.awaiting_restore(&here).await) {
+            Some(commands) => {
+                let step = format!("Continue the stopped work with {commands}{when}");
+                (stopped, Some(step))
+            }
+            None => {
+                let restored = format!("{stopped}; the agent queue restores its agents{when}");
+                (restored, None)
+            }
+        })
     }
 
     /// Those of the `stopped` spaces whose saved work only `shoal resume`
@@ -494,6 +524,14 @@ fn leave_plan(shutdown: Shutdown, busy: HashSet<SpaceId>) -> Leave {
         Some(leaving) => Leave::HandOver(Handing(busy), leaving),
         None => Leave::ShutDown { busy },
     }
+}
+
+/// A stop before `shutdown`, as its news tells it.
+struct Stopping<'a> {
+    shutdown: Shutdown,
+    /// Read as the stop began.
+    alerting: Alerting,
+    stopped: &'a [Space],
 }
 
 /// What a stop does once the work it stopped is saved.
@@ -592,9 +630,9 @@ fn went_to(destination: &Destination) -> String {
     }
 }
 
-/// How the work of the `waiting` spaces continues. `shoal resume --all`
-/// skips done spaces, so they are named.
-pub fn continuation(waiting: &[&Space]) -> String {
+/// What continues the work of the `waiting` spaces; none without any.
+/// `shoal resume --all` skips done spaces, so they are named.
+pub fn resume_commands(waiting: &[&Space]) -> Option<String> {
     let (done, open): (Vec<&Space>, Vec<&Space>) = waiting.iter().partition(|space| space.done());
     let mut commands = Vec::new();
     if !open.is_empty() {
@@ -607,11 +645,7 @@ pub fn continuation(waiting: &[&Space]) -> String {
             .collect();
         commands.push(format!("shoal resume {}", numbers.join(" ")));
     }
-    if commands.is_empty() {
-        "the agent queue restores its agents".into()
-    } else {
-        format!("continue it with {}", commands.join(" and "))
-    }
+    (!commands.is_empty()).then(|| commands.join(" and "))
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use serde_json::Value;
-use shoal_daemon_base::notifications::About;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -15,9 +15,7 @@ use tokio::time::Instant;
 
 use super::{PROOF_TIMEOUT, refusal};
 use crate::{
-    Hub,
-    daemon::Daemon,
-    identity, log, members,
+    Hub, identity, log, members,
     packages::dark::{self, restarts::window_ends as restart_window_ends},
     time::UnixTime,
     transport::Channel,
@@ -26,15 +24,10 @@ use crate::{
 const OWN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 impl Hub {
-    pub(super) async fn refuse_version(
-        &self,
-        daemon: &dyn Daemon,
-        opening: &Value,
-        protocol: u32,
-    ) -> ReleaseRefused {
+    pub(super) async fn refuse_version(&self, opening: &Value, protocol: u32) -> ReleaseRefused {
         let recorded = self.refused_member(opening).await;
         let member = recorded.as_ref().map(|recorded| &recorded.member);
-        let message = self.alert_refused(daemon, opening, protocol, member).await;
+        let message = self.alert_refused(opening, protocol, member).await;
         let nonce: Option<Nonce> = serde_json::from_value(opening["nonce"].clone()).ok();
         let challenged = (nonce.as_ref().zip(recorded)).and_then(|(nonce, recorded)| {
             Challenged::of(recorded, opening, nonce, identity::nonce())
@@ -106,7 +99,6 @@ impl Hub {
     /// joiners together.
     async fn alert_refused(
         &self,
-        daemon: &dyn Daemon,
         opening: &Value,
         protocol: u32,
         member: Option<&Member>,
@@ -129,13 +121,10 @@ impl Hub {
             .and_then(|member| restart_window_ends(&self.store.state(), member))
             .map(instant_at);
         if self.refusal_alerts.due(alerted, grace, connected_until) {
-            self.notify(
-                daemon,
-                About::named(None),
-                AlertKind::HubRefused,
-                message.to_string(),
-            )
-            .await;
+            // News of that machine rather than of the hub's.
+            let kind = AlertKind::HubRefused;
+            let alert = NewAlert::shoal(kind, About::named(None), message.to_string());
+            self.notifications.notify_user(alert).await;
         }
         message
     }

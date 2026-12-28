@@ -448,6 +448,14 @@ impl Coordinators for Supplied {
                 .await
         })
     }
+
+    fn tell_machine(&self, alert: NewAlert) -> BoxFuture<'_, anyhow::Result<Sent>> {
+        let coordination = self.coordination.get().cloned();
+        Box::pin(async move {
+            let coordination = coordination.expect("the fixture supplies its coordination");
+            coordination.tell_machine(self, alert).await
+        })
+    }
 }
 
 impl Records for Supplied {

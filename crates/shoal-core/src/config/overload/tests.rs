@@ -59,7 +59,6 @@ fn settings_are_bounded() {
         "[warning]\ncpu_used_percent = 0",
         "[warning]\ncpu_sustained_seconds = 0",
         "[warning]\ndisk_free_gib = 0",
-        "[warning]\nrepeat_minutes = 0",
         "[memory]\noverrun_gib = 1048577",
         "[memory]\noverrun_minutes = 1441",
     ] {

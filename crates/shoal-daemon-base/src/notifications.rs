@@ -13,8 +13,12 @@ pub use crate::alerts::About;
 use crate::alerts::{self, NewAlert};
 use crate::log;
 use crate::store::Store;
+pub use audience::{Audience, gives_way};
+pub use machine::{hearing, owner_and, tell_machine_in};
 use shoal_ids::member_ids::MemberId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
+#[cfg(any(test, feature = "test-support"))]
+pub use user_alone::UserAlone;
 
 /// The recipient of an alert to the user: space 0, which stands for them.
 use shoal_protocol::{
@@ -22,12 +26,8 @@ use shoal_protocol::{
     hub::alerts::{AlertCopies, AlertMarks},
 };
 
-/// Operations on the client type [`AlertKind`] that only the `shoal` command uses.
+/// Operations on the client type [`AlertKind`] that only the daemon uses.
 trait AlertKindExt {
-    /// Whether this event goes up the tree to the space's coordinator,
-    /// rather than to the user alone, and from whom.
-    fn coordination(self) -> Option<Source>;
-
     /// Polled operations repeat identical events every retry or sweep, and
     /// agents may repeat a message; those collapse into one unread
     /// notification; completed events remain distinct.
@@ -35,24 +35,11 @@ trait AlertKindExt {
 }
 
 impl AlertKindExt for AlertKind {
-    fn coordination(self) -> Option<Source> {
-        match self {
-            Self::AgentExited
-            | Self::AgentStopped
-            | Self::TurnFailed
-            | Self::StartWarned
-            | Self::IssueShared
-            | Self::StartFailed
-            | Self::PreparationFailed => Some(Source::Daemon),
-            Self::Message | Self::SpaceDone | Self::SpaceBlocked => Some(Source::Agent),
-            _ => None,
-        }
-    }
-
     fn collapses(self) -> bool {
         !matches!(
             self,
             Self::ConfigIgnored
+                | Self::LoadWarning
                 | Self::AgentExited
                 | Self::AgentStopped
                 | Self::AgentResumed
@@ -79,6 +66,7 @@ pub struct Recorded {
 /// delivery it comes by. Callers wake watchers with
 /// [`Notifications::recorded`] after committing a new one.
 pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
+    let alert = &*alert.owners_copy();
     if let Some(id) = alerts::delivered(&tx.state(), alert) {
         return Ok(Recorded { id, new: false });
     }
@@ -127,16 +115,6 @@ pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> bool {
     alerts::delete(tx, retracted.map(|kept| kept.id))
 }
 
-/// Who an alert of Shoal's goes to: the coordinator of the space it names,
-/// as an event from `Some` source, when its kind goes up the tree, or else
-/// the user alone.
-pub fn goes_up(alert: &NewAlert) -> Option<Source> {
-    alert
-        .kind
-        .coordination()
-        .filter(|_| alert.about.name.is_some())
-}
-
 /// What follows an alert recorded in the transaction of another change,
 /// once that change commits.
 #[must_use]
@@ -148,8 +126,9 @@ pub struct Alerted {
     pub user: bool,
 }
 
-/// What tells a space's coordinator, the nearest party above it with an
-/// agent, which space 0, the user, ends, about an event.
+/// What tells the agents that hear one of Shoal's alerts beside the user: a
+/// space's coordinator, the nearest party above it with an agent, or those
+/// running on this machine.
 #[interface]
 pub trait Coordinators: Send + Sync {
     /// Queue `alert` for the coordinator of the space it names; `for_user`
@@ -162,6 +141,10 @@ pub trait Coordinators: Send + Sync {
         for_user: bool,
         source: Source,
     ) -> BoxFuture<'a, Result<Sent>>;
+
+    /// Record `alert`, news of this machine, for its owner and each agent
+    /// running on it.
+    fn tell_machine(&self, alert: NewAlert) -> BoxFuture<'_, Result<Sent>>;
 }
 
 /// What caused an event a coordinator may receive.
@@ -274,52 +257,36 @@ impl Notifications {
         elsewhere.alerts().cloned().collect()
     }
 
-    /// Tell the coordinator of the space `alert` names about it. Failures
-    /// are logged, never returned: an alert of Shoal's must not fail the
-    /// operation it describes.
+    /// Tell the [`Audience`] of `alert` about it. Failures are logged, never
+    /// returned: an alert of Shoal's must not fail the operation it
+    /// describes.
     pub async fn notify(&self, coordinators: &dyn Coordinators, alert: NewAlert) {
         if let Err(error) = self.record(coordinators, alert).await {
             log!("notification not recorded: {error:#}");
         }
     }
 
-    /// Tell the coordinator of the space `alert` names about it, when its
-    /// kind goes up the tree, or else record it for the user, whom space 0
-    /// stands for; where it went. A coordinating agent receives the files
-    /// the space sent as the alert's attached files.
+    /// Tell the [`Audience`] of `alert` about it; where it went. A
+    /// coordinating agent receives the files the space sent as the alert's
+    /// attached files.
     pub async fn record(&self, coordinators: &dyn Coordinators, alert: NewAlert) -> Result<Sent> {
-        if let Some(source) = goes_up(&alert) {
-            return coordinators.tell(alert, true, source).await;
+        match Audience::of(&alert) {
+            Audience::Coordinator(source) => coordinators.tell(alert, true, source).await,
+            Audience::Machine => coordinators.tell_machine(alert).await,
+            Audience::User => Ok(Sent {
+                alerts: vec![self.record_for_user(alert).await?],
+                user: true,
+                ..Sent::default()
+            }),
         }
-        let id = self.record_for_user(alert).await?;
-        Ok(Sent {
-            alerts: vec![id],
-            user: true,
-            ..Sent::default()
-        })
     }
 
-    /// Record `alert` for the user whatever space above the space it names
-    /// has an agent, as when its coordinator's machine stays offline. A
-    /// failure is logged.
+    /// Record `alert` for the user alone, whatever its [`Audience`], as when
+    /// its coordinator's machine stays offline. A failure is logged.
     pub async fn notify_user(&self, alert: NewAlert) {
         if let Err(error) = self.record_for_user(alert).await {
             log!("notification not recorded: {error:#}");
         }
-    }
-
-    pub async fn record_disk_recovery(&self, machine: String) -> Result<()> {
-        let alert = NewAlert::shoal(
-            AlertKind::LoadWarning,
-            About::default(),
-            format!("Disk space recovered on {machine}"),
-        );
-        // Each recovery must commit a write even if the previous notice is unread.
-        self.store
-            .write(move |tx| alerts::insert(tx, None, &alert, false))
-            .await?;
-        self.recorded();
-        Ok(())
     }
 
     /// Record `alert` for the user, wake watchers when it is new, and return
@@ -478,8 +445,12 @@ pub fn chosen<T>(mut alerts: Vec<T>, unread_only: bool, limit: u32) -> Vec<T> {
     alerts
 }
 
+mod audience;
 mod elsewhere;
+mod machine;
 mod retention;
+#[cfg(any(test, feature = "test-support"))]
+mod user_alone;
 
 #[cfg(test)]
 mod tests;

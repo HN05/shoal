@@ -13,6 +13,10 @@ impl Coordinators for Nobody {
     ) -> BoxFuture<'a, Result<Sent>> {
         panic!("an alert that names no space goes up")
     }
+
+    fn tell_machine(&self, _alert: NewAlert) -> BoxFuture<'_, Result<Sent>> {
+        panic!("news of the machine")
+    }
 }
 
 /// The notifications of a store in a temporary state directory.

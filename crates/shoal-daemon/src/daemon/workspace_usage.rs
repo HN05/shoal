@@ -3,10 +3,9 @@ use std::sync::Arc;
 
 use shoal_spaces::workspace_usage::{CONTAINER_READ_LIMIT, SAMPLE_INTERVAL, sample};
 
-use super::{Manager, work_memory::UnreadContainers};
+use super::{Manager, work_memory};
 
 pub(super) async fn run(manager: Arc<Manager>) {
-    let mut unread = UnreadContainers::default();
     let usage = &manager.spaces.usage;
     let owner = manager.container_owner();
     loop {
@@ -19,7 +18,7 @@ pub(super) async fn run(manager: Arc<Manager>) {
                 (manager.leases).container_usage(CONTAINER_READ_LIMIT, &owner, &job_hosts)
             );
             let missed = usage.with_workspaces(|usages| usages.record(sample, containers));
-            unread.observe(&manager, missed).await;
+            work_memory::follow_unread(&manager, missed).await;
         };
         manager.slow_record.pass("workspace usage", sampled).await;
         tokio::select! {

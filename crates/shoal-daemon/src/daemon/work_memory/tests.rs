@@ -1,16 +1,27 @@
 use super::*;
 use crate::config::memory_limit::MemoryLimitSetting;
+use crate::daemon::test_support::configure;
 
-#[test]
-fn unread_containers_warn_once_each_time_they_begin_to_hold_back_work() {
-    let mut unread = UnreadContainers::default();
-    assert!(!unread.begins(false));
-    assert!(unread.begins(true));
-    // While they go on holding work back, nothing more.
-    assert!(!unread.begins(true));
-    // Read again, or no longer holding back, then holding back once more.
-    assert!(!unread.begins(false));
-    assert!(unread.begins(true));
+#[tokio::test]
+async fn unread_containers_are_news_once_each_time_they_begin_to_hold_back_work() {
+    let (_root, manager) = crate::daemon::test_support::manager().await;
+    let told = async || {
+        let alerts = manager.notifications.list(false, 20).await.unwrap();
+        let unread = |text: &str| text.contains("work memory cannot be read");
+        alerts.iter().filter(|alert| unread(&alert.message)).count()
+    };
+    let limit = |limit: &str| format!("[machine]\nmemory_limit = {limit}\n");
+    configure(&manager, &limit("\"none\"")).await;
+    follow_unread(&manager, Some(Vec::new())).await;
+    assert_eq!(told().await, 0);
+    configure(&manager, &limit("\"8GiB\"")).await;
+    for _ in 0..2 {
+        follow_unread(&manager, Some(Vec::new())).await;
+    }
+    assert_eq!(told().await, 1);
+    follow_unread(&manager, None).await;
+    follow_unread(&manager, Some(Vec::new())).await;
+    assert_eq!(told().await, 2);
 }
 
 #[test]

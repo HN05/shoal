@@ -161,10 +161,7 @@ user what the user would otherwise miss:
   [Agent stops and exits](#agent-stops-and-exits) says;
 - an agent's failed [turn-state report](agents.md#agent-state);
 - [agent queue](queue.md) starts and failures;
-- failures of the [runner](ci.md#runner), of a
-  [cache warming](setup.md#warmed-caches) and of a
-  [sleep inhibitor](machine.md#sleep-inhibitor);
-- [shared caches](setup.md#shared-caches) it emptied;
+- the [machine's news](#machine-news);
 - workspaces it removed or retained on its own through PR, merge or idle
   cleanup, and automatic cleanup that starts failing;
 - a workspace config file it ignores, and a directory whose file access
@@ -174,12 +171,31 @@ user what the user would otherwise miss:
   rule that repeats Shoal's guidance.
 
 It sends a space's agent answers, approval decisions, reviews, idle wakes and
-machine load. [Wake the recipient](#wake-the-recipient) says which of them
+the news of the machine it runs on. [Wake the recipient](#wake-the-recipient) says which of them
 start the agent's next turn.
 
 An event about a space with a coordinating agent goes to that agent instead of
 the user. Shoal records no alert for `shoal run` commands or for a `shoal rm`
 you run.
+
+### Machine news
+
+You and every agent running on a machine hear what happens to the machine:
+
+- memory, disk or CPU load near a protection's limit;
+- caches, kept files and build outputs removed for disk space;
+- its shutdown, its daemon's stop and the spaces it handed over;
+- a [sleep inhibitor](machine.md#sleep-inhibitor) that failed;
+- failures of its [runner](ci.md#runner) and of a
+  [cache warming](setup.md#warmed-caches);
+- a failed update, and a version the [hub](network.md) doesn't take.
+
+Each of you hears of a lasting condition, such as memory pressure or low disk
+space, once until it clears, as does an agent that starts meanwhile. This news
+starts no agent's turn, except a disk warning for an agent whose worktree has
+build outputs to clean. Where there is something for you to do, such as an
+upgrade to run, only your copy says so. `shoal log` outside a space keeps the
+news as `machine_news`.
 
 ### Agent stops and exits
 
@@ -299,9 +315,11 @@ Identical unread alerts collapse into one: conflicts, cleanup failures and
 messages, until read. Every agent exit is listed.
 
 A space holds at most 50 unread alerts. They take at most 40 KiB as its agent
-receives them, with their files' names and titles. A space being removed takes
-no alerts. Removing a space gives the user the unread alerts its agent received
-in the user's place, about the spaces below it, and marks them read.
+receives them, with their files' names and titles. The oldest unread
+[machine news](#machine-news) gives way to an alert that doesn't fit; the log
+keeps it. A space being removed takes no alerts. Removing a space gives the
+user the unread alerts its agent received in the user's place, about the spaces
+below it, and marks them read.
 
 A space's alerts, those it sent and those it received, stay while a restore
 can bring the space back, so `s12/a` lists them. Once its restore window

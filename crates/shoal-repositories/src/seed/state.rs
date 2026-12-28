@@ -611,7 +611,8 @@ impl Repositories {
         layout: &super::Layout,
     ) {
         let seed = (&repo.id, layout);
-        let runtime = (daemon.containers(), &self.seeds, &*self.notifications as _);
+        let alerts = self.machine_alerts(daemon);
+        let runtime = (daemon.containers(), &self.seeds, &alerts as _);
         super::container::remove_leftover(runtime, seed).await;
     }
 }

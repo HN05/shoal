@@ -3800,5 +3800,705 @@
       "fix",
       "talk"
     ]
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "approval_requested",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "approval_withdrawn",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "push_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "thread_posted",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "thread_forwarded",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "thread_resolved",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "resource_busy",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "port_conflict",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "agent_exited",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "agent_stopped",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "agent_resumed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "recovery_blocked",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "move_finished",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_moved",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "workspace_removed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "read_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "workspace_done",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_blocked",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "cleanup_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "removal_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "stop_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "hook_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "gate_unavailable",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "message",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "approval_decided",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "review_finished",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "ready_marked",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "pr_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "gate_decided",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "idle_wake",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "wake_timer",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "turn_retried",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "chat_message_unsent",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "load_warning",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "journal_bounded",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "blockers_changed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_absorbed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_reparented",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "base_changed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "branches_conflict",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "item_activity",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "queue_started",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "queue_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "start_warned",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "issue_shared",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "start_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "preparation_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "outputs_reset",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "disk_outputs_reset",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "seed_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "caches_emptied",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "results_deleted",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "forge_limited",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "system_shutdown",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "daemon_stopped",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "handed_over",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "keep_awake_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "repository_removed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "trust_left",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "turn_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "state_report_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "environment_problem",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "sync_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "update_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "access_stalled",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "runner_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "jobs_rerun",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "config_ignored",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "unassign_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "release_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "lease_taken",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "hub_refused",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_conflict",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_renumbered",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "alert_renumbered",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "hub_expired",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "hub_package_refused",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "space_diverged",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "machine_unreachable",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "handover_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "spaces_taken_over",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "shared_file_kept",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "shared_repository_failed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "rollout",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "revert_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "thread_invited",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "pull_opening_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "command_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "seed_image_differs",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "worktree_removed",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "command_runs_long",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "unmerge_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "merge_ended",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "merge_queue_stopped",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "review_requested",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "review_cancelled",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "agent_switched",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "agent_limited",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "worktree_merged",
+      "message": "Memory use is high on desk"
+    }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "watch_changed",
+      "message": "Memory use is high on desk"
+    }
   }
 ]

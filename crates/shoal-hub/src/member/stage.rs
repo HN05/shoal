@@ -1,6 +1,5 @@
 use anyhow::{Context as _, Result, bail, ensure};
 use shoal_core::update::HOMEBREW_UPGRADE;
-use shoal_daemon_base::notifications::About;
 use shoal_protocol::{
     alerts::AlertKind,
     hub::{
@@ -76,10 +75,11 @@ impl Hub {
             self.report_stage(&notice.version, Stage::Upgrade, still)
                 .await;
             let message = format!(
-                "The hub rolls Shoal {} out to the network, and Homebrew installed Shoal here: run {HOMEBREW_UPGRADE}; this machine switches with the hub",
+                "The hub rolls Shoal {} out to the network, and Homebrew installed Shoal here; this machine switches with the hub",
                 notice.version
             );
-            self.notify(daemon, About::named(None), AlertKind::Rollout, message)
+            let step = format!("Run {HOMEBREW_UPGRADE}");
+            self.tell_machine(daemon, AlertKind::Rollout, message, step)
                 .await;
             match crate::rollouts::upgraded(&notice.version, still).await {
                 Some(staging) => stage = reported(staging, state),

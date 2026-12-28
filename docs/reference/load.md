@@ -128,10 +128,12 @@ ends the job.
 
 ## Warnings
 
-Memory warnings normally reach agents in spaces using at least the average
-memory among stop candidates. Without samples they reach all running agents.
-CPU and disk warnings reach all running agents. Reduce concurrent work and
-check the reported threshold. A disk warning can also [delay new work](queue.md#readings-and-disk).
+Warnings reach you and every running agent, once each until the load drops.
+Memory must stay at its recovery level for `recovery.sustained_seconds`, CPU
+below its warning level for `warning.cpu_sustained_seconds`, and disk space a
+quarter above its warning level before a return warns again. Reduce
+concurrent work and check the reported threshold. A disk warning can also
+[delay new work](queue.md#readings-and-disk).
 
 ## Work slice
 

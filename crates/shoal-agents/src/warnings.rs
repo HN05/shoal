@@ -1,21 +1,23 @@
 //! Message running agents when machine load nears a protection's stop
 //! threshold, so they know of it before Shoal stops or cleans anything.
-pub mod recipients;
+use std::collections::HashMap;
 
-use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use shoal_schedule::stopping::{Stop, Work};
-use std::{
-    collections::{HashMap, HashSet},
-    time::Duration,
+use shoal_daemon_base::{
+    alerts::{About, AlertKind, NewAlert},
+    conditions::{self, Condition, Ongoing},
+    notifications,
 };
-use tokio::time::Instant;
+use shoal_ids::space_ids::SpaceId;
 
 use crate::{
-    Agents, config::overload::Overload, control::stop_order::agent_memory, daemon::Daemon, log,
+    Agents,
+    config::overload::Overload,
+    daemon::Daemon,
+    follow_ups::FollowUps,
+    log,
+    messages::{Queued, offer_in},
     shoal_dirs::Contents,
 };
-use recipients::Candidate;
-use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Signal {
@@ -24,10 +26,21 @@ pub enum Signal {
     Disk,
 }
 
+impl Signal {
+    fn condition(self) -> Condition {
+        match self {
+            Self::Memory => Condition::MemoryPressure,
+            Self::Cpu => Condition::BusyCpu,
+            Self::Disk => Condition::LowDisk,
+        }
+    }
+}
+
 /// A warning's text: the load it reports, the queued entries it holds,
 /// and, where the agent of a space can relieve it in a worktree it writes,
-/// how.
+/// how; and what it is about, such as the filesystem that is low.
 pub struct Warning {
+    cause: String,
     load: String,
     holding: usize,
     remedy: Option<String>,
@@ -37,6 +50,10 @@ impl Warning {
     /// This warning, once its load holds `holding` queued entries.
     pub fn holding(self, holding: usize) -> Self {
         Self { holding, ..self }
+    }
+
+    fn ongoing(&self, signal: Signal) -> Ongoing {
+        Ongoing::new(signal.condition(), self.cause.as_str())
     }
 
     /// Its alert for the agent of a space, which has write access to the
@@ -59,111 +76,57 @@ impl Warning {
     }
 }
 
-/// When each space was last warned about each signal.
-#[derive(Default)]
-pub struct Warnings {
-    sent: HashMap<(SpaceId, Signal), Instant>,
+/// Where one sample puts a signal.
+pub enum Level {
+    /// Past its warning threshold.
+    High(Warning),
+    /// Back below it for long enough that its return is news.
+    Cleared,
 }
 
-impl Warnings {
-    /// Queue `warning` for each space a warning of `signal` goes to that has not
-    /// been warned about `signal` within the repeat interval, including agents
-    /// started since the last warning, as [`Warning::for_space`] gives it for
-    /// the space.
-    pub async fn warn(
-        &mut self,
-        agents: &Agents,
-        daemon: &dyn Daemon,
-        now: Instant,
-        signal: Signal,
-        warning: &Warning,
-    ) {
-        let repeat = Duration::from_secs(
-            agents
-                .config
-                .current()
-                .machine
-                .overload
-                .warning
-                .repeat_minutes
-                * 60,
-        );
-        self.sent
-            .retain(|_, sent| now.duration_since(*sent) < repeat);
-        for (space_id, writes) in warned_spaces(agents, daemon, signal).await {
-            let key = (space_id, signal);
-            if self.sent.contains_key(&key) {
-                continue;
-            }
-            let alert = warning.for_space(writes);
-            if let Err(error) = agents.queue_alert(daemon, &key.0, alert, false).await {
-                log!("pressure warning not queued: {error:#}");
-            }
-            self.sent.insert(key, now);
-        }
+/// Tell the machine's owner and each agent running here that `signal` is
+/// past its warning threshold, once each until it clears, including agents
+/// started meanwhile, as [`Warning::for_space`] gives it for the space. The
+/// caller holds an operation.
+pub async fn warn(agents: &Agents, daemon: &dyn Daemon, signal: Signal, warning: &Warning) {
+    let writes: HashMap<SpaceId, bool> = running_agent_spaces(agents).await.into_iter().collect();
+    let running: Vec<SpaceId> = writes.keys().cloned().collect();
+    let recipients = notifications::owner_and(&running);
+    let owners = warning
+        .for_space(false)
+        .while_ongoing(warning.ongoing(signal));
+    if notifications::hearing(&agents.store.state(), &owners, &recipients).is_empty() {
+        return;
     }
-}
-
-/// The spaces with a running agent that a warning of `signal` goes to, each
-/// with whether it writes its worktree: for memory the heaviest of those whose
-/// agent protection could stop, for CPU and disk every one.
-async fn warned_spaces(
-    agents: &Agents,
-    daemon: &dyn Daemon,
-    signal: Signal,
-) -> Vec<(SpaceId, bool)> {
-    let spaces = running_agent_spaces(agents).await;
-    match signal {
-        Signal::Memory => {
-            let candidates = memory_candidates(agents, daemon).await;
-            let heaviest: HashSet<&SpaceId> =
-                recipients::heaviest(&candidates).into_iter().collect();
-            (spaces.into_iter())
-                .filter(|(space, _)| heaviest.contains(space))
-                .collect()
-        }
-        Signal::Cpu | Signal::Disk => spaces,
-    }
-}
-
-/// Each space with a running agent, as a memory warning weighs it; without
-/// the modes every agent counts as heavy, as in the stop order.
-async fn memory_candidates(agents: &Agents, daemon: &dyn Daemon) -> Vec<Candidate> {
-    let light = agents.light(daemon).await.unwrap_or_else(|error| {
-        log!("agent weights unavailable to memory warnings: {error:#}");
-        Default::default()
+    let alerts: HashMap<SpaceId, NewAlert> = (writes.into_iter())
+        .map(|(space, writes)| (space, warning.for_space(writes)))
+        .collect();
+    let records = agents.records.clone();
+    let told = (agents.store).write(move |tx| {
+        let (_, alerted) = notifications::tell_machine_in(tx, &owners, &recipients, |space| {
+            let queued = offer_in(tx, &*records, space, &alerts[space], false)?;
+            Ok(queued.map(Queued::recorded))
+        })?;
+        Ok(FollowUps::alerted(alerted))
     });
-    let mut stoppable: HashMap<SpaceId, bool> = HashMap::new();
-    for (execution, space) in running_agents(agents).await {
-        let stop = Stop {
-            space: Some(space.clone()),
-            work: Work::Agent {
-                light: light.execution(&execution),
-                execution,
-            },
-            band: None,
-        };
-        *stoppable.entry(space).or_default() |= agents.frees(daemon, &stop);
+    match told.await {
+        Ok(follow_ups) => agents.follow_up(daemon, follow_ups).await,
+        Err(error) => log!("pressure warning not queued: {error:#}"),
     }
-    (stoppable.into_iter())
-        .map(|(space, stoppable)| Candidate {
-            memory_bytes: agent_memory(daemon, &space),
-            space,
-            stoppable,
-        })
-        .collect()
 }
 
-/// Each running agent with its space.
-async fn running_agents(agents: &Agents) -> Vec<(ExecutionId, SpaceId)> {
-    (agents.executions)
-        .with_agents(|running| {
-            (running.iter())
-                .filter(|(_, agent)| agent.running())
-                .map(|(id, agent)| (id.clone(), agent.workspace_id.clone()))
-                .collect()
-        })
-        .await
+/// Whether agents heard of `signal`, for any cause, since it last cleared.
+pub fn reported(agents: &Agents, signal: Signal) -> bool {
+    !conditions::ended(&agents.store.state(), signal.condition(), |_| false).is_empty()
+}
+
+/// Count `signal` as news again for each cause it was reported for that
+/// `lasts` no longer holds for. The caller holds an operation.
+pub async fn clear(agents: &Agents, signal: Signal, lasts: impl Fn(&str) -> bool) {
+    let ended = conditions::end(&agents.store, signal.condition(), lasts);
+    if let Err(error) = ended.await {
+        log!("the end of a pressure warning not recorded: {error:#}");
+    }
 }
 
 /// Each space with a running agent, with whether it has write access to a
@@ -216,6 +179,7 @@ pub fn memory(settings: &Overload, limited: bool) -> Warning {
         )
     };
     Warning {
+        cause: String::new(),
         load: format!("{level} {HELD}"),
         holding: 0,
         remedy: None,
@@ -224,6 +188,7 @@ pub fn memory(settings: &Overload, limited: bool) -> Warning {
 
 pub fn cpu(settings: &Overload) -> Warning {
     Warning {
+        cause: String::new(),
         load: format!(
             "CPU usage has exceeded {}% for {} seconds. Work may slow down. Shoal does not stop work for high CPU usage.",
             settings.warning.cpu_used_percent, settings.warning.cpu_sustained_seconds,
@@ -233,9 +198,11 @@ pub fn cpu(settings: &Overload) -> Warning {
     }
 }
 
-/// `available` describes the filesystem with the least free space.
-pub fn disk(settings: &Overload, available: &str) -> Warning {
+/// `available` describes the filesystem with the least free space, which
+/// `filesystem` identifies.
+pub fn disk(settings: &Overload, filesystem: String, available: &str) -> Warning {
     Warning {
+        cause: filesystem,
         load: format!(
             "Low disk space ({available}). Below {} GiB, Shoal stops agents and tracked commands.",
             settings.disk.stop_free_gib,

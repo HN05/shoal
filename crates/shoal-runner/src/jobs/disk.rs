@@ -69,7 +69,7 @@ impl Runner {
             .await;
         let recorded = match stopped {
             Ok(true) => Ok(()),
-            Ok(false) => self.cancel_job_to_rerun(&job, cause).await,
+            Ok(false) => self.cancel_job_to_rerun(daemon, &job, cause).await,
             Err(error) => Err(error),
         };
         match recorded {

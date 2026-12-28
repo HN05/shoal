@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, atomic::Ordering};
 
 use serde_json::json;
 use shoal_forge::test_support::Server;
-use shoal_protocol::alerts::Alert;
+use shoal_protocol::alerts::{Alert, AlertKind};
 
 use super::*;
 use crate::stand_in::{Fixture, runner_program};
@@ -91,9 +91,11 @@ async fn the_runner_follows_the_setting_and_goes_with_its_repository() {
         .repository(fixture.repository())
         .await
         .unwrap();
-    (fixture.runner.delete_runner_of_removed(&repository))
-        .await
-        .unwrap();
+    (fixture
+        .runner
+        .delete_runner_of_removed(&*fixture.daemon, &repository))
+    .await
+    .unwrap();
     assert_eq!(
         *changes.lock().unwrap(),
         [

@@ -49,14 +49,14 @@ impl Runner {
         Ok(())
     }
 
-    pub async fn rerun_stopped_jobs(&self) -> Result<()> {
+    pub async fn rerun_stopped_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         if !self.jobs.take_reruns_read() {
             return Ok(());
         }
-        self.rerun_recorded_jobs().await
+        self.rerun_recorded_jobs(daemon).await
     }
 
-    pub(super) async fn rerun_recorded_jobs(&self) -> Result<()> {
+    pub(super) async fn rerun_recorded_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
         let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         let mut reran = Vec::new();
         for job in self.stopped_jobs().await? {
@@ -64,7 +64,7 @@ impl Runner {
             if let (Ok(JobRerun::Rerun), Some(cause)) = (&rerun, &job.cut_off_by) {
                 reran.push(format!("{} of {}, cut off by {cause}", job.name, job.run));
             }
-            if self.rerun_settled(&job, rerun).await {
+            if self.rerun_settled(daemon, &job, rerun).await {
                 self.forget_job_rerun(job).await?;
             }
         }
@@ -100,8 +100,13 @@ impl Runner {
         })
     }
 
-    /// Past [`PATIENCE`], it tells the user.
-    async fn rerun_settled(&self, job: &StoppedJob, rerun: Result<JobRerun>) -> bool {
+    /// Past [`PATIENCE`], it tells the machine's owner and agents.
+    async fn rerun_settled(
+        &self,
+        daemon: &dyn Daemon,
+        job: &StoppedJob,
+        rerun: Result<JobRerun>,
+    ) -> bool {
         let (name, run) = (&job.name, &job.run);
         let expired = UnixTime::now().duration_since(job.stopped_at) >= PATIENCE;
         let failure = match rerun {
@@ -118,10 +123,10 @@ impl Runner {
             }
             Err(error) => format!("{error:#}"),
         };
-        let message = format!(
-            "CI job {name}, which Shoal stopped, was not rerun: {failure}; rerun {run} on its forge"
-        );
-        self.alert_runner_failed(message).await;
+        let message =
+            format!("CI job {name} of {run}, which Shoal stopped, was not rerun: {failure}");
+        self.tell_runner_needs(daemon, message, format!("Rerun {run} on its forge"))
+            .await;
         true
     }
 

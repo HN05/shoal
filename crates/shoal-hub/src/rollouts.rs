@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_core::update::{
     self as update, HOMEBREW_UPGRADE, Installed, RELEASES, Release, Target, platform, way::way,
 };
-use shoal_daemon_base::notifications::About;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
     alerts::AlertKind,
@@ -257,10 +257,7 @@ impl Hub {
                     version,
                     member,
                     stage,
-                } => {
-                    self.tell_cancelled(&*daemon, &version, &member, &stage)
-                        .await
-                }
+                } => self.tell_cancelled(&version, &member, &stage).await,
                 Step::Switch => self.switch(&*daemon).await,
             }
         });
@@ -282,9 +279,10 @@ impl Hub {
         if staging == Staging::Not(Stage::Upgrade) {
             self.decide_own(&version, staging).await;
             let message = format!(
-                "The hub rolls Shoal {version} out to the network, and Homebrew installed Shoal on the hub: run {HOMEBREW_UPGRADE} there"
+                "The hub rolls Shoal {version} out to the network, and Homebrew installed Shoal on the hub"
             );
-            self.notify(daemon, About::named(None), AlertKind::Rollout, message)
+            let step = format!("Run {HOMEBREW_UPGRADE} there");
+            self.tell_machine(daemon, AlertKind::Rollout, message, step)
                 .await;
             match staging::upgraded(&version, still).await {
                 Some(upgraded) => staging = upgraded,
@@ -346,21 +344,16 @@ impl Hub {
         }
     }
 
-    async fn tell_cancelled(
-        &self,
-        daemon: &dyn Daemon,
-        version: &str,
-        member: &MemberId,
-        stage: &Stage,
-    ) {
+    async fn tell_cancelled(&self, version: &str, member: &MemberId, stage: &Stage) {
         let name = machine_name(&self.store.state(), member);
         let message = format!(
             "The hub stopped rolling out Shoal {version} before any machine switched to it: {}",
             why_cancelled(&name, version, stage)
         );
         log!("hub: {message}");
-        self.notify(daemon, About::named(None), AlertKind::Rollout, message)
-            .await;
+        // News of that machine rather than of the hub's.
+        let alert = NewAlert::shoal(AlertKind::Rollout, About::default(), message);
+        self.notifications.notify_user(alert).await;
     }
 }
 

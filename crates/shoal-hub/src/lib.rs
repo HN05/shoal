@@ -267,6 +267,21 @@ impl Hub {
             .notify(daemon.coordinators(), alert)
             .await;
     }
+
+    /// Tell this machine's owner and agents `message`, and the owner alone
+    /// the `step` it takes.
+    async fn tell_machine(
+        &self,
+        daemon: &dyn Daemon,
+        kind: AlertKind,
+        message: String,
+        step: impl Into<String>,
+    ) {
+        let alert = NewAlert::shoal(kind, About::default(), message).for_owner(step);
+        self.notifications
+            .notify(daemon.coordinators(), alert)
+            .await;
+    }
 }
 
 pub async fn run(hub: Arc<Hub>, daemon: Arc<dyn Daemon>, restarts_on_update: bool) {

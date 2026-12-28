@@ -1,6 +1,7 @@
 //! Shoal's alerts about the agents, recorded in the transaction of the
 //! change they report, as `docs/design/agents.md#alerts-in-the-agents-writes`
 //! describes.
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -29,6 +30,13 @@ impl Alerting {
     /// What records the alert of a restart that the write fails.
     pub(crate) fn restart_failures(&self) -> &Failures {
         &self.restart_failures
+    }
+
+    /// Leave the agents of the spaces `gone` out, as those that went to
+    /// other machines.
+    pub(crate) fn without(mut self, gone: &HashSet<SpaceId>) -> Self {
+        self.running.retain(|space| !gone.contains(space));
+        self
     }
 
     pub fn notify(&self, tx: &Write<'_>, alert: NewAlert) -> Result<FollowUps> {

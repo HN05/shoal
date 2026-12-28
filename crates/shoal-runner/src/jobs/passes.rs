@@ -55,7 +55,7 @@ pub async fn pass(runner: &Arc<Runner>, daemon: &Arc<dyn Daemon>) {
     logged(runner.sample_job_usage(&**daemon).await);
     runner.check_job_images(&**daemon).await;
     logged(runner.finish_ended_jobs(&**daemon).await);
-    logged(runner.rerun_stopped_jobs().await);
+    logged(runner.rerun_stopped_jobs(&**daemon).await);
     logged(runner.follow_taken_jobs(&**daemon).await);
     logged(runner.release_idle_runners().await);
     logged(claim_admitted_jobs(runner, daemon).await);

@@ -1,0 +1,82 @@
+[
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "memory_pressure"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "busy_cpu"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "low_disk"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "disk_protection"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "unread_work_memory"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "runner_unchanged"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "seed_stale"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  },
+  {
+    "ongoing": {
+      "cause": "/home",
+      "condition": "seed_unremoved"
+    },
+    "recipients": [
+      "00000000-0000-0000-0000-000000000000",
+      "space"
+    ]
+  }
+]

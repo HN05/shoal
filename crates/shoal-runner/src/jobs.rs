@@ -33,6 +33,7 @@ mod linked;
 mod listing;
 mod load;
 mod memory;
+mod news;
 mod overrun;
 pub(crate) mod passed_over;
 mod passes;

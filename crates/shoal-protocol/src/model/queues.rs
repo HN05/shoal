@@ -34,7 +34,8 @@ impl DiskStatus {
         }
     }
 
-    fn shortfall(&self) -> Option<String> {
+    /// How much more must be freed than cleanup could.
+    pub fn shortfall(&self) -> Option<String> {
         let free = self.free_bytes?;
         if !self.cleanup_exhausted || free >= self.reopen_bytes {
             return None;

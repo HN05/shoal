@@ -1,0 +1,2 @@
+-- Whom Shoal told of each ongoing condition of the machine is a record, and
+-- no condition was kept before it.

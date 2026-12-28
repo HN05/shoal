@@ -1,4 +1,3 @@
-use shoal_daemon_base::notifications::About;
 use shoal_protocol::alerts::AlertKind;
 use shoal_retry::Delays;
 use std::{
@@ -574,8 +573,7 @@ impl Hub {
             member,
         } = refused;
         let text = shown(&refusal.message);
-        let message = format!("The hub at {route} refused this machine: {text}");
-        log!("hub: {message}");
+        log!("hub: the hub at {route} refused this machine: {text}");
         // Recorded before the problem shows, so a join that follows it finds
         // the membership revoked.
         if sealed
@@ -594,15 +592,13 @@ impl Hub {
             self.follow_hub_meanwhile(daemon, member, release);
             return Kept::Failed;
         }
+        // The hub's reason may name what to run.
+        let reason = format!("Its reason: {text}");
         self.member.down(Some(text));
         if sealed || self.member.unsealed_alert.due() {
-            self.notify(
-                &**daemon,
-                About::named(None),
-                AlertKind::HubRefused,
-                message.to_string(),
-            )
-            .await;
+            let message = format!("The hub at {route} refused this machine");
+            self.tell_machine(&**daemon, AlertKind::HubRefused, message, reason)
+                .await;
         }
         Kept::Failed
     }

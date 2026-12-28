@@ -340,6 +340,13 @@ impl shoal_daemon_base::notifications::Coordinators for StandIn {
                 .send_up_alert(self, alert, for_user, source),
         )
     }
+
+    fn tell_machine(
+        &self,
+        alert: NewAlert,
+    ) -> BoxFuture<'_, Result<shoal_daemon_base::alerts::Sent>> {
+        Box::pin(self.coordination.tell_machine(self, alert))
+    }
 }
 
 impl StandIn {

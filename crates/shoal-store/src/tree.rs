@@ -19,6 +19,10 @@ impl TrackedAgents {
         Self(agents.to_vec())
     }
 
+    pub fn spaces(&self) -> &[SpaceId] {
+        &self.0
+    }
+
     /// Counts those whose agent reports its turn state in `state` and those
     /// whose agent a queued restore starts, as [`has_agent`] counts.
     pub fn with_reporting(&self, state: &State) -> AgentSpaces {

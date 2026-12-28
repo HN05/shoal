@@ -10,6 +10,7 @@ use crate::{
     model::Space,
     notifications::Source,
 };
+use shoal_daemon_base::notifications::{hearing, owner_and};
 use shoal_ids::space_ids::SpaceId;
 
 pub enum Recipients {
@@ -46,6 +47,21 @@ impl Coordination {
             .write(move |tx| super::send_up_in(tx, &*records, &agents, up))
             .await?;
         self.follow_up(daemon, follow_ups).await;
+        Ok(sent)
+    }
+
+    /// Record `alert` as [`super::tell_machine_in`] does, in a transaction
+    /// of its own.
+    pub async fn tell_machine(&self, daemon: &dyn Daemon, alert: NewAlert) -> Result<Sent> {
+        let agents = daemon.agents().tracked_agents().await;
+        if hearing(&self.store.state(), &alert, &owner_and(agents.spaces())).is_empty() {
+            return Ok(Sent::default());
+        }
+        let records = self.records.clone();
+        let (sent, alerted) = (self.store)
+            .write(move |tx| super::tell_machine_in(tx, &*records, &agents, &alert))
+            .await?;
+        self.follow_up(daemon, alerted.into()).await;
         Ok(sent)
     }
 

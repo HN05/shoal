@@ -113,6 +113,8 @@ pub(crate) struct State {
     pub(crate) installed_skills: Mutex<Vec<InstalledSkills>>,
     /// What the alerts told, by kind.
     pub(crate) notified: Mutex<Vec<(AlertKind, String)>>,
+    /// The spaces whose agents ran as each alert recorded in a write says.
+    pub(crate) running_told: Mutex<Vec<(AlertKind, Vec<SpaceId>)>>,
     /// The profiles Shoal switched each space's agent to.
     pub(crate) switched: Mutex<Vec<(SpaceId, Agent, shoal_core::agent_tiers::Continues)>>,
     /// The failed state reports, each with the space it named.

@@ -10,7 +10,7 @@ use shoal_daemon_base::{
     claims::Claims,
     config_state::ConfigState,
     gates::Gates,
-    notifications::{Coordinators, Notifications},
+    notifications::{Coordinators, Notifications, UserAlone},
 };
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -271,6 +271,7 @@ impl StandIn {
     pub(crate) fn telling_user(self, notifications: &Arc<Notifications>) -> Self {
         Self {
             messages: Box::new(messages::UserAlerts(notifications.clone())),
+            coordinators: Box::new(UserAlone(notifications.clone())),
             ..self
         }
     }

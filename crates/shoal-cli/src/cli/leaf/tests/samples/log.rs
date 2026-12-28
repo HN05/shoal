@@ -1,6 +1,6 @@
 use anyhow::Result;
 use serde_json::{Value, json};
-use shoal_protocol::log::LogEntry;
+use shoal_protocol::{alerts::AlertKind, log::LogEntry};
 
 use super::{COMMIT, OTHER_SPACE, REPOSITORY, SPACE, with, without};
 use crate::cli::leaf::tests::decoded;
@@ -629,4 +629,8 @@ fn shoal(log: &mut Log) {
         "shoal",
         json!({"kind": "cleanup_ran", "removed": ["Fix login"], "error": null}),
     );
+    for kind in AlertKind::ALL {
+        let news = json!({"kind": kind, "message": "Memory use is high on desk"});
+        log.entry("shoal", json!({"kind": "machine_news", "news": news}));
+    }
 }

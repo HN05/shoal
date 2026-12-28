@@ -16,7 +16,7 @@ use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::link::Updates;
 use tokio::time::Instant;
 
-use shoal_daemon_base::notifications::About;
+use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_protocol::alerts::AlertKind;
 
 use crate::{
@@ -174,41 +174,64 @@ impl Hub {
         schema: i64,
     ) {
         let stays = "so this machine stays off the hub until it runs that version";
-        let message = match self.way(daemon) {
-            _ if !reads_state(schema, self.store.state_version()) => format!(
-                "The hub runs Shoal {version}, older than this machine's {}, which cannot read the state this machine keeps, {stays}: run shoal update on the hub, or on a machine connected to it",
-                env!("CARGO_PKG_VERSION")
-            ),
+        let update_hub =
+            || "Run shoal update on the hub, or on a machine connected to it".to_owned();
+        let update_here = || format!("Run shoal update --version {version} here");
+        let (message, step) = match self.way(daemon) {
+            _ if !reads_state(schema, self.store.state_version()) => {
+                let message = format!(
+                    "The hub runs Shoal {version}, older than this machine's {}, which cannot read the state this machine keeps, {stays}",
+                    env!("CARGO_PKG_VERSION")
+                );
+                (message, Some(update_hub()))
+            }
             Ok(Way::Install(installation)) => {
                 match (self.install_hub_version(&installation, member, version)).await {
                     Ok(false) => return,
                     Ok(true) if self.member.restarts() => return,
-                    Ok(true) => format!(
-                        "Shoal installed {version}, the hub's version, but this daemon runs in the foreground, {stays}: restart it"
-                    ),
-                    Err(error) => format!(
-                        "Shoal could not install {version}, the hub's version, {stays}: {error:#}; run shoal update --version {version} here"
-                    ),
+                    Ok(true) => {
+                        let message = format!(
+                            "Shoal installed {version}, the hub's version, but this daemon runs in the foreground, {stays}"
+                        );
+                        (message, Some("Restart the daemon".to_owned()))
+                    }
+                    Err(error) => {
+                        let message = format!(
+                            "Shoal could not install {version}, the hub's version, {stays}: {error:#}"
+                        );
+                        (message, Some(update_here()))
+                    }
                 }
             }
             Ok(Way::Homebrew) if self.homebrew_installed(version).await => return,
-            Ok(Way::Homebrew) if !homebrew_reaches(version) => format!(
-                "The hub runs Shoal {version}, older than this machine's {}, which Homebrew never installs, {stays}: run shoal update on the hub, or on a machine connected to it",
-                env!("CARGO_PKG_VERSION")
-            ),
-            Ok(Way::Homebrew) => format!(
-                "The hub runs Shoal {version}, and Homebrew installed Shoal here, {stays}: run {HOMEBREW_UPGRADE}"
-            ),
-            Ok(Way::Manual { why }) => format!(
-                "The hub runs Shoal {version}, and {why}, {stays}: run shoal update --version {version}"
-            ),
-            Err(error) => format!(
-                "The hub runs Shoal {version}, {stays}, and Shoal could not tell how it was installed here: {error:#}"
-            ),
+            Ok(Way::Homebrew) if !homebrew_reaches(version) => {
+                let message = format!(
+                    "The hub runs Shoal {version}, older than this machine's {}, which Homebrew never installs, {stays}",
+                    env!("CARGO_PKG_VERSION")
+                );
+                (message, Some(update_hub()))
+            }
+            Ok(Way::Homebrew) => {
+                let message = format!(
+                    "The hub runs Shoal {version}, and Homebrew installed Shoal here, {stays}"
+                );
+                (message, Some(format!("Run {HOMEBREW_UPGRADE}")))
+            }
+            Ok(Way::Manual { why }) => {
+                let message = format!("The hub runs Shoal {version}, and {why}, {stays}");
+                (message, Some(update_here()))
+            }
+            Err(error) => {
+                let message = format!(
+                    "The hub runs Shoal {version}, {stays}, and Shoal could not tell how it was installed here: {error:#}"
+                );
+                (message, None)
+            }
         };
         log!("hub: {message}");
-        self.notify(daemon, About::named(None), AlertKind::HubRefused, message)
-            .await;
+        let mut news = NewAlert::shoal(AlertKind::HubRefused, About::default(), message);
+        news.owner_step = step;
+        self.notifications.notify(daemon.coordinators(), news).await;
     }
 
     async fn install_hub_version(

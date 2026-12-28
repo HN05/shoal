@@ -107,7 +107,7 @@ impl Hub {
             return Ok(Err(Unproven::Refused(restarting())));
         }
         if !same_release(protocol, &opening) {
-            let refused = self.refuse_version(daemon, &opening, protocol).await;
+            let refused = self.refuse_version(&opening, protocol).await;
             return Ok(Err(Unproven::OtherRelease(refused)));
         }
         let hello: Hello = serde_json::from_value(opening).context("unreadable hub link hello")?;

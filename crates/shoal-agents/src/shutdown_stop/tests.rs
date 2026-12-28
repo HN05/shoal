@@ -3,6 +3,7 @@ use crate::executions::ExecutionKind;
 use crate::model::Space;
 use crate::shutdown_stop::*;
 use crate::stand_in::Fixture;
+use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::execution_ids::ExecutionId;
 use std::collections::HashSet;
@@ -134,7 +135,8 @@ fn done_workspaces_are_named_since_resume_all_skips_them() {
         workspace(root.path(), "open", false),
         workspace(root.path(), "finished", true),
     );
-    let (open_only, done_only) = (continuation(&[&open]), continuation(&[&done]));
+    let commands = |waiting: &[&Space]| resume_commands(waiting).unwrap();
+    let (open_only, done_only) = (commands(&[&open]), commands(&[&done]));
     assert!(
         open_only.contains("--all") && !open_only.contains("resume s7"),
         "{open_only}"
@@ -143,7 +145,8 @@ fn done_workspaces_are_named_since_resume_all_skips_them() {
         done_only.contains("resume s7") && !done_only.contains("--all"),
         "{done_only}"
     );
-    let both = continuation(&[&open, &done]);
+    assert_eq!(resume_commands(&[]), None);
+    let both = commands(&[&open, &done]);
     assert!(
         both.contains("--all") && both.contains("resume s7"),
         "{both}"
@@ -286,4 +289,110 @@ fn walking_away_hands_the_busy_spaces_over_and_a_shutdown_names_them() {
         panic!("a system shutdown hands nothing over");
     };
     assert_eq!(named, busy);
+}
+
+/// Two spaces, each with an agent running.
+struct Running {
+    fixture: Fixture,
+    spaces: [Space; 2],
+    executions: Vec<crate::executions::StartedExecution>,
+}
+
+async fn two_running() -> Running {
+    let fixture = Fixture::new().await;
+    let spaces = [
+        fixture.workspace("one").await,
+        fixture.workspace("two").await,
+    ];
+    let mut executions = Vec::new();
+    for space in &spaces {
+        let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+        let kind = ExecutionKind::Command;
+        let begun = agents.begin_execution(daemon, space.id.as_str(), None, kind, Caller::root());
+        let execution = begun.await.unwrap();
+        agents
+            .track_agent(
+                daemon,
+                &execution.plan.id,
+                &shoal_protocol::executions::TrackedAgent::named("claude"),
+                &space.id,
+                &space.name,
+                true,
+                Duration::ZERO,
+            )
+            .await;
+        executions.push(execution);
+    }
+    Running {
+        fixture,
+        spaces: spaces.map(Space::from),
+        executions,
+    }
+}
+
+impl Running {
+    /// The spaces the news of a stop before `shutdown` counts as running
+    /// agents, once the stop left none and `handed` went.
+    async fn told(&self, shutdown: Shutdown, handed: &[(Space, Handed)]) -> HashSet<SpaceId> {
+        let (agents, daemon) = (&self.fixture.agents, &*self.fixture.daemon);
+        let stopping = Stopping {
+            shutdown,
+            alerting: agents.alerting().await,
+            stopped: &self.spaces,
+        };
+        for execution in &self.executions {
+            agents.detach_execution(daemon, &execution.plan.id).await;
+        }
+        assert!(agents.running_agent_workspaces().await.is_empty());
+        agents.tell_stop(daemon, &stopping, handed).await;
+        let told = std::mem::take(&mut *self.fixture.recorded.running_told.lock().unwrap());
+        let [(kind, spaces)] = &told[..] else {
+            panic!("{told:?}");
+        };
+        assert_eq!(*kind, shutdown.notification());
+        spaces.iter().cloned().collect()
+    }
+}
+
+#[tokio::test]
+async fn a_shutdowns_news_reaches_the_agents_it_stopped() {
+    let running = two_running().await;
+    let told = running.told(Shutdown::System, &[]).await;
+    assert_eq!(told, running.spaces.map(|space| space.id).into());
+}
+
+#[tokio::test]
+async fn a_shutdown_reads_which_agents_run_before_it_stops_them() {
+    let Running {
+        fixture,
+        spaces,
+        executions,
+    } = two_running().await;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+    let ending = async {
+        for mut execution in executions {
+            execution.stop.changed().await.unwrap();
+            let (id, kind) = (execution.plan.id, ExecutionKind::Command);
+            let finished = agents.finish_execution(daemon, id, kind, Some(0));
+            finished.await.unwrap();
+        }
+    };
+    let stopping = agents.stop_for_system_shutdown(daemon, Duration::from_secs(60));
+    guard("the stop", async { tokio::join!(stopping, ending) }).await;
+    let told = fixture.recorded.running_told.lock().unwrap().clone();
+    let news = (told.into_iter()).find(|(kind, _)| *kind == AlertKind::SystemShutdown);
+    let told: HashSet<SpaceId> = news.expect("the stop is news").1.into_iter().collect();
+    assert_eq!(told, spaces.map(|space| space.id).into());
+}
+
+#[tokio::test]
+async fn a_hand_overs_news_leaves_out_the_agents_whose_spaces_went() {
+    let running = two_running().await;
+    let [gone, stays] = &running.spaces;
+    let handed = [
+        (gone.clone(), Handed::Went(Destination::Hub)),
+        (stays.clone(), Handed::Stayed("the hub is offline".into())),
+    ];
+    let told = running.told(Shutdown::Away, &handed).await;
+    assert_eq!(told, [stays.id.clone()].into());
 }

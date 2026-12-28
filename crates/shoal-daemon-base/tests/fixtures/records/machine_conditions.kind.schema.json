@@ -1,0 +1,54 @@
+{
+  "$defs": {
+    "Condition": {
+      "enum": [
+        "memory_pressure",
+        "busy_cpu",
+        "low_disk",
+        "disk_protection",
+        "unread_work_memory",
+        "runner_unchanged",
+        "seed_stale",
+        "seed_unremoved"
+      ],
+      "type": "string"
+    },
+    "Ongoing": {
+      "properties": {
+        "cause": {
+          "type": "string"
+        },
+        "condition": {
+          "$ref": "#/$defs/Condition"
+        }
+      },
+      "required": [
+        "condition",
+        "cause"
+      ],
+      "type": "object"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "ongoing": {
+      "$ref": "#/$defs/Ongoing"
+    },
+    "recipients": {
+      "items": {
+        "$ref": "#/$defs/SpaceId"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "ongoing",
+    "recipients"
+  ],
+  "title": "Told",
+  "type": "object"
+}

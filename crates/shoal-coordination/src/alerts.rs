@@ -11,12 +11,14 @@ use shoal_protocol::files::SentFile;
 
 pub const WROTE_IN_CHAT: &str = "The agent wrote in its chat; attach to its session to read it.";
 
+mod machine;
 mod reading;
 mod routing;
 mod sending;
 mod telling;
 mod up;
 
+pub use machine::tell_machine_in;
 pub use reading::users_alerts;
 pub use routing::{Reader, Recipients, party_from_in};
 pub use sending::{Outgoing, sent_alert};

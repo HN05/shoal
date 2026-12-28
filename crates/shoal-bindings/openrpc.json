@@ -10283,6 +10283,22 @@
         ],
         "type": "object"
       },
+      "MachineNews": {
+        "description": "News of a machine, as its owner and the agents running on it hear it.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/AlertKind"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "message"
+        ],
+        "type": "object"
+      },
       "MachineStage": {
         "description": "Where one machine stands in a rollout.",
         "properties": {
@@ -16778,6 +16794,14 @@
           "kind": {
             "$ref": "#/components/schemas/ShoalEventKind"
           },
+          "news": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MachineNews"
+              }
+            ],
+            "description": "What news of the machine says, for `machine_news` alone."
+          },
           "removed": {
             "items": {
               "$ref": "#/components/schemas/SpaceName"
@@ -16801,7 +16825,8 @@
           "daemon_stopped",
           "daemon_restarted",
           "config_reloaded",
-          "cleanup_ran"
+          "cleanup_ran",
+          "machine_news"
         ],
         "type": "string"
       },

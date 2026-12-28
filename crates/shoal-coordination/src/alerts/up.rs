@@ -1,7 +1,7 @@
 //! An alert that goes up the tree, recorded in the transaction of the
 //! change it reports, as `docs/design/coordination.md` describes.
 use anyhow::Result;
-use shoal_daemon_base::notifications::{Alerted, goes_up};
+use shoal_daemon_base::notifications::{Alerted, Audience};
 use shoal_daemon_base::signals::Wake;
 use shoal_ids::{delivery_ids::DeliveryId, space_ids::SpaceId};
 use shoal_protocol::files::SentFile;
@@ -50,16 +50,15 @@ pub fn send_up_in(
 
 /// Record `alert`, one of Shoal's, in the caller's transaction as
 /// [`shoal_daemon_base::notifications::Notifications::record`] does: for
-/// the coordinator of the space it names when its kind goes up the tree,
-/// as [`send_up_in`] sends it, or else for the user.
+/// its [`Audience`], with `agents` those that run on this machine.
 pub fn notify_in(
     tx: &Write<'_>,
     records: &dyn Records,
     agents: &TrackedAgents,
     alert: NewAlert,
 ) -> Result<(Sent, Alerted)> {
-    match goes_up(&alert) {
-        Some(source) => {
+    match Audience::of(&alert) {
+        Audience::Coordinator(source) => {
             let up = Up {
                 alert,
                 for_user: true,
@@ -67,7 +66,8 @@ pub fn notify_in(
             };
             send_up_alerted(tx, records, agents, up)
         }
-        None => to_user(tx, &alert, true),
+        Audience::Machine => super::machine::tell_machine_in(tx, records, agents, &alert),
+        Audience::User => to_user(tx, &alert, true),
     }
 }
 
@@ -180,7 +180,7 @@ fn to_party(
 }
 
 /// Space 0 takes only what is for the user.
-fn to_user(tx: &Write<'_>, alert: &NewAlert, for_user: bool) -> Result<(Sent, Alerted)> {
+pub(super) fn to_user(tx: &Write<'_>, alert: &NewAlert, for_user: bool) -> Result<(Sent, Alerted)> {
     if !for_user {
         return Ok((Sent::default(), Alerted::default()));
     }

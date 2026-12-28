@@ -3,8 +3,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use shoal_daemon_base::{
-    Absent, config_state::ConfigState, gates::Gates, notifications::Coordinators,
+    Absent,
+    config_state::ConfigState,
+    gates::Gates,
     notifications::Notifications,
+    notifications::{Coordinators, UserAlone},
 };
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::acquirers::Acquirer;
@@ -29,7 +32,6 @@ use crate::{
 mod agents;
 mod approval_records;
 mod approvals;
-mod coordinators;
 mod demos;
 mod hooks;
 mod messages;
@@ -288,7 +290,7 @@ impl Supplied {
             demos: Box::new(Absent),
             messages: Box::new(recorded.clone()),
             approvals: Box::new(recorded.clone()),
-            coordinators: Box::new(coordinators::Uncoordinated(notifications)),
+            coordinators: Box::new(UserAlone(notifications)),
         }
     }
 }

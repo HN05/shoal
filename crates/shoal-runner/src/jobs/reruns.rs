@@ -2,11 +2,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use futures_util::{FutureExt as _, future::join_all};
-use shoal_daemon_base::{
-    alerts::{About, NewAlert},
-    events::record_job_ended,
-    jobs::JobStop,
-};
+use shoal_daemon_base::{events::record_job_ended, jobs::JobStop};
 use shoal_forge::ci::runner::{RunnerRequests, reported_run};
 use shoal_forge_types::{
     items::reference::ItemRef,
@@ -14,8 +10,7 @@ use shoal_forge_types::{
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
-    agent_ends::EndCause, alerts::AlertKind, hub::pool::JobLowerBound, model::QueuedJob,
-    time::UnixTime,
+    agent_ends::EndCause, hub::pool::JobLowerBound, model::QueuedJob, time::UnixTime,
 };
 
 use super::{ClaimedJob, overrun::ended_job, untaken::Take};
@@ -80,7 +75,8 @@ impl Runner {
         };
         self.log_job_stop(&job, cause.clone(), rerun_outcome(&taken, cancelled));
         if let Err(error) = taken {
-            self.alert_not_rerun(&name, cause, &error, &run).await;
+            self.alert_not_rerun(daemon, (&name, &run), cause, &error)
+                .await;
         }
         let event = ended_job(name, run, reason, stopped);
         record_job_ended(&self.store, &job.space_id, event).await;
@@ -137,7 +133,7 @@ impl Runner {
         if let Err(error) = self.hand_over_cut_off_jobs(daemon).await {
             log!("runner: the jobs cut off by {cause} rerun from here: {error:#}");
         }
-        if let Err(error) = self.rerun_recorded_jobs().await {
+        if let Err(error) = self.rerun_recorded_jobs(daemon).await {
             log!("runner: reruns after {cause}: {error:#}");
         }
     }
@@ -146,7 +142,12 @@ impl Runner {
     /// `cause`, a signal that ends its wrapper's session, cuts off. Records the
     /// run as cut short and the job to rerun; the wrapper then stops the
     /// runner. A job the forge does not name is left to fail there.
-    pub(super) async fn cancel_job_to_rerun(&self, job: &ClaimedJob, cause: JobStop) -> Result<()> {
+    pub(super) async fn cancel_job_to_rerun(
+        &self,
+        daemon: &dyn Daemon,
+        job: &ClaimedJob,
+        cause: JobStop,
+    ) -> Result<()> {
         self.mark_job_cut_short(&job.id, cause.clone()).await?;
         let taken = match self.identified_job(job).await {
             Ok(Some(taken)) => taken,
@@ -157,7 +158,8 @@ impl Runner {
             Err(error) => {
                 self.log_job_stop(job, cause.clone(), UNKNOWN);
                 let (name, run) = (&job.job.job.name, job.job.run.url.to_string());
-                self.alert_not_rerun(name, cause, &error, &run).await;
+                self.alert_not_rerun(daemon, (name, &run), cause, &error)
+                    .await;
                 return Ok(());
             }
         };
@@ -313,16 +315,18 @@ impl Runner {
             .await
     }
 
-    async fn alert_not_rerun(&self, name: &str, cause: JobStop, error: &anyhow::Error, run: &str) {
+    async fn alert_not_rerun(
+        &self,
+        daemon: &dyn Daemon,
+        (name, run): (&str, &str),
+        cause: JobStop,
+        error: &anyhow::Error,
+    ) {
         let message = format!(
-            "CI job {name}, which Shoal stopped for {cause}, is not rerun, since the job its runner took is unknown ({error:#}); rerun it on its forge from {run}"
+            "CI job {name}, which Shoal stopped for {cause}, is not rerun, since the job its runner took is unknown: {error:#}"
         );
-        self.alert_runner_failed(message).await;
-    }
-
-    async fn alert_runner_failed(&self, message: String) {
-        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
-        self.notifications.notify_user(alert).await;
+        self.tell_runner_needs(daemon, message, format!("Rerun it on its forge from {run}"))
+            .await;
     }
 }
 

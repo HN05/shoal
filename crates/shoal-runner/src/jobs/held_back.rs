@@ -1,20 +1,15 @@
 use anyhow::Result;
-use shoal_daemon_base::{
-    alerts::{About, NewAlert},
-    containers::{JobRuntime, NoWorkspaceContainers, workspace_containers},
-};
+use shoal_daemon_base::containers::{JobRuntime, NoWorkspaceContainers, workspace_containers};
 use shoal_forge_types::{ForgeRepo, ci::runner::WaitingJob};
-use shoal_protocol::{
-    alerts::AlertKind,
-    model::{Repository, RunnerLabels},
-};
+use shoal_protocol::model::{Repository, RunnerLabels};
 
 use super::{lock, reports::takes_as_matched};
-use crate::Runner;
+use crate::{Runner, daemon::Daemon};
 
 impl Runner {
     pub(super) async fn hold_back_jobs(
         &self,
+        daemon: &dyn Daemon,
         (repository, forge): (&Repository, &ForgeRepo),
         (labels, runtime): (&RunnerLabels, Option<&JobRuntime>),
         waiting: Vec<WaitingJob>,
@@ -38,7 +33,8 @@ impl Runner {
             })
             .await?;
         if let Err(refusal) = workspace_containers(std::env::consts::OS, runtime) {
-            self.tell_held_back(repository, &held[0], refusal).await;
+            self.tell_held_back(daemon, repository, &held[0], refusal)
+                .await;
         }
         Ok(taken)
     }
@@ -46,6 +42,7 @@ impl Runner {
     /// Tells each reason once.
     async fn tell_held_back(
         &self,
+        daemon: &dyn Daemon,
         repository: &Repository,
         job: &WaitingJob,
         refusal: NoWorkspaceContainers,
@@ -59,7 +56,9 @@ impl Runner {
             job.name,
             repository.display_name()
         );
-        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
-        self.notifications.notify_user(alert).await;
+        match refusal.owner_step() {
+            Some(step) => self.tell_runner_needs(daemon, message, step).await,
+            None => self.tell_runner_failed(daemon, message).await,
+        }
     }
 }

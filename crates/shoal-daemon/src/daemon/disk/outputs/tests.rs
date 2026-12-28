@@ -87,7 +87,9 @@ async fn forty_gib_free_resets_outputs_unwarned_unless_configured_otherwise() ->
     let _agent = running_agent(&manager, busy).await?;
     let warnings = || async {
         let busy = shoal_protocol::space_names::SpaceSelector::id(&busy.id);
-        manager.agents.agent_messages(&*manager, &busy).await
+        let mut messages = manager.agents.agent_messages(&*manager, &busy).await?;
+        messages.retain(|message| message.kind == AlertKind::LoadWarning);
+        anyhow::Ok(messages)
     };
     let available = |_: &Path| Ok(40 << 30);
     let mut monitor = Monitor::default();

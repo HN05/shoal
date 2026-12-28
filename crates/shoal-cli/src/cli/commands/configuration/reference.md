@@ -247,7 +247,6 @@ memory_stall_percent = 3       # Full memory stall; Linux; at most the stop's
 cpu_used_percent = 80
 cpu_sustained_seconds = 60
 disk_free_gib = 32
-repeat_minutes = 30            # Least time between repeats per signal and workspace
 
 [machine.overload.recovery]
 enabled = true                 # Applies only with a configured resume command

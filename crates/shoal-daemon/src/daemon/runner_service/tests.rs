@@ -1384,13 +1384,13 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         ..wrapper.clone()
     };
     (manager.runner)
-        .cancel_job_for_signal(&step, SessionSignal::Terminate)
+        .cancel_job_for_signal(&**manager, &step, SessionSignal::Terminate)
         .await
         .unwrap();
     assert!(!cancelled_alone(&fixture));
 
     (manager.runner)
-        .cancel_job_for_signal(&wrapper, SessionSignal::Terminate)
+        .cancel_job_for_signal(&**manager, &wrapper, SessionSignal::Terminate)
         .await
         .unwrap();
     assert!(cancelled_alone(&fixture));
@@ -1399,7 +1399,7 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         logged_stops(manager),
         [JobStop::Signal(SessionSignal::Terminate)]
     );
-    manager.runner.rerun_stopped_jobs().await.unwrap();
+    manager.runner.rerun_stopped_jobs(&**manager).await.unwrap();
     assert_eq!(reruns(&fixture, 8), 1);
     let told = alerts(manager, AlertKind::JobsRerun).await;
     assert!(told[0].contains("SIGTERM"), "{told:?}");
@@ -1830,8 +1830,8 @@ async fn load_protection_retries_the_stopped_job_while_another_job_waits() {
     assert_eq!(reasons, ["critical memory pressure, to rerun its CI job"]);
 
     assert!(manager.agents.overload_recovery().published().is_none());
-    manager.runner.rerun_stopped_jobs().await.unwrap();
-    manager.runner.rerun_stopped_jobs().await.unwrap();
+    manager.runner.rerun_stopped_jobs(&**manager).await.unwrap();
+    manager.runner.rerun_stopped_jobs(&**manager).await.unwrap();
     assert_eq!(reruns(&fixture, 8), 1);
     assert_eq!(reruns(&fixture, 9), 0);
     assert!(shoal_runner::test_support::stopped_jobs(&manager.store.state()).is_empty());
@@ -1907,7 +1907,7 @@ async fn disk_stop_keeps_a_job_that_launches_after_the_snapshot() {
     finish_ended_jobs(manager).await;
     assert!(manager.runner.finish_disk_stops(&**manager).await);
     assert_eq!(logged_stops(manager), [stop]);
-    manager.runner.rerun_stopped_jobs().await.unwrap();
+    manager.runner.rerun_stopped_jobs(&**manager).await.unwrap();
     assert_eq!(reruns(&fixture, 8), 1);
 }
 
@@ -1928,7 +1928,7 @@ async fn disk_stop_keeps_the_rerun_when_the_runner_exits_before_persistence() {
     manager.runner.finish_ended_jobs(&**manager).await.unwrap();
     assert!(manager.runner.finish_disk_stops(&**manager).await);
     assert_eq!(logged_stops(manager), [stop]);
-    manager.runner.rerun_stopped_jobs().await.unwrap();
+    manager.runner.rerun_stopped_jobs(&**manager).await.unwrap();
     assert_eq!(reruns(&fixture, 8), 1);
 }
 

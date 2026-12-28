@@ -139,6 +139,7 @@ states!(
         DaemonRestarted => "daemon_restarted",
         ConfigReloaded => "config_reloaded",
         CleanupRan => "cleanup_ran",
+        MachineNews => "machine_news",
     }
 );
 
@@ -656,15 +657,36 @@ pub struct ShoalEventDetails {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub removed: Vec<SpaceName>,
+    /// What news of the machine says, for `machine_news` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub news: Option<MachineNews>,
+}
+
+/// News of a machine, as its owner and the agents running on it hear it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MachineNews {
+    pub kind: crate::alerts::AlertKind,
+    pub message: String,
 }
 
 impl ShoalEventDetails {
+    pub fn news(kind: crate::alerts::AlertKind, message: &str) -> Self {
+        Self {
+            news: Some(MachineNews {
+                kind,
+                message: message.to_owned(),
+            }),
+            ..Self::new(ShoalEventKind::MachineNews)
+        }
+    }
+
     pub fn new(kind: ShoalEventKind) -> Self {
         Self {
             kind,
             version: None,
             error: None,
             removed: Vec::new(),
+            news: None,
         }
     }
 }

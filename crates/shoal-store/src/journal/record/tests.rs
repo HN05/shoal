@@ -1,4 +1,5 @@
 use serde_json::{Value, json};
+use shoal_protocol::alerts::AlertKind;
 
 use super::*;
 
@@ -432,13 +433,18 @@ fn file_events() -> Vec<Value> {
 }
 
 fn shoal_events() -> Vec<Value> {
-    vec![
+    let news = AlertKind::ALL.iter().map(|kind| {
+        json!({"kind": "machine_news",
+            "news": {"kind": kind, "message": "Memory use is high on desk"}})
+    });
+    let events = [
         json!({"kind": "daemon_started", "version": "0.22.0"}),
         json!({"kind": "daemon_stopped", "error": "killed"}),
         json!({"kind": "daemon_restarted"}),
         json!({"kind": "config_reloaded", "error": "invalid"}),
         json!({"kind": "cleanup_ran", "removed": ["fix", "talk"]}),
-    ]
+    ];
+    events.into_iter().chain(news).collect()
 }
 
 fn recorded_blockers() -> Value {

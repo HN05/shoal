@@ -1,10 +1,6 @@
 use anyhow::Result;
-use shoal_daemon_base::{
-    alerts::{About, NewAlert},
-    events::record_job_ended,
-};
+use shoal_daemon_base::events::record_job_ended;
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
-use shoal_protocol::alerts::AlertKind;
 
 use super::{ClaimedJob, overrun::ended_job, stuck::Failure};
 use crate::{Runner, daemon::Daemon, log};
@@ -19,7 +15,7 @@ impl Runner {
         for job in jobs {
             match self.finish_if_ended(daemon, &job).await {
                 Ok(()) => self.jobs.stuck.passed(&job.id),
-                Err(error) => self.tell_stuck_job(&job, &error).await,
+                Err(error) => self.tell_stuck_job(daemon, &job, &error).await,
             }
         }
         self.sweep_job_containers(daemon).await;
@@ -48,7 +44,7 @@ impl Runner {
 
     /// The user hears of a job once until it gets through, and the log names
     /// each new error.
-    async fn tell_stuck_job(&self, job: &ClaimedJob, error: &anyhow::Error) {
+    async fn tell_stuck_job(&self, daemon: &dyn Daemon, job: &ClaimedJob, error: &anyhow::Error) {
         let name = &job.job.job.name;
         let failure = self.jobs.stuck.failed(&job.id, format!("{error:#}"));
         if failure != Failure::Repeated {
@@ -62,8 +58,7 @@ impl Runner {
              on this machine until that error clears and a later pass of the runner ends it.",
             job.job.run.url, job.space_id
         );
-        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
-        self.notifications.notify_user(alert).await;
+        self.tell_runner_failed(daemon, message).await;
     }
 
     pub async fn wake_runner_for_ended_job(&self, id: &ExecutionId) {
@@ -104,8 +99,7 @@ impl Runner {
                 "The workspace of the ended CI job {} could not be removed: {error:#}",
                 job.job.job.name
             );
-            let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
-            self.notifications.notify_user(alert).await;
+            self.tell_runner_failed(daemon, message).await;
         }
         Ok(())
     }

@@ -10,7 +10,7 @@ use shoal_daemon_base::{
     Absent,
     config_state::ConfigState,
     gates::Gates,
-    notifications::{Coordinators, Notifications},
+    notifications::{Coordinators, Notifications, UserAlone},
 };
 use shoal_forge_types::items::reference::ItemRef;
 use shoal_ids::{
@@ -38,7 +38,6 @@ use crate::{
 
 mod agents;
 pub(crate) mod containers;
-mod coordinators;
 mod execution_records;
 mod hub;
 mod issues;
@@ -145,8 +144,7 @@ impl Fixture {
         restarted.claims.release_earlier_runs().await.unwrap();
         let daemon =
             Arc::get_mut(&mut self.daemon).expect("no test holds the daemon across a restart");
-        daemon.coordinators =
-            Box::new(coordinators::Uncoordinated(restarted.notifications.clone()));
+        daemon.coordinators = Box::new(UserAlone(restarted.notifications.clone()));
         self.runner = restarted;
     }
 
@@ -356,7 +354,7 @@ impl Supplied {
             leases: Box::new(Absent),
             job_containers: Box::new(containers::NoRuntime),
             hub: Box::new(recorded.clone()),
-            coordinators: Box::new(coordinators::Uncoordinated(notifications)),
+            coordinators: Box::new(UserAlone(notifications)),
         }
     }
 }

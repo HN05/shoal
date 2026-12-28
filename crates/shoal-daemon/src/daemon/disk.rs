@@ -21,9 +21,13 @@ use tokio::time::Instant;
 
 use super::{
     Manager,
-    warnings::{self, Signal, Warnings},
+    warnings::{self, Signal},
 };
-use crate::{config::overload::Disk, daemon::log, model::Workspace};
+use crate::{
+    config::overload::{Disk, Overload},
+    daemon::log,
+    model::Workspace,
+};
 use cleanup::Sweep;
 use stops::stop_executions;
 
@@ -44,6 +48,11 @@ impl Filesystem {
         path.metadata().map(|metadata| metadata.dev()).ok() == Some(self.device)
     }
 
+    /// What tells this filesystem from others, whichever path names it.
+    fn identity(&self) -> String {
+        self.device.to_string()
+    }
+
     fn describe(&self) -> String {
         format!(
             "{:.1} GiB available at {}",
@@ -55,9 +64,7 @@ impl Filesystem {
 
 #[derive(Default)]
 pub struct Monitor {
-    alerts: status::Alerts,
     sweep: Sweep,
-    warnings: Warnings,
     reserve: Option<Reserve>,
     incidents: Option<tokio::sync::watch::Receiver<()>>,
 }
@@ -144,7 +151,6 @@ impl Monitor {
             manager.runner.finish_disk_stops(manager).await;
             manager.agents.agent_queue().end_disk_emergency();
             manager.disk_status.send_replace(None);
-            self.alerts = status::Alerts::default();
             // Re-enabling waits for a fresh reading before recovery.
             manager.config_state.publish_disk_reading(None);
             return Ok(());
@@ -179,19 +185,7 @@ impl Monitor {
         {
             manager.config_state.publish_disk_reading(None);
         }
-        if config.machine.overload.warning.enabled
-            && let Some(lowest) = low
-                .iter()
-                .filter(|filesystem| {
-                    filesystem.free < config.machine.overload.warning.disk_free_bytes()
-                })
-                .min_by_key(|filesystem| filesystem.free)
-        {
-            let warning = warnings::disk(&config.machine.overload, &lowest.describe());
-            self.warnings
-                .warn(&manager.agents, manager, now, Signal::Disk, &warning)
-                .await;
-        }
+        warn_of_low_space(manager, &config.machine.overload, &low, complete).await;
         low.retain(|filesystem| filesystem.free < settings.reset_free_bytes());
         let (low, failed_reading) = self
             .sweep
@@ -237,10 +231,7 @@ impl Monitor {
             );
         }
         let missing = missing.or(failed_reading.as_deref());
-        let recovered = self
-            .alerts
-            .update(manager, settings, &low, missing, recovered)
-            .await
+        let recovered = status::update(manager, settings, &low, missing, recovered).await
             && !self
                 .incidents
                 .as_ref()
@@ -255,6 +246,35 @@ impl Monitor {
             protect(manager, settings, &low).await;
         }
         Ok(())
+    }
+}
+
+/// Warn agents of the filesystem with the least free space among those
+/// below the warning level, and end the warning about each that `complete`
+/// readings find well above it, or no longer find.
+async fn warn_of_low_space(
+    manager: &Manager,
+    settings: &Overload,
+    filesystems: &[Filesystem],
+    complete: bool,
+) {
+    let level = match settings.warning.enabled {
+        true => settings.warning.disk_free_bytes(),
+        false => 0,
+    };
+    if complete {
+        // Free space wavers around the level while builds write.
+        let cleared = level + level / 4;
+        let lasts = |cause: &str| {
+            let mut low = filesystems.iter().filter(|fs| fs.free < cleared);
+            low.any(|fs| fs.identity() == cause)
+        };
+        warnings::clear(&manager.agents, Signal::Disk, lasts).await;
+    }
+    let low = filesystems.iter().filter(|fs| fs.free < level);
+    if let Some(lowest) = low.min_by_key(|fs| fs.free) {
+        let warning = warnings::disk(settings, lowest.identity(), &lowest.describe());
+        warnings::warn(&manager.agents, manager, Signal::Disk, &warning).await;
     }
 }
 

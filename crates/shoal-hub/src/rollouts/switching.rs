@@ -1,4 +1,3 @@
-use shoal_daemon_base::notifications::About;
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::alerts::AlertKind;
 
@@ -26,10 +25,10 @@ impl Hub {
                 *self.rollouts.installed.lock().unwrap() = Some(version.clone());
                 if !self.member.restarts() {
                     let message = format!(
-                        "The hub switches to Shoal {version}, but its daemon runs in the foreground: restart it"
+                        "The hub switches to Shoal {version}, but its daemon runs in the foreground"
                     );
                     log!("hub: {message}");
-                    self.notify(daemon, About::named(None), AlertKind::Rollout, message)
+                    self.tell_machine(daemon, AlertKind::Rollout, message, "Restart it")
                         .await;
                 }
             }

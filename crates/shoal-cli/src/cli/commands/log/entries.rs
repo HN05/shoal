@@ -44,6 +44,10 @@ fn shoal_line(event: &ShoalEventDetails) -> (String, String) {
         ShoalEventKind::ConfigReloaded => ("Config reloaded", None),
         ShoalEventKind::CleanupRan if event.removed.is_empty() => ("Cleanup failed", error),
         ShoalEventKind::CleanupRan => ("Cleanup removed", Some(removed(event, error))),
+        ShoalEventKind::MachineNews => {
+            let news = event.news.as_ref();
+            ("Machine news", news.map(|news| news.message.clone()))
+        }
     };
     (label.to_owned(), details.unwrap_or_default())
 }

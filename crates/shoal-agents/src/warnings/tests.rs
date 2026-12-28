@@ -6,7 +6,6 @@ use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::time::Instant;
 
 async fn run_agent(
     fixture: &Fixture,
@@ -81,26 +80,20 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_where_it_writes_a_worktr
         async move { agents.unread_messages(space).await.unwrap() }
     };
     let settings = Overload::default();
-    let mut warnings = Warnings::default();
-    let now = Instant::now();
-    warnings
-        .warn(
-            &fixture.agents,
-            &*fixture.daemon,
-            now,
-            Signal::Memory,
-            &memory(&settings, false),
-        )
-        .await;
-    warnings
-        .warn(
-            &fixture.agents,
-            &*fixture.daemon,
-            now,
-            Signal::Cpu,
-            &cpu(&settings),
-        )
-        .await;
+    warn(
+        &fixture.agents,
+        &*fixture.daemon,
+        Signal::Memory,
+        &memory(&settings, false),
+    )
+    .await;
+    warn(
+        &fixture.agents,
+        &*fixture.daemon,
+        Signal::Cpu,
+        &cpu(&settings),
+    )
+    .await;
     assert_eq!(
         fixture
             .agents
@@ -112,15 +105,13 @@ async fn only_disk_warnings_wake_an_idle_agent_and_only_where_it_writes_a_worktr
     );
     assert!(!unread(&workspace.id).await.wakes);
     assert!(!unread(&chat).await.wakes);
-    warnings
-        .warn(
-            &fixture.agents,
-            &*fixture.daemon,
-            now,
-            Signal::Disk,
-            &disk(&settings, "1.0 GiB available at /"),
-        )
-        .await;
+    warn(
+        &fixture.agents,
+        &*fixture.daemon,
+        Signal::Disk,
+        &disk(&settings, "1".into(), "1.0 GiB available at /"),
+    )
+    .await;
     let workspace_unread = unread(&workspace.id).await;
     assert!(workspace_unread.wakes);
     let message = &workspace_unread.alerts[2].message;
@@ -148,7 +139,11 @@ fn warnings_are_single_lines_within_the_message_limit() {
         memory(&settings, false),
         memory(&settings, true),
         cpu(&settings),
-        disk(&settings, &format!("3.2 GiB available at {path}")),
+        disk(
+            &settings,
+            "1".into(),
+            &format!("3.2 GiB available at {path}"),
+        ),
     ] {
         for writes in [true, false] {
             crate::validate::message(&warning.for_space(writes).message).unwrap();
@@ -189,17 +184,13 @@ async fn a_load_warning_to_a_chat_below_wakes_no_coordinator() {
     let (child, _child_agent) = running("child").await;
     fixture.place_below(&child, &coordinator).await;
     let settings = Overload::default();
-    let mut warnings = Warnings::default();
-    let now = Instant::now();
-    warnings
-        .warn(
-            &fixture.agents,
-            &*fixture.daemon,
-            now,
-            Signal::Memory,
-            &memory(&settings, false),
-        )
-        .await;
+    warn(
+        &fixture.agents,
+        &*fixture.daemon,
+        Signal::Memory,
+        &memory(&settings, false),
+    )
+    .await;
     let unread = |space| {
         let agents = &fixture.agents;
         async move { agents.unread_messages(space).await.unwrap() }

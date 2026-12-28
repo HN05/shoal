@@ -10,7 +10,7 @@ use shoal_daemon_base::{
     alerts::{
         self, Alert, AlertKind, MAX_UNREAD, MAX_UNREAD_BYTES, NewAlert, Refused, Sender, Unread,
     },
-    notifications,
+    notifications::{self, gives_way},
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::MarkedAlert;
@@ -38,7 +38,8 @@ pub(crate) fn insert(
 
 /// Queue `alert` as [`insert`] does, or say why the space refuses it: it
 /// is gone or being removed, since removal decides from the alerts it has,
-/// or a new unread alert would leave more than its agent receives at once.
+/// or a new unread alert would leave more than its agent receives at once,
+/// even once the machine's unread news gives way.
 /// A refusal records nothing but the copies `copied` recorded.
 pub(crate) fn offer(
     tx: &Write<'_>,
@@ -83,21 +84,45 @@ fn insert_new(
         alerts::mark_waking(tx, id);
         return Ok(Ok(Queued { id, new: true }));
     }
-    if let Some(refused) = refusal_of_new(&tx.read(), space_id, alert)? {
-        return Ok(Err(refused));
-    }
+    match room_for(&tx.read(), space_id, alert)? {
+        Ok(displaced) => alerts::delete(tx, displaced),
+        Err(refused) => return Ok(Err(refused)),
+    };
     let id = alerts::insert(tx, Some(space_id), alert, for_user)?;
     Ok(Ok(Queued { id, new: true }))
 }
 
-/// Why the space `space_id` takes no new unread `alert`: it holds as many
-/// as one may, or they would take more than its agent receives at once.
-fn refusal_of_new(db: &Read<'_>, space_id: &SpaceId, alert: &NewAlert) -> Result<Option<Refused>> {
-    let unread = unread_in_order(db.state(), space_id);
+/// The unread news of this machine, the oldest, that gives way to a new
+/// unread `alert` for the space `space_id`, or why the space takes none even
+/// then.
+fn room_for(
+    db: &Read<'_>,
+    space_id: &SpaceId,
+    alert: &NewAlert,
+) -> Result<Result<Vec<i64>, Refused>> {
+    let mut unread = unread_in_order(db.state(), space_id);
+    let mut displaced = Vec::new();
+    while let Some(refused) = refusal_beside(db, &unread, space_id, alert)? {
+        let Some(oldest) = unread.iter().position(|kept| gives_way(kept)) else {
+            return Ok(Err(refused));
+        };
+        displaced.push(unread.remove(oldest).id);
+    }
+    Ok(Ok(displaced))
+}
+
+/// Why the space `space_id` takes no new `alert` beside `unread`: they are as
+/// many as one may hold, or would take more than its agent receives at once.
+fn refusal_beside(
+    db: &Read<'_>,
+    unread: &[&alerts::Kept],
+    space_id: &SpaceId,
+    alert: &NewAlert,
+) -> Result<Option<Refused>> {
     if unread.len() >= MAX_UNREAD {
         return Ok(Some(Refused::Full));
     }
-    let mut shown = alerts::shown(db, unread)?;
+    let mut shown = alerts::shown(db, unread.iter().copied())?;
     shown.push(alerts::shown_once_inserted(db.state(), space_id, alert));
     let bytes = serde_json::to_vec(&shown)?.len();
     Ok((bytes > MAX_UNREAD_BYTES).then_some(Refused::Oversized))
@@ -126,8 +151,8 @@ pub fn ensure_holders_fit(db: &Read<'_>, paths: &[PathBuf]) -> Result<()> {
         .try_for_each(|space_id| ensure_fits(db, space_id))
 }
 
-/// Fail when the unread alerts of the space `space_id` take more than its
-/// agent receives at once.
+/// Fail when the unread alerts of the space `space_id`, without the news that
+/// gives way, take more than its agent receives at once.
 fn ensure_fits(db: &Read<'_>, space_id: &SpaceId) -> Result<()> {
     ensure!(
         delivered_bytes(db, space_id)? <= MAX_UNREAD_BYTES,
@@ -136,10 +161,12 @@ fn ensure_fits(db: &Read<'_>, space_id: &SpaceId) -> Result<()> {
     Ok(())
 }
 
-/// The bytes the unread alerts of the space `space_id` take as its agent
-/// receives them.
+/// The bytes the unread alerts of the space `space_id`, without the news that
+/// gives way, take as its agent receives them.
 fn delivered_bytes(db: &Read<'_>, space_id: &SpaceId) -> Result<usize> {
-    Ok(serde_json::to_vec(&all_unread(db, space_id)?.alerts)?.len())
+    let mut unread = unread_in_order(db.state(), space_id);
+    unread.retain(|kept| !gives_way(kept));
+    Ok(serde_json::to_vec(&alerts::shown(db, unread)?)?.len())
 }
 
 /// The unread alerts of the space `space_id` its agent reads next, oldest

@@ -2,8 +2,10 @@
 //! space's agent. Files attached to an alert are Shoal's copies, which
 //! their space's attached files keep.
 use shoal_store::{Read, State, Write};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+use crate::conditions::Ongoing;
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::delivery_ids::DeliveryId;
 use shoal_ids::space_ids::SpaceId;
@@ -138,6 +140,12 @@ pub struct NewAlert {
     /// Whether it starts an idle agent's next turn, rather than waiting
     /// for the agent's next activity.
     pub wakes: bool,
+    /// The condition of this machine it reports, which each recipient hears
+    /// of once until it clears.
+    pub ongoing: Option<Ongoing>,
+    /// What this machine's owner can do about it, which only their copy
+    /// says.
+    pub owner_step: Option<String>,
 }
 
 impl NewAlert {
@@ -161,6 +169,38 @@ impl NewAlert {
             attachments: Vec::new(),
             relayed: Vec::new(),
             delivery: None,
+            ongoing: None,
+            owner_step: None,
+        }
+    }
+
+    /// The alert, ending with `step` in its owner's copy: a sentence on what
+    /// they can do about it, which no agent is asked to do.
+    pub fn for_owner(self, step: impl Into<String>) -> Self {
+        Self {
+            owner_step: Some(step.into()),
+            ..self
+        }
+    }
+
+    /// The alert as this machine's owner reads it.
+    pub fn owners_copy(&self) -> Cow<'_, Self> {
+        let Some(step) = &self.owner_step else {
+            return Cow::Borrowed(self);
+        };
+        let end = if self.message.ends_with('.') { "" } else { "." };
+        Cow::Owned(Self {
+            message: format!("{}{end} {step}", self.message),
+            owner_step: None,
+            ..self.clone()
+        })
+    }
+
+    /// The alert, as news of `ongoing`.
+    pub fn while_ongoing(self, ongoing: Ongoing) -> Self {
+        Self {
+            ongoing: Some(ongoing),
+            ..self
         }
     }
 

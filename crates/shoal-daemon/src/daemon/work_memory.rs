@@ -4,6 +4,8 @@
 use std::collections::HashMap;
 
 use shoal_core::host_readings::HostReadings;
+use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
+use shoal_daemon_base::conditions::{self, Condition, Ongoing};
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
@@ -55,49 +57,36 @@ fn unread_work_holds(config: &Config) -> bool {
     config.machine.overload.memory.enabled && config.machine.work_memory_limit().limit.is_some()
 }
 
-/// Tells the user once, while containers the usage samples or the seed
-/// builds cannot read hold back work under the limit, and again after they
-/// have been read.
-#[derive(Default)]
-pub(crate) struct UnreadContainers {
-    warned: bool,
-}
-
-impl UnreadContainers {
-    /// Follow a sample that could not read the containers `missed` names,
-    /// or read them all without it, and the seed build containers that
-    /// cannot be read, telling the user when unread work begins to hold
-    /// back starts.
-    pub(crate) async fn observe(&mut self, manager: &Manager, missed: Option<Vec<MissedReading>>) {
-        let seeds = (manager.repositories.seeds()).unread_containers(std::time::Instant::now());
-        let unread = missed.is_some() || !seeds.is_empty();
-        if !self.begins(unread && unread_work_holds(&manager.config())) {
-            return;
+/// Follow a usage sample that could not read the containers `missed` names,
+/// or read them all without it, and the seed build containers that cannot be
+/// read: tell this machine's owner and agents, once each, while the unread
+/// work holds back starts.
+pub(crate) async fn follow_unread(manager: &Manager, missed: Option<Vec<MissedReading>>) {
+    let seeds = (manager.repositories.seeds()).unread_containers(std::time::Instant::now());
+    let unread = missed.is_some() || !seeds.is_empty();
+    if !unread || !unread_work_holds(&manager.config()) {
+        let ended = conditions::end(&manager.store, Condition::UnreadWorkMemory, |_| false);
+        if let Err(error) = ended.await {
+            log!("the end of unread work memory not recorded: {error:#}");
         }
-        let mut texts = Vec::new();
-        if let Some(missed) = missed {
-            texts.push(missed_text(manager, missed).await);
-        }
-        if !seeds.is_empty() {
-            texts.push(seed_containers_text(manager, &seeds));
-        }
-        let unread = texts.join("; ");
-        let message = format!(
-            "Shoal's work memory cannot be read under its memory limit, so no agent starts and no stopped agent recovers until every running container project and seed build container can be read, or memory_limit = \"none\" lifts the limit: {unread}"
-        );
-        let kind = crate::daemon::alerts::AlertKind::LoadWarning;
-        manager
-            .coordination
-            .notify(manager, None, kind, message)
-            .await;
+        return;
     }
-
-    /// Whether unread work that now holds back starts, `holding`, began to
-    /// with this sample.
-    fn begins(&mut self, holding: bool) -> bool {
-        let began = holding && !self.warned;
-        self.warned = holding;
-        began
+    let mut texts = Vec::new();
+    if let Some(missed) = missed {
+        texts.push(missed_text(manager, missed).await);
+    }
+    if !seeds.is_empty() {
+        texts.push(seed_containers_text(manager, &seeds));
+    }
+    let unread = texts.join("; ");
+    let message = format!(
+        "Shoal's work memory cannot be read under its memory limit, so no agent starts and no stopped agent recovers until every running container project and seed build container can be read: {unread}"
+    );
+    let news = NewAlert::shoal(AlertKind::LoadWarning, About::default(), message)
+        .for_owner("Setting memory_limit = \"none\" lifts the limit")
+        .while_ongoing(Ongoing::new(Condition::UnreadWorkMemory, ""));
+    if let Err(error) = manager.coordination.tell_machine(manager, news).await {
+        log!("unread work memory not reported: {error:#}");
     }
 }
 

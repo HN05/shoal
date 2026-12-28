@@ -46,6 +46,14 @@ fn only_a_rootless_runtime_on_linux_runs_a_workspace_s_containers() {
 }
 
 #[test]
+fn only_the_owners_step_names_what_to_run() {
+    let rootful = NoWorkspaceContainers::Rootful;
+    let (reason, step) = (rootful.to_string(), rootful.owner_step().unwrap());
+    assert!(!reason.contains("rootless"), "{reason}");
+    assert!(step.contains("rootless"), "{step}");
+}
+
+#[test]
 fn each_runtime_s_cli_talks_to_the_runtime_s_api() {
     let docker = runtime(RuntimeMode::Rootless).unwrap();
     assert_eq!(

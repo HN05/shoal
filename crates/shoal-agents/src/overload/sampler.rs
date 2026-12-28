@@ -32,11 +32,11 @@ use crate::{
     outside_memory::{Origin, Series},
     process::load::{self, MemoryReading},
     time::UnixTime,
-    warnings::{Signal, Warning},
+    warnings::{Level, Signal},
 };
 
-/// One sample's warnings, with when it was taken.
-pub(super) type Warned = (Instant, Vec<(Signal, Warning)>);
+/// Where one sample puts the signals that warn.
+pub(super) type Warned = Vec<(Signal, Level)>;
 
 /// The async side's ends of the handoff from the sampling thread.
 pub(super) struct Handoff {
@@ -129,9 +129,9 @@ pub(super) struct Sampler {
 
 impl Sampler {
     pub(super) fn new(agents: Arc<Agents>, daemon: Arc<dyn Daemon>) -> (Self, Handoff) {
-        // One sample's warnings at a time: the async side warns each space
-        // at most once per repeat interval, so one it has no room for loses
-        // nothing a later sample does not bring.
+        // One sample's levels at a time: each sample gives every signal that
+        // is high or has cleared, so one the async side has no room for
+        // loses nothing a later sample does not bring.
         let (warnings, warnings_out) = mpsc::channel(1);
         let (stops, stops_out) = mpsc::channel(1);
         let (pressing, pressing_out) = watch::channel(None);
@@ -281,7 +281,7 @@ impl Sampler {
         let warnings = self
             .monitor
             .warnings(now, settings, memory, readings.limited);
-        self.hand_over(now, warnings, pressure.map(|pressure| (pressure, overrun)));
+        self.hand_over(warnings, pressure.map(|pressure| (pressure, overrun)));
     }
 
     /// Follow the overrun `sample`, taken at `now`, finds, and hold back
@@ -367,14 +367,9 @@ impl Sampler {
 
     /// Hand the async side this sample's `warnings` and `pressure`, and a
     /// stop for it unless one awaits its outcome.
-    fn hand_over(
-        &mut self,
-        now: Instant,
-        warnings: Vec<(Signal, Warning)>,
-        pressure: Option<(Pressure, Pressed)>,
-    ) {
+    fn hand_over(&mut self, warnings: Warned, pressure: Option<(Pressure, Pressed)>) {
         if !warnings.is_empty() {
-            let _ = self.warnings.try_send((now, warnings));
+            let _ = self.warnings.try_send(warnings);
         }
         self.pressing
             .send_replace(pressure.map(|(pressure, overrun)| Pressing {

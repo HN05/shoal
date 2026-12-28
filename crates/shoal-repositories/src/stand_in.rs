@@ -7,8 +7,12 @@ use std::{
 };
 
 use shoal_daemon_base::{
-    Absent, config_state::ConfigState, file_access::FileAccess, forge_access::ForgeAccess,
-    gates::Gates, notifications::Coordinators, notifications::Notifications,
+    Absent,
+    config_state::ConfigState,
+    file_access::FileAccess,
+    forge_access::ForgeAccess,
+    gates::Gates,
+    notifications::{Coordinators, Notifications, UserAlone},
 };
 use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
@@ -95,7 +99,8 @@ impl Fixture {
         let config = Arc::new(ConfigState::new(config, Default::default()));
         let forges = ForgeAccess::without_proxies(store.clone(), gates.clone(), config.clone());
         let recorded = Recorded::default();
-        let mut daemon = Supplied::recorded(&recorded, &store);
+        let notifications = Arc::new(Notifications::new(store.clone()));
+        let mut daemon = Supplied::recorded(&recorded, &store, notifications.clone());
         supply(&mut daemon);
         let daemon = Arc::new(daemon);
         let file_access = Arc::new(FileAccess::default());
@@ -107,7 +112,7 @@ impl Fixture {
             Default::default(),
             Arc::new(claims),
             config.clone(),
-            Arc::new(Notifications::new(store.clone())),
+            notifications,
             file_access.clone(),
             Arc::new(forges),
             paths,
@@ -277,7 +282,7 @@ pub(crate) struct Supplied {
 }
 
 impl Supplied {
-    fn recorded(recorded: &Recorded, store: &Store) -> Self {
+    fn recorded(recorded: &Recorded, store: &Store, notifications: Arc<Notifications>) -> Self {
         Self {
             spaces: Box::new(recorded.clone()),
             removals: Box::new(Absent),
@@ -299,7 +304,7 @@ impl Supplied {
             host: Box::new(recorded.clone()),
             containers: Box::new(containers::NoRuntime),
             queue: Box::new(recorded.clone()),
-            coordinators: Box::new(Absent),
+            coordinators: Box::new(UserAlone(notifications)),
             space_records: Box::new(space_records::Stored),
             lease_records: Box::new(Absent),
             queue_records: Box::new(Absent),

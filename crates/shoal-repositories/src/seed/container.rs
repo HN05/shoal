@@ -18,7 +18,7 @@ use shoal_core::{
 use shoal_daemon_base::{
     alerts::NewAlert,
     log,
-    notifications::{About, AlertKind, Notifications},
+    notifications::{About, AlertKind, Coordinators, Notifications},
 };
 use shoal_ids::repository_ids::RepositoryId;
 
@@ -210,13 +210,21 @@ fn forget_launch(marker: &Path) {
 const ALERTED_AFTER_FAILURES: u32 = 5;
 
 pub(super) trait RemovalAlerts: Send + Sync {
-    fn removal_fails(&self, message: String) -> BoxFuture<'_, ()>;
+    /// `step` is what the machine's owner can do about it.
+    fn removal_fails(&self, message: String, step: String) -> BoxFuture<'_, ()>;
 }
 
-impl RemovalAlerts for Notifications {
-    fn removal_fails(&self, message: String) -> BoxFuture<'_, ()> {
-        let alert = NewAlert::shoal(AlertKind::SeedFailed, About::named(None), message);
-        Box::pin(self.notify_user(alert))
+/// Tells the owner of this machine and the agents running on it.
+pub(super) struct MachineAlerts<'a> {
+    pub(super) notifications: &'a Notifications,
+    pub(super) coordinators: &'a dyn Coordinators,
+}
+
+impl RemovalAlerts for MachineAlerts<'_> {
+    fn removal_fails(&self, message: String, step: String) -> BoxFuture<'_, ()> {
+        let alert =
+            NewAlert::shoal(AlertKind::SeedFailed, About::named(None), message).for_owner(step);
+        Box::pin(self.notifications.notify(self.coordinators, alert))
     }
 }
 
@@ -242,8 +250,8 @@ async fn remove_until_gone(
             log!("seed build container {name}: {error:#}; removing it again");
             let failed = failures.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             if failed == ALERTED_AFTER_FAILURES {
-                let message = removal_failure((docker_host, name), marker, error);
-                alerts.removal_fails(message).await;
+                let (message, step) = removal_failure((docker_host, name), marker, error);
+                alerts.removal_fails(message, step).await;
             }
         }
         removed
@@ -255,15 +263,18 @@ fn removal_failure(
     (docker_host, name): (&str, &str),
     marker: &Path,
     error: &anyhow::Error,
-) -> String {
-    format!(
+) -> (String, String) {
+    let message = format!(
         "Could not remove the seed build container {name} through the container API at \
          {docker_host}: {error:#}. The seed's builds, and removing or moving its repository, \
-         wait until it is gone, and Shoal keeps trying. Remove the container through that \
-         runtime. If that runtime is gone for good and no container of that name runs, \
-         delete {} to give the container up.",
+         wait until it is gone, and Shoal keeps trying."
+    );
+    let step = format!(
+        "Remove the container through that runtime. If that runtime is gone for good and no \
+         container of that name runs, delete {} to give the container up.",
         marker.display()
-    )
+    );
+    (message, step)
 }
 
 fn removal_delays() -> ExponentialBuilder {

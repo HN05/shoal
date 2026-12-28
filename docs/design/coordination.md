@@ -12,16 +12,52 @@ and cleanup unchanged.
 ### Routing
 
 One alert record serves both user notifications and messages to agents.
-Its kind, sender and recipient determine how it travels.
+Its kind, sender and recipient determine how it travels. Give every kind
+one [`Audience`](../../crates/shoal-daemon-base/src/notifications/audience.rs):
+the coordinator of the space it is about, this machine, or the user alone.
 
 - Route up to the nearest [coordinator](spaces.md#coordinators). When
   that walk ends at the user, deliver only kinds intended for space 0.
   A ready mark already shows in the inbox. Keep upward messages to one
   line so they fit a terminal notification.
+- Tell a machine's owner and the agents running on it its
+  [news](#machine-news).
 - Route a targeted message to the space's own agent. It can contain
   several lines of instructions. If the agent is absent, keep the
   message for its next launch. Routing it to the coordinator instead
   could return the instructions to their author.
+
+### Machine news
+
+An agent can lose its build to its machine's memory pressure, shutdown or
+broken runner, whatever its place in the tree. Record a machine's news for
+its owner, whom space 0 stands for, and for each agent running there,
+wherever their coordinators run. Each hears it once, however many reasons it
+has to. The news asks nothing of an agent, so it starts no turn. The one
+exception is low disk space, for an agent that can clean its own worktree's
+outputs. An agent that read what to run could upgrade the user's Shoal or
+resume work that was stopped on purpose. So the news tells only what happened,
+and the owner's copy adds what they can do about it.
+
+A condition such as memory pressure lasts while readings go on arriving. Keep
+whom Shoal told of it, by condition and cause, until it clears, so repeated
+readings, a restart or another route add no notice. An agent that starts
+meanwhile still hears of it. Clear it only on evidence that it ended: a
+missing reading ends nothing, and a reading at the threshold's edge must not
+end and begin it in turn.
+
+Keep the news in the machine's [log](../reference/log.md) in the same
+transaction. The log holds it for whoever follows the machine from
+elsewhere, and for an agent whose inbox is full: the oldest unread news gives
+way there, so it never keeps out an alert that needs the agent.
+
+Read which agents run before a stop of the machine's work, which leaves none
+to tell. The news then waits for each agent's next launch. A space that went
+to another machine is left out.
+
+An event of one space, such as its start without a seed's outputs, is no news
+of the machine. Neither is what the hub learns about another member, since the
+agents beside the hub don't run there. Both go to the user.
 
 ### In the caller's transaction
 

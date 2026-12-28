@@ -3,14 +3,11 @@
 use std::collections::HashSet;
 
 use anyhow::{Context as _, Result};
-use shoal_daemon_base::{
-    alerts::{About, NewAlert},
-    callers::Caller,
-};
+use shoal_daemon_base::callers::Caller;
 use shoal_forge::ci::run_action::RunActionRequests;
 use shoal_forge_types::{ci::CiAction, items::reference::ItemRef};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::{alerts::AlertKind, protocol::SessionSignal, space_names::SpaceSelector};
+use shoal_protocol::{protocol::SessionSignal, space_names::SpaceSelector};
 
 use super::ClaimedJob;
 use crate::{Runner, daemon::Daemon, log};
@@ -52,7 +49,7 @@ impl Runner {
             return true;
         }
         if let Err(error) = self.cancel_for_stop(&job, cause).await {
-            self.notify_cancel_failed(&job, &error).await;
+            self.notify_cancel_failed(daemon, &job, &error).await;
         }
         true
     }
@@ -61,6 +58,7 @@ impl Runner {
     /// such as a step's command, cancels nothing.
     pub async fn cancel_job_for_signal(
         &self,
+        daemon: &dyn Daemon,
         caller: &Caller,
         signal: SessionSignal,
     ) -> Result<()> {
@@ -75,9 +73,9 @@ impl Runner {
         if !runner {
             return Ok(());
         }
-        let cancelled = (self.cancel_job_to_rerun(&job, JobStop::Signal(signal))).await;
+        let cancelled = (self.cancel_job_to_rerun(daemon, &job, JobStop::Signal(signal))).await;
         if let Err(error) = cancelled {
-            self.notify_cancel_failed(&job, &error).await;
+            self.notify_cancel_failed(daemon, &job, &error).await;
             return Err(error);
         }
         Ok(())
@@ -100,13 +98,17 @@ impl Runner {
         }
     }
 
-    async fn notify_cancel_failed(&self, job: &ClaimedJob, error: &anyhow::Error) {
+    async fn notify_cancel_failed(
+        &self,
+        daemon: &dyn Daemon,
+        job: &ClaimedJob,
+        error: &anyhow::Error,
+    ) {
         let message = format!(
             "Stopping CI job {} could not cancel {} on the forge, where it times out: {error:#}",
             job.job.job.name, job.job.run.url
         );
-        let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
-        self.notifications.notify_user(alert).await;
+        self.tell_runner_failed(daemon, message).await;
     }
 
     pub(super) async fn space_claim(&self, space_id: &SpaceId) -> Result<Option<ClaimedJob>> {

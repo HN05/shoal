@@ -9,6 +9,7 @@ use crate::alerts::deliveries::DeliveryKind;
 use crate::alerts::numbering::{NumberingKind, UnconfirmedKind};
 use crate::alerts::places::SequenceKind;
 use crate::alerts::record::KeptKind;
+use crate::conditions::OngoingKind;
 use crate::events::started::StartedKind;
 use crate::forge_access::hosts::HostKind;
 use crate::run_usage::RunsKind;
@@ -21,7 +22,7 @@ mod seed_builds;
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
-    version: 21,
+    version: 22,
     floor: 12,
     migrations: MIGRATIONS,
     rebuilds: &[],
@@ -35,6 +36,7 @@ pub static SCHEMA: Schema = Schema {
         SequenceKind::INFO,
         NumberingKind::INFO,
         UnconfirmedKind::INFO,
+        OngoingKind::INFO,
     ],
 };
 
@@ -123,6 +125,11 @@ const MIGRATIONS: &[Migration] = &[
             path: &["runs", EACH, "arguments"],
             change: FieldChange::Insert("null"),
         }])),
+    ),
+    (
+        22,
+        include_str!("migrations/0022_machine_conditions.sql"),
+        None,
     ),
 ];
 

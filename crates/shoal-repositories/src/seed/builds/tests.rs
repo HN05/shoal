@@ -1,5 +1,5 @@
 use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
-use shoal_daemon_base::seed_starts::SeedStart;
+use shoal_daemon_base::{events::shoal_log, seed_starts::SeedStart};
 use std::{fs, path::PathBuf, sync::Arc, time::Duration};
 
 use rustix::process::{Pid, test_kill_process};
@@ -10,6 +10,7 @@ use shoal_core::{
 };
 use shoal_protocol::{
     alerts::AlertKind,
+    log::{LogEntry, LogFilter},
     model::{Repository, Workspace},
 };
 
@@ -211,6 +212,42 @@ async fn a_failed_build_is_reported_once_per_commit() {
 fn move_branch(checkout: &std::path::Path) {
     fs::write(checkout.join("other"), "moved\n").unwrap();
     commit(checkout, "other");
+}
+
+/// The messages of the seed failures in this machine's log, oldest first.
+async fn seed_news(fixture: &Fixture) -> Vec<String> {
+    let shown = shoal_log::read(&fixture.repositories.store, LogFilter::All, 50).await;
+    (shown.unwrap().entries.into_iter())
+        .filter_map(|entry| match entry {
+            LogEntry::Shoal(event) => event.details.news,
+            _ => None,
+        })
+        .filter(|news| news.kind == AlertKind::SeedFailed)
+        .map(|news| news.message)
+        .collect()
+}
+
+#[tokio::test]
+async fn a_seed_that_stays_broken_is_machine_news_once_until_it_builds() {
+    let fixture = Fixture::new().await;
+    let broken = "#!/bin/sh\nexit 3\n";
+    let (checkout, repo) = seeded(&fixture, broken).await;
+    let layout = Layout::of(&repo, "out");
+    refresh(&fixture).await;
+    if !native_cloning(layout.root()) {
+        return assert_clone_refused(&fixture, &layout).await;
+    }
+    move_branch(&checkout);
+    refresh(&fixture).await;
+    assert_eq!(seed_news(&fixture).await.len(), 1);
+    for (script, told) in [("#!/bin/sh\nmkdir -p out\n", 1), (broken, 2)] {
+        install_test_script(checkout.join("seed.sh"), script);
+        commit(&checkout, "seed.sh");
+        refresh(&fixture).await;
+        assert_eq!(seed_news(&fixture).await.len(), told, "{script}");
+    }
+    let news = seed_news(&fixture).await;
+    assert!(news[0].contains("Warming out for repo failed"), "{news:?}");
 }
 
 #[tokio::test]

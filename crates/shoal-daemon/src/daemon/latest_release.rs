@@ -12,6 +12,7 @@ use shoal_protocol::hub::HubRole;
 use tokio::time::MissedTickBehavior;
 
 use super::{Manager, auto_update::Executable, log, notifications::AlertKind};
+use shoal_daemon_base::alerts::{About, NewAlert};
 
 /// How often the daemon looks for a newer release.
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
@@ -168,18 +169,23 @@ impl Manager {
         Ok(None)
     }
 
-    /// Tell the user of `failure`, unless they heard of one for its release
-    /// already.
+    /// Tell this machine's owner and agents of `failure`, unless they heard
+    /// of one for its release already.
     async fn report_update_failure(&self, alerted: &mut Alerted, failure: Failure) {
         let message = failure.message();
         log!("auto update: {message}");
         if alerted.first(failure.release()) {
-            (self.coordination)
-                .notify(self, None, AlertKind::UpdateFailed, message)
-                .await;
+            let news = NewAlert::shoal(AlertKind::UpdateFailed, About::default(), message)
+                .for_owner(UPDATE_STEP);
+            if let Err(error) = self.coordination.tell_machine(self, news).await {
+                log!("auto update: failure not reported: {error:#}");
+            }
         }
     }
 }
+
+const UPDATE_STEP: &str =
+    "shoal update tries now, and [machine] auto_update = false stops these updates";
 
 /// Why the latest release is not installed.
 #[derive(Debug)]
@@ -199,10 +205,9 @@ impl Failure {
         }
     }
 
-    /// What the user reads of it.
     fn message(&self) -> String {
         let retry = format!(
-            "Shoal tries again every {} minutes; shoal update tries now, and [machine] auto_update = false stops these updates",
+            "Shoal tries again every {} minutes",
             INTERVAL.as_secs() / 60
         );
         match self {

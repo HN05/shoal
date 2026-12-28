@@ -253,7 +253,6 @@ pub struct Warning {
     pub cpu_used_percent: u8,
     pub cpu_sustained_seconds: u64,
     pub(crate) disk_free_gib: u64,
-    pub repeat_minutes: u64,
 }
 
 impl Default for Warning {
@@ -265,7 +264,6 @@ impl Default for Warning {
             cpu_used_percent: Load::default().cpu_warning(),
             cpu_sustained_seconds: 60,
             disk_free_gib: 32,
-            repeat_minutes: 30,
         }
     }
 }
@@ -470,11 +468,6 @@ impl Overload {
             format_args!(
                 "machine.overload.warning.disk_free_gib must be between 1 and {MAX_FREE_GIB}"
             ),
-        )?;
-        crate::config_error::ensure(
-            "machine.overload.warning.repeat_minutes",
-            (1..=1440).contains(&self.warning.repeat_minutes),
-            format_args!("machine.overload.warning.repeat_minutes must be between 1 and 1440"),
         )?;
         validate_seconds(self.poll_seconds, "machine.overload.poll_seconds")?;
         validate_seconds(self.cooldown_seconds, "machine.overload.cooldown_seconds")

@@ -22,7 +22,7 @@ use crate::{
     members::{self, record},
     packages::dark::dark_at,
     sealing::Exchange,
-    stand_in::{self, StandIn},
+    stand_in,
     transport::tests::pair,
 };
 
@@ -112,10 +112,7 @@ async fn the_hub_signs_its_version_over_the_refused_members_nonce() {
     let hub = stand_in::hub(&root, shoal_core::config::Config::from_toml("").unwrap()).await;
     let (theirs, other) = (nonce(), nonce());
     let opening = json!({ "version": "0.0.1", "nonce": theirs });
-    let refusal = hub
-        .refuse_version(&StandIn::default(), &opening, VERSION)
-        .await
-        .refusal;
+    let refusal = hub.refuse_version(&opening, VERSION).await.refusal;
     let signed = refusal.version.unwrap();
     assert_eq!(signed.version, OWN_VERSION);
     assert_eq!(signed.key, hub.hub_identity().await.unwrap().public);
@@ -169,8 +166,7 @@ async fn refuse(
     answer: impl AsyncFnOnce(&Nonce) -> Option<Signature>,
 ) {
     let opening = serde_json::to_value(hello).unwrap();
-    let daemon = StandIn::default();
-    let refused = hub.refuse_version(&daemon, &opening, VERSION).await;
+    let refused = hub.refuse_version(&opening, VERSION).await;
     let (ours, mut theirs) = pair();
     let refusing = tokio::spawn({
         let hub = hub.clone();
@@ -280,8 +276,7 @@ async fn the_hub_challenges_only_a_member_it_recorded_and_did_not_revoke() {
     let (hub, laptop, _) = hub_with_laptop(&root).await;
     let challenged = async |hello: &Hello| {
         let opening = serde_json::to_value(hello).unwrap();
-        let daemon = StandIn::default();
-        let refused = hub.refuse_version(&daemon, &opening, VERSION).await;
+        let refused = hub.refuse_version(&opening, VERSION).await;
         refused.refusal.challenge.is_some()
     };
 

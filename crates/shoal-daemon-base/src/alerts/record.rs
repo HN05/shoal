@@ -235,6 +235,8 @@ impl Kept {
             relayed: relayed::sent(&self.relayed_files),
             delivery: None,
             wakes: self.wakes,
+            ongoing: None,
+            owner_step: None,
         }
     }
 }

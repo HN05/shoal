@@ -18,6 +18,7 @@ pub mod attestations;
 pub mod blockers;
 pub mod callers;
 pub mod claims;
+pub mod conditions;
 pub mod config_state;
 pub mod containers;
 pub mod events;
