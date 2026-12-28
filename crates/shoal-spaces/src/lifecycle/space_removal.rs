@@ -24,6 +24,7 @@ use shoal_ids::execution_ids::ExecutionId;
 
 use super::Removal;
 use super::worktree::WorktreeStage;
+use crate::workspace::lifecycle::OnInterrupt;
 use crate::workspace::reservation::Reservation;
 use crate::{
     fsutil::off_runtime,
@@ -50,8 +51,6 @@ pub struct SpaceReservation<'a> {
     /// Held through its workspace's lifecycle state, which startup recovery
     /// reads.
     worktree: Option<Reservation>,
-    /// Held as stopping so nothing new, such as a lease, starts there for the
-    /// leaving space.
     kept: Option<Reservation>,
     held: Vec<HeldWorktree>,
 }
@@ -198,9 +197,7 @@ impl Spaces {
                 None => None,
             };
             let kept = match (space.to_workspace(), &worktree) {
-                (Some(_), None) => {
-                    Some(self.reserve_lifecycle(id, WorkspaceState::Stopping).await?)
-                }
+                (Some(_), None) => Some(self.reserve_kept_worktree(id).await?),
                 _ => None,
             };
             anyhow::Ok((worktree, kept))
@@ -345,6 +342,7 @@ impl Spaces {
             unattended: removal.unattended(),
             allow_pending_rename: !off_runtime::try_exists(&workspace.path).await?,
             awaiting_setup: manual && workspace.state == WorkspaceState::Preparing,
+            on_interrupt: OnInterrupt::Fail,
         };
         self.reserve_lifecycle_for_removal(&workspace, rules).await
     }

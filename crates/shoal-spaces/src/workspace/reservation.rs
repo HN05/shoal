@@ -7,7 +7,7 @@ use shoal_ids::worktree_ids::WorktreeId;
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, Write};
 
-use super::lifecycle::{Hold, finish, move_space_to};
+use super::lifecycle::{Hold, OnInterrupt, finish, move_space_to};
 use shoal_store::lifecycle::{Abandon, Lifecycle, lifecycle, worktree_lifecycle};
 pub use shoal_store::lifecycle::{Generation, Reservation};
 use std::sync::Arc;
@@ -167,6 +167,16 @@ impl Spaces {
         (self.reserve_held(&workspace.id, worktree, state, rules, |_| Ok(()))).await
     }
 
+    /// Held as stopping so nothing new, such as a lease, starts there for the
+    /// space that leaves it.
+    pub(crate) async fn reserve_kept_worktree(&self, leaving: &SpaceId) -> Result<Reservation> {
+        let rules = RemovalRules {
+            on_interrupt: OnInterrupt::Return,
+            ..RemovalRules::default()
+        };
+        (self.reserve_lifecycle_with(leaving, WorkspaceState::Stopping, rules)).await
+    }
+
     async fn reserve_lifecycle_with(
         &self,
         id: &SpaceId,
@@ -232,7 +242,10 @@ fn hold(
         return Err(gone());
     };
     let from = reservable_from(&tx.read(), id, Some(worktree), Some(state), rules)?;
-    held(super::lifecycle::hold(tx, worktree, &from, state, abandon)?)
+    let holding = (state, rules.on_interrupt);
+    held(super::lifecycle::hold_with(
+        tx, worktree, &from, holding, abandon,
+    )?)
 }
 
 pub(crate) fn held(hold: Hold) -> Result<Reservation> {
@@ -291,6 +304,7 @@ pub struct RemovalRules {
     /// The caller waited for its creation to end and holds the repository's Git
     /// gate, under which setup starts.
     pub awaiting_setup: bool,
+    pub on_interrupt: OnInterrupt,
 }
 
 #[cfg(test)]

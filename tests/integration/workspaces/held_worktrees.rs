@@ -4,6 +4,16 @@ use super::*;
 const SETUP: &str = "#!/bin/sh\nprintf ran > .setup-ran\n\
     test \"$(cat \"$HOME/fail-setup\" 2>/dev/null)\" != \"$(basename \"$PWD\")\"\n";
 
+fn share_worktree(fixture: &Fixture, worker: &Value, holder: &str) {
+    let listed = fixture.ok(&["worktree", "ls"]);
+    let number = (listed.as_array().unwrap().iter())
+        .find(|listed| listed["worktree"]["path"] == worker["path"])
+        .map(|listed| listed["worktree"]["number"].clone())
+        .unwrap_or_else(|| panic!("{listed}"));
+    let worktree = format!("w{number}");
+    fixture.ok(&["worktree", "write", &worktree, "-s", holder]);
+}
+
 /// A worker's worktree that a second space holds, after both went: its
 /// path and the holder's ID.
 fn held_worktree_gone_with_its_holder(fixture: &Fixture) -> (PathBuf, String) {
@@ -14,14 +24,8 @@ fn held_worktree_gone_with_its_holder(fixture: &Fixture) -> (PathBuf, String) {
     let worker = fixture.started(&[repo, "--branch", "work"]);
     let holder = fixture.started(&[repo, "--branch", "holder"]);
     let path = PathBuf::from(worker["path"].as_str().unwrap());
-    let listed = fixture.ok(&["worktree", "ls"]);
-    let number = (listed.as_array().unwrap().iter())
-        .find(|listed| listed["worktree"]["path"] == worker["path"])
-        .map(|listed| listed["worktree"]["number"].clone())
-        .unwrap_or_else(|| panic!("{listed}"));
     let holder = holder["id"].as_str().unwrap().to_owned();
-    let worktree = format!("w{number}");
-    fixture.ok(&["worktree", "write", &worktree, "-s", &holder]);
+    share_worktree(fixture, &worker, &holder);
     fs::remove_file(path.join(".setup-ran")).unwrap();
     fixture.ok(&["rm", "--wait", worker["id"].as_str().unwrap(), "--yes"]);
     assert!(path.exists(), "the holder keeps {}", path.display());
@@ -53,4 +57,37 @@ fn a_holder_whose_held_worktree_fails_setup_comes_back_with_a_warning() {
         "{stderr}"
     );
     assert!(path.exists(), "{}", path.display());
+}
+
+#[test]
+fn a_held_worktree_is_ready_after_a_restart_cuts_its_workers_removal_short() {
+    let mut fixture = Fixture::new();
+    install_hook_script(
+        fixture.repo.join("permit.sh"),
+        r#"set -eu
+touch "$HOME/hook-entered"
+while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
+"#,
+    );
+    commit_resource_config(
+        &fixture.repo,
+        "hooks.pre_resource_release = 'permit.sh'\n[resources.signing]\n",
+    );
+    let worker = fixture.add("worker");
+    fixture.add("holder");
+    let (id, holder) = (fixture.id("worker"), fixture.id("holder"));
+    share_worktree(&fixture, &worker, &holder);
+    fixture.ok(&["acquire", "resource", "signing", "--space", &id]);
+
+    fixture.ok(&["rm", &id, "--yes"]);
+    wait_until("the release hook of the worker's removal", || {
+        fixture.root.path().join("hook-entered").exists()
+    });
+    assert_eq!(fixture.space(&id)["state"], "stopping");
+    fixture.restart();
+
+    let space = fixture.space(&id);
+    assert_eq!(space["state"], "ready", "{space}");
+    assert!(space["error"].is_null(), "{space}");
+    fs::write(fixture.root.path().join("hook-continue"), "").unwrap();
 }

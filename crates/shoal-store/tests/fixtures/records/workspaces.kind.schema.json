@@ -320,6 +320,16 @@
     "repository_id": {
       "$ref": "#/$defs/RepositoryId"
     },
+    "returns_to": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WorkspaceState"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "setup_finished": {
       "type": "boolean"
     },

@@ -90,6 +90,11 @@ pub(super) fn workspace_rows() -> Vec<WorkspaceRow> {
             "state": "ready", "head": {"branch": "restacked"},
             "checkout": {"created": {"base": {"commit": a, "reference": "refs/remotes/origin/main",
                 "merged_head": b}, "git_dir": "/git/11"}}},
+        // Another space keeps it while the space that works there goes.
+        {"id": "kept", "repository_id": "repo", "path": "/work/12", "worktree_number": 13,
+            "state": "stopping", "head": {"branch": "kept"},
+            "checkout": {"created": {"base": {"commit": a}, "git_dir": "/git/12"}},
+            "lifecycle_generation": 1, "returns_to": "ready"},
     ]))
     .unwrap()
 }

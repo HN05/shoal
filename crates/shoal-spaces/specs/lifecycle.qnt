@@ -14,8 +14,8 @@ module lifecycle {
     | Gone
 
   // Models `stop_workspace_executions`, `stop_space_untracked_after`,
-  // `restore_checkpoint`.
-  type Kind = Stop | Restore | Update | Repair | BranchChange | Removal
+  // `restore_checkpoint`, `reserve_kept_worktree`.
+  type Kind = Stop | Departure | Restore | Update | Repair | BranchChange | Removal
 
   // Models `Reservation`.
   type Op = Idle | Holding({ kind: Kind, previous: Life })
@@ -38,6 +38,8 @@ module lifecycle {
     executionHoldsGit: bool,
     moveRecorded: bool,
     moveReturnsTo: Life,
+    // Models `WorkspaceRow::returns_to`, with `Failed` for none.
+    interruptedTo: Life,
     restarted: bool,
   }
 
@@ -53,12 +55,17 @@ module lifecycle {
 
   pure def heldFor(kind: Kind, from: Life): Life = match kind {
     | Stop => Held(Stopping)
+    | Departure => Held(Stopping)
     | Restore => Held(Restoring)
     | Update => Held(Updating)
     | Repair => Held(Reconciling)
     | BranchChange => Held(Reconciling)
     | Removal => Removing(priorOf(from))
   }
+
+  // Models `OnInterrupt`.
+  pure def interruptedFrom(kind: Kind, from: Life): Life =
+    if (kind == Departure) from else Failed
 
   pure def priorOf(l: Life): P::Prior =
     if (l == Failed) P::WasFailed
@@ -84,6 +91,7 @@ module lifecycle {
       executionHoldsGit: false,
       moveRecorded: false,
       moveReturnsTo: Ready,
+      interruptedTo: Failed,
       restarted: false,
     },
   }
@@ -118,6 +126,7 @@ module lifecycle {
     reservable(kind),
     s' = ran({ ...s,
       life: heldFor(kind, s.life),
+      interruptedTo: interruptedFrom(kind, s.life),
       ops: s.ops.set(o, Holding({ kind: kind, previous: s.life })),
     }),
   }
@@ -137,7 +146,7 @@ module lifecycle {
 
   // Models `Abandoned`.
   def endedEarly(op: Op): Life =
-    if (s.life == heldFor(kindOf(op), previousOf(op))) Failed else s.life
+    if (s.life == heldFor(kindOf(op), previousOf(op))) s.interruptedTo else s.life
 
   action operationEnds(o: int, outcome: Outcome, failsAfter: bool): bool = all {
     holding(s.ops.get(o)),
@@ -150,6 +159,7 @@ module lifecycle {
         | Errored => finished(s.life, held, finishedAt(op, false, failsAfter))
         | EndedEarly => endedEarly(op)
       },
+      interruptedTo: Failed,
       ops: s.ops.set(o, Idle),
     }),
   }
@@ -291,15 +301,15 @@ module lifecycle {
   }
 
   // Models `interrupted_operations`, `finish_moves`.
-  pure def quarantined(l: Life): Life = match l {
+  pure def quarantined(l: Life, interruptedTo: Life): Life = match l {
     | Preparing(stage) => if (stage == P::AwaitingBlockers) l else Failed
-    | Held(_) => Failed
+    | Held(_) => interruptedTo
     | Removing(_) => Failed
     | _ => l
   }
 
   action daemonRestarts(moveFinishes: bool): bool = all {
-    val quarantine = { ...s, waiter: Outside, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle), creation: NoCreation, executionHoldsGit: false }
+    val quarantine = { ...s, waiter: Outside, life: quarantined(s.life, s.interruptedTo), interruptedTo: Failed, ops: OPS.mapBy(_ => Idle), creation: NoCreation, executionHoldsGit: false }
     val started = if (s.moveRecorded and moveFinishes)
       { ...quarantine, life: if (quarantine.life == Failed) s.moveReturnsTo else quarantine.life, moveRecorded: false }
       else quarantine
@@ -308,7 +318,7 @@ module lifecycle {
 
   action step = any {
     nondet o = OPS.oneOf()
-    nondet kind = Set(Stop, Restore, Update, Repair, BranchChange, Removal).oneOf()
+    nondet kind = Set(Stop, Departure, Restore, Update, Repair, BranchChange, Removal).oneOf()
     nondet outcome = Set(Succeeded, Errored, EndedEarly).oneOf()
     nondet flag = Bool.oneOf()
     any {
@@ -349,6 +359,9 @@ module lifecycle {
   val aTransientStateHasItsHolder =
     (isTransient(s.life) and s.life != Preparing(P::AwaitingBlockers)) implies holders == 1
 
+  val onlyADepartureReturns = s.interruptedTo != Failed implies
+    OPS.exists(o => holding(s.ops.get(o)) and kindOf(s.ops.get(o)) == Departure)
+
   val aRestartLeavesNoneHeld =
     s.restarted implies (not(isTransient(s.life)) or s.life == Preparing(P::AwaitingBlockers))
 
@@ -377,6 +390,7 @@ module lifecycle {
     anOperationKeepsWhatItHolds,
     aTransientStateHasItsHolder,
     aRestartLeavesNoneHeld,
+    onlyADepartureReturns,
   }
 
   run anOperationExcludesAnotherTest =
@@ -395,6 +409,21 @@ module lifecycle {
       .then(all { assert(s.life == Failed), s' = s })
       .then(reserve(2, Stop))
       .then(operationEnds(2, Succeeded, false))
+      .then(all { assert(s.life == Failed), s' = s })
+
+  run anInterruptedDepartureReturnsTheStateTest =
+    init
+      .then(s' = { ...s, life: Ready })
+      .then(reserve(1, Departure))
+      .then(daemonRestarts(false))
+      .then(all { assert(s.life == Ready), s' = s })
+      .then(reserve(1, Departure))
+      .then(operationEnds(1, EndedEarly, false))
+      .then(all { assert(s.life == Ready), s' = s })
+      .then(reserve(1, Update))
+      .then(daemonRestarts(false))
+      .then(reserve(1, Departure))
+      .then(daemonRestarts(false))
       .then(all { assert(s.life == Failed), s' = s })
 
   run aRestartedRepositoryMoveReturnsTheStateTest =

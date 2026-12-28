@@ -106,6 +106,7 @@ pub fn workspace(db: &Write<'_>, workspace: &Workspace) -> Result<SpaceNumber> {
         path: workspace.path.clone(),
         worktree_number: crate::spaces::free_worktree_number(&db.state(), []),
         state: workspace.state,
+        returns_to: None,
         head: StoredHead::from(workspace.head.clone()),
         checkout: StoredCheckout::Created {
             base: base.clone().into(),
@@ -575,6 +576,7 @@ fn row_records(
                     path: PathBuf::from(row.get::<_, String>("path")?),
                     worktree_number: row.get("worktree_number")?,
                     state: row.get("state")?,
+                    returns_to: None,
                     head: head(row)?.into(),
                     checkout: checkout(row)?.into(),
                     base_worktree_id: row.get("base_workspace_id")?,

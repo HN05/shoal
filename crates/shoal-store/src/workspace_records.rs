@@ -112,6 +112,10 @@ pub struct WorkspaceRow {
     pub path: PathBuf,
     pub worktree_number: WorktreeNumber,
     pub state: WorkspaceState,
+    /// The state an interrupted hold returns it to, for one that changes
+    /// nothing in the worktree. None fails it instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub returns_to: Option<WorkspaceState>,
     pub head: StoredHead,
     pub checkout: StoredCheckout,
     #[serde(default, skip_serializing_if = "Option::is_none")]

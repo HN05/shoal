@@ -26,7 +26,7 @@ pub async fn interrupted_operations(store: &Store, records: Arc<dyn Records>) ->
             records.leases().interrupt_clean_requests(tx)?;
             records.executions().interrupt_executions(tx)?;
             super::lifecycle::fail_interrupted_removals(tx, &intact)?;
-            fail_interrupted_workspaces(tx)
+            settle_interrupted_workspaces(tx)
         })
         .await
         .context("quarantine interrupted operations at daemon startup")
@@ -52,7 +52,7 @@ async fn intact_worktrees_removed_for_all(store: &Store) -> Vec<WorktreeId> {
     intact
 }
 
-fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
+fn settle_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
     const INTERRUPTED: &str = "daemon stopped during workspace operation; inspect before cleanup";
     let transient: Vec<WorkspaceState> = WorkspaceState::transient().collect();
     let state = tx.state();
@@ -65,8 +65,7 @@ fn fail_interrupted_workspaces(tx: &Write<'_>) -> Result<()> {
         .map(|workspace| (workspace.id.clone(), workspace.state))
         .collect();
     for (id, state) in &held {
-        let failed = WorkspaceState::Failed;
-        match crate::workspace::lifecycle::move_to(tx, id, &[*state], failed, Some(INTERRUPTED))? {
+        match crate::workspace::lifecycle::interrupt(tx, id, *state, INTERRUPTED)? {
             // Nothing else runs before the daemon serves.
             Transition::Moved | Transition::Stale(_) | Transition::Gone => {}
         }

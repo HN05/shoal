@@ -311,6 +311,11 @@ storage errors until it persists. Otherwise callers could wait forever for
 an operation that no longer exists. An interrupted removal can then resume
 with `shoal rm`.
 
+A space's removal also holds a worktree that another space keeps, without
+changing its files. Record the worktree's state with that hold. When the
+removal ends early or the daemon restarts, return the worktree to that state
+with the error it had, instead of failing it.
+
 ### Cut-short creations
 
 Keep the creation plan and partial results until the store can record both

@@ -1932,6 +1932,95 @@ async fn a_worker_s_removal_holds_the_worktree_that_stays_until_it_ends() {
     assert_eq!(state(&manager), Some(WorkspaceState::Ready));
 }
 
+/// Leaves `workspace` in `state` with `error`, its worktree held by another
+/// space too.
+async fn share_worktree(
+    manager: &Fixture,
+    workspace: &Workspace,
+    (state, error): (WorkspaceState, Option<String>),
+) {
+    let keeper = manager
+        .create_workspace(workspace.repository_id(), "keeper".into(), None, None, None)
+        .await
+        .unwrap();
+    hold(manager, &keeper.id, workspace).await;
+    (manager.spaces)
+        .set_state(&workspace.id, state, error)
+        .await
+        .unwrap();
+}
+
+fn settled_states() -> [(WorkspaceState, Option<String>); 2] {
+    [
+        (WorkspaceState::Ready, None),
+        (WorkspaceState::Failed, Some("setup exited 1".into())),
+    ]
+}
+
+fn state_and_error(
+    manager: &Fixture,
+    worktree: &shoal_ids::worktree_ids::WorktreeId,
+) -> (WorkspaceState, Option<String>) {
+    let state = manager.store.state();
+    let row = shoal_store::spaces::worktree_row(&state, worktree).unwrap();
+    (row.state, row.record.error.clone())
+}
+
+#[tokio::test]
+async fn a_worktree_another_space_keeps_returns_to_its_state_once_a_daemon_restarts() {
+    for before in settled_states() {
+        let (manager, workspace) = fixture_supplying(|daemon| {
+            daemon.alone();
+            let recorded = daemon.recorded.clone();
+            daemon.execution_records =
+                Box::new(crate::stand_in::execution_records::Uninterrupted(recorded));
+            daemon.lease_records = Box::new(crate::stand_in::lease_records::Unleased);
+        })
+        .await;
+        share_worktree(&manager, &workspace, before.clone()).await;
+        let worktree = workspace.repository.worktree.id.clone();
+        let unsaved = UnsavedWork::default();
+        let _reserved = (manager.spaces)
+            .reserve_space(&*manager, &workspace.id, manual(&unsaved, false))
+            .await
+            .unwrap();
+        assert_eq!(
+            state_and_error(&manager, &worktree).0,
+            WorkspaceState::Stopping
+        );
+
+        manager.spaces.interrupted_operations().await.unwrap();
+
+        assert_eq!(state_and_error(&manager, &worktree), before);
+    }
+}
+
+#[tokio::test]
+async fn a_worktree_another_space_keeps_returns_to_its_state_once_the_removal_ends_early() {
+    for before in settled_states() {
+        let (manager, workspace) = workspace_of_kind(false).await;
+        share_worktree(&manager, &workspace, before.clone()).await;
+        let worktree = workspace.repository.worktree.id.clone();
+        let unsaved = UnsavedWork::default();
+        let reserved = (manager.spaces)
+            .reserve_space(&*manager, &workspace.id, manual(&unsaved, false))
+            .await
+            .unwrap();
+        assert_eq!(
+            state_and_error(&manager, &worktree).0,
+            WorkspaceState::Stopping
+        );
+
+        drop(reserved);
+
+        let ended = (manager.spaces).await_reservation_end(&worktree, || Ok(()));
+        shoal_core::test_support::stalls::guard("the reservation's end", ended)
+            .await
+            .unwrap();
+        assert_eq!(state_and_error(&manager, &worktree), before);
+    }
+}
+
 #[tokio::test]
 async fn the_record_of_a_worker_whose_worktree_stayed_does_not_leave_the_machine() {
     let (manager, workspace) = workspace_of_kind(false).await;

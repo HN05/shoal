@@ -45,40 +45,40 @@ impl Abandoned {
 
 impl Abandon for Abandoned {
     fn abandoned(&self, reservation: &Reservation) {
-        let failing = Failing {
+        let settling = Settling {
             store: self.store.clone(),
             worktree: reservation.worktree().clone(),
             held: reservation.held(),
             generation: reservation.generation(),
         };
         // Queued before the drop returns, so a hold queued after it finds
-        // the workspace failed.
-        let queued = self.store.try_queue_write(failing.write());
+        // the workspace settled.
+        let queued = self.store.try_queue_write(settling.write());
         let Some(runtime) = &self.runtime else {
             if queued.is_none() {
                 log!(
-                    "{} left {} for startup to fail",
-                    failing.worktree,
-                    failing.held
+                    "{} left {} for startup to settle",
+                    settling.worktree,
+                    settling.held
                 );
             }
             return;
         };
-        runtime.spawn(failing.until_stored(queued));
+        runtime.spawn(settling.until_stored(queued));
     }
 }
 
-struct Failing {
+struct Settling {
     store: Store,
     worktree: WorktreeId,
     held: WorkspaceState,
     generation: Generation,
 }
 
-impl Failing {
+impl Settling {
     fn write(&self) -> impl FnOnce(&Write<'_>) -> Result<()> + Send + 'static {
         let (worktree, held, generation) = (self.worktree.clone(), self.held, self.generation);
-        move |tx| fail_abandoned(tx, &worktree, held, generation)
+        move |tx| settle_abandoned(tx, &worktree, held, generation)
     }
 
     /// Writes again until the store stores it, as once a full disk has room
@@ -98,7 +98,7 @@ impl Failing {
             || self.store.write(self.write()),
         );
         if stored.await {
-            log!("{id} failed after its {held} ended early");
+            log!("{id} settled after its {held} ended early");
         }
     }
 }
@@ -124,7 +124,7 @@ fn retries() -> ExponentialBuilder {
 }
 
 /// A worktree another path moved on since, or held again, stays as it is.
-pub(crate) fn fail_abandoned(
+pub(crate) fn settle_abandoned(
     tx: &Write<'_>,
     id: &WorktreeId,
     held: WorkspaceState,
@@ -140,8 +140,7 @@ pub(crate) fn fail_abandoned(
         return fail_stopped_worktree_removal(tx, id, "its work ended early");
     }
     let error = format!("{held} ended early; inspect before cleanup");
-    let failed = WorkspaceState::Failed;
-    match crate::workspace::lifecycle::move_to(tx, id, &[held], failed, Some(&error))? {
+    match crate::workspace::lifecycle::interrupt(tx, id, held, &error)? {
         Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
     }
 }

@@ -44,6 +44,7 @@ pub(super) fn record_worktree(
         path: record.path.clone(),
         worktree_number: record.repository.worktree.number,
         state: record.state,
+        returns_to: None,
         head: StoredHead::from(record.head.clone()),
         checkout: StoredCheckout::from(record.checkout.clone()),
         base_worktree_id: base.cloned(),

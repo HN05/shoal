@@ -86,6 +86,7 @@ fn transition(
     let error = stored.error.clone();
     crate::spaces::records::update_worktree(tx, id, |row| {
         row.state = to;
+        row.returns_to = None;
         row.record = stored;
     });
     if let Some(event) = journaled(state, to, error.as_deref()) {
@@ -125,12 +126,36 @@ fn moved(
     stored
 }
 
+/// Ends a hold whose operation no longer runs.
+pub fn interrupt(
+    tx: &Write<'_>,
+    id: &WorktreeId,
+    held: WorkspaceState,
+    error: &str,
+) -> Result<Transition<WorkspaceState>> {
+    let returns_to =
+        (shoal_store::spaces::worktree_row(&tx.state(), id)).and_then(|row| row.returns_to);
+    match returns_to {
+        Some(previous) => move_keeping_error(tx, id, &[held], previous),
+        None => move_to(tx, id, &[held], WorkspaceState::Failed, Some(error)),
+    }
+}
+
 #[must_use]
 #[derive(Debug)]
 pub enum Hold {
     Held(Reservation),
     Stale(WorkspaceState),
     Gone,
+}
+
+/// What an interruption does to the worktree an operation holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OnInterrupt {
+    #[default]
+    Fail,
+    /// For an operation that changes nothing in the worktree.
+    Return,
 }
 
 /// A reservation dropped before it ends hands the worktree to `abandon`.
@@ -141,16 +166,29 @@ pub fn hold(
     held: WorkspaceState,
     abandon: Arc<dyn Abandon>,
 ) -> Result<Hold> {
+    hold_with(tx, id, from, (held, OnInterrupt::Fail), abandon)
+}
+
+pub fn hold_with(
+    tx: &Write<'_>,
+    id: &WorktreeId,
+    from: &[WorkspaceState],
+    (held, on_interrupt): (WorkspaceState, OnInterrupt),
+    abandon: Arc<dyn Abandon>,
+) -> Result<Hold> {
     let Some(Lifecycle {
         state: previous, ..
     }) = worktree_lifecycle(&tx.state(), id)
     else {
         return Ok(Hold::Gone);
     };
-    match transition(tx, id, from, held, |_| {})? {
+    match move_keeping_error(tx, id, from, held)? {
         Transition::Moved => {}
         Transition::Stale(current) => return Ok(Hold::Stale(current)),
         Transition::Gone => return Ok(Hold::Gone),
+    }
+    if on_interrupt == OnInterrupt::Return {
+        crate::spaces::records::update_worktree(tx, id, |row| row.returns_to = Some(previous));
     }
     let Some(Lifecycle { generation, .. }) = worktree_lifecycle(&tx.state(), id) else {
         bail!("{id} went as it was held");

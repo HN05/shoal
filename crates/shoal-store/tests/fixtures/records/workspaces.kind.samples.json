@@ -246,5 +246,25 @@
     "repository_id": "repo",
     "state": "ready",
     "worktree_number": 12
+  },
+  {
+    "checkout": {
+      "created": {
+        "base": {
+          "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "git_dir": "/git/12"
+      }
+    },
+    "head": {
+      "branch": "kept"
+    },
+    "id": "kept",
+    "lifecycle_generation": 1,
+    "path": "/work/12",
+    "repository_id": "repo",
+    "returns_to": "ready",
+    "state": "stopping",
+    "worktree_number": 13
   }
 ]

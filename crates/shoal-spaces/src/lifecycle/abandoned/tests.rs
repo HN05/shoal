@@ -208,7 +208,7 @@ fn an_operation_that_ended_early_leaves_a_workspace_another_path_moved_on() {
     let tx = write(&mut db).unwrap();
     finish(&tx, &reservation, WorkspaceState::Ready, None).unwrap();
     let generation = reservation.generation();
-    super::fail_abandoned(&tx, &worktree(&tx, &id), Stopping, generation).unwrap();
+    super::settle_abandoned(&tx, &worktree(&tx, &id), Stopping, generation).unwrap();
     assert_eq!(state(&tx, &id), WorkspaceState::Ready);
 }
 
@@ -227,7 +227,7 @@ fn an_operation_that_ended_early_leaves_the_hold_of_the_next() {
     .unwrap();
     assert!(matches!(next, Hold::Held(_)), "{next:?}");
 
-    super::fail_abandoned(&tx, &worktree(&tx, &id), Stopping, first.generation()).unwrap();
+    super::settle_abandoned(&tx, &worktree(&tx, &id), Stopping, first.generation()).unwrap();
     assert_eq!(state(&tx, &id), Stopping);
 }
 
