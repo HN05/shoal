@@ -1,8 +1,6 @@
-use crate::cli::args::resources::{AcquirePortArgs, LeasesArgs};
+use crate::cli::args::resources::{AcquireArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
-use crate::client::output::leases::PortAcquired;
 use anyhow::{Result, ensure};
 
 use crate::client::output::leases::Suggested;
@@ -20,15 +18,8 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::workspace_overviews;
 
-/// Exit 2 means nothing was reserved.
-impl LeafCommand for AcquirePortArgs {
-    const PATH: &'static [&'static str] = &["acquire", "port"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = PortAcquired;
-}
-
 pub(super) async fn acquire(
-    ctx: &CommandContext<AcquirePortArgs>,
+    ctx: &CommandContext<AcquireArgs>,
     workspace: SpaceSelector,
     name: String,
     mut request: PortRequest,
@@ -138,7 +129,7 @@ pub(super) async fn pick_configured(ctx: &Context, workspace: &SpaceSelector) ->
             (name, label)
         })
         .collect();
-    ui::require_argument(ctx, "port", "name")?;
+    ui::require_argument(ctx, "port", "lease")?;
     ui::pick(ctx, "Port> ", entries)
 }
 

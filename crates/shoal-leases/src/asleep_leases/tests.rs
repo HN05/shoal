@@ -69,7 +69,7 @@ async fn an_agent_asleep_past_its_limit_loses_its_simulator_and_keeps_its_permit
     assert_eq!(space, &overslept);
     assert!(message.contains("30 minutes"), "{message}");
     assert!(
-        message.contains("`shoal acquire sim --name long --space s1`"),
+        message.contains("`shoal acquire sims/long --space s1`"),
         "{message}"
     );
 }

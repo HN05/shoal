@@ -68,7 +68,7 @@ production Git access in [shoal-git](docs/design/git.md).
 
 Keep space operations and shared verbs at the top level. Group other actions
 by subject. Use [selectors](docs/design/cli.md#selectors) for items and kinds.
-Shared verbs take the item directly. Lease commands take the kind first.
+Shared verbs take the item directly, and `acquire` and `release` a lease's path.
 Use short, unique names without aliases and `cli::ui` for prompts.
 
 ### Compatibility
@@ -178,7 +178,7 @@ For an unrelated failure, rebase onto main. If it persists, compare
 `shoal ci ls --branch main`. File an issue with a log excerpt if main passes.
 Rerun after a fix or issue exists. Rerun cancelled checks once the run ends.
 
-For a broken main, run `shoal acquire resource main-broken --queue`.
+For a broken main, run `shoal acquire resources/main-broken --queue`.
 Use the oldest open `main-broken` issue or file one with that label.
 Release the lease and check for duplicates across machines.
 For unrelated work, run

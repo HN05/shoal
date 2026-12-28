@@ -307,8 +307,7 @@ fn post_done_hook_observes_persisted_completion_and_excludes_lifecycle_and_permi
         vec!["rm", "--wait", &fixture.id("hooked"), "--yes"],
         vec![
             "acquire",
-            "resource",
-            "device",
+            "resources/device",
             "--space",
             &fixture.id("hooked"),
         ],
@@ -320,8 +319,7 @@ fn post_done_hook_observes_persisted_completion_and_excludes_lifecycle_and_permi
     assert!(done.wait().unwrap().success());
     fixture.ok(&[
         "acquire",
-        "resource",
-        "device",
+        "resources/device",
         "--space",
         &fixture.id("hooked"),
     ]);
@@ -336,11 +334,10 @@ fn done_defaults_to_cleanup_and_releases_workspace_resources() {
         &fixture,
         &format!("hooks.post_done = '{}'\n", hook.display()),
     );
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("finished")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("finished")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "device",
+        "resources/device",
         "--space",
         &fixture.id("finished"),
     ]);

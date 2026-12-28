@@ -357,7 +357,7 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
     let request = pending_approval(scoped_command(
         &fixture,
         "gated",
-        &["acquire", "secret", "TOOL_TOKEN", "--reason", "sign in"],
+        &["acquire", "secrets/TOOL_TOKEN", "--reason", "sign in"],
     ));
     assert_eq!(request["target"], "secret/TOOL_TOKEN");
     let id = request["selector"].as_str().unwrap().to_owned();
@@ -374,10 +374,9 @@ fn gated_tool_secrets_wait_for_the_users_approval() {
 
     fixture.ok(&[
         "release",
+        "secrets/TOOL_TOKEN",
         "--space",
         &fixture.id("gated"),
-        "secret",
-        "TOOL_TOKEN",
     ]);
     let (success, _, _) = launch();
     assert!(!success);

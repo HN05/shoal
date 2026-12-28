@@ -1,6 +1,7 @@
 use crate::cli::{
-    args::resources::{
-        AcquireKind, HistoryKind, LeaseKind, LeasesArgs, ReleaseKind, ResourcesCommand,
+    args::{
+        lease_paths::LeaseArg,
+        resources::{HistoryKind, LeaseKind, LeasesArgs, ResourcesCommand},
     },
     commands::{catalog, containers, leases, ports, resources, simulators},
     ui::Acting,
@@ -8,13 +9,13 @@ use crate::cli::{
 
 pub(super) fn acting(command: &ResourcesCommand) -> Option<Acting> {
     Some(match command {
-        ResourcesCommand::Acquire { kind, .. } => match kind {
-            AcquireKind::Hold(_) => return None,
-            AcquireKind::Lease(lease) => leases::acquiring(lease),
+        ResourcesCommand::Acquire(args) => match &args.lease {
+            LeaseArg::Thread(_) => return None,
+            LeaseArg::Leases(path) => leases::acquiring(path.named.kind()),
         },
-        ResourcesCommand::Release { kind, .. } => match kind {
-            Some(ReleaseKind::Hold(_)) => return None,
-            Some(ReleaseKind::Lease(lease)) => leases::releasing(Some(lease)),
+        ResourcesCommand::Release(args) => match &args.lease {
+            Some(LeaseArg::Thread(_)) => return None,
+            Some(LeaseArg::Leases(path)) => leases::releasing(path.named.kind()),
             None => leases::releasing(None),
         },
         ResourcesCommand::Leases(LeasesArgs { kind, .. }) => match kind {

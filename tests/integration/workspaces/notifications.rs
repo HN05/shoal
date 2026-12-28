@@ -16,28 +16,25 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
     );
     fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("holder"),
     ]);
     for _ in 0..2 {
         let busy = fixture.run(&[
             "acquire",
-            "resource",
-            "lock",
+            "resources/lock",
             "--space",
             &fixture.id("waiter"),
         ]);
         assert_eq!(busy.status.code(), Some(2));
     }
-    let taken = fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("holder")])["port"]
+    let taken = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("holder")])["port"]
         .as_u64()
         .unwrap();
     let moved = fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("waiter"),
         "--port",
@@ -155,8 +152,7 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "lock",
+                "resources/lock",
                 "--space",
                 &fixture.id("waiter")
             ])

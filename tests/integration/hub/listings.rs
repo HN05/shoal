@@ -13,7 +13,7 @@ fn machine_listings_read_the_selected_daemons_work_and_events() {
     let id = join(&laptop, &hub, "laptop");
     workspace(&hub, "here");
     let remote = workspace(&laptop, "there");
-    laptop.ok(&["acquire", "port", "web", "--space", &remote]);
+    laptop.ok(&["acquire", "ports/web", "--space", &remote]);
 
     let queue = hub.ok(&["queue", "--machine", "m2"]);
     assert_eq!(

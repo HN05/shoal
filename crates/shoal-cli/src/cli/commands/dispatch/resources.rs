@@ -4,7 +4,6 @@ use crate::cli::{
     args::{
         SpaceFilter,
         resources::{HistoryKind, ResourcesCommand},
-        space_arg::ItemSpace,
     },
     commands::{catalog, leases, simulators},
     context::Context,
@@ -13,25 +12,8 @@ use crate::cli::{
 
 pub(in crate::cli::commands) async fn run(ctx: Context, command: ResourcesCommand) -> Result<i32> {
     match command {
-        ResourcesCommand::Acquire {
-            kind,
-            space,
-            pr,
-            issue,
-        } => {
-            let space = ui::given_space(&ctx, space, ItemSpace { pr, issue }).await?;
-            leases::acquire(ctx, kind, space).await
-        }
-        ResourcesCommand::Release {
-            every,
-            kind,
-            space,
-            pr,
-            issue,
-        } => {
-            let space = ui::given_space(&ctx, space, ItemSpace { pr, issue }).await?;
-            leases::release(ctx, every, kind, space).await
-        }
+        ResourcesCommand::Acquire(args) => leases::acquire(ctx, *args).await,
+        ResourcesCommand::Release(args) => leases::release(ctx, args).await,
         ResourcesCommand::Leases(args) => {
             let ctx = super::super::listing_machine::live(ctx, args.machine.clone())
                 .await?

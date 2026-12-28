@@ -1,11 +1,177 @@
 [
   {
-    "approval": "approved",
-    "name": "fix-login"
+    "acquirer": {
+      "kind": "user"
+    },
+    "compose": "compose 0",
+    "error": "error 0",
+    "project": "project 0",
+    "reason": "reason 0",
+    "runtime": "docker",
+    "services": [],
+    "state": "starting",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
   },
   {
-    "approval": "not_needed_for_caller",
-    "name": "fix-login"
+    "env_var": "env_var 1",
+    "name": "laptop",
+    "reason": "reason 1",
+    "requested_port": 4,
+    "reserved": false,
+    "suggested_port": 4,
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+  },
+  {
+    "acquirer": {
+      "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "demo"
+    },
+    "compose": "compose 2",
+    "error": "error 2",
+    "project": "project 2",
+    "reason": "reason 2",
+    "runtime": "podman",
+    "services": [],
+    "services_error": "services_error 2",
+    "state": "running",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+    },
+    "compose": "compose 3",
+    "error": "error 3",
+    "project": "project 3",
+    "reason": "reason 3",
+    "runtime": "podman",
+    "services": [],
+    "state": "stopped",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+    },
+    "compose": "compose 4",
+    "error": "error 4",
+    "project": "project 4",
+    "reason": "reason 4",
+    "runtime": "docker",
+    "services": [],
+    "state": "failed",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+    },
+    "compose": "compose 5",
+    "error": "error 5",
+    "project": "project 5",
+    "reason": "reason 5",
+    "runtime": "podman",
+    "services": [],
+    "state": "stopping",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9b"
+  },
+  {
+    "holds": [
+      {
+        "by": "review",
+        "created_at": 1795900000,
+        "review": 4,
+        "workspace": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+        }
+      },
+      {
+        "by": "user",
+        "created_at": 1795900060,
+        "reason": "Keep the design note"
+      }
+    ],
+    "thread": {
+      "item": 2,
+      "number": "3.2",
+      "space_number": 3
+    }
+  },
+  {
+    "holds": [
+      {
+        "by": "space",
+        "created_at": 1795900060,
+        "space": {
+          "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+          "name": "fix-login",
+          "number": 3
+        }
+      }
+    ],
+    "thread": {
+      "item": 5,
+      "number": "9.5",
+      "space_number": 9
+    }
+  },
+  {
+    "env_var": "env_var 0",
+    "name": "fix-login",
+    "port": 3,
+    "reason": "reason 0",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "created_at": 1795900000,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "mode": "permit",
+    "name": "fix-login",
+    "pool": "pool 0",
+    "reason": "reason 0",
+    "repository": {
+      "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+      "path": "/home/user/src/repo-0/path"
+    },
+    "resource": "resource 0",
+    "scope": "global",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+    },
+    "created_at": 1795900060,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "mode": "read",
+    "name": "laptop",
+    "pool": "pool 1",
+    "reason": "reason 1",
+    "resource": "resource 1",
+    "scope": "repo/00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+  },
+  {
+    "acquirer": {
+      "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "demo"
+    },
+    "created_at": 1795900120,
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+    "mode": "write",
+    "name": "Plan",
+    "pool": "pool 2",
+    "reason": "reason 2",
+    "resource": "resource 2",
+    "scope": "global",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98"
   },
   {
     "acquired": false,
@@ -874,5 +1040,101 @@
   },
   {
     "acquired": false
+  },
+  {
+    "approval": "approved",
+    "name": "fix-login"
+  },
+  {
+    "approval": "not_needed_for_caller",
+    "name": "fix-login"
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "device": "device 0",
+    "error": "error 0",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "installed_apps": 3,
+    "last_used": 3,
+    "last_workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "lease_name": "lease_name 0",
+    "reason": "reason 0",
+    "runtime": "runtime 0",
+    "state": "creating",
+    "udid": "udid 0",
+    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97"
+    },
+    "device": "device 1",
+    "error": "error 1",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+    "installed_apps": 4,
+    "last_used": 4,
+    "last_workspace_id": null,
+    "lease_name": "lease_name 1",
+    "reason": "reason 1",
+    "runtime": "runtime 1",
+    "state": "booting",
+    "udid": "udid 1",
+    "workspace_id": null
+  },
+  {
+    "acquirer": {
+      "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+      "kind": "demo"
+    },
+    "device": "device 2",
+    "error": "error 2",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+    "installed_apps": 5,
+    "last_used": 5,
+    "last_workspace_id": null,
+    "lease_name": "lease_name 2",
+    "reason": "reason 2",
+    "runtime": "runtime 2",
+    "state": "leased",
+    "udid": "udid 2",
+    "workspace_id": null
+  },
+  {
+    "acquirer": {
+      "kind": "user"
+    },
+    "device": "device 3",
+    "error": "error 3",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+    "installed_apps": 6,
+    "last_used": 6,
+    "last_workspace_id": null,
+    "lease_name": "lease_name 3",
+    "reason": "reason 3",
+    "runtime": "runtime 3",
+    "state": "idle",
+    "udid": "udid 3",
+    "workspace_id": null
+  },
+  {
+    "acquirer": {
+      "kind": "agent",
+      "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a"
+    },
+    "device": "device 4",
+    "error": "error 4",
+    "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+    "installed_apps": 7,
+    "last_used": 7,
+    "last_workspace_id": null,
+    "lease_name": "lease_name 4",
+    "reason": "reason 4",
+    "runtime": "runtime 4",
+    "state": "failed",
+    "udid": "udid 4",
+    "workspace_id": null
   }
 ]

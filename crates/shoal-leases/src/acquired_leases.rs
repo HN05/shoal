@@ -79,10 +79,10 @@ impl Held {
 
     fn command_arguments(&self, number: impl std::fmt::Display) -> String {
         match self {
-            Self::Simulator { name } => format!("sim --name {name} --space {number}"),
+            Self::Simulator { name } => format!("sims/{name} --space {number}"),
             Self::Containers => format!("containers --space {number}"),
             Self::Permit { pool, name } => {
-                format!("resource {pool} --name {name} --space {number}")
+                format!("resources/{pool}/{name} --space {number}")
             }
         }
     }

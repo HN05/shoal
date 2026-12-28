@@ -64,7 +64,7 @@ def fill(sandbox, stub_env):
     in_workspace(sandbox, login, ["send", "Login fix pushed; checks are running"])
     # Pending approval exits 2 by design.
     in_workspace(sandbox, onboarding,
-                 ["acquire", "port", "web", "--reason", "Preview the onboarding flow"],
+                 ["acquire", "ports/web", "--reason", "Preview the onboarding flow"],
                  check=False)
     in_workspace(sandbox, api, ["ready"])
 

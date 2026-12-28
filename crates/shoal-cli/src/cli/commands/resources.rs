@@ -1,8 +1,6 @@
-use crate::cli::args::resources::{AcquireRepoArgs, AcquireResourceArgs, LeasesArgs};
+use crate::cli::args::resources::{AcquireArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::{Effect, LeafCommand, Prints};
 use crate::cli::ui::Acting;
-use crate::client::output::leases::ResourceAcquired;
 use anyhow::{Result, ensure};
 
 use super::{
@@ -20,22 +18,8 @@ use crate::client::output::{acquisition::NotAcquired, overviews::WorkspaceOvervi
 use shoal_protocol::resources::{Catalog, Overview, ResourceKind, ResourceLease, ResourceRequest};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Exit 2 means no compatible capacity or a pending or denied approval. A
-/// queued request returns only once acquired or denied.
-impl LeafCommand for AcquireResourceArgs {
-    const PATH: &'static [&'static str] = &["acquire", "resource"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = ResourceAcquired;
-}
-
-impl LeafCommand for AcquireRepoArgs {
-    const PATH: &'static [&'static str] = &["acquire", "repo"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = ResourceAcquired;
-}
-
-pub(super) async fn acquire<C: Prints<ResourceLease> + Prints<NotAcquired>>(
-    ctx: &CommandContext<C>,
+pub(super) async fn acquire(
+    ctx: &CommandContext<AcquireArgs>,
     workspace: SpaceSelector,
     request: ResourceRequest,
 ) -> Result<i32> {
@@ -192,11 +176,10 @@ pub(super) async fn pick_pool(
     ctx: &Context,
     workspace: &SpaceSelector,
     members: Members,
-    argument: &str,
 ) -> Result<String> {
     let overview = fetch_overview(ctx, workspace.to_owned(), members).await?;
     ensure!(!overview.pools.is_empty(), "no configured resources");
-    ui::require_argument(ctx, "resource", argument)?;
+    ui::require_argument(ctx, "resource", "lease")?;
     let entries = overview
         .pools
         .into_iter()

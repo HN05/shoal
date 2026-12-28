@@ -4,7 +4,10 @@ use serde_json::{Value, json};
 use std::{process::Output, thread};
 use support::printed;
 
-fn acquire(kind: &str, queue: bool, json: bool, replies: Vec<Value>) -> (Output, Vec<Value>) {
+const POOL: &str = "resources/workers";
+const SIMS: &str = "sims";
+
+fn acquire(path: &str, queue: bool, json: bool, replies: Vec<Value>) -> (Output, Vec<Value>) {
     let root = support::home::Home::new();
     let listener = support::fake_daemon::bind_fake_daemon(root.path());
     let server = thread::spawn(move || {
@@ -22,12 +25,12 @@ fn acquire(kind: &str, queue: bool, json: bool, replies: Vec<Value>) -> (Output,
     }
     command.args([
         "acquire",
-        kind,
+        path,
         "--space",
         "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09",
     ]);
-    if kind == "resource" {
-        command.args(["workers", "--member", "builder"]);
+    if path == POOL {
+        command.args(["--member", "builder"]);
     } else {
         command.arg("--clean");
     }
@@ -39,7 +42,7 @@ fn acquire(kind: &str, queue: bool, json: bool, replies: Vec<Value>) -> (Output,
     (output, server.join().unwrap())
 }
 
-fn approval(kind: &str, status: &str) -> Value {
+fn approval(path: &str, status: &str) -> Value {
     let mut reply = json!({
         "type": "approval_request", "data": {
             "space_number": 2, "item": 1, "selector": "s2/ap1",
@@ -51,7 +54,7 @@ fn approval(kind: &str, status: &str) -> Value {
             "decided_at": if status == "denied" { Some(456) } else { None }, "active": true
         }
     });
-    if kind == "resource" {
+    if path == POOL {
         reply["data"]["target"] = "resource/global/workers".into();
         reply["data"]["specification"] = json!({
             "definition": {"capacity": 1, "reason": null, "resources": {"builder": {
@@ -75,19 +78,19 @@ fn value(output: &Output, exit: i32) -> Value {
 
 #[test]
 fn acquisition_responses_keep_exit_codes_json_details_and_human_approval_text() {
-    for kind in ["resource", "sim"] {
+    for path in [POOL, SIMS] {
         for status in ["pending", "denied"] {
-            let reply = approval(kind, status);
-            let (output, _) = acquire(kind, false, true, vec![reply.clone()]);
+            let reply = approval(path, status);
+            let (output, _) = acquire(path, false, true, vec![reply.clone()]);
             assert_eq!(
                 value(&output, 2),
                 json!({
                     "acquired": false, "code": format!("approval_{status}"), "request": reply["data"]
                 })
             );
-            let (output, _) = acquire(kind, false, false, vec![reply]);
+            let (output, _) = acquire(path, false, false, vec![reply]);
             assert_eq!(output.status.code(), Some(2), "{}", printed(&output));
-            let target = if kind == "resource" {
+            let target = if path == POOL {
                 "resource workers"
             } else {
                 "simulator"
@@ -97,10 +100,10 @@ fn acquisition_responses_keep_exit_codes_json_details_and_human_approval_text() 
                 format!("s2/ap1 [{status}] {target} (lease) in space worker: test allocation\n")
             );
         }
-        let (output, _) = acquire(kind, false, true, vec![busy()]);
+        let (output, _) = acquire(path, false, true, vec![busy()]);
         let mut expected =
             json!({"acquired": false, "code": "simulator_busy", "message": "capacity full"});
-        if kind == "resource" {
+        if path == POOL {
             expected["code"] = "resource_busy".into();
             expected["pool"] = "workers".into();
             expected["resource"] = "builder".into();
@@ -111,22 +114,21 @@ fn acquisition_responses_keep_exit_codes_json_details_and_human_approval_text() 
 
 #[test]
 fn polling_renders_the_final_denial() {
-    for kind in ["resource", "sim"] {
+    for path in [POOL, SIMS] {
         let (output, _) = acquire(
-            kind,
+            path,
             true,
             true,
-            vec![approval(kind, "pending"), approval(kind, "denied")],
+            vec![approval(path, "pending"), approval(path, "denied")],
         );
         let output = value(&output, 2);
         assert_eq!(output["code"], "approval_denied");
-        assert_eq!(output["request"], approval(kind, "denied")["data"]);
+        assert_eq!(output["request"], approval(path, "denied")["data"]);
     }
 }
 
 #[test]
 fn simulator_retries_reuse_the_original_clean_request_through_acquisition() {
-    let kind = "sim";
     let sim = json!({
         "id": "sim-id", "udid": "device-id", "device": "Phone", "runtime": "iOS Test",
         "workspace_id": "workspace-id", "last_workspace_id": null, "lease_name": "default",
@@ -134,12 +136,12 @@ fn simulator_retries_reuse_the_original_clean_request_through_acquisition() {
         "error": null, "installed_apps": null, "acquirer": {"kind": "user"}
     });
     let (output, requests) = acquire(
-        "sim",
+        SIMS,
         true,
         true,
         vec![
             busy(),
-            approval(kind, "pending"),
+            approval(SIMS, "pending"),
             json!({"type": "simulator", "data": sim}),
         ],
     );

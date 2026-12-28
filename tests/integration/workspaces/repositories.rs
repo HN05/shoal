@@ -807,18 +807,16 @@ fn repository_removal_deletes_local_checkout_workspaces_and_leases_and_stops_com
     fs::write(first_path.join("dirty"), "uncommitted work").unwrap();
     fs::write(first_path.join(".shoal.toml"), "[resources.local-lock]\n").unwrap();
     fs::write(fixture.repo.join("untracked"), "repo changes").unwrap();
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("first")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("first")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "local-lock",
+        "resources/local-lock",
         "--space",
         &fixture.id("first"),
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "global-lock",
+        "resources/global-lock",
         "--space",
         &fixture.id("second"),
     ]);
@@ -1116,17 +1114,16 @@ fn repository_removal_preserves_resources_on_failure_and_retries_after_restart()
     fs::write(&input, "[ports.web]\n").unwrap();
     let saved = fixture.save_local_config(id, &input);
     let workspace = fixture.add("worker");
-    let port = fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("worker")]);
+    let port = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("worker")]);
     let resource = fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("worker"),
     ]);
     fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("worker"),
         "--clean",

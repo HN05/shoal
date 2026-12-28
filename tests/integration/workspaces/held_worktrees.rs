@@ -84,7 +84,7 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
     fixture.add("holder");
     let (id, holder) = (fixture.id("worker"), fixture.id("holder"));
     share_worktree(&fixture, &worker, &holder);
-    fixture.ok(&["acquire", "resource", "signing", "--space", &id]);
+    fixture.ok(&["acquire", "resources/signing", "--space", &id]);
 
     fixture.ok(&["rm", &id, "--yes"]);
     wait_until("the release hook of the worker's removal", || {

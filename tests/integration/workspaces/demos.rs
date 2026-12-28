@@ -224,8 +224,7 @@ fn web_demos_reserve_a_port_and_pass_it_as_port() {
     let workspace = fixture.add("tried");
     fixture.ok(&[
         "acquire",
-        "port",
-        &fixture.id("other"),
+        &format!("ports/{}", fixture.id("other")),
         "--space",
         &fixture.id("tried"),
         "--env",

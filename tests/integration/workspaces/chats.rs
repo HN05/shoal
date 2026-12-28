@@ -1739,7 +1739,7 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
         format!(
             "shoal='{}'\n\
              if [ -n \"$SHOAL_WORKSPACE_PATH\" ]; then\n\
-             \"$shoal\" --json acquire port web --reason 'serve preview' > \"$HOME/asked.tmp\" 2>&1\n\
+             \"$shoal\" --json acquire ports/web --reason 'serve preview' > \"$HOME/asked.tmp\" 2>&1\n\
              mv \"$HOME/asked.tmp\" \"$HOME/asked\"\n\
              while [ ! -e \"$HOME/release\" ]; do sleep 0.1; done\n\
              exit 0\n\

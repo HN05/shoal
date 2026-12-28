@@ -65,7 +65,7 @@ async fn gated_secrets_need_a_decision_bound_to_their_source() -> Result<()> {
         panic!("a request without a reason was taken");
     };
     assert!(
-        format!("{unexplained:#}").contains("shoal acquire secret GATED --reason"),
+        format!("{unexplained:#}").contains("shoal acquire secrets/GATED --reason"),
         "{unexplained:#}"
     );
 

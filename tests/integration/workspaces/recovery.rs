@@ -229,17 +229,10 @@ fn daemon_startup_quarantines_operations_and_retains_claims_across_restarts() {
         "failed",
     ];
     let workspaces: Vec<_> = states.iter().map(|name| fixture.add(name)).collect();
-    let port = fixture.ok(&[
-        "acquire",
-        "port",
-        "web",
-        "--space",
-        &fixture.id("preparing"),
-    ]);
+    let port = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("preparing")]);
     let resource = fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("preparing"),
     ]);
@@ -466,15 +459,13 @@ fn reconcile_repairs_interrupted_state_and_preserves_work_and_leases() {
     fs::write(path.join("uncommitted"), "preserve me").unwrap();
     let port = fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("interrupted"),
     ]);
     let resource = fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("interrupted"),
     ]);
@@ -541,8 +532,7 @@ fn the_owner_marker_keeps_a_workspace_verified_across_restarts() {
     fs::write(path.join("dirty"), "preserve me").unwrap();
     let lease = fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("marked"),
     ]);
@@ -585,8 +575,7 @@ fn adopting_a_workspace_path_again_reclaims_its_unverifiable_worktree() {
     fs::write(path.join("dirty"), "preserve me").unwrap();
     let lease = fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("reclaimed"),
     ]);
@@ -640,8 +629,7 @@ fn reconcile_reclaims_unverifiable_worktrees_only_on_explicit_request() {
     fs::write(path.join("dirty"), "preserve me").unwrap();
     let lease = fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("reclaimed"),
     ]);
@@ -799,8 +787,8 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
     for name in ["directory-only", "git-removed", "moved"] {
         let workspace = fixture.add(name);
         commit_file(Path::new(workspace["path"].as_str().unwrap()), name, name);
-        fixture.ok(&["acquire", "port", "web", "--space", &fixture.id(name)]);
-        fixture.ok(&["acquire", "resource", "lock", "--space", &fixture.id(name)]);
+        fixture.ok(&["acquire", "ports/web", "--space", &fixture.id(name)]);
+        fixture.ok(&["acquire", "resources/lock", "--space", &fixture.id(name)]);
         paths.push(PathBuf::from(workspace["path"].as_str().unwrap()));
     }
     fs::remove_dir_all(&paths[0]).unwrap();
@@ -875,15 +863,13 @@ fn deleted_worktrees_are_forgotten_with_their_resources_but_moved_ones_are_kept(
     commit_file(&missing_path, "missing-parent", "work");
     fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("missing-parent"),
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("missing-parent"),
     ]);
@@ -983,7 +969,7 @@ fn crashed_execution(fixture: &mut Fixture, workspace: &str) -> Value {
 fn reconcile_recovers_a_daemon_crash_and_keeps_its_leases() {
     let mut fixture = Fixture::new();
     fixture.add("crash");
-    let port = fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("crash")]);
+    let port = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("crash")]);
     crashed_execution(&mut fixture, "crash");
     let report = recovery_report(&fixture, &["crash"]);
     assert_eq!(report[0]["executions"][0]["state"], "unknown");
@@ -1028,8 +1014,7 @@ fn manual_removal_stops_recorded_orphans_before_releasing_resources() {
     fixture.add("orphan");
     fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("orphan"),
     ]);
@@ -1102,13 +1087,7 @@ fn reconcile_all_reports_each_workspace_independently() {
 fn reconcile_preserves_connected_commands_until_stop_is_explicit() {
     let fixture = Fixture::new();
     fixture.add("connected");
-    let port = fixture.ok(&[
-        "acquire",
-        "port",
-        "web",
-        "--space",
-        &fixture.id("connected"),
-    ]);
+    let port = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("connected")]);
     let mut wrapper = fixture
         .command()
         .args(["run", "--workspace", &fixture.id("connected"), "--"])

@@ -103,20 +103,41 @@
           "type": "object"
         }
       ]
+    },
+    "Released": {
+      "properties": {
+        "released": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "released"
+      ],
+      "type": "object"
+    },
+    "Releases": {
+      "properties": {
+        "released": {
+          "items": {
+            "$ref": "#/$defs/Held"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "released"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "released": {
-      "items": {
-        "$ref": "#/$defs/Held"
-      },
-      "type": "array"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Releases"
+    },
+    {
+      "$ref": "#/$defs/Released"
     }
-  },
-  "required": [
-    "released"
   ],
-  "title": "Releases",
-  "type": "object"
+  "title": "ReleaseOutcome"
 }

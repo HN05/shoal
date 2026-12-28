@@ -19,15 +19,15 @@ impl CommandContext<LeasesArgs> {
 
 pub(in crate::cli::commands) async fn show(
     ctx: &CommandContext<LeasesArgs>,
-    kind: Option<LeaseKind>,
+    kind: Option<ListedKind>,
     filter: SpaceFilter,
 ) -> Result<i32> {
     match kind {
-        Some(LeaseKind::Port) => ports::overview(ctx, filter).await,
-        Some(LeaseKind::Sim) => simulators::overview(ctx, filter).await,
-        Some(LeaseKind::Containers) => containers::overview(ctx, filter).await,
-        Some(LeaseKind::Resource) => resources::overview(ctx, filter, Members::Locks).await,
-        Some(LeaseKind::Repo) => resources::overview(ctx, filter, Members::Repositories).await,
+        Some(ListedKind::Port) => ports::overview(ctx, filter).await,
+        Some(ListedKind::Sim) => simulators::overview(ctx, filter).await,
+        Some(ListedKind::Containers) => containers::overview(ctx, filter).await,
+        Some(ListedKind::Resource) => resources::overview(ctx, filter, Members::Locks).await,
+        Some(ListedKind::Repo) => resources::overview(ctx, filter, Members::Repositories).await,
         None => {
             let Some(workspace) =
                 ui::select_workspace_filter(ctx, filter, &ports::listing()).await?

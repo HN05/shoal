@@ -183,12 +183,18 @@ fn exit_parse(error: clap::Error, args: impl IntoIterator<Item = OsString>) -> !
         output::print_clap_output(&error);
         std::process::exit(error.exit_code())
     }
-    if !names_unknown_command(&error, args) {
-        error.exit()
-    }
+    let args: Vec<OsString> = args.into_iter().collect();
+    let words = args.iter().filter_map(|arg| arg.to_str());
+    let hint = match args::lease_paths::old_words::with_path(words) {
+        Some(command) => {
+            format!("a path names a lease now, with the other options as before: {command}")
+        }
+        None if names_unknown_command(&error, args) => CONFIGURED_COMMANDS.to_owned(),
+        None => error.exit(),
+    };
     // A failed print leaves nothing else to report it to.
     let _ = error.print();
-    eprintln!("{CONFIGURED_COMMANDS}");
+    eprintln!("{hint}");
     std::process::exit(error.exit_code())
 }
 

@@ -10,10 +10,10 @@ fn two_holders() -> (Fixture, String, String) {
     let fixture = Fixture::with_config(Some(POOL));
     for name in ["first", "second"] {
         fixture.add(name);
-        fixture.ok(&["acquire", "port", "web", "--space", &fixture.id(name)]);
+        fixture.ok(&["acquire", "ports/web", "--space", &fixture.id(name)]);
     }
     for (name, member) in [("tests", "alpha"), ("lint", "beta")] {
-        let permit = ["acquire", "resource", "devices", "--name", name];
+        let permit = ["acquire", "resources/devices", "--name", name];
         let space = fixture.id("first");
         fixture.ok(&[&permit[..], &["--member", member, "--space", &space]].concat());
     }
@@ -99,9 +99,9 @@ fn a_reader_sees_what_a_space_holds_but_not_what_it_asks_for() {
         fixture.add(name);
     }
     let asking = fixture.id("second");
-    fixture.ok(&["acquire", "port", "web", "--space", &asking]);
+    fixture.ok(&["acquire", "ports/web", "--space", &asking]);
     let reason = "demo for the board";
-    let asked = ["acquire", "port", "api", "--reason", reason];
+    let asked = ["acquire", "ports/api", "--reason", reason];
     let asked = scoped_command(&fixture, "second", &asked);
     assert_eq!(asked.status.code(), Some(2), "{}", printed(&asked));
 
@@ -155,4 +155,91 @@ fn a_history_path_reads_the_requests_for_simulators() {
         let history = shown_section(&fixture.ok(&["view", &path]));
         assert_eq!(history["requests"], serde_json::json!([]), "{path}");
     }
+}
+
+fn released(output: &Value) -> Vec<String> {
+    let released = output["released"].as_array().unwrap().iter();
+    let mut names: Vec<String> = released
+        .map(|held| format!("{}/{}", held["kind"].as_str().unwrap(), held["name"]))
+        .map(|held| held.replace('"', ""))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_listed_path_acquires_again_and_releases_the_lease_of_its_space_alone() {
+    let (fixture, first, second) = two_holders();
+    let path = format!("{first}/ports/web");
+    let held = fixture.ok(&["acquire", &path]);
+    let shown = shown_section(&fixture.ok(&["view", &path]))["ports"][0]["port"].clone();
+    assert_eq!(held["port"], shown, "a repeated request returns the lease");
+
+    assert_eq!(released(&fixture.ok(&["release", &path])), ["port/web"]);
+    let again = fixture.run(&["release", &path]);
+    assert!(!again.status.success(), "{}", printed(&again));
+    let refusal = printed(&again).to_string();
+    assert!(refusal.contains("ports/web"), "{refusal}");
+    fixture.ok(&["view", &format!("{second}/ports/web")]);
+
+    let twice = fixture.run(&["release", &path, "--space", &second]);
+    assert!(!twice.status.success(), "{}", printed(&twice));
+}
+
+#[test]
+fn a_pool_lists_the_leases_it_would_release_and_releases_those_once_confirmed() {
+    let (fixture, first, _) = two_holders();
+    let pool = format!("{first}/resources/devices");
+    let refused = fixture.run(&["release", &pool]);
+    let text = printed(&refused).to_string();
+    assert!(!refused.status.success(), "{text}");
+    for named in ["resources/devices/tests", "resources/devices/lint", "--yes"] {
+        assert!(text.contains(named), "{named}: {text}");
+    }
+    assert!(!text.contains("ports/web"), "{text}");
+    fixture.ok(&["view", &pool]);
+
+    let one = fixture.ok(&["release", &format!("{pool}/tests")]);
+    assert_eq!(released(&one), ["resource/tests"]);
+    let rest = fixture.ok(&["release", &pool, "--yes"]);
+    assert_eq!(released(&rest), ["resource/lint"]);
+}
+
+#[test]
+fn a_path_to_a_space_the_caller_does_not_control_is_refused() {
+    let (fixture, _, second) = two_holders();
+    let path = format!("{second}/ports/web");
+    for verb in ["acquire", "release"] {
+        let refused = scoped_command(&fixture, "first", &[verb, &path]);
+        assert!(!refused.status.success(), "{verb}: {}", printed(&refused));
+    }
+    fixture.ok(&["view", &path]);
+    let own = scoped_command(&fixture, "first", &["release", "ports/web"]);
+    assert!(own.status.success(), "{}", printed(&own));
+    fixture.ok(&["view", &path]);
+}
+
+/// The permit's hook reserves a port while the release runs, after the
+/// release has listed what it frees.
+#[test]
+fn a_lease_acquired_during_a_release_stays() {
+    let fixture = Fixture::new();
+    let hook = format!(
+        "set -eu\n'{}' acquire ports/late --space \"$SHOAL_SPACE\"\n",
+        support::shoal_binary()
+    );
+    install_hook_script(fixture.repo.join("reserve.sh"), &hook);
+    commit_resource_config(
+        &fixture.repo,
+        "hooks.pre_resource_release = 'reserve.sh'\n[resources.signing]\n",
+    );
+    fixture.add("changing");
+    let space = fixture.id("changing");
+    for path in ["ports/web", "resources/signing"] {
+        fixture.ok(&["acquire", path, "--space", &space]);
+    }
+    let all = fixture.ok(&["release", "--yes", "--space", &space]);
+    assert_eq!(released(&all), ["port/web", "resource/default"]);
+    let left = fixture.section(&space, "leases");
+    assert_eq!(names(&left["ports"]), ["late"], "{left}");
 }

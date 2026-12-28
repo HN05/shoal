@@ -97,7 +97,7 @@ impl Leases {
             if error.is::<ReasonRequired>() {
                 anyhow!(
                     "secrets.{name} requires approval; request it with \
-                     shoal acquire secret {name} --reason <why>"
+                     shoal acquire secrets/{name} --reason <why>"
                 )
             } else {
                 error

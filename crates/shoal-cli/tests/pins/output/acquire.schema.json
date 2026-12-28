@@ -1,5 +1,56 @@
 {
   "$defs": {
+    "Acquirer": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "space_id": {
+              "$ref": "#/$defs/SpaceId"
+            }
+          },
+          "required": [
+            "kind",
+            "space_id"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "execution_id": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "demo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "execution_id"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "ActionSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -227,6 +278,103 @@
       ],
       "type": "string"
     },
+    "ContainerRuntime": {
+      "enum": [
+        "docker",
+        "podman"
+      ],
+      "type": "string"
+    },
+    "ContainerService": {
+      "properties": {
+        "ports": {
+          "items": {
+            "$ref": "#/$defs/PublishedPort"
+          },
+          "type": "array"
+        },
+        "service": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "state",
+        "ports"
+      ],
+      "type": "object"
+    },
+    "ContainerState": {
+      "enum": [
+        "starting",
+        "running",
+        "stopping",
+        "stopped",
+        "failed"
+      ],
+      "type": "string"
+    },
+    "Containers": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "compose": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "$ref": "#/$defs/ContainerRuntime"
+        },
+        "services": {
+          "items": {
+            "$ref": "#/$defs/ContainerService"
+          },
+          "type": "array"
+        },
+        "services_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/ContainerState"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "project",
+        "runtime",
+        "compose",
+        "state",
+        "acquirer",
+        "reason",
+        "error",
+        "services"
+      ],
+      "type": "object"
+    },
     "DecisionStatus": {
       "enum": [
         "pending",
@@ -389,6 +537,9 @@
         "attachments"
       ],
       "type": "object"
+    },
+    "ExecutionId": {
+      "type": "string"
     },
     "Finding": {
       "additionalProperties": false,
@@ -576,6 +727,27 @@
     },
     "ItemInput": {
       "type": "string"
+    },
+    "ItemNumber": {
+      "properties": {
+        "item": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "number": {
+          "type": "string"
+        },
+        "space_number": {
+          "$ref": "#/$defs/SpaceNumber"
+        }
+      },
+      "required": [
+        "space_number",
+        "item",
+        "number"
+      ],
+      "type": "object"
     },
     "ItemRef": {
       "type": "string"
@@ -1015,6 +1187,39 @@
       ],
       "type": "object"
     },
+    "PortReservation": {
+      "properties": {
+        "env_var": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "port",
+        "env_var",
+        "reason"
+      ],
+      "type": "object"
+    },
     "PortSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -1154,6 +1359,31 @@
           "type": "object"
         }
       ]
+    },
+    "PublishedPort": {
+      "properties": {
+        "protocol": {
+          "type": "string"
+        },
+        "published": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "target",
+        "published",
+        "protocol"
+      ],
+      "type": "object"
     },
     "PullSpecification": {
       "additionalProperties": false,
@@ -1342,6 +1572,66 @@
       ],
       "type": "string"
     },
+    "ResourceLease": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/LockMode"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pool": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repository": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RepositoryView"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resource": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "mode",
+        "id",
+        "workspace_id",
+        "scope",
+        "pool",
+        "name",
+        "resource",
+        "reason",
+        "created_at",
+        "acquirer"
+      ],
+      "type": "object"
+    },
     "ResourceSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -1371,6 +1661,9 @@
         "mode"
       ],
       "type": "object"
+    },
+    "Scope": {
+      "type": "string"
     },
     "SecretApproval": {
       "enum": [
@@ -1413,6 +1706,97 @@
       ],
       "type": "object"
     },
+    "Simulator": {
+      "properties": {
+        "acquirer": {
+          "$ref": "#/$defs/Acquirer"
+        },
+        "device": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "installed_apps": {
+          "default": null,
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_used": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "last_workspace_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lease_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runtime": {
+          "type": "string"
+        },
+        "state": {
+          "$ref": "#/$defs/SimulatorState"
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workspace_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "udid",
+        "device",
+        "runtime",
+        "workspace_id",
+        "last_workspace_id",
+        "lease_name",
+        "reason",
+        "state",
+        "last_used",
+        "error",
+        "installed_apps",
+        "acquirer"
+      ],
+      "type": "object"
+    },
     "SimulatorSpecification": {
       "additionalProperties": false,
       "properties": {
@@ -1428,6 +1812,16 @@
         "profile"
       ],
       "type": "object"
+    },
+    "SimulatorState": {
+      "enum": [
+        "creating",
+        "booting",
+        "leased",
+        "idle",
+        "failed"
+      ],
+      "type": "string"
     },
     "SpaceId": {
       "type": "string"
@@ -1477,8 +1871,169 @@
         }
       ]
     },
+    "Suggested": {
+      "properties": {
+        "env_var": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requested_port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reserved": {
+          "type": "boolean"
+        },
+        "suggested_port": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "requested_port",
+        "suggested_port",
+        "env_var",
+        "reason",
+        "reserved"
+      ],
+      "type": "object"
+    },
     "Target": {
       "type": "string"
+    },
+    "ThreadHeld": {
+      "properties": {
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/ThreadHold"
+          },
+          "type": "array"
+        },
+        "thread": {
+          "$ref": "#/$defs/ItemNumber"
+        }
+      },
+      "required": [
+        "thread",
+        "holds"
+      ],
+      "type": "object"
+    },
+    "ThreadHold": {
+      "oneOf": [
+        {
+          "properties": {
+            "by": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "by"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "space",
+              "type": "string"
+            },
+            "space": {
+              "$ref": "#/$defs/ThreadSpace"
+            }
+          },
+          "required": [
+            "by",
+            "space"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "by": {
+              "const": "review",
+              "type": "string"
+            },
+            "review": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "workspace": {
+              "$ref": "#/$defs/ThreadSpace"
+            }
+          },
+          "required": [
+            "by",
+            "review",
+            "workspace"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "created_at"
+      ],
+      "type": "object"
+    },
+    "ThreadSpace": {
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceName"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpaceNumber"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
     },
     "UnixTime": {
       "format": "int64",
@@ -1556,11 +2111,29 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "anyOf": [
     {
+      "$ref": "#/$defs/ThreadHeld"
+    },
+    {
+      "$ref": "#/$defs/Containers"
+    },
+    {
+      "$ref": "#/$defs/ResourceLease"
+    },
+    {
+      "$ref": "#/$defs/Simulator"
+    },
+    {
+      "$ref": "#/$defs/Suggested"
+    },
+    {
+      "$ref": "#/$defs/PortReservation"
+    },
+    {
       "$ref": "#/$defs/SecretGrant"
     },
     {
       "$ref": "#/$defs/NotAcquired"
     }
   ],
-  "title": "SecretAcquired"
+  "title": "Acquired"
 }

@@ -248,8 +248,7 @@ fn configured_environment_renders_for_tracked_commands() {
     fixture.add("env-values");
     let port = fixture.ok(&[
         "acquire",
-        "port",
-        "api",
+        "ports/api",
         "--space",
         &fixture.id("env-values"),
         "--env",

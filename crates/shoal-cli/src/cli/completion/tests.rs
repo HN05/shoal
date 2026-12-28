@@ -10,7 +10,7 @@ use super::{
         launch_repository, leases, live, machines, offers_own_issues, own_space, repository,
         spaces::{STOPPED, offered, stopped_candidates},
     },
-    decorate::{Completion, Target, completion_of},
+    decorate::{Completion, LeaseAction, Target, completion_of},
     settings::{layered_settings, running_triggers, space_targets, with_repository_triggers},
     typed::{RestoreAction, Typed, typed_acting, up_to_cursor},
     values::{Fixed, choice_candidates, permission_assignments},
@@ -202,8 +202,8 @@ fn a_line_names_the_request_its_command_sends_once_it_parses() {
         acting("shoal stop "),
         Some(Operation::Removal(RemovalMethod::StopSpace { .. }))
     ));
-    // A secret names its required name before it parses.
-    assert!(acting("shoal acquire secret ").is_none());
+    // A lease is named before the line parses.
+    assert!(acting("shoal acquire ").is_none());
     assert!(acting("shoal repo ls ").is_none());
 }
 
@@ -578,8 +578,6 @@ fn names_config_defines_complete_from_its_settings() {
     let global = Config::from_toml(
         "[machine.git_profiles.work]\nuser.email = 'work@example.invalid'\n\
          [machine.simulators.profiles.phone]\ndevice = 'iPhone 17'\nruntime = 'iOS 27'\n\
-         [secrets.OPEN]\nvalue = { cmd = ['open'] }\n\
-         [secrets.GATED]\nvalue = { cmd = ['gated'] }\ntools = ['gh']\nrequires_approval = true\n\
          [triggers.nightly]\non = 'timer'\nevery = '24h'\n",
     )
     .unwrap();
@@ -603,8 +601,6 @@ fn names_config_defines_complete_from_its_settings() {
     assert_eq!(offered(Fixed::Demos), ["web"]);
     // The global config's triggers, and the repository's.
     assert_eq!(offered(Fixed::Triggers), ["nightly", "triage"]);
-    // A secret that needs no approval is never acquired or released.
-    assert_eq!(offered(Fixed::Secrets), ["GATED"]);
 }
 
 #[test]
@@ -614,9 +610,7 @@ fn config_arguments_complete_what_config_defines() {
         (&["convert"][..], "mode", Fixed::Modes),
         (&["convert"], "agent", Fixed::Agents),
         (&["start"], "git-profile", Fixed::GitProfiles),
-        (&["acquire", "secret"], "name", Fixed::Secrets),
-        (&["release", "secret"], "name", Fixed::Secrets),
-        (&["acquire", "sim"], "profile", Fixed::SimulatorProfiles),
+        (&["acquire"], "profile", Fixed::SimulatorProfiles),
         (&["demo", "start"], "name", Fixed::Demos),
         (&["trigger", "run"], "name", Fixed::Triggers),
         (&["trigger", "pause"], "name", Fixed::Triggers),
@@ -666,9 +660,12 @@ fn record_flags_complete_their_records() {
         (&["start"], "machine", Target::Machines),
         (&["move"], "machine", Target::Machines),
         (&["network", "revoke"], "target", Target::Machines),
-        (&["release", "hold"], "thread", Target::Threads),
-        (&["acquire", "sim"], "runtime", Target::SimulatorRuntimes),
-        (&["acquire", "sim"], "device", Target::SimulatorDevices),
+        (&["acquire"], "lease", Target::Leases(LeaseAction::Acquire)),
+        (&["release"], "lease", Target::Leases(LeaseAction::Release)),
+        (&["acquire"], "member", Target::Members),
+        (&["release"], "name", Target::ResourceNames),
+        (&["acquire"], "runtime", Target::SimulatorRuntimes),
+        (&["acquire"], "device", Target::SimulatorDevices),
         (&["cleanup", "branches"], "names", Target::KeptBranches),
     ] {
         assert_eq!(completion_for(path, flag), live(target), "{path:?} {flag}");
@@ -1103,6 +1100,37 @@ fn an_installed_runtime_or_device_completes_by_its_identifier() {
 }
 
 #[test]
+fn a_lease_completes_after_the_space_typed_before_it() {
+    let kinds = |current: &str| -> Vec<String> {
+        (shown(leases::kinds(current)).into_iter())
+            .map(|(value, _)| value)
+            .collect()
+    };
+    for (typed, kind) in [("", "ports"), ("s12/po", "s12/ports")] {
+        let offered = kinds(typed);
+        assert!(offered.contains(&kind.to_owned()), "{typed}: {offered:?}");
+    }
+    assert!(kinds("ports/").is_empty() && kinds("s12/ports/").is_empty());
+}
+
+#[test]
+fn only_a_secret_that_needs_approval_completes_to_acquire() {
+    let secret = |name: &str, requires_approval: bool| {
+        serde_json::json!({
+            "name": name,
+            "tools": [],
+            "requires_approval": requires_approval,
+            "approval_lifetime": "workspace",
+        })
+    };
+    let catalog = record(serde_json::json!({
+        "secrets": [secret("OPEN", false), secret("GATED", true)],
+    }));
+    let offered = leases::acquirable(&catalog, shoal_selectors::LeaseKind::Secrets);
+    assert_eq!(offered, ["secrets/GATED"]);
+}
+
+#[test]
 fn send_completes_what_it_sends_to_then_no_text() {
     let Some(Completion::ThenText(Target::Selectors(accepts))) = completion_for(&["send"], "args")
     else {
@@ -1351,12 +1379,12 @@ fn a_space_named_by_an_issue_or_pr_completes_none_of_its_records() {
         "shoal files rm --space https://github.com/o/r/pull/42 "
     ));
     assert!(!daemon_resolves_target("shoal files rm --space s3 "));
-    // Lease commands take the flags for every kind, before or after it.
-    assert!(daemon_resolves_target("shoal release sim --pr 42 --name "));
+    // Lease commands take the flags before or after the path.
+    assert!(daemon_resolves_target("shoal release --pr 42 "));
     assert!(daemon_resolves_target(
-        "shoal release --issue 7 sim --name "
+        "shoal release resources/devices --issue 7 --name "
     ));
-    assert!(!daemon_resolves_target("shoal release sim --name "));
+    assert!(!daemon_resolves_target("shoal release "));
     assert!(!daemon_resolves_target("shoal files rm "));
     // An issue a command takes for itself names no space.
     assert!(!daemon_resolves_target(

@@ -1385,8 +1385,8 @@ Merged cleanup removes a merged workspace nobody has used for hours, whether
 or not `done` ran, unless `[cleanup.merged] enabled = false`.
 
 A thread goes at the end of the restore window once a removal leaves it one
-holder or none. `shoal acquire hold s3/t2 --reason <why>` keeps a thread you
-read whatever its holders, until `shoal release hold s3/t2`.
+holder or none. `shoal acquire s3/t2 --reason <why>` keeps a thread you
+read whatever its holders, until `shoal release s3/t2`.
 
 ## Remove, restore and move
 
@@ -1579,8 +1579,8 @@ that pushes asks for confirmation on a terminal, and `--yes` gives it.
 ```sh
 shoal catalog port
 shoal leases port
-shoal acquire port web [--port N] [--reason "purpose"]
-shoal release port web
+shoal acquire ports/web [--port N] [--reason "purpose"]
+shoal release ports/web
 ```
 
 `catalog port` lists the configured names and defaults. Repeating a
@@ -1589,6 +1589,12 @@ Exit 2 with `reserved: false` is a conflict and a suggestion, not a
 reservation; repeat the request with `--port <suggested_port>` to reserve
 that port. New reservations do not change the environment of running
 commands.
+
+`acquire` and `release` take the path `shoal view s12/catalog` and
+`shoal view s12/leases` show a lease by, such as `s12/ports/web`; without the
+space, it is your own space's. A pool, a kind, such as `shoal release sims`,
+and a bare `shoal release` name several: they list each lease and ask, and
+need `--yes` without a terminal.
 
 Reservations and leases outlive the command that made them. An agent's
 simulator leases, containers and resource permits end with the agent, when it
@@ -1599,13 +1605,15 @@ quits or is stopped, but not while it sleeps. The user's stay until released.
 ```sh
 shoal catalog resource
 shoal leases resource
-shoal acquire resource devices [--member M] [--name N] [--mode read|write] [--queue]
-shoal release resource devices [--name N]
+shoal acquire resources/devices/tests [--member M] [--mode read|write] [--queue]
+shoal release resources/devices/tests
 ```
 
 The result names the leased `resource`. Each semaphore lease takes one
-permit. The same `--name` returns the same lease. Release without `--name`
-frees every lease you hold in the pool. Use is cooperative.
+permit. The same name, here `tests`, returns the same lease, and
+`resources/devices` alone names the lease `default`. `--name` also gives the
+name. `shoal release resources/devices --yes` frees every lease you hold in
+the pool. Use is cooperative.
 
 A busy request exits 2. `--queue` waits, without a time limit, until the lease
 is granted or its approval denied. Queued requests take capacity in order of
@@ -1621,13 +1629,13 @@ capacity. To change mode, release first.
 ```sh
 shoal catalog sim
 shoal leases sim
-shoal acquire sim [--queue]
-shoal acquire sim --clean --reason "Verify first-launch permission prompts"
-shoal release sim
+shoal acquire sims [--queue]
+shoal acquire sims --clean --reason "Verify first-launch permission prompts"
+shoal release sims/default
 ```
 
 `catalog sim` lists the configured profiles and the installed runtimes.
-`acquire sim` returns an exclusive lease on a device, with its `udid`. Use the
+`acquire sims` returns an exclusive lease on a device, with its `udid`. Use the
 `udid`: simctl's `booted` selector can name another workspace's device. Exit
 2 means capacity is busy.
 
@@ -1660,8 +1668,8 @@ are stopped. Spaces without a worktree have no containers.
 
 `shoal catalog secret` lists the configured secrets and which need approval.
 A tool whose secret needs approval fails with the request to make:
-`shoal acquire secret NAME --reason "purpose"`. The value never reaches the
-agent's environment. `shoal release secret NAME` gives up the grant.
+`shoal acquire secrets/NAME --reason "purpose"`. The value never reaches the
+agent's environment. `shoal release secrets/NAME` gives up the grant.
 
 ## Demos
 

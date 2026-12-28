@@ -64,11 +64,10 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     fixture.ok(&["repo", "rename", fixture.repo.to_str().unwrap(), "project"]);
     let first = fixture.add("first");
     fixture.add("second");
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("first")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("first")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("first"),
         "--name",
@@ -219,18 +218,20 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
     assert!(completions.contains(&"review".into()), "{completions:?}");
     let completions = complete(&fixture, &["review", "ls", ""], cwd);
     assert!(completions.contains(&"s1".into()), "{completions:?}");
-    let completions = complete(&fixture, &["acquire", "port", "w"], cwd);
-    assert!(completions.contains(&"web".into()), "{completions:?}");
-    let completions = complete(&fixture, &["release", "port", "w"], cwd);
-    assert!(completions.contains(&"web".into()), "{completions:?}");
-    let completions = complete(&fixture, &["acquire", "resource", "d"], cwd);
-    assert!(completions.contains(&"devices".into()), "{completions:?}");
+    let completions = complete(&fixture, &["acquire", "ports/w"], cwd);
+    assert!(completions.contains(&"ports/web".into()), "{completions:?}");
+    let completions = complete(&fixture, &["release", "ports/w"], cwd);
+    assert!(completions.contains(&"ports/web".into()), "{completions:?}");
+    let completions = complete(&fixture, &["acquire", "resources/d"], cwd);
+    assert!(
+        completions.contains(&"resources/devices".into()),
+        "{completions:?}"
+    );
     let completions = complete(
         &fixture,
         &[
             "acquire",
-            "resource",
-            "devices",
+            "resources/devices",
             "--space",
             &fixture.id("first"),
             "--member",
@@ -243,8 +244,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         &fixture,
         &[
             "release",
-            "resource",
-            "devices",
+            "resources/devices",
             "--space",
             &fixture.id("first"),
             "--name",
@@ -257,8 +257,7 @@ fn live_completion_uses_targets_state_override_workspace_context_and_scope() {
         &fixture,
         &[
             "acquire",
-            "resource",
-            "devices",
+            "resources/devices",
             "--space",
             "0b9c3a52-6f4e-4d8a-9c1e-2f7b5d3a1e09",
             "--member",
@@ -467,11 +466,10 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     fs::write(path.join("tracked"), "changed\nagain\n").unwrap();
     fs::write(path.join("added"), "new\n").unwrap();
     git(path, &["add", "added"]);
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("summary")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("summary")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("summary"),
         "--name",
@@ -479,8 +477,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("summary"),
     ]);
@@ -489,8 +486,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "signing",
+                "resources/signing",
                 "--space",
                 &fixture.id("waiter")
             ])
@@ -673,7 +669,7 @@ fn view_shows_a_space_s_overview_and_one_of_its_sections() {
     let fixture = Fixture::with_config(Some("[cleanup.auto]\nenabled=false\n"));
     fixture.add("overview");
     let id = fixture.id("overview");
-    fixture.ok(&["acquire", "port", "web", "--space", &id]);
+    fixture.ok(&["acquire", "ports/web", "--space", &id]);
     let number = fixture.space(&id)["number"].clone();
     let space = format!("s{number}");
 
@@ -724,8 +720,7 @@ fn status_keeps_shared_state_when_the_worktree_is_missing() {
     let workspace = fixture.add("missing-status");
     fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("missing-status"),
     ]);
@@ -1591,7 +1586,7 @@ fn inbox_decides_approvals_as_they_were_listed() {
     let pending = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     // Chooses the row $PICK names; the regular prompt reads the decision.
     install_test_script(
@@ -1966,7 +1961,7 @@ fn inbox_lists_what_needs_the_user_by_kind() {
     pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     ask(
         &fixture,

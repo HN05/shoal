@@ -136,7 +136,7 @@ fn a_catalog_path_of_another_machine_s_space_reads_only_its_kind() {
 #[test]
 fn another_machine_lists_the_leases_of_the_spaces_the_caller_reads() {
     let (hub, laptop, there, space, laptop_selector) = laptop_space();
-    laptop.ok(&["acquire", "port", "web", "--space", &there]);
+    laptop.ok(&["acquire", "ports/web", "--space", &there]);
     let own = workspace(&hub, "own");
     let issued = hub.request(json!({"issue_scope": {"space": own}}));
     let token = issued["data"].as_str().unwrap();

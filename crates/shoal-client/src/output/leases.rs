@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::output::{
-    acquisition::NotAcquired,
+    acquisition::{NotAcquired, Released},
     one_of,
     overviews::{WorkspaceOverview, WorkspaceOverviewResult},
 };
@@ -12,6 +12,7 @@ use shoal_protocol::{
     resources::Overview,
     sim::SimulatorOverview,
 };
+use shoal_selectors::LeaseKind;
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Leases {
@@ -33,15 +34,25 @@ pub enum Held {
     Secret { name: String },
 }
 
+impl Held {
+    /// Its kind and what names it after its kind in a path.
+    pub fn path(&self) -> (LeaseKind, Option<String>) {
+        match self {
+            Self::Port { name } => (LeaseKind::Ports, Some(name.clone())),
+            Self::Sim { name } => (LeaseKind::Sims, Some(name.clone())),
+            Self::Containers => (LeaseKind::Containers, None),
+            Self::Resource { pool, name } => (LeaseKind::Resources, Some(format!("{pool}/{name}"))),
+            Self::Repo { pool, name } => (LeaseKind::Repos, Some(format!("{pool}/{name}"))),
+            Self::Secret { name } => (LeaseKind::Secrets, Some(name.clone())),
+        }
+    }
+}
+
 impl std::fmt::Display for Held {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Port { name } => write!(f, "port {name}"),
-            Self::Sim { name } => write!(f, "simulator {name}"),
-            Self::Containers => write!(f, "containers"),
-            Self::Resource { pool, name } => write!(f, "resource {pool}/{name}"),
-            Self::Repo { pool, name } => write!(f, "repo {pool}/{name}"),
-            Self::Secret { name } => write!(f, "secret {name}"),
+        match self.path() {
+            (kind, Some(name)) => write!(f, "{kind}/{name}"),
+            (kind, None) => kind.fmt(f),
         }
     }
 }
@@ -66,36 +77,22 @@ pub struct ThreadHeld {
 }
 
 one_of! {
-    pub enum PortAcquired {
-        Reserved(shoal_protocol::model::PortReservation),
+    pub enum ReleaseOutcome {
+        Leases(Releases),
+        Thread(Released),
+    }
+}
+
+// The last fits most, so it stays last.
+one_of! {
+    pub enum Acquired {
+        Thread(ThreadHeld),
+        Containers(shoal_protocol::containers::Containers),
+        Resource(shoal_protocol::resources::ResourceLease),
+        Simulator(shoal_protocol::sim::Simulator),
         Suggested(Suggested),
-    }
-}
-
-one_of! {
-    pub enum SimulatorAcquired {
-        Leased(shoal_protocol::sim::Simulator),
-        Refused(NotAcquired),
-    }
-}
-
-one_of! {
-    pub enum ContainersAcquired {
-        Started(shoal_protocol::containers::Containers),
-        Suggested(Suggested),
-    }
-}
-
-one_of! {
-    pub enum ResourceAcquired {
-        Leased(shoal_protocol::resources::ResourceLease),
-        Refused(NotAcquired),
-    }
-}
-
-one_of! {
-    pub enum SecretAcquired {
-        Granted(shoal_protocol::secrets::SecretGrant),
+        Port(shoal_protocol::model::PortReservation),
+        Secret(shoal_protocol::secrets::SecretGrant),
         Refused(NotAcquired),
     }
 }

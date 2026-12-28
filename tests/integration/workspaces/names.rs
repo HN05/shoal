@@ -119,11 +119,10 @@ fn workspace_rename_preserves_work_ownership_and_diff_bases() {
         path,
         &["config", "branch.original.merge", "refs/heads/main"],
     );
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("original")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("original")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("original"),
     ]);
@@ -285,11 +284,10 @@ fn interrupted_workspace_rename_requires_explicit_repair() {
         let path = Path::new(workspace["path"].as_str().unwrap());
         let id = workspace["id"].as_str().unwrap();
         fs::write(path.join("dirty"), "preserve\n").unwrap();
-        let port = fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("original")]);
+        let port = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("original")]);
         let lease = fixture.ok(&[
             "acquire",
-            "resource",
-            "lock",
+            "resources/lock",
             "--space",
             &fixture.id("original"),
         ]);
@@ -386,11 +384,10 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
         "original",
         "work",
     );
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("original")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("original")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "lock",
+        "resources/lock",
         "--space",
         &fixture.id("original"),
     ]);

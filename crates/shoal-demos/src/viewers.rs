@@ -418,7 +418,7 @@ async fn refuse_occupied(port: u16, demo: &str) -> Result<()> {
         return Ok(());
     }
     let message = format!(
-        "port {port}, reserved for the viewer of demo {demo}, is in use by another process; stop it, or `shoal release port {demo}` so the next open reserves another"
+        "port {port}, reserved for the viewer of demo {demo}, is in use by another process; stop it, or `shoal release ports/{demo}` so the next open reserves another"
     );
     Err(Refusal::new(Reason::NotReady, message).into())
 }

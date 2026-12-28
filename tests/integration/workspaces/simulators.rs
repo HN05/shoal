@@ -33,20 +33,20 @@ fn simulator_omitted_runtime_uses_latest_ios_and_preserves_existing_lease() {
     };
     set_runtimes(false);
     fixture.add("worker");
-    let first = fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
+    let first = fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
     assert_eq!(
         first["runtime"],
         "com.apple.CoreSimulator.SimRuntime.iOS-26-10"
     );
     set_runtimes(true);
     assert_eq!(
-        fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]),
+        fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]),
         first
     );
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "sim",
+            "sims",
             "--space",
             &fixture.id("worker"),
             "--device",
@@ -57,7 +57,7 @@ fn simulator_omitted_runtime_uses_latest_ios_and_preserves_existing_lease() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "sim",
+            "sims",
             "--space",
             &fixture.id("worker"),
             "--profile",
@@ -65,17 +65,10 @@ fn simulator_omitted_runtime_uses_latest_ios_and_preserves_existing_lease() {
         ]),
         first
     );
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     let next = fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("worker"),
         "--device",
@@ -101,17 +94,23 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
     let fixture = Fixture::with_tools(Some(SIM_CONFIG), true);
     fixture.add("first");
     fixture.add("second");
-    let first = fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
+    let first = fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
     assert_eq!(first["state"], "leased");
     assert_eq!(
         fixture.section(&fixture.id("first"), "leases")["simulators"][0],
         first
     );
     assert_eq!(
-        fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]),
+        fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]),
         first
     );
-    let busy = fixture.run(&["--json", "acquire", "sim", "--space", &fixture.id("second")]);
+    let busy = fixture.run(&[
+        "--json",
+        "acquire",
+        "sims",
+        "--space",
+        &fixture.id("second"),
+    ]);
     assert_eq!(busy.status.code(), Some(2));
     assert_eq!(
         serde_json::from_slice::<Value>(&busy.stdout).unwrap()["acquired"],
@@ -123,7 +122,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
         .args([
             "--json",
             "acquire",
-            "sim",
+            "sims",
             "--space",
             &fixture.id("second"),
             "--queue",
@@ -134,19 +133,12 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
         .unwrap();
     wait_for_busy(&fixture, "second");
     assert!(waiting.try_wait().unwrap().is_none());
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("first"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
     assert_eq!(
         fixture.section(&fixture.id("first"), "leases")["simulators"],
         serde_json::json!([])
     );
-    let second = finished_json("queued acquire sim", waiting);
+    let second = finished_json("queued acquire sims", waiting);
     assert_eq!(second["udid"], first["udid"]);
     let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
     assert!(
@@ -160,9 +152,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
         "--",
         support::shoal_binary(),
         "release",
-        "sim",
-        "--name",
-        "default",
+        "sims/default",
         "--space",
         &fixture.id("second"),
     ]);
@@ -205,10 +195,10 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
 fn simulator_leases_journal_acquisition_and_release() {
     let fixture = Fixture::with_tools(Some(SIM_CONFIG), true);
     fixture.add("first");
-    let sim = fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
-    fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
-    fixture.ok(&["release", "sim", "--space", &fixture.id("first")]);
-    fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
+    let sim = fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
+    fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
+    fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
     fixture.ok(&["rm", "--wait", &fixture.id("first")]);
     let events: Vec<_> = journal(&fixture)
         .into_iter()
@@ -242,7 +232,7 @@ fn simulator_failures_retain_claims_and_restart_never_reassigns_them() {
     fs::write(fixture.root.path().join("sim-fail"), "bootstatus").unwrap();
     assert!(
         !fixture
-            .run(&["acquire", "sim", "--space", &fixture.id("first")])
+            .run(&["acquire", "sims", "--space", &fixture.id("first")])
             .status
             .success()
     );
@@ -251,24 +241,17 @@ fn simulator_failures_retain_claims_and_restart_never_reassigns_them() {
         "failed"
     );
     fs::remove_file(fixture.root.path().join("sim-fail")).unwrap();
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("first"),
-    ]);
-    let lease = fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
+    let lease = fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
     fixture.daemon.kill();
     fixture.restart();
     assert_eq!(
-        fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]),
+        fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]),
         lease
     );
     assert_eq!(
         fixture
-            .run(&["acquire", "sim", "--space", &fixture.id("second")])
+            .run(&["acquire", "sims", "--space", &fixture.id("second")])
             .status
             .code(),
         Some(2)
@@ -303,7 +286,7 @@ fn simulator_requires_confirmed_native_boot_and_shutdown_states() {
             serde_json::json!({"bootstatus": native}).to_string(),
         )
         .unwrap();
-        let output = fixture.run(&["acquire", "sim", "--space", &fixture.id("worker")]);
+        let output = fixture.run(&["acquire", "sims", "--space", &fixture.id("worker")]);
         assert!(!output.status.success());
         let failed = fixture.ok(&["leases", "sim", "--space", &fixture.id("worker")])["simulators"]
             [0]
@@ -315,14 +298,7 @@ fn simulator_requires_confirmed_native_boot_and_shutdown_states() {
             serde_json::json!({"shutdown": native}).to_string(),
         )
         .unwrap();
-        let output = fixture.run(&[
-            "release",
-            "sim",
-            "--name",
-            "default",
-            "--space",
-            &fixture.id("worker"),
-        ]);
+        let output = fixture.run(&["release", "sims/default", "--space", &fixture.id("worker")]);
         assert!(!output.status.success());
         assert_eq!(
             fixture.ok(&["leases", "sim", "--space", &fixture.id("worker")])["simulators"][0]["udid"],
@@ -334,24 +310,17 @@ fn simulator_requires_confirmed_native_boot_and_shutdown_states() {
             "{events}"
         );
         fs::remove_file(&overrides).unwrap();
-        fixture.ok(&[
-            "release",
-            "sim",
-            "--name",
-            "default",
-            "--space",
-            &fixture.id("worker"),
-        ]);
+        fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     }
 
-    let lease = fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
+    let lease = fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
     let devices_path = fixture.root.path().join("sim-devices.json");
     let mut devices: Value =
         serde_json::from_str(&fs::read_to_string(&devices_path).unwrap()).unwrap();
     for native in ["Shutdown", "Booting", "Shutting Down", "Future State"] {
         devices[0]["state"] = serde_json::json!(native);
         fs::write(&devices_path, devices.to_string()).unwrap();
-        let output = fixture.run(&["acquire", "sim", "--space", &fixture.id("worker")]);
+        let output = fixture.run(&["acquire", "sims", "--space", &fixture.id("worker")]);
         assert!(!output.status.success());
         assert_eq!(
             fixture.ok(&["leases", "sim", "--space", &fixture.id("worker")])["simulators"][0],
@@ -361,7 +330,7 @@ fn simulator_requires_confirmed_native_boot_and_shutdown_states() {
     devices[0]["state"] = serde_json::json!("Booted");
     fs::write(&devices_path, devices.to_string()).unwrap();
     assert_eq!(
-        fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]),
+        fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]),
         lease
     );
 }
@@ -376,19 +345,12 @@ fn simulator_policy_capacity_reclamation_and_external_devices() {
         "[simulators]\npreferred = [\"tablet\"]\n",
     )
     .unwrap();
-    let tablet = fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
+    let tablet = fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
     assert_eq!(tablet["device"], "type.Tablet");
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     let phone = fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("worker"),
         "--profile",
@@ -408,17 +370,10 @@ fn simulator_policy_capacity_reclamation_and_external_devices() {
             .count(),
         1
     );
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     let unavailable = fixture.run(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("worker"),
         "--device",
@@ -447,7 +402,7 @@ fn simulator_policy_capacity_reclamation_and_external_devices() {
         .unwrap();
         assert_eq!(
             fixture
-                .run(&["acquire", "sim", "--space", &fixture.id("worker")])
+                .run(&["acquire", "sims", "--space", &fixture.id("worker")])
                 .status
                 .code(),
             Some(2),
@@ -464,20 +419,13 @@ fn simulator_any_policy_pool_limit_and_interrupted_creation_cleanup() {
     let config = SIM_CONFIG.replace("max_devices = 2", "max_devices = 1\nallow_any = true");
     let fixture = Fixture::with_tools(Some(&config), true);
     fixture.add("worker");
-    let phone = fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    let phone = fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     assert!(
         !fixture
             .run(&[
                 "acquire",
-                "sim",
+                "sims",
                 "--space",
                 &fixture.id("worker"),
                 "--device",
@@ -490,7 +438,7 @@ fn simulator_any_policy_pool_limit_and_interrupted_creation_cleanup() {
     );
     let watch = fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("worker"),
         "--device",
@@ -508,32 +456,18 @@ fn simulator_any_policy_pool_limit_and_interrupted_creation_cleanup() {
             .len(),
         1
     );
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     fs::write(fixture.root.path().join("sim-lost-create-response"), "1").unwrap();
     assert!(
         !fixture
-            .run(&["acquire", "sim", "--space", &fixture.id("worker")])
+            .run(&["acquire", "sims", "--space", &fixture.id("worker")])
             .status
             .success()
     );
     let record = fixture.ok(&["leases", "sim", "--space", &fixture.id("worker")]);
     assert_eq!(record["simulators"][0]["state"], "failed");
     assert!(record["simulators"][0]["udid"].is_null());
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     assert_eq!(
         fs::read_to_string(fixture.root.path().join("sim-devices.json")).unwrap(),
         "[]"
@@ -550,29 +484,28 @@ fn simulators_allocate_concurrently_and_idle_expiry_keeps_active_leases() {
     fixture.add("second");
     let first = fixture
         .command()
-        .args(["--json", "acquire", "sim", "--space", &fixture.id("first")])
+        .args(["--json", "acquire", "sims", "--space", &fixture.id("first")])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let second = fixture
         .command()
-        .args(["--json", "acquire", "sim", "--space", &fixture.id("second")])
+        .args([
+            "--json",
+            "acquire",
+            "sims",
+            "--space",
+            &fixture.id("second"),
+        ])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let first = finished_json("first acquire sim", first);
-    let second = finished_json("second acquire sim", second);
+    let first = finished_json("first acquire sims", first);
+    let second = finished_json("second acquire sims", second);
     assert_ne!(first["udid"], second["udid"]);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("first"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
     let sims = wait_for("idle simulator deletion", || {
         let sims = fixture.ok(&["leases", "sim", "--all"]);
         (sims["simulators"].as_array().unwrap().len() == 1).then_some(sims)
@@ -601,29 +534,21 @@ fn clean_simulator_requires_reason_minimizes_erasure_and_keeps_audit_after_remov
     fixture.add("first");
     fixture.add("second");
     fixture.add("third");
-    let first = fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
-    let second = fixture.ok(&["acquire", "sim", "--space", &fixture.id("second")]);
+    let first = fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
+    let second = fixture.ok(&["acquire", "sims", "--space", &fixture.id("second")]);
     set_sim_apps(&fixture, &first["udid"], 5);
     set_sim_apps(&fixture, &second["udid"], 1);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("first"),
-    ]);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("second"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("second")]);
     assert!(
         !fixture
-            .run(&["acquire", "sim", "--space", &fixture.id("third"), "--clean"])
+            .run(&[
+                "acquire",
+                "sims",
+                "--space",
+                &fixture.id("third"),
+                "--clean"
+            ])
             .status
             .success()
     );
@@ -635,7 +560,7 @@ fn clean_simulator_requires_reason_minimizes_erasure_and_keeps_audit_after_remov
         support::shoal_binary(),
         "--json",
         "acquire",
-        "sim",
+        "sims",
         "--clean",
         "--reason",
         "Test first-launch permission prompts",
@@ -666,7 +591,7 @@ fn clean_simulator_requires_reason_minimizes_erasure_and_keeps_audit_after_remov
         !fixture
             .run(&[
                 "acquire",
-                "sim",
+                "sims",
                 "--space",
                 &fixture.id("third"),
                 "--clean",
@@ -721,21 +646,14 @@ fn clean_simulator_prefers_fresh_capacity_and_logs_invalid_reasons() {
     let fixture = Fixture::with_tools(Some(SIM_CONFIG), true);
     fixture.add("first");
     fixture.add("second");
-    let first = fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
+    let first = fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
     set_sim_apps(&fixture, &first["udid"], 3);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("first"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
     assert!(
         !fixture
             .run(&[
                 "acquire",
-                "sim",
+                "sims",
                 "--space",
                 &fixture.id("second"),
                 "--clean",
@@ -747,7 +665,7 @@ fn clean_simulator_prefers_fresh_capacity_and_logs_invalid_reasons() {
     );
     let second = fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("second"),
         "--clean",
@@ -768,13 +686,13 @@ fn clean_simulator_wait_retries_share_one_audit_entry() {
     let fixture = Fixture::with_tools(Some(&config), true);
     fixture.add("first");
     fixture.add("second");
-    fixture.ok(&["acquire", "sim", "--space", &fixture.id("first")]);
+    fixture.ok(&["acquire", "sims", "--space", &fixture.id("first")]);
     let waiting = fixture
         .command()
         .args([
             "--json",
             "acquire",
-            "sim",
+            "sims",
             "--space",
             &fixture.id("second"),
             "--clean",
@@ -790,15 +708,8 @@ fn clean_simulator_wait_retries_share_one_audit_entry() {
         let entries = fixture.ok(&["history", "sim", "--all"]);
         entries.as_array().unwrap().len() == 1 && entries[0]["status"] == "busy"
     });
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("first"),
-    ]);
-    finished("queued acquire sim --clean", waiting);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("first")]);
+    finished("queued acquire sims --clean", waiting);
     let entries = fixture.ok(&["history", "sim", "--all"]);
     assert_eq!(entries.as_array().unwrap().len(), 1);
     assert!(entries[0]["attempts"].as_u64().unwrap() >= 2);
@@ -813,35 +724,21 @@ fn clean_simulator_can_replace_an_empty_incompatible_device_to_preserve_apps() {
     fixture.add("phone");
     fixture.add("tablet");
     fixture.add("requester");
-    let phone = fixture.ok(&["acquire", "sim", "--space", &fixture.id("phone")]);
+    let phone = fixture.ok(&["acquire", "sims", "--space", &fixture.id("phone")]);
     let tablet = fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("tablet"),
         "--profile",
         "tablet",
     ]);
     set_sim_apps(&fixture, &phone["udid"], 5);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("phone"),
-    ]);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("tablet"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("phone")]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("tablet")]);
     let clean = fixture.ok(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("requester"),
         "--clean",
@@ -873,21 +770,14 @@ fn clean_simulator_daemon_requires_reason_and_records_erase_failures() {
         "failed"
     );
     assert!(!fixture.root.path().join("sim-devices.json").exists());
-    fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("worker"),
-    ]);
+    fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
     fs::write(fixture.root.path().join("sim-fail"), "erase").unwrap();
     assert!(
         !fixture
             .run(&[
                 "acquire",
-                "sim",
+                "sims",
                 "--space",
                 &fixture.id("worker"),
                 "--clean",
@@ -937,15 +827,8 @@ fn simulator_mutations_observe_persisted_audits_and_failure_retains_ownership(fa
     let previous = if failure == "create" {
         None
     } else {
-        let sim = fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
-        fixture.ok(&[
-            "release",
-            "sim",
-            "--name",
-            "default",
-            "--space",
-            &fixture.id("worker"),
-        ]);
+        let sim = fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
+        fixture.ok(&["release", "sims/default", "--space", &fixture.id("worker")]);
         Some(sim)
     };
     fs::write(
@@ -961,7 +844,7 @@ fn simulator_mutations_observe_persisted_audits_and_failure_retains_ownership(fa
     };
     let output = fixture.run(&[
         "acquire",
-        "sim",
+        "sims",
         "--space",
         &fixture.id("worker"),
         "--profile",
@@ -1053,6 +936,6 @@ fn local_repository_config_selects_simulator_preferences() {
     let input = fixture.root.path().join("local.toml");
     fs::write(&input, "[simulators]\npreferred=['tablet']\n").unwrap();
     fixture.save_local_config(fixture.repo.to_str().unwrap(), &input);
-    let sim = fixture.ok(&["acquire", "sim", "--space", &fixture.id("worker")]);
+    let sim = fixture.ok(&["acquire", "sims", "--space", &fixture.id("worker")]);
     assert_eq!(sim["device"], "type.Tablet");
 }

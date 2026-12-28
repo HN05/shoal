@@ -18,7 +18,7 @@ fn asks_for_port(machine: &Base, id: &str) -> Value {
     let asked = as_space(
         machine,
         id,
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     );
     assert_eq!(asked.status.code(), Some(2), "{}", printed(&asked));
     let pending: Value = serde_json::from_slice(&asked.stdout).unwrap();

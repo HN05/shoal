@@ -1,8 +1,7 @@
-use crate::cli::args::resources::{AcquireSimArgs, HistorySimArgs, LeasesArgs};
+use crate::cli::args::resources::{AcquireArgs, HistorySimArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
 use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
-use crate::client::output::leases::SimulatorAcquired;
 use anyhow::Result;
 use shoal_ids::execution_ids::ExecutionId;
 
@@ -99,14 +98,6 @@ pub(super) async fn history(
     Ok(0)
 }
 
-/// Exit 2 means the simulator is busy or awaiting approval. A queued request
-/// returns only once acquired or denied.
-impl LeafCommand for AcquireSimArgs {
-    const PATH: &'static [&'static str] = &["acquire", "sim"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = SimulatorAcquired;
-}
-
 impl LeafCommand for HistorySimArgs {
     const PATH: &'static [&'static str] = &["history", "sim"];
     const EFFECT: Effect = Effect::Read;
@@ -114,7 +105,7 @@ impl LeafCommand for HistorySimArgs {
 }
 
 pub(super) async fn acquire(
-    ctx: &CommandContext<AcquireSimArgs>,
+    ctx: &CommandContext<AcquireArgs>,
     workspace: SpaceSelector,
     request: SimRequest,
 ) -> Result<i32> {

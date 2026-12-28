@@ -8,6 +8,7 @@ use std::{
 use clap::{Command, FromArgMatches};
 
 use super::{candidates::LookupLimit, decorate::Target, settings::Settings};
+use crate::cli::args::lease_paths::LeaseArg;
 use crate::cli::args::sessions::RestoreTarget;
 use crate::cli::args::space_arg::SpaceArg;
 use crate::cli::args::workspace::WorktreeOrSpace;
@@ -47,6 +48,7 @@ pub(super) struct Typed {
     /// The space `files add --from` takes files from, whose files
     /// `--id` names.
     pub(super) from: Option<SpaceSelector>,
+    /// The pool of the lease path typed, whose members and leases complete.
     pub(super) pool: Option<String>,
     /// The step `--step` names, whose blockers complete.
     pub(super) step: Option<StepNumber>,
@@ -168,7 +170,9 @@ impl Typed {
             typed.parent = selector("parent");
             typed.in_workspace = selector("in_workspace");
             typed.from = space_value(leaf, "from");
-            typed.pool = value(leaf, "pool");
+            typed.pool = (leaf.try_get_one::<LeaseArg>("lease").ok().flatten())
+                .and_then(LeaseArg::pool)
+                .map(str::to_owned);
             typed.step = (leaf.try_get_one::<StepNumber>("step").ok().flatten()).copied();
             typed.repository = named_repository(leaf);
             typed.agent = (leaf.try_get_one::<Agent>("agent").ok().flatten())

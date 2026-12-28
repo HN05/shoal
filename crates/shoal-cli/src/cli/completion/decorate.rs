@@ -27,7 +27,8 @@ pub(super) enum Target {
     Spaces,
     ResumeSpaces,
     RemovedSpaces,
-    Pools,
+    /// The paths `acquire` or `release` takes, and threads.
+    Leases(LeaseAction),
     Members,
     ResourceNames,
     ApprovalRequests,
@@ -35,8 +36,6 @@ pub(super) enum Target {
     /// The actions of the surface a post in the typed thread answers.
     SurfaceActions,
     Ports,
-    ReservedPorts,
-    SimNames,
     Edits,
     Reviews,
     UnpublishedReviews,
@@ -120,6 +119,12 @@ pub(super) fn decorate(command: Command, path: &[String], typed: Arc<Typed>) -> 
             path.push(subcommand.get_name().to_owned());
             decorate(subcommand, &path, typed.clone())
         })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum LeaseAction {
+    Acquire,
+    Release,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -207,8 +212,7 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
     let fixed = match (id, parent, name) {
         ("mode", _, "start") | ("mode", "", "convert") => Fixed::Modes,
         ("git_profile", _, _) => Fixed::GitProfiles,
-        ("name", "acquire" | "release", "secret") => Fixed::Secrets,
-        ("profile", "acquire", "sim") => Fixed::SimulatorProfiles,
+        ("profile", "", "acquire") => Fixed::SimulatorProfiles,
         ("name", "demo", "start") => Fixed::Demos,
         ("name", "trigger", _) => Fixed::Triggers,
         ("agent", _, "start" | "convert") | ("agent", "review", "run") => Fixed::Agents,
@@ -277,16 +281,13 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         | ("spaces", "thread", "invite")
         | ("target", "review", "request")
         | ("parent", "", "reparent") => Some(Target::Spaces),
-        ("name", "acquire", "port") | ("ports", "demo", "start") => Some(Target::Ports),
-        ("pool", "acquire" | "release", "resource" | "repo") | ("resource", "acquire", "repo") => {
-            Some(Target::Pools)
-        }
-        ("member", "acquire", "resource") => Some(Target::Members),
-        ("name", "release", "port") => Some(Target::ReservedPorts),
-        ("name", "release", "sim") => Some(Target::SimNames),
-        ("lease", "release", _) => Some(Target::ResourceNames),
-        ("runtime", "acquire", "sim") => Some(Target::SimulatorRuntimes),
-        ("device", "acquire", "sim") => Some(Target::SimulatorDevices),
+        ("ports", "demo", "start") => Some(Target::Ports),
+        ("lease", "", "acquire") => Some(Target::Leases(LeaseAction::Acquire)),
+        ("lease", "", "release") => Some(Target::Leases(LeaseAction::Release)),
+        ("member", "", "acquire") => Some(Target::Members),
+        ("name", "", "release") => Some(Target::ResourceNames),
+        ("runtime", "", "acquire") => Some(Target::SimulatorRuntimes),
+        ("device", "", "acquire") => Some(Target::SimulatorDevices),
         ("edits", "edits", "claim" | "unclaim")
         | ("edits", "thread", "add" | "remove")
         | ("edits", "", "send") => Some(Target::Edits),

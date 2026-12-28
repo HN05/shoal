@@ -42,8 +42,6 @@ pub(super) struct Settings {
 #[derive(Default)]
 pub(super) struct ConfiguredNames {
     pub(super) git_profiles: Vec<String>,
-    /// Only those a scoped caller acquires, after approval.
-    pub(super) secrets: Vec<String>,
     pub(super) simulator_profiles: Vec<String>,
     pub(super) demos: Vec<String>,
     pub(super) triggers: Vec<String>,
@@ -263,7 +261,6 @@ pub(super) fn layered_settings(global: &Config, layers: &ConfigLayers) -> Settin
 }
 
 fn configured_names(global: &Config, settings: &Effective) -> ConfiguredNames {
-    let secrets = (settings.secrets.iter()).filter(|(_, secret)| secret.requires_approval);
     let simulators = &global.machine.simulators;
     ConfiguredNames {
         git_profiles: global
@@ -272,7 +269,6 @@ fn configured_names(global: &Config, settings: &Effective) -> ConfiguredNames {
             .names()
             .map(str::to_owned)
             .collect(),
-        secrets: secrets.map(|(name, _)| name.clone()).collect(),
         simulator_profiles: simulators.profiles.keys().cloned().collect(),
         demos: settings.demos.keys().cloned().collect(),
         triggers: trigger_names(global, Some(settings)),

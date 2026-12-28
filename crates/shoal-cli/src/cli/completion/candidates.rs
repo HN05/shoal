@@ -57,6 +57,7 @@ impl Typed {
         };
         let mut values = match target {
             Target::Selectors(accepts) => selectors::words(accepts, current),
+            Target::Leases(_) => leases::kinds(current),
             _ => Vec::new(),
         };
         let found = runtime.block_on(live(self.limit, self.candidates(target, current)));
@@ -105,6 +106,14 @@ impl Typed {
             Target::Machines => machines::members(&paths).await,
             Target::Selectors(accepts) => self.selector_entities(&paths, accepts, current).await,
             Target::NewBlockers => self.new_blockers(&paths, current).await,
+            Target::Leases(action) => {
+                let threads = self.selector_entities(&paths, one(&[Kind::Thread]), current);
+                let (leases, threads) =
+                    tokio::join!(self.lease_paths(&paths, action, current), threads);
+                let mut found = leases.unwrap_or_default();
+                found.extend(threads.unwrap_or_default());
+                Ok(found)
+            }
             Target::KeptBranches => {
                 repository::kept_branches(&paths, self.cleanup_repository.clone()).await
             }

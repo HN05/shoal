@@ -456,8 +456,8 @@ says what each command changes and what it requires.
 ### Holds on threads
 
 ```sh
-shoal acquire hold s3/t2 --reason "The design note"  # Keep this thread
-shoal release hold s3/t2
+shoal acquire s3/t2 --reason "The design note"  # Keep this thread
+shoal release s3/t2
 ```
 
 A thread goes at the end of the restore window once a removal leaves it one

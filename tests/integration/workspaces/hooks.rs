@@ -158,8 +158,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     fs::write(path.join("post_resource_acquire-fails"), "").unwrap();
     let output = fixture.run(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("hooked"),
         "--reason",
@@ -175,8 +174,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "signing",
+                "resources/signing",
                 "--space",
                 &fixture.id("waiter")
             ])
@@ -189,8 +187,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     assert_eq!(
         &fixture.ok(&[
             "acquire",
-            "resource",
-            "signing",
+            "resources/signing",
             "--space",
             &fixture.id("hooked")
         ]),
@@ -206,8 +203,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     for args in [
         vec![
             "release",
-            "resource",
-            "signing",
+            "resources/signing",
             "--space",
             &fixture.id("hooked"),
             "--name",
@@ -236,8 +232,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     .unwrap();
     fixture.ok(&[
         "release",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("hooked"),
         "--name",
@@ -245,8 +240,7 @@ test ! -f "$SHOAL_HOOK-fails" || { echo 'resource busy' >&2; exit 3; }
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("waiter"),
     ]);
@@ -275,8 +269,7 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
         .command()
         .args([
             "acquire",
-            "resource",
-            "signing",
+            "resources/signing",
             "--space",
             &fixture.id("hooked"),
         ])
@@ -293,15 +286,13 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
     for args in [
         vec![
             "acquire",
-            "resource",
-            "signing",
+            "resources/signing",
             "--space",
             &fixture.id("hooked"),
         ],
         vec![
             "release",
-            "resource",
-            "signing",
+            "resources/signing",
             "--space",
             &fixture.id("hooked"),
             "--name",
@@ -522,8 +513,7 @@ test ! -f "$HOME/fail-after" || { echo 'external cleanup failed' >&2; exit 8; }
     let path = Path::new(workspace["path"].as_str().unwrap());
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("hooked"),
     ]);
@@ -572,8 +562,7 @@ test ! -f "$HOME/fail-after" || { echo 'external cleanup failed' >&2; exit 8; }
     fixture.add("next");
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("next"),
     ]);

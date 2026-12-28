@@ -101,8 +101,8 @@ impl Target {
         let fixture = Fixture::with_config(Some("[resources.lock]\n"));
         let workspace = fixture.add("target");
         let id = workspace["id"].as_str().unwrap().to_owned();
-        fixture.ok(&["acquire", "port", "web", "--space", &id]);
-        fixture.ok(&["acquire", "resource", "lock", "--space", &id]);
+        fixture.ok(&["acquire", "ports/web", "--space", &id]);
+        fixture.ok(&["acquire", "resources/lock", "--space", &id]);
         for kind in ["port", "resource"] {
             let leases = fixture.ok(&["leases", kind, "--all"]);
             assert!(leases.to_string().contains(&id), "{kind}: {leases}");

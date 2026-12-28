@@ -271,11 +271,10 @@ fn wait_retained(fixture: &Fixture, name: &str, reason: &str) {
 fn merged_stops_agent_and_releases_resources_without_idle_delay() {
     let fixture = Fixture::with_config(Some("[cleanup.auto]\nenabled=false\n[resources.device]\n"));
     let workspace = fixture.add("merged");
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("merged")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("merged")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "device",
+        "resources/device",
         "--space",
         &fixture.id("merged"),
     ]);
@@ -1176,8 +1175,7 @@ fn merged_rechecks_head_after_removal_hooks() {
         if key == "hooks.pre_resource_release" {
             fixture.ok(&[
                 "acquire",
-                "resource",
-                "signing",
+                "resources/signing",
                 "--space",
                 &fixture.id("hook"),
             ]);
@@ -1211,8 +1209,7 @@ fn manual_removal_keeps_a_branch_its_hooks_committed_to() {
         if key == "hooks.pre_resource_release" {
             fixture.ok(&[
                 "acquire",
-                "resource",
-                "signing",
+                "resources/signing",
                 "--space",
                 &fixture.id("hook"),
             ]);

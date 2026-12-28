@@ -48,7 +48,7 @@ fn execution_scope_limits_management_and_expires() {
             .iter()
             .any(|entry| { entry["key"] == "setup.command" && entry["value"] == "setup.sh" })
     );
-    assert!(scoped(&["acquire", "port", "web"]).status.success());
+    assert!(scoped(&["acquire", "ports/web"]).status.success());
     let sibling_started = worker_path.join("sibling-started");
     let mut sibling = fixture
         .command()
@@ -131,7 +131,7 @@ fn execution_scope_limits_management_and_expires() {
             "--repo",
             fixture.repo.to_str().unwrap(),
         ],
-        vec!["acquire", "port", "web", "--space", &fixture.id("other")],
+        vec!["acquire", "ports/web", "--space", &fixture.id("other")],
         vec!["repo", "rename", fixture.repo.to_str().unwrap(), "changed"],
         vec!["repo", "config", fixture.repo.to_str().unwrap()],
         vec!["daemon", "stop"],
@@ -171,7 +171,7 @@ fn redirected_requests_are_inspected_without_prompting_or_deciding() {
     let pending = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let question = ask(
         &fixture,
@@ -242,7 +242,7 @@ fn approval_picker_inspects_before_deciding_the_selected_request() {
     let pending = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let id = pending["selector"].as_str().unwrap().to_owned();
     assert_eq!(fixture.ok(&["approvals", &id])["status"], "pending");
@@ -260,7 +260,7 @@ fn approval_prompt_accepts_only_case_insensitive_y_or_n() {
     let pending = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let id = pending["selector"].as_str().unwrap().to_owned();
     for response in ["yes\n", "x\n", "\n"] {
@@ -286,7 +286,7 @@ fn approval_list_shortcuts_decide_in_place_and_reload_the_list() {
             pending.push(pending_approval(scoped_command(
                 &fixture,
                 agent,
-                &["acquire", "port", "web", "--reason", "serve preview"],
+                &["acquire", "ports/web", "--reason", "serve preview"],
             )));
         }
         install_test_script(
@@ -345,7 +345,7 @@ fn approval_list_shortcuts_refuse_a_request_that_changed_since_it_was_listed() {
     let pending = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let id = pending["selector"].as_str().unwrap().to_owned();
     let row = approval_row(&fixture, &pending);
@@ -381,7 +381,7 @@ fn approval_list_shortcuts_find_requests_of_workspaces_below_the_caller() {
     let pending = pending_approval(scoped_command(
         &fixture,
         "child",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let row = approval_row(&fixture, &pending);
     let output = scoped_command(
@@ -580,12 +580,12 @@ fn approval_decisions_pick_an_omitted_pending_request() {
     let signing = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "resource", "signing", "--reason", "sign build"],
+        &["acquire", "resources/signing", "--reason", "sign build"],
     ));
     let web = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let (signing_row, web_row) = (
         approval_row(&fixture, &signing),
@@ -629,7 +629,7 @@ fn agents_withdraw_requests_they_no_longer_need() {
     let web = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "port", "web", "--reason", "serve preview"],
+        &["acquire", "ports/web", "--reason", "serve preview"],
     ));
     let id = web["selector"].as_str().unwrap().to_owned();
     let output = scoped_command(&fixture, "agent", &["approvals", "withdraw", &id]);
@@ -683,17 +683,16 @@ fn release_cancels_pending_requests_without_leases() {
     set_repository_toml(&fixture, "[ports.web]\nrequires_approval=true\n");
     fixture.add("agent");
     for args in [
-        &["acquire", "resource", "signing", "--reason", "sign build"][..],
-        &["acquire", "port", "web", "--reason", "serve preview"],
-        &["acquire", "secret", "TOKEN", "--reason", "sign build"],
+        &["acquire", "resources/signing", "--reason", "sign build"][..],
+        &["acquire", "ports/web", "--reason", "serve preview"],
+        &["acquire", "secrets/TOKEN", "--reason", "sign build"],
     ] {
         pending_approval(scoped_command(&fixture, "agent", args));
     }
     assert_eq!(fixture.ok(&["approvals"]).as_array().unwrap().len(), 3);
     let released = fixture.ok(&[
         "release",
-        "resource",
-        "signing",
+        "resources/signing",
         "--name",
         "default",
         "--space",
@@ -703,7 +702,7 @@ fn release_cancels_pending_requests_without_leases() {
         released["released"],
         serde_json::json!([{"kind": "resource", "pool": "signing", "name": "default"}])
     );
-    let released = fixture.ok(&["release", "--space", &fixture.id("agent")]);
+    let released = fixture.ok(&["release", "--yes", "--space", &fixture.id("agent")]);
     assert_eq!(
         released["released"],
         serde_json::json!([{"kind": "port", "name": "web"}, {"kind": "secret", "name": "TOKEN"}])
@@ -723,7 +722,7 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     let mut fixture = Fixture::with_config(Some("[resources.signing]\nrequires_approval=true\n"));
     fixture.add("agent");
     fixture.add("human");
-    let args = ["acquire", "resource", "signing", "--reason", "sign build"];
+    let args = ["acquire", "resources/signing", "--reason", "sign build"];
     let pending = pending_approval(scoped_command(&fixture, "agent", &args));
     let id = pending["selector"].as_str().unwrap().to_owned();
     let id = id.as_str();
@@ -778,8 +777,7 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     assert!(other.as_array().unwrap().is_empty());
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("human"),
     ]);
@@ -792,8 +790,7 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     assert_eq!(busy["code"], "resource_busy");
     fixture.ok(&[
         "release",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("human"),
         "--name",
@@ -804,7 +801,7 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
         scoped_command(
             &fixture,
             "agent",
-            &["release", "resource", "signing", "--name", "default"]
+            &["release", "resources/signing", "--name", "default"]
         )
         .status
         .success()
@@ -821,8 +818,7 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     assert_eq!(denied["code"], "approval_denied");
     fixture.ok(&[
         "release",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("agent"),
         "--name",
@@ -842,14 +838,13 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
     fixture.add("agent");
     fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("human"),
         "--member",
         "alpha",
     ]);
-    let args = ["acquire", "resource", "devices", "--reason", "test device"];
+    let args = ["acquire", "resources/devices", "--reason", "test device"];
     let pending = pending_approval(scoped_command(&fixture, "agent", &args));
     let id = pending["selector"].as_str().unwrap().to_owned();
     let id = id.as_str();
@@ -870,13 +865,12 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
     let changed = scoped_command(
         &fixture,
         "agent",
-        &["acquire", "resource", "devices", "--member", "beta"],
+        &["acquire", "resources/devices", "--member", "beta"],
     );
     assert!(!changed.status.success());
     fixture.ok(&[
         "release",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("human"),
         "--name",
@@ -899,8 +893,7 @@ fn workspace_approvals_survive_release_but_do_not_expand_access_modes() {
     fixture.add("agent");
     let args = [
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--mode",
         "read",
         "--reason",
@@ -915,8 +908,7 @@ fn workspace_approvals_survive_release_but_do_not_expand_access_modes() {
     assert!(scoped_command(&fixture, "agent", &args).status.success());
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("agent"),
         "--name",
@@ -926,8 +918,7 @@ fn workspace_approvals_survive_release_but_do_not_expand_access_modes() {
     assert!(scoped_command(&fixture, "agent", &args).status.success());
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("agent"),
         "--name",
@@ -938,8 +929,7 @@ fn workspace_approvals_survive_release_but_do_not_expand_access_modes() {
         "agent",
         &[
             "acquire",
-            "resource",
-            "cache",
+            "resources/cache",
             "--mode",
             "write",
             "--reason",
@@ -960,7 +950,7 @@ fn port_approvals_bind_overrides_and_follow_both_lifetimes() {
             &format!("[ports.web]\nrequires_approval=true\napproval_lifetime='{lifetime}'\n"),
         );
         fixture.add("agent");
-        let args = ["acquire", "port", "web", "--reason", "serve preview"];
+        let args = ["acquire", "ports/web", "--reason", "serve preview"];
         let pending = pending_approval(scoped_command(&fixture, "agent", &args));
         assert!(
             fixture.ok(&["leases", "port", "--space", &fixture.id("agent")])["reserved"]
@@ -977,8 +967,7 @@ fn port_approvals_bind_overrides_and_follow_both_lifetimes() {
                 "agent",
                 &[
                     "acquire",
-                    "port",
-                    "web",
+                    "ports/web",
                     "--env",
                     "OTHER_PORT",
                     "--reason",
@@ -990,7 +979,7 @@ fn port_approvals_bind_overrides_and_follow_both_lifetimes() {
         );
         fixture.restart();
         assert!(scoped_command(&fixture, "agent", &args).status.success());
-        fixture.ok(&["release", "port", "web", "--space", &fixture.id("agent")]);
+        fixture.ok(&["release", "ports/web", "--space", &fixture.id("agent")]);
         let next = scoped_command(&fixture, "agent", &args);
         if lifetime == "workspace" {
             assert!(
@@ -1001,7 +990,7 @@ fn port_approvals_bind_overrides_and_follow_both_lifetimes() {
         } else {
             assert_eq!(pending_approval(next)["status"], "pending");
         }
-        fixture.ok(&["release", "port", "web", "--space", &fixture.id("agent")]);
+        fixture.ok(&["release", "ports/web", "--space", &fixture.id("agent")]);
     }
 }
 
@@ -1015,11 +1004,11 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
     let mut fixture = Fixture::with_tools(Some(&config), true);
     commit_resource_config(&fixture.repo, "[simulators]\nrequires_approval=false\n");
     fixture.add("agent");
-    let args = ["acquire", "sim", "--reason", "test app"];
+    let args = ["acquire", "sims", "--reason", "test app"];
     let pending = pending_approval(scoped_command(&fixture, "agent", &args));
     let explicit = [
         "acquire",
-        "sim",
+        "sims",
         "--device",
         "type.Phone",
         "--runtime",
@@ -1044,52 +1033,43 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
         pending["selector"].as_str().unwrap(),
     ]);
     assert!(scoped_command(&fixture, "agent", &args).status.success());
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("agent"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("agent")]);
     fixture.restart();
     assert!(
         scoped_command(&fixture, "agent", &explicit)
             .status
             .success()
     );
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("agent"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("agent")]);
     let clean = pending_approval(scoped_command(
         &fixture,
         "agent",
-        &["acquire", "sim", "--clean", "--reason", "isolate app state"],
+        &[
+            "acquire",
+            "sims",
+            "--clean",
+            "--reason",
+            "isolate app state",
+        ],
     ));
     assert_ne!(clean["selector"], pending["selector"]);
     fixture.ok(&["approvals", "--deny", clean["selector"].as_str().unwrap()]);
     let denied = refused_json(
-        "scoped acquire sim --clean",
+        "scoped acquire sims --clean",
         &scoped_command(
             &fixture,
             "agent",
-            &["acquire", "sim", "--clean", "--reason", "isolate app state"],
+            &[
+                "acquire",
+                "sims",
+                "--clean",
+                "--reason",
+                "isolate app state",
+            ],
         ),
     );
     assert_eq!(denied["code"], "approval_denied");
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("agent"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("agent")]);
     let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
     assert!(!events.contains("\"erase\""), "{events}");
     let child = fixture
@@ -1102,7 +1082,7 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
             support::shoal_binary(),
             "--json",
             "acquire",
-            "sim",
+            "sims",
             "--clean",
             "--reason",
             "reset test data",
@@ -1122,7 +1102,7 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
             .map(|request| request["selector"].as_str().unwrap().to_owned())
     });
     fixture.ok(&["approvals", "--approve", &id]);
-    finished("queued acquire sim --clean", child);
+    finished("queued acquire sims --clean", child);
     let history = fixture.ok(&["history", "sim", "--workspace", &fixture.id("agent")]);
     assert_eq!(history[0]["status"], "acquired");
     assert_eq!(
@@ -1149,7 +1129,7 @@ fn simulator_approval_defaults_layer_per_option_and_release_expires_lease_grants
     let fixture = Fixture::with_tools(Some(&config), true);
     commit_resource_config(&fixture.repo, "[simulators]\napproval_lifetime='lease'\n");
     fixture.add("agent");
-    let args = ["acquire", "sim", "--reason", "test app"];
+    let args = ["acquire", "sims", "--reason", "test app"];
     let pending = pending_approval(scoped_command(&fixture, "agent", &args));
     assert_eq!(pending["lifetime"], "lease");
     fixture.ok(&[
@@ -1158,26 +1138,12 @@ fn simulator_approval_defaults_layer_per_option_and_release_expires_lease_grants
         pending["selector"].as_str().unwrap(),
     ]);
     assert!(scoped_command(&fixture, "agent", &args).status.success());
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("agent"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("agent")]);
     assert_eq!(
         pending_approval(scoped_command(&fixture, "agent", &args))["status"],
         "pending"
     );
-    fixture.ok(&[
-        "release",
-        "sim",
-        "--name",
-        "default",
-        "--space",
-        &fixture.id("agent"),
-    ]);
+    fixture.ok(&["release", "sims/default", "--space", &fixture.id("agent")]);
 }
 
 #[test]
@@ -1197,7 +1163,7 @@ fn exported_scopes_request_simulator_approval_before_mutations() {
             .command()
             .envs(&values)
             .current_dir(workspace["path"].as_str().unwrap())
-            .args(["--json", "acquire", "sim"])
+            .args(["--json", "acquire", "sims"])
             .args(args)
             .output()
             .unwrap()
@@ -1206,9 +1172,7 @@ fn exported_scopes_request_simulator_approval_before_mutations() {
     fixture.ok(&["approvals", "--deny", pending["selector"].as_str().unwrap()]);
     fixture.ok(&[
         "release",
-        "sim",
-        "--name",
-        "default",
+        "sims/default",
         "--space",
         &fixture.id("external"),
     ]);
@@ -1228,7 +1192,7 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     let config = "[resources.signing]\nrequires_approval=true\n";
     let mut fixture = Fixture::with_config(Some(config));
     let workspace = fixture.add("agent");
-    let args = ["acquire", "resource", "signing", "--reason", "sign build"];
+    let args = ["acquire", "resources/signing", "--reason", "sign build"];
     let previous = pending_approval(scoped_command(&fixture, "agent", &args));
     fs::write(fixture.root.path().join(".config/shoal/config.toml"), "").unwrap();
     fs::write(
@@ -1248,8 +1212,7 @@ fn releasing_resource_names_clears_requests_from_previous_pool_scopes() {
     assert!(acquired.status.success(), "{}", printed(&acquired));
     fixture.ok(&[
         "release",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("agent"),
         "--name",
@@ -1270,11 +1233,10 @@ fn exported_environment_delivers_ports_and_confines_external_processes() {
     commit_resource_config(&fixture.repo, "setup.command = 'setup.sh'\n");
     let workspace = fixture.add("external");
     fixture.add("other");
-    let web = fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("external")]);
+    let web = fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("external")]);
     let api = fixture.ok(&[
         "acquire",
-        "port",
-        "api",
+        "ports/api",
         "--space",
         &fixture.id("external"),
         "--env",

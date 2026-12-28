@@ -66,6 +66,8 @@ fn offers(completion: Completion, kind: Kind, set: bool, member: bool) -> bool {
         Target::Repositories => one(Kind::Repository),
         Target::Machines => one(Kind::Machine),
         Target::Threads => one(Kind::Thread),
+        // Its parser tells a lease from the space's other members.
+        Target::Leases(_) => one(Kind::Thread) || (kind == Kind::Space && member),
         Target::ApprovalRequests => one(Kind::Approval),
         Target::Reviews | Target::UnpublishedReviews => one(Kind::Review),
         _ => false,

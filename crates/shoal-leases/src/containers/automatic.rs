@@ -88,7 +88,7 @@ fn started_or_refused(acquisition: ContainerAcquisition) -> Result<()> {
             Err(anyhow!("port {} waits for an approval", request.name))
         }
         ContainerAcquisition::Suggested(suggestion) => Err(anyhow!(
-            "port {}: {} is in use; reserve {} with `shoal acquire port {} --port {}`",
+            "port {}: {} is in use; reserve {} with `shoal acquire ports/{} --port {}`",
             suggestion.name,
             suggestion.requested_port,
             suggestion.suggested_port,

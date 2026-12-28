@@ -21,8 +21,8 @@ and prompts, including when adding a new way to select a target.
 - Keep space operations (`start`, `merge`) and shared verbs (`view`, `send`)
   at the top level. Extend shared verbs when adding a linked item kind.
   Where a verb selects linked items, take the item directly (`view ci2765`),
-  its kind (`view ci`) or all linked items (`view`). Lease verbs take the
-  kind first, as in `acquire port web`.
+  its kind (`view ci`) or all linked items (`view`). `acquire` and `release`
+  take the path `view` shows a lease by, as in `acquire ports/web`.
 - Group other actions by subject, as in `pr close` and `ci ls`. Use `ls` or
   a descriptive noun for printed lists. Reserve `list` for pickers.
 - Use *space* and `--space` for commands that work with or without a worktree.
@@ -540,7 +540,9 @@ Every command declares itself a read or an action, a closed type each leaf
 command states. A read only returns. An action that acts on every member of
 a set, such as `shoal rm m1/s:done`, lists each member by its selector and
 asks, whatever the set holds. So does one that discards more than it names:
-`shoal rm s43` lists the spaces below `s43` and asks. Other actions act at
+`shoal rm s43` lists the spaces below `s43` and asks. A kind or a pool of
+leases is a set too: `shoal release resources/devices` lists each lease it
+releases, and releases those alone. Other actions act at
 once. `--yes` answers, however long the list, and is needed without a
 terminal; the list is printed then too. `--force` only overrides a
 protection that would otherwise refuse, such as unmerged work, and a list's

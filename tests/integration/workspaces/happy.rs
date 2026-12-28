@@ -103,8 +103,7 @@ fn happy_sessions_launch_detached_tracked_and_stop_with_the_workspace() {
             let workspace = fixture.add(&name);
             fixture.ok(&[
                 "acquire",
-                "port",
-                "web",
+                "ports/web",
                 "--space",
                 &fixture.id(&name),
                 "--reason",

@@ -1998,7 +1998,7 @@ approval_lifetime = "lease"
 ```
 
 `preferred` orders the [simulator profiles](#simulators) that
-`shoal acquire sim` tries, globally or per repository. Flags override it.
+`shoal acquire sims` tries, globally or per repository. Flags override it.
 
 ### Containers
 
@@ -2011,7 +2011,7 @@ start = "acquire"              # Or "setup"
 
 - `compose` gives each workspace its own Compose project from that file.
   Without it, the repository's workspaces have no containers.
-- `ports` lists named ports to reserve, as `shoal acquire port` does, so their
+- `ports` lists named ports to reserve, as `shoal acquire ports/NAME` does, so their
   `[ports.<name>]` tables apply. The project reads each from its variable,
   such as `${SHOAL_PORT_DB}`.
 - `start = "setup"` starts the project once setup readies the workspace,

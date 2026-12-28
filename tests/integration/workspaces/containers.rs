@@ -44,7 +44,7 @@ fn each_workspace_runs_its_own_project_on_its_reserved_ports() {
     assert_eq!(first["runtime"], "docker");
     assert_eq!(first["acquirer"]["kind"], "user");
 
-    let port = fixture.ok(&["acquire", "port", "db", "--space", &fixture.id("first")]);
+    let port = fixture.ok(&["acquire", "ports/db", "--space", &fixture.id("first")]);
     let ups: Vec<Value> = (compose_events(&fixture).into_iter())
         .filter(|event| event["command"] == "up")
         .collect();
@@ -101,6 +101,34 @@ fn release_stops_the_project_and_keeps_its_ports() {
 }
 
 #[test]
+fn containers_that_fail_to_stop_keep_their_ports_in_a_release_of_everything() {
+    let fixture = with_containers(
+        "[containers]\ncompose = 'compose.yaml'\nports = ['db']\n[resources.devices]\ncapacity = 1\n",
+    );
+    fixture.add("worker");
+    let space = fixture.id("worker");
+    fixture.ok(&["acquire", "containers", "--space", &space]);
+    fixture.ok(&["acquire", "resources/devices", "--space", &space]);
+    let ports = || fixture.ok(&["leases", "port", "--space", &space])["reserved"].clone();
+    let reserved = ports();
+    fs::write(fixture.root.path().join("compose-fail"), "stop").unwrap();
+    let failed = fixture.run(&["release", "--yes", "--space", &space]);
+    assert!(!failed.status.success(), "{}", printed(&failed));
+    let said = printed(&failed).to_string();
+    assert!(said.contains("injected stop failure"), "{said}");
+    assert!(said.contains("release ports/db"), "{said}");
+    assert!(
+        said.contains("released resources/devices/default"),
+        "{said}"
+    );
+    assert_eq!(ports(), reserved);
+
+    fs::remove_file(fixture.root.path().join("compose-fail")).unwrap();
+    fixture.ok(&["release", "--yes", "--space", &space]);
+    assert_eq!(ports(), json!([]));
+}
+
+#[test]
 fn a_workspaces_running_containers_count_in_its_usage() {
     let fixture = with_containers(CONTAINERS);
     fixture.add("worker");
@@ -132,7 +160,7 @@ fn a_failed_start_is_recorded_and_retried_by_the_next_acquire() {
     assert_eq!(project["state"], "failed");
     let status_cleanup = fixture.section(&space, "cleanup");
     assert_eq!(status_cleanup["reason"]["reason"], "containers");
-    fixture.ok(&["release", "--space", &space]);
+    fixture.ok(&["release", "--yes", "--space", &space]);
     assert_eq!(commands(&fixture, &project["project"]), ["up", "stop"]);
 
     fs::remove_file(fixture.root.path().join("compose-fail")).unwrap();

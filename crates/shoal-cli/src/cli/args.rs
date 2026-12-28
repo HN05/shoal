@@ -9,6 +9,7 @@ mod forge;
 pub mod integration;
 pub mod internal;
 pub mod items;
+pub mod lease_paths;
 pub mod lifecycle;
 pub mod merge;
 pub mod network;

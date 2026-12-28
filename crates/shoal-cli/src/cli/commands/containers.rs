@@ -1,8 +1,6 @@
-use crate::cli::args::resources::{AcquireContainersArgs, LeasesArgs};
+use crate::cli::args::resources::{AcquireArgs, LeasesArgs};
 use crate::cli::context::CommandContext;
-use crate::cli::leaf::{Effect, LeafCommand};
 use crate::cli::ui::Acting;
-use crate::client::output::leases::ContainersAcquired;
 use anyhow::Result;
 
 use crate::client::output::leases::Suggested;
@@ -20,16 +18,8 @@ use shoal_protocol::space_names::SpaceSelector;
 
 use super::workspace_overviews;
 
-/// Exit 2 means a port the containers reserve was not reserved: it waits for
-/// approval, or its preferred port is taken.
-impl LeafCommand for AcquireContainersArgs {
-    const PATH: &'static [&'static str] = &["acquire", "containers"];
-    const EFFECT: Effect = Effect::Action;
-    type Output = ContainersAcquired;
-}
-
 pub(super) async fn acquire(
-    ctx: &CommandContext<AcquireContainersArgs>,
+    ctx: &CommandContext<AcquireArgs>,
     workspace: SpaceSelector,
     reason: Option<String>,
 ) -> Result<i32> {
@@ -46,7 +36,7 @@ pub(super) async fn acquire(
         ContainerAcquisition::Suggested(proposal) => {
             let text = format!(
                 "{}: port {} unavailable; reserve the suggested one with \
-                 `shoal acquire port {} --port {}`, then acquire the containers again",
+                 `shoal acquire ports/{} --port {}`, then acquire the containers again",
                 proposal.name, proposal.requested_port, proposal.name, proposal.suggested_port
             );
             let suggested = Suggested {

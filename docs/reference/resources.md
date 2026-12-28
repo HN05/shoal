@@ -59,12 +59,25 @@ space, and otherwise only your own space's.
 
 ## Acquire
 
-Use `shoal acquire` with [port](#ports), [sim](#simulators),
-[containers](#containers), [resource](#resource-pools) or
-[repo](#related-repositories). Select another workspace with `--space`.
+`shoal acquire` takes the path of the lease you want, as `view` shows it in
+the [catalog](#view-what-you-can-acquire):
+
+```sh
+shoal acquire ports/web                                # A port of this space
+shoal acquire s12/ports/web                            # The same port of space 12
+shoal acquire resources/devices/tests                  # The lease tests in a pool
+shoal acquire resources/devices --member beta --name tests
+```
+
+See [ports](#ports), [simulators](#simulators), [containers](#containers),
+[resource pools](#resource-pools) and [repositories](#related-repositories)
+for the options of each. A path without a space takes the space from
+`--space`, `--pr` or `--issue`, else your current one.
+
 Leases survive the acquiring command and daemon restarts. For simulators
-and permits use different `--name` values to hold several. Repeating a
-name returns the existing lease. The default name is `default`.
+and permits use different names to hold several. Repeating a name returns the
+existing lease. A simulator or permit you leave unnamed is named `default`,
+as in `sims/default`.
 
 See also [secret approval](agents.md#secret-approval) and [holds](removal.md#holds).
 
@@ -110,20 +123,32 @@ restart and may change order.
 
 ## Release
 
-**Stop using a resource before releasing it.** Use a kind and optional
-pool or port name to narrow the release. Add `--name` for a specific
-named permit or simulator. Without a name you can release several leases.
+**Stop using a resource before releasing it.** `shoal release` takes the same
+paths, which you can copy from `shoal view s12/leases`:
 
-Bare `shoal release` releases all workspace leases and active approval
-requests in order until the first failure. Release a hold on a thread with
-`shoal release hold`. A selection that matches nothing fails.
+```sh
+shoal release ports/web                 # One lease
+shoal release s12/resources/devices     # Every lease of space 12 in a pool
+shoal release sims                      # Every simulator lease
+shoal release                           # Every lease and approval request
+```
+
+A path to one lease releases it at once. A pool, a kind and a bare
+`shoal release` list what they release and ask. Without a terminal, pass
+`--yes`. Shoal then releases exactly the listed leases: one acquired meanwhile
+stays, and one released meanwhile is passed over. When one fails, Shoal still
+releases the others and reports the failure. When containers fail to stop, it
+keeps the space's ports, which they may still use.
+
+A path that matches no lease and no request fails. A bare release never
+releases a hold on a thread. Release that with `shoal release s3/t2`.
 
 ## Ports
 
 ```sh
-shoal acquire port api --port 3001 --env API_PORT --reason "HTTP API"
+shoal acquire ports/api --port 3001 --env API_PORT --reason "HTTP API"
 shoal run -- sh -c 'echo "$API_PORT"'
-shoal release port api
+shoal release ports/api
 ```
 
 A TCP reservation survives `shoal stop`. Later commands receive
@@ -142,9 +167,9 @@ profiles. Use the returned UDID with `simctl`. The selector `booted` can
 target another workspace's device.
 
 ```sh
-shoal acquire sim --name tests --queue
+shoal acquire sims/tests --queue
 shoal leases sim
-shoal release sim --name tests
+shoal release sims/tests
 ```
 
 Use `--profile` or `--device` to override [preferences](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#simulator-preferences).
@@ -158,7 +183,7 @@ idle deletion or workspace removal.
 ### Clean devices
 
 For a fresh or erased device use
-`shoal acquire sim --clean --reason "Verify first launch"` before taking
+`shoal acquire sims --clean --reason "Verify first launch"` before taking
 a lease. Shoal cannot erase a leased device. Check `shoal history sim`
 for outcomes and estimated app loss, including failed or busy requests.
 The audit trail survives workspace removal.
@@ -186,9 +211,9 @@ only that named lease.
 
 ```sh
 shoal catalog resource
-shoal acquire resource devices --name tests --queue
+shoal acquire resources/devices/tests --queue
 shoal leases resource
-shoal release resource devices --name tests
+shoal release resources/devices/tests
 ```
 
 Global [pools](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#resource-pools)
@@ -210,7 +235,7 @@ its name, ID or remote URL. A URL matches the registration with the same
 remote over any transport. Register it first with
 `shoal repo add <url>`.
 
-`shoal catalog repo` lists them. `shoal acquire repo server` returns a read
+`shoal catalog repo` lists them. `shoal acquire repos/server` returns a read
 lease, with `repository.id` and `repository.path` in its JSON. A scoped caller
 acquires one without the `admin` permission. Only `read` leases exist, and
 readers share the one permit.

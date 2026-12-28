@@ -1068,7 +1068,7 @@ can ask.
 
 `shoal catalog secret` lists the configured secrets with their tools and
 approval settings, without their values. The agent requests access with
-`shoal acquire secret NAME --reason ...`, and the user decides with
+`shoal acquire secrets/NAME --reason ...`, and the user decides with
 `shoal approvals`.
 
 Each run of a listed tool in a workspace asks the daemon about every secret it
@@ -1077,7 +1077,7 @@ workspace holds a grant for the secret's current `value` and `tools`.
 Otherwise the run fails, naming the pending or denied request, or the `acquire`
 command when there is none. A run that cleared `SHOAL_SCOPE_TOKEN` fails too.
 
-`shoal release secret NAME` cancels the request or ends a lease grant.
+`shoal release secrets/NAME` cancels the request or ends a lease grant.
 
 ## Agent state
 

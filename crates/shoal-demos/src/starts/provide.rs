@@ -17,7 +17,7 @@ use crate::{
     daemon::{Daemon, Reserved},
 };
 
-/// The lease `shoal acquire sim` takes by default, so the demo shows the
+/// The lease `shoal acquire sims` takes by default, so the demo shows the
 /// device the agent installed on.
 const SIM_LEASE: &str = "default";
 

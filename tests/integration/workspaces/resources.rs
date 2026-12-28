@@ -8,8 +8,7 @@ fn ports_are_named_idempotent_exported_and_released_with_the_workspace() {
     fixture.add("second");
     let web = fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("first"),
         "--reason",
@@ -17,7 +16,7 @@ fn ports_are_named_idempotent_exported_and_released_with_the_workspace() {
     ]);
     assert_eq!(web["env_var"], "SHOAL_PORT_WEB");
     assert_eq!(
-        fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("first")]),
+        fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("first")]),
         web
     );
     let port = web["port"].to_string();
@@ -25,8 +24,7 @@ fn ports_are_named_idempotent_exported_and_released_with_the_workspace() {
         !fixture
             .run(&[
                 "acquire",
-                "port",
-                "web",
+                "ports/web",
                 "--space",
                 &fixture.id("second"),
                 "--port",
@@ -37,8 +35,7 @@ fn ports_are_named_idempotent_exported_and_released_with_the_workspace() {
     );
     let api = fixture.ok(&[
         "acquire",
-        "port",
-        "api",
+        "ports/api",
         "--space",
         &fixture.id("first"),
         "--env",
@@ -106,14 +103,13 @@ fn ports_are_named_idempotent_exported_and_released_with_the_workspace() {
     );
     fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("second"),
         "--port",
         &port,
     ]);
-    fixture.ok(&["release", "port", "web", "--space", &fixture.id("second")]);
+    fixture.ok(&["release", "ports/web", "--space", &fixture.id("second")]);
     assert_eq!(
         fixture.ok(&["leases", "port", "--space", &fixture.id("second")])["reserved"],
         serde_json::json!([])
@@ -131,8 +127,7 @@ fn ports_avoid_listeners_and_concurrent_allocations_are_unique_and_persistent() 
         !fixture
             .run(&[
                 "acquire",
-                "port",
-                "occupied",
+                "ports/occupied",
                 "--space",
                 &fixture.id("ports"),
                 "--port",
@@ -150,8 +145,7 @@ fn ports_avoid_listeners_and_concurrent_allocations_are_unique_and_persistent() 
                 .args([
                     "--json",
                     "acquire",
-                    "port",
-                    &format!("server{i}"),
+                    &format!("ports/server{i}"),
                     "--space",
                     &fixture.id("ports"),
                 ])
@@ -189,12 +183,12 @@ fn repository_config_sets_the_automatic_port_range() {
     )
     .unwrap();
     assert_eq!(
-        fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("ranged")])["port"],
+        fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("ranged")])["port"],
         first
     );
     assert!(
         !fixture
-            .run(&["acquire", "port", "api", "--space", &fixture.id("ranged")])
+            .run(&["acquire", "ports/api", "--space", &fixture.id("ranged")])
             .status
             .success()
     );
@@ -205,11 +199,11 @@ fn repository_config_sets_the_automatic_port_range() {
     };
     save(&format!("[ports]\nstart={second}\nend={second}\n"));
     assert_eq!(
-        fixture.ok(&["acquire", "port", "api", "--space", &fixture.id("ranged")])["port"],
+        fixture.ok(&["acquire", "ports/api", "--space", &fixture.id("ranged")])["port"],
         second
     );
     save("[ports]\nend=1\n");
-    let output = fixture.run(&["acquire", "port", "db", "--space", &fixture.id("ranged")]);
+    let output = fixture.run(&["acquire", "ports/db", "--space", &fixture.id("ranged")]);
     assert!(!output.status.success());
 }
 
@@ -234,8 +228,7 @@ fn port_range_exhaustion_and_release() -> bool {
         fixture.run(&[
             "--json",
             "acquire",
-            "port",
-            name,
+            &format!("ports/{name}"),
             "--space",
             &fixture.id("limited"),
         ])
@@ -247,7 +240,7 @@ fn port_range_exhaustion_and_release() -> bool {
     };
     assert_eq!(lease["port"], number);
     assert!(!acquire("api").status.success());
-    fixture.ok(&["release", "port", "web", "--space", &fixture.id("limited")]);
+    fixture.ok(&["release", "ports/web", "--space", &fixture.id("limited")]);
     let Some(lease) = port_lease(acquire("api")) else {
         return false;
     };
@@ -373,8 +366,7 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     let proposal = fixture.run(&[
         "--json",
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("configured"),
     ]);
@@ -388,26 +380,13 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     let accepted = accept_suggested_port(&fixture, &fixture.id("configured"), proposal);
     assert_eq!(accepted["env_var"], "PORT");
     assert_eq!(
-        fixture.ok(&[
-            "acquire",
-            "port",
-            "web",
-            "--space",
-            &fixture.id("configured")
-        ]),
+        fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("configured")]),
         accepted
     );
-    fixture.ok(&[
-        "release",
-        "port",
-        "web",
-        "--space",
-        &fixture.id("configured"),
-    ]);
+    fixture.ok(&["release", "ports/web", "--space", &fixture.id("configured")]);
     let automatic = fixture.ok(&[
         "acquire",
-        "port",
-        "web",
+        "ports/web",
         "--space",
         &fixture.id("configured"),
         "--on-conflict",
@@ -415,13 +394,7 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
     ]);
     assert_ne!(automatic["port"], preferred);
     assert_eq!(
-        fixture.ok(&[
-            "acquire",
-            "port",
-            "web",
-            "--space",
-            &fixture.id("configured")
-        ]),
+        fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("configured")]),
         automatic
     );
     fs::create_dir(path.join(".shoal")).unwrap();
@@ -445,7 +418,13 @@ fn accept_suggested_port(fixture: &Fixture, workspace: &str, mut proposal: Value
     for _ in 0..5 {
         let suggested = proposal["suggested_port"].to_string();
         let output = fixture.run(&[
-            "--json", "acquire", "port", "web", "--space", workspace, "--port", &suggested,
+            "--json",
+            "acquire",
+            "ports/web",
+            "--space",
+            workspace,
+            "--port",
+            &suggested,
         ]);
         assert!(
             matches!(output.status.code(), Some(0 | 2)),
@@ -480,11 +459,10 @@ capacity = 2
 fn acquire_selects_the_lease_kind() {
     let fixture = Fixture::with_config(Some(RESOURCE_CONFIG));
     fixture.add("first");
-    fixture.ok(&["acquire", "port", "web", "--space", &fixture.id("first")]);
+    fixture.ok(&["acquire", "ports/web", "--space", &fixture.id("first")]);
     let lease = fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--member",
         "beta",
         "--name",
@@ -493,13 +471,7 @@ fn acquire_selects_the_lease_kind() {
         &fixture.id("first"),
     ]);
     assert_eq!(lease["resource"], "beta");
-    let repo = fixture.run(&[
-        "acquire",
-        "repo",
-        "signing",
-        "--space",
-        &fixture.id("first"),
-    ]);
+    let repo = fixture.run(&["acquire", "repos/signing", "--space", &fixture.id("first")]);
     assert!(!repo.status.success());
     let leases = fixture.ok(&["leases", "--space", &fixture.id("first")]);
     assert_eq!(leases["ports"]["reserved"][0]["name"], "web");
@@ -529,21 +501,20 @@ fn release_narrows_from_every_lease_to_one_kind_or_item() {
     let fixture = Fixture::with_config(Some(RESOURCE_CONFIG));
     fixture.add("first");
     for args in [
-        vec!["acquire", "port", "web"],
-        vec!["acquire", "resource", "devices", "--name", "a"],
-        vec!["acquire", "resource", "devices", "--name", "b"],
-        vec!["acquire", "resource", "signing"],
+        vec!["acquire", "ports/web"],
+        vec!["acquire", "resources/devices", "--name", "a"],
+        vec!["acquire", "resources/devices", "--name", "b"],
+        vec!["acquire", "resources/signing"],
     ] {
         fixture.ok(&[args, vec!["--space", &fixture.id("first")]].concat());
     }
     let released = |args: &[&str]| {
-        fixture.ok(&[&["release", "--space", &fixture.id("first")], args].concat())["released"]
+        fixture.ok(&[&["release", "--yes", "--space", &fixture.id("first")], args].concat())["released"]
             .clone()
     };
     let mismatch = fixture.run(&[
         "release",
-        "repo",
-        "devices",
+        "repos/devices",
         "--name",
         "a",
         "--space",
@@ -551,15 +522,15 @@ fn release_narrows_from_every_lease_to_one_kind_or_item() {
     ]);
     assert!(!mismatch.status.success());
     assert_eq!(
-        released(&["resource", "devices", "--name", "a"]),
+        released(&["resources/devices", "--name", "a"]),
         serde_json::json!([{"kind": "resource", "pool": "devices", "name": "a"}])
     );
     assert_eq!(
-        released(&["resource", "devices"]),
+        released(&["resources/devices"]),
         serde_json::json!([{"kind": "resource", "pool": "devices", "name": "b"}])
     );
     assert_eq!(
-        released(&["port"]),
+        released(&["ports"]),
         serde_json::json!([{"kind": "port", "name": "web"}])
     );
     assert_eq!(
@@ -568,7 +539,7 @@ fn release_narrows_from_every_lease_to_one_kind_or_item() {
     );
     assert!(
         !fixture
-            .run(&["release", "--space", &fixture.id("first")])
+            .run(&["release", "--yes", "--space", &fixture.id("first")])
             .status
             .success()
     );
@@ -585,8 +556,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     fixture.add("third");
     let first = fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("first"),
     ]);
@@ -594,8 +564,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "resource",
-            "devices",
+            "resources/devices",
             "--space",
             &fixture.id("first")
         ]),
@@ -605,8 +574,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "devices",
+                "resources/devices",
                 "--space",
                 &fixture.id("second"),
                 "--member",
@@ -618,8 +586,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     );
     fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("second"),
         "--member",
@@ -628,8 +595,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     let busy = fixture.run(&[
         "--json",
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("third"),
         "--member",
@@ -642,8 +608,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     );
     fixture.ok(&[
         "release",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("first"),
         "--name",
@@ -651,8 +616,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("third"),
         "--member",
@@ -676,8 +640,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     assert_eq!(beta["used"], 2);
     fixture.ok(&[
         "release",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("second"),
         "--name",
@@ -685,8 +648,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "devices",
+        "resources/devices",
         "--space",
         &fixture.id("third"),
         "--member",
@@ -705,8 +667,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     );
     let lock = fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("first"),
     ]);
@@ -716,8 +677,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "signing",
+                "resources/signing",
                 "--space",
                 &fixture.id("second")
             ])
@@ -728,8 +688,7 @@ fn resources_enforce_pool_and_member_capacity_and_named_permits() {
     fixture.ok(&["rm", "--wait", &fixture.id("first")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("second"),
     ]);
@@ -754,8 +713,7 @@ fn resource_claims_are_atomic_persistent_and_wait_for_release() {
                 .args([
                     "--json",
                     "acquire",
-                    "resource",
-                    "workers",
+                    "resources/workers",
                     "--space",
                     &fixture.id("worker"),
                     "--name",
@@ -793,8 +751,7 @@ fn resource_claims_are_atomic_persistent_and_wait_for_release() {
         .args([
             "--json",
             "acquire",
-            "resource",
-            "workers",
+            "resources/workers",
             "--space",
             &fixture.id("worker"),
             "--name",
@@ -809,8 +766,7 @@ fn resource_claims_are_atomic_persistent_and_wait_for_release() {
     assert!(waiter.try_wait().unwrap().is_none());
     fixture.ok(&[
         "release",
-        "resource",
-        "workers",
+        "resources/workers",
         "--space",
         &fixture.id("worker"),
         "--name",
@@ -856,8 +812,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     let second_path = Path::new(second["path"].as_str().unwrap());
     let lease = fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("first"),
     ]);
@@ -866,8 +821,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "signing",
+                "resources/signing",
                 "--space",
                 &fixture.id("second")
             ])
@@ -885,8 +839,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     .unwrap();
     let conflict = fixture.run(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("second"),
     ]);
@@ -906,8 +859,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     .unwrap();
     let renewed = fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("first"),
         "--reason",
@@ -923,8 +875,7 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     fs::remove_file(first_path.join(".shoal.toml")).unwrap();
     fixture.ok(&[
         "release",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("first"),
         "--name",
@@ -932,15 +883,13 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("second"),
     ]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "signing",
+        "resources/signing",
         "--space",
         &fixture.id("second"),
         "--name",
@@ -969,23 +918,20 @@ fn resource_scopes_separate_repos_share_global_capacity_and_limit_agents() {
     let second = fixture.started(&[other.to_str().unwrap(), "--branch", "second"]);
     let local_first = fixture.ok(&[
         "acquire",
-        "resource",
-        "local",
+        "resources/local",
         "--space",
         &fixture.id("first"),
     ]);
     let local_second = fixture.ok(&[
         "acquire",
-        "resource",
-        "local",
+        "resources/local",
         "--space",
         &fixture.id("second"),
     ]);
     assert_ne!(local_first["scope"], local_second["scope"]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "machine",
+        "resources/machine",
         "--space",
         &fixture.id("first"),
     ]);
@@ -993,8 +939,7 @@ fn resource_scopes_separate_repos_share_global_capacity_and_limit_agents() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "machine",
+                "resources/machine",
                 "--space",
                 &fixture.id("second")
             ])
@@ -1016,12 +961,11 @@ fn resource_scopes_separate_repos_share_global_capacity_and_limit_agents() {
             .output()
             .unwrap()
     };
-    assert!(scoped(&["acquire", "resource", "local"]).status.success());
+    assert!(scoped(&["acquire", "resources/local"]).status.success());
     assert!(
         !scoped(&[
             "release",
-            "resource",
-            "local",
+            "resources/local",
             "--space",
             &fixture.id("second"),
             "--name",
@@ -1053,16 +997,14 @@ fn resource_scopes_separate_repos_share_global_capacity_and_limit_agents() {
     .unwrap();
     let conflict = fixture.run(&[
         "acquire",
-        "resource",
-        "machine",
+        "resources/machine",
         "--space",
         &fixture.id("second"),
     ]);
     assert!(!conflict.status.success());
     fixture.ok(&[
         "release",
-        "resource",
-        "local",
+        "resources/local",
         "--space",
         &fixture.id("second"),
         "--name",
@@ -1077,8 +1019,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     fixture.add("second");
     let first = fixture.ok(&[
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("first"),
         "--mode",
@@ -1088,8 +1029,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "resource",
-            "cache",
+            "resources/cache",
             "--space",
             &fixture.id("first")
         ]),
@@ -1099,8 +1039,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
         !fixture
             .run(&[
                 "acquire",
-                "resource",
-                "cache",
+                "resources/cache",
                 "--space",
                 &fixture.id("first"),
                 "--mode",
@@ -1116,8 +1055,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
                 .args([
                     "--json",
                     "acquire",
-                    "resource",
-                    "cache",
+                    "resources/cache",
                     "--space",
                     &fixture.id("second"),
                     "--mode",
@@ -1145,8 +1083,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "cache",
+                "resources/cache",
                 "--space",
                 &fixture.id("second"),
                 "--mode",
@@ -1158,8 +1095,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     );
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("first"),
         "--name",
@@ -1168,8 +1104,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     for i in 0..15 {
         fixture.ok(&[
             "release",
-            "resource",
-            "cache",
+            "resources/cache",
             "--space",
             &fixture.id("second"),
             "--name",
@@ -1180,8 +1115,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "cache",
+                "resources/cache",
                 "--space",
                 &fixture.id("first")
             ])
@@ -1191,8 +1125,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     );
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("second"),
         "--name",
@@ -1200,8 +1133,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     ]);
     let writer = fixture.ok(&[
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("first"),
     ]);
@@ -1211,8 +1143,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
             fixture
                 .run(&[
                     "acquire",
-                    "resource",
-                    "cache",
+                    "resources/cache",
                     "--space",
                     &fixture.id("second"),
                     "--mode",
@@ -1229,8 +1160,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
     fixture.ok(&["rm", "--wait", &fixture.id("first")]);
     fixture.ok(&[
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("second"),
         "--mode",
@@ -1246,8 +1176,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
     fixture.add("owner");
     fixture.ok(&[
         "acquire",
-        "resource",
-        "mixed",
+        "resources/mixed",
         "--space",
         &fixture.id("owner"),
         "--member",
@@ -1257,8 +1186,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
     ]);
     let reader = fixture.ok(&[
         "acquire",
-        "resource",
-        "mixed",
+        "resources/mixed",
         "--space",
         &fixture.id("owner"),
         "--mode",
@@ -1269,8 +1197,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
     assert_eq!(reader["resource"], "a");
     let more = fixture.ok(&[
         "acquire",
-        "resource",
-        "mixed",
+        "resources/mixed",
         "--space",
         &fixture.id("owner"),
         "--mode",
@@ -1284,8 +1211,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
             fixture
                 .run(&[
                     "acquire",
-                    "resource",
-                    "mixed",
+                    "resources/mixed",
                     "--space",
                     &fixture.id("owner"),
                     "--member",
@@ -1301,8 +1227,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
     for (resource, mode) in [("worker", "read"), ("worker", "write"), ("a", "permit")] {
         let output = fixture.run(&[
             "acquire",
-            "resource",
-            "mixed",
+            "resources/mixed",
             "--space",
             &fixture.id("owner"),
             "--member",
@@ -1316,8 +1241,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
     }
     fixture.ok(&[
         "release",
-        "resource",
-        "mixed",
+        "resources/mixed",
         "--space",
         &fixture.id("owner"),
         "--name",
@@ -1325,8 +1249,7 @@ fn rwlock_mixed_pools_apply_capacity_to_occupied_members_and_filter_modes() {
     ]);
     let writer = fixture.ok(&[
         "acquire",
-        "resource",
-        "mixed",
+        "resources/mixed",
         "--space",
         &fixture.id("owner"),
         "--mode",
@@ -1355,8 +1278,7 @@ fn rwlock_claims_are_atomic_across_readers_and_writers() {
                 .args([
                     "--json",
                     "acquire",
-                    "resource",
-                    "cache",
+                    "resources/cache",
                     "--space",
                     &fixture.id("owner"),
                     "--mode",
@@ -1402,8 +1324,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
     fixture.add("writer");
     let lease = fixture.ok(&[
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("reader"),
         "--mode",
@@ -1411,8 +1332,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
     ]);
     let writer = fixture.ok(&[
         "acquire",
-        "resource",
-        "index",
+        "resources/index",
         "--space",
         &fixture.id("writer"),
         "--mode",
@@ -1423,8 +1343,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "resource",
-            "cache",
+            "resources/cache",
             "--space",
             &fixture.id("reader"),
             "--mode",
@@ -1435,8 +1354,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "resource",
-            "index",
+            "resources/index",
             "--space",
             &fixture.id("writer"),
             "--mode",
@@ -1448,8 +1366,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
         fixture
             .run(&[
                 "acquire",
-                "resource",
-                "index",
+                "resources/index",
                 "--space",
                 &fixture.id("reader"),
                 "--mode",
@@ -1465,8 +1382,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
         .args([
             "--json",
             "acquire",
-            "resource",
-            "cache",
+            "resources/cache",
             "--space",
             &fixture.id("writer"),
             "--mode",
@@ -1493,8 +1409,7 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
     );
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("reader"),
         "--name",
@@ -1511,8 +1426,7 @@ fn resource_renewals_reject_scope_drift_before_allocating() {
     let workspace = fixture.add("owner");
     let args = [
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("owner"),
         "--mode",
@@ -1534,8 +1448,7 @@ fn resource_renewals_reject_scope_drift_before_allocating() {
     );
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("owner"),
         "--name",
@@ -1572,8 +1485,7 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
         binary,
         "--json",
         "acquire",
-        "resource",
-        "cache",
+        "resources/cache",
         "--mode",
         "read",
     ]);
@@ -1588,8 +1500,7 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
                 "--",
                 binary,
                 "release",
-                "resource",
-                "cache",
+                "resources/cache",
                 "--space",
                 &fixture.id("first"),
                 "--name",
@@ -1604,8 +1515,7 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
         !fixture
             .run(&[
                 "acquire",
-                "resource",
-                "cache",
+                "resources/cache",
                 "--space",
                 &fixture.id("second")
             ])
@@ -1619,8 +1529,7 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
     fs::remove_file(Path::new(first["path"].as_str().unwrap()).join(".shoal.toml")).unwrap();
     fixture.ok(&[
         "release",
-        "resource",
-        "cache",
+        "resources/cache",
         "--space",
         &fixture.id("first"),
         "--name",
@@ -1629,8 +1538,7 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "resource",
-            "cache",
+            "resources/cache",
             "--space",
             &fixture.id("second")
         ])["mode"],
@@ -1681,7 +1589,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     let output = scoped_command(
         &fixture,
         "consumer",
-        &["acquire", "repo", &fixture.id("server")],
+        &["acquire", &format!("repos/{}", fixture.id("server"))],
     );
     assert!(
         output.status.success(),
@@ -1699,8 +1607,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     for args in [
         vec![
             "acquire",
-            "repo",
-            &fixture.id("server"),
+            &format!("repos/{}", fixture.id("server")),
             "--space",
             &fixture.id("consumer"),
         ],
@@ -1721,8 +1628,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     );
     fixture.ok(&[
         "acquire",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("other-consumer"),
     ]);
@@ -1735,8 +1641,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     );
     let write = fixture.run(&[
         "acquire",
-        "resource",
-        &fixture.id("server"),
+        &format!("resources/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
         "--mode",
@@ -1749,8 +1654,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "repo",
-            &fixture.id("server"),
+            &format!("repos/{}", fixture.id("server")),
             "--space",
             &fixture.id("consumer")
         ]),
@@ -1766,8 +1670,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     assert_eq!(
         fixture.ok(&[
             "acquire",
-            "repo",
-            &fixture.id("server"),
+            &format!("repos/{}", fixture.id("server")),
             "--space",
             &fixture.id("consumer")
         ]),
@@ -1786,8 +1689,7 @@ fn repository_resources_return_checkouts_and_preserve_them_on_cleanup() {
     );
     fixture.ok(&[
         "release",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("other-consumer"),
         "--name",
@@ -1804,7 +1706,7 @@ fn acquire_picks_an_omitted_resource_of_its_kind() {
     fixture.ok(&["repo", "add", related.to_str().unwrap(), "--name", "server"]);
     set_repository_toml(&fixture, "[resources.server]\nkind='repo'\nrepo='server'\n");
     fixture.add("consumer");
-    let args = ["acquire", "resource", "--space", &fixture.id("consumer")];
+    let args = ["acquire", "resources", "--space", &fixture.id("consumer")];
     let (output, rows) = fixture.pick(&args, "workers", "");
     assert!(output.status.success(), "{}", printed(&output));
     assert!(
@@ -1813,7 +1715,7 @@ fn acquire_picks_an_omitted_resource_of_its_kind() {
     );
     assert!(!rows.contains("server\t"), "{rows:?}");
     let (output, rows) = fixture.pick(
-        &["acquire", "repo", "--space", &fixture.id("consumer")],
+        &["acquire", "repos", "--space", &fixture.id("consumer")],
         "server",
         "",
     );
@@ -1836,11 +1738,11 @@ fn acquire_picks_an_omitted_resource_of_its_kind() {
 fn acquire_port_picks_an_omitted_configured_port() {
     let fixture = Fixture::new();
     fixture.add("server");
-    let none = fixture.run(&["acquire", "port", "--space", &fixture.id("server")]);
+    let none = fixture.run(&["acquire", "ports", "--space", &fixture.id("server")]);
     assert!(!none.status.success(), "{}", printed(&none));
     set_repository_toml(&fixture, "[ports.web]\n[ports.api]\n");
     let (output, rows) = fixture.pick(
-        &["acquire", "port", "--space", &fixture.id("server")],
+        &["acquire", "ports", "--space", &fixture.id("server")],
         "web",
         "",
     );
@@ -1873,8 +1775,7 @@ fn repository_resources_select_registrations_by_remote_url() {
     fixture.add("consumer");
     let lease = fixture.ok(&[
         "acquire",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
     ]);
@@ -1885,8 +1786,7 @@ fn repository_resources_select_registrations_by_remote_url() {
     assert_eq!(repos["leases"][0]["id"], lease["id"]);
     fixture.ok(&[
         "release",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
         "--name",
@@ -1898,8 +1798,7 @@ fn repository_resources_select_registrations_by_remote_url() {
     );
     let missing = fixture.run(&[
         "acquire",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
     ]);
@@ -1922,8 +1821,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     );
     let missing = fixture.run(&[
         "acquire",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
     ]);
@@ -1942,8 +1840,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     fs::rename(&related, &moved).unwrap();
     let unavailable = fixture.run(&[
         "acquire",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
     ]);
@@ -1954,8 +1851,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
         "consumer",
         &[
             "acquire",
-            "repo",
-            &fixture.id("server"),
+            &format!("repos/{}", fixture.id("server")),
             "--reason",
             "Read server contract",
         ],
@@ -1985,13 +1881,12 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     let changed = scoped_command(
         &fixture,
         "consumer",
-        &["acquire", "repo", &fixture.id("server")],
+        &["acquire", &format!("repos/{}", fixture.id("server"))],
     );
     assert!(!changed.status.success());
     fixture.ok(&[
         "release",
-        "repo",
-        &fixture.id("server"),
+        &format!("repos/{}", fixture.id("server")),
         "--space",
         &fixture.id("consumer"),
         "--name",
@@ -2002,8 +1897,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
         "consumer",
         &[
             "acquire",
-            "repo",
-            &fixture.id("server"),
+            &format!("repos/{}", fixture.id("server")),
             "--reason",
             "Read replacement contract",
         ],
@@ -2016,7 +1910,7 @@ fn repository_resources_validate_targets_before_claiming_and_bind_approvals() {
     let granted = scoped_command(
         &fixture,
         "consumer",
-        &["acquire", "repo", &fixture.id("server")],
+        &["acquire", &format!("repos/{}", fixture.id("server"))],
     );
     assert!(
         granted.status.success(),

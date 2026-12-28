@@ -2,15 +2,6 @@
 //! since public methods of `shoal.rpc` do what each does.
 /// Each superseded command's path, with the public methods that replace it.
 pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
-    (
-        &["acquire", "containers"],
-        &["shoal/leases/acquire_containers"],
-    ),
-    (&["acquire", "hold"], &["shoal/threads/hold"]),
-    (&["acquire", "port"], &["shoal/leases/acquire_port"]),
-    (&["acquire", "resource"], &["shoal/leases/acquire_resource"]),
-    (&["acquire", "secret"], &["shoal/leases/acquire_secret"]),
-    (&["acquire", "sim"], &["shoal/leases/acquire_simulator"]),
     (&["alert", "clear"], &["shoal/alerts/clear"]),
     (&["alert", "withdraw"], &["shoal/alerts/withdraw"]),
     (
@@ -142,15 +133,6 @@ pub(super) const SUPERSEDED: &[(&[&str], &[&str])] = &[
         &["ready"],
         &["shoal/assignments/ready", "shoal/assignments/unready"],
     ),
-    (
-        &["release", "containers"],
-        &["shoal/leases/release_containers"],
-    ),
-    (&["release", "hold"], &["shoal/threads/release"]),
-    (&["release", "port"], &["shoal/leases/release_port"]),
-    (&["release", "resource"], &["shoal/leases/release_resource"]),
-    (&["release", "secret"], &["shoal/leases/release_secret"]),
-    (&["release", "sim"], &["shoal/leases/release_simulator"]),
     (&["reparent"], &["shoal/spaces/reparent"]),
     (&["repo", "add"], &["shoal/repositories/add"]),
     (&["repo", "config"], &["shoal/repositories/config"]),
