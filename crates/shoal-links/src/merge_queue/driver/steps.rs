@@ -12,7 +12,7 @@ use shoal_forge::{
 };
 use shoal_forge_types::{
     capability::Capability,
-    ci::{JobState, job_failure::JobFailure},
+    ci::{JobState, checks::CommitCheck, job_failure::JobFailure},
     items::{
         action::{Action, Edit},
         item::Current,
@@ -96,22 +96,20 @@ impl Round<'_> {
         Ok(())
     }
 
-    /// The gating check that failed on `candidate`, for the comment; none
-    /// when the forge no longer reports it.
+    /// The gating check that failed or was cancelled on `candidate`, for the
+    /// comment; none when the forge no longer reports it.
     async fn failed_check(&self, candidate: &CommitId) -> Option<FailedCheck> {
         let checks = self
             .forge
             .commit_checks(self.account, candidate)
             .await
             .ok()?;
-        let failed = checks.into_iter().find(|check| {
-            self.settings.checks.contains(&check.name)
-                && matches!(check.state, JobState::Failed | JobState::Cancelled)
-        })?;
+        let failed = check_at_fault(checks, &self.settings.checks)?;
         let failure = self.job_failure(candidate, &failed.name).await;
         Some(FailedCheck {
             name: failed.name,
             target: failed.target,
+            cancelled: failed.state == JobState::Cancelled,
             failure,
         })
     }
@@ -265,3 +263,17 @@ impl Round<'_> {
         })
     }
 }
+
+/// The check among the `gating` ones that a candidate did not pass: one that
+/// failed before one that was cancelled.
+fn check_at_fault(checks: Vec<CommitCheck>, gating: &[String]) -> Option<CommitCheck> {
+    let (failed, others): (Vec<_>, Vec<_>) = (checks.into_iter())
+        .filter(|check| gating.contains(&check.name))
+        .partition(|check| check.state == JobState::Failed);
+    (failed.into_iter())
+        .chain(others)
+        .find(|check| check.state.rerunnable())
+}
+
+#[cfg(test)]
+mod tests;

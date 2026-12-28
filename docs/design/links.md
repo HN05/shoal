@@ -294,6 +294,11 @@ let one win, and the
 [queue model](../../crates/shoal-links/specs/merge_queue.qnt) checks the
 decision on two machines.
 
+Count a cancelled check on a PR's head as pending, since it judged nothing.
+Such a PR holds back no other. Count a cancelled check on a candidate as
+failed: the queue waits for its one candidate, so a check nobody reruns would
+hold back every queued PR.
+
 With `[review] require_for_merge` on, a PR joins a batch only while the
 reviews `shoal merge` asks clear its head. They live on the machine of
 the PR's workspace, or of its top-level reviewer. So each machine

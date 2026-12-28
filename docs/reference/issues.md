@@ -381,6 +381,14 @@ a PR that changed a
 branch, with the PRs ahead of it in the batch, changed too. Use
 `--cancel-auto` to remove the label even if the PR no longer qualifies.
 
+A cancelled check on a PR's head counts as unfinished: the PR keeps its label
+and joins a batch once the check is rerun and passes. A cancelled check on a
+batch counts against the batch as a failed one does, and the comment on a PR
+that leaves for it says that the check was cancelled. Rerun every cancelled
+check of that batch before you add the label again: while the default branch
+stands still, the queue tests the same commit, whose checks still read as
+cancelled.
+
 Only open, non-draft PRs targeting the default branch qualify. Shoal
 reports missing forge capabilities. Settings come from the default
 branch's last fetched `.shoal.toml`. Omit `--message`, `--delete-branch`

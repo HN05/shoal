@@ -239,6 +239,14 @@ and every minute while none can. New jobs then show in the queue. The entry
 of a job the forge no longer lists leaves it, as when another runner took the
 job or a cancel ended it.
 
+The forge may cancel a job that waits too long for a runner. Forgejo does so
+after `ABANDONED_JOB_TIMEOUT` in the `[actions]` section of its `app.ini`,
+24 hours by default, and its check then reads `Has been cancelled`. Check or
+raise that setting on the server if jobs wait that long. Shoal does not rerun
+such a job: use [`shoal ci rerun`](#rerun-or-cancel). A PR in the merge queue
+whose own check this cancels [keeps its place](issues.md#through-the-merge-queue)
+meanwhile.
+
 Until the queue admits a job, any other runner may take it. `shoal queue
 start` admits a job regardless of the limits. `shoal queue cancel` passes it
 over and leaves it to other runners.

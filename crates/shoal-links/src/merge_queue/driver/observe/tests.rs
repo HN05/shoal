@@ -22,10 +22,16 @@ fn a_head_without_checks_passes_and_any_failure_outweighs_a_pending_check() {
     let pending = [check(JobState::Finished), check(JobState::Running)];
     assert_eq!(own_checks(&pending), OwnChecks::Pending);
     assert_eq!(own_checks(&[check(JobState::Waiting)]), OwnChecks::Pending);
-    for failed in [JobState::Failed, JobState::Cancelled] {
-        let checks = [check(JobState::Running), check(failed)];
-        assert_eq!(own_checks(&checks), OwnChecks::Failed, "{failed:?}");
+    for other in [JobState::Running, JobState::Cancelled] {
+        let checks = [check(other), check(JobState::Failed)];
+        assert_eq!(own_checks(&checks), OwnChecks::Failed, "{other:?}");
     }
+}
+
+#[test]
+fn a_cancelled_check_keeps_the_head_pending() {
+    let checks = [check(JobState::Finished), check(JobState::Cancelled)];
+    assert_eq!(own_checks(&checks), OwnChecks::Pending);
 }
 
 #[test]

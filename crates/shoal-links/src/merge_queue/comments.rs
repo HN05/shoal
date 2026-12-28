@@ -15,13 +15,15 @@ pub const MARKER: &str = "<!-- shoal:merge-queue -->";
 /// The failed tests a comment names; it counts the others.
 const NAMED_TESTS: usize = 5;
 
-/// The failed gating check of a candidate, for the comment on the PR at
-/// fault.
+/// The gating check a candidate did not pass, for the comment on the PR
+/// that leaves the queue for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FailedCheck {
     pub name: String,
     /// The check's link, such as its run's page.
     pub target: String,
+    /// Whether the check was cancelled, which says nothing against the PR.
+    pub cancelled: bool,
     /// How its job failed, where its log could be read.
     pub failure: Option<JobFailure>,
 }
@@ -71,8 +73,15 @@ pub fn removal_comment(
             ));
         }
     };
+    let cancelled = failed.is_some_and(|failed| failed.cancelled);
     let again = match reason {
         Removal::Closed => String::new(),
+        Removal::CandidateFailed { .. } if cancelled => {
+            format!(
+                " Rerun the candidate's cancelled checks, then add the `{label}` label again to \
+                 queue it."
+            )
+        }
         _ => format!(" {again}"),
     };
     marked(format!(
@@ -102,14 +111,16 @@ fn candidate_failed(
     candidate: &CommitId,
     failed: Option<&FailedCheck>,
 ) -> String {
-    let check = match failed {
-        Some(failed) => {
-            let how = (failed.failure.as_ref()).map_or_else(String::new, failure_clauses);
-            format!("the check {} ({}){how}", code(&failed.name), failed.target)
-        }
-        None => "a gating check".to_owned(),
+    let tested = format!("this PR on `{default}` alone, as candidate {candidate},");
+    let Some(failed) = failed else {
+        return format!("{tested} failed a gating check");
     };
-    format!("this PR on `{default}` alone, as candidate {candidate}, failed {check}")
+    let check = format!("the check {} ({})", code(&failed.name), failed.target);
+    let how = (failed.failure.as_ref()).map_or_else(String::new, failure_clauses);
+    match failed.cancelled {
+        true => format!("{tested} was not fully tested: {check} was cancelled{how}"),
+        false => format!("{tested} failed {check}{how}"),
+    }
 }
 
 fn changed_on_both_sides(default: &BranchName, files: &[String], ahead: &[u64]) -> String {

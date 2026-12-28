@@ -171,6 +171,10 @@ impl GitHubShapes for Forgejo {
         actions::status_waits(status)
     }
 
+    fn status_cancelled(&self, status: &Value) -> bool {
+        actions::status_cancelled(status)
+    }
+
     /// Forgejo keeps a PR's inline comments among its issue comments.
     fn review_comment_path(&self, id: CommentId) -> String {
         format!("issues/comments/{id}")

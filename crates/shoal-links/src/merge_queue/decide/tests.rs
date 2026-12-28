@@ -324,6 +324,27 @@ fn a_pr_whose_own_candidate_failed_leaves_the_queue() {
 }
 
 #[test]
+fn a_pr_labelled_again_is_queued_only_once_its_candidate_s_check_reruns() {
+    let relabelled = |check| snapshot(vec![pr(1)]).built(&[1], Some(check));
+    assert_eq!(
+        decide(&relabelled(StatusState::Failure), &settings()),
+        Step::RemoveLabel {
+            number: 1,
+            reason: Removal::CandidateFailed {
+                candidate: tip_of(&commit("base"), &[1])
+            }
+        }
+    );
+    for rerun in [StatusState::Pending, StatusState::Success] {
+        assert_eq!(
+            decide(&relabelled(rerun), &settings()),
+            Step::Start(batch(&commit("base"), &[1])),
+            "{rerun:?}"
+        );
+    }
+}
+
+#[test]
 fn a_record_is_trusted_only_once_its_rebuilt_candidate_matches_it() {
     let state = snapshot(vec![pr(1), pr(2)]).in_flight(&[1, 2]);
     assert_eq!(

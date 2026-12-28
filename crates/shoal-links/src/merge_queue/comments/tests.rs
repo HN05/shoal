@@ -25,6 +25,30 @@ fn a_failed_candidate_names_the_check_and_its_run() {
 }
 
 #[test]
+fn a_cancelled_check_of_a_candidate_is_not_called_failed() {
+    let cancelled = FailedCheck {
+        cancelled: true,
+        ..failed_check(None)
+    };
+    let candidate = CommitId::from("c".repeat(40));
+    let text = comment(
+        Removal::CandidateFailed {
+            candidate: candidate.clone(),
+        },
+        Some(&cancelled),
+    );
+    assert_eq!(
+        text,
+        format!(
+            "The merge queue removed the `merge` label: this PR on `main` alone, as candidate \
+             {candidate}, was not fully tested: the check `ci / rust` \
+             (https://forge.example/o/r/actions/runs/9) was cancelled. Rerun the candidate's \
+             cancelled checks, then add the `merge` label again to queue it.\n\n{MARKER}"
+        )
+    );
+}
+
+#[test]
 fn files_the_default_branch_changed_too_are_named_with_how_to_fix_them() {
     let files = vec!["crates/version.rs".into(), "migrations/`7`.sql".into()];
     let ahead = Vec::new();
@@ -58,6 +82,7 @@ fn failed_check(failure: Option<JobFailure>) -> FailedCheck {
     FailedCheck {
         name: "ci / rust".into(),
         target: "https://forge.example/o/r/actions/runs/9".into(),
+        cancelled: false,
         failure,
     }
 }

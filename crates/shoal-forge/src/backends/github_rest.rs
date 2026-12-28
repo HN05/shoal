@@ -65,6 +65,10 @@ pub(crate) trait GitHubShapes {
         false
     }
 
+    fn status_cancelled(&self, _status: &Value) -> bool {
+        false
+    }
+
     fn review_comment_path(&self, id: CommentId) -> String;
 }
 
@@ -650,6 +654,7 @@ pub(crate) fn commit_statuses(combined: &Value, forge: &impl GitHubShapes) -> Re
             let state = match status[forge.status_field()].as_str() {
                 Some("pending") if forge.status_waits(status) => JobState::Waiting,
                 Some("pending") => JobState::Running,
+                Some("failure") if forge.status_cancelled(status) => JobState::Cancelled,
                 Some("failure" | "error") => JobState::Failed,
                 Some("success" | "warning" | "skipped") => JobState::Finished,
                 _ => anyhow::bail!("unknown commit status state"),

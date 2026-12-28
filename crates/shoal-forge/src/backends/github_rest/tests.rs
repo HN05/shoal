@@ -15,6 +15,13 @@ fn statuses_report_failed_running_and_waiting_checks() {
         states(listed),
         [JobState::Failed, JobState::Running, JobState::Waiting]
     );
+    let cancelled = json!({"total_count": 1, "statuses": [
+        {"context": "ci / rust", "status": "failure", "description": "Has been cancelled"}
+    ]});
+    assert_eq!(
+        states(commit_statuses(&cancelled, &Forgejo).unwrap()),
+        [JobState::Cancelled]
+    );
     let none = json!({"total_count": 0, "statuses": null});
     assert!(commit_statuses(&none, &Forgejo).unwrap().is_empty());
     // Only Forgejo Actions tells a waiting job by its description.

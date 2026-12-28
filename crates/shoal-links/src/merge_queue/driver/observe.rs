@@ -227,12 +227,14 @@ fn squash_message(number: u64, title: &str, body: &str) -> String {
     }
 }
 
-/// No check on the head counts as passed: nothing is pending or failed.
+/// No check on the head counts as passed: nothing is pending or failed. A
+/// cancelled check has judged nothing, as when the forge gave up on a job no
+/// runner took, so it counts as pending until someone reruns it.
 fn own_checks(checks: &[CommitCheck]) -> OwnChecks {
-    let failed = |state: JobState| matches!(state, JobState::Failed | JobState::Cancelled);
-    if checks.iter().any(|check| failed(check.state)) {
+    let pending = |state: JobState| state.unfinished() || state == JobState::Cancelled;
+    if checks.iter().any(|check| check.state == JobState::Failed) {
         OwnChecks::Failed
-    } else if checks.iter().any(|check| check.state.unfinished()) {
+    } else if checks.iter().any(|check| pending(check.state)) {
         OwnChecks::Pending
     } else {
         OwnChecks::Passed
