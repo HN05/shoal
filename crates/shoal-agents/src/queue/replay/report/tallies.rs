@@ -6,7 +6,7 @@ use std::{
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::{rank::Tier, time::UnixTime};
 
-use super::bookings::{Behind, Bookings, HeldBehind};
+use super::bookings::{Behind, Bookings, HeldBehind, HeldUp, Slips};
 use super::usage::{Shares, UsageTally};
 use super::{
     CommandForecasts, Grouped, Overruns, ProtectionStops, Ratios, Report, Room, Stats, Waits, label,
@@ -15,13 +15,32 @@ use crate::model::HeldBy;
 use crate::queue::replay::Arrival;
 use crate::queue::waits::{WaitKind, WaitReason};
 
+/// The later peers that started before a build.
+#[derive(Debug, Default)]
+struct Passed {
+    /// When each did.
+    by: HashMap<QueueEntryId, UnixTime>,
+    /// Those that held the memory it could have started in.
+    in_its_room: HashSet<QueueEntryId>,
+    /// How long they did.
+    held_up: Duration,
+}
+
 #[derive(Debug)]
 pub(in crate::queue::replay) struct Tallies {
     start: UnixTime,
     waits: Vec<(Tier, WaitKind, Duration)>,
     held: BTreeMap<WaitReason, Duration>,
-    booked: HashSet<QueueEntryId>,
+    /// The work a pass booked a start for, each with the first time one
+    /// named.
+    booked: HashMap<QueueEntryId, Option<UnixTime>>,
     booked_waits: Vec<u64>,
+    /// The seconds booked work started past the first time named for it.
+    slips: Vec<u64>,
+    /// The later peers that started before each waiting build so far.
+    passed: HashMap<QueueEntryId, Passed>,
+    /// Those that did before each build that started.
+    overtaken: Vec<Passed>,
     behind: BTreeMap<Behind, HeldBehind>,
     pub(in crate::queue::replay) finished: usize,
     pub(in crate::queue::replay) pauses: usize,
@@ -59,8 +78,11 @@ impl Tallies {
             start,
             waits: Vec::new(),
             held: BTreeMap::new(),
-            booked: HashSet::new(),
+            booked: HashMap::new(),
             booked_waits: Vec::new(),
+            slips: Vec::new(),
+            passed: HashMap::new(),
+            overtaken: Vec::new(),
             behind: BTreeMap::new(),
             finished: 0,
             pauses: 0,
@@ -131,10 +153,56 @@ impl Tallies {
         *self.held.entry(reason).or_default() += step;
     }
 
-    pub(in crate::queue::replay) fn started(&mut self, id: &QueueEntryId, waited: Duration) {
-        if self.booked.contains(id) {
-            self.booked_waits.push(waited.as_secs());
+    pub(in crate::queue::replay) fn started(
+        &mut self,
+        id: &QueueEntryId,
+        now: UnixTime,
+        waited: Duration,
+    ) {
+        let Some(first) = self.booked.get(id) else {
+            return;
+        };
+        self.booked_waits.push(waited.as_secs());
+        let slip = first.map(|first| now.duration_since(first).as_secs());
+        self.slips.extend(slip);
+    }
+
+    /// Count the first start of the build `id`, ahead of the waiting builds
+    /// `passed`, which arrived before it with its priority and tier.
+    pub(in crate::queue::replay) fn build_started(
+        &mut self,
+        id: &QueueEntryId,
+        now: UnixTime,
+        passed: impl IntoIterator<Item = QueueEntryId>,
+    ) {
+        for passed in passed {
+            let passed = self.passed.entry(passed).or_default();
+            passed.by.insert(id.clone(), now);
         }
+        let mut before = self.passed.remove(id).unwrap_or_default();
+        before.by.retain(|_, started| *started < now);
+        self.overtaken.push(before);
+    }
+
+    /// The later peers that started before the waiting build `id`.
+    pub(in crate::queue::replay) fn passed(
+        &self,
+        id: &QueueEntryId,
+    ) -> Option<&HashMap<QueueEntryId, UnixTime>> {
+        self.passed.get(id).map(|passed| &passed.by)
+    }
+
+    /// Count the later peers `by` holding for `step` the memory that `id`
+    /// could have started in.
+    pub(in crate::queue::replay) fn held_up(
+        &mut self,
+        id: &QueueEntryId,
+        by: Vec<QueueEntryId>,
+        step: Duration,
+    ) {
+        let passed = self.passed.entry(id.clone()).or_default();
+        passed.in_its_room.extend(by);
+        passed.held_up += step;
     }
 
     pub(in crate::queue::replay) fn held_by(
@@ -144,8 +212,9 @@ impl Tallies {
         (now, step): (UnixTime, Duration),
         with_room: bool,
     ) {
-        if let HeldBy::Booked { .. } = held {
-            self.booked.insert(id.clone());
+        if let HeldBy::Booked { at, .. } = held {
+            let first = self.booked.entry(id.clone()).or_default();
+            *first = first.or(*at);
         }
         let Some(behind) = Behind::of(held, now) else {
             return;
@@ -220,6 +289,19 @@ impl Tallies {
             waits: Waits::of(self.waits, self.held),
             bookings: Bookings {
                 booked: (!self.booked_waits.is_empty()).then(|| Stats::of(self.booked_waits)),
+                slips: Slips::of(self.slips),
+                overtaken: (!self.overtaken.is_empty()).then(|| {
+                    Stats::of(
+                        (self.overtaken.iter())
+                            .map(|passed| passed.by.len() as u64)
+                            .collect(),
+                    )
+                }),
+                held_up: HeldUp::of(
+                    (self.overtaken.iter())
+                        .filter(|passed| !passed.in_its_room.is_empty())
+                        .map(|passed| (passed.in_its_room.len(), passed.held_up)),
+                ),
                 behind: self.behind,
             },
             seconds: end.duration_since(self.start).as_secs(),

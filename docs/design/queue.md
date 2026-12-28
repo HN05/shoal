@@ -764,6 +764,10 @@ What the simulated machine cannot show limits what a result means:
 - A store records no cache requirements, so recorded work awaits no warming,
   claims no exclusive cache, and every recorded warming goes last. The replay's tests give work some.
 
+The replay counts how many later builds of its priority and tier started
+before each build. Of those, it counts separately the ones that held the
+measured memory the build could have started in. Only those held it up.
+
 A stop counts as foreseen when the estimates of the running work, without
 margins, already passed the machine's memory as the stopped run started.
 Heeding the estimates would have avoided it. Avoiding the others takes a

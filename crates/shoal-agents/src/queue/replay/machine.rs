@@ -1086,6 +1086,33 @@ impl Machine {
         }
         let cores = (idle_cpu.min(waiting_need), self.cores.capacity());
         self.tallies.cores_beside_waits(cores, step);
+        self.count_held_up(admitted, step);
+    }
+
+    /// Count over `step` the waiting builds whose peak would have measured
+    /// room but for later peers that started first.
+    fn count_held_up(&mut self, admitted: &[QueueEntryId], step: Duration) {
+        let free = self.memory.work.saturating_sub(self.in_use());
+        let held_up = |work: &Work| {
+            let id = &work.arrival.id;
+            let passed = self.tallies.passed(id)?;
+            let peers = (self.work.iter()).filter(|peer| peer.running());
+            let peers = peers.filter(|peer| passed.contains_key(&peer.arrival.id));
+            let (by, held): (Vec<QueueEntryId>, Vec<u64>) = peers
+                .map(|peer| (peer.arrival.id.clone(), peer.resident()))
+                .unzip();
+            let needed = work.arrival.peak;
+            let would_fit = needed <= free + held.iter().sum::<u64>();
+            (needed > free && would_fit).then(|| (id.clone(), by))
+        };
+        let waiting = (self.work.iter())
+            .filter(|work| !work.agent() && !work.started && work.admissible())
+            .filter(|work| !admitted.contains(&work.arrival.id))
+            .filter(|work| self.held_up_by_nothing_it_needs(&work.arrival));
+        let held_up: Vec<_> = waiting.filter_map(held_up).collect();
+        for (id, by) in held_up {
+            self.tallies.held_up(&id, by, step);
+        }
     }
 
     fn apply(&mut self, pass: Pass) {
@@ -1205,11 +1232,30 @@ impl Machine {
             now.duration_since(since),
         );
         let agent = work.agent();
+        let arrival = work.arrival.clone();
         self.tallies.waited(waited);
-        self.tallies.started(id, waited.2);
+        self.tallies.started(id, now, waited.2);
         if agent {
             self.release_followers(id, now);
+        } else {
+            let passed: Vec<QueueEntryId> = self.passed_by(&arrival).cloned().collect();
+            self.tallies.build_started(id, now, passed);
         }
+    }
+
+    fn held_up_by_nothing_it_needs(&self, arrival: &Arrival) -> bool {
+        self.awaited(arrival).is_empty() && !self.awaits_cache(arrival)
+    }
+
+    /// The builds of `later`'s priority and tier that arrived before it and
+    /// have yet to start, though nothing they need has to end first.
+    fn passed_by<'a>(&'a self, later: &'a Arrival) -> impl Iterator<Item = &'a QueueEntryId> {
+        (self.work.iter())
+            .filter(|work| !work.agent() && !work.started && work.admissible())
+            .map(|work| &work.arrival)
+            .filter(|arrival| (arrival.priority, arrival.tier) == (later.priority, later.tier))
+            .filter(|arrival| arrival.at < later.at && self.held_up_by_nothing_it_needs(arrival))
+            .map(|arrival| &arrival.id)
     }
 
     fn pause(&mut self, id: &QueueEntryId, bytes: u64) {

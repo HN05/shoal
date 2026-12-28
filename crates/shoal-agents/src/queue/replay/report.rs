@@ -13,7 +13,7 @@ mod scorecard;
 mod tallies;
 mod usage;
 
-pub use bookings::{Behind, Bookings, HeldBehind};
+pub use bookings::{Behind, Bookings, HeldBehind, HeldUp, Slips};
 pub use fidelity::{Fidelity, Pair};
 pub use scorecard::{Lost, Scorecard};
 pub(super) use tallies::{Left, Tallies};
@@ -257,14 +257,14 @@ pub struct Stats {
 }
 
 impl Stats {
-    pub(super) fn of(mut seconds: Vec<u64>) -> Self {
-        seconds.sort_unstable();
-        let at = |share: f64| seconds[percentile(seconds.len(), share)];
+    pub(super) fn of(mut figures: Vec<u64>) -> Self {
+        figures.sort_unstable();
+        let at = |share: f64| figures[percentile(figures.len(), share)];
         Self {
-            count: seconds.len(),
+            count: figures.len(),
             p50: at(0.5),
             p90: at(0.9),
-            max: seconds[seconds.len() - 1],
+            max: figures[figures.len() - 1],
         }
     }
 }

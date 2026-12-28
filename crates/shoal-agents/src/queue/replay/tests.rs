@@ -313,6 +313,24 @@ fn competing_claims_replay_one_after_another_without_a_deadlock() {
 }
 
 #[test]
+fn a_build_that_waits_for_a_cache_is_not_overtaken() {
+    let release = |name: &str, seconds| {
+        let build = build(name, seconds, 1, minutes(30));
+        claiming(&["release"], WhenBusy::Wait, build)
+    };
+    let arrivals = vec![
+        release("holder", 0),
+        release("waiting", 60),
+        build("later", 120, 1, minutes(5)),
+    ];
+
+    let report = replay(&recording(20, arrivals), HORIZON, Estimates::Recorded);
+
+    let overtaken = report.bookings.overtaken.expect("builds started");
+    assert_eq!((overtaken.count, overtaken.max), (3, 0));
+}
+
+#[test]
 fn a_release_replays_ahead_of_a_waiting_warming_and_behind_a_running_one() {
     let warm = || {
         let warming = claiming(&["release"], WhenBusy::Wait, warming("release"));

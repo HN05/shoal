@@ -54,6 +54,12 @@ impl Machine {
         self.work.iter().flat_map(Work::holds_caches).collect()
     }
 
+    /// Whether work holds an exclusive cache that `arrival` waits for.
+    pub(super) fn awaits_cache(&self, arrival: &Arrival) -> bool {
+        let held = self.held_caches();
+        held.iter().any(|cache| arrival.waits_for(cache))
+    }
+
     pub(super) fn claimable<'a>(&self, ready: Vec<&'a Work>) -> Vec<&'a Work> {
         let needs: Vec<_> = ready.iter().map(|work| work.claims()).collect();
         (ready.into_iter().zip(eligible(&self.held_caches(), &needs)))
