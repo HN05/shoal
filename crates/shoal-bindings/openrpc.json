@@ -8252,6 +8252,23 @@
             "type": "object"
           },
           {
+            "description": "It arrived here from the machine `from`.",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "moved",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "from"
+            ],
+            "type": "object"
+          },
+          {
             "properties": {
               "agent": {
                 "$ref": "#/components/schemas/AgentEvent"

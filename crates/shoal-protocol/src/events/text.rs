@@ -33,6 +33,7 @@ pub fn line(details: &EventDetails) -> (String, String) {
         SpaceEvent::RemovalStarted => fixed("Removal started", cause_text()),
         SpaceEvent::Removed { .. } => fixed("Removed", cause_text()),
         SpaceEvent::Restored => fixed("Restored", String::new()),
+        SpaceEvent::Moved { from } => fixed("Moved here", format!("from {from}")),
         SpaceEvent::Converted { handoff } => fixed("Converted", converted(details, handoff)),
         SpaceEvent::Absorbed { absorb } => fixed("Absorbed", absorbed_into(absorb)),
         SpaceEvent::AbsorbedSpace { absorb } => fixed("Absorbed a space", took_over(absorb)),

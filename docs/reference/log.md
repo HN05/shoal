@@ -26,8 +26,9 @@ starts and stops, config reloads, cleanup runs and [machine
 news](alerts.md#machine-news).
 
 The default log highlights changes to the space and its children, agent
-starts and exits, completion, blockers, linked work, threads, approvals
-and alerts. Look for these details when diagnosing an interruption.
+starts and exits, moves between machines, completion, blockers, linked
+work, threads, approvals and alerts. Look for these details when
+diagnosing an interruption.
 
 - A stop gives its cause. With `--json` inspect the cause's `kind`. For a
   protection stop, `reading` identifies the pressure or limit that triggered it.

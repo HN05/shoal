@@ -108,6 +108,7 @@ fn tells_of_work(kind: EventKind) -> bool {
         | EventKind::ItemActivity
         | EventKind::Renamed
         | EventKind::Restored
+        | EventKind::Moved
         | EventKind::AgentExited
         | EventKind::WakeFailed
         | EventKind::RestoreFailed

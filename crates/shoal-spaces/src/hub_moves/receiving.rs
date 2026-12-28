@@ -19,6 +19,7 @@ use crate::{
     {alerts::AlertKind, frames::OperationGuard, log, restore::PackageInput},
 };
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::hub::packages::Departure;
 use shoal_protocol::model::TakenOver;
 use shoal_protocol::space_names::SpaceSelector;
@@ -177,6 +178,9 @@ impl Spaces {
         from: &str,
         taken_over: Option<(&TakenOver, Left<'_>)>,
     ) {
+        if let Err(error) = self.log_move(id, from).await {
+            log!("the move of space {id} from {from} is missing from its log: {error:#}");
+        }
         let told = async {
             let space = self.space(&SpaceSelector::id(id)).await?;
             let mut text = arrived_message(&space, from);
@@ -193,6 +197,13 @@ impl Spaces {
         if let Err(error) = told.await {
             log!("space {id}, which moved here from {from}, is untold: {error:#}");
         }
+    }
+
+    async fn log_move(&self, id: &SpaceId, from: &str) -> Result<()> {
+        let (id, from) = (id.clone(), from.to_owned());
+        (self.store)
+            .write(move |tx| shoal_store::journal::append(tx, &id, SpaceEvent::Moved { from }))
+            .await
     }
 }
 

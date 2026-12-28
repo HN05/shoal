@@ -120,6 +120,21 @@ qualifies. If a process acts in a space without its own agent, treat the
 action as the coordinator's and report it one level higher. Send undeliverable
 alerts to the user.
 
+### A space's news
+
+Log every event of a space's life in the space's own log: its creation,
+setup, agent, blockers, marks, alerts, moves and removal. The log is the one
+record that whoever follows the space reads, so an event that only an alert
+reports would be lost to them. Tell the coordinator alone, since it answers
+for the space.
+
+A space that moves keeps its log on the machine it left. The machine it
+arrives at logs the move, with the machine it came from, so its log there
+doesn't begin without a reason.
+
+News of the machine a space runs on is [no news of the
+space](coordination.md#machine-news).
+
 ### Alerts in the spaces' writes
 
 A change to the spaces records the alerts it causes in its own transaction,

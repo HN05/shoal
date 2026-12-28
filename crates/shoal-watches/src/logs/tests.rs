@@ -18,6 +18,7 @@ fn a_watch_of_a_log_leaves_out_what_its_own_alert_may_cause() {
     let work = Follow::WORK.kinds();
     assert!(!work.contains(&EventKind::JobEnded), "{work:?}");
     assert!(work.contains(&EventKind::Linked), "{work:?}");
+    assert!(work.contains(&EventKind::Moved), "{work:?}");
 }
 
 #[test]

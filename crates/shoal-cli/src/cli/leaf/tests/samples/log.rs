@@ -174,6 +174,7 @@ fn lifecycle(log: &mut Log) {
     log.event(json!({"kind": "linked", "link": {"kind": "ci", "relation": "related", "url": RUN}}));
     log.event(json!({"kind": "renamed"}));
     log.event(json!({"kind": "restored"}));
+    log.event(json!({"kind": "moved", "from": "laptop"}));
 }
 
 fn turns(log: &mut Log) {

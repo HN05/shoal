@@ -96,6 +96,7 @@ states!(EventKind: Variants {
     SimulatorReleased => "simulator_released",
     Renamed => "renamed",
     Restored => "restored",
+    Moved => "moved",
     AgentStarted => "agent_started",
     AgentStopped => "agent_stopped",
     AgentExited => "agent_exited",
@@ -227,6 +228,10 @@ pub enum SpaceEvent {
     },
     Renamed,
     Restored,
+    /// It arrived here from the machine `from`.
+    Moved {
+        from: String,
+    },
     AgentStarted {
         agent: Box<AgentEvent>,
     },
@@ -335,6 +340,7 @@ impl SpaceEvent {
             Self::SimulatorReleased { .. } => EventKind::SimulatorReleased,
             Self::Renamed => EventKind::Renamed,
             Self::Restored => EventKind::Restored,
+            Self::Moved { .. } => EventKind::Moved,
             Self::AgentStarted { .. } => EventKind::AgentStarted,
             Self::AgentStopped { .. } => EventKind::AgentStopped,
             Self::AgentExited { .. } => EventKind::AgentExited,

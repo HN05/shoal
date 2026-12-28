@@ -6160,6 +6160,22 @@
         },
         {
           "properties": {
+            "from": {
+              "type": "string"
+            },
+            "kind": {
+              "const": "moved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "from"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "agent": {
               "$ref": "#/$defs/AgentEvent"
             },

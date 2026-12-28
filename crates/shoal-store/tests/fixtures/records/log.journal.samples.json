@@ -91,6 +91,19 @@
     }
   },
   {
+    "cause": "manual",
+    "error": null,
+    "from": "laptop",
+    "kind": "moved",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
     "cause": null,
     "error": "it failed",
     "kind": "review_ready",

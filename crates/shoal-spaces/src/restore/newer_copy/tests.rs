@@ -14,7 +14,12 @@ use shoal_daemon_base::{
     alerts::{self, AlertKind},
 };
 use shoal_ids::{member_ids::MemberId, move_tickets::MoveTicket, space_ids::SpaceId};
-use shoal_protocol::{hub::packages::Departure, space_names::SpaceSelector};
+use shoal_protocol::{
+    events::SpaceEvent,
+    hub::packages::Departure,
+    log::{LogEntry, LogFilter},
+    space_names::SpaceSelector,
+};
 use std::path::Path;
 
 #[test]
@@ -143,6 +148,23 @@ fn space_moved_alerts(manager: &Fixture, id: &SpaceId) -> Vec<String> {
         .collect()
 }
 
+async fn logged_moves(manager: &Fixture, id: &SpaceId) -> Vec<String> {
+    let entries = manager
+        .space_log(&SpaceSelector::id(id), LogFilter::Entries, 50)
+        .await
+        .unwrap();
+    entries
+        .into_iter()
+        .filter_map(|entry| match entry {
+            LogEntry::Event(event) => match event.details.event {
+                SpaceEvent::Moved { from } => Some(from),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
 #[tokio::test]
 async fn a_takeover_continues_from_a_pushed_branch_ahead_of_its_package_and_keeps_the_package() {
     let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
@@ -220,6 +242,7 @@ async fn an_import_that_takes_a_space_over_returns_with_its_agent_told_once() {
     ] {
         assert!(told.contains(said), "{told}");
     }
+    assert_eq!(logged_moves(&manager, &workspace.id).await, ["laptop"]);
 }
 
 #[tokio::test]
