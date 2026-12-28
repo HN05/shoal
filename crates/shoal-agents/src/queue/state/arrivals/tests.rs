@@ -70,7 +70,7 @@ fn a_stopped_run_s_place_is_found_before_and_after_its_admission_ends() {
 #[test]
 fn a_command_keeps_its_first_place_through_each_stop() {
     let queue = AgentQueue::default();
-    drop(command_run(&queue, "first"));
+    let first_id = command_run(&queue, "first").id();
     let later = command_run(&queue, "later");
     let first = queue.place_of(&"first".into(), &space(), &test_command());
     let first = first.expect("the first run's place");
@@ -86,6 +86,7 @@ fn a_command_keeps_its_first_place_through_each_stop() {
         .map(|run| run.id)
         .collect();
     assert_eq!(waiting, [third.id(), later.id()]);
+    assert!(!queue.oneshot_lives(&first_id));
     assert_eq!(
         queue.waiting_oneshots()[0].requested_at,
         arrival.requested_at
@@ -157,12 +158,12 @@ fn a_command_that_asks_again_waits_by_when_it_first_asked() {
         };
         queue.request_arrived(&"repo".into(), serving, measured(), (false, asked), |_| {})
     };
-    let _new = ask(ArrivesAs::New);
-    let _again = ask(ArrivesAs::At(earlier));
-    let _clock_ahead = ask(ArrivesAs::At(ahead));
+    let new = ask(ArrivesAs::New);
+    let again = ask(ArrivesAs::At(earlier));
+    let clock_ahead = ask(ArrivesAs::At(ahead));
     let waiting = queue.waiting_oneshots();
-    let ids: Vec<&str> = waiting.iter().map(|run| run.id.as_str()).collect();
-    assert_eq!(ids, ["oneshot:1", "oneshot:0", "oneshot:2"]);
+    let ids: Vec<_> = waiting.iter().map(|run| run.id.clone()).collect();
+    assert_eq!(ids, [again.id(), new.id(), clock_ahead.id()]);
     assert_eq!(waiting[0].requested_at, earlier);
     assert!(waiting[2].requested_at < ahead);
 }

@@ -48,6 +48,24 @@ fn waiting_command(queue: &AgentQueue, expected: u64) -> OneShotAdmission<'_> {
 }
 
 #[test]
+fn an_id_from_another_queue_or_before_a_restart_cannot_act_on_a_waiting_command() {
+    let old = AgentQueue::default();
+    let previous = waiting_command(&old, GIB);
+    let queue = AgentQueue::default();
+    let current = waiting_command(&queue, GIB);
+    let stale = old.waiting_oneshots()[0].id.clone();
+    drop(previous);
+
+    for id in [stale, "oneshot:0".into()] {
+        assert!(!queue.oneshot_lives(&id));
+        assert!(!queue.cancel_waiting(&id, "stale"));
+        assert_ne!(queue.start_oneshot(&id), Some(true));
+    }
+    assert_eq!(queue.waiting_oneshots()[0].id, current.id());
+    assert!(queue.cancel_waiting(&current.id(), "selected"));
+}
+
+#[test]
 fn only_a_start_by_hand_marks_a_run_started_by_hand() {
     let queue = AgentQueue::default();
     let (admitted, started, now, running) = (

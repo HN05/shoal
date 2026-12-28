@@ -47,7 +47,13 @@ needs no answer from the hub. Use `--machine m2` for another machine's bids.
 ## Start or cancel an entry
 
 Use the entry ID or its space selector. A space selects its agent first,
-otherwise its only entry. Use an ID to distinguish several commands.
+otherwise its only entry. This includes a sleeping agent whose restore
+the listing hides.
+
+For a specific command, pick its row in `shoal queue` or copy the full
+`entry.id` from `shoal queue --json`. A listing filter applies only to that
+listing. Start and cancel look across machines. If the command leaves the
+queue or retries with a new ID, list again before acting.
 
 ```sh
 shoal queue start s3

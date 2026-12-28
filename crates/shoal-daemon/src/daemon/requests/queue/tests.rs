@@ -313,6 +313,72 @@ async fn target(manager: &Arc<Manager>, selector: &str, caller: &Caller) -> Resu
 }
 
 #[tokio::test]
+async fn a_command_that_left_after_listing_never_names_another_machines_command() {
+    use shoal_agents::queue::{
+        AgentQueue, Serving,
+        state::{Measured, MeasuredKind},
+    };
+    use shoal_protocol::runs::CommandKey;
+
+    let (temp, manager) = manager().await;
+    let path = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(path.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let workspace = manager
+        .create_workspace(&repo.id, "work".into(), None, None, None)
+        .await
+        .unwrap();
+    manager.agents.suspend_queue(true).await;
+    let measured = || Measured {
+        kind: MeasuredKind::Command(CommandKey::Named("test".into())),
+        estimate: None,
+        per_job: None,
+        needs: Default::default(),
+        exclusive: Vec::new(),
+    };
+    let serving = Serving {
+        space: workspace.id,
+        queued_after: 0,
+    };
+    let local = manager.agents.agent_queue().request_measured(
+        &repo.id,
+        Some(serving),
+        measured(),
+        true,
+        |_| {},
+    );
+    let peer = AgentQueue::default();
+    let remote = peer.request_measured(&repo.id, None, measured(), false, |_| {});
+    let away = waiting_in_away(remote.id().as_str(), "command");
+    let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(vec![away])).await;
+
+    let queues = listed_queues(&manager, QueueMethod::ListQueueEverywhere).await;
+    let [here, there] = queues.entries.as_slice() else {
+        panic!("expected a local and a remote command");
+    };
+    assert!(here.here && !there.here);
+    let named = target(&manager, there.entry.id.as_str(), Caller::root())
+        .await
+        .unwrap();
+    assert_eq!(named, QueueTarget::Entry(Box::new(there.clone())));
+
+    drop(local);
+    let refused = target(&manager, here.entry.id.as_str(), Caller::root())
+        .await
+        .unwrap_err();
+    assert_eq!(Reason::of(&refused), Some(Reason::NotFound));
+    assert_eq!(
+        target(&manager, there.entry.id.as_str(), Caller::root())
+            .await
+            .unwrap(),
+        named
+    );
+}
+
+#[tokio::test]
 async fn a_space_of_another_machine_names_its_agent_entry_there() {
     let (_temp, manager) = manager().await;
     let entries = vec![

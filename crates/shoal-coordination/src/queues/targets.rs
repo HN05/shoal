@@ -24,7 +24,7 @@ impl Coordination {
     ) -> Result<QueueTarget> {
         let here = self.reachable_queue(daemon, caller).await?;
         let queues = with_others(daemon, caller, here).await;
-        if let Some(target) = listed_target(&queues, selector) {
+        if let Some(target) = listed_target(&queues, selector)? {
             return Ok(target);
         }
         let not_queued = || {
@@ -40,12 +40,19 @@ impl Coordination {
     }
 }
 
-fn listed_target(queues: &Queues, selector: &str) -> Option<QueueTarget> {
+fn listed_target(queues: &Queues, selector: &str) -> Result<Option<QueueTarget>> {
     if let Some(space) = queues.find_pooled(selector) {
-        return Some(QueueTarget::Pooled(space.clone()));
+        return Ok(Some(QueueTarget::Pooled(space.clone())));
     }
-    let entry = queues.find(selector)?;
-    Some(QueueTarget::Entry(Box::new(entry.clone())))
+    let mut matches = queues
+        .entries
+        .iter()
+        .filter(|listed| listed.entry.id == selector);
+    let entry = matches.next();
+    if matches.next().is_some() {
+        bail!("queue entry ID {selector} is ambiguous; shoal queue picks one");
+    }
+    Ok(entry.map(|entry| QueueTarget::Entry(Box::new(entry.clone()))))
 }
 
 async fn named_space(daemon: &dyn Daemon, selector: &str) -> Result<Option<Located>> {

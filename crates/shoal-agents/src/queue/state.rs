@@ -108,7 +108,7 @@ impl PooledWaits {
 #[derive(Default)]
 struct OneShots {
     next: u64,
-    runs: BTreeMap<u64, OneShot>,
+    runs: BTreeMap<OneShotNumber, OneShot>,
     arrivals: arrivals::KeptArrivals,
 }
 
@@ -331,9 +331,9 @@ pub struct Displaced {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct LongPauses(Vec<u64>);
+pub struct LongPauses(Vec<OneShotNumber>);
 
-fn expired_pauses(paused: &[(u64, Instant, Duration)], now: Instant) -> Vec<u64> {
+fn expired_pauses<T: Copy>(paused: &[(T, Instant, Duration)], now: Instant) -> Vec<T> {
     (paused.iter())
         .filter(|(_, since, limit)| now.saturating_duration_since(*since) >= *limit)
         .map(|(number, ..)| *number)
@@ -555,14 +555,27 @@ impl ArrivesAs {
     }
 }
 
-fn oneshot_id(number: u64) -> QueueEntryId {
-    format!("{ONESHOT_PREFIX}{number}").into()
+/// The sequence orders the local queue. A fresh UUID distinguishes the
+/// same sequence on another machine or after a daemon restart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct OneShotNumber {
+    sequence: u64,
+    uuid: uuid::Uuid,
 }
 
 const ONESHOT_PREFIX: &str = "oneshot:";
 
-fn oneshot_number(id: &QueueEntryId) -> Option<u64> {
-    id.as_str().strip_prefix(ONESHOT_PREFIX)?.parse().ok()
+fn oneshot_id(number: OneShotNumber) -> QueueEntryId {
+    format!("{ONESHOT_PREFIX}{}:{}", number.sequence, number.uuid).into()
+}
+
+fn oneshot_number(id: &QueueEntryId) -> Option<OneShotNumber> {
+    let text = id.as_str().strip_prefix(ONESHOT_PREFIX)?;
+    let (sequence, uuid) = text.split_once(':')?;
+    Some(OneShotNumber {
+        sequence: sequence.parse().ok()?,
+        uuid: uuid.parse().ok()?,
+    })
 }
 
 impl AgentQueue {
@@ -831,9 +844,12 @@ impl AgentQueue {
     ) -> OneShotAdmission<'_> {
         let (admitted, waiting) = watch::channel(None);
         let mut oneshots = self.oneshots.lock().unwrap();
-        let number = oneshots.next;
+        let number = OneShotNumber {
+            sequence: oneshots.next,
+            uuid: uuid::Uuid::new_v4(),
+        };
         oneshots.next += 1;
-        let arrival = arrives.arrival(number, UnixTime::now());
+        let arrival = arrives.arrival(number.sequence, UnixTime::now());
         oneshots.runs.insert(
             number,
             OneShot {
@@ -1256,7 +1272,7 @@ impl AgentQueue {
 
     pub fn long_pauses(&self, now: Instant) -> LongPauses {
         let oneshots = self.oneshots.lock().unwrap();
-        let paused: Vec<(u64, Instant, Duration)> = (oneshots.runs.iter())
+        let paused: Vec<_> = (oneshots.runs.iter())
             .filter_map(|(number, run)| {
                 let limit = run.pause_limit().unwrap_or(Duration::ZERO);
                 Some((*number, run.pause_state.since()?, limit))
@@ -1375,7 +1391,7 @@ impl AgentQueue {
 
 pub struct OneShotAdmission<'a> {
     queue: &'a AgentQueue,
-    number: u64,
+    number: OneShotNumber,
     admitted: watch::Receiver<Option<Instant>>,
 }
 

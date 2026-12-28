@@ -187,6 +187,11 @@ could never reach the front. The command's own process holds that time and
 sends it with each request, since the daemon keeps waiting commands only in
 memory and a restart would send them all to the back.
 
+Give each request its own UUID alongside the local sequence number.
+Two machines can issue the same number, and a daemon restarts its count.
+Even a single match for a number can be the wrong command if the listed
+request has since left the queue.
+
 ### Paused commands
 
 Measure the share of resident memory actually freed. When recent pauses

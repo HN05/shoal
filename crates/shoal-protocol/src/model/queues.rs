@@ -248,10 +248,6 @@ impl Queues {
             .collect()
     }
 
-    pub fn find(&self, id: &str) -> Option<&MachineEntry> {
-        self.entries.iter().find(|listed| listed.entry.id == id)
-    }
-
     pub fn find_pooled(&self, named: &str) -> Option<&PooledEntry> {
         let selector = crate::space_names::SpaceSelector::parse(named).ok()?;
         (self.pooled.iter()).find(|space| selector.selects(&space.id, space.number))

@@ -89,7 +89,7 @@ fn a_selector_names_a_pooled_start_by_its_space_else_an_entry_by_its_id() {
         pooled: vec![pooled(pooled_id, 5)],
         ..queues(vec![listed("tests", "command", "away", false)])
     };
-    let target = |selector| listed_target(&queues, selector);
+    let target = |selector| listed_target(&queues, selector).unwrap();
     assert!(matches!(target("s5"), Some(QueueTarget::Pooled(space)) if space.id == pooled_id));
     assert!(matches!(target(pooled_id), Some(QueueTarget::Pooled(_))));
     let Some(QueueTarget::Entry(entry)) = target("tests") else {
@@ -100,4 +100,14 @@ fn a_selector_names_a_pooled_start_by_its_space_else_an_entry_by_its_id() {
         Some("fedora")
     );
     assert_eq!(target("gone"), None);
+}
+
+#[test]
+fn a_duplicate_entry_id_is_ambiguous_even_with_a_local_match() {
+    let queues = queues(vec![
+        listed("same", "command", "near", true),
+        listed("same", "command", "away", false),
+    ]);
+    let error = listed_target(&queues, "same").unwrap_err();
+    assert!(error.to_string().contains("ambiguous"), "{error}");
 }
