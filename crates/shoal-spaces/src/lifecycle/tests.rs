@@ -2713,6 +2713,11 @@ async fn manual_removal_rechecks_creation_after_taking_the_git_gate() -> anyhow:
         result = &mut removing => anyhow::bail!("removal passed active seeding: {result:?}"),
         _ = guard("a refused claim", manager.spaces.claims.refused.notified()) => {}
     }
+    let seed = manager
+        .gates
+        .try_lock_git(workspace.repository_id())
+        .expect("the seed build must be able to check out while creation is active");
+    drop(seed);
     creation.release().await?;
     let removed = guard("the removal", removing).await?;
     assert!(removed.removed);

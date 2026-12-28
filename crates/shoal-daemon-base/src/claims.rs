@@ -297,9 +297,12 @@ impl Claims {
         }
     }
 
-    /// Wait until the active creation of the worktree `id` ends, or return at
-    /// once when none runs. Callers that exclude new Git work must check
-    /// again after taking their Git gate.
+    pub async fn creating(&self, id: &shoal_ids::worktree_ids::WorktreeId) -> Result<bool> {
+        self.is_claimed(ClaimKind::Creation, id.as_str()).await
+    }
+
+    /// Wait outside the Git gate. A seed build the creator needs takes that
+    /// gate. Recheck with [`Self::creating`] under the gate before acting.
     pub async fn wait_for_creation(&self, id: &shoal_ids::worktree_ids::WorktreeId) -> Result<()> {
         self.released(ClaimKind::Creation, id.as_str()).await?;
         #[cfg(any(test, feature = "test-support"))]

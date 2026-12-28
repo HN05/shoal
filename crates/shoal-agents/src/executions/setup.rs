@@ -12,10 +12,7 @@ impl Agents {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<PreparedExecution> {
-        let creating = &workspace.repository.worktree.id;
-        (self.claims).wait_for_creation(creating).await?;
-        let git_guard = self.gates.lock_git(workspace.repository_id()).await;
-        self.claims.wait_for_creation(creating).await?;
+        let git_guard = self.lock_for_setup(workspace).await?;
         let worktree = &workspace.repository.worktree.id;
         let workspace = daemon
             .spaces()
@@ -61,5 +58,19 @@ impl Agents {
             resources: Some(resources),
             ..Default::default()
         })
+    }
+
+    async fn lock_for_setup(
+        &self,
+        workspace: &Workspace,
+    ) -> Result<shoal_daemon_base::gates::Gate> {
+        let worktree = &workspace.repository.worktree.id;
+        loop {
+            self.claims.wait_for_creation(worktree).await?;
+            let git = self.gates.lock_git(workspace.repository_id()).await;
+            if !self.claims.creating(worktree).await? {
+                return Ok(git);
+            }
+        }
     }
 }

@@ -283,6 +283,15 @@ async fn repository_removal_waits_for_creation_in_a_failed_workspace() -> anyhow
         _ = manager.claims.refused.notified() => {}
     }
     assert!(workspace.path.exists());
+    let seed = manager
+        .gates
+        .try_lock_git(workspace.repository_id())
+        .expect("the seed build must be able to check out while creation is active");
+    drop(seed);
+    assert!(
+        manager.repositories.pause_idle_seed(&repo).is_some(),
+        "repository removal must resume builds while waiting for creation"
+    );
     creation.release().await?;
     let removed = guard("the repository's removal", removing).await?;
     assert_eq!(removed.workspaces_removed, 1);

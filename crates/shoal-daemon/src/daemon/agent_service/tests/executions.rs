@@ -1121,6 +1121,11 @@ async fn setup_rechecks_creation_after_taking_the_git_gate() -> Result<()> {
         result = &mut starting => anyhow::bail!("setup passed active seeding: {result:?}"),
         _ = guard("a refused claim", manager.claims.refused.notified()) => {}
     }
+    let seed = manager
+        .gates
+        .try_lock_git(workspace.repository_id())
+        .expect("the seed build must be able to check out while creation is active");
+    drop(seed);
     creation.release().await?;
     let execution = guard("the start", starting).await?;
     manager

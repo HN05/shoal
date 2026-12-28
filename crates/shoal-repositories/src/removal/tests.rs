@@ -228,3 +228,35 @@ pub(crate) fn workspace_paths() -> Vec<Vec<PathBuf>> {
         Vec::new(),
     ]
 }
+
+#[tokio::test]
+async fn repository_removal_ends_the_creating_workspaces_seed_wait() -> Result<()> {
+    use shoal_core::test_support::stalls::guard;
+    use shoal_daemon_base::claims::{ClaimKind, Wanted};
+
+    let fixture = Fixture::new().await;
+    let repositories = &fixture.repositories;
+    let checkout = repository(fixture.root.path(), "repo");
+    let repo = repositories
+        .register(checkout.to_string_lossy().into_owned().into(), None, None)
+        .await?;
+    let workspace = fixture.record_workspace(&repo, "waiting", None).await;
+    let creation = repositories
+        .claims
+        .take(Wanted::exclusive(
+            ClaimKind::Creation,
+            [&workspace.repository.worktree.id],
+        ))
+        .await?;
+    let preparing = repositories.seeds().preparing(&workspace.id);
+    let removing = repositories.lock_for_removal((&repo.id).into());
+    tokio::pin!(removing);
+    tokio::select! {
+        _ = &mut removing => anyhow::bail!("removal passed active creation"),
+        () = guard("the creation to stop waiting for a seed", preparing.stopped()) => {}
+    }
+    drop(preparing);
+    creation.release().await?;
+    let _locked = guard("repository removal after creation", removing).await?;
+    Ok(())
+}

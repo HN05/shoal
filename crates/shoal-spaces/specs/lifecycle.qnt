@@ -24,7 +24,11 @@ module lifecycle {
 
   type Creation = NoCreation | GitWork | Seeding
 
+  // WaitingForCreation carries whether the waiter kept the Git gate.
+  type Waiter = Outside | QueuedForGit | CheckingCreation | WaitingForCreation(bool)
+
   type State = {
+    waiter: Waiter,
     life: Life,
     creation: Creation,
     pendingWorktree: bool,
@@ -72,6 +76,7 @@ module lifecycle {
     nondet life = Set(Ready, Preparing(P::AwaitingBlockers)).oneOf()
     s' = {
       life: life,
+      waiter: Outside,
       creation: NoCreation,
       pendingWorktree: false,
       ops: OPS.mapBy(_ => Idle),
@@ -85,6 +90,14 @@ module lifecycle {
 
   def ran(after: State): State = { ...after, restarted: false }
 
+  def waiterHoldsGit: bool = match s.waiter {
+    | CheckingCreation => true
+    | WaitingForCreation(held) => held
+    | _ => false
+  }
+
+  def gitFree: bool = not(s.executionHoldsGit or waiterHoldsGit or s.creation == GitWork)
+
   // Models `reservable_from`, `branch_change::reserve`,
   // `RemovalRules::awaiting_setup`.
   def reservable(kind: Kind): bool = and {
@@ -92,7 +105,7 @@ module lifecycle {
     not(s.moveRecorded),
     match kind {
       | BranchChange => s.life == Ready
-      | Removal => not(s.pendingWorktree and s.executionHoldsGit) and (
+      | Removal => not(s.pendingWorktree and not(gitFree)) and (
           s.life == Ready or s.life == Failed
           or s.life == Preparing(P::AwaitingBlockers) and not(s.setupRuns))
       | _ => s.life == Ready or s.life == Failed
@@ -128,7 +141,7 @@ module lifecycle {
 
   action operationEnds(o: int, outcome: Outcome, failsAfter: bool): bool = all {
     holding(s.ops.get(o)),
-    not(kindOf(s.ops.get(o)) == Removal and outcome == Succeeded and s.executionHoldsGit),
+    not(kindOf(s.ops.get(o)) == Removal and outcome == Succeeded and not(gitFree)),
     val op = s.ops.get(o)
     val held = heldFor(kindOf(op), previousOf(op))
     s' = ran({ ...s,
@@ -143,7 +156,7 @@ module lifecycle {
 
   // Models `ExecutionKindExt::reserve`, `setup::reserve`.
   action setupStarts = all {
-    not(s.executionHoldsGit),
+    gitFree,
     s.creation == NoCreation,
     not(s.pendingWorktree),
     not(s.setupRuns),
@@ -171,6 +184,7 @@ module lifecycle {
 
   // Models `insert_workspace_as`.
   action workspaceRecorded(immediate: bool): bool = all {
+    gitFree,
     s.life == Gone,
     not(s.setupRuns),
     s' = ran({ ...s,
@@ -182,6 +196,7 @@ module lifecycle {
 
   // Models `claim_pending_worktree`.
   action creationStarts = all {
+    gitFree,
     s.pendingWorktree,
     s.creation == NoCreation,
     not(s.setupRuns),
@@ -196,8 +211,29 @@ module lifecycle {
     s' = ran({ ...s, creation: Seeding }),
   }
 
+  // Setup or removal can find no claim before a deferred creator starts.
+  action queueForGit = all {
+    s.waiter == Outside or s.waiter == WaitingForCreation(false),
+    s.creation == NoCreation,
+    s' = ran({ ...s, waiter: QueuedForGit }),
+  }
+
+  action waiterTakesGit = all {
+    s.waiter == QueuedForGit,
+    gitFree,
+    s' = ran({ ...s, waiter: CheckingCreation }),
+  }
+
+  action recheckCreation = all {
+    s.waiter == CheckingCreation,
+    s' = ran({ ...s, waiter: if (s.creation == Seeding) WaitingForCreation(false) else Outside }),
+  }
+
+  def seedCanTakeGit: bool = s.creation == Seeding and gitFree
+
   action creationEnds(outcome: Outcome): bool = all {
     s.creation != NoCreation,
+    (s.creation == Seeding and outcome == Succeeded) implies seedCanTakeGit,
     s' = ran({ ...s,
       creation: NoCreation,
       pendingWorktree: outcome != Succeeded,
@@ -214,7 +250,7 @@ module lifecycle {
     s.life == Ready,
     not(s.pendingWorktree),
     s.creation == NoCreation,
-    not(s.executionHoldsGit),
+    gitFree,
     not(s.setupRuns),
     not(s.moveRecorded),
     s' = ran({ ...s, executionHoldsGit: true }),
@@ -235,7 +271,7 @@ module lifecycle {
 
   // Models `record_move`, `movable_records`, `repository_move::reconcile`.
   action repositoryMoveStarts = all {
-    not(s.executionHoldsGit),
+    gitFree,
     s.creation == NoCreation,
     not(s.moveRecorded),
     not(s.setupRuns),
@@ -263,7 +299,7 @@ module lifecycle {
   }
 
   action daemonRestarts(moveFinishes: bool): bool = all {
-    val quarantine = { ...s, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle), creation: NoCreation, executionHoldsGit: false }
+    val quarantine = { ...s, waiter: Outside, life: quarantined(s.life), ops: OPS.mapBy(_ => Idle), creation: NoCreation, executionHoldsGit: false }
     val started = if (s.moveRecorded and moveFinishes)
       { ...quarantine, life: if (quarantine.life == Failed) s.moveReturnsTo else quarantine.life, moveRecorded: false }
       else quarantine
@@ -282,6 +318,9 @@ module lifecycle {
       setupEnds(flag),
       workspaceRestored,
       workspaceRecorded(flag),
+      queueForGit,
+      waiterTakesGit,
+      recheckCreation,
       creationStarts,
       creationSeeds,
       creationEnds(outcome),
@@ -328,7 +367,10 @@ module lifecycle {
     s.life != Gone,
   }
 
+  val waitingLeavesGitFree = s.waiter != WaitingForCreation(true)
+
   val invariants = and {
+    waitingLeavesGitFree,
     aGitHolderHasACreatedWorktree,
     aCreationKeepsItsWorkspace,
     oneHolderAtATime,
@@ -410,6 +452,30 @@ module lifecycle {
       .then(daemonRestarts(false))
       .then(creationStarts)
       .then(creationEnds(Succeeded))
+
+  run theBuildCanTakeGitAfterADeferredCreationWinsTheRaceTest =
+    init
+      .then(s' = { ...s, life: Gone })
+      .then(workspaceRecorded(false))
+      .then(queueForGit)
+      .then(creationStarts)
+      .then(creationSeeds)
+      .then(waiterTakesGit)
+      .then(recheckCreation)
+      .expect(s.waiter == WaitingForCreation(false) and seedCanTakeGit)
+      .then(creationEnds(Succeeded))
+      .then(queueForGit)
+      .then(waiterTakesGit)
+      .then(recheckCreation)
+      .then(setupStarts)
+
+  run keepingGitWhileWaitingWouldBlockTheBuildTest =
+    init
+      .then(s' = { ...s, life: Gone })
+      .then(workspaceRecorded(true))
+      .then(creationSeeds)
+      .then(s' = { ...s, waiter: WaitingForCreation(true) })
+      .expect(not(waitingLeavesGitFree) and not(seedCanTakeGit))
 
   run removalStopsTheExecutionThatHoldsGitTest =
     init

@@ -320,21 +320,6 @@ impl Spaces {
         crate::accesses::records::taken_with(&self.store.state(), id, removing, below)
     }
 
-    async fn end_creation_seed_wait(
-        &self,
-        daemon: &dyn Daemon,
-        workspace: &Workspace,
-    ) -> Result<()> {
-        let worktree = workspace.repository.worktree.id.as_str();
-        if (self.claims)
-            .is_claimed(claims::ClaimKind::Creation, worktree)
-            .await?
-        {
-            daemon.seeds().stop_seed_wait(&workspace.id);
-        }
-        Ok(())
-    }
-
     pub(super) async fn reserve_worktree(
         &self,
         daemon: &dyn Daemon,
@@ -369,20 +354,21 @@ impl Spaces {
         daemon: &dyn Daemon,
         workspace: &Workspace,
     ) -> Result<(Workspace, Option<Gate>)> {
-        self.end_creation_seed_wait(daemon, workspace).await?;
-        self.claims
-            .wait_for_creation(&workspace.repository.worktree.id)
-            .await?;
-        let workspace = self.reread(workspace).await?;
-        if !workspace.checkout.is_pending() {
-            return Ok((workspace, None));
+        let worktree = &workspace.repository.worktree.id;
+        loop {
+            if self.claims.creating(worktree).await? {
+                daemon.seeds().stop_seed_wait(&workspace.id);
+            }
+            self.claims.wait_for_creation(worktree).await?;
+            let current = self.reread(workspace).await?;
+            if !current.checkout.is_pending() {
+                return Ok((current, None));
+            }
+            let git = self.gates.lock_git(current.repository_id()).await;
+            if !self.claims.creating(worktree).await? {
+                return Ok((self.reread(&current).await?, Some(git)));
+            }
         }
-        let git = self.gates.lock_git(workspace.repository_id()).await;
-        self.claims
-            .wait_for_creation(&workspace.repository.worktree.id)
-            .await?;
-        let workspace = self.reread(&workspace).await?;
-        Ok((workspace, Some(git)))
     }
 
     pub async fn release_space(

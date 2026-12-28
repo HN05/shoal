@@ -4,24 +4,20 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use futures_util::FutureExt;
 use shoal_core::{config, repository::Selector};
-use shoal_daemon_base::claims::Claim;
+use shoal_daemon_base::claims::{Claim, ClaimKind, records as claims};
 use shoal_daemon_base::gates::Gate;
 use shoal_daemon_base::log;
 use shoal_daemon_base::ownership::{
     has_directory_identity,
     paths::{contains_protected_directory, is_real_directory},
 };
-use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId};
+use shoal_ids::{repository_ids::RepositoryId, space_ids::SpaceId, worktree_ids::WorktreeId};
 use shoal_protocol::model::{Repository, RepositoryRemoval, Workspace};
 use shoal_store as store;
 use shoal_store::Key;
 use shoal_store::repositories::RegisteredRepositoryWriter;
 
-use crate::{
-    Repositories,
-    daemon::Daemon,
-    seed::state::{SeedPause, SeedStop},
-};
+use crate::{Repositories, daemon::Daemon, seed::state::SeedStop};
 use checkout::Deletion;
 pub use checkout::ForeignWorktrees;
 use decide::Event;
@@ -47,6 +43,11 @@ pub(crate) struct RemovalRun<'a> {
     pub(crate) registry: &'a Claim,
     pub(crate) unattended: bool,
     pub(crate) foreign_worktrees: ForeignWorktrees,
+}
+
+struct Creation {
+    worktree: WorktreeId,
+    worker: Option<SpaceId>,
 }
 
 /// What a removal holds: the registry claim, so registration cannot adopt
@@ -167,31 +168,45 @@ impl Repositories {
     async fn lock_for_removal(&self, selector: Selector) -> Result<(Repository, Held)> {
         let registry = self.claims.registry().await?;
         let repo = self.repository(selector).await?;
-        let seed = self.pause_seed_build(&repo.id).await;
-        let path = self.gates.lock_repository_path(&repo.id).await;
-        let fetch = self.gates.lock_fetch(&repo.id).await;
-        let git = self.gates.lock_git(&repo.id).await;
-        let seed = self.settle_creations(&repo.id, seed).await?;
-        let held = Held {
-            registry,
-            _path: path,
-            _fetch: fetch,
-            _git: git,
-            _seed: seed,
-        };
-        Ok((repo, held))
+        loop {
+            let seed = self.pause_seed_build(&repo.id).await;
+            let path = self.gates.lock_repository_path(&repo.id).await;
+            let fetch = self.gates.lock_fetch(&repo.id).await;
+            let git = self.gates.lock_git(&repo.id).await;
+            if let Some(creation) = self.active_creation(&repo.id).await? {
+                if let Some(worker) = creation.worker {
+                    self.stop_seed_wait(&worker);
+                }
+                drop((git, fetch, path, seed));
+                self.claims.wait_for_creation(&creation.worktree).await?;
+                continue;
+            }
+            let held = Held {
+                registry,
+                _path: path,
+                _fetch: fetch,
+                _git: git,
+                _seed: seed.stop().await,
+            };
+            return Ok((repo, held));
+        }
     }
 
-    /// A creation clones the seed's snapshot before it ends.
-    async fn settle_creations(&self, id: &RepositoryId, paused: SeedPause) -> Result<SeedStop> {
-        let repository = id.clone();
-        let worktrees = (self.store)
-            .read(move |db| Ok(store::spaces::worktree_ids_of(db.state(), &repository)))
-            .await?;
-        for worktree in &worktrees {
-            self.claims.wait_for_creation(worktree).await?;
-        }
-        Ok(paused.stop().await)
+    async fn active_creation(&self, id: &RepositoryId) -> Result<Option<Creation>> {
+        let id = id.clone();
+        self.store
+            .read(move |db| {
+                let state = db.state();
+                let active = store::spaces::workspace_rows(state).find(|row| {
+                    row.repository_id == id
+                        && claims::held(state, ClaimKind::Creation, row.id.as_str())
+                });
+                Ok(active.map(|row| Creation {
+                    worktree: row.id.clone(),
+                    worker: store::spaces::worker(state, row).map(|space| space.id.clone()),
+                }))
+            })
+            .await
     }
 
     /// The caller holds the repository's Git gates and the registry claim of

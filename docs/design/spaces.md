@@ -264,13 +264,15 @@ Setup waits for the claim, takes its Git gate, checks the claim again and
 reads the workspace again. Manual removal waits for the claim and reads the
 workspace again. Only a pending worktree needs the Git gate and a second
 claim check: a deferred creator may start after the first check and release
-the gate to seed. A created worktree has no creation left to start. Its
+the gate to seed. If the recheck finds a creator, drop the gate before
+waiting and retry. The build that supplies the seed needs the same gate.
+A created worktree has no creation left to start. Its
 removal reserves the lifecycle before stopping executions, since a merge can
 hold the Git gate until that stop.
 Lifecycle reservations refuse an active creation in their write transaction.
-Repository removal holds the Git gate, drains every workspace's creation
-claim, then stops the paused seed. Waiting reads claims through the store
-and its release signal; waiting never acquires a Git gate as a barrier.
+Repository removal checks all worktrees under the Git gate. If it finds
+a creation, it ends the worker's seed wait, gives up the repository gates
+and resumes seed builds before waiting for that claim and retrying.
 `Preparing` alone does not mean a creation is active: a blocked or interrupted
 workspace without a claim remains removable.
 
