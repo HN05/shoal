@@ -30,7 +30,7 @@ use shoal_protocol::{
     events::StoppedProcess,
     hub::{
         pool::{HeardRevision, JobLowerBound, JobReport},
-        reruns::CutOffJob,
+        reruns::{CutOffJob, RerunJob},
     },
     launches::{Launch, LaunchSource},
     model::{QueueEntry, QueuedJob, Repository, Space, Workspace, WorkspaceUsage},
@@ -59,6 +59,7 @@ pub trait Daemon: Send + Sync {
     fn leases(&self) -> &dyn Leases;
     fn job_containers(&self) -> &dyn JobContainers;
     fn hub(&self) -> &dyn Hub;
+    fn links(&self) -> &dyn Links;
     fn coordinators(&self) -> &dyn Coordinators;
 }
 
@@ -361,6 +362,18 @@ pub trait JobContainers: Send + Sync {
 }
 
 #[interface]
+pub trait Links: Send + Sync {
+    /// Queue `message`, that a job runs again, among the activity of the space
+    /// `id`, under the run, PR or branch it follows the job by.
+    fn queue_rerun<'a>(
+        &'a self,
+        id: &'a SpaceId,
+        followed: String,
+        message: String,
+    ) -> BoxFuture<'a, Result<()>>;
+}
+
+#[interface]
 pub trait Hub: Send + Sync {
     /// Returns whether the hub keeps them now: false on the hub's own machine
     /// and on one in no hub.
@@ -369,6 +382,10 @@ pub trait Hub: Send + Sync {
     /// The rerun's estimate starts from `bound` on every machine. On a machine
     /// in no hub, this does nothing.
     fn tell_job_stopped(&self, bound: JobLowerBound) -> BoxFuture<'_, Result<()>>;
+
+    /// Have the other machines tell their spaces that `job` runs again. On a
+    /// machine in no hub, this does nothing.
+    fn tell_rerun<'a>(&'a self, job: &'a RerunJob) -> BoxFuture<'a, Result<()>>;
 
     /// Returns the spaces of the jobs this machine queued itself that it drops,
     /// as another machine claims each. None in no hub. Fails while the hub

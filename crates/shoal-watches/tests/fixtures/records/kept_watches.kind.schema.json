@@ -917,7 +917,8 @@
         "edited",
         "lookup_failed",
         "base_merged",
-        "assigned"
+        "assigned",
+        "job_rerun"
       ],
       "type": "string"
     },

@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Result, anyhow};
+use futures_util::future::join_all;
 use shoal_daemon_base::alerts::{About, NewAlert};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::{
@@ -8,7 +9,7 @@ use shoal_protocol::{
     hub::{
         Member,
         link::{Call, Reply},
-        reruns::{CutOffJob, CutOffRerun},
+        reruns::{CutOffJob, CutOffRerun, RerunJob},
     },
 };
 
@@ -90,7 +91,7 @@ impl Hub {
             let rerun = self.rerun_anywhere(daemon, &machines, &held.job).await;
             match outcome(&held.job, rerun, now) {
                 Outcome::Waiting => continue,
-                Outcome::Reran => reran.push(self.reran_line(&held).await),
+                Outcome::Reran => reran.push(self.reran(&held).await),
                 Outcome::Settled => {}
                 Outcome::GivenUp(reason) => self.alert_given_up(&held, &reason).await,
             }
@@ -137,29 +138,83 @@ impl Hub {
         }
     }
 
-    async fn reran_line(&self, held: &Held) -> String {
+    async fn reran(&self, held: &Held) -> RerunJob {
         let machine = self.member_name(&held.member).await;
         let job = &held.job;
-        log!(
-            "hub: reran {} of run {}, which machine {machine} cut off",
-            job.name,
-            job.run
-        );
-        format!(
-            "{} of {}, cut off on machine {machine} by {}",
-            job.name, job.run, job.cut_off_by
-        )
+        RerunJob {
+            run: job.run.clone(),
+            name: job.name.clone(),
+            source: job.source.clone(),
+            cut_off_by: job.cut_off_by.clone(),
+            machine,
+        }
     }
 
-    async fn notify_reran(&self, daemon: &dyn Daemon, reran: &[String]) {
+    async fn notify_reran(&self, daemon: &dyn Daemon, reran: &[RerunJob]) {
         if reran.is_empty() {
             return;
         }
+        for job in reran {
+            log!("hub: reran {job}");
+            self.tell_machines_of_rerun(None, job).await;
+            report_here(daemon, job).await;
+        }
+        let reran: Vec<String> = reran.iter().map(ToString::to_string).collect();
         let message = format!(
             "Reran CI jobs on their forges, where any runner can take them: {}",
             reran.join("; ")
         );
         (self.notify(daemon, About::default(), AlertKind::JobsRerun, message)).await;
+    }
+
+    /// Tell the other machines of this one's network that `job`, which this
+    /// one cut off, runs again.
+    pub async fn tell_rerun(&self, daemon: &dyn Daemon, job: &RerunJob) -> Result<()> {
+        if self.is_hub(daemon) {
+            self.tell_machines_of_rerun(None, job).await;
+            return Ok(());
+        }
+        if membership::load(&self.store.state()).is_none() {
+            return Ok(());
+        }
+        match self
+            .through_hub(Call::JobReran { job: job.clone() })
+            .await?
+        {
+            Reply::Delivered => Ok(()),
+            reply => Err(unexpected(reply)),
+        }
+    }
+
+    pub(crate) async fn hear_rerun(
+        &self,
+        daemon: &dyn Daemon,
+        from: &MemberId,
+        job: &RerunJob,
+    ) -> Result<()> {
+        let here = daemon.cut_off_jobs().report_rerun(job);
+        tokio::join!(here, self.tell_machines_of_rerun(Some(from), job)).0
+    }
+
+    /// A machine that cannot hear it reads the run's own state once it
+    /// connects, as for any run its spaces follow.
+    async fn tell_machines_of_rerun(&self, from: Option<&MemberId>, job: &RerunJob) {
+        let mut machines = self.links.connected();
+        machines.retain(|id| from != Some(id));
+        let telling = machines.iter().map(|id| async move {
+            if let Err(error) = self.tell_machine_of_rerun(id, job).await {
+                log!("hub: machine {id} did not hear that {job} runs again: {error:#}");
+            }
+        });
+        join_all(telling).await;
+    }
+
+    async fn tell_machine_of_rerun(&self, id: &MemberId, job: &RerunJob) -> Result<()> {
+        let calls = (self.link_to(id).await).ok_or_else(|| anyhow!("machine {id} is offline"))?;
+        match calls.call(Call::JobReran { job: job.clone() }).await? {
+            Reply::Delivered => Ok(()),
+            reply => Err(unexpected(reply)),
+        }
     }
 
     async fn alert_given_up(&self, held: &Held, reason: &str) {
@@ -172,6 +227,12 @@ impl Hub {
         // News of that machine rather than of the hub's.
         let alert = NewAlert::shoal(AlertKind::RunnerFailed, About::default(), message);
         self.notifications.notify_user(alert).await;
+    }
+}
+
+async fn report_here(daemon: &dyn Daemon, job: &RerunJob) {
+    if let Err(error) = daemon.cut_off_jobs().report_rerun(job).await {
+        log!("hub: the spaces here did not hear that {job} runs again: {error:#}");
     }
 }
 

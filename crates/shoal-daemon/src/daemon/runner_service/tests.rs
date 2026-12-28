@@ -1835,8 +1835,9 @@ async fn load_protection_retries_the_stopped_job_while_another_job_waits() {
     assert_eq!(reruns(&fixture, 8), 1);
     assert_eq!(reruns(&fixture, 9), 0);
     assert!(shoal_runner::test_support::stopped_jobs(&manager.store.state()).is_empty());
-    // Load protection's reruns tell nobody.
-    assert!(alerts(manager, AlertKind::JobsRerun).await.is_empty());
+    let told = alerts(manager, AlertKind::JobsRerun).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("load protection"), "{told:?}");
 }
 
 /// A stop another lifecycle operation of the job's workspace refuses

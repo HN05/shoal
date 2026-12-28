@@ -468,8 +468,16 @@ daemon.
 
 Announced sleep, shutdown and a hangup or termination signal to the
 wrapper trigger [job retries](load.md#stopped-ci-jobs). Any runner can take
-a retry. Look for `jobs_rerun` alerts. Before sleep or shutdown a joined
+a retry. Before sleep or shutdown a joined
 machine hands retries to its hub and retains any the hub cannot accept.
+
+Shoal reports each step to those it concerns:
+
+- You and the agents on the machine get a `job_cut_off` alert, which names the
+  job, the machine and the cause.
+- Once the job runs again, each space that follows its run or PR, or owns its
+  branch, gets a `job_rerun` update, on any connected machine.
+- You get one `jobs_rerun` alert for the jobs that ran again together.
 
 If the daemon fails to answer a signalled wrapper within 15 seconds, the
 wrapper stops the runner without cancellation and logs why. An unannounced

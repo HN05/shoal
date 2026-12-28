@@ -16,6 +16,7 @@ shoal_states::states!(UpdateKind {
     LookupFailed => "lookup_failed",
     BaseMerged => "base_merged",
     Assigned => "assigned",
+    JobRerun => "job_rerun",
 });
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

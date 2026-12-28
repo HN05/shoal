@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::forge::{items::reference::ItemRef, numbers::JobId};
-use shoal_protocol::hub::reruns::CutOffJob;
+use shoal_protocol::hub::reruns::{CutOffJob, JobSource};
 use shoal_store::kinds::{OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
@@ -35,6 +35,7 @@ pub(crate) struct StoredJob {
     cut_off_by: String,
     stopped_at: UnixTime,
     handle: Option<String>,
+    source: Option<JobSource>,
 }
 
 fn job_key(run: &ItemRef, job: JobId) -> Key {
@@ -57,6 +58,7 @@ pub(super) fn keep(tx: &Write<'_>, member: &MemberId, jobs: &[CutOffJob]) {
             name: job.name.clone(),
             cut_off_by: job.cut_off_by.clone(),
             stopped_at: job.stopped_at,
+            source: job.source.clone(),
         };
         tx.put(&HeldJobWriter::new(), stored);
     }
@@ -72,6 +74,7 @@ pub(super) fn held_jobs(state: &State) -> Vec<Held> {
                 name: stored.name.clone(),
                 cut_off_by: stored.cut_off_by.clone(),
                 stopped_at: stored.stopped_at,
+                source: stored.source.clone(),
             },
             member: stored.member_id.clone(),
         })

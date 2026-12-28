@@ -467,6 +467,13 @@ impl shoal_hub::daemon::CutOffJobs for Manager {
     ) -> BoxFuture<'a, Result<shoal_protocol::hub::reruns::CutOffRerun>> {
         Box::pin(self.runner.rerun_cut_off(job))
     }
+
+    fn report_rerun<'a>(
+        &'a self,
+        job: &'a shoal_protocol::hub::reruns::RerunJob,
+    ) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.runner.report_rerun(self, job))
+    }
 }
 
 impl shoal_hub::daemon::PooledJobs for Manager {

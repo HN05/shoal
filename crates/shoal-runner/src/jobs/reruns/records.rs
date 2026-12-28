@@ -3,6 +3,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_forge_types::{items::reference::ItemRef, numbers::JobId};
 use shoal_ids::repository_ids::RepositoryId;
+use shoal_protocol::hub::reruns::JobSource;
 use shoal_protocol::time::UnixTime;
 use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::repositories::RepositoryKind;
@@ -45,6 +46,7 @@ pub(crate) struct StoredJob {
     stopped_at: UnixTime,
     cut_off_by: Option<String>,
     handle: Option<String>,
+    source: Option<JobSource>,
 }
 
 pub struct StoppedJob {
@@ -54,9 +56,9 @@ pub struct StoppedJob {
     pub name: String,
     pub repository_id: RepositoryId,
     pub stopped_at: UnixTime,
-    /// The job's rerun tells the user what cut it off. None for a stop of load
-    /// protection's.
+    /// None for a stop of load protection's, whose job this machine reruns.
     pub cut_off_by: Option<String>,
+    pub source: Option<JobSource>,
 }
 
 /// Replaces an earlier stop of the same job.
@@ -69,6 +71,7 @@ pub fn keep(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
         name: job.name.clone(),
         stopped_at: job.stopped_at,
         cut_off_by: job.cut_off_by.clone(),
+        source: job.source.clone(),
     };
     tx.put(&StoppedJobWriter::new(), stored);
     Ok(())
@@ -83,6 +86,7 @@ pub fn stopped(state: &State) -> Vec<StoppedJob> {
         repository_id: job.repository_id.clone(),
         stopped_at: job.stopped_at,
         cut_off_by: job.cut_off_by.clone(),
+        source: job.source.clone(),
     });
     jobs.collect()
 }

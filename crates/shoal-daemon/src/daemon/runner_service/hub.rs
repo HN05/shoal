@@ -6,7 +6,7 @@ use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
     pool::{HeardRevision, JobLowerBound, JobReport},
-    reruns::CutOffJob,
+    reruns::{CutOffJob, RerunJob},
 };
 use shoal_runner::daemon::Hub;
 
@@ -19,6 +19,10 @@ impl Hub for Manager {
 
     fn tell_job_stopped(&self, bound: JobLowerBound) -> BoxFuture<'_, Result<()>> {
         Box::pin(self.hub.tell_job_stopped(self, bound))
+    }
+
+    fn tell_rerun<'a>(&'a self, job: &'a RerunJob) -> BoxFuture<'a, Result<()>> {
+        Box::pin(self.hub.tell_rerun(self, job))
     }
 
     fn report_jobs(

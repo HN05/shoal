@@ -3,7 +3,7 @@ use shoal_daemon_base::{log, signals::Wake};
 use shoal_forge::updates::Edited;
 use shoal_forge_types::{
     items::{item::ItemState, reference::ItemRef},
-    updates::Update,
+    updates::{Update, UpdateKind},
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{State, Write};
@@ -11,7 +11,7 @@ use shoal_store::{State, Write};
 use super::cursor::{
     all_pending, cursor_record, item_cursors, pending_updates, save_cursor_record, save_pending,
 };
-use crate::follow_ups::FollowUps;
+use crate::{daemon::Daemon, follow_ups::FollowUps};
 
 #[derive(Clone)]
 pub struct OwnChange<'a> {
@@ -34,6 +34,40 @@ pub fn record_own_change(
 }
 
 impl crate::Links {
+    /// Queue `message`, that a CI job runs again, for the space `id`, which
+    /// follows the job by `followed`: its run, its PR or the space's branch.
+    pub async fn queue_rerun(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        followed: String,
+        message: String,
+    ) -> Result<()> {
+        (self.queue_shoal_update(daemon, id, (followed, UpdateKind::JobRerun, message))).await
+    }
+
+    pub(super) async fn queue_shoal_update(
+        &self,
+        daemon: &dyn Daemon,
+        id: &SpaceId,
+        (url, kind, message): (String, UpdateKind, String),
+    ) -> Result<()> {
+        let update = Update {
+            url,
+            kind,
+            message,
+            delivery: uuid::Uuid::new_v4().to_string(),
+            check: None,
+            workspace: None,
+        };
+        let id = id.clone();
+        let follow_ups = (self.store)
+            .write(move |tx| queue_update(tx, &id, update))
+            .await?;
+        self.follow_up(daemon, follow_ups).await;
+        Ok(())
+    }
+
     /// The caller claims the issue's assignees or dependencies. A failure
     /// only lets watches report the change, so it is logged.
     pub async fn record_shoal_edit(&self, url: &ItemRef, edited: Edited) {

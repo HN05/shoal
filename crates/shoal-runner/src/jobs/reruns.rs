@@ -26,8 +26,8 @@ const IDENTIFY_LIMIT: Duration = Duration::from_secs(10);
 /// stops to fail there instead.
 const CANCEL_LIMIT: Duration = Duration::from_secs(10);
 
-/// How long a job that protection stops waits for the hub to hear its lower
-/// bound, before it stops without it.
+/// How long the hub has to hear a job's lower bound as protection stops it, or
+/// its rerun, before this machine goes on without it.
 const TELL_LIMIT: Duration = Duration::from_secs(10);
 
 struct TakenJob {
@@ -74,9 +74,12 @@ impl Runner {
             Ok(None) | Err(_) => (job.job.job.name.clone(), job.job.run.url.to_string()),
         };
         self.log_job_stop(&job, cause.clone(), rerun_outcome(&taken, cancelled));
-        if let Err(error) = taken {
-            self.alert_not_rerun(daemon, (&name, &run), cause, &error)
-                .await;
+        match &taken {
+            Ok(Some(taken)) => self.tell_cut_off(daemon, taken, &cause).await,
+            Ok(None) => {}
+            Err(error) => {
+                (self.alert_not_rerun(daemon, (&name, &run), cause, error)).await;
+            }
         }
         let event = ended_job(name, run, reason, stopped);
         record_job_ended(&self.store, &job.space_id, event).await;
@@ -163,7 +166,9 @@ impl Runner {
                 return Ok(());
             }
         };
-        self.record_job_rerun(job, &taken, cause.clone()).await?;
+        self.record_job_rerun(daemon, job, &taken, cause.clone())
+            .await?;
+        self.tell_cut_off(daemon, &taken, &cause).await;
         let cancelled = self.cancel_stopping_job(job, &taken).await;
         self.log_job_stop(job, cause, retry_outcome(cancelled));
         Ok(())
@@ -205,7 +210,7 @@ impl Runner {
                 if let JobStop::Overload(_) = cause {
                     self.tell_lower_bound(daemon, job, taken).await;
                 }
-                self.record_job_rerun(job, taken, cause).await?;
+                self.record_job_rerun(daemon, job, taken, cause).await?;
                 cancelled = self.cancel_stopping_job(job, taken).await;
             }
             Ok(())
@@ -297,6 +302,7 @@ impl Runner {
 
     async fn record_job_rerun(
         &self,
+        daemon: &dyn Daemon,
         job: &ClaimedJob,
         taken: &TakenJob,
         cause: JobStop,
@@ -309,6 +315,7 @@ impl Runner {
             repository_id: job.repository_id.clone(),
             stopped_at: UnixTime::now(),
             cut_off_by: cut_off_by(cause),
+            source: self.source_of(daemon, job, taken).await,
         };
         self.store
             .write(move |tx| records::keep(tx, &stopped))
@@ -357,6 +364,7 @@ fn retry_outcome(cancelled: bool) -> &'static str {
 }
 
 pub(crate) mod records;
+mod reports;
 mod retry;
 #[cfg(test)]
 mod tests;

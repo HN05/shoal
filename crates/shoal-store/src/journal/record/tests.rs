@@ -307,6 +307,7 @@ fn space_events() -> Vec<Value> {
         "lookup_failed",
         "base_merged",
         "assigned",
+        "job_rerun",
     ];
     events.extend(updates.map(|update| {
         workspace(

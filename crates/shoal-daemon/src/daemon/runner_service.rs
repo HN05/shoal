@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_runner::daemon::{
-    Agents, Assignments, Blockers, Daemon, Executions, Hub, JobContainers, Launches, Leases,
+    Agents, Assignments, Blockers, Daemon, Executions, Hub, JobContainers, Launches, Leases, Links,
     Messages, Permissions, Queue, Repositories, ReviewRequests, Settings, Spaces, Stops, Usage,
     Workspaces,
 };
@@ -17,6 +17,7 @@ mod executions;
 mod firings;
 mod hub;
 mod job_workspaces;
+mod links;
 mod messages;
 mod permissions;
 mod records;
@@ -97,6 +98,10 @@ impl Daemon for Manager {
     }
 
     fn hub(&self) -> &dyn Hub {
+        self
+    }
+
+    fn links(&self) -> &dyn Links {
         self
     }
 

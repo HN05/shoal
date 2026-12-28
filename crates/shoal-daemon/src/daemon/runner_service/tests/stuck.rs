@@ -7,8 +7,8 @@ use shoal_forge::ci::runner::JobCommand;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_runner::daemon::{
     Agents, Assignments, Blockers, Daemon, Executions, Hub, JobContainers, JobPlace, JobWrapper,
-    Launches, Leases, Messages, Permissions, Queue, Repositories, ReviewRequests, Settings, Spaces,
-    Stops, Usage, Workspaces,
+    Launches, Leases, Links, Messages, Permissions, Queue, Repositories, ReviewRequests, Settings,
+    Spaces, Stops, Usage, Workspaces,
 };
 
 use super::{LAUNCHED, admit_and_claim, alerts, fixture, job, runner_exits, the_admitted_job};
@@ -137,6 +137,10 @@ impl Daemon for Stuck {
 
     fn hub(&self) -> &dyn Hub {
         self.daemon().hub()
+    }
+
+    fn links(&self) -> &dyn Links {
+        self.daemon().links()
     }
 
     fn coordinators(&self) -> &dyn Coordinators {

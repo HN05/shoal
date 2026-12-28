@@ -18,7 +18,7 @@ use shoal_ids::{
     space_ids::SpaceId,
 };
 use shoal_protocol::{
-    hub::reruns::CutOffJob,
+    hub::reruns::{CutOffJob, RerunJob},
     launches::Launch,
     model::{QueuedJob, Repository, Space},
     paths::Paths,
@@ -31,7 +31,7 @@ use crate::{
     Runner,
     daemon::{
         Agents, Assignments, Blockers, Daemon, ExecutionRecords, Executions, Hub, JobContainers,
-        Launches, Leases, Messages, Permissions, Queue, QueueRecords, Records, Repositories,
+        Launches, Leases, Links, Messages, Permissions, Queue, QueueRecords, Records, Repositories,
         ReviewRequests, Settings, SpaceRecords, Spaces, Stops, Usage, Workspaces,
     },
 };
@@ -42,6 +42,7 @@ mod execution_records;
 mod hub;
 mod issues;
 mod launches;
+mod links;
 mod messages;
 mod permissions;
 mod queue;
@@ -111,6 +112,9 @@ impl Fixture {
             admitted: Mutex::default(),
             executions: Mutex::default(),
             handed: Mutex::default(),
+            told_reruns: Mutex::default(),
+            hub_hangs: AtomicBool::new(false),
+            reruns: Mutex::default(),
             bounds: Mutex::default(),
             pooled: Mutex::new(Ok(None)),
             reports: Mutex::default(),
@@ -258,6 +262,12 @@ pub(crate) struct State {
     pub(crate) admitted: Mutex<Vec<(QueueEntryId, RepositoryId, QueuedJob)>>,
     pub(crate) executions: Mutex<crate::daemon::RecordedExecutions>,
     pub(crate) handed: Mutex<Option<Vec<CutOffJob>>>,
+    /// The reruns the hub was told of.
+    pub(crate) told_reruns: Mutex<Vec<RerunJob>>,
+    /// Whether the hub never answers a rerun it was told of.
+    pub(crate) hub_hangs: AtomicBool,
+    /// The rerun updates queued, by space and what it follows the job by.
+    pub(crate) reruns: Mutex<Vec<(SpaceId, String)>>,
     pub(crate) bounds: Mutex<Vec<shoal_protocol::hub::pool::JobLowerBound>>,
     pub(crate) pooled: Mutex<Result<Option<Vec<SpaceId>>, String>>,
     pub(crate) reports: Mutex<Vec<shoal_protocol::hub::pool::JobReport>>,
@@ -330,6 +340,7 @@ pub(crate) struct Supplied {
     leases: Box<dyn Leases>,
     pub(crate) job_containers: Box<dyn JobContainers>,
     hub: Box<dyn Hub>,
+    links: Box<dyn Links>,
     coordinators: Box<dyn Coordinators>,
 }
 
@@ -354,6 +365,7 @@ impl Supplied {
             leases: Box::new(Absent),
             job_containers: Box::new(containers::NoRuntime),
             hub: Box::new(recorded.clone()),
+            links: Box::new(recorded.clone()),
             coordinators: Box::new(UserAlone(notifications)),
         }
     }
@@ -434,6 +446,10 @@ impl Daemon for Supplied {
 
     fn hub(&self) -> &dyn Hub {
         &*self.hub
+    }
+
+    fn links(&self) -> &dyn Links {
+        &*self.links
     }
 
     fn coordinators(&self) -> &dyn Coordinators {

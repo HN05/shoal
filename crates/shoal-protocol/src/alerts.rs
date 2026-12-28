@@ -112,6 +112,7 @@ states!(AlertKind: Variants {
     WorktreeMerged => "worktree_merged",
     WatchChanged => "watch_changed",
     WorkStopped => "work_stopped",
+    JobCutOff => "job_cut_off",
 });
 
 states!(Sender {

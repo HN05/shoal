@@ -77,6 +77,10 @@ impl Hub {
             Call::RerunCutOff { job } => Ok(Reply::CutOffRerun(
                 daemon.cut_off_jobs().rerun_cut_off(&job).await?,
             )),
+            Call::JobReran { job } => {
+                daemon.cut_off_jobs().report_rerun(&job).await?;
+                Ok(Reply::Delivered)
+            }
             _ => bail!("a machine answers only what the hub passes it from other machines"),
         }
     }

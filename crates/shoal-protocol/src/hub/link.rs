@@ -504,6 +504,11 @@ pub enum Call {
     /// machine that cut it off handed the hub. Answered with
     /// [`Reply::CutOffRerun`].
     RerunCutOff { job: super::reruns::CutOffJob },
+    /// A job that Shoal cut off runs again. A machine that reran its own
+    /// tells the hub, and the hub tells the other connected machines, so each
+    /// reports it to its spaces that follow the job's run, PR or branch.
+    /// Answered with [`Reply::Delivered`].
+    JobReran { job: super::reruns::RerunJob },
     /// The package the hub keeps of the space `space`, whose machine is
     /// offline, which the caller would take the space over from; none
     /// without one, or while that machine is connected. Answered with
@@ -870,6 +875,7 @@ impl Call {
             | Self::Staged { .. }
             | Self::CutOff { .. }
             | Self::RerunCutOff { .. }
+            | Self::JobReran { .. }
             | Self::PackagesLacking
             | Self::Retire { .. }
             | Self::Stay

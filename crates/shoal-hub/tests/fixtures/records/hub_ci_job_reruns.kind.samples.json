@@ -6,6 +6,52 @@
     "member_id": "laptop",
     "name": "rust",
     "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": null,
+    "stopped_at": 1700000000
+  },
+  {
+    "cut_off_by": "the machine going to sleep",
+    "handle": null,
+    "job": 13,
+    "member_id": "laptop",
+    "name": "lint",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": {
+      "origin": "remote:forge.example/team/repo",
+      "trigger": {
+        "branch": "fix-login"
+      }
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "cut_off_by": "the machine going to sleep",
+    "handle": null,
+    "job": 14,
+    "member_id": "laptop",
+    "name": "docs",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": {
+      "origin": "remote:forge.example/team/repo",
+      "trigger": {
+        "pull": {
+          "number": 4
+        }
+      }
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "cut_off_by": "the machine going to sleep",
+    "handle": null,
+    "job": 15,
+    "member_id": "laptop",
+    "name": "nightly",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": {
+      "origin": "remote:forge.example/team/repo",
+      "trigger": "other"
+    },
     "stopped_at": 1700000000
   }
 ]

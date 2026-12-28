@@ -189,6 +189,7 @@ You and every agent running on a machine hear what happens to the machine:
 - a [sleep inhibitor](machine.md#sleep-inhibitor) that failed;
 - failures of its [runner](ci.md#runner) and of a
   [cache warming](setup.md#warmed-caches);
+- CI jobs that Shoal [cut off](ci.md#cut-off-by-sleep-or-shutdown) there;
 - a failed update, and a version the [hub](network.md) doesn't take.
 
 Each of you hears of a lasting condition, such as memory pressure or low disk

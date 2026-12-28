@@ -1,7 +1,10 @@
+use std::sync::{Arc, Mutex};
+
 use serde_json::json;
+use shoal_core::test_support::stalls::guard;
 
 use super::*;
-use crate::{packages::tests::hub, stand_in::StandIn};
+use crate::{packages::tests::hub, stand_in::StandIn, test_support};
 
 fn cut_off(stopped_at: UnixTime) -> CutOffJob {
     serde_json::from_value(json!({
@@ -11,6 +14,10 @@ fn cut_off(stopped_at: UnixTime) -> CutOffJob {
         "name": "rust",
         "cut_off_by": "the machine going to sleep",
         "stopped_at": stopped_at,
+        "source": {
+            "origin": "forge.example/team/repo",
+            "trigger": {"branch": "fix-login"},
+        },
     }))
     .unwrap()
 }
@@ -51,6 +58,15 @@ async fn a_handed_job_reruns_once_its_run_finishes_and_the_user_hears_of_it() {
         reran[0]
     );
     assert!(reran[0].contains("machine laptop"), "{}", reran[0]);
+    let reported = daemon.reran();
+    let [job] = &reported[..] else {
+        panic!("the hub's own spaces hear of the rerun once: {reported:?}");
+    };
+    assert_eq!(
+        (job.name.as_str(), job.machine.as_str()),
+        ("rust", "laptop")
+    );
+    assert_eq!(job.source, cut_off(now).source);
 }
 
 #[tokio::test]
@@ -121,4 +137,54 @@ async fn settling_a_handed_attempt_keeps_the_next_handoff() {
         .await
         .unwrap();
     assert_eq!(held_jobs(&hub.store.state())[0].job, next);
+}
+
+#[tokio::test]
+async fn a_machines_rerun_reaches_every_other_machine_and_the_hub_at_once() {
+    let root = tempfile::tempdir().unwrap();
+    let ids = ["laptop", "desk", "server"];
+    let hub = hub(&root, "", &ids).await;
+    let heard = Arc::new(Mutex::new(Vec::new()));
+    // Neither answers until both have heard, as calls in turn never would.
+    let both = Arc::new(tokio::sync::Barrier::new(2));
+    let links = ids.map(|id| {
+        let (heard, both) = (heard.clone(), both.clone());
+        test_support::answering_async(move |call| {
+            let Call::JobReran { job } = call else {
+                panic!("{call:?}");
+            };
+            heard.lock().unwrap().push((id, job.name));
+            let both = both.clone();
+            async move {
+                both.wait().await;
+                Reply::Delivered
+            }
+        })
+    });
+    let members = ids.map(|id| MemberId::from(id.to_owned()));
+    let registrations: Vec<_> = (members.iter().zip(&links))
+        .map(|(member, link)| {
+            let registration = hub.links.register(member, member.as_str()).unwrap();
+            registration.serve_calls(link.opener.clone());
+            registration
+        })
+        .collect();
+    let daemon = StandIn::default();
+    let job = cut_off(UnixTime::now());
+    let job = RerunJob {
+        run: job.run,
+        name: job.name,
+        source: job.source,
+        cut_off_by: job.cut_off_by,
+        machine: "laptop".into(),
+    };
+
+    let hearing = hub.hear_rerun(&daemon, &members[0], &job);
+    guard("the relay", hearing).await.unwrap();
+
+    let mut heard = heard.lock().unwrap().clone();
+    heard.sort();
+    assert_eq!(heard, [("desk", "rust".into()), ("server", "rust".into())]);
+    assert_eq!(daemon.reran(), [job]);
+    drop(registrations);
 }

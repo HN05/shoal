@@ -222,6 +222,15 @@
       "read": true,
       "sender": "space",
       "seq": 2101
+    },
+    {
+      "created_at": 1795900240,
+      "id": 1102,
+      "kind": "job_cut_off",
+      "message": "message 4",
+      "read": true,
+      "sender": "space",
+      "seq": 2102
     }
   ],
   {

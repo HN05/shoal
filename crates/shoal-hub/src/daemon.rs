@@ -30,7 +30,7 @@ use shoal_protocol::{
         numbering::RepositoryNumbering,
         packages::Departure,
         pool::{CarriedLogin, PooledTask},
-        reruns::{CutOffJob, CutOffRerun},
+        reruns::{CutOffJob, CutOffRerun, RerunJob},
         routing::ChainedMode,
     },
     model::{QueueEntry, QueuedJob, RemovedSpace, Repository, RunningBuild, Space},
@@ -517,6 +517,9 @@ pub enum ClaimedJob {
 #[interface]
 pub trait CutOffJobs: Send + Sync {
     fn rerun_cut_off<'a>(&'a self, job: &'a CutOffJob) -> BoxFuture<'a, Result<CutOffRerun>>;
+
+    /// Report `job` to the spaces here that follow its run, PR or branch.
+    fn report_rerun<'a>(&'a self, job: &'a RerunJob) -> BoxFuture<'a, Result<()>>;
 }
 
 /// Their methods run

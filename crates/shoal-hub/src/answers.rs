@@ -275,6 +275,10 @@ impl Hub {
                 self.record_unclaim(&member.id, &space).await?;
                 Reply::Delivered
             }
+            Call::JobReran { job } => {
+                self.hear_rerun(&**daemon, &member.id, &job).await?;
+                Reply::Delivered
+            }
             Call::JobStopped { bound } => {
                 self.record_job_stopped(bound).await?;
                 Reply::Delivered

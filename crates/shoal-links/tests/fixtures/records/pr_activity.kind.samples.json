@@ -198,6 +198,11 @@
           "url": "https://forge.example/team/repo/pulls/12"
         },
         {
+          "kind": "job_rerun",
+          "message": "The PR changed",
+          "url": "https://forge.example/team/repo/pulls/12"
+        },
+        {
           "check": {
             "name": "pending",
             "result": "pending"

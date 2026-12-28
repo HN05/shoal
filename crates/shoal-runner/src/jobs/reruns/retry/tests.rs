@@ -14,6 +14,7 @@ async fn record(fixture: &Fixture, id: u64, cut_off_by: Option<&str>) {
         repository_id: "repo".into(),
         stopped_at: UnixTime::now(),
         cut_off_by: cut_off_by.map(str::to_owned),
+        source: None,
     };
     (fixture.runner.store)
         .write(move |tx| records::keep(tx, &job))

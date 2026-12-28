@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use anyhow::Result;
+use futures_util::future::join_all;
 use shoal_daemon_base::{
     alerts::{About, NewAlert},
     claims::{ClaimKind, Wanted},
@@ -8,7 +9,7 @@ use shoal_daemon_base::{
 use shoal_forge::ci::stopped::{JobRerun, StoppedJobRequests};
 use shoal_protocol::{
     alerts::AlertKind,
-    hub::reruns::{CutOffJob, CutOffRerun},
+    hub::reruns::{CutOffJob, CutOffRerun, RerunJob},
     time::UnixTime,
 };
 
@@ -27,6 +28,7 @@ impl StoppedJob {
             name: self.name.clone(),
             cut_off_by: self.cut_off_by.clone()?,
             stopped_at: self.stopped_at,
+            source: self.source.clone(),
         })
     }
 }
@@ -57,18 +59,28 @@ impl Runner {
     }
 
     pub(super) async fn rerun_recorded_jobs(&self, daemon: &dyn Daemon) -> Result<()> {
-        let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         let mut reran = Vec::new();
+        let settled = self.settle_reruns(daemon, &mut reran).await;
+        join_all(reran.iter().map(|job| self.tell_reran(daemon, job))).await;
+        let reran: Vec<String> = reran.iter().map(ToString::to_string).collect();
+        self.notify_reruns(&reran).await;
+        settled
+    }
+
+    /// Rerun the recorded jobs whose forge lets it, adding them to `reran`,
+    /// and forget each that needs no further try. Whoever hears of the reruns
+    /// hears after it, so a slow hub delays no other rerun.
+    async fn settle_reruns(&self, daemon: &dyn Daemon, reran: &mut Vec<RerunJob>) -> Result<()> {
+        let _rerunning = self.claims.take(Wanted::sole(ClaimKind::JobReruns)).await?;
         for job in self.stopped_jobs().await? {
             let rerun = self.rerun(&job).await;
-            if let (Ok(JobRerun::Rerun), Some(cause)) = (&rerun, &job.cut_off_by) {
-                reran.push(format!("{} of {}, cut off by {cause}", job.name, job.run));
+            if let Ok(JobRerun::Rerun) = &rerun {
+                reran.push(job.reran());
             }
             if self.rerun_settled(daemon, &job, rerun).await {
                 self.forget_job_rerun(job).await?;
             }
         }
-        self.notify_reruns(&reran).await;
         Ok(())
     }
 

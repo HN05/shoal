@@ -379,6 +379,7 @@ async fn a_contribution_stays_while_a_stopped_job_waits_to_rerun() {
         repository_id: repo.id.clone(),
         stopped_at: shoal_protocol::time::UnixTime::from_seconds(0),
         cut_off_by: None,
+        source: None,
     };
     manager
         .store

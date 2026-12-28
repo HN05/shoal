@@ -17,7 +17,7 @@ use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     files::SentFile,
-    hub::reruns::CutOffRerun,
+    hub::reruns::{CutOffRerun, RerunJob},
     model::{Repository, Space},
     paths::Paths,
     placement::snapshot::{Capacity, Launches, Mode, SeedProgress, Weight},
@@ -350,6 +350,11 @@ impl StandIn {
         };
     }
 
+    /// The reruns reported to the spaces here.
+    pub(crate) fn reran(&self) -> Vec<RerunJob> {
+        self.recorded.reran.lock().unwrap().clone()
+    }
+
     pub(crate) fn rerun_finds(&self, rerun: CutOffRerun) {
         *self.recorded.rerun.lock().unwrap() = Some(rerun);
     }
@@ -384,6 +389,7 @@ pub(crate) struct State {
     refusing: Mutex<HashSet<RepositoryId>>,
     kept: Vec<SentFile>,
     rerun: Mutex<Option<CutOffRerun>>,
+    reran: Mutex<Vec<RerunJob>>,
     resumed: Mutex<Vec<SpaceId>>,
     cancelled: Mutex<Vec<SpaceId>>,
     alerts: Mutex<Vec<(SpaceId, NewAlert)>>,

@@ -3,8 +3,70 @@
     "ItemRef": {
       "type": "string"
     },
+    "JobSource": {
+      "properties": {
+        "origin": {
+          "$ref": "#/$defs/OriginKey"
+        },
+        "trigger": {
+          "$ref": "#/$defs/Trigger"
+        }
+      },
+      "required": [
+        "origin",
+        "trigger"
+      ],
+      "type": "object"
+    },
+    "OriginKey": {
+      "type": "string"
+    },
     "RepositoryId": {
       "type": "string"
+    },
+    "Trigger": {
+      "oneOf": [
+        {
+          "enum": [
+            "other"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "pull": {
+              "properties": {
+                "number": {
+                  "format": "uint64",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "pull"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "branch": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "branch"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "UnixTime": {
       "format": "int64",
@@ -40,6 +102,16 @@
     "run": {
       "$ref": "#/$defs/ItemRef"
     },
+    "source": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/JobSource"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "stopped_at": {
       "$ref": "#/$defs/UnixTime"
     }
@@ -51,7 +123,8 @@
     "name",
     "stopped_at",
     "cut_off_by",
-    "handle"
+    "handle",
+    "source"
   ],
   "title": "StoredJob",
   "type": "object"

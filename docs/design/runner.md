@@ -232,6 +232,15 @@ Before sleep or shutdown transfer pending retries to the hub. Forget only
 those it accepts. Without a reachable hub check locally before stopping.
 An unannounced disappearance leaves the job to the forge timeout.
 
+A cut-off is news of the machine, so its owner and agents hear of it as
+[machine news](coordination.md#machine-news). They lost no work of their own
+to it. The spaces the job runs for have nothing to do until it runs again, so
+tell them only then, as activity of the run, PR or branch they follow. Keep
+the job's trigger and repository origin with its retry, since the machine that
+reruns it may have neither. The hub passes the news to every connected machine,
+and each finds its own spaces. A machine that is offline then reads the run's
+state once it connects.
+
 ### Shoal finds a job's containers by their labels
 
 Label containers and services with both state directory and space.

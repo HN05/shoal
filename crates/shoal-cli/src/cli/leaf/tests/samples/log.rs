@@ -227,6 +227,7 @@ fn items(log: &mut Log) {
         "edited",
         "lookup_failed",
         "base_merged",
+        "job_rerun",
     ];
     for (update, kind) in updates.into_iter().zip(kinds.iter().cycle()) {
         log.event(json!({"kind": "item_activity", "item_activity": {

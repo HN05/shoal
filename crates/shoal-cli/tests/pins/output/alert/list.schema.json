@@ -201,7 +201,8 @@
         "agent_limited",
         "worktree_merged",
         "watch_changed",
-        "work_stopped"
+        "work_stopped",
+        "job_cut_off"
       ],
       "type": "string"
     },

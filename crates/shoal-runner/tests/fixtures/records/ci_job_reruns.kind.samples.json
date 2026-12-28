@@ -6,6 +6,7 @@
     "name": "rust",
     "repository_id": "repo",
     "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": null,
     "stopped_at": 1700000000
   },
   {
@@ -15,6 +16,52 @@
     "name": "lint",
     "repository_id": "repo",
     "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": null,
     "stopped_at": 1700000100
+  },
+  {
+    "cut_off_by": "the machine going to sleep",
+    "handle": null,
+    "id": 14,
+    "name": "docs",
+    "repository_id": "repo",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": {
+      "origin": "remote:forge.example/team/repo",
+      "trigger": {
+        "branch": "fix-login"
+      }
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "cut_off_by": "the machine going to sleep",
+    "handle": null,
+    "id": 15,
+    "name": "audit",
+    "repository_id": "repo",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": {
+      "origin": "remote:forge.example/team/repo",
+      "trigger": {
+        "pull": {
+          "number": 4
+        }
+      }
+    },
+    "stopped_at": 1700000000
+  },
+  {
+    "cut_off_by": "the machine going to sleep",
+    "handle": null,
+    "id": 16,
+    "name": "nightly",
+    "repository_id": "repo",
+    "run": "https://forge.example/team/repo/actions/runs/7",
+    "source": {
+      "origin": "remote:forge.example/team/repo",
+      "trigger": "other"
+    },
+    "stopped_at": 1700000000
   }
 ]

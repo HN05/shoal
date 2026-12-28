@@ -73,34 +73,56 @@ fn run_spaces(
     repository_id: &RepositoryId,
     run: &JobRun,
 ) -> Vec<SpaceId> {
-    (spaces.iter())
-        .filter(|space| {
-            (space.repository_id()).is_none_or(|id| id == repository_id)
-                && runs_for(space, forge, run)
+    let own: Vec<_> = (spaces.iter())
+        .filter(|space| (space.repository_id()).is_none_or(|id| id == repository_id))
+        .collect();
+    let following = following(own, forge, repository_id, (&run.url, &run.trigger));
+    following.into_iter().map(|(space, _)| space).collect()
+}
+
+/// Each of `spaces`, whatever its repository, that follows the run `url`,
+/// which `trigger` started in the repository, with what it follows it by: the
+/// URL of the run or of its PR, or its own branch of that repository. A merged
+/// workspace links its merge's runs on the default branch.
+pub(super) fn following<'s>(
+    spaces: impl IntoIterator<Item = &'s Space>,
+    forge: &ForgeRepo,
+    repository_id: &RepositoryId,
+    (url, trigger): (&ItemRef, &Trigger),
+) -> Vec<(SpaceId, String)> {
+    let by = |space: &Space| {
+        linked_run(&space.links, url).or_else(|| match trigger {
+            Trigger::Pull { number } => linked_pull(forge, &space.links, *number),
+            Trigger::Branch(branch) => (space.worktree())
+                .filter(|_| space.repository_id() == Some(repository_id))
+                .and_then(|worktree| worktree.branch())
+                .filter(|own| own.as_str() == branch.as_str())
+                .map(ToString::to_string),
+            Trigger::Other => None,
         })
-        .map(|space| space.id.clone())
+    };
+    (spaces.into_iter())
+        .filter_map(|space| Some((space.id.clone(), by(space)?)))
         .collect()
 }
 
-/// A merged workspace links its merge's runs on the default branch.
-fn runs_for(space: &Space, forge: &ForgeRepo, run: &JobRun) -> bool {
-    links_run(&space.links, &run.url)
-        || match &run.trigger {
-            Trigger::Pull { number } => links_pull(forge, &space.links, *number),
-            Trigger::Branch(branch) => (space.worktree())
-                .and_then(|worktree| worktree.branch())
-                .is_some_and(|own| own.as_str() == branch.as_str()),
-            Trigger::Other => false,
-        }
+/// Each of `spaces` that links the run `url`, as [`following`] gives it, where
+/// nothing says what started the run.
+pub(super) fn linking(spaces: &[Space], url: &ItemRef) -> Vec<(SpaceId, String)> {
+    (spaces.iter())
+        .filter_map(|space| Some((space.id.clone(), linked_run(&space.links, url)?)))
+        .collect()
 }
 
-fn links_run(links: &SpaceLinks, run: &ItemRef) -> bool {
-    links.items().iter().any(|item| item.url == *run)
+fn linked_run(links: &SpaceLinks, run: &ItemRef) -> Option<String> {
+    let linked = links.items().iter().any(|item| item.url == *run);
+    linked.then(|| run.to_string())
 }
 
-fn links_pull(forge: &ForgeRepo, links: &SpaceLinks, number: PullNumber) -> bool {
+fn linked_pull(forge: &ForgeRepo, links: &SpaceLinks, number: PullNumber) -> Option<String> {
     (links.prs.iter().map(|pr| &pr.url))
-        .any(|url| url.repository() == forge && url.pull().is_ok_and(|linked| linked == number))
+        .find(|url| url.repository() == forge && url.pull().is_ok_and(|linked| linked == number))
+        .map(ToString::to_string)
 }
 
 #[cfg(test)]

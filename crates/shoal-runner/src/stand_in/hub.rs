@@ -1,9 +1,11 @@
+use std::sync::atomic::Ordering;
+
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::{
     pool::{HeardRevision, JobLowerBound, JobReport},
-    reruns::CutOffJob,
+    reruns::{CutOffJob, RerunJob},
 };
 
 use super::Recorded;
@@ -19,6 +21,14 @@ impl Hub for Recorded {
     fn tell_job_stopped(&self, bound: JobLowerBound) -> BoxFuture<'_, Result<()>> {
         self.bounds.lock().unwrap().push(bound);
         Box::pin(async { Ok(()) })
+    }
+
+    fn tell_rerun<'a>(&'a self, job: &'a RerunJob) -> BoxFuture<'a, Result<()>> {
+        self.told_reruns.lock().unwrap().push(job.clone());
+        match self.hub_hangs.load(Ordering::SeqCst) {
+            true => Box::pin(std::future::pending()),
+            false => Box::pin(async { Ok(()) }),
+        }
     }
 
     fn report_jobs(

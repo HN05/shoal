@@ -1,16 +1,12 @@
 use anyhow::Result;
 use shoal_daemon_base::file_access::stalled_check;
 use shoal_forge::updates::{MergeCheck, Snapshot};
-use shoal_forge_types::{
-    items::link::Selection,
-    updates::{Update, UpdateKind},
-};
+use shoal_forge_types::{items::link::Selection, updates::UpdateKind};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::model::ConflictCheck;
 use shoal_refs::BranchName;
 use shoal_store::State;
 
-use super::changes::queue_update;
 use crate::{Links, daemon::Daemon};
 
 const MAX_LISTED_FILES: usize = 10;
@@ -73,19 +69,7 @@ impl Links {
         branch: &BranchName,
         message: String,
     ) -> Result<()> {
-        let update = Update {
-            url: branch.to_string(),
-            kind: UpdateKind::MergeConflict,
-            message,
-            delivery: uuid::Uuid::new_v4().to_string(),
-            check: None,
-            workspace: None,
-        };
-        let id = id.to_owned();
-        let follow_ups = (self.store)
-            .write(move |tx| queue_update(tx, &id, update))
-            .await?;
-        self.follow_up(daemon, follow_ups).await;
-        Ok(())
+        let update = (branch.to_string(), UpdateKind::MergeConflict, message);
+        self.queue_shoal_update(daemon, id, update).await
     }
 }
