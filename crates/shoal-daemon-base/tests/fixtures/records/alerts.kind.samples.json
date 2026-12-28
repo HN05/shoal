@@ -36,7 +36,7 @@
   {
     "created_at": 0,
     "for_user": false,
-    "id": 102,
+    "id": 103,
     "kind": "message",
     "message": "Rebase onto main",
     "read": false,
@@ -130,7 +130,7 @@
       }
     ],
     "sender": "user",
-    "seq": 102,
+    "seq": 103,
     "wakes": false
   },
   {
@@ -1331,6 +1331,18 @@
     "recipient_id": "00000000-0000-0000-0000-000000000000",
     "sender": "shoal",
     "seq": 101,
+    "wakes": false
+  },
+  {
+    "created_at": 0,
+    "for_user": false,
+    "id": 102,
+    "kind": "work_stopped",
+    "message": "Seen",
+    "read": false,
+    "recipient_id": "00000000-0000-0000-0000-000000000000",
+    "sender": "shoal",
+    "seq": 102,
     "wakes": false
   }
 ]

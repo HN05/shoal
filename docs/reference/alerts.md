@@ -182,7 +182,8 @@ you run.
 
 You and every agent running on a machine hear what happens to the machine:
 
-- memory, disk or CPU load near a protection's limit;
+- memory, disk or CPU load near a protection's limit, each agent that a
+  protection stopped, and the commands that disk protection stopped;
 - caches, kept files and build outputs removed for disk space;
 - its shutdown, its daemon's stop and the spaces it handed over;
 - a [sleep inhibitor](machine.md#sleep-inhibitor) that failed;

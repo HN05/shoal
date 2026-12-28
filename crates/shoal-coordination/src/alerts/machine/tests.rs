@@ -115,6 +115,25 @@ async fn an_ongoing_condition_is_news_once_until_it_clears() {
 }
 
 #[tokio::test]
+async fn a_stop_for_the_machine_tells_whom_the_spaces_own_alert_does_not() {
+    let fixture = Fixture::new().await;
+    let coordinator = fixture.workspace("coordinator", None).await.id;
+    let stopped = fixture.workspace("stopped", Some(&coordinator)).await.id;
+    let bystander = fixture.workspace("bystander", None).await.id;
+    for space in [&coordinator, &stopped, &bystander] {
+        fixture.run_agent(space);
+    }
+    let text = "Shoal stopped claude".to_owned();
+    let news =
+        NewAlert::shoal(AlertKind::WorkStopped, About::default(), text).also_of(stopped.clone());
+    let told = fixture.coordination.tell_machine(&*fixture.daemon, news);
+    told.await.unwrap();
+    assert_eq!(heard(&fixture, &bystander).await, (1, 1));
+    assert_eq!(heard(&fixture, &coordinator).await, (1, 0));
+    assert_eq!(heard(&fixture, &stopped).await, (1, 0));
+}
+
+#[tokio::test]
 async fn only_the_owners_copy_names_what_to_do() {
     let fixture = Fixture::new().await;
     let space = fixture.workspace("space", None).await.id;

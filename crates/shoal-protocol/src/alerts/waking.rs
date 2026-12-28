@@ -82,6 +82,7 @@ impl AlertKind {
             | Self::AccessStalled
             | Self::RunnerFailed
             | Self::JobsRerun
+            | Self::WorkStopped
             | Self::MergeQueueStopped
             | Self::UnassignFailed
             | Self::ReleaseFailed

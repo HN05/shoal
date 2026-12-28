@@ -89,6 +89,17 @@ async fn a_protection_stops_pause_commits_its_alert_once() {
 
     let alert = stopped_alert(&fixture, &space);
     assert!(alert.contains("automatic session restore waits"), "{alert}");
+    let news =
+        (fixture.user_alerts().into_iter()).filter(|(kind, _, _)| *kind == AlertKind::WorkStopped);
+    let news: Vec<_> = news.map(|(_, _, text)| text).collect();
+    let [news] = &news[..] else {
+        panic!("{news:?}");
+    };
+    let why = load().cause.to_string();
+    assert!(
+        news.contains("claude in work (") && news.ends_with(&why),
+        "{news}"
+    );
 }
 
 fn critical_disk() -> Protection {

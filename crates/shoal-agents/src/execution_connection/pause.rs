@@ -1,5 +1,6 @@
 use anyhow::Result;
 use shoal_daemon_base::events::{self, AgentEvent, EventKind};
+use shoal_daemon_base::notifications::work_stopped;
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_store::Write;
@@ -176,15 +177,27 @@ fn alert_stop(tx: &Write<'_>, first: &ReadFirst, paused: &Paused) -> Result<Foll
         done: first.records.spaces().space_done(&tx.state(), &space.id),
         waits: first.waits,
     };
-    match end_alerts::pause_alert(&pause, state) {
-        Some(alert) => {
-            let about = (&space.name, &space.id);
-            first
-                .alerting
-                .notify_space(tx, about, alert.kind, alert.message)
-        }
-        None => Ok(FollowUps::default()),
-    }
+    let Some(alert) = end_alerts::pause_alert(&pause, state) else {
+        return Ok(FollowUps::default());
+    };
+    let about = (&space.name, &space.id);
+    let alerting = &first.alerting;
+    let told = alerting.notify_space(tx, about, alert.kind, alert.message)?;
+    let Some(stop) = (records.protection()).filter(|stop| protects_machine(&stop.cause)) else {
+        return Ok(told);
+    };
+    let named = format!("{} ({shown})", space.name);
+    let news = work_stopped(&paused.agent, (&space.id, named), &stop.cause);
+    Ok(told.and(alerting.notify(tx, news)?))
+}
+
+/// Whether a stop for `cause` relieved this machine's memory or disk, which
+/// makes it news of the machine too.
+fn protects_machine(cause: &EndCause) -> bool {
+    matches!(
+        cause,
+        EndCause::Pressure { .. } | EndCause::DiskSpace { .. }
+    )
 }
 
 #[cfg(test)]

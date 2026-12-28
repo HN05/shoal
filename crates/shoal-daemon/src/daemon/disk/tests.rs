@@ -610,3 +610,70 @@ async fn cleanup_deletes_the_least_recently_used_actions_cache_entries_first() {
     assert!(!oldest.exists());
     assert!(newer.exists());
 }
+
+#[tokio::test]
+async fn commands_a_critical_disk_stops_are_news_for_the_agents_it_stopped_too() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let mut spaces = Vec::new();
+    for name in ["agent", "commands"] {
+        let created = manager.create_workspace(&repo.id, name.into(), None, None, None);
+        let workspace = created.await.unwrap();
+        let execution = (manager.agents)
+            .begin_execution(
+                &*manager,
+                workspace.id.as_str(),
+                None,
+                crate::daemon::executions::ExecutionKind::Command,
+                Caller::root(),
+            )
+            .await
+            .unwrap();
+        spaces.push((workspace, execution));
+    }
+    let (agent, execution) = &spaces[0];
+    (manager.agents)
+        .track_agent(
+            &*manager,
+            &execution.plan.id,
+            &shoal_protocol::executions::TrackedAgent::named("claude"),
+            &agent.id,
+            &agent.name,
+            true,
+            Duration::ZERO,
+        )
+        .await;
+    let settings = &manager.config().machine.overload.disk;
+    let critical = Filesystem {
+        device: 0,
+        path: manager.paths.state.clone(),
+        free: settings.stop_free_bytes() - 1,
+    };
+    let (agent, mut commands) = (agent.id.clone(), spaces.remove(1).1);
+    let ending = async {
+        commands.stop.changed().await.unwrap();
+        let (id, kind) = (
+            commands.plan.id,
+            crate::daemon::executions::ExecutionKind::Command,
+        );
+        let finished = (manager.agents).finish_execution(&*manager, id, kind, Some(0));
+        finished.await.unwrap();
+    };
+    let (stopped, ()) = tokio::join!(stop_executions(&manager, settings, &critical), ending);
+    stopped.unwrap();
+    assert!(manager.agents.running_agent_workspaces().await.is_empty());
+    let unread = manager.agents.unread_messages(&agent).await.unwrap();
+    let news: Vec<_> = (unread.alerts.iter())
+        .filter(|alert| alert.kind == AlertKind::WorkStopped)
+        .map(|alert| alert.message.as_str())
+        .collect();
+    let [news] = news[..] else {
+        panic!("{unread:?}");
+    };
+    assert!(news.contains("the commands in commands ("), "{news}");
+}

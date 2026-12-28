@@ -1,12 +1,15 @@
 //! News of this machine, recorded in the transaction of the change it
 //! reports, as `docs/design/coordination.md#machine-news` describes.
+use std::fmt::Display;
+
 use anyhow::Result;
+use shoal_core::process::machine::hostname;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::events::ShoalEventDetails;
+use shoal_protocol::{alerts::AlertKind, events::ShoalEventDetails};
 use shoal_store::{State, Write, journal};
 
 use super::{Alerted, Recorded, insert};
-use crate::alerts::{NewAlert, Refused, Sent};
+use crate::alerts::{About, NewAlert, Refused, Sent};
 use crate::signals::Wake;
 
 /// This machine's owner, whom space 0 stands for, and `agents`, those running
@@ -15,6 +18,17 @@ pub fn owner_and(agents: &[SpaceId]) -> Vec<SpaceId> {
     (std::iter::once(SpaceId::root()))
         .chain(agents.iter().cloned())
         .collect()
+}
+
+/// News that a protection stopped `work`, such as an agent, for `why` in the
+/// space `id`, `named` as its readers know it, which hears of it otherwise.
+pub fn work_stopped(
+    work: impl Display,
+    (id, named): (&SpaceId, impl Display),
+    why: impl Display,
+) -> NewAlert {
+    let message = format!("Shoal stopped {work} in {named} on {}: {why}", hostname());
+    NewAlert::shoal(AlertKind::WorkStopped, About::default(), message).also_of(id.clone())
 }
 
 /// Record `alert` in the machine's log and for each of `recipients`, for its

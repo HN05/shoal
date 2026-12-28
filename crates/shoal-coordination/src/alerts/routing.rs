@@ -54,6 +54,17 @@ impl Coordination {
     /// of its own.
     pub async fn tell_machine(&self, daemon: &dyn Daemon, alert: NewAlert) -> Result<Sent> {
         let agents = daemon.agents().tracked_agents().await;
+        self.tell_machine_and(daemon, agents, alert).await
+    }
+
+    /// [`Self::tell_machine`] with the `agents` that ran as the event began,
+    /// for one that stopped them.
+    pub async fn tell_machine_and(
+        &self,
+        daemon: &dyn Daemon,
+        agents: TrackedAgents,
+        alert: NewAlert,
+    ) -> Result<Sent> {
         if hearing(&self.store.state(), &alert, &owner_and(agents.spaces())).is_empty() {
             return Ok(Sent::default());
         }

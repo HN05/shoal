@@ -1,10 +1,12 @@
 use super::{Disk, Filesystem, Manager, log};
 use crate::daemon::{agents::Protection, notifications::AlertKind};
+use crate::model::Workspace;
 use anyhow::Result;
-use shoal_daemon_base::jobs::JobStop;
+use shoal_daemon_base::{jobs::JobStop, notifications::work_stopped};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::{agent_ends::EndCause, space_names::SpaceSelector};
 use shoal_selectors::Selector;
+use shoal_store::tree::TrackedAgents;
 
 pub(super) fn disk_stop(settings: &Disk, path: &std::path::Path, free_bytes: u64) -> JobStop {
     JobStop::DiskSpace {
@@ -30,6 +32,8 @@ pub(super) async fn stop_executions(
         cause: disk_stop(settings, &filesystem.path, filesystem.free).cause(),
         between_turns: false,
     };
+    // Read before the stop, which leaves no agent running to tell.
+    let running = manager.spaces.tracked_agents(manager).await;
     for agent in manager
         .agents
         .stop_agents_for_disk_space(manager, &protection)
@@ -42,12 +46,13 @@ pub(super) async fn stop_executions(
         );
     }
     let workspaces = workspaces_with_unprotected_executions(manager).await?;
-    let (low, cause) = (&low, &protection.cause);
+    let (low, cause, running) = (&low, &protection.cause, &running);
     let stops = workspaces.into_iter().map(|id| async move {
         let workspace = manager.spaces.workspace_by_id(&id).await?;
         let (kind, message) = match manager.agents.stop_unprotected(&*manager, &SpaceSelector::id(&id), cause.clone()).await {
             Ok(()) => {
                 log!("disk space protection stopped commands in {}: {low}", workspace.name);
+                tell_stopped(manager, running.clone(), &workspace, cause).await;
                 (
                     AlertKind::AgentStopped,
                     format!(
@@ -77,6 +82,27 @@ pub(super) async fn stop_executions(
         }
     }
     Ok(())
+}
+
+/// Tell this machine's owner and the agents that were `running` that the
+/// commands of `workspace` stopped for `cause`.
+async fn tell_stopped(
+    manager: &Manager,
+    running: TrackedAgents,
+    workspace: &Workspace,
+    cause: &EndCause,
+) {
+    let named = format!("{} ({})", workspace.name, Selector::from(workspace.number));
+    let news = work_stopped("the commands", (&workspace.id, named), cause);
+    let told = manager
+        .coordination
+        .tell_machine_and(manager, running, news);
+    if let Err(error) = told.await {
+        log!(
+            "stopped commands of {} not reported: {error:#}",
+            workspace.name
+        );
+    }
 }
 
 /// Workspaces with executions other than agents already stopped by protection.

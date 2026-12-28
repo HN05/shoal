@@ -14,7 +14,7 @@ use crate::alerts::{self, NewAlert};
 use crate::log;
 use crate::store::Store;
 pub use audience::{Audience, gives_way};
-pub use machine::{hearing, owner_and, tell_machine_in};
+pub use machine::{hearing, owner_and, tell_machine_in, work_stopped};
 use shoal_ids::member_ids::MemberId;
 pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
 #[cfg(any(test, feature = "test-support"))]

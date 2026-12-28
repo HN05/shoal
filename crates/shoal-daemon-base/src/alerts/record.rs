@@ -236,6 +236,7 @@ impl Kept {
             delivery: None,
             wakes: self.wakes,
             ongoing: None,
+            also_of: None,
             owner_step: None,
         }
     }

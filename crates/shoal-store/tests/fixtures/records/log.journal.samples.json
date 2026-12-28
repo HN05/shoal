@@ -4500,5 +4500,12 @@
       "kind": "watch_changed",
       "message": "Memory use is high on desk"
     }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "work_stopped",
+      "message": "Memory use is high on desk"
+    }
   }
 ]

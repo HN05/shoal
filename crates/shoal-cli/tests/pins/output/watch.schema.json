@@ -203,7 +203,8 @@
         "agent_switched",
         "agent_limited",
         "worktree_merged",
-        "watch_changed"
+        "watch_changed",
+        "work_stopped"
       ],
       "type": "string"
     },

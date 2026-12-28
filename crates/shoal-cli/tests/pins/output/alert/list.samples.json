@@ -213,6 +213,15 @@
       "read": true,
       "sender": "space",
       "seq": 2100
+    },
+    {
+      "created_at": 1795900240,
+      "id": 1101,
+      "kind": "work_stopped",
+      "message": "message 4",
+      "read": true,
+      "sender": "space",
+      "seq": 2101
     }
   ],
   {

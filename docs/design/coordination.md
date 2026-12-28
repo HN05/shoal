@@ -39,6 +39,11 @@ outputs. An agent that read what to run could upgrade the user's Shoal or
 resume work that was stopped on purpose. So the news tells only what happened,
 and the owner's copy adds what they can do about it.
 
+A protection's stop of an agent, or a disk stop of a space's commands, is an
+event of the space and news of the machine. The space's coordinator hears the
+event, with how to continue the work. Leave that coordinator and the space's
+agent out of the news, which says only what stopped, where and why.
+
 A condition such as memory pressure lasts while readings go on arriving. Keep
 whom Shoal told of it, by condition and cause, until it clears, so repeated
 readings, a restart or another route add no notice. An agent that starts

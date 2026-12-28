@@ -20848,6 +20848,16 @@
                       "message": "Memory use is high on desk"
                     },
                     "type": "shoal"
+                  },
+                  {
+                    "created_at": 1795900381,
+                    "id": 381,
+                    "kind": "machine_news",
+                    "news": {
+                      "kind": "work_stopped",
+                      "message": "Memory use is high on desk"
+                    },
+                    "type": "shoal"
                   }
                 ],
                 "section": "log"

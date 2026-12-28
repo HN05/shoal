@@ -63,6 +63,7 @@ fn of_kind(kind: AlertKind) -> Audience {
         | AlertKind::KeepAwakeFailed
         | AlertKind::SeedFailed
         | AlertKind::RunnerFailed
+        | AlertKind::WorkStopped
         | AlertKind::UpdateFailed
         | AlertKind::Rollout
         | AlertKind::HubRefused => Audience::Machine,

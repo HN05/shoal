@@ -143,6 +143,9 @@ pub struct NewAlert {
     /// The condition of this machine it reports, which each recipient hears
     /// of once until it clears.
     pub ongoing: Option<Ongoing>,
+    /// The space whose own event this machine's news also is, when it is one,
+    /// whose agent and coordinator the event's own alert tells.
+    pub also_of: Option<SpaceId>,
     /// What this machine's owner can do about it, which only their copy
     /// says.
     pub owner_step: Option<String>,
@@ -170,6 +173,7 @@ impl NewAlert {
             relayed: Vec::new(),
             delivery: None,
             ongoing: None,
+            also_of: None,
             owner_step: None,
         }
     }
@@ -200,6 +204,15 @@ impl NewAlert {
     pub fn while_ongoing(self, ongoing: Ongoing) -> Self {
         Self {
             ongoing: Some(ongoing),
+            ..self
+        }
+    }
+
+    /// The alert, as news of an event that `space` and its coordinator hear
+    /// of otherwise.
+    pub fn also_of(self, space: SpaceId) -> Self {
+        Self {
+            also_of: Some(space),
             ..self
         }
     }
