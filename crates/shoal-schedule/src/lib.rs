@@ -9,6 +9,7 @@ pub mod headroom;
 pub mod overlap;
 pub mod overrun;
 pub mod placement;
+pub mod plan;
 pub mod pressure;
 pub mod ranking;
 pub mod relief;

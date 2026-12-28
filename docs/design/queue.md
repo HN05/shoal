@@ -651,6 +651,70 @@ Limits:
   had more.
 - Admission had chosen the runs that ran together, and stopped some.
 
+### Planned starts
+
+[`shoal_schedule::plan`](../../crates/shoal-schedule/src/plan.rs) places
+waiting builds by their forecasts. The daemon doesn't use it yet: admission
+still follows [Bookings](#bookings) above.
+[#6443](https://git.henriknordvik.com/HN05/shoal/issues/6443) moves it over.
+
+- **In order.** Each entry takes the earliest start that fits beside the
+  running work and every entry before it. A later entry fills a gap or runs
+  beside an earlier one, and never moves it. Forecasts change, so each pass
+  plans anew.
+- **What fits.** In every step the likely demand of everything fits in RAM,
+  and what may be needed above it in RAM and the swap allowed for it. Runs
+  mostly miss independently of one another, so that room adds up by its
+  squares. Runs of one commit may all miss together, so theirs adds up in
+  full. So does the share by which the running builds together hold more than
+  their starts foretold. CPU holds work back only where the caller gives a
+  limit.
+- **The room is not settled.** A high amount holds in nine of ten steps, not
+  for nine of ten whole [runs](#forecasts), and builds pass each other in many
+  steps. On two recorded days it held back 226 of 1,934 starts that had room.
+  [#6443](https://git.henriknordvik.com/HN05/shoal/issues/6443) sets it from
+  measured misses before the daemon uses it.
+- **Beside agents.** Agents stay for as long as they like, so no entry waits
+  for one. Above its likely demand, an entry asks for no more than agents and
+  other programs leave. While they leave too little for its likely demand, it
+  holds nothing back and other work runs around it. Each pass decides that
+  anew, so an entry gives up its claim once agents grow into it.
+- **Never idle.** While no build runs, a pass starts one if the likely demand
+  of any fits in free memory.
+- **Ends.** A run counts until its late end, and for good without one. One
+  run in ten or more outlasts its late end, so a booking can still slip.
+- **Work without a known end.** An entry that fits only once such work ends
+  has no booking. It names the builds that have to end, and other work runs
+  around it.
+- **Overdue work.** Slips and work without a known end could hold an entry up
+  forever. An entry is overdue once it was held up for longer than it is
+  expected to take, or for ten minutes where nothing says. The first start it
+  is booked for from then on is its due time, which stays as it is however
+  later plans move the start. Until then, work passes only where it is
+  forecast to end before the booked start, or could stay for good beside the
+  entry. From the due time on, and while there is none, only the latter
+  passes. Work that already passed counts as staying, so passing work never
+  adds up to a delay.
+- **The bound.** An overdue entry starts by the latest of these: the end of
+  the builds that ran as it became overdue, its due time, and the end of the
+  builds that ran at its due time. That needs forecasts of memory to hold for
+  work that starts from the due time on, or while there is none, though none
+  of ends. Builds that then hold more than forecast, one after another, can
+  still hold the entry up. A due time may also lie hours ahead. Time spent
+  waiting for a dependency or running doesn't count as held up, and a retry
+  keeps the time from before.
+- **No forecast.** One such build starts at a time. The next waits for its
+  readings. One booked for later holds up no other.
+- **All that agents leave.** An entry that may need all of it, or more, has the
+  machine cleared for it once. After a stop it holds nothing back until it
+  fits. One whose likely demand is larger than the machine starts once no
+  other build runs. From its due time on, and while there is none, nothing
+  passes it.
+- **Measured room.** A start needs room measured free as well as forecast.
+  While that is short, the entry keeps its claim on what running builds free.
+- **Long queues.** A pass books a limited number of entries, and every overdue
+  one. The others behind them start only where they fit now.
+
 ### Replay
 
 Replay recorded arrivals against a simulated clock and machine using

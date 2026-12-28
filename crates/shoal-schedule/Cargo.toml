@@ -17,6 +17,7 @@ doctest = false
 test-support = ["shoal-ids/test-support"]
 
 [dependencies]
+shoal-curves.workspace = true
 shoal-ids.workspace = true
 shoal-protocol.workspace = true
 shoal-time.workspace = true

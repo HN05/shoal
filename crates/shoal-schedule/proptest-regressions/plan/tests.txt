@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b9bc85ba9819bd303fc574901053280fb637ca85183203fb6b116fe717e0675e # shrinks to held = 3, running = [Simulated { bytes: 6, foretold: None, takes: 6 }, Simulated { bytes: 3, foretold: Some(5), takes: 4 }], first = Simulated { bytes: 13, foretold: None, takes: 1 }, later = [Simulated { bytes: 2, foretold: Some(1), takes: 6 }]
+cc 12a8542c152170fd03e27c694a78ba0e82b1ba993c28bab8e313b0c2b76459d8 # shrinks to held = 8, running = [Simulated { bytes: 1, foretold: None, takes: 5 }, Simulated { bytes: 6, foretold: None, takes: 9 }], first = Simulated { bytes: 10, foretold: Some(1), takes: 1 }, later = [Simulated { bytes: 10, foretold: None, takes: 1 }, Simulated { bytes: 1, foretold: None, takes: 2 }, Simulated { bytes: 7, foretold: None, takes: 7 }]
+cc 9c355e5c8783bea97b8aac3fca82d7a0e24d7cd6717dc8c948580ec6f1dad497 # shrinks to running = [Simulated { bytes: 5, foretold: Some(1), takes: 7, over: 0, then: 5, revised: 0 }, Simulated { bytes: 6, foretold: Some(1), takes: 3, over: 0, then: 6, revised: 0 }], first = Simulated { bytes: 14, foretold: Some(8), takes: 1, over: 0, then: 14, revised: 0 }, later = [(Simulated { bytes: 1, foretold: None, takes: 5, over: 0, then: 1, revised: 0 }, 2), (Simulated { bytes: 1, foretold: None, takes: 1, over: 0, then: 1, revised: 0 }, 0), (Simulated { bytes: 2, foretold: None, takes: 7, over: 0, then: 2, revised: 0 }, 2)]
