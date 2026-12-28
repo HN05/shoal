@@ -662,6 +662,115 @@
         }
       ]
     },
+    "AuditEntry": {
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CleanAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "apps_removed": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "attempts": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "erase_completed": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evicted": {
+          "items": {
+            "$ref": "#/$defs/EvictedDevice"
+          },
+          "type": "array"
+        },
+        "execution_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "repository_id": {
+          "$ref": "#/$defs/RepositoryId"
+        },
+        "request": {
+          "$ref": "#/$defs/SimRequest"
+        },
+        "requested_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "simulator_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/CleanRequestStatus"
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updated_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "workspace_id": {
+          "$ref": "#/$defs/SpaceId"
+        },
+        "workspace_name": {
+          "$ref": "#/$defs/SpaceName"
+        }
+      },
+      "required": [
+        "id",
+        "workspace_id",
+        "workspace_name",
+        "repository_id",
+        "execution_id",
+        "requested_at",
+        "updated_at",
+        "attempts",
+        "request",
+        "status",
+        "action",
+        "simulator_id",
+        "udid",
+        "apps_removed",
+        "erase_completed",
+        "evicted",
+        "error"
+      ],
+      "type": "object"
+    },
     "Author": {
       "oneOf": [
         {
@@ -1026,6 +1135,104 @@
       ],
       "type": "object"
     },
+    "Catalog": {
+      "properties": {
+        "containers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContainerCatalog"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "only": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LeaseKind"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ports": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PortChoices"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "repos": {
+          "items": {
+            "$ref": "#/$defs/OfferedPool"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/OfferedPool"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "secrets": {
+          "items": {
+            "$ref": "#/$defs/CatalogSecret"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "simulators": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimulatorCatalog"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "CatalogSecret": {
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime"
+        },
+        "name": {
+          "type": "string"
+        },
+        "requires_approval": {
+          "type": "boolean"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "tools",
+        "requires_approval",
+        "approval_lifetime"
+      ],
+      "type": "object"
+    },
     "CheckLog": {
       "properties": {
         "failure": {
@@ -1285,6 +1492,24 @@
         "runs"
       ],
       "type": "object"
+    },
+    "CleanAction": {
+      "enum": [
+        "create",
+        "erase",
+        "create_after_eviction"
+      ],
+      "type": "string"
+    },
+    "CleanRequestStatus": {
+      "enum": [
+        "requested",
+        "acquired",
+        "busy",
+        "failed",
+        "interrupted"
+      ],
+      "type": "string"
     },
     "Cleanup": {
       "properties": {
@@ -2124,6 +2349,55 @@
       ],
       "type": "object"
     },
+    "ConflictPolicy": {
+      "enum": [
+        "auto",
+        "suggest"
+      ],
+      "type": "string"
+    },
+    "ContainerCatalog": {
+      "properties": {
+        "compose": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ports": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "runtime": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContainerRuntime"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "start": {
+          "$ref": "#/$defs/ContainerStart"
+        },
+        "unavailable": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "compose",
+        "ports",
+        "start",
+        "runtime"
+      ],
+      "type": "object"
+    },
     "ContainerRuntime": {
       "enum": [
         "docker",
@@ -2152,6 +2426,13 @@
         "ports"
       ],
       "type": "object"
+    },
+    "ContainerStart": {
+      "enum": [
+        "acquire",
+        "setup"
+      ],
+      "type": "string"
     },
     "ContainerState": {
       "enum": [
@@ -2524,6 +2805,38 @@
           },
           "required": [
             "section"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Catalog",
+          "properties": {
+            "section": {
+              "const": "catalog",
+              "type": "string"
+            }
+          },
+          "required": [
+            "section"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "requests": {
+              "items": {
+                "$ref": "#/$defs/AuditEntry"
+              },
+              "type": "array"
+            },
+            "section": {
+              "const": "history",
+              "type": "string"
+            }
+          },
+          "required": [
+            "section",
+            "requests"
           ],
           "type": "object"
         },
@@ -3074,6 +3387,21 @@
           "type": "object"
         }
       ]
+    },
+    "DeviceType": {
+      "properties": {
+        "identifier": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "identifier",
+        "name"
+      ],
+      "type": "object"
     },
     "DiffPage": {
       "properties": {
@@ -4420,6 +4748,33 @@
       "required": [
         "path",
         "branch"
+      ],
+      "type": "object"
+    },
+    "EvictedDevice": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "installed_apps": {
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "udid": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "udid",
+        "installed_apps"
       ],
       "type": "object"
     },
@@ -6995,6 +7350,13 @@
       ],
       "type": "object"
     },
+    "Lifetime": {
+      "enum": [
+        "lease",
+        "workspace"
+      ],
+      "type": "string"
+    },
     "Line": {
       "oneOf": [
         {
@@ -7914,6 +8276,51 @@
       ],
       "type": "string"
     },
+    "OfferedPool": {
+      "properties": {
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResourceConfig"
+          },
+          "type": "object"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PoolStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "scope",
+        "capacity",
+        "reason",
+        "resources"
+      ],
+      "type": "object"
+    },
     "OomBackoff": {
       "properties": {
         "kills": {
@@ -8698,6 +9105,139 @@
       },
       "type": "object"
     },
+    "PoolStatus": {
+      "properties": {
+        "available": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "configuration_matches": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "resources": {
+          "items": {
+            "$ref": "#/$defs/ResourceStatus"
+          },
+          "type": "array"
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope"
+        },
+        "used": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "scope",
+        "capacity",
+        "used",
+        "available",
+        "configuration_matches",
+        "resources"
+      ],
+      "type": "object"
+    },
+    "PortChoices": {
+      "properties": {
+        "configured": {
+          "additionalProperties": {
+            "$ref": "#/$defs/PortDefinition"
+          },
+          "type": "object"
+        },
+        "end": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "on_conflict": {
+          "$ref": "#/$defs/ConflictPolicy"
+        },
+        "start": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "on_conflict",
+        "configured"
+      ],
+      "type": "object"
+    },
+    "PortDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "env": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "on_conflict": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConflictPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "port": {
+          "default": null,
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "reason": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "port",
+        "env",
+        "reason",
+        "on_conflict"
+      ],
+      "type": "object"
+    },
     "PortReservation": {
       "properties": {
         "env_var": {
@@ -9259,6 +9799,33 @@
       "maximum": 255,
       "minimum": 0,
       "type": "integer"
+    },
+    "Profile": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "device": {
+          "type": "string"
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        },
+        "runtime": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "device",
+        "runtime"
+      ],
+      "type": "object"
     },
     "Progress": {
       "properties": {
@@ -10408,6 +10975,58 @@
       ],
       "type": "object"
     },
+    "ResourceConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "approval_lifetime": {
+          "$ref": "#/$defs/Lifetime",
+          "default": "lease"
+        },
+        "capacity": {
+          "default": 1,
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind",
+          "default": "semaphore"
+        },
+        "reason": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requires_approval": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "requires_approval",
+        "approval_lifetime",
+        "kind",
+        "capacity",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "ResourceKind": {
+      "enum": [
+        "semaphore",
+        "rwlock",
+        "repo"
+      ],
+      "type": "string"
+    },
     "ResourceLease": {
       "properties": {
         "acquirer": {
@@ -10465,6 +11084,59 @@
         "reason",
         "created_at",
         "acquirer"
+      ],
+      "type": "object"
+    },
+    "ResourceStatus": {
+      "properties": {
+        "available": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "capacity": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/$defs/ResourceKind"
+        },
+        "name": {
+          "type": "string"
+        },
+        "read_available": {
+          "type": "boolean"
+        },
+        "readers": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "used": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "write_available": {
+          "type": "boolean"
+        },
+        "writers": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "readers",
+        "writers",
+        "read_available",
+        "write_available",
+        "name",
+        "capacity",
+        "used",
+        "available"
       ],
       "type": "object"
     },
@@ -11046,6 +11718,31 @@
       ],
       "type": "object"
     },
+    "Runtime": {
+      "properties": {
+        "identifier": {
+          "type": "string"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "identifier",
+        "name",
+        "isAvailable"
+      ],
+      "type": "object"
+    },
     "SavedWatch": {
       "properties": {
         "created_at": {
@@ -11106,34 +11803,46 @@
       "type": "string"
     },
     "Section": {
-      "enum": [
-        "progress",
-        "blockers",
-        "log",
-        "diff",
-        "conflicts",
-        "edits",
-        "checkpoints",
-        "files",
-        "leases",
-        "ports",
-        "sims",
-        "containers",
-        "resources",
-        "repos",
-        "secrets",
-        "sessions",
-        "usage",
-        "permissions",
-        "cleanup",
-        "config",
-        "queue",
-        "branches",
-        "commits",
-        "jobs",
-        "code"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "progress",
+            "blockers",
+            "log",
+            "diff",
+            "conflicts",
+            "edits",
+            "checkpoints",
+            "files",
+            "leases",
+            "ports",
+            "sims",
+            "containers",
+            "resources",
+            "repos",
+            "secrets",
+            "sessions",
+            "usage",
+            "permissions",
+            "cleanup",
+            "config",
+            "queue",
+            "branches",
+            "commits",
+            "jobs",
+            "code"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "catalog",
+          "type": "string"
+        },
+        {
+          "const": "history",
+          "type": "string"
+        }
+      ]
     },
     "SectionSchema": {
       "properties": {
@@ -12067,6 +12776,108 @@
       ],
       "type": "string"
     },
+    "SimConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_any": {
+          "default": false,
+          "type": "boolean"
+        },
+        "default": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idle_seconds": {
+          "default": 120,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_booted": {
+          "default": 2,
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_devices": {
+          "default": 4,
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "profiles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Profile"
+          },
+          "default": {},
+          "type": "object"
+        }
+      },
+      "required": [
+        "max_booted",
+        "max_devices",
+        "idle_seconds",
+        "allow_any",
+        "default",
+        "profiles"
+      ],
+      "type": "object"
+    },
+    "SimRequest": {
+      "properties": {
+        "clean": {
+          "type": "boolean"
+        },
+        "device": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "queue": {
+          "default": false,
+          "type": "boolean"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "request_id": {
+          "type": "string"
+        },
+        "runtime": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "request_id",
+        "clean",
+        "name",
+        "profile",
+        "device",
+        "runtime",
+        "reason",
+        "queue"
+      ],
+      "type": "object"
+    },
     "Simulator": {
       "properties": {
         "acquirer": {
@@ -12155,6 +12966,44 @@
         "error",
         "installed_apps",
         "acquirer"
+      ],
+      "type": "object"
+    },
+    "SimulatorCatalog": {
+      "properties": {
+        "device_types": {
+          "items": {
+            "$ref": "#/$defs/DeviceType"
+          },
+          "type": "array"
+        },
+        "inventory_error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "policy": {
+          "$ref": "#/$defs/SimConfig"
+        },
+        "preferred": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "runtimes": {
+          "items": {
+            "$ref": "#/$defs/Runtime"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "device_types",
+        "runtimes",
+        "policy",
+        "preferred"
       ],
       "type": "object"
     },

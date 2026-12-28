@@ -13,12 +13,14 @@ use crate::status_lines::StatusLine;
 use crate::time::UnixTime;
 use crate::transcripts::SpaceSessions;
 
+pub use catalog::{Catalog, CatalogPart, OfferedPool, PortChoices};
 pub use diffs::{DiffPage, FilePatch};
 pub use leases::{
     Lease, LeaseRequest, LeasedContainers, Leases, MachineLeases, Services, SpaceLeases,
 };
 pub use space_fields::{Setup, SpaceFields, WorktreeFields};
 
+mod catalog;
 mod diffs;
 mod entries;
 mod leases;
@@ -93,6 +95,12 @@ pub enum Content {
         entries: Vec<crate::model::QueueEntry>,
     },
     MachineLeases(Box<MachineLeases>),
+    Catalog(Box<Catalog>),
+    /// The requests for clean simulators of a space, or of every space of
+    /// a machine, newest first.
+    History {
+        requests: Vec<crate::sim::AuditEntry>,
+    },
     Branches {
         branches: Vec<crate::branches::ListedBranch>,
     },
@@ -313,6 +321,8 @@ impl Content {
             Self::MachineUsage(_) | Self::RunUsage { .. } => Section::Usage,
             Self::Queue { .. } => Section::Queue,
             Self::MachineLeases(leases) => lease_section(leases.only),
+            Self::Catalog(_) => Section::Catalog,
+            Self::History { .. } => Section::History,
             Self::Branches { .. } => Section::Branches,
             Self::Commits(_) => Section::Commits,
             Self::Jobs { .. } => Section::Jobs,

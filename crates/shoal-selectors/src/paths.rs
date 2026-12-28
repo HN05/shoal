@@ -69,7 +69,7 @@ impl Path {
         // Only a word alone is a current entity: `s3/..` steps up from one.
         let current = (at == 1).then(|| Current::parse(&head)).flatten();
         let entities = match (segments.first(), current) {
-            (Some(first), _) if at == 0 && names_leases(first) => Entities::Acting,
+            (Some(first), _) if at == 0 && leaves_out_space(first) => Entities::Acting,
             _ if at == 0 => return Err(Refusal::Memberless(text.to_owned())),
             (_, Some(current)) => Entities::Current(current?),
             (_, None) => Entities::Query(Query::parse(&head)?),
@@ -254,11 +254,15 @@ pub(crate) fn names_member(segment: &str) -> bool {
         && Kind::of_prefix(segment).is_none()
 }
 
-/// Whether `segment` names leases, whose paths may leave out the space that
-/// holds them.
-fn names_leases(segment: &str) -> bool {
-    Section::of_word(segment)
-        .is_some_and(|section| section == Section::Leases || LeaseKind::of(section).is_some())
+/// Whether `segment` names leases or what a space may lease, whose paths may
+/// leave out the space.
+fn leaves_out_space(segment: &str) -> bool {
+    Section::of_word(segment).is_some_and(|section| {
+        matches!(
+            section,
+            Section::Leases | Section::Catalog | Section::History
+        ) || LeaseKind::of(section).is_some()
+    })
 }
 
 /// Whether `word` may be a lease's or a pool's name, which has only

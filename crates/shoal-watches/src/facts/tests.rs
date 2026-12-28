@@ -102,3 +102,36 @@ fn a_path_to_a_lease_s_value_tells_of_that_value() {
     let none = Facts::of_lease_value(&Leases::default(), LeaseField::Number);
     assert_eq!(none, Facts::default());
 }
+
+/// The history of the clean requests `ids`, newest first, all `status`.
+fn history(ids: impl Iterator<Item = i64>, status: &str) -> Facts {
+    let requests: Vec<serde_json::Value> = ids
+        .map(|id| {
+            serde_json::json!({
+                "id": id, "workspace_id": "w1", "workspace_name": "fix", "repository_id": "r1",
+                "execution_id": null, "requested_at": 1, "updated_at": 2, "attempts": 1,
+                "request": {
+                    "request_id": id.to_string(), "clean": true, "name": "default",
+                    "profile": null, "device": null, "runtime": null, "reason": "Verify prompts",
+                },
+                "status": status, "action": null, "simulator_id": null, "udid": null,
+                "apps_removed": null, "erase_completed": false, "evicted": [], "error": null,
+            })
+        })
+        .collect();
+    let content = serde_json::from_value(serde_json::json!(requests));
+    Facts::of_content(&Content::History {
+        requests: content.unwrap(),
+    })
+}
+
+#[test]
+fn a_full_page_of_history_tells_of_each_new_request() {
+    let before = history((1..=20).rev(), "acquired");
+    assert_eq!(before, facts(&[("newest request", "#20 acquired")]));
+    let after = history((2..=21).rev(), "acquired");
+    assert_eq!(before.changes(&after).len(), 1);
+    let failed = history((1..=20).rev(), "failed");
+    assert_eq!(before.changes(&failed).len(), 1);
+    assert_eq!(history(std::iter::empty(), "acquired"), Facts::default());
+}

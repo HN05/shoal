@@ -43,13 +43,7 @@ impl<'a> SpaceElsewhere<'a> {
 
     pub(super) async fn section(&self, section: Section, page: &SectionPage) -> Result<Content> {
         let machine = self.machine()?;
-        let method = OverviewMethod::ReadSpaceSection {
-            space: self.id.clone(),
-            section,
-            limit: page.limit,
-            after: page.after.clone(),
-            services: page.services,
-        };
+        let method = section_read(&self.id, section, page);
         let shown = format!("{}/{section}", self.shown);
         let Body::Section(content) = self.ask(machine, method, &shown).await? else {
             bail!(
@@ -149,6 +143,18 @@ pub(super) fn shown_machine(machine: &Member) -> String {
     match machine.number.get() {
         0 => format!("machine {}", machine.name),
         _ => Selector::Machine(machine.number).to_string(),
+    }
+}
+
+/// The read of `section` for `page` that the machine of `space` answers.
+fn section_read(space: &SpaceId, section: Section, page: &SectionPage) -> OverviewMethod {
+    OverviewMethod::ReadSpaceSection {
+        space: space.clone(),
+        section,
+        entry: page.entry.clone(),
+        limit: page.limit,
+        after: page.after.clone(),
+        services: page.services,
     }
 }
 

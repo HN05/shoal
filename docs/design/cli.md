@@ -265,6 +265,12 @@ spaces. Outside a space, a terminal picks one. A machine's `ports/web` is the
 lease of that name in each space the caller reads. A value of it is refused,
 since several spaces may hold one.
 
+What a space may acquire is a section apart from what it holds: `catalog`,
+whose entries are a kind, or a kind and a name, as in
+`s12/catalog/ports/web`. `history/sims` holds the requests for clean
+simulators. An overview leaves both out, since neither says what the space
+holds now, and the catalog of simulators asks the device tools.
+
 A lease that waits for approval shows as its request, which leaves out the
 definition the request is bound to. That definition can name where a secret
 is kept.

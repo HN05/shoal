@@ -25,6 +25,7 @@ use super::super::{
 };
 use crate::protocol::{Body, Operation, OverviewMethod};
 
+mod catalog_sections;
 mod forge_sections;
 pub(super) mod labels;
 mod lease_sections;
@@ -114,6 +115,7 @@ pub(super) async fn handle(
                 limit,
                 after,
                 services: Services::Listed,
+                entry: entry.clone(),
             };
             let content = reads.section(section, &page).await?;
             let content = match entry {
@@ -135,6 +137,7 @@ pub(super) async fn handle(
         OverviewMethod::ReadSpaceSection {
             space,
             section,
+            entry,
             limit,
             after,
             services,
@@ -144,6 +147,7 @@ pub(super) async fn handle(
                 limit,
                 after,
                 services,
+                entry,
             };
             Body::Section(Box::new(reads.section(section, &page).await?))
         }
@@ -177,6 +181,7 @@ pub(in crate::daemon) async fn section(
         limit,
         after: None,
         services: Services::Skipped,
+        entry: None,
     };
     reads.section(section, &page).await
 }
@@ -311,6 +316,8 @@ pub(super) struct SectionPage {
     pub limit: Option<u32>,
     pub after: Option<String>,
     pub services: Services,
+    /// The entry the read narrows to, so a section may skip reading others.
+    pub entry: Option<String>,
 }
 
 async fn overview(

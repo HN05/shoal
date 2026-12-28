@@ -233,7 +233,32 @@ impl Facts {
                     }
                 }
             }
-            _ => match content.summary() {
+            // A page holds only the newest requests, so one that slides off
+            // it is no change.
+            Content::History { requests } => {
+                let newest = (requests.first())
+                    .map(|entry| format!("#{} {}", entry.id, entry.request.status));
+                facts.set_some("newest request", newest);
+            }
+            // No watch follows it.
+            Content::Catalog(_) => {}
+            Content::Log { .. }
+            | Content::Edits { .. }
+            | Content::AlertFiles { .. }
+            | Content::Sessions(_)
+            | Content::Usage(_)
+            | Content::Permissions { .. }
+            | Content::Cleanup(_)
+            | Content::Diff(_)
+            | Content::ThreadDiff { .. }
+            | Content::Code { .. }
+            | Content::Config { .. }
+            | Content::MachineUsage(_)
+            | Content::Queue { .. }
+            | Content::Branches { .. }
+            | Content::Commits(_)
+            | Content::RunLog { .. }
+            | Content::RunUsage { .. } => match content.summary() {
                 Some(Summary::Count { count, .. }) => {
                     facts.set(section.word(), count.to_string());
                 }

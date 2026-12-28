@@ -12,6 +12,7 @@ use crate::Watches;
 use crate::daemon::Daemon;
 use crate::deliver;
 use crate::follow::placed;
+use crate::followed;
 use crate::identity::Identity;
 use crate::records::{self, StoredWatch};
 use crate::turns;
@@ -31,6 +32,9 @@ impl Watches {
         for path in paths {
             if (watches.iter()).any(|watch| watch.path == path) {
                 continue;
+            }
+            if let Some(message) = followed::refusal(&path) {
+                bail!(message);
             }
             let root = root_of(daemon, &path).await?;
             let own = root == Some(Identity::Space { id: owner.clone() });

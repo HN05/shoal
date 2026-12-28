@@ -91,6 +91,10 @@ pub(in crate::cli::commands) fn lines(
             })
             .collect(),
         Content::MachineLeases(leases) => leases::machine_lines(leases, palette),
+        Content::Catalog(catalog) => catalog::lines(catalog, entity, palette),
+        Content::History { requests } => (requests.iter())
+            .flat_map(super::super::simulators::history_lines)
+            .collect(),
         Content::Branches { branches } => (branches.iter())
             .map(|listed| {
                 let protected = if listed.branch.protected {
@@ -349,6 +353,7 @@ fn pr_watch_lines(watch: &Registration, palette: Palette) -> Vec<String> {
     lines
 }
 
+mod catalog;
 mod leases;
 
 #[cfg(test)]

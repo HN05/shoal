@@ -44275,5 +44275,1721 @@
         "selector": "s3"
       }
     ]
+  },
+  {
+    "total": 1,
+    "views": [
+      {
+        "entity": {
+          "id": "space-3",
+          "kind": "space",
+          "name": "space-3"
+        },
+        "sections": [
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 0",
+                  "ports": [],
+                  "runtime": "docker",
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key0": {
+                      "approval_lifetime": "lease",
+                      "env": "env 0",
+                      "on_conflict": "auto",
+                      "port": 3,
+                      "reason": "reason 0",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 3,
+                  "on_conflict": "suggest",
+                  "start": 3
+                },
+                "repos": [
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global"
+                  },
+                  {
+                    "capacity": 4,
+                    "name": "laptop",
+                    "reason": "reason 1",
+                    "resources": {
+                      "key1": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 4,
+                        "kind": "rwlock",
+                        "reason": "reason 1",
+                        "repo": "repo 1",
+                        "requires_approval": false
+                      }
+                    },
+                    "scope": "repo/00eafea7-b7de-49a0-8a62-de4a346b4466"
+                  },
+                  {
+                    "capacity": 5,
+                    "name": "Plan",
+                    "reason": "reason 2",
+                    "resources": {
+                      "key2": {
+                        "approval_lifetime": "lease",
+                        "capacity": 5,
+                        "kind": "repo",
+                        "reason": "reason 2",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global"
+                  }
+                ],
+                "resources": [
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global"
+                  },
+                  {
+                    "capacity": 4,
+                    "name": "laptop",
+                    "reason": "reason 1",
+                    "resources": {
+                      "key1": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 4,
+                        "kind": "rwlock",
+                        "reason": "reason 1",
+                        "repo": "repo 1",
+                        "requires_approval": false
+                      }
+                    },
+                    "scope": "repo/00eafea7-b7de-49a0-8a62-de4a346b4466"
+                  },
+                  {
+                    "capacity": 5,
+                    "name": "Plan",
+                    "reason": "reason 2",
+                    "resources": {
+                      "key2": {
+                        "approval_lifetime": "lease",
+                        "capacity": 5,
+                        "kind": "repo",
+                        "reason": "reason 2",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global"
+                  }
+                ],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 0",
+                    "idle_seconds": 3,
+                    "max_booted": 3,
+                    "max_devices": 3,
+                    "profiles": {
+                      "key0": {
+                        "approval_lifetime": "lease",
+                        "device": "device 0",
+                        "requires_approval": true,
+                        "runtime": "runtime 0"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": [
+                    {
+                      "identifier": "identifier 0",
+                      "isAvailable": true,
+                      "name": "fix-login"
+                    },
+                    {
+                      "identifier": "identifier 1",
+                      "isAvailable": false,
+                      "name": "laptop",
+                      "version": "0.22.1"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "ports",
+                "ports": {
+                  "configured": {
+                    "key1": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 1",
+                      "on_conflict": null,
+                      "port": 4,
+                      "reason": "reason 1",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 4,
+                  "on_conflict": "suggest",
+                  "start": 4
+                },
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "sims",
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "inventory_error": "inventory_error 2",
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 2",
+                    "idle_seconds": 5,
+                    "max_booted": 5,
+                    "max_devices": 5,
+                    "profiles": {
+                      "key2": {
+                        "approval_lifetime": "lease",
+                        "device": "device 2",
+                        "requires_approval": true,
+                        "runtime": "runtime 2"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 3",
+                  "ports": [],
+                  "runtime": "podman",
+                  "start": "setup",
+                  "unavailable": "unavailable 3"
+                },
+                "only": "containers",
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "resources",
+                "resources": [],
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "secrets",
+                "secrets": [],
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 6",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key6": {
+                      "approval_lifetime": "lease",
+                      "env": "env 6",
+                      "on_conflict": null,
+                      "port": 9,
+                      "reason": "reason 6",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 9,
+                  "on_conflict": "auto",
+                  "start": 9
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 6",
+                    "idle_seconds": 9,
+                    "max_booted": 9,
+                    "max_devices": 9,
+                    "profiles": {
+                      "key6": {
+                        "approval_lifetime": "lease",
+                        "device": "device 6",
+                        "requires_approval": true,
+                        "runtime": "runtime 6"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "ports",
+                "ports": {
+                  "configured": {
+                    "key7": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 7",
+                      "on_conflict": null,
+                      "port": 10,
+                      "reason": "reason 7",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 10,
+                  "on_conflict": "suggest",
+                  "start": 10
+                },
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 8",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key8": {
+                      "approval_lifetime": "lease",
+                      "env": "env 8",
+                      "on_conflict": null,
+                      "port": 11,
+                      "reason": "reason 8",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 11,
+                  "on_conflict": "auto",
+                  "start": 11
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 8",
+                    "idle_seconds": 11,
+                    "max_booted": 11,
+                    "max_devices": 11,
+                    "profiles": {
+                      "key8": {
+                        "approval_lifetime": "lease",
+                        "device": "device 8",
+                        "requires_approval": true,
+                        "runtime": "runtime 8"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 9",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "setup"
+                },
+                "ports": {
+                  "configured": {
+                    "key9": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 9",
+                      "on_conflict": null,
+                      "port": 12,
+                      "reason": "reason 9",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 12,
+                  "on_conflict": "suggest",
+                  "start": 12
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": false,
+                    "default": "default 9",
+                    "idle_seconds": 12,
+                    "max_booted": 12,
+                    "max_devices": 12,
+                    "profiles": {
+                      "key9": {
+                        "approval_lifetime": "workspace",
+                        "device": "device 9",
+                        "requires_approval": false,
+                        "runtime": "runtime 9"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 10",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key10": {
+                      "approval_lifetime": "lease",
+                      "env": "env 10",
+                      "on_conflict": null,
+                      "port": 13,
+                      "reason": "reason 10",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 13,
+                  "on_conflict": "auto",
+                  "start": 13
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 10",
+                    "idle_seconds": 13,
+                    "max_booted": 13,
+                    "max_devices": 13,
+                    "profiles": {
+                      "key10": {
+                        "approval_lifetime": "lease",
+                        "device": "device 10",
+                        "requires_approval": true,
+                        "runtime": "runtime 10"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 11",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "setup"
+                },
+                "ports": {
+                  "configured": {
+                    "key11": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 11",
+                      "on_conflict": null,
+                      "port": 14,
+                      "reason": "reason 11",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 14,
+                  "on_conflict": "suggest",
+                  "start": 14
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": false,
+                    "default": "default 11",
+                    "idle_seconds": 14,
+                    "max_booted": 14,
+                    "max_devices": 14,
+                    "profiles": {
+                      "key11": {
+                        "approval_lifetime": "workspace",
+                        "device": "device 11",
+                        "requires_approval": false,
+                        "runtime": "runtime 11"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 12",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key12": {
+                      "approval_lifetime": "lease",
+                      "env": "env 12",
+                      "on_conflict": null,
+                      "port": 15,
+                      "reason": "reason 12",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 15,
+                  "on_conflict": "auto",
+                  "start": 15
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 12",
+                    "idle_seconds": 15,
+                    "max_booted": 15,
+                    "max_devices": 15,
+                    "profiles": {
+                      "key12": {
+                        "approval_lifetime": "lease",
+                        "device": "device 12",
+                        "requires_approval": true,
+                        "runtime": "runtime 12"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "ports",
+                "ports": {
+                  "configured": {
+                    "key13": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 13",
+                      "on_conflict": null,
+                      "port": 16,
+                      "reason": "reason 13",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 16,
+                  "on_conflict": "suggest",
+                  "start": 16
+                },
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 14",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key14": {
+                      "approval_lifetime": "lease",
+                      "env": "env 14",
+                      "on_conflict": null,
+                      "port": 17,
+                      "reason": "reason 14",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 17,
+                  "on_conflict": "auto",
+                  "start": 17
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 14",
+                    "idle_seconds": 17,
+                    "max_booted": 17,
+                    "max_devices": 17,
+                    "profiles": {
+                      "key14": {
+                        "approval_lifetime": "lease",
+                        "device": "device 14",
+                        "requires_approval": true,
+                        "runtime": "runtime 14"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 15",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "setup"
+                },
+                "ports": {
+                  "configured": {
+                    "key15": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 15",
+                      "on_conflict": null,
+                      "port": 18,
+                      "reason": "reason 15",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 18,
+                  "on_conflict": "suggest",
+                  "start": 18
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": false,
+                    "default": "default 15",
+                    "idle_seconds": 18,
+                    "max_booted": 18,
+                    "max_devices": 18,
+                    "profiles": {
+                      "key15": {
+                        "approval_lifetime": "workspace",
+                        "device": "device 15",
+                        "requires_approval": false,
+                        "runtime": "runtime 15"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 16",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "acquire"
+                },
+                "ports": {
+                  "configured": {
+                    "key16": {
+                      "approval_lifetime": "lease",
+                      "env": "env 16",
+                      "on_conflict": null,
+                      "port": 19,
+                      "reason": "reason 16",
+                      "requires_approval": true
+                    }
+                  },
+                  "end": 19,
+                  "on_conflict": "auto",
+                  "start": 19
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": true,
+                    "default": "default 16",
+                    "idle_seconds": 19,
+                    "max_booted": 19,
+                    "max_devices": 19,
+                    "profiles": {
+                      "key16": {
+                        "approval_lifetime": "lease",
+                        "device": "device 16",
+                        "requires_approval": true,
+                        "runtime": "runtime 16"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "containers": {
+                  "compose": "compose 17",
+                  "ports": [],
+                  "runtime": null,
+                  "start": "setup"
+                },
+                "ports": {
+                  "configured": {
+                    "key17": {
+                      "approval_lifetime": "workspace",
+                      "env": "env 17",
+                      "on_conflict": null,
+                      "port": 20,
+                      "reason": "reason 17",
+                      "requires_approval": false
+                    }
+                  },
+                  "end": 20,
+                  "on_conflict": "suggest",
+                  "start": 20
+                },
+                "repos": [],
+                "resources": [],
+                "secrets": [],
+                "section": "catalog",
+                "simulators": {
+                  "device_types": [],
+                  "policy": {
+                    "allow_any": false,
+                    "default": "default 17",
+                    "idle_seconds": 20,
+                    "max_booted": 20,
+                    "max_devices": 20,
+                    "profiles": {
+                      "key17": {
+                        "approval_lifetime": "workspace",
+                        "device": "device 17",
+                        "requires_approval": false,
+                        "runtime": "runtime 17"
+                      }
+                    }
+                  },
+                  "preferred": [],
+                  "runtimes": []
+                }
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "repos",
+                "repos": [
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  }
+                ],
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "only": "resources",
+                "resources": [
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  },
+                  {
+                    "capacity": 3,
+                    "name": "fix-login",
+                    "reason": "reason 0",
+                    "resources": {
+                      "key0": {
+                        "approval_lifetime": "workspace",
+                        "capacity": 3,
+                        "kind": "semaphore",
+                        "reason": "reason 0",
+                        "requires_approval": true
+                      }
+                    },
+                    "scope": "global",
+                    "usage": {
+                      "available": 3,
+                      "capacity": 3,
+                      "configuration_matches": true,
+                      "name": "fix-login",
+                      "resources": [
+                        {
+                          "available": 3,
+                          "capacity": 3,
+                          "kind": "semaphore",
+                          "name": "fix-login",
+                          "read_available": true,
+                          "readers": 3,
+                          "used": 3,
+                          "write_available": true,
+                          "writers": 3
+                        },
+                        {
+                          "available": 4,
+                          "capacity": 4,
+                          "kind": "rwlock",
+                          "name": "laptop",
+                          "read_available": false,
+                          "readers": 4,
+                          "used": 4,
+                          "write_available": false,
+                          "writers": 4
+                        },
+                        {
+                          "available": 5,
+                          "capacity": 5,
+                          "kind": "repo",
+                          "name": "Plan",
+                          "read_available": true,
+                          "readers": 5,
+                          "used": 5,
+                          "write_available": true,
+                          "writers": 5
+                        }
+                      ],
+                      "scope": "global",
+                      "used": 3
+                    }
+                  }
+                ],
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "catalog",
+            "shown": {
+              "content": {
+                "section": "catalog"
+              }
+            }
+          },
+          {
+            "section": "history",
+            "shown": {
+              "content": {
+                "requests": [
+                  {
+                    "action": "create",
+                    "apps_removed": 3,
+                    "attempts": 3,
+                    "erase_completed": true,
+                    "error": "error 0",
+                    "evicted": [],
+                    "execution_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                    "id": 3,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                    "request": {
+                      "clean": true,
+                      "device": "device 0",
+                      "name": "fix-login",
+                      "profile": "profile 0",
+                      "queue": true,
+                      "reason": "reason 0",
+                      "request_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                      "runtime": "runtime 0"
+                    },
+                    "requested_at": 1795900000,
+                    "simulator_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                    "status": "requested",
+                    "udid": "udid 0",
+                    "updated_at": 1795900000,
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+                    "workspace_name": "workspace_name 0"
+                  },
+                  {
+                    "action": "erase",
+                    "apps_removed": 4,
+                    "attempts": 4,
+                    "erase_completed": false,
+                    "error": "error 1",
+                    "evicted": [],
+                    "execution_id": null,
+                    "id": 4,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                    "request": {
+                      "clean": false,
+                      "device": "device 1",
+                      "name": "laptop",
+                      "profile": "profile 1",
+                      "queue": false,
+                      "reason": "reason 1",
+                      "request_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                      "runtime": "runtime 1"
+                    },
+                    "requested_at": 1795900060,
+                    "simulator_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                    "status": "acquired",
+                    "udid": "udid 1",
+                    "updated_at": 1795900060,
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f97",
+                    "workspace_name": "workspace_name 1"
+                  },
+                  {
+                    "action": "create_after_eviction",
+                    "apps_removed": 5,
+                    "attempts": 5,
+                    "erase_completed": true,
+                    "error": "error 2",
+                    "evicted": [],
+                    "execution_id": null,
+                    "id": 5,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+                    "request": {
+                      "clean": true,
+                      "device": "device 2",
+                      "name": "Plan",
+                      "profile": "profile 2",
+                      "queue": true,
+                      "reason": "reason 2",
+                      "request_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+                      "runtime": "runtime 2"
+                    },
+                    "requested_at": 1795900120,
+                    "simulator_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+                    "status": "busy",
+                    "udid": "udid 2",
+                    "updated_at": 1795900120,
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
+                    "workspace_name": "workspace_name 2"
+                  },
+                  {
+                    "action": null,
+                    "apps_removed": 6,
+                    "attempts": 6,
+                    "erase_completed": false,
+                    "error": "error 3",
+                    "evicted": [],
+                    "execution_id": null,
+                    "id": 6,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "request": {
+                      "clean": false,
+                      "device": "device 3",
+                      "name": "fix-login",
+                      "profile": "profile 3",
+                      "queue": false,
+                      "reason": "reason 3",
+                      "request_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                      "runtime": "runtime 3"
+                    },
+                    "requested_at": 1795900180,
+                    "simulator_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "status": "failed",
+                    "udid": "udid 3",
+                    "updated_at": 1795900180,
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f99",
+                    "workspace_name": "workspace_name 3"
+                  },
+                  {
+                    "action": null,
+                    "apps_removed": 7,
+                    "attempts": 7,
+                    "erase_completed": true,
+                    "error": "error 4",
+                    "evicted": [],
+                    "execution_id": null,
+                    "id": 7,
+                    "repository_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "request": {
+                      "clean": true,
+                      "device": "device 4",
+                      "name": "laptop",
+                      "profile": "profile 4",
+                      "queue": true,
+                      "reason": "reason 4",
+                      "request_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                      "runtime": "runtime 4"
+                    },
+                    "requested_at": 1795900240,
+                    "simulator_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "status": "interrupted",
+                    "udid": "udid 4",
+                    "updated_at": 1795900240,
+                    "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f9a",
+                    "workspace_name": "workspace_name 4"
+                  }
+                ],
+                "section": "history"
+              }
+            }
+          },
+          {
+            "section": "history",
+            "shown": {
+              "content": {
+                "requests": [],
+                "section": "history"
+              }
+            }
+          }
+        ],
+        "selector": "s3"
+      }
+    ]
   }
 ]

@@ -531,6 +531,9 @@ shoal alert list      # Your alerts; --unread, --space S, --all
   `/ports/web` one port, `/resources/devices/tests` one lease of a pool and
   `/ports/web/number` one value. Without a space, as in
   `shoal view ports/web`, it is your own space's; `m/ports` is a machine's;
+- `/catalog` what its configuration lets it acquire and how much of each pool
+  is available, `/catalog/ports` one kind and `/catalog/resources/devices` one
+  pool. `/history/sims` its requests for clean simulators;
 - `/cleanup` why cleanup keeps it, its completion and the PR watch that keeps
   it, in `pr_watch`;
 - `/permissions`, `/diff`, `/conflicts`, `/progress` and `/files` the rest.

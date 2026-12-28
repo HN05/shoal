@@ -74,6 +74,8 @@ impl<'a> ThreadReads<'a> {
             | Section::Resources
             | Section::Repos
             | Section::Secrets
+            | Section::Catalog
+            | Section::History
             | Section::Sessions
             | Section::Usage
             | Section::Permissions

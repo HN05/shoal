@@ -205,7 +205,7 @@ pub struct ResourceRequest {
     pub queue: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ResourceStatus {
     pub kind: ResourceKind,
     pub readers: u32,
@@ -218,7 +218,7 @@ pub struct ResourceStatus {
     pub available: u32,
 }
 
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PoolStatus {
     pub name: String,
     pub scope: Scope,
@@ -235,7 +235,7 @@ pub struct Overview {
     pub leases: Vec<ResourceLease>,
 }
 
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct CatalogPool {
     pub name: String,
     pub scope: Scope,

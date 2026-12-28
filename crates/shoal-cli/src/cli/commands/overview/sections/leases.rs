@@ -30,14 +30,15 @@ pub(super) fn machine_lines(leases: &MachineLeases, palette: Palette) -> Vec<Str
     lines
 }
 
-struct Row {
-    path: String,
-    details: Vec<String>,
+/// A path a command takes, then what it names.
+pub(super) struct Row {
+    pub path: String,
+    pub details: Vec<String>,
     /// The lines below it, such as a project's services.
-    below: Vec<String>,
+    pub below: Vec<String>,
 }
 
-fn aligned(rows: &[Row], palette: Palette) -> Vec<String> {
+pub(super) fn aligned(rows: &[Row], palette: Palette) -> Vec<String> {
     let width = (rows.iter())
         .map(|row| shoal_text::width(&row.path))
         .max()
@@ -94,7 +95,7 @@ impl Row {
     }
 }
 
-fn reason(reason: &Option<String>) -> Option<String> {
+pub(super) fn reason(reason: &Option<String>) -> Option<String> {
     reason.as_ref().map(|reason| format!("({reason})"))
 }
 

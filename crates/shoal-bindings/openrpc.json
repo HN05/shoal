@@ -2013,6 +2013,59 @@
         ],
         "type": "object"
       },
+      "Catalog2": {
+        "description": "What a space may lease by its configuration, with how much of each pool\nis in use: every kind, or the kind `only` alone.",
+        "properties": {
+          "containers": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContainerCatalog"
+              }
+            ]
+          },
+          "only": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeaseKind"
+              }
+            ]
+          },
+          "ports": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PortChoices"
+              }
+            ]
+          },
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedPool"
+            },
+            "type": "array"
+          },
+          "resources": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedPool"
+            },
+            "type": "array"
+          },
+          "secrets": {
+            "description": "Never their values or sources.",
+            "items": {
+              "$ref": "#/components/schemas/CatalogSecret"
+            },
+            "type": "array"
+          },
+          "simulators": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SimulatorCatalog"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "CatalogPool": {
         "properties": {
           "capacity": {
@@ -4405,6 +4458,43 @@
             },
             "required": [
               "section"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Catalog2"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "catalog",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The requests for clean simulators of a space, or of every space of\na machine, newest first.",
+            "properties": {
+              "requests": {
+                "items": {
+                  "$ref": "#/components/schemas/AuditEntry"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "history",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "requests"
             ],
             "type": "object"
           },
@@ -12869,6 +12959,45 @@
           }
         ]
       },
+      "OfferedPool": {
+        "description": "A pool of locks or of related repositories, as configured and as used\nnow.",
+        "properties": {
+          "capacity": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resources": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ResourceConfig"
+            },
+            "type": "object"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/Scope"
+          },
+          "usage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PoolStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "scope",
+          "capacity",
+          "resources"
+        ],
+        "type": "object"
+      },
       "OomBackoff": {
         "properties": {
           "kills": {
@@ -13969,6 +14098,39 @@
         },
         "required": [
           "workspace",
+          "start",
+          "end",
+          "on_conflict",
+          "configured"
+        ],
+        "type": "object"
+      },
+      "PortChoices": {
+        "description": "The range that automatic ports come from, and the configured ports.",
+        "properties": {
+          "configured": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PortDefinition"
+            },
+            "type": "object"
+          },
+          "end": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "on_conflict": {
+            "$ref": "#/components/schemas/ConflictPolicy"
+          },
+          "start": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
           "start",
           "end",
           "on_conflict",
@@ -18901,34 +19063,48 @@
       },
       "Section": {
         "description": "Content an entity holds that `view` only shows. One name means the\nsame on every kind that has it.",
-        "enum": [
-          "progress",
-          "blockers",
-          "log",
-          "diff",
-          "conflicts",
-          "edits",
-          "checkpoints",
-          "files",
-          "leases",
-          "ports",
-          "sims",
-          "containers",
-          "resources",
-          "repos",
-          "secrets",
-          "sessions",
-          "usage",
-          "permissions",
-          "cleanup",
-          "config",
-          "queue",
-          "branches",
-          "commits",
-          "jobs",
-          "code"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "progress",
+              "blockers",
+              "log",
+              "diff",
+              "conflicts",
+              "edits",
+              "checkpoints",
+              "files",
+              "leases",
+              "ports",
+              "sims",
+              "containers",
+              "resources",
+              "repos",
+              "secrets",
+              "sessions",
+              "usage",
+              "permissions",
+              "cleanup",
+              "config",
+              "queue",
+              "branches",
+              "commits",
+              "jobs",
+              "code"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "catalog",
+            "description": "What a space's configuration offers to lease.",
+            "type": "string"
+          },
+          {
+            "const": "history",
+            "description": "The recorded requests for clean simulators.",
+            "type": "string"
+          }
+        ]
       },
       "SectionSummary": {
         "properties": {
@@ -24167,7 +24343,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.49"
+    "version": "0.50"
   },
   "methods": [
     {

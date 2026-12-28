@@ -69,6 +69,8 @@ impl Content {
                     each().map(Leases::pending).sum(),
                 )
             }
+            Self::Catalog(catalog) => count(catalog.names().len(), 0),
+            Self::History { requests } => count(requests.len(), 0),
             Self::Branches { branches } => count(branches.len(), 0),
             Self::Commits(listed) => match listed.limit {
                 Some(limit) => Some(Summary::Text {

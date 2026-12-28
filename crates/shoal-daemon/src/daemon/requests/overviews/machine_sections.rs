@@ -10,6 +10,7 @@ use shoal_protocol::sections::{Content, MachineLeases, MachineUsage, Services};
 use shoal_selectors::{LeaseKind, Section};
 
 use super::super::super::{Manager, scope::Caller};
+use super::catalog_sections::history;
 use super::lease_sections::LeaseReads;
 use super::space_elsewhere::shown_machine;
 use super::{SectionPage, config_files, confined};
@@ -59,6 +60,10 @@ impl<'a> MachineReads<'a> {
                 let leases = self.leases(LeaseKind::of(section), page.services).await?;
                 Ok(Content::MachineLeases(Box::new(leases)))
             }
+            Section::History => {
+                self.ensure_here(section).await?;
+                history(manager, self.caller, None, page).await
+            }
             Section::Log => {
                 self.ensure_here(section).await?;
                 let limit = page.limit.unwrap_or(LOG_ENTRIES);
@@ -93,6 +98,7 @@ impl<'a> MachineReads<'a> {
             | Section::Branches
             | Section::Commits
             | Section::Jobs
+            | Section::Catalog
             | Section::Code) => bail!("a machine holds no {section}"),
         }
     }

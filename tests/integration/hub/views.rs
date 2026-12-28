@@ -121,6 +121,19 @@ fn the_machine_that_runs_a_space_refuses_its_sections_to_a_scope_that_cannot_rea
 }
 
 #[test]
+fn a_catalog_path_of_another_machine_s_space_reads_only_its_kind() {
+    let (hub, laptop, there, space, _) = laptop_space();
+    let read = json!({"read_space_section": {
+        "space": there, "section": "catalog", "entry": "ports",
+    }});
+    let answered = laptop.request(read).to_string();
+    assert!(answered.contains("\"ports\":{"), "{answered}");
+    assert!(!answered.contains("\"simulators\""), "{answered}");
+    let ports = shown_section(&hub.ok(&["view", &format!("{space}/catalog/ports")]));
+    assert!(ports["ports"]["configured"].is_object(), "{ports}");
+}
+
+#[test]
 fn another_machine_lists_the_leases_of_the_spaces_the_caller_reads() {
     let (hub, laptop, there, space, laptop_selector) = laptop_space();
     laptop.ok(&["acquire", "port", "web", "--space", &there]);

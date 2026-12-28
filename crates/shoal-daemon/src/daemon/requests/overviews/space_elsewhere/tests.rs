@@ -1,5 +1,6 @@
 use shoal_ids::member_ids::{MemberId, MemberNumber};
 use shoal_protocol::refusal::Reason;
+use shoal_protocol::sections::Services;
 
 use super::*;
 
@@ -76,4 +77,20 @@ fn a_failed_lookup_says_the_hub_could_not_say_where_the_space_runs() {
         "the hub could not say where s12 runs: this machine is not connected to the hub"
     );
     assert!(!message.contains("offline"), "{message}");
+}
+
+#[test]
+fn a_read_of_another_machine_s_section_asks_for_the_same_page() {
+    let page = SectionPage {
+        limit: Some(5),
+        after: Some("40".into()),
+        services: Services::Skipped,
+        entry: Some("ports".into()),
+    };
+    let asked = section_read(&SpaceId::from("w1"), Section::Catalog, &page);
+    let expected = serde_json::json!({"read_space_section": {
+        "space": "w1", "section": "catalog", "entry": "ports", "limit": 5, "after": "40",
+        "services": "skipped",
+    }});
+    assert_eq!(serde_json::to_value(asked).unwrap(), expected);
 }

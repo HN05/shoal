@@ -27,6 +27,10 @@ pub enum Section {
     Resources,
     Repos,
     Secrets,
+    /// What a space's configuration offers to lease.
+    Catalog,
+    /// The recorded requests for clean simulators.
+    History,
     Sessions,
     Usage,
     Permissions,
@@ -40,7 +44,7 @@ pub enum Section {
 }
 
 impl Section {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 27] = [
         Self::Progress,
         Self::Blockers,
         Self::Log,
@@ -56,6 +60,8 @@ impl Section {
         Self::Resources,
         Self::Repos,
         Self::Secrets,
+        Self::Catalog,
+        Self::History,
         Self::Sessions,
         Self::Usage,
         Self::Permissions,
@@ -85,6 +91,8 @@ impl Section {
             Self::Resources => "resources",
             Self::Repos => "repos",
             Self::Secrets => "secrets",
+            Self::Catalog => "catalog",
+            Self::History => "history",
             Self::Sessions => "sessions",
             Self::Usage => "usage",
             Self::Permissions => "permissions",
@@ -105,6 +113,7 @@ impl Section {
         match self {
             Self::Files | Self::Branches | Self::Jobs => Some("name"),
             Self::Checkpoints | Self::Edits => Some("number"),
+            Self::Catalog | Self::History => Some("kind"),
             _ => None,
         }
     }
@@ -168,13 +177,22 @@ impl Section {
 
 impl Section {
     /// Every section a path names after an entity of `kind`: those its
-    /// overview lists, then the parts of `leases`.
+    /// overview lists, then the parts of `leases` and what a space or a
+    /// machine records of leases beyond those held.
     pub fn named(kind: Kind) -> Vec<Self> {
         let listed = Self::of(kind);
         let parts = (LeaseKind::ALL.into_iter())
             .filter(|_| listed.contains(&Self::Leases))
             .map(LeaseKind::section);
-        listed.iter().copied().chain(parts).collect()
+        let beyond: &[Self] = match kind {
+            Kind::Space => &[Self::Catalog, Self::History],
+            Kind::Machine => &[Self::History],
+            _ => &[],
+        };
+        (listed.iter().copied())
+            .chain(parts)
+            .chain(beyond.iter().copied())
+            .collect()
     }
 
     pub fn held_by(self, kind: Kind) -> bool {

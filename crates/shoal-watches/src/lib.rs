@@ -13,6 +13,7 @@ mod deliver;
 mod evaluate;
 pub mod facts;
 mod follow;
+mod followed;
 pub mod identity;
 mod keep;
 pub mod logs;

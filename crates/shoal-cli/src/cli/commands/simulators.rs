@@ -9,7 +9,7 @@ use shoal_ids::execution_ids::ExecutionId;
 use super::acquisition::{Finish, obtain};
 use crate::cli::{
     args::SpaceFilter,
-    context::{Context, optional},
+    context::Context,
     output::{Palette, Style},
     ui,
 };
@@ -88,7 +88,9 @@ pub(super) async fn history(
     let entries = leases::simulator_history(&ctx.paths, workspace.clone(), limit, before).await?;
     ctx.show(entries, |entries| {
         for entry in entries {
-            render_history_entry(entry);
+            for line in history_lines(entry) {
+                outln!("{line}");
+            }
         }
         if entries.is_empty() {
             outln!("No clean-device requests");
@@ -183,40 +185,33 @@ fn describe(sim: &Simulator) -> String {
     )
 }
 
-fn render_history_entry(entry: &AuditEntry) {
+/// A request for a clean simulator, on lines of its own.
+pub(super) fn history_lines(entry: &AuditEntry) -> Vec<String> {
     let request = &entry.request;
-    outln!(
-        "#{} at {}  {}/{}  {}  action={}  erased-apps={}  actor={}\n  reason: {}{}",
-        entry.id,
-        request.requested_at,
-        request.workspace_name,
-        request.request.name,
-        request.status,
-        request
-            .action
-            .map(|a| a.to_string())
-            .unwrap_or_else(|| "none".into()),
-        request
-            .apps_removed
-            .map(|n| n.to_string())
-            .unwrap_or_else(|| "unknown/not erased".into()),
-        request
-            .execution_id
-            .as_ref()
-            .map_or("unscoped caller", ExecutionId::as_str),
-        request.request.reason.as_deref().unwrap_or("MISSING"),
-        optional(request.error.as_deref(), |e| format!("\n  {e}"))
-    );
-    for evicted in &request.evicted {
-        outln!(
-            "  eviction planned: {} ({} apps)",
-            evicted.udid.as_deref().unwrap_or(&evicted.id),
-            evicted
-                .installed_apps
-                .map(|n| n.to_string())
-                .unwrap_or_else(|| "unknown".into())
-        );
-    }
+    let action = (request.action).map_or_else(|| "none".into(), |action| action.to_string());
+    let erased =
+        (request.apps_removed).map_or_else(|| "unknown/not erased".into(), |apps| apps.to_string());
+    let actor = (request.execution_id.as_ref()).map_or("unscoped caller", ExecutionId::as_str);
+    let reason = request.request.reason.as_deref().unwrap_or("MISSING");
+    let mut lines = vec![
+        format!(
+            "#{} at {}  {}/{}  {}  action={action}  erased-apps={erased}  actor={actor}",
+            entry.id,
+            request.requested_at,
+            request.workspace_name,
+            request.request.name,
+            request.status,
+        ),
+        format!("  reason: {reason}"),
+    ];
+    lines.extend(request.error.iter().map(|error| format!("  {error}")));
+    lines.extend(request.evicted.iter().map(|evicted| {
+        let apps =
+            (evicted.installed_apps).map_or_else(|| "unknown".into(), |apps| apps.to_string());
+        let device = evicted.udid.as_deref().unwrap_or(&evicted.id);
+        format!("  eviction planned: {device} ({apps} apps)")
+    }));
+    lines
 }
 
 pub(super) fn listing() -> Acting {

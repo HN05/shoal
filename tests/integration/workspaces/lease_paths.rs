@@ -123,3 +123,36 @@ fn a_reader_sees_what_a_space_holds_but_not_what_it_asks_for() {
         assert!(!other.contains("\"api\""), "{path}: {other}");
     }
 }
+
+#[test]
+fn a_catalog_path_offers_what_the_space_may_acquire_with_its_use() {
+    let (fixture, first, second) = two_holders();
+    let catalog = |path: &str| shown_section(&fixture.ok(&["view", path]));
+
+    // The pool is global, so a space that holds none of it sees its use.
+    let pool = &catalog(&format!("{second}/catalog/resources/devices"))["resources"][0];
+    assert_eq!(pool["name"], "devices");
+    assert_eq!(pool["usage"]["available"], 0, "{pool}");
+
+    let old = fixture.ok(&["catalog", "port", "--workspace", &fixture.id("first")]);
+    let ports = &catalog(&format!("{first}/catalog/ports"))["ports"];
+    for field in ["start", "end", "on_conflict", "configured"] {
+        assert_eq!(ports[field], old[field], "{field}");
+    }
+
+    let own = scoped_command(&fixture, "first", &["view", "catalog/resources"]);
+    assert!(own.status.success(), "{}", printed(&own));
+    let missing = fixture.run(&["view", &format!("{first}/catalog/resources/printers")]);
+    let refusal = printed(&missing).to_string();
+    assert!(!missing.status.success(), "{refusal}");
+    assert!(refusal.contains("resources/devices"), "{refusal}");
+}
+
+#[test]
+fn a_history_path_reads_the_requests_for_simulators() {
+    let (fixture, first, _) = two_holders();
+    for path in [format!("{first}/history/sims"), "m/history".to_owned()] {
+        let history = shown_section(&fixture.ok(&["view", &path]));
+        assert_eq!(history["requests"], serde_json::json!([]), "{path}");
+    }
+}

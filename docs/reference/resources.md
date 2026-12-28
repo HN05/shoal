@@ -37,6 +37,26 @@ Both show only for the spaces you control, as in `shoal approvals`.
 A machine lists the spaces you read, and the simulators no space leases when
 you control every space.
 
+## View what you can acquire
+
+`shoal view s12/catalog` lists what space 12's configuration offers. Each line
+starts with the path of the lease, such as `s12/ports/web`:
+
+```sh
+shoal view s12/catalog/ports             # Configured ports and the automatic range
+shoal view s12/catalog/resources/devices # One pool, its members and what is available
+shoal view catalog/sims                  # Profiles and installed runtimes
+shoal view s12/history/sims              # Requests for clean simulators, newest first
+shoal view m/history --after 42          # Of this machine, before request 42
+```
+
+`catalog` takes the kinds of `leases`. A name after the kind shows one port,
+simulator profile, pool or secret.
+`secrets` shows the tools that receive a secret and whether it needs approval,
+never its value or where it is kept. Both `catalog` and `history` need control
+of the space. `m/history` shows every space's requests when you control every
+space, and otherwise only your own space's.
+
 ## Acquire
 
 Use `shoal acquire` with [port](#ports), [sim](#simulators),

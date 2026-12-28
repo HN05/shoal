@@ -12,6 +12,7 @@ use shoal_protocol::transcripts::SpaceSessions;
 use shoal_selectors::{Kind, LeaseKind, Section};
 
 use super::super::super::{Manager, scope::Caller};
+use super::catalog_sections::{CatalogReads, history};
 use super::lease_sections::LeaseReads;
 use super::{SectionPage, config_files, confined, summarized, unread};
 use crate::protocol::Operation;
@@ -74,6 +75,13 @@ impl<'a> SpaceReads<'a> {
             | Section::Resources
             | Section::Repos
             | Section::Secrets => self.leases(LeaseKind::of(section), page.services).await,
+            Section::Catalog => {
+                let catalog = CatalogReads::new(self.manager, self.caller, &self.space);
+                Ok(Content::Catalog(Box::new(
+                    catalog.read(page.entry.as_deref()).await?,
+                )))
+            }
+            Section::History => history(self.manager, self.caller, Some(&self.space), page).await,
             Section::Log => self.log(page.limit.unwrap_or(LOG_ENTRIES)).await,
             Section::Conflicts => self.conflict().await,
             Section::Edits => self.edits().await,

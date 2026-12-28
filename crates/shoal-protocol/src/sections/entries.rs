@@ -1,4 +1,6 @@
-use super::Content;
+use shoal_selectors::LeaseKind;
+
+use super::{CatalogPart, Content};
 
 impl Content {
     /// What names each of its entries in a path; none for a section
@@ -15,6 +17,8 @@ impl Content {
             Self::Edits { edits } => names(edits, |edit| edit.number.to_string()),
             Self::Leases(leases) => leases.names(),
             Self::MachineLeases(leases) => leases.names(),
+            Self::Catalog(_) => CatalogPart::names(),
+            Self::History { .. } => vec![LeaseKind::Sims.to_string()],
             _ => Vec::new(),
         }
     }
@@ -40,6 +44,10 @@ impl Content {
                     false => Ok(Self::MachineLeases(Box::new(named))),
                 };
             }
+            Self::Catalog(catalog) => {
+                let part = catalog.part(CatalogPart::parse(name)?)?;
+                return Ok(Self::Catalog(Box::new(part)));
+            }
             _ => {}
         }
         let Some(at) = names.iter().position(|each| each == name) else {
@@ -64,6 +72,7 @@ impl Content {
             Self::Edits { edits } => Self::Edits {
                 edits: only(edits, at),
             },
+            Self::History { requests } => Self::History { requests },
             _ => return Err(names),
         })
     }

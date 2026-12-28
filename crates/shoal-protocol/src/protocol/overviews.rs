@@ -71,6 +71,9 @@ pub enum OverviewMethod {
     ReadSpaceSection {
         space: SpaceId,
         section: Section,
+        /// The entry the read may narrow to, though the answer may hold more.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        entry: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         limit: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
