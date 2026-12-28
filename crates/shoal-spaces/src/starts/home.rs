@@ -10,12 +10,16 @@ use crate::{
     model::{ChatHome, Space},
     protocol::operations::{QueuedLaunch, WorkspaceStart},
     repository::Selector,
-    {chats::NewSpaceRecord, scope::Caller},
+    {
+        chats::{NewSpaceRecord, StartedWith},
+        scope::Caller,
+        start_plan::Planned,
+    },
 };
 
 pub struct Home<'a> {
     pub repository: Option<RepositoryId>,
-    pub worktree: Option<Worktree<'a>>,
+    pub worktree: Planned<Worktree<'a>>,
 }
 
 pub struct Recorded {
@@ -26,7 +30,7 @@ pub struct Recorded {
 
 impl Home<'_> {
     pub(super) fn opens_worktree(&self) -> bool {
-        self.worktree.is_some()
+        self.worktree.opened().is_some()
     }
 }
 
@@ -37,7 +41,7 @@ impl Spaces {
         home: &Home<'_>,
     ) -> Result<Option<SpaceId>> {
         let (Some(repository), Some(Worktree::Opening(opening))) =
-            (&home.repository, &home.worktree)
+            (&home.repository, home.worktree.opened())
         else {
             return Ok(None);
         };
@@ -65,7 +69,7 @@ impl Spaces {
         parent: &SpaceId,
     ) -> Result<Effective> {
         let repository = home.repository.as_ref();
-        match &home.worktree {
+        match home.worktree.opened() {
             Some(Worktree::Opening(opening)) => {
                 if let WorkspaceStart::Workspace(workspace) = &opening.start {
                     let workspace = self.workspace(workspace).await?;
@@ -130,13 +134,13 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<Recorded> {
         match worktree {
-            Some(worktree) => {
+            Planned::Opens(worktree) => {
                 let repository = repository.context("a worktree is of a repository")?;
                 let added = self.add_worktree(daemon, repository, worktree, new, caller);
                 Ok(added.await?.into())
             }
-            None => {
-                let space = self.record_new_space(daemon, repository, new, agent);
+            Planned::Left { base } => {
+                let space = self.record_new_space(daemon, (repository, base), new, agent);
                 Ok(Recorded {
                     space: space.await?,
                     reused: false,
@@ -149,7 +153,7 @@ impl Spaces {
     async fn record_new_space(
         &self,
         daemon: &dyn Daemon,
-        repository: Option<RepositoryId>,
+        (repository, base): (Option<RepositoryId>, Option<String>),
         NewSpace {
             labels,
             name,
@@ -174,7 +178,7 @@ impl Spaces {
             disposable,
             pooled,
         };
-        self.record_labelled_chat(daemon, repository, new, labels)
-            .await
+        let with = StartedWith { labels, base };
+        (self.record_started_chat(daemon, repository, new, with)).await
     }
 }

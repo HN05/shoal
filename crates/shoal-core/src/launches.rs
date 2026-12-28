@@ -140,12 +140,14 @@ pub(crate) fn worktree_flags(launch: &Launch) -> Vec<&'static str> {
     .collect()
 }
 
+/// The space records a `--base` for the worktree it adds.
 pub fn ensure_begins_as_chat(launch: &Launch) -> Result<()> {
     ensure!(
         !launch.replace,
         "--replace replaces the stopped agent of an existing workspace; name it with --in"
     );
-    if let Some(flag) = worktree_flags(launch).first() {
+    let taken = |flag: &&&str| **flag != "--base";
+    if let Some(flag) = worktree_flags(launch).iter().find(taken) {
         anyhow::bail!(
             "{flag} applies to a new workspace's branch; name the branch with --branch, since a start without one begins as a chat"
         );

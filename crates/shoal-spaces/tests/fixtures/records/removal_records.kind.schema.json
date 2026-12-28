@@ -2499,6 +2499,12 @@
     "space_id": {
       "$ref": "#/$defs/SpaceId"
     },
+    "start_base": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
     "worked_in": {
       "anyOf": [
         {

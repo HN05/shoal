@@ -17,6 +17,7 @@ use crate::{
     config::modes::{BuildOutputs, ModeName},
     forge::items::reference::ItemInput,
     protocol::operations::{LaunchRequest, WorkspaceStart},
+    start_plan::Planned,
     {
         scope::{Caller, ScopeRefusal},
         starts::{
@@ -29,7 +30,7 @@ use shoal_core::launches;
 
 pub(super) struct Placement {
     pub repository: Option<RepositoryId>,
-    pub worktree: Option<crate::start_plan::Opening>,
+    pub worktree: Planned<crate::start_plan::Opening>,
     pub outputs: BuildOutputs,
     pub issue: Option<StartIssue>,
 }
@@ -37,7 +38,7 @@ pub(super) struct Placement {
 impl Placement {
     pub(super) fn reopens(&self) -> bool {
         matches!(
-            &self.worktree,
+            self.worktree.opened(),
             Some(opening) if matches!(opening.start, WorkspaceStart::Workspace(_))
         )
     }
@@ -190,7 +191,7 @@ impl Spaces {
         caller: &Caller,
         start: &mut SpaceStart<'_>,
     ) -> Result<()> {
-        let Some(Worktree::Opening(opening)) = &mut start.home.worktree else {
+        let Some(Worktree::Opening(opening)) = start.home.worktree.opened_mut() else {
             return Ok(());
         };
         daemon
@@ -243,18 +244,22 @@ impl Spaces {
 fn placed_home(
     (repository, worktree, outputs): (
         Option<RepositoryId>,
-        Option<crate::start_plan::Opening>,
+        Planned<crate::start_plan::Opening>,
         BuildOutputs,
     ),
     named: Option<SpaceName>,
     profile: &mut Option<String>,
 ) -> (Home<'_>, Option<ItemInput>, Option<SpaceName>) {
-    let Some(opening) = worktree else {
-        let home = Home {
-            repository,
-            worktree: None,
-        };
-        return (home, None, named);
+    let opening = match worktree {
+        Planned::Opens(opening) => opening,
+        Planned::Left { base } => {
+            let worktree = Planned::Left { base };
+            let home = Home {
+                repository,
+                worktree,
+            };
+            return (home, None, named);
+        }
     };
     let crate::start_plan::Opening {
         start,
@@ -283,7 +288,7 @@ fn placed_home(
     };
     let home = Home {
         repository,
-        worktree: Some(Worktree::Opening(Box::new(opening))),
+        worktree: Planned::Opens(Worktree::Opening(Box::new(opening))),
     };
     (home, pr, name)
 }

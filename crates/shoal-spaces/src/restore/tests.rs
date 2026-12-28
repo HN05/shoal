@@ -1519,6 +1519,34 @@ async fn chat_below_workspace(
 }
 
 #[tokio::test]
+async fn a_restored_space_keeps_the_base_its_start_recorded() {
+    let manager = Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let new = crate::chats::NewSpaceRecord {
+        pooled: None,
+        priority: None,
+        disposable: false,
+        name: "work".into(),
+        agent: "claude".into(),
+        mode: "worker".into(),
+        narrowing: Default::default(),
+        origin: None,
+        parent: SpaceId::root(),
+    };
+    let with = crate::chats::StartedWith {
+        base: Some("release".into()),
+        ..Default::default()
+    };
+    let space = (manager.spaces).record_started_chat(&*manager, Some((&repo.id).into()), new, with);
+    let space = space.await.unwrap();
+    remove(&manager, &space.id).await;
+
+    restore_chat(&manager, &space.id).await;
+    let base = crate::spaces::start_base::of(&manager.store.state(), &space.id);
+    assert_eq!(base.as_deref(), Some("release"));
+}
+
+#[tokio::test]
 async fn a_removed_chat_comes_back_under_its_id_below_its_parent() {
     let manager = Fixture::new().await;
     let (_, parent, removed) = chat_below_workspace(&manager).await;

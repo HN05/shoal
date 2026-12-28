@@ -2261,5 +2261,22 @@
       "worktree_id": "work-14"
     },
     "removed_at": 59
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "worker",
+    "name": "space-31",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 60,
+    "start_base": "release"
   }
 ]

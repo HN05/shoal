@@ -142,6 +142,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         mode,
         narrowing,
         priority,
+        start_base,
         agent_settings,
         root_dir,
         worktree,
@@ -168,6 +169,7 @@ fn split(removed: RemovedSpace, sequence: i64) -> (RemovedSpaceRow, RemovalRow) 
         mode,
         narrowing,
         priority,
+        start_base,
         agent_settings,
         root_dir,
         worktree: worktree.map(|kept| Box::new(StoredWorktree::split(*kept))),
@@ -203,6 +205,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         mode,
         narrowing,
         priority,
+        start_base,
         agent_settings,
         root_dir,
         worktree,
@@ -232,6 +235,7 @@ fn joined(core: &RemovedSpaceRow, row: &RemovalRow, completed: bool) -> RemovedS
         mode,
         narrowing,
         priority,
+        start_base,
         agent_settings,
         root_dir,
         worktree: worktree.map(|stored| Box::new(stored.kept())),
@@ -274,6 +278,8 @@ pub(super) struct StoredRemoval {
     narrowing: PermissionsConfig,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     priority: Option<Priority>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_base: Option<String>,
     #[serde(default, skip_serializing_if = "SpaceAgentSettings::is_empty")]
     agent_settings: SpaceAgentSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]

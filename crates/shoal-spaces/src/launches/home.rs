@@ -1,5 +1,5 @@
 //! A launch that names no branch or issue starts without a worktree, and its
-//! agent adds one once it knows the work.
+//! agent adds one once it knows the work, from the base the launch names.
 use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Result, ensure};
@@ -14,7 +14,7 @@ use crate::{
     forge::items::reference::ItemInput,
     model::{Repository, Workspace},
     scope::Caller,
-    start_plan::Creation,
+    start_plan::{Creation, Planned},
     starts::StartIssue,
     workspace::outputs,
 };
@@ -73,14 +73,22 @@ impl Spaces {
             issue,
         } = settled;
         let worktree = match creation {
-            Some(creation) if issue.is_some() || !creation.unsettled() => Some(creation.opening()?),
-            Some(_) => {
+            Some(creation) if !creation.unsettled() => Planned::Opens(creation.opening()?),
+            Some(creation) => {
                 launches::ensure_begins_as_chat(launch)?;
-                None
+                let base = (repo.as_ref()).zip(creation.base.as_deref());
+                let base = match base {
+                    Some((repo, base)) => {
+                        let awaited = !launch.blockers.is_empty();
+                        Some(self.start_base(repo, base, awaited).await?)
+                    }
+                    None => None,
+                };
+                Planned::Left { base }
             }
-            None => None,
+            None => Planned::NONE,
         };
-        let outputs = match (&repo, &worktree) {
+        let outputs = match (&repo, worktree.opened()) {
             (Some(repo), Some(_)) => (outputs::of_mode(daemon, &repo.id, &shape.mode)).await?,
             _ => BuildOutputs::Seeded,
         };

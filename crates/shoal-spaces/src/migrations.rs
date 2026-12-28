@@ -16,6 +16,7 @@ use crate::spaces::done::rows::CompletionKind;
 use crate::spaces::export::records::taken::TakenKind;
 use crate::spaces::export::staying::moved::MovedKind;
 use crate::spaces::priority::PriorityKind;
+use crate::spaces::start_base::StartBaseKind;
 use crate::starts::waiting::records::WaitingKind;
 use crate::workspace::IntentKind;
 use crate::workspace::checkpoints::numbers::NumberingKind;
@@ -49,6 +50,7 @@ pub static SCHEMA: Schema = Schema {
         QueuedKind::INFO,
         PairKind::INFO,
         PriorityKind::INFO,
+        StartBaseKind::INFO,
         KeptKind::INFO,
         CheckKind::INFO,
         MovedKind::INFO,

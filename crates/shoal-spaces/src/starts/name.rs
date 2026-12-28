@@ -39,7 +39,7 @@ impl Spaces {
         preparing: &Preparing,
     ) -> Option<String> {
         let (Some(repository), Some(Worktree::Opening(opening))) =
-            (&home.repository, &home.worktree)
+            (&home.repository, home.worktree.opened())
         else {
             return None;
         };

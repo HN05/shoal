@@ -88,5 +88,6 @@ mod agent_sessions;
 pub mod following;
 pub mod sessions;
 pub mod snapshot;
+pub(crate) mod start_base;
 pub mod status;
 mod targets;

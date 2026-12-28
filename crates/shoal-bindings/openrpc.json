@@ -14523,6 +14523,10 @@
             },
             "type": "array"
           },
+          "start_base": {
+            "description": "The base its start recorded for the worktree its agent adds.",
+            "type": "string"
+          },
           "worked_in": {
             "allOf": [
               {

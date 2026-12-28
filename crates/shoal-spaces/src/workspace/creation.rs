@@ -723,6 +723,14 @@ async fn check_base(
     }
 }
 
+/// A base for a branch nobody has named yet.
+pub(crate) async fn check_unsettled_base(
+    repo: &crate::model::Repository,
+    base: &str,
+) -> Result<()> {
+    check_base(repo, base, BaseSource::Unsettled).await
+}
+
 async fn check_new_branch_base(repo: &crate::model::Repository, base: &str) -> Result<()> {
     if let Some((remote, branch)) = git::remote_branch(&repo.path, base).await? {
         ensure!(

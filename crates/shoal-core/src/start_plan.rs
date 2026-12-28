@@ -46,6 +46,34 @@ impl Creation {
     }
 }
 
+/// What a start does about the worktree of its space.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Planned<W> {
+    Opens(W),
+    /// None yet. One the space adds builds on `base`.
+    Left {
+        base: Option<String>,
+    },
+}
+
+impl<W> Planned<W> {
+    pub const NONE: Self = Self::Left { base: None };
+
+    pub fn opened(&self) -> Option<&W> {
+        match self {
+            Self::Opens(worktree) => Some(worktree),
+            Self::Left { .. } => None,
+        }
+    }
+
+    pub fn opened_mut(&mut self) -> Option<&mut W> {
+        match self {
+            Self::Opens(worktree) => Some(worktree),
+            Self::Left { .. } => None,
+        }
+    }
+}
+
 pub struct Opening {
     pub start: WorkspaceStart,
     pub base: Option<String>,

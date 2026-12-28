@@ -94,6 +94,9 @@ pub struct RemovedSpace {
     /// The priority set on the space, which its restore sets again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub priority: Option<crate::priority::Priority>,
+    /// The base its start recorded for the worktree its agent adds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_base: Option<String>,
     /// The agent settings the space had of its own, which its restore
     /// gives it again.
     #[serde(

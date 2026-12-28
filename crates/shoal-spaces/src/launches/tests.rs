@@ -195,7 +195,7 @@ async fn a_check_leaves_the_branch_to_a_picker() {
     let manager = Fixture::new().await;
     let repo = offline_machine(&manager).await;
     let launch = Launch {
-        base: Some("main".into()),
+        path: Some("/picked".into()),
         agent: Some("claude".into()),
         ..launch_on_branch(&repo, None)
     };
@@ -216,7 +216,49 @@ async fn a_check_leaves_the_branch_to_a_picker() {
         )
         .await;
     let error = format!("{:#}", started.unwrap_err());
-    assert!(error.contains("--base"), "{error}");
+    assert!(error.contains("--path"), "{error}");
+}
+
+#[tokio::test]
+async fn a_start_that_opens_no_worktree_records_the_base_it_names() {
+    use crate::launches::space::Placed;
+    use crate::start_plan::Planned;
+    let manager = Fixture::new().await;
+    let repo = offline_machine(&manager).await;
+    let chat = manager.chat("talk", "chat", Some(&repo), None).await;
+    let place = async |base: &str, blockers: Vec<String>| {
+        let launch = Launch {
+            base: Some(base.into()),
+            blockers,
+            ..launch_on_branch(&repo, None)
+        };
+        let caller = Caller::root();
+        let shape = (manager.spaces.launch_shape(&*manager, &launch, caller)).await?;
+        let placed = (manager
+            .spaces
+            .place_space(&*manager, &launch, &shape, caller))
+        .await?;
+        let Placed::New(placement) = placed else {
+            panic!("{base} starts a worker");
+        };
+        let Planned::Left { base } = placement.worktree else {
+            panic!("the start opens a worktree");
+        };
+        anyhow::Ok(base)
+    };
+
+    assert_eq!(
+        place("main", vec![]).await.unwrap().as_deref(),
+        Some("main")
+    );
+    let named = shoal_selectors::Selector::from(chat.number).to_string();
+    let recorded = place(&named, vec![]).await.unwrap();
+    assert_eq!(recorded.as_deref(), Some(chat.id.as_str()));
+
+    let refused = place("later", vec![]).await.unwrap_err();
+    assert!(format!("{refused:#}").contains("later"), "{refused:#}");
+    let awaited = place("later", vec!["i7".into()]).await.unwrap();
+    assert_eq!(awaited.as_deref(), Some("later"), "a blocker may make it");
 }
 
 #[tokio::test]
@@ -256,7 +298,7 @@ async fn a_start_places_a_worktree_with_the_build_outputs_its_mode_takes() {
         let Placed::New(placement) = placed else {
             panic!("{mode} starts a worker");
         };
-        assert!(placement.worktree.is_some(), "{mode}");
+        assert!(placement.worktree.opened().is_some(), "{mode}");
         assert_eq!(placement.outputs, expected, "{mode}");
     }
 }

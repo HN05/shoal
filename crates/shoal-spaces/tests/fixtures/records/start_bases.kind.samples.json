@@ -1,0 +1,10 @@
+[
+  {
+    "base": "release",
+    "space_id": "space-0"
+  },
+  {
+    "base": "space-0",
+    "space_id": "space-1"
+  }
+]

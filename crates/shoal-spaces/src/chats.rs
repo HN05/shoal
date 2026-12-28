@@ -27,16 +27,16 @@ impl Spaces {
         repository: Option<crate::repository::Selector>,
         new: NewSpaceRecord,
     ) -> Result<Space> {
-        self.record_labelled_chat(daemon, repository, new, Default::default())
+        self.record_started_chat(daemon, repository, new, StartedWith::default())
             .await
     }
 
-    pub(crate) async fn record_labelled_chat(
+    pub(crate) async fn record_started_chat(
         &self,
         daemon: &dyn Daemon,
         repository: Option<crate::repository::Selector>,
         new: NewSpaceRecord,
-        labels: shoal_protocol::labels::Labels,
+        StartedWith { labels, base }: StartedWith,
     ) -> Result<Space> {
         let NewSpaceRecord {
             name,
@@ -89,7 +89,8 @@ impl Spaces {
             usage: None,
             job: None,
         };
-        (self.record_in_workplace(daemon, chat, workplace, parent, priority, origin)).await
+        let kept = KeptWith { priority, base };
+        (self.record_in_workplace(daemon, chat, workplace, parent, kept, origin)).await
     }
 
     pub(crate) async fn record_in_workplace(
@@ -98,7 +99,7 @@ impl Spaces {
         space: Space,
         workplace: Workplace,
         parent: SpaceId,
-        priority: Option<shoal_protocol::priority::Priority>,
+        KeptWith { priority, base }: KeptWith,
         place: Option<crate::sessions::Origin>,
     ) -> Result<Space> {
         ensure!(
@@ -116,6 +117,9 @@ impl Spaces {
                 let (space, follow_ups) = insert(tx, &*records, space, below, worktree.as_ref())?;
                 if let Some(priority) = priority {
                     super::spaces::priority::set(tx, &space.id, priority);
+                }
+                if let Some(base) = base {
+                    super::spaces::start_base::record(tx, &space.id, base);
                 }
                 Ok((space, follow_ups))
             })
@@ -270,6 +274,20 @@ pub struct NewSpaceRecord {
     pub priority: Option<shoal_protocol::priority::Priority>,
     pub disposable: bool,
     pub pooled: Option<shoal_protocol::launches::PooledSpace>,
+}
+
+#[derive(Default)]
+pub(crate) struct StartedWith {
+    pub labels: shoal_protocol::labels::Labels,
+    /// What the worktree the space adds builds on.
+    pub base: Option<String>,
+}
+
+/// What is recorded beside a new space, in its transaction.
+#[derive(Default)]
+pub(crate) struct KeptWith {
+    pub priority: Option<shoal_protocol::priority::Priority>,
+    pub base: Option<String>,
 }
 
 pub(crate) struct Workplace {

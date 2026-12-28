@@ -4971,6 +4971,12 @@
           },
           "type": "array"
         },
+        "start_base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "worked_in": {
           "anyOf": [
             {

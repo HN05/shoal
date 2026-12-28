@@ -211,7 +211,8 @@ issue or PR, else its branch. `--base` takes a Git ref or a space, by number
 or ID. A space, or another workspace's branch, stacks the new workspace on
 that branch. `--base` resolves when the worktree is created: a start the queue
 holds reads it once it leaves the queue, and waits while the space has no
-branch yet.
+branch yet. A start without a worktree records `--base`, which
+`shoal worktree add` builds on unless it names another.
 
 `--in <workspace>` starts that workspace's own agent instead of a new space.
 Give it a task with `--prompt`. Without a prompt or forwarded arguments,

@@ -32,6 +32,7 @@ use crate::{
     protocol::operations::{LaunchRequest, StartedWorkspace},
     repository::Selector,
     scope::{Caller, ScopeRefusal},
+    start_plan::Planned,
 };
 
 pub struct SpaceStart<'a> {
@@ -250,7 +251,7 @@ impl Spaces {
         };
         let home = Home {
             repository: Some(repo.id),
-            worktree: Some(Worktree::Opening(Box::new(opening))),
+            worktree: Planned::Opens(Worktree::Opening(Box::new(opening))),
         };
         let start = SpaceStart {
             home,
@@ -288,7 +289,7 @@ impl Spaces {
         let start = SpaceStart {
             home: Home {
                 repository: Some(repo.id),
-                worktree: Some(Worktree::Child(child)),
+                worktree: Planned::Opens(Worktree::Child(child)),
             },
             new,
             issue,

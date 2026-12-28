@@ -111,8 +111,15 @@ impl Spaces {
                 path.display()
             );
         }
-        let checkout = self.chat_checkout_path(&**daemon, space).await?;
-        let head = (self.added_head(&**daemon, &space.links, &checkout, &added)).await?;
+        let repo = (self.chat_repository(&**daemon, space).await?)
+            .context("a chat without a repository holds its worktrees")?;
+        let mut added = added;
+        if let WorktreeStart::Branch { base, .. } = &mut added.start
+            && base.is_none()
+        {
+            *base = self.recorded_base(&repo, &space.id).await?;
+        }
+        let head = (self.added_head(&**daemon, &space.links, &repo.path, &added)).await?;
         let conversion = own_worktree(head, added);
         (self.convert_to_workspace(daemon, selector, conversion, env, caller)).await
     }

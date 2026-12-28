@@ -2292,5 +2292,23 @@
     },
     "removed_at": 59,
     "space_id": "space-30"
+  },
+  {
+    "cause": "manual",
+    "links": {
+      "issues": [],
+      "opened": [],
+      "prs": [],
+      "related": []
+    },
+    "mode": "worker",
+    "name": "space-31",
+    "parent": {
+      "id": "00000000-0000-0000-0000-000000000000",
+      "name": "user"
+    },
+    "removed_at": 60,
+    "space_id": "space-31",
+    "start_base": "release"
   }
 ]

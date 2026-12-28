@@ -2,16 +2,21 @@ use super::*;
 use shoal_protocol::launches::{ItemChoice, SpaceChoice};
 
 #[test]
-fn a_base_without_a_branch_is_refused_before_the_agent_picker() {
+fn without_a_branch_a_base_is_kept_and_a_path_refused_before_the_agent_picker() {
     let based = Launch {
         base: Some("main".into()),
         ..Launch::default()
     };
-    let error = ensure_branch_takes(&based).unwrap_err();
-    assert!(error.to_string().starts_with("--base "), "{error}");
+    ensure_branch_takes(&based).unwrap();
+    let placed = Launch {
+        path: Some("/placed".into()),
+        ..Launch::default()
+    };
+    let error = ensure_branch_takes(&placed).unwrap_err();
+    assert!(error.to_string().starts_with("--path "), "{error}");
     let branched = Launch {
         branch: Some("fix".into()),
-        ..based
+        ..placed
     };
     ensure_branch_takes(&branched).unwrap();
 }

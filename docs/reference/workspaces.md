@@ -106,8 +106,9 @@ its mode, `worker` by default, under the chat's default name. This includes the
 picker's "Create a new branch" and a start without a terminal. The mode tells
 its agent to give the chat a worktree with
 [`shoal worktree add <branch>`](chats.md#give-a-chat-a-worktree)
-once it knows the work, before it changes any files. Flags that only a new
-branch takes, such as `--base`, are refused there.
+once it knows the work, before it changes any files. That worktree starts from
+the start's `--base`, unless the command names another. Flags that only a new
+branch takes, such as `--path`, are refused there.
 
 On a terminal, `shoal start` offers repositories, most recently used first. It
 then asks for a new branch or picks among existing branches, open issues and
@@ -140,13 +141,14 @@ write `refs/heads/1234` for a branch named `1234`, and `1234567^{commit}` for
 a commit whose short ID has only digits.
 
 `--base` resolves when the worktree is created, which for a start the
-[queue](queue.md#preparations-that-wait) holds is once the start leaves it.
-A space's branch is read then, as it is at that moment. Until the space has a
-branch with a worktree, such as a chat that has yet to become a workspace or
-a workspace still preparing, the preparation waits. A space removed before
-then fails the creation, which the new workspace's coordinator hears of, as a
-base ref that is gone does. The space must run on the caller's machine, where
-the start then stays.
+[queue](queue.md#preparations-that-wait) holds is once the start leaves it. A
+space's branch is read then, as it is at that moment. Until the space has a
+branch with a worktree, such as a chat that has yet to become a workspace or a
+workspace still preparing, the preparation waits. A space removed before then
+fails the creation, which the new workspace's coordinator hears of, as a base
+ref that is gone does. A start without a worktree records its `--base` instead,
+and `shoal worktree add` is refused while no worktree can build on it. The space
+must run on the caller's machine, where the start then stays.
 
 A workspace on an existing branch diffs against the local default branch, or
 against its opening commit when it is on that branch or it is unavailable.
@@ -327,7 +329,8 @@ waits for [setup](setup.md). Use `--skip-setup` to defer it and
   before creation. Sharing an assignment needs confirmation or `--yes`.
   With neither argument, Shoal uses the linked issue. New branch names
   get a suffix on collision.
-* Use `--base` for a starting ref or space and `--at` for a detached checkout.
+* Use `--base` for a starting ref or space. It defaults to the `--base` the
+  space was started with, else to the default branch. Use `--at` for a detached checkout.
   Use `--path` for a new directory and `--git-profile` for a
   [Git profile](repo.md#git-profiles).
 * Use [`--copy`](create.md#copies) for current files or add `--checkpoint`

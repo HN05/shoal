@@ -3,6 +3,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context, Result, ensure};
 use std::path::PathBuf;
 
+use crate::chats::KeptWith;
 use crate::model::{RemovedSpace, Space, SpaceRepository, Workdir};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
@@ -38,7 +39,11 @@ impl Spaces {
             None => workplace,
         };
         let space = restored_record(removed, workplace.workdir()?);
-        (self.record_in_workplace(daemon, space, workplace, parent, None, None)).await?;
+        let kept = KeptWith {
+            priority: None,
+            base: removed.start_base.clone(),
+        };
+        (self.record_in_workplace(daemon, space, workplace, parent, kept, None)).await?;
         Ok(())
     }
 }

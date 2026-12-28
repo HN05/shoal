@@ -15,8 +15,14 @@ fn a_start_naming_nothing_asks_its_source_or_begins_as_a_chat() {
         base: Some("main".into()),
         ..Launch::default()
     };
-    let refused = source(&based, &new_branch, true).unwrap_err();
-    assert!(refused.to_string().starts_with("--base "), "{refused}");
+    let begins = source(&based, &new_branch, true).unwrap();
+    assert_eq!(begins, Source::Settled);
+    let placed = Launch {
+        path: Some("../placed".into()),
+        ..Launch::default()
+    };
+    let refused = source(&placed, &new_branch, true).unwrap_err();
+    assert!(refused.to_string().starts_with("--path "), "{refused}");
     assert_eq!(
         source(&Launch::default(), &start, false).unwrap(),
         Source::Settled

@@ -152,7 +152,8 @@ pub struct WorktreeAddArgs {
     #[arg(short = 'i', long, value_parser = super::issue_input)]
     pub issue: Option<crate::forge::items::reference::ItemInput>,
     /// Starting Git ref of the new branch, or a space whose branch it starts
-    /// from; defaults to the repository's default branch.
+    /// from; defaults to the --base the space was started with, else the
+    /// repository's default branch.
     #[arg(long, value_name = "REF|SPACE")]
     pub base: Option<String>,
     /// Check out this Git ref, a branch, tag or commit, with no branch of
