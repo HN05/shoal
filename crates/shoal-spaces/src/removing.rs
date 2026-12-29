@@ -28,6 +28,10 @@ impl Spaces {
 #[derive(Clone, Default)]
 pub struct Removing(Arc<Reservations>);
 
+pub(crate) fn already_removing() -> anyhow::Error {
+    anyhow::anyhow!("the space is already being removed; it will disappear shortly")
+}
+
 #[derive(Default)]
 struct Reservations {
     held: Mutex<HashMap<SpaceId, bool>>,
@@ -35,23 +39,23 @@ struct Reservations {
 }
 
 impl Removing {
-    pub fn reserve(&self, id: &SpaceId) -> Result<Reservation<'_>> {
+    pub fn reserve(&self, id: &SpaceId) -> Result<Reservation> {
         self.reserve_taking(id, true)
     }
 
-    pub fn reserve_converting(&self, id: &SpaceId) -> Result<Reservation<'_>> {
+    pub fn reserve_converting(&self, id: &SpaceId) -> Result<Reservation> {
         self.reserve_taking(id, false)
     }
 
-    fn reserve_taking(&self, id: &SpaceId, below: bool) -> Result<Reservation<'_>> {
+    fn reserve_taking(&self, id: &SpaceId, below: bool) -> Result<Reservation> {
         let mut reserved = self.lock();
         let std::collections::hash_map::Entry::Vacant(entry) = reserved.entry(id.to_owned()) else {
-            anyhow::bail!("the space is already being removed; it will disappear shortly");
+            return Err(already_removing());
         };
         entry.insert(below);
         drop(reserved);
         Ok(Reservation {
-            removing: self,
+            removing: self.clone(),
             id: id.to_owned(),
         })
     }
@@ -91,12 +95,18 @@ impl Removing {
     }
 }
 
-pub struct Reservation<'a> {
-    removing: &'a Removing,
+pub struct Reservation {
+    removing: Removing,
     id: SpaceId,
 }
 
-impl Drop for Reservation<'_> {
+impl Reservation {
+    pub fn space(&self) -> &SpaceId {
+        &self.id
+    }
+}
+
+impl Drop for Reservation {
     fn drop(&mut self) {
         self.removing.lock().remove(&self.id);
         self.removing.0.ended.notify_waiters();

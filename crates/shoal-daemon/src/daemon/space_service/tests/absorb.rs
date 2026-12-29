@@ -1,4 +1,5 @@
 use crate::daemon::scope::Access;
+use shoal_core::test_support::stalls::guard;
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::threads::ThreadOpening;
 use std::{fs, path::Path, sync::Arc};
@@ -9,7 +10,7 @@ use crate::{
         events::{EventItem, EventKind},
         notifications::AlertKind,
         scope::Caller,
-        test_support::{chat, manager, repository},
+        test_support::{assert_no_cleanup_outcome, chat, manager, repository},
         workspace_files::Attacher,
     },
     model::{Access as WorktreeAccess, LinkedItem, Relation, Workspace},
@@ -81,8 +82,12 @@ fn absorb(space: &Workspace) -> Absorb {
 }
 
 async fn done(manager: &Manager, space: &shoal_ids::space_ids::SpaceId) {
+    finish(manager, space, false).await;
+}
+
+async fn finish(manager: &Manager, space: &shoal_ids::space_ids::SpaceId, cleanup: bool) {
     let done = Done {
-        cleanup: false,
+        cleanup,
         integrated: false,
         keep_demos: false,
         results: Vec::new(),
@@ -215,6 +220,58 @@ async fn a_done_workspace_moves_its_worktree_and_records_to_its_parent_and_no_co
         parent_events.contains(&EventKind::AbsorbedSpace),
         "{parent_events:?}"
     );
+}
+
+#[tokio::test]
+async fn completion_cleanup_leaves_a_space_whose_absorb_is_under_way() {
+    let Tree {
+        _temp,
+        manager,
+        parent,
+        worker,
+        ..
+    } = tree().await;
+    let related = LinkedItem {
+        url: "https://github.com/owner/repo/pull/8".parse().unwrap(),
+        title: Some("Related PR".into()),
+    };
+    (manager
+        .links
+        .record_items(&worker.id, vec![(Relation::Related, related)]))
+    .await
+    .unwrap();
+    finish(&manager, &worker.id, true).await;
+    // The absorb links the PR to the parent after it moved the worktree and
+    // before it removes the space.
+    let relinking = (manager.spaces.claims)
+        .space_items([&parent.id])
+        .await
+        .unwrap();
+    let request = absorb(&worker);
+    let daemon = manager.daemon();
+    let absorbing = manager
+        .spaces
+        .absorb_space(&daemon, &request, Caller::root());
+    tokio::pin!(absorbing);
+    tokio::select! {
+        ended = &mut absorbing => panic!("the absorb did not wait to relink: {ended:?}"),
+        () = guard("the relink's wait", manager.spaces.claims.refused.notified()) => {}
+    }
+    let access = access_to(&manager, &parent.id, &worker).await;
+    assert_eq!(access, Some((WorktreeAccess::Write, true)));
+
+    guard("the sweep", manager.spaces.sweep_completed(&*manager))
+        .await
+        .unwrap();
+
+    assert!(manager.spaces.workspace_by_id(&worker.id).await.is_ok());
+    assert_no_cleanup_outcome(&manager).await;
+    drop(relinking);
+    let absorbed = guard("the absorb", absorbing).await.unwrap();
+    assert_eq!(absorbed.links.related.len(), 1);
+    drop(manager.gates.quiesce().await);
+    assert!(manager.spaces.workspace_by_id(&worker.id).await.is_err());
+    assert_eq!(status(&worker.path), "");
 }
 
 #[tokio::test]

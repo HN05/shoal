@@ -116,6 +116,10 @@ async fn accesses_and_children_move_together() {
     let children: Vec<&SpaceId> = moved.children.iter().map(|child| &child.id).collect();
     assert_eq!(children, [&tree.leaf.id]);
     assert_eq!(tree.leafs_parent().await, tree.parent.id);
+    let removals = &tree.manager.spaces.space_removals;
+    assert!(removals.removes(&tree.worker.id));
+    drop(moved);
+    assert!(!removals.reserved(&tree.worker.id));
 }
 
 #[tokio::test]

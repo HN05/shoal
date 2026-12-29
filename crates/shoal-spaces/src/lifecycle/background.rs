@@ -9,6 +9,7 @@ use super::Removal;
 use crate::{
     model::Space,
     removal::{InspectionPolicy, UnsavedWork},
+    removing::Reservation,
     {
         alerts::NewAlert,
         log,
@@ -31,8 +32,22 @@ impl Spaces {
         unsaved: UnsavedWork,
         caller: &Caller,
     ) -> Result<Space> {
-        let operation = self.gates.owned_operation().await;
         let id = self.select_space_id(selector).await?;
+        let reserved = self.reserve_removal(&id, manual(&unsaved))?;
+        (self.start_reserved_removal(daemon, reserved, unsaved, caller)).await
+    }
+
+    /// [`Self::start_removal`] of a space the caller reserved, which nothing
+    /// else could remove since.
+    pub(crate) async fn start_reserved_removal(
+        &self,
+        daemon: &Arc<dyn Daemon>,
+        reserved: Reservation,
+        unsaved: UnsavedWork,
+        caller: &Caller,
+    ) -> Result<Space> {
+        let operation = self.gates.owned_operation().await;
+        let id = reserved.space().clone();
         let (checked, passed) = oneshot::channel();
         let daemon = daemon.clone();
         let requester = caller.space_id.clone().unless_root();
@@ -42,20 +57,21 @@ impl Spaces {
             let _operation = operation;
             let removal = manual(&unsaved);
             let mut checked = Some(checked);
-            let mut reserved = None;
-            let removed = daemon
-                .spaces()
-                .remove_space_checked(&*daemon, &id, removal, |space| {
-                    if let Some(checked) = checked.take() {
-                        let _ = checked.send(Ok(space.clone()));
-                    }
-                    reserved = Some(space.clone());
-                    Ok(())
-                });
+            let mut started = None;
+            let removed =
+                daemon
+                    .spaces()
+                    .remove_reserved_checked(&*daemon, reserved, removal, |space| {
+                        if let Some(checked) = checked.take() {
+                            let _ = checked.send(Ok(space.clone()));
+                        }
+                        started = Some(space.clone());
+                        Ok(())
+                    });
             let Err(error) = removed.await else {
                 return;
             };
-            match (checked, reserved) {
+            match (checked, started) {
                 (Some(checked), _) => {
                     let _ = checked.send(Err(error));
                 }

@@ -548,11 +548,12 @@ async fn remove_on_request(
             .remove_unused(daemon, &space, snapshot, EventCause::Manual))
         .await
         {
-            Ok(_) => {
+            Ok(true) => {
                 log!("manual cleanup removed {name}");
                 report.removed.push(name.into());
                 report.removed_ids.push(space.id.clone());
             }
+            Ok(false) => report.retain(name, &crate::removing::already_removing()),
             Err(error) => {
                 (crate::events::record_retained(
                     &daemon.spaces().store,

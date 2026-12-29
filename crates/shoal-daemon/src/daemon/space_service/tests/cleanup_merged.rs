@@ -10,7 +10,7 @@ use std::time::Duration;
 use std::{fs, sync::Arc};
 use tokio::time::Instant;
 
-use crate::daemon::test_support::{commit, git, manager, repository};
+use crate::daemon::test_support::{assert_no_cleanup_outcome, commit, git, manager, repository};
 use crate::model::{CleanupReason, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -225,6 +225,20 @@ async fn saved_work_keeps_idle_and_unmerged_workspaces_only(saved: Saved) {
     .unwrap();
     assert_eq!(report.removed, std::slice::from_ref(&f.workspace.name));
     assert!(report.kept.is_empty());
+    assert!(!f.kept_after(5).await);
+}
+
+#[tokio::test]
+async fn merged_cleanup_does_not_claim_a_space_another_removal_reserves() {
+    let f = Fixture::new().await;
+    f.unlink_issue().await;
+    f.squash_merge();
+    let removal = (f.manager.spaces.space_removals)
+        .reserve(&f.workspace.id)
+        .unwrap();
+    assert!(f.kept_after(5).await);
+    assert_no_cleanup_outcome(&f.manager).await;
+    drop(removal);
     assert!(!f.kept_after(5).await);
 }
 

@@ -6,6 +6,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use crate::jobs::JobStop;
 use crate::model::EventCause;
+use crate::removing::Reservation;
 use crate::stops::{HandoverAuthority, HandoverHold, StopRequest};
 use crate::{
     model::{Completion, Space, SpaceRef, Workspace},
@@ -273,7 +274,7 @@ impl Spaces {
         space: &Space,
         removal: Removal<'_>,
     ) -> Result<bool> {
-        if self.grace_running(daemon, space, removal).await? {
+        if self.being_removed(space) || self.grace_running(daemon, space, removal).await? {
             return Ok(false);
         }
         self.remove_space(daemon, &space.id, removal)
@@ -324,8 +325,7 @@ impl Spaces {
         id: &SpaceId,
         removal: Removal<'_>,
     ) -> Result<SpaceRemoval> {
-        self.remove_space_checked(daemon, id, removal, |_| Ok(()))
-            .await
+        (self.remove_space_guarded(daemon, id, removal, |_| Ok(()))).await
     }
 
     /// What the guard reads then stays as it was while the removal goes on.
@@ -336,43 +336,45 @@ impl Spaces {
         removal: Removal<'_>,
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
     ) -> Result<SpaceRemoval> {
-        (self.remove_space_with(daemon, id, removal, guard, |_| Ok(()))).await
+        let reserved = self.reserve_removal(id, removal)?;
+        (self.remove_reserved_with(daemon, reserved, removal, guard, |_| Ok(()))).await
     }
 
-    pub(super) async fn remove_space_checked(
+    pub(super) async fn remove_reserved_checked(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        reserved: Reservation,
         removal: Removal<'_>,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
-        (self.remove_space_with(daemon, id, removal, |_| Ok(()), checked)).await
+        (self.remove_reserved_with(daemon, reserved, removal, |_| Ok(()), checked)).await
     }
 
-    async fn remove_space_with(
+    async fn remove_reserved_with(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        reserved: Reservation,
         removal: Removal<'_>,
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
+        let id = reserved.space().clone();
         // Boxed: the attempt's futures would otherwise sit on the stack of
         // the removal of each space above.
-        let removed = Box::pin(self.reserve_and_remove(daemon, id, removal, guard, checked));
+        let removed = Box::pin(self.reserve_and_remove(daemon, reserved, removal, guard, checked));
         let removed = removed.await;
-        self.end_on_refusal(id, removal, removed).await
+        self.end_on_refusal(&id, removal, removed).await
     }
 
     async fn reserve_and_remove(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        reserved: Reservation,
         removal: Removal<'_>,
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
         checked: impl FnOnce(&Space) -> Result<()> + Send,
     ) -> Result<SpaceRemoval> {
-        let reservation = (self.reserve_space_guarded(daemon, id, removal, guard)).await?;
+        let reservation = (self.reserve_space_guarded(daemon, reserved, removal, guard)).await?;
         let space = reservation.space.clone();
         let replaced = reservation.replaced();
         let held: Vec<(Workspace, WorkspaceState)> = (reservation.held().iter())

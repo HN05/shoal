@@ -12,10 +12,8 @@ use std::sync::Arc;
 use anyhow::Result;
 
 use super::{removal::UnsavedWork, scope::Caller};
-use shoal_protocol::{
-    absorb::{Absorb, Absorbed},
-    space_names::SpaceSelector,
-};
+use shoal_protocol::absorb::{Absorb, Absorbed};
+use transfer::Transferred;
 
 impl Spaces {
     /// Returns once the accesses and records moved and the removal passed its
@@ -30,14 +28,17 @@ impl Spaces {
         if parties.forced {
             self.stop_absorbed(&**daemon, &parties).await?;
         }
-        let transferred = self.transfer(&parties).await?;
+        let Transferred {
+            worktrees,
+            children,
+            removal,
+        } = self.transfer(&parties).await?;
         let taken = self.take_over(&**daemon, &parties, caller).await?;
-        let absorbed = parties.absorbed(transferred, taken);
+        let absorbed = parties.absorbed((worktrees, children), taken);
         self.report_absorb(&**daemon, &absorbed, caller).await;
-        let target = SpaceSelector::id(&parties.target.id);
         // Every worktree and child moved, so the removal may take none.
         let nothing = UnsavedWork::taking(Vec::new());
-        self.start_removal(daemon, &target, nothing, caller).await?;
+        (self.start_reserved_removal(daemon, removal, nothing, caller)).await?;
         Ok(absorbed)
     }
 }

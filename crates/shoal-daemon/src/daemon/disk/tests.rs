@@ -206,6 +206,38 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
 }
 
 #[tokio::test]
+async fn cleanup_does_not_claim_a_space_another_removal_reserves() {
+    let (root, manager) = manager().await;
+    let checkout = repository(root.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let idle = manager
+        .create_workspace(&repo.id, "idle".into(), None, None, None)
+        .await
+        .unwrap();
+    let removal = manager.spaces.space_removals.reserve(&idle.id).unwrap();
+    // Above the stop threshold, so only cleanup runs.
+    let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
+    let (start, mut monitor) = (Instant::now(), Monitor::default());
+    monitor
+        .check(&manager, start, |_: &Path| Ok(low))
+        .await
+        .unwrap();
+    assert!(idle.path.exists());
+    crate::daemon::test_support::assert_no_cleanup_outcome(&manager).await;
+
+    drop(removal);
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, |_: &Path| Ok(low))
+        .await
+        .unwrap();
+    assert!(!idle.path.exists());
+}
+
+#[tokio::test]
 async fn cleanup_empties_unused_caches_after_removing_workspaces() {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");

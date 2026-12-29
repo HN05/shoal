@@ -30,6 +30,7 @@ use crate::{
     fsutil::off_runtime,
     model::{KeptWorktree, Space, Workspace},
     removal::IdleRestore,
+    removing,
     state::WorkspaceState,
     time::UnixTime,
     {
@@ -45,9 +46,9 @@ use crate::{
 /// Held from before the removal checks the space until it deletes the record or
 /// gives up. Meanwhile nothing else changes the space's lifecycle, restores its
 /// agent or gives it new children.
-pub struct SpaceReservation<'a> {
+pub struct SpaceReservation {
     pub space: Space,
-    _removal: crate::removing::Reservation<'a>,
+    _removal: removing::Reservation,
     /// Held through its workspace's lifecycle state, which startup recovery
     /// reads.
     worktree: Option<Reservation>,
@@ -72,7 +73,7 @@ pub(super) struct KeptWorktrees {
     pub held: Vec<KeptWorktree>,
 }
 
-impl SpaceReservation<'_> {
+impl SpaceReservation {
     pub fn replaced(&self) -> Option<WorkspaceState> {
         (self.worktree.as_ref()).map(Reservation::previous)
     }
@@ -160,23 +161,32 @@ impl Spaces {
         daemon: &dyn Daemon,
         id: &SpaceId,
         removal: Removal<'_>,
-    ) -> Result<SpaceReservation<'_>> {
-        (self.reserve_space_guarded(daemon, id, removal, |_| Ok(()))).await
+    ) -> Result<SpaceReservation> {
+        let reservation = self.reserve_removal(id, removal)?;
+        (self.reserve_space_guarded(daemon, reservation, removal, |_| Ok(()))).await
+    }
+
+    /// Precedes every read of the removal, so no agent of the space registers
+    /// and nothing opens below it while the removal goes on.
+    pub(super) fn reserve_removal(
+        &self,
+        id: &SpaceId,
+        removal: Removal<'_>,
+    ) -> Result<removing::Reservation> {
+        match removal.converts() {
+            true => self.space_removals.reserve_converting(id),
+            false => self.space_removals.reserve(id),
+        }
     }
 
     pub(super) async fn reserve_space_guarded(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        reservation: removing::Reservation,
         removal: Removal<'_>,
         guard: impl FnOnce(&Read<'_>) -> Result<()> + Send + 'static,
-    ) -> Result<SpaceReservation<'_>> {
-        // Reserve first, so no agent of it registers and nothing opens below
-        // it while the removal goes on.
-        let reservation = match removal.converts() {
-            true => self.space_removals.reserve_converting(id)?,
-            false => self.space_removals.reserve(id)?,
-        };
+    ) -> Result<SpaceReservation> {
+        let id = reservation.space();
         self.store.read(|db| guard(db)).await?;
         // A hook of the space rechecks the reservation once it claims the
         // space's resources, so the removal is refused while a hook runs.
@@ -382,7 +392,7 @@ impl Spaces {
 
     pub async fn release_space(
         &self,
-        reservation: SpaceReservation<'_>,
+        reservation: SpaceReservation,
         unready: bool,
         unready_held: &[WorktreeId],
         cause: crate::model::EventCause,

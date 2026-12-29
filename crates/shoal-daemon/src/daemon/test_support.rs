@@ -37,6 +37,29 @@ pub(crate) fn add_origin(repo: &std::path::Path, url: &str) {
     git(repo, &["symbolic-ref", head[0], head[1]]);
 }
 
+/// Panics if a cleanup claims to have removed or retained a space, in an alert
+/// or in the run it records.
+#[cfg(test)]
+pub(crate) async fn assert_no_cleanup_outcome(manager: &Manager) {
+    use crate::daemon::events::{EventItem, ShoalEventKind};
+    use crate::daemon::notifications::AlertKind;
+    let notifications = manager.notifications.list(true, 50).await.unwrap();
+    let outcomes = [AlertKind::SpaceRemoved, AlertKind::CleanupFailed];
+    assert!(
+        !(notifications.iter()).any(|notification| outcomes.contains(&notification.kind)),
+        "{notifications:?}"
+    );
+    manager.spaces.record_cleanup_run(None).await;
+    let events = manager.space_events(None, 100).await.unwrap();
+    assert!(
+        !(events.iter()).any(|event| matches!(
+            event,
+            EventItem::Shoal(event) if event.details.kind == ShoalEventKind::CleanupRan
+        )),
+        "{events:?}"
+    );
+}
+
 /// Record the simulator lease `name` of `workspace` on the device `udid`,
 /// which `acquirer` acquired, as a simulator demo's preset leases it.
 /// Releasing one with a device reads it with simctl.

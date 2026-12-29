@@ -2,10 +2,14 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 
-use super::{records::TakenOver, transfer::Transferred};
-use crate::{model::Space, protocol::QueuedLaunches, scope::Caller};
+use super::records::TakenOver;
+use crate::{
+    model::{Space, SpaceRef},
+    protocol::QueuedLaunches,
+    scope::Caller,
+};
 use shoal_protocol::{
-    absorb::{Absorb, Absorbed},
+    absorb::{Absorb, Absorbed, MovedAccess},
     space_names::SpaceSelector,
 };
 
@@ -16,15 +20,19 @@ pub(super) struct Parties {
 }
 
 impl Parties {
-    pub(super) fn absorbed(&self, transferred: Transferred, taken: TakenOver) -> Absorbed {
+    pub(super) fn absorbed(
+        &self,
+        (worktrees, children): (Vec<MovedAccess>, Vec<SpaceRef>),
+        taken: TakenOver,
+    ) -> Absorbed {
         Absorbed {
             space: self.target.space_ref(),
             into: self.into.space_ref(),
-            worktrees: transferred.worktrees,
+            worktrees,
             links: taken.links,
             files: taken.files,
             threads: taken.threads,
-            children: transferred.children,
+            children,
             withdrawn: taken.withdrawn,
             warnings: taken.warnings,
         }

@@ -1438,6 +1438,51 @@ async fn requested_cleanup_removes_a_merged_workspace_whose_config_the_format_re
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn cleanup_does_not_claim_a_space_another_removal_reserves() {
+    use crate::daemon::test_support::{assert_no_cleanup_outcome, manager, repository};
+    let (temp, manager) = manager().await;
+    let checkout = repository(temp.path(), "repo");
+    let repo = manager
+        .repositories
+        .register(checkout.to_str().unwrap().into(), None, None)
+        .await
+        .unwrap();
+    let idle = manager
+        .create_workspace(&repo.id, "idle".into(), None, None, None)
+        .await
+        .unwrap();
+    let removal = manager.spaces.space_removals.reserve(&idle.id).unwrap();
+
+    let all = Selection {
+        spaces: Pick::All,
+        ..Selection::default()
+    };
+    let report = on_request(&*manager, false, &all).await.unwrap();
+    assert!(report.removed.is_empty(), "{:?}", report.removed);
+    let [retained] = &report.retained[..] else {
+        panic!("{:?}", report.retained);
+    };
+    assert_eq!(retained.space, "idle");
+    let error = &retained.error;
+    assert!(error.contains("already being removed"), "{error}");
+
+    let snapshot = (manager.spaces.cleanup_snapshot(&*manager, &idle.id))
+        .await
+        .unwrap()
+        .unwrap();
+    let since = Instant::now() - Duration::from_secs(3600);
+    let mut timers = Timers::default();
+    (timers.idle).insert(idle.id.clone(), Idle { snapshot, since });
+    sweep(&manager, &mut timers).await.unwrap();
+    assert!(idle.path.exists());
+    assert_no_cleanup_outcome(&manager).await;
+
+    drop(removal);
+    sweep(&manager, &mut timers).await.unwrap();
+    assert!(!idle.path.exists());
+}
+
 /// A ready worktree whose branch cannot be read fails the pass in its own
 /// workspace, which the log then has once while it repeats.
 #[tokio::test]

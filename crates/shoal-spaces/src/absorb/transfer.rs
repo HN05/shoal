@@ -8,7 +8,7 @@ use super::parties::Parties;
 use crate::Spaces;
 use crate::accesses::records::{self, StoredAccess};
 use crate::model::{Access, Space, SpaceRef, WorktreeHold};
-use crate::removing::Removing;
+use crate::removing::{Removing, Reservation};
 use crate::tree::{
     move_up::{ensure_movable, move_up},
     reserved_by_removal,
@@ -17,6 +17,9 @@ use crate::tree::{
 pub(super) struct Transferred {
     pub(super) worktrees: Vec<MovedAccess>,
     pub(super) children: Vec<SpaceRef>,
+    /// Without its work, the space is free to go. Held until its removal
+    /// starts, this keeps cleanup from taking it with records yet to move.
+    pub(super) removal: Reservation,
 }
 
 impl Spaces {
@@ -37,12 +40,21 @@ impl Spaces {
         let removals = [self.space_removals.clone(), self.completed_owners.clone()];
         let (target, into) = (parties.target.clone(), parties.into.id.clone());
         let forced = parties.forced;
+        // Cleanup decides under this claim, so none acts on what it read before
+        // the transfer.
+        let _claim = self.claims.space_items([&target.id]).await?;
         (self.store)
             .write(move |tx| {
                 ensure_transferable(&tx.state(), (&target, &into), forced, &removals)?;
+                let worktrees = give_accesses(tx, &target.id, &into);
+                let children = lift_children(tx, &target.id, &removals)?;
+                // Last, as no child moves from below a reserved space.
+                let [space_removals, _] = &removals;
+                let removal = space_removals.reserve(&target.id)?;
                 Ok(Transferred {
-                    worktrees: give_accesses(tx, &target.id, &into),
-                    children: lift_children(tx, &target.id, &removals)?,
+                    worktrees,
+                    children,
+                    removal,
                 })
             })
             .await

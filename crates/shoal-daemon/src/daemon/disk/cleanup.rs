@@ -196,6 +196,9 @@ async fn free_space(
                 .spaces
                 .remove_unused(manager, &space, snapshot, EventCause::DiskSpace))
             .await;
+        if matches!(removal, Ok(false)) {
+            continue;
+        }
         let described = filesystem.describe();
         let cleanup = Cleanup::DiskSpace(&described);
         // A full disk can fail recording the retention; the notice still goes out.

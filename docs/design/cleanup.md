@@ -129,6 +129,10 @@ spaces that use it: the space that takes the work gets the worktree itself, and
 One transaction checks both spaces, grants the accesses and moves the children
 up a level, so a refusal changes nothing. The absorbed space keeps its accesses
 until its removal ends them, so each worktree always has a space that keeps it.
+The same transaction reserves the absorbed space for its removal. Without its
+work, a done space is free to go, and cleanup would otherwise take it before its
+links, files and threads moved. When cleanup reserved the space first, absorb
+refuses: the removal may already have stopped what the absorb would move.
 The removal is then confirmed to take no unsaved work and no children, and
 refuses rather than delete either. Pending PR proposals and push requests are
 withdrawn, since they belong to the space that goes.
