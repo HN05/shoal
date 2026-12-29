@@ -10,9 +10,11 @@ use anyhow::{Result, ensure};
 use shoal_daemon_base::ownership::paths::{
     canonical_with_missing_tail, contains_protected_directory,
 };
+use shoal_store::State;
 use std::{
     fs,
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 impl Spaces {
@@ -30,7 +32,7 @@ impl Spaces {
             Some(path) => self.workspace_location(daemon, repo, &path).await?,
             None => {
                 let directory = canonical_with_missing_tail(&repo.workspaces_dir)?;
-                directory.join(self.free_directory(from).await?)
+                free_directory(&self.store.state(), &directory, from)
             }
         };
         ensure_unused(&path)?;
@@ -54,23 +56,12 @@ impl Spaces {
         let Some(from) = from else {
             return Ok(());
         };
-        let path = match explicit {
-            Some(path) => path,
-            None => canonical_with_missing_tail(&repo.workspaces_dir)?
-                .join(self.free_directory(from).await?),
+        let Some(path) = explicit else {
+            let directory = canonical_with_missing_tail(&repo.workspaces_dir)?;
+            return check_free_directory(|| self.store.state(), &directory, from);
         };
         ensure_unused(&path)?;
-        self.store
-            .read(move |db| store::ensure_path_unrecorded(db.state(), &path))
-            .await
-    }
-
-    async fn free_directory(&self, from: &str) -> Result<String> {
-        let base = shoal_protocol::space_names::directory_name(from);
-        Ok(super::availability::free_directory(
-            &self.store.state(),
-            &base,
-        ))
+        store::ensure_path_unrecorded(&self.store.state(), &path)
     }
 
     pub async fn workspace_location(
@@ -127,6 +118,35 @@ impl Spaces {
             ancestor = parent.parent();
         }
         Ok(path)
+    }
+}
+
+fn free_directory(state: &State, directory: &Path, from: &str) -> PathBuf {
+    let base = shoal_protocol::space_names::directory_name(from);
+    directory.join(super::availability::free_directory(state, &base))
+}
+
+/// Checks the directory a creation would choose, without the Git gate the
+/// creation itself holds: another start may take that directory meanwhile. A
+/// start records its directory before it creates it, so a directory that
+/// exists is refused only if the latest state still has it free.
+fn check_free_directory(
+    latest: impl Fn() -> Arc<State>,
+    directory: &Path,
+    from: &str,
+) -> Result<()> {
+    let mut state = latest();
+    loop {
+        let path = free_directory(&state, directory, from);
+        store::ensure_path_unrecorded(&state, &path)?;
+        let unused = ensure_unused(&path);
+        if unused.is_ok() {
+            return Ok(());
+        }
+        state = latest();
+        if free_directory(&state, directory, from) == path {
+            return unused;
+        }
     }
 }
 
