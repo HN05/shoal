@@ -107,6 +107,11 @@ check invariants over rich inputs. Commit regression cases.
 Wait for evidence that the event under test has happened. Use signals or a
 paused clock. Never depend on runner speed.
 
+Prove a flaky-test fix with `scripts/repeat_tests.py`, which repeats tests
+under CPU load, on few CPUs or through stalls. The test must fail under it
+before the fix and pass under the same options after it. Otherwise say in the
+PR why the failure cannot be reproduced.
+
 Before review of Rust changes, run `shoal run fmt -- --check`, `shoal run lint`
 and `shoal run test-affected`. Add `shoal run doctest` for doctest changes.
 Run `shoal run generate` for public API changes and commit the result.

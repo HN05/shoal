@@ -239,6 +239,33 @@ def detached_in(directories):
                                         and inside(process, directories)])
 
 
+def running_tree(pid):
+    """The PIDs of the running processes in the tree of `pid` or in the process
+    group it leads, `pid` first, without those already stopped."""
+    listing = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,stat="], stdout=subprocess.PIPE,
+                             text=True, check=True).stdout
+    rows = [line.split() for line in listing.splitlines()]
+    return running_in_tree([(int(row[0]), int(row[1]), int(row[2]), row[3]) for row in rows], pid)
+
+
+def running_in_tree(rows, root):
+    """What `running_tree` finds in `rows`, each a process's PID, parent, group
+    and `ps` state."""
+    children = {}
+    for pid, parent, _, _ in rows:
+        children.setdefault(parent, []).append(pid)
+    # A dictionary, as it keeps the order in which the tree is walked.
+    tree = dict.fromkeys([root] + [pid for pid, _, group, _ in rows if group == root])
+    unvisited = list(tree)
+    while unvisited:
+        for child in children.get(unvisited.pop(), []):
+            if child not in tree:
+                tree[child] = None
+                unvisited.append(child)
+    states = {pid: state for pid, _, _, state in rows}
+    return [pid for pid in tree if states.get(pid, "Z")[0] not in "TZ"]
+
+
 def alive(process):
     return birth(process.pid) == process.birth
 
