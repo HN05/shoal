@@ -444,10 +444,15 @@ fn concurrent_adds_take_their_own_branches_and_directories() {
             .spawn()
             .unwrap()
     };
-    let starts = ["shared/topic", "shared-topic", "other/shared-topic"].map(start);
-    for started in starts {
-        assert!(started.wait_with_output().unwrap().status.success());
-    }
+    let branches = ["shared/topic", "shared-topic", "other/shared-topic"];
+    let outputs = branches
+        .map(start)
+        .map(|started| started.wait_with_output().unwrap());
+    let failures: Vec<_> = (branches.iter().zip(&outputs))
+        .filter(|(_, output)| !output.status.success())
+        .map(|(branch, output)| format!("{branch}: {}", printed(output)))
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
     let listed = fixture.ok(&["list"]);
     let mut spaces: Vec<_> = (listed.as_array().unwrap().iter())
         .map(|workspace| {
