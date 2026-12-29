@@ -304,7 +304,8 @@ async fn a_changed_exclusive_cache_requires_a_new_admission() {
 #[tokio::test]
 async fn a_seed_is_behind_while_its_build_waits_and_current_once_built() {
     let fixture = Fixture::new().await;
-    let (_, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let script = "#!/bin/sh\nmkdir -p out\necho built > out/built\n";
+    let (_, repo) = seeded(&fixture, script).await;
     let layout = Layout::of(&repo, "out");
     if !native_cloning(fixture.root.path()) {
         refresh(&fixture).await;
@@ -336,7 +337,8 @@ async fn a_seed_is_behind_while_its_build_waits_and_current_once_built() {
 #[tokio::test]
 async fn an_admitted_build_gives_up_for_a_tip_the_snapshot_holds() {
     let fixture = Fixture::new().await;
-    let (checkout, repo) = seeded(&fixture, "#!/bin/sh\nmkdir -p out\n").await;
+    let script = "#!/bin/sh\nmkdir -p out\necho built > out/built\n";
+    let (checkout, repo) = seeded(&fixture, script).await;
     let layout = Layout::of(&repo, "out");
     refresh(&fixture).await;
     if !native_cloning(layout.root()) {
