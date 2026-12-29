@@ -1,4 +1,4 @@
-use shoal_core::test_support::stalls::guard;
+use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
 
 use anyhow::Result;
 use shoal_protocol::{
@@ -10,7 +10,10 @@ use shoal_protocol::{
 use tokio::{io::BufReader, net::UnixListener};
 
 use super::*;
-use crate::execution::curve_reads::CurveReads;
+use crate::{
+    execution::curve_reads::CurveReads,
+    test_support::{isolated_test, printed},
+};
 use shoal_curves::Programs;
 
 /// When the wrappers' command first asked.
@@ -533,7 +536,28 @@ fn a_stopped_command_runs_again_however_often_unless_it_left_processes() {
 }
 
 #[tokio::test]
-async fn a_signal_after_listening_ends_the_wait_before_it_is_polled() {
+async fn a_signal_after_listening_ends_the_wait_before_it_is_polled() -> Result<()> {
+    let root = tempfile::tempdir_in("/tmp")?;
+    let output = guard_within(
+        2 * HANG_LIMIT,
+        "the isolated signal test",
+        isolated_test(
+            root.path(),
+            "execution::admission::tests::signalled_after_listening_child",
+        )
+        .output(),
+    )
+    .await?;
+    assert!(output.status.success(), "{}", printed(&output));
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "its signal would end the waits of every test in the process"]
+async fn signalled_after_listening_child() {
+    if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
+        return;
+    }
     let mut interrupts = Interrupts::listen();
     rustix::process::kill_process(rustix::process::getpid(), rustix::process::Signal::TERM)
         .unwrap();
