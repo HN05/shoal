@@ -44,7 +44,7 @@ NEXTEST_TESTS_FAILED = 100
 TEST_FAILED = 1
 ROUND_BROKE = 2
 NEVER_STOPPED = 3
-OUTPUT_TAIL_BYTES = 10_000
+OUTPUT_TAIL_BYTES = 100_000
 # Beyond one loop per CPU, more take time only from the rest of the machine.
 # On CPUs set apart for the tests, more make each test's share smaller.
 LOOPS_PER_SHARED_CPU = 1
@@ -169,6 +169,11 @@ def busy_loops(count, cpus):
             loop.stdin.close()
 
 
+def check_running(loops):
+    if any(loop.poll() is not None for loop in loops):
+        raise BrokenRound("a busy loop ended before the tests did")
+
+
 class Nextest:
     """Runs the filter's tests with `options`, writing in `directory`."""
 
@@ -178,7 +183,9 @@ class Nextest:
         self.report = directory / "junit.xml"
         self.config = directory / "nextest.toml"
         name = json.dumps(PROFILE)
-        self.config.write_text(f"[profile.{name}]\nfail-fast = false\n"
+        # A killed nextest leaves no report, only its output, which passed
+        # tests would crowd the failures out of.
+        self.config.write_text(f"[profile.{name}]\nfail-fast = false\nstatus-level = \"fail\"\n"
                                f"[profile.{name}.junit]\npath = {json.dumps(str(self.report))}\n")
 
     def build(self):
@@ -295,8 +302,7 @@ def run_rounds(nextest, options):
             for number in range(1, options.rounds + 1):
                 rounds.append(nextest.round())
                 print(round_line(number, options.rounds, rounds[-1]), flush=True)
-                if any(loop.poll() is not None for loop in loops):
-                    raise BrokenRound("a busy loop ended before the tests did")
+                check_running(loops)
     finally:
         if rounds:
             print(summary(rounds, options.stall), flush=True)

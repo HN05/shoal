@@ -1,3 +1,7 @@
+# docs/ci.md describes this workflow. The macos job starts once the linux job
+# has ended and publishes both platforms' sections, so the two never write the
+# issue at once.
+
 name: flaky
 
 on:
@@ -5,21 +9,74 @@ on:
     # Off the hour, and after the night's merges have landed.
     - cron: '41 2 * * *'
   workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds without load, and as many under load, on each platform
+        default: "5"
 
 concurrency:
-  group: flaky
-  # Two runs would fight over one issue body.
-  cancel-in-progress: false
+  group: flaky-${{ github.ref }}
+  # While no Mac is there, the macos job waits. The next night must not wait
+  # for it too.
+  cancel-in-progress: true
 
 env:
-  ROUNDS: "10"
+  # A scheduled run has no inputs.
+  ROUNDS: ${{ inputs.rounds || '5' }}
   # Builds as the seed did (docs/ci.md#jobs-that-start-from-the-seed).
   CARGO_INCREMENTAL: "1"
+  CARGO_TERM_COLOR: never
+  # Forgejo's run URL takes the run number, not the internal run id.
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
+  SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/flaky.yml
+  FORGE_API: ${{ github.api_url }}
+  FORGE_REPO: ${{ github.repository }}
+  ISSUE_TITLE: Flaky test report
+  ISSUE_LABELS: area/infra,tracking
 
 jobs:
-  hunt:
-    name: flaky-test hunt
-    runs-on: shoal
+  linux:
+    name: flaky-test hunt (linux)
+    runs-on: [shoal, linux]
+    # A Shoal runner never stops a running job on its own.
+    timeout-minutes: 240
+    outputs:
+      section: ${{ steps.rounds.outputs.section }}
+    defaults:
+      run:
+        working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
+    steps:
+      - name: Toolchain
+        run: .forgejo/scripts/check-toolchain.sh
+
+      - name: Run the suite repeatedly
+        id: rounds
+        run: .forgejo/scripts/flaky-rounds.sh
+
+      - name: Report
+        env:
+          LINUX: ${{ steps.rounds.outputs.section }}
+        run: |
+          .forgejo/scripts/flaky-report.sh > report.md
+          cat report.md
+
+      - name: Publish into the evergreen issue
+        if: github.ref == 'refs/heads/main'
+        env:
+          FORGE_TOKEN: ${{ github.token }}
+        run: .forgejo/scripts/publish-report.sh report.md
+
+      - name: Fail if a test failed or a round broke
+        run: exit "$ROUNDS_STATUS"
+
+  macos:
+    name: flaky-test hunt (macos)
+    needs: linux
+    # What the linux job found must not keep the Mac from its rounds.
+    if: "!cancelled()"
+    # The Mac's plain Forgejo runner also registers `macos`, and runs no
+    # workspace.
+    runs-on: [shoal, macos]
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 240
     defaults:
@@ -30,30 +87,22 @@ jobs:
         run: .forgejo/scripts/check-toolchain.sh
 
       - name: Run the suite repeatedly
+        id: rounds
+        run: .forgejo/scripts/flaky-rounds.sh
+
+      - name: Report
         env:
-          # Forgejo's run URL takes the run number, not the internal run id.
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}
-          SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/flaky.yml
+          LINUX: ${{ needs.linux.outputs.section }}
+          MACOS: ${{ steps.rounds.outputs.section }}
         run: |
-          # Findings are published before the run fails on them.
-          rc=0
-          .forgejo/scripts/flaky-report.sh "$ROUNDS" > report.md || rc=$?
-          echo "REPORT_RC=$rc" >> "$GITHUB_ENV"
+          .forgejo/scripts/flaky-report.sh > report.md
           cat report.md
 
       - name: Publish into the evergreen issue
+        if: github.ref == 'refs/heads/main'
         env:
-          FORGE_API: ${{ github.api_url }}
-          FORGE_REPO: ${{ github.repository }}
           FORGE_TOKEN: ${{ github.token }}
-          ISSUE_TITLE: Flaky test report
-          ISSUE_LABELS: area/infra,tracking
         run: .forgejo/scripts/publish-report.sh report.md
 
       - name: Fail if a test failed or a round broke
-        run: |
-          case "$REPORT_RC" in
-            0) ;;
-            1) echo "::error::a test failed on unchanged code; the issue lists it"; exit 1 ;;
-            *) echo "::error::a round failed without a failing test to account for it; see the step above"; exit 1 ;;
-          esac
+        run: exit "$ROUNDS_STATUS"
