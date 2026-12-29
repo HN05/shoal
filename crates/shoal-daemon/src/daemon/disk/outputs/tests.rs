@@ -379,6 +379,61 @@ async fn a_command_starting_after_planning_blocks_the_reset() -> anyhow::Result<
     Ok(())
 }
 
+/// Record that the runner claimed a CI job in `ws`, whose steps run without
+/// an execution of their own.
+async fn claim_job(manager: &Manager, ws: &Workspace) -> anyhow::Result<()> {
+    let job = serde_json::from_value(serde_json::json!({
+        "job": {"handle": "h", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},
+        "run": {"url": "https://forge.example/team/repo/actions/runs/1",
+            "workflow": "ci.yml", "commit": "abc", "trigger": "other"},
+    }))?;
+    let claimed = shoal_runner::jobs::ClaimedJob {
+        id: "job".into(),
+        repository_id: ws.repository.id.clone(),
+        space_id: ws.id.clone(),
+        execution_id: None,
+        launched_at: None,
+        job,
+        runner_id: None,
+        taken: true,
+    };
+    let now = crate::time::UnixTime::from_seconds(0);
+    let claim = shoal_runner::test_support::Claim::new(claimed, now);
+    manager
+        .store
+        .write(move |tx| shoal_runner::test_support::claimed_job(tx, &claim))
+        .await
+}
+
+#[tokio::test]
+async fn low_disk_keeps_a_running_ci_jobs_outputs_until_the_job_ends() -> anyhow::Result<()> {
+    let (root, manager) = manager().await;
+    let spaces = seeded_workspaces(&manager, root.path(), &["ci-rust", "idle"]).await;
+    let (job, idle) = (&spaces[0], &spaces[1]);
+    claim_job(&manager, job).await?;
+    let (built, unused) = (output(job, 2), output(idle, 1));
+    let low = manager.config().machine.overload.disk.reset_free_bytes() - 1;
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+    monitor.check(&manager, start, |_| Ok(low)).await?;
+    assert!(!unused.exists(), "{}", unused.display());
+    assert!(built.exists(), "{}", built.display());
+
+    let ended = job.id.clone();
+    manager
+        .store
+        .write(move |tx| {
+            shoal_runner::jobs::forget_claim_of(tx, &ended);
+            Ok(())
+        })
+        .await?;
+    monitor
+        .check(&manager, start + CLEANUP_INTERVAL, |_| Ok(low))
+        .await?;
+    assert!(!built.exists(), "{}", built.display());
+    Ok(())
+}
+
 #[tokio::test]
 async fn a_restore_admitted_after_planning_allows_the_reset() -> anyhow::Result<()> {
     let (root, manager) = manager().await;

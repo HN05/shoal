@@ -436,6 +436,9 @@ pub trait ApprovalRecords: Send + Sync {
 #[interface]
 pub trait JobRecords: Send + Sync {
     fn reruns_in(&self, state: &shoal_store::State, id: &RepositoryId) -> bool;
+
+    /// Whether a CI job the runner claimed runs in the space `id`.
+    fn claimed(&self, state: &State, id: &SpaceId) -> bool;
 }
 
 #[interface]

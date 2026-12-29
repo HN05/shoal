@@ -1,4 +1,5 @@
 use super::{Snapshot, Staging};
+use crate::daemon::Records;
 use anyhow::Result;
 use shoal_daemon_base::{
     alerts::{self, About, AlertKind, NewAlert},
@@ -15,8 +16,9 @@ use shoal_store::{State, Write};
 use std::sync::Arc;
 
 #[derive(Clone)]
-pub(in crate::seed) struct Activity {
+pub(super) struct Activity {
     caller: Option<SpaceId>,
+    records: Arc<dyn Records>,
 }
 
 pub(super) struct Swap {
@@ -26,10 +28,34 @@ pub(super) struct Swap {
     pub bytes: u64,
 }
 
+/// Check that the worktree is as `expected` and no `shoal run` uses it.
+pub(in crate::seed) fn check_commands(
+    state: &State,
+    ws: &Workspace,
+    expected: WorkspaceState,
+) -> Result<(), Skip> {
+    let Some(tree) = shoal_store::spaces::workspace_row(state, &ws.id) else {
+        return Err(Skip::NoWorktree);
+    };
+    if tree.state != expected || tree.id != ws.repository.worktree.id || tree.path != ws.path {
+        return Err(Skip::NotReady);
+    }
+    for space in shoal_store::spaces::working_in(state, &tree.id) {
+        if let Some(run) = shoal_store::executions::of_space(state, &space.id)
+            .into_iter()
+            .find(|run| run.details.shoal_run)
+        {
+            return Err(Skip::Execution(format!("command {}", run.id)));
+        }
+    }
+    Ok(())
+}
+
 impl Activity {
-    pub(in crate::seed) fn new(caller: Option<&Caller>) -> Self {
+    pub fn new(caller: Option<&Caller>, records: Arc<dyn Records>) -> Self {
         Self {
             caller: caller.map(|caller| caller.space_id.clone()),
+            records,
         }
     }
 
@@ -37,25 +63,21 @@ impl Activity {
         self.caller.is_none()
     }
 
-    pub(in crate::seed) fn check(
+    /// A CI job's steps build without `shoal run`, so its claim blocks the
+    /// reset from the start of its workspace to the end of the job.
+    pub fn check(
         &self,
         state: &State,
         ws: &Workspace,
         expected: WorkspaceState,
     ) -> Result<(), Skip> {
-        let Some(tree) = shoal_store::spaces::workspace_row(state, &ws.id) else {
-            return Err(Skip::NoWorktree);
-        };
-        if tree.state != expected || tree.id != ws.repository.worktree.id || tree.path != ws.path {
-            return Err(Skip::NotReady);
-        }
-        for space in shoal_store::spaces::working_in(state, &tree.id) {
-            if let Some(run) = shoal_store::executions::of_space(state, &space.id)
-                .into_iter()
-                .find(|run| run.details.shoal_run)
-            {
-                return Err(Skip::Execution(format!("command {}", run.id)));
-            }
+        check_commands(state, ws, expected)?;
+        let jobs = self.records.jobs();
+        if shoal_store::spaces::working_in(state, &ws.repository.worktree.id)
+            .into_iter()
+            .any(|space| jobs.claimed(state, &space.id))
+        {
+            return Err(Skip::Execution("CI job".into()));
         }
         Ok(())
     }

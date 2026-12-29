@@ -285,9 +285,12 @@ Manual cleanup, its previews and [disk protection](protection.md#disk-cleanup)
 check for registered [`shoal run` commands](execution.md#commands-that-wait-for-memory)
 in every space working in that worktree. Read access from another worktree
 does not extend protection to this one. A queued run has no execution yet.
+A CI job's steps build without `shoal run`, so its claim protects its worktree
+until the job ends. Otherwise a swap could take files from under a running
+compiler or linker.
 Agents and terminals can stay open. Shoal skips the process scan because
 a persistent shell can keep its working directory in the tree indefinitely.
-Commands outside `shoal run` receive no protection from output resets.
+Other commands outside `shoal run` receive no protection from output resets.
 
 Stage a private clone, reserve the worktree and recheck executions in
 the same short store write that swaps outputs. Move old outputs outside
@@ -295,7 +298,8 @@ checkpoint reach. Journal the swap before purging staging. Retry cleanup
 under both reset and snapshot locks. After a crash between renames, a
 [named reset](../reference/removal.md#build-outputs) restores missing
 outputs. The [reset model](../../crates/shoal-repositories/specs/diskResets.qnt)
-checks both orders of execution registration and installation.
+checks both orders of execution registration and installation, and a claimed
+CI job.
 
 ## Build tool presets
 

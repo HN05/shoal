@@ -3,6 +3,9 @@ module diskResets {
   type Staging = Empty | InUse | Leftover
   type State = {
     command: Command,
+    // The runner's claim on the workspace, which commits with the workspace
+    // before any reset can plan, so it only ends.
+    job: bool,
     planned: bool,
     updating: bool,
     staging: Staging,
@@ -12,9 +15,14 @@ module diskResets {
 
   var st: State
 
-  action init = st' = {
-    command: Absent, planned: false, updating: false,
+  action start(job: bool): bool = st' = {
+    command: Absent, job: job, planned: false, updating: false,
     staging: Empty, unsafeSwap: false, reset: false,
+  }
+
+  action init = {
+    nondet job = Bool.oneOf()
+    start(job)
   }
 
   action enqueue = all {
@@ -34,7 +42,12 @@ module diskResets {
     st' = { ...st, command: Absent },
   }
 
-  val eligible = st.command != Registered
+  action jobEnds = all {
+    st.job,
+    st' = { ...st, job: false },
+  }
+
+  val eligible = st.command != Registered and not(st.job)
 
   action plan = all {
     eligible, not(st.planned),
@@ -54,7 +67,7 @@ module diskResets {
       updating: false,
       staging: Leftover,
       reset: eligible,
-      unsafeSwap: st.unsafeSwap or (eligible and st.command == Registered),
+      unsafeSwap: st.unsafeSwap or (eligible and (st.command == Registered or st.job)),
     },
   }
 
@@ -64,18 +77,22 @@ module diskResets {
   }
 
   action step = any {
-    enqueue, register, commandEnds, plan, reserve, install, purge,
+    enqueue, register, commandEnds, jobEnds, plan, reserve, install, purge,
   }
 
   val invariants = not(st.unsafeSwap) and (st.updating == (st.staging == InUse))
 
   run queuedRunWaitsForSwapTest =
-    init.then(enqueue).then(plan).then(reserve).expect(not(canRegister))
+    start(false).then(enqueue).then(plan).then(reserve).expect(not(canRegister))
       .then(install).expect(st.reset).then(register).then(purge)
       .expect(st.staging == Empty and not(st.planned))
 
   run registrationCancelsResetTest =
-    init.then(plan).then(enqueue).then(register).then(reserve)
+    start(false).then(plan).then(enqueue).then(register).then(reserve)
       .then(install).expect(not(st.reset)).then(purge).then(commandEnds)
+      .then(plan).then(reserve).then(install).expect(st.reset)
+
+  run ciJobKeepsItsOutputsTest =
+    start(true).expect(not(eligible)).then(jobEnds)
       .then(plan).then(reserve).then(install).expect(st.reset)
 }

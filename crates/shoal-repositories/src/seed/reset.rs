@@ -1,7 +1,8 @@
 use super::displaced::Staging;
 use super::{Layout, OUTPUTS, Snapshot, builds::warmed_caches, starts::decide, state::SeedKey};
 use crate::{Repositories, daemon::Daemon};
-pub(super) use activity::Activity;
+use activity::Activity;
+pub(super) use activity::check_commands;
 use anyhow::Result;
 use eligibility::check_outputs;
 use measure::Listing;

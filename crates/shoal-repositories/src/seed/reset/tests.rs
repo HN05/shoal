@@ -65,7 +65,7 @@ fn a_run_in_another_worker_of_the_worktree_blocks_the_swap() -> Result<()> {
     seeds::worker(&tx, &other)?;
     let run = shoal_protocol::test_support::execution("build", other.id.as_str());
     seeds::shoal_run(&tx, &run)?;
-    let result = Activity::new(None).check(&tx.state(), &ws, WorkspaceState::Ready);
+    let result = check_commands(&tx.state(), &ws, WorkspaceState::Ready);
     assert!(matches!(result, Err(Skip::Execution(_))), "{result:?}");
     Ok(())
 }

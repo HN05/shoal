@@ -35,7 +35,7 @@ use super::{
     ensure_no_symlink,
     install::{Dates, Listed, while_updating},
     remove_tree,
-    reset::Activity,
+    reset::check_commands,
     starts::{Chosen, choose_snapshot, decide::differences, list_changes},
     state::Build as SeedBuild,
     waits::demands_of,
@@ -117,8 +117,7 @@ impl Repositories {
         let _staging = slot.reset.lock().await;
         let _reading = slot.read_snapshot().await;
         // Another command may have built or taken them meanwhile.
-        let activity = Activity::new(None);
-        let idle = activity.check(&self.store.state(), workspace, WorkspaceState::Ready);
+        let idle = check_commands(&self.store.state(), workspace, WorkspaceState::Ready);
         if idle.is_err() {
             log!("{name} takes no warmed {cache}: other work uses its worktree");
             return Ok(());
@@ -160,8 +159,7 @@ impl Repositories {
         staging: &Staging,
         snapshot: Snapshot,
     ) -> Result<()> {
-        let activity = Activity::new(None);
-        let idle = activity.check(&self.store.state(), workspace, WorkspaceState::Updating);
+        let idle = check_commands(&self.store.state(), workspace, WorkspaceState::Updating);
         if idle.is_err() {
             log!(
                 "{} takes no warmed outputs: other work uses its worktree",

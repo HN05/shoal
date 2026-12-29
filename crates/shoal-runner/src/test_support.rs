@@ -14,6 +14,10 @@ pub fn registered_runner(
     registration::records::keep(tx, id, registration)
 }
 
+pub fn claimed_job(tx: &Write<'_>, claim: &Claim) -> Result<()> {
+    claimed::records::add(tx, claim)
+}
+
 pub fn stopped_job(tx: &Write<'_>, job: &StoppedJob) -> Result<()> {
     reruns::records::keep(tx, job)
 }

@@ -178,6 +178,10 @@ impl JobRecords for RepositoryRecords {
     fn reruns_in(&self, state: &shoal_store::State, id: &RepositoryId) -> bool {
         shoal_runner::jobs::reruns_in(state, id)
     }
+
+    fn claimed(&self, state: &State, id: &SpaceId) -> bool {
+        shoal_runner::jobs::claimed_spaces(state).any(|space| space == id)
+    }
 }
 
 impl TriggerRecords for RepositoryRecords {

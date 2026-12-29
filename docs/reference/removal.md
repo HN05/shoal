@@ -716,8 +716,8 @@ include `node_modules`, any tracked change since the snapshot's commit or unigno
 new file outside the outputs blocks the reset. Install scripts may use those
 files to generate code.
 
-Only a running `shoal run` blocks a reset for activity, including a run
-in another space sharing the worktree. Queued runs, agents and terminals
+Only a running `shoal run` or CI job blocks a reset for activity, including
+one in another space sharing the worktree. Queued runs, agents and terminals
 can stay open during a reset. Use `shoal run` for builds that need their
 outputs to stay in place. This rule also applies to automatic disk cleanup.
 Workspace removal keeps its own activity checks.

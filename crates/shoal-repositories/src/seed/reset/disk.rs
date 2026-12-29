@@ -23,7 +23,7 @@ impl Repositories {
             log!("disk space cleanup could not check output measurements: {error:#}");
             *measurements = Measurements::default();
         }
-        let activity = Activity::new(None);
+        let activity = Activity::new(None, self.records.clone());
         let mut inspection = Inspection {
             activity: &activity,
             repositories: &self.list(),
