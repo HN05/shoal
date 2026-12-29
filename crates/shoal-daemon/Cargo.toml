@@ -68,6 +68,7 @@ shoal-terminal.workspace = true
 shoal-text.workspace = true
 shoal-usage.workspace = true
 shoal-watches.workspace = true
+signal-hook-registry.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }

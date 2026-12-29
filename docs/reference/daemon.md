@@ -214,6 +214,8 @@ them.
 ### Signals
 
 SIGTERM and SIGINT trigger [shutdown handling](load.md#system-shutdown).
+The daemon log names the signal and the PID and program of its sender,
+without arguments.
 The daemon stops agents and commands and saves reported agent stops.
 Automatic restores wait in the queue. CI jobs can reattach. The service
 manager can kill the daemon if it exceeds `ExitTimeOut` on macOS or

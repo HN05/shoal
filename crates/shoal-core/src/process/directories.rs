@@ -50,15 +50,17 @@ fn working_directory(pid: u32) -> Result<Option<WorkingDirectory>> {
 fn working_directory(pid: u32) -> Result<Option<WorkingDirectory>> {
     let (Some(path), Some(name)) = (
         present(std::fs::read_link(format!("/proc/{pid}/cwd")))?,
-        present(std::fs::read(format!("/proc/{pid}/comm")))?,
+        name(pid)?,
     ) else {
         return Ok(None);
     };
-    Ok(Some(WorkingDirectory {
-        pid,
-        name: command_name(&name),
-        path,
-    }))
+    Ok(Some(WorkingDirectory { pid, name, path }))
+}
+
+/// The kernel's name for `pid`, which it shows for every user's processes.
+#[cfg(target_os = "linux")]
+pub(super) fn name(pid: u32) -> Result<Option<String>> {
+    Ok(present(std::fs::read(format!("/proc/{pid}/comm")))?.map(|comm| command_name(&comm)))
 }
 
 /// The name in a `/proc/{pid}/comm` read, decoded lossily: a process may name

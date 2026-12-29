@@ -5178,6 +5178,7 @@ dependencies = [
  "shoal-text",
  "shoal-usage",
  "shoal-watches",
+ "signal-hook-registry",
  "tempfile",
  "tokio",
  "tokio-util",

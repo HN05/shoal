@@ -251,6 +251,9 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
             .unwrap();
     });
     assert!(fixture.daemon.child.wait().unwrap().success());
+    let log = fixture.daemon.output();
+    let sender = format!("stopping on SIGTERM from PID {} (", std::process::id());
+    assert!(log.contains(&sender), "{log}");
     fs::remove_file(home.join("chat-args")).unwrap();
     // The next daemon opens the chat in a zmx session, which runs it on a
     // terminal of its own, as a chat needs.

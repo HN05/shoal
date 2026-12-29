@@ -84,6 +84,7 @@ mod sleep_lock;
 mod slow_units;
 mod space_service;
 mod startup;
+mod stop_signals;
 pub(crate) use shoal_store as store;
 mod subscriptions;
 pub(crate) mod target_checks;
@@ -122,13 +123,7 @@ use std::{
 
 use anyhow::{Context as _, Result, ensure};
 use futures_util::FutureExt;
-use tokio::{
-    net::UnixStream,
-    signal::unix::{SignalKind, signal},
-    sync::mpsc,
-    task::JoinSet,
-    time::timeout,
-};
+use tokio::{net::UnixStream, sync::mpsc, task::JoinSet, time::timeout};
 
 use answer::OperationGuard;
 use daemon_exit::Ending;
@@ -254,8 +249,7 @@ pub async fn run(
         manager.refresh_service_definition().await;
     }
     manager.record_start().await;
-    let mut terminate = signal(SignalKind::terminate())?;
-    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut stop_signals = stop_signals::StopSignals::listen()?;
     let (exit, mut exit_requested) = mpsc::channel(1);
     let mut update_tick = tokio::time::interval(Duration::from_secs(1));
     let server = Server {
@@ -589,8 +583,10 @@ pub async fn run(
     // A signal may come from a shutdown or a logout, so it saves work.
     let result = loop {
         tokio::select! {
-            _ = terminate.recv() => break Ok(Ending::Save),
-            _ = interrupt.recv() => break Ok(Ending::Save),
+            received = stop_signals.recv() => {
+                log!("stopping on {received}");
+                break Ok(Ending::Save);
+            }
             Some(requested) = exit_requested.recv() => {
                 let ending = requested.ending;
                 requested_exit = Some(requested);

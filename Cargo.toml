@@ -96,6 +96,7 @@ shoal-time = { path = "crates/shoal-time" }
 shoal-usage = { path = "crates/shoal-usage" }
 shoal-watches = { path = "crates/shoal-watches" }
 shoal-workers = { path = "crates/shoal-workers" }
+signal-hook-registry = "1.4.9"
 tempfile = "3"
 tokio = "1"
 tokio-util = "0.7"
