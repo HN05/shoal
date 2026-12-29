@@ -5581,6 +5581,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-privileged-protocol"
+version = "0.28.14"
+dependencies = [
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "shoal-protocol"
 version = "0.1.0"
 dependencies = [

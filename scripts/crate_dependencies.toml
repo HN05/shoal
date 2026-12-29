@@ -328,6 +328,9 @@ dependencies = [
 [shoal-power]
 dependencies = ["shoal-core", "shoal-daemon-base"]
 
+[shoal-privileged-protocol]
+dependencies = []
+
 [shoal-protocol]
 dependencies = [
     "agent-sessions",

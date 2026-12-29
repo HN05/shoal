@@ -71,6 +71,7 @@ shoal-interface-derive = { path = "crates/shoal-interface-derive" }
 shoal-leases = { path = "crates/shoal-leases" }
 shoal-links = { path = "crates/shoal-links" }
 shoal-power = { path = "crates/shoal-power" }
+shoal-privileged-protocol = { path = "crates/shoal-privileged-protocol" }
 shoal-protocol = { path = "crates/shoal-protocol" }
 shoal-proxy = { path = "crates/shoal-proxy" }
 shoal-refs = { path = "crates/shoal-refs" }

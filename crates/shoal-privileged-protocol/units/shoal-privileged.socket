@@ -1,0 +1,11 @@
+[Unit]
+Description=Socket of Shoal's privileged operations
+
+[Socket]
+ListenStream=/run/shoal/privileged.sock
+DirectoryMode=0755
+# Every user may connect: the service checks each caller against its policy.
+SocketMode=0666
+
+[Install]
+WantedBy=sockets.target

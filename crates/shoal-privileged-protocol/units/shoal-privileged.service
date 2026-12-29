@@ -1,0 +1,44 @@
+[Unit]
+Description=Shoal's privileged operations
+Requires=shoal-privileged.socket
+After=shoal-privileged.socket
+# Never give up on it: it may still protect something.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/libexec/shoal/shoal-privileged
+# An idle service exits successfully, and the socket starts it again.
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=60s
+StateDirectory=shoal-privileged
+StateDirectoryMode=0700
+UMask=0077
+MemoryMax=64M
+
+# An operation that needs more adds it here with the operation. PrivateUsers=
+# must stay off: the service would then misread its callers' user IDs.
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
