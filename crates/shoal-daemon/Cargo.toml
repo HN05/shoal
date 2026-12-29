@@ -72,6 +72,9 @@ tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "net", "io-util", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+shoal-privileged-protocol.workspace = true
+
 [dev-dependencies]
 agent-sessions.workspace = true
 shoal-agents = { workspace = true, features = ["test-support"] }

@@ -167,6 +167,7 @@ dependencies = [
     "shoal-leases",
     "shoal-links",
     "shoal-power",
+    "shoal-privileged-protocol",
     "shoal-protocol",
     "shoal-refs",
     "shoal-repositories",

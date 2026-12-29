@@ -90,6 +90,21 @@ For space history use [`shoal log`](log.md).
 sets minimum levels. The defaults are `info` for Shoal and `warn` for
 libraries.
 
+### The privileged service
+
+On Linux, a daemon whose machine has Shoal's
+[privileged service](../design/privileged.md) logs what the service offers as
+it starts. Otherwise the line says why it cannot be used and the daemon goes on
+without it.
+
+| The line says | What to do |
+| --- | --- |
+| Its policy does not name this user | Root adds the user to `/etc/shoal/privileged.toml`. |
+| It has another version | Install the same release of both. |
+| It cannot use its policy | Run `journalctl -u shoal-privileged.service`, which names the file and the fault. |
+| It has too many requests of this user | Another of your processes holds the connections. They free up as it closes them. |
+| It gave no answer | Run `systemctl status shoal-privileged.socket shoal-privileged.service`. |
+
 ## Daemon status
 
 Outside a space, `shoal status` shows PID, version and unread alerts.

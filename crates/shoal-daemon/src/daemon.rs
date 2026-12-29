@@ -61,6 +61,8 @@ pub mod manager;
 pub use manager::Workers;
 mod open_items;
 mod pause;
+#[cfg(target_os = "linux")]
+mod privileged;
 mod protocol_mismatch;
 mod relayed;
 mod releases;
@@ -322,6 +324,13 @@ pub async fn run(
     spawn_supervised(&mut background, &manager, "work memory", work_memory::run);
     #[cfg(target_os = "linux")]
     spawn_supervised(&mut background, &manager, "tier weights", tier_weights::run);
+    #[cfg(target_os = "linux")]
+    spawn_supervised(
+        &mut background,
+        &manager,
+        "privileged service",
+        privileged::report,
+    );
     spawn_supervised(
         &mut background,
         &manager,

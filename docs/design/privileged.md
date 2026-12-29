@@ -168,6 +168,11 @@ run may have acted. Ask for the same run again until it ends as done or
 rejected before choosing another way: an answer such as busy or denied says
 nothing of the earlier attempt.
 
+The daemon probes once as it starts and
+[logs the finding](../reference/daemon.md#the-privileged-service). It doesn't
+poll, which would keep the service running for nothing. A development build
+never contacts the machine's service.
+
 ## Installation
 
 [`installation`](../../crates/shoal-privileged-protocol/src/installation.rs)
