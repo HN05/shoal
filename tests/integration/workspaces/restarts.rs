@@ -78,7 +78,7 @@ fn restart_restores_a_chat_in_a_new_place() {
         format!(
             "printf '%s\\n' \"$@\" > \"$HOME/chat-args\"\n\
              printf '{{\"session_id\":\"chat-session\"}}' | '{}' internal agent-state idle >/dev/null || exit 3\n\
-             case \" $* \" in *' --resume '*) touch \"$HOME/chat-restored\";; *) touch \"$HOME/chat-started\";; esac\n\
+             case \" $* \" in *' --resume '*) echo resumed in its place; touch \"$HOME/chat-restored\";; *) touch \"$HOME/chat-started\";; esac\n\
              trap 'exit 0' TERM\n\
              while :; do sleep 1; done\n",
             support::shoal_binary()
@@ -117,6 +117,10 @@ fn restart_restores_a_chat_in_a_new_place() {
     wait_until("chat restored", || home.join("chat-restored").exists());
     let args = fs::read_to_string(home.join("chat-args")).unwrap();
     assert!(args.contains("--resume\nchat-session\n"), "{args}");
+    wait_until("the place to show the agent's output", || {
+        let shown = fs::read_to_string(home.join("zmx-talk.log")).unwrap_or_default();
+        shown.contains("resumed in its place")
+    });
     let calls = zmx_calls(&fixture);
     let sent = (calls.iter())
         .find(|call| call.starts_with(&["send".into(), "talk".into()]))
