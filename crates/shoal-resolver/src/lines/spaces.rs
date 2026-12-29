@@ -62,8 +62,8 @@ impl Describing<'_> {
             if !registered.here {
                 return Ok(None);
             }
-            let read = self.pr_state(&registered.repository.id, url.number().get());
-            Ok::<_, anyhow::Error>(Some(read.await?.1))
+            let read = self.numbered_pr(&registered.repository.id, url.number().get());
+            Ok::<_, anyhow::Error>(Some(read.await?.line.state))
         };
         let state = match read.await {
             Ok(state) => state.unwrap_or_default(),

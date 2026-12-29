@@ -41623,6 +41623,17 @@
         ],
         "kind": "space",
         "names": {
+          "condition": "s12[name=\"text\"]",
+          "filters": [
+            ":working",
+            ":waiting",
+            ":idle",
+            ":stopped",
+            ":queued",
+            ":blocked",
+            ":ready",
+            ":done"
+          ],
           "items": [
             {
               "kind": "thread",
@@ -41818,6 +41829,11 @@
         ],
         "kind": "machine",
         "names": {
+          "condition": "m1[name=\"text\"]",
+          "filters": [
+            ":online",
+            ":offline"
+          ],
           "items": [],
           "properties": [
             {
@@ -41998,6 +42014,8 @@
         ],
         "kind": "repository",
         "names": {
+          "condition": "r12[name=\"text\"]",
+          "filters": [],
           "items": [
             {
               "kind": "issue",
@@ -42091,6 +42109,11 @@
         ],
         "kind": "alert",
         "names": {
+          "condition": "a7[message=\"text\"]",
+          "filters": [
+            ":unread",
+            ":read"
+          ],
           "items": [],
           "properties": [
             {
@@ -42189,6 +42212,11 @@
         ],
         "kind": "issue",
         "names": {
+          "condition": "i42[title=\"text\"]",
+          "filters": [
+            ":open",
+            ":closed"
+          ],
           "items": [
             {
               "kind": "post",
@@ -42331,6 +42359,17 @@
         ],
         "kind": "pr",
         "names": {
+          "condition": "pr42[title=\"text\"]",
+          "filters": [
+            ":open",
+            ":draft",
+            ":merged",
+            ":closed",
+            ":passing",
+            ":failing",
+            ":pending",
+            ":queued"
+          ],
           "items": [
             {
               "kind": "post",
@@ -42475,6 +42514,14 @@
         ],
         "kind": "ci",
         "names": {
+          "condition": "ci7[workflow=\"text\"]",
+          "filters": [
+            ":queued",
+            ":running",
+            ":passed",
+            ":failed",
+            ":cancelled"
+          ],
           "items": [],
           "properties": [
             {
@@ -42599,6 +42646,12 @@
         ],
         "kind": "thread",
         "names": {
+          "condition": "t2[name=\"text\"]",
+          "filters": [
+            ":open",
+            ":resolved",
+            ":waiting"
+          ],
           "items": [
             {
               "kind": "post",
@@ -42668,6 +42721,8 @@
         ],
         "kind": "approval",
         "names": {
+          "condition": "ap4[name=\"text\"]",
+          "filters": [],
           "items": [],
           "properties": [
             {
@@ -42720,6 +42775,7 @@
         ],
         "kind": "post",
         "names": {
+          "filters": [],
           "items": [],
           "properties": [
             {
@@ -42766,6 +42822,7 @@
         ],
         "kind": "review",
         "names": {
+          "filters": [],
           "items": [],
           "properties": [],
           "sections": [],

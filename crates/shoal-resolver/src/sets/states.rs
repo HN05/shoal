@@ -3,6 +3,7 @@ use shoal_forge_types::ci::check_state::CheckState;
 use shoal_forge_types::ci::run_action::Run;
 use shoal_forge_types::items::item::{Item, ItemState, PrSummary};
 use shoal_protocol::list_status::ListStatus;
+use shoal_protocol::reviews::ReviewState;
 use shoal_protocol::space_state::{AgentStage, SpaceState};
 use shoal_protocol::state::AgentState;
 use shoal_protocol::status_lines::RunState;
@@ -156,6 +157,14 @@ pub fn of_alert(read: bool) -> Filter {
     match read {
         true => Filter::Read,
         false => Filter::Unread,
+    }
+}
+
+pub fn of_review(state: ReviewState) -> Filter {
+    match state {
+        ReviewState::Pending => Filter::Pending,
+        ReviewState::Finished => Filter::Finished,
+        ReviewState::Cancelled => Filter::Cancelled,
     }
 }
 

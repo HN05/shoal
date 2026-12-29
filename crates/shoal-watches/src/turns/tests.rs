@@ -64,10 +64,10 @@ fn a_space_saves_no_watch_that_its_own_alerts_would_wake() {
 
 #[test]
 fn a_space_watches_what_it_reaches_but_not_itself() {
-    for text in ["s3", "s3/progress", "s3/log"] {
+    for text in ["s3", "s3/progress", "s3/log", "s3:working", "s3[done]"] {
         assert!(refusal(&path(text), true).is_some(), "{text}");
     }
-    for text in ["s3/pr", "s3/s", "s3/t2"] {
+    for text in ["s3/pr", "s3/s", "s3/t2", "s3:-done/pr"] {
         assert_eq!(refusal(&path(text), true), None, "{text}");
     }
 }

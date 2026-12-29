@@ -943,6 +943,10 @@ shoal view 'm[memory/free<2GiB | paused]/name'
 literals. A step takes `:` filters or a condition, not both:
 `s:-done[priority>80]` is refused, suggesting `'s[!done & priority>80]'`.
 
+Either also follows one entity, which the path then reaches only while it is
+in that state: `pr42:merged`, `s3/review2:finished,cancelled`,
+`'m1[memory/free>20GiB]'`.
+
 ### Schemas
 
 `shoal view <path> --schema` describes what may follow a path: its properties

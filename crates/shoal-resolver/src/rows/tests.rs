@@ -224,3 +224,18 @@ async fn whole_paths_name_the_owner_that_a_reader_leaves_out() {
     let texts: Vec<String> = whole.iter().map(ToString::to_string).collect();
     assert_eq!(texts, ["s3/t2/state", "r12/pr:open"]);
 }
+
+#[tokio::test]
+async fn a_property_whose_read_failed_says_why_beside_the_others() {
+    let daemon = crate::stand_in::StandIn {
+        checks_error: Some("CI lookup failed: HTTP 500"),
+        ..stand_in()
+    };
+    let texts = ["r12/pr42/title", "r12/pr42/checks", "r12/pr42/conflicted"];
+    let rows = rows_of(&daemon, Caller::root(), Layout::Fitting, &texts).await;
+    let [row] = <[ViewRow; 1]>::try_from(rows.unwrap().rows).unwrap();
+    let read: Vec<Property> = row.fields.iter().map(|field| field.property).collect();
+    assert_eq!(read, [Property::Title, Property::Conflicted]);
+    let error = row.error.unwrap();
+    assert_eq!(error, "checks is unknown: CI lookup failed: HTTP 500");
+}

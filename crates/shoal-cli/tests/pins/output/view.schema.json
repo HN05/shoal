@@ -2831,6 +2831,18 @@
       "oneOf": [
         {
           "properties": {
+            "condition": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "filters": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "items": {
               "items": {
                 "$ref": "#/$defs/StepSchema"
@@ -2865,6 +2877,7 @@
             "properties",
             "sections",
             "steps",
+            "filters",
             "items"
           ],
           "type": "object"

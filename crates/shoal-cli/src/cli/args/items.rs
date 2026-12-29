@@ -499,7 +499,7 @@ fn paths(word: &str) -> Result<Option<Vec<Path>>> {
         Err(
             refusal @ (Refusal::Step { .. }
             | Refusal::Filter { .. }
-            | Refusal::FilteredOne(_)
+            | Refusal::FilteredOwner(_)
             | Refusal::Hierarchy { .. }
             | Refusal::Member { .. }
             | Refusal::Beyond { .. }

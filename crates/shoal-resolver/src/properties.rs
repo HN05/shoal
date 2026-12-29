@@ -1,10 +1,11 @@
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, bail};
+use shoal_forge_types::activity::status::StatusRead;
 use shoal_protocol::entities::Entity;
 use shoal_protocol::status_lines::{Checks, Line};
 use shoal_selectors::{Property, Selector, Value};
 
 use crate::daemon::SpaceFacts;
-use crate::lines::Describing;
+use crate::lines::{Describing, ReadPr};
 use crate::sets::Candidate;
 
 /// What a member's properties read: a space's facts and a repository's
@@ -14,20 +15,23 @@ use crate::sets::Candidate;
 pub(crate) enum Held {
     Space(Box<SpaceFacts>),
     Repository { name: String },
+    Pr(ReadPr),
     Line(Line),
 }
 
 impl Held {
     /// The value of `property`; none where the entity does not record it,
-    /// such as the free memory of a machine that never reported it.
-    pub(crate) fn value(&self, property: Property) -> Option<Value> {
-        match self {
+    /// such as the free memory of a machine that never reported it. An error
+    /// where a failed lookup leaves the value unknown.
+    pub(crate) fn value(&self, property: Property) -> Result<Option<Value>> {
+        Ok(match self {
             Self::Space(facts) => of_space(facts, property),
             Self::Repository { name } => {
                 (property == Property::Name).then(|| Value::Text(name.clone()))
             }
+            Self::Pr(pr) => return of_pr(pr, property),
             Self::Line(line) => of_line(line, property),
-        }
+        })
     }
 }
 
@@ -42,9 +46,48 @@ impl Describing<'_> {
                     name: registered.repository.name.clone(),
                 }
             }
+            (Selector::Pr(item), Entity::Item { .. }) => Held::Pr(self.pr(item).await?),
             _ => Held::Line(self.line(candidate).await?),
         })
     }
+}
+
+/// The value of a PR's `property`, an error where the read that gives it
+/// failed or the forge has not worked it out.
+fn of_pr(pr: &ReadPr, property: Property) -> Result<Option<Value>> {
+    let ReadPr {
+        line,
+        conflicts,
+        failed,
+    } = pr;
+    let checks = line.state.checks.as_ref();
+    let read = match property {
+        Property::State | Property::Conflicted => Some(StatusRead::Pull),
+        // A failed check outweighs whatever else a read would find.
+        Property::Checks if matches!(checks, Some(Checks::Failed { .. })) => None,
+        Property::Checks => Some(StatusRead::Checks),
+        Property::Decision => Some(StatusRead::Reviews),
+        _ => None,
+    };
+    if let Some(why) = read.and_then(|read| failed.why(read)) {
+        bail!("{property} is unknown: {why}");
+    }
+    let text = |text: &str| Some(Value::Text(text.to_owned()));
+    Ok(match property {
+        Property::Checks => checks.and_then(|checks| {
+            text(match checks {
+                Checks::Passed => "passed",
+                Checks::Pending => "pending",
+                Checks::Failed { .. } => "failed",
+            })
+        }),
+        Property::Decision => (line.state.review).and_then(|review| text(&review.to_string())),
+        Property::Conflicted => match conflicts {
+            Some(conflicts) => Some(Value::Bool(*conflicts)),
+            None => bail!("{property} is unknown: the forge has not said whether the PR conflicts"),
+        },
+        _ => of_line(&Line::Pr(line.clone()), property),
+    })
 }
 
 fn of_space(facts: &SpaceFacts, property: Property) -> Option<Value> {
@@ -76,16 +119,6 @@ fn of_line(line: &Line, property: Property) -> Option<Value> {
         }
         (Line::Machine(machine), Property::MemoryFree) => machine.memory_free.map(Value::Bytes),
         (Line::Machine(machine), Property::Paused) => Some(Value::Bool(machine.paused)),
-        (Line::Pr(pr), Property::Checks) => text(
-            match pr.state.checks.as_ref()? {
-                Checks::Passed => "passed",
-                Checks::Pending => "pending",
-                Checks::Failed { .. } => "failed",
-            }
-            .to_owned(),
-        ),
-        (Line::Pr(pr), Property::Decision) => text(pr.state.review?.to_string()),
-        (Line::Pr(pr), Property::Conflicted) => Some(Value::Bool(pr.state.conflicts)),
         _ => None,
     }
 }

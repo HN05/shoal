@@ -9,7 +9,8 @@ use crate::{Filter, Filters, Kind, Predicate, Reader, Refusal, Relation, Selecto
 
 /// A chain of steps, each from the set before it: `m1/s:-done/pr` is the
 /// PRs of the spaces on machine 1 that are not done. Without an entity to
-/// start from, the first step is a kind alone, such as `pr`.
+/// start from, the first step is a kind alone, such as `pr`. A narrowed
+/// entity is a set too: `pr42:merged` holds PR 42 once it merged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Set {
     from: Option<Selector>,
@@ -25,6 +26,9 @@ pub struct Step {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Way {
+    /// The entity the set starts from itself, only as its first step, which
+    /// narrows it as in `pr42:merged`.
+    Itself,
     /// `/k`: the entities of kind `k` one relation away.
     To(Kind),
     /// `//k`: those, and the children of each in `k`'s hierarchy,
@@ -72,7 +76,7 @@ impl Set {
     }
 
     /// The same steps from `from`, an entity of the kind it starts from.
-    pub(crate) fn starting(&self, from: Selector) -> Self {
+    pub fn starting(&self, from: Selector) -> Self {
         Self {
             from: Some(from),
             steps: self.steps.clone(),
@@ -114,13 +118,14 @@ impl Set {
         for step in &self.steps {
             let kind = match step.way {
                 Way::To(kind) | Way::Down(kind) => kind,
+                Way::Itself => from.expect("a narrowed entity starts its set"),
                 Way::Up => from.expect("`..` follows a kind"),
             };
             let relation = match step.way {
                 Way::To(kind) | Way::Down(kind) => {
                     from.and_then(|from| Relation::between(from, kind))
                 }
-                Way::Up => None,
+                Way::Itself | Way::Up => None,
             };
             let names_states =
                 (step.predicate.as_ref()).is_some_and(|predicate| !predicate.states().is_empty());
@@ -173,18 +178,23 @@ fn defaulting(from: Option<Kind>, kind: Kind, relation: Option<Relation>) -> Opt
 impl Query {
     pub fn parse(text: &str) -> Result<Self, Refusal> {
         let segments = crate::paths::segments(text)?;
-        let Some(at) = segments.iter().position(|segment| starts_steps(segment)) else {
-            return match text.contains([':', '[']) {
-                true => Err(Refusal::FilteredOne(text.to_owned())),
-                false => Selector::parse(text).map(Self::One),
-            };
+        let at = (segments.iter())
+            .position(|segment| starts_steps(segment))
+            .unwrap_or(segments.len());
+        let (entity, onward) = segments.split_at(at);
+        let (from, itself) = match entity {
+            [] => (None, None),
+            entity => {
+                let (from, itself) = chain_start(text, entity)?;
+                (Some(from), itself)
+            }
         };
-        let from = match at {
-            0 => None,
-            at => Some(chain_start(text, &segments[..at].join("/"))?),
-        };
-        let steps = steps(text, from.map(|from| from.kind()), &segments[at..])?;
-        Ok(Self::Set(Set { from, steps }))
+        let onward = steps(text, from.map(|from| from.kind()), onward)?;
+        let steps: Vec<Step> = itself.into_iter().chain(onward).collect();
+        Ok(match (from, steps.as_slice()) {
+            (Some(from), []) => Self::One(from),
+            _ => Self::Set(Set { from, steps }),
+        })
     }
 
     pub fn kind(&self) -> Kind {
@@ -247,11 +257,25 @@ pub(crate) fn head(segment: &str) -> &str {
     &segment[..end]
 }
 
-fn chain_start(text: &str, from: &str) -> Result<Selector, Refusal> {
-    if from.contains([':', '[']) {
-        return Err(Refusal::FilteredOne(text.to_owned()));
+/// The entity `segments` name, with the step that narrows it where its last
+/// segment does, as in `r12/pr42:merged`.
+fn chain_start(text: &str, segments: &[&str]) -> Result<(Selector, Option<Step>), Refusal> {
+    let (last, owners) = segments.split_last().expect("an entity takes a segment");
+    if owners.iter().any(|owner| owner.contains([':', '['])) {
+        return Err(Refusal::FilteredOwner(text.to_owned()));
     }
-    Selector::parse(from)
+    let narrowed = Narrowed::of(text, last)?;
+    let entity: Vec<&str> = (owners.iter().copied())
+        .chain(std::iter::once(narrowed.head))
+        .collect();
+    let from = Selector::parse(&entity.join("/"))?;
+    let (filters, predicate) = narrowed.read(text, last, from.kind())?;
+    let itself = (filters.is_some() || predicate.is_some()).then_some(Step {
+        way: Way::Itself,
+        filters,
+        predicate,
+    });
+    Ok((from, itself))
 }
 
 fn steps(text: &str, mut from: Option<Kind>, segments: &[&str]) -> Result<Vec<Step>, Refusal> {
@@ -266,12 +290,8 @@ fn steps(text: &str, mut from: Option<Kind>, segments: &[&str]) -> Result<Vec<St
             down = true;
             continue;
         }
-        let Narrowed {
-            head,
-            filters,
-            predicate,
-        } = Narrowed::of(text, segment)?;
-        let (way, kind) = match head {
+        let narrowed = Narrowed::of(text, segment)?;
+        let (way, kind) = match narrowed.head {
             UP => {
                 let kind = from.filter(|_| !down).ok_or_else(malformed)?;
                 (Way::Up, hierarchical(text, kind)?)
@@ -290,12 +310,7 @@ fn steps(text: &str, mut from: Option<Kind>, segments: &[&str]) -> Result<Vec<St
             }
             _ => return Err(Refusal::Chain(text.to_owned())),
         };
-        let filters = (filters.map(|filters| Filters::parse(text, kind, filters))).transpose()?;
-        let predicate =
-            (predicate.map(|predicate| Predicate::parse(text, kind, predicate))).transpose()?;
-        if let (Some(filters), Some(predicate)) = (&filters, &predicate) {
-            return Err(mixed(text, segment, head, filters, predicate));
-        }
+        let (filters, predicate) = narrowed.read(text, segment, kind)?;
         steps.push(Step {
             way,
             filters,
@@ -310,7 +325,7 @@ fn steps(text: &str, mut from: Option<Kind>, segments: &[&str]) -> Result<Vec<St
     }
 }
 
-/// A step's segment split into the kind it names and the filters or the
+/// A segment split into the kind or the entity it names and the filters or the
 /// condition that narrow it, as in `pr:failing` or `s[priority>80]`.
 struct Narrowed<'a> {
     head: &'a str,
@@ -348,6 +363,25 @@ impl<'a> Narrowed<'a> {
             filters,
             predicate: Some(predicate),
         })
+    }
+
+    /// The filters or the condition, never both, that it narrows `kind` by.
+    fn read(
+        &self,
+        text: &str,
+        segment: &str,
+        kind: Kind,
+    ) -> Result<(Option<Filters>, Option<Predicate>), Refusal> {
+        let filters = (self.filters)
+            .map(|filters| Filters::parse(text, kind, filters))
+            .transpose()?;
+        let predicate = (self.predicate)
+            .map(|predicate| Predicate::parse(text, kind, predicate))
+            .transpose()?;
+        if let (Some(filters), Some(predicate)) = (&filters, &predicate) {
+            return Err(mixed(text, segment, self.head, filters, predicate));
+        }
+        Ok((filters, predicate))
     }
 }
 
@@ -423,10 +457,12 @@ impl fmt::Display for Set {
             write!(f, "{from}")?;
         }
         for (at, step) in self.steps.iter().enumerate() {
-            if at > 0 || self.from.is_some() {
+            let follows = at > 0 || self.from.is_some();
+            if follows && step.way != Way::Itself {
                 f.write_str("/")?;
             }
             match step.way {
+                Way::Itself => {}
                 Way::To(kind) => f.write_str(kind.prefix())?,
                 Way::Down(kind) => write!(f, "/{}", kind.prefix())?,
                 Way::Up => f.write_str(UP)?,

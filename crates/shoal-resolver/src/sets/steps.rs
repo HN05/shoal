@@ -18,12 +18,16 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::alerts::Alert;
 use shoal_protocol::entities::Entity;
 use shoal_protocol::item_numbers::{ItemKind, ItemNumber};
+use shoal_protocol::refusal::{Reason, Refusal};
 use shoal_protocol::threads::Thread;
-use shoal_selectors::{Filter, Kind, Relation, RepositoryItem, Selector, SpaceItem, Walk};
+use shoal_selectors::{
+    Filter, Kind, Reader, Relation, RepositoryItem, Selector, SpaceItem, Walk, Way,
+};
 
 use super::graph::{self, Candidate, Graph, Shared};
 use super::states;
-use crate::daemon::{Daemon, Listed, RegisteredRepository, SpaceFacts};
+use crate::daemon::{Daemon, Listed, Numbered, RegisteredRepository, SpaceFacts};
+use crate::lines::Describing;
 
 /// A step reads the states of its filters and condition from the forge
 /// only when they are named.
@@ -36,6 +40,15 @@ pub(crate) struct Stepping<'a> {
 }
 
 impl Stepping<'_> {
+    pub(crate) fn describing(&self) -> Describing<'_> {
+        Describing {
+            daemon: self.daemon,
+            caller: self.caller,
+            graph: self.graph,
+            reader: Reader::default(),
+        }
+    }
+
     fn members<T>(&self, listed: Listed<T>, what: impl FnOnce() -> String) -> Vec<T> {
         if !listed.complete {
             self.leave_out(format!(
@@ -84,7 +97,14 @@ impl Stepping<'_> {
     /// the merge queue, from its forge.
     fn reads_forge_of(&self, item: &ItemRef) -> bool {
         let pr = item.kind() == LinkKind::Pr;
-        self.names_state() || (pr && (self.names_checks() || self.names_queue()))
+        self.reads_state() || (pr && (self.names_checks() || self.names_queue()))
+    }
+
+    /// Whether a step reads the state of each item it reaches: where a filter
+    /// names one, and always for a narrowed entity, so that one that is gone
+    /// is refused.
+    fn reads_state(&self) -> bool {
+        self.walk.way == Way::Itself || self.names_state()
     }
 
     fn names_state(&self) -> bool {
@@ -333,6 +353,73 @@ async fn from_run(
         Relation::RunAlerts => bail!(unrecorded_subjects(Kind::Ci)),
         other => bail!("no step {other:?} from a CI run"),
     })
+}
+
+/// `candidate`, a named entity, with the states it is in. One that is gone
+/// or whose states cannot be read is refused rather than left out, so that
+/// an empty set says that the entity is in another state.
+pub(crate) async fn itself(at: &Stepping<'_>, candidate: &Candidate) -> Result<Vec<Candidate>> {
+    if at.walk.named().is_empty() {
+        return Ok(vec![candidate.clone()]);
+    }
+    let selector = candidate.selector;
+    let holds = match &candidate.entity {
+        Entity::Space { id, .. } => {
+            let Some(space) = at.graph.space(id) else {
+                match at.graph.partial.as_slice() {
+                    [] => return Err(unlisted(selector)),
+                    partial => bail!("the state of {selector} is unknown: {}", partial.join("; ")),
+                }
+            };
+            return Ok(graph::spaces(vec![space]));
+        }
+        Entity::Machine { id, .. } => {
+            let machine = at.graph.machine(id).ok_or_else(|| unlisted(selector))?;
+            return Ok(vec![graph::machine_candidate(machine)]);
+        }
+        Entity::Item { url } => {
+            let (Selector::Issue(item) | Selector::Pr(item) | Selector::Ci(item)) = selector else {
+                bail!("{selector} names no issue, PR or CI run");
+            };
+            forge_here(registered_of(at, item, url)?)?;
+            return linked_items(at, vec![url.clone()]).await;
+        }
+        Entity::Thread { number } => {
+            states::of_thread(&at.describing().read_thread(*number).await?)
+        }
+        Entity::Alert { number } => {
+            let alerts = at.daemon.alerts().held(at.caller).await?;
+            let held = (alerts.iter()).find(|alert| alert.id.unsigned_abs() == *number);
+            vec![states::of_alert(
+                held.ok_or_else(|| unlisted(selector))?.read,
+            )]
+        }
+        Entity::Review { workspace, number } => {
+            let reviews = at.daemon.reviews();
+            match reviews.numbered(at.caller, workspace, *number).await? {
+                Numbered::Here(review) => vec![states::of_review(review.state)],
+                Numbered::Absent => return Err(unlisted(selector)),
+                Numbered::Elsewhere => {
+                    bail!(
+                        "another machine keeps {selector}, whose state this machine does not read"
+                    )
+                }
+            }
+        }
+        Entity::PrReview { .. } => bail!("Shoal does not read the state of a forge's review yet"),
+        Entity::Repository { .. }
+        | Entity::Approval { .. }
+        | Entity::ThreadPost { .. }
+        | Entity::ItemPost { .. } => Vec::new(),
+    };
+    Ok(vec![Candidate {
+        holds,
+        ..candidate.clone()
+    }])
+}
+
+fn unlisted(selector: Selector) -> anyhow::Error {
+    Refusal::new(Reason::NotFound, format!("{selector} is gone")).into()
 }
 
 /// The parent of `candidate` in its kind's hierarchy: a space's parent
@@ -722,7 +809,7 @@ async fn own_states(
     registered: &RegisteredRepository,
     url: &ItemRef,
 ) -> Result<Vec<Filter>> {
-    let mut holds = match at.names_state() {
+    let mut holds = match at.reads_state() {
         true => linked_states(at, registered, url).await?,
         false => Vec::new(),
     };

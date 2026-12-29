@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{Entities, Kind, Member, Op, Path, Property, Query, Section, Set, Type};
+use crate::{Entities, Kind, Member, Op, Path, Property, Query, Section, Selector, Set, Type};
 
 /// What a path names and what may follow it, from the closed tables that
 /// parse and complete paths. It reads no entity, so it is the same for an
@@ -20,6 +20,8 @@ pub enum Described {
     Entity {
         #[serde(flatten)]
         members: Members,
+        #[serde(flatten)]
+        narrowing: Narrowing,
         /// The items it numbers, each of which may follow it.
         items: Vec<StepSchema>,
     },
@@ -28,6 +30,9 @@ pub enum Described {
         members: Members,
         #[serde(flatten)]
         narrowing: Narrowing,
+        /// The filters it has without naming any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<String>,
     },
     Property(PropertySchema),
     Section(SectionSchema),
@@ -76,14 +81,11 @@ pub struct StepSchema {
     pub kind: Kind,
 }
 
-/// What may still narrow the last step of a set, which takes filters or a
-/// condition, never both.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// What may still narrow an entity or the last step of a set, which takes
+/// filters or a condition, never both.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Narrowing {
     pub filters: Vec<String>,
-    /// The filters it has without naming any.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub default: Option<String>,
     /// It with a condition; none where it is narrowed already.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub condition: Option<String>,
@@ -104,15 +106,17 @@ impl Schema {
             (None, Entities::Query(Query::Set(set))) => Described::Set {
                 members: Members::of(kind),
                 narrowing: Narrowing::of(set),
+                default: set.default_filters().map(|filters| filters.to_string()),
             },
             (None, Entities::Current(_)) => Described::Entity {
                 members: Members {
                     steps: Vec::new(),
                     ..Members::of(kind)
                 },
+                narrowing: Narrowing::default(),
                 items: Vec::new(),
             },
-            (None, Entities::Query(Query::One(_))) => Described::entity(kind),
+            (None, Entities::Query(Query::One(entity))) => Described::entity(*entity),
         };
         Self {
             path: path.to_string(),
@@ -133,6 +137,7 @@ impl Schema {
                     sections: Vec::new(),
                     steps: Vec::new(),
                 },
+                narrowing: Narrowing::default(),
                 items: Vec::new(),
             },
         }
@@ -140,7 +145,8 @@ impl Schema {
 }
 
 impl Described {
-    fn entity(kind: Kind) -> Self {
+    fn entity(entity: Selector) -> Self {
+        let kind = entity.kind();
         let numbered = |item: &Kind| item.owner() == Some(kind) || item.within().contains(&kind);
         let items = (Kind::ALL.into_iter())
             .filter(numbered)
@@ -151,6 +157,10 @@ impl Described {
             .collect();
         Self::Entity {
             members: Members::of(kind),
+            narrowing: Narrowing {
+                filters: Narrowing::filters(kind),
+                condition: Narrowing::condition(&entity, kind),
+            },
             items,
         }
     }
@@ -201,16 +211,23 @@ impl SectionSchema {
 impl Narrowing {
     fn of(set: &Set) -> Self {
         let kind = set.kind();
-        let filters = match set.takes_filters() {
-            true => kind.filters(),
-            false => &[],
-        };
-        let first = Property::of(kind).first().filter(|_| set.takes_condition());
         Self {
-            filters: filters.iter().map(|filter| format!(":{filter}")).collect(),
-            default: set.default_filters().map(|filters| filters.to_string()),
-            condition: first.map(|property| format!("{set}[{}]", property.comparison())),
+            filters: match set.takes_filters() {
+                true => Self::filters(kind),
+                false => Vec::new(),
+            },
+            condition: Self::condition(set, kind).filter(|_| set.takes_condition()),
         }
+    }
+
+    fn filters(kind: Kind) -> Vec<String> {
+        let filters = kind.filters().iter();
+        filters.map(|filter| format!(":{filter}")).collect()
+    }
+
+    fn condition(narrowed: &impl std::fmt::Display, kind: Kind) -> Option<String> {
+        let property = Property::of(kind).first()?;
+        Some(format!("{narrowed}[{}]", property.comparison()))
     }
 }
 

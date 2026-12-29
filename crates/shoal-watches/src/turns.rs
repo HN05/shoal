@@ -3,7 +3,7 @@
 //! by watches could wake it, or another one, without end.
 use shoal_ids::space_ids::SpaceId;
 use shoal_selectors::{
-    Entities, Filter, Kind, Member, Path, Predicate, Property, Query, Section, Selector, Walk,
+    Entities, Filter, Kind, Member, Path, Predicate, Property, Query, Section, Selector, Walk, Way,
 };
 use shoal_store::State;
 
@@ -42,7 +42,7 @@ pub(crate) fn refusal(path: &Path, own: bool) -> Option<String> {
         (step.predicate.as_ref())
             .is_some_and(|condition| condition.properties().contains(&Property::Agents))
     };
-    if own && let Entities::Query(Query::One(Selector::Space(_))) = &path.entities {
+    if own && names_its_root(path) {
         return Some(format!(
             "{path} is of the space that would watch it, which knows what it does itself; \
              watch what it reaches, such as its PRs or the spaces below it"
@@ -61,6 +61,18 @@ pub(crate) fn refusal(path: &Path, own: bool) -> Option<String> {
              wake the space without end; pick them by what they come to, such as s:-done"
         )
     })
+}
+
+/// Whether the entity `path` starts from, a space, is all it reaches.
+fn names_its_root(path: &Path) -> bool {
+    match &path.entities {
+        Entities::Query(Query::One(selector)) => matches!(selector, Selector::Space(_)),
+        Entities::Query(Query::Set(set)) => {
+            matches!(set.from(), Some(Selector::Space(_)))
+                && set.walk().iter().all(|step| step.way == Way::Itself)
+        }
+        Entities::Current(_) => false,
+    }
 }
 
 fn steps(path: &Path) -> Vec<Walk> {

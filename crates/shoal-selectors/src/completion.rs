@@ -46,15 +46,15 @@ pub enum Typing {
         taken: Vec<String>,
         head: String,
     },
-    /// A filter of a set of `kind`, after `head`, which ends in the `:` or
+    /// A filter of an entity or a set of `kind`, after `head`, which ends in the `:` or
     /// `,` before it, and in `-` for a negated one.
     Filter { kind: Kind, head: String },
-    /// A word of a condition on a set, after its `[`.
+    /// A word of a condition on an entity or a set, after its `[`.
     Condition(Condition),
     /// The name of an entry of a section of `owner`, after
     /// `owner/section/`.
     Entry { owner: Selector, section: Section },
-    /// Nothing completes, such as after a filtered entity.
+    /// Nothing completes, such as after a condition.
     Nothing,
 }
 
@@ -105,13 +105,13 @@ impl Typing {
             return Self::Nothing;
         }
         if let Some(colon) = last.find(':') {
-            let set = &word[..word.len() - last.len() + colon];
-            return match Query::parse(set) {
-                Ok(Query::Set(set)) => Self::Filter {
-                    kind: set.kind(),
+            let narrowed = &word[..word.len() - last.len() + colon];
+            return match Query::parse(narrowed) {
+                Ok(narrowed) => Self::Filter {
+                    kind: narrowed.kind(),
                     head: filter_head(word),
                 },
-                _ => Self::Nothing,
+                Err(_) => Self::Nothing,
             };
         }
         if before.is_empty() {

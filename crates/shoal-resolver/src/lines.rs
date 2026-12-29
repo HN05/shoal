@@ -11,6 +11,7 @@ use crate::daemon::Daemon;
 use crate::sets::{self, Candidate, Graph};
 
 mod items;
+pub(crate) use items::ReadPr;
 mod numbered;
 mod spaces;
 
@@ -139,7 +140,7 @@ impl Describing<'_> {
             (Selector::Issue(item), Entity::Item { url }) => {
                 Line::Issue(self.issue(item, url).await?)
             }
-            (Selector::Pr(item), Entity::Item { .. }) => Line::Pr(self.pr(item).await?),
+            (Selector::Pr(item), Entity::Item { .. }) => Line::Pr(self.pr(item).await?.line),
             (Selector::Ci(item), Entity::Item { .. }) => Line::Ci(self.run(item).await?),
             (_, Entity::Thread { number }) => Line::Thread(self.thread(*number).await?),
             (_, Entity::Alert { number }) => Line::Alert(self.alert(*number).await?),

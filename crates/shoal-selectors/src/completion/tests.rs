@@ -79,8 +79,8 @@ fn an_entity_goes_on_with_middle_steps_down_and_up() {
 }
 
 #[test]
-fn a_filtered_entity_and_an_unknown_owner_complete_nothing() {
-    for word in ["s12:", "x9/", "./"] {
+fn an_unknown_owner_completes_nothing() {
+    for word in ["x9:", "x9/", "./", "r12:open/pr4"] {
         assert_eq!(Typing::of(word), Typing::Nothing, "{word}");
     }
 }
@@ -239,13 +239,21 @@ fn a_condition_offers_states_and_properties_then_the_units_of_a_size() {
         words.contains(&"m[paused | memory/free".to_owned()),
         "{words:?}"
     );
+    let words = texts(VIEW, "s3[");
+    assert!(words.contains(&"s3[done".to_owned()), "{words:?}");
     let units = texts(VIEW, "m[memory/free<10");
     assert!(
         units.contains(&"m[memory/free<10GiB".to_owned()),
         "{units:?}"
     );
     assert_eq!(texts(VIEW, "s[chat="), ["s[chat=true", "s[chat=false"]);
-    for typed in ["s[name=\"do", "s[priority>8", "s:done[", "s3[", "s[done "] {
+    for typed in [
+        "s[name=\"do",
+        "s[priority>8",
+        "s:done[",
+        "s3:done[",
+        "s[done ",
+    ] {
         assert!(texts(VIEW, typed).is_empty(), "{typed}");
     }
 }
@@ -269,6 +277,7 @@ fn a_filter_offers_the_states_of_its_sets_kind() {
     assert_eq!(negated.len(), Kind::Space.filters().len());
     assert!(negated.contains(&"m1/s:-done".to_owned()), "{negated:?}");
     assert_eq!(texts(STATUS, "a:"), ["a:unread", "a:read"]);
+    assert_eq!(texts(STATUS, "a8:"), ["a8:unread", "a8:read"]);
 }
 
 #[test]

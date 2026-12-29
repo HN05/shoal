@@ -11,7 +11,7 @@ use futures_util::future::{BoxFuture, FutureExt as _};
 use serde_json::json;
 use shoal_daemon_base::callers::Caller;
 use shoal_forge_types::PullRequest;
-use shoal_forge_types::activity::status::{CheckResult, PrStatus, ReviewState};
+use shoal_forge_types::activity::status::{CheckResult, PrStatus, ReviewState, StatusRead};
 use shoal_forge_types::ci::JobState;
 use shoal_forge_types::ci::check_state::CheckState;
 use shoal_forge_types::ci::run_action::Run;
@@ -71,6 +71,10 @@ pub(crate) struct StandIn {
     pub queue_error: Option<&'static str>,
     /// The queued PRs in the queue's batch.
     pub in_batch: Vec<u64>,
+    /// The open PRs whose conflicts the forge has not worked out.
+    pub untried_merges: Vec<u64>,
+    /// The error reads of PRs' checks fail with, when they fail.
+    pub checks_error: Option<&'static str>,
 }
 
 pub(crate) const FORGE: &str = "https://forge.example/team/shoal";
@@ -415,6 +419,8 @@ pub(crate) fn stand_in() -> StandIn {
         queued: Vec::new(),
         queue_error: None,
         in_batch: Vec::new(),
+        untried_merges: Vec::new(),
+        checks_error: None,
     }
 }
 
@@ -897,6 +903,14 @@ impl Forge for StandIn {
     ) -> BoxFuture<'a, Result<PrStatus>> {
         let found = (self.items.iter()).find(|item| item.number == number && item.pr.is_some());
         let status = found.map(|item| {
+            if let Some(error) = self.checks_error {
+                let mut status = PrStatus {
+                    merge_conflicts: Some(false),
+                    ..PrStatus::new(item.url.clone(), Some(item.state))
+                };
+                status.fail(StatusRead::Checks, error.to_owned());
+                return status;
+            }
             let ran = |run: &&Run| run.pull.map(|pull| pull.get()) == Some(number);
             let checks = (self.runs.iter().filter(ran))
                 .map(|run| CheckResult {
@@ -911,6 +925,7 @@ impl Forge for StandIn {
                 .collect();
             PrStatus {
                 checks,
+                merge_conflicts: (!self.untried_merges.contains(&number)).then_some(false),
                 review: (number == 42).then_some(ReviewState::ChangesRequested),
                 ..PrStatus::new(item.url.clone(), Some(item.state))
             }

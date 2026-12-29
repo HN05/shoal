@@ -415,7 +415,9 @@ fn named_entries_complete_only_for_a_caller_who_reads_their_space() {
         let mut scoped = fixture.command();
         scoped.env("SHOAL_SCOPE_TOKEN", &token);
         let shown = fixture.ok_from(&mut scoped, &["view", path, "--schema"]);
-        shown.to_string().replace(&format!("\"{path}\""), "PATH")
+        (shown.to_string())
+            .replace(&format!("\"{path}\""), "PATH")
+            .replace(&format!("\"{path}["), "PATH[")
     };
     assert_eq!(schema("s1"), schema("s99"));
     fixture.end_chat_agent(&id);

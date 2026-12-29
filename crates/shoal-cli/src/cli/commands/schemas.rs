@@ -153,13 +153,22 @@ fn schema_lines(shown: &PathSchema, palette: Palette) -> Vec<String> {
     };
     let mut sections: Vec<(&str, Vec<(String, String)>)> = Vec::new();
     match names {
-        Described::Entity { members, items } => {
+        Described::Entity {
+            members,
+            narrowing,
+            items,
+        } => {
             sections.extend(member_rows(members));
+            sections.push(("Filters", narrowing_rows(narrowing, None)));
             sections.push(("Items", items.iter().map(item_row).collect()));
         }
-        Described::Set { members, narrowing } => {
+        Described::Set {
+            members,
+            narrowing,
+            default,
+        } => {
             sections.extend(member_rows(members));
-            sections.push(("Filters", narrowing_rows(narrowing)));
+            sections.push(("Filters", narrowing_rows(narrowing, default.as_deref())));
         }
         Described::Property(property) => {
             sections.push(("Comparison", comparison_rows(property)));
@@ -229,12 +238,12 @@ fn item_row(item: &StepSchema) -> (String, String) {
     (item.path.clone(), item.kind.noun().to_owned())
 }
 
-fn narrowing_rows(narrowing: &Narrowing) -> Vec<(String, String)> {
+fn narrowing_rows(narrowing: &Narrowing, default: Option<&str>) -> Vec<(String, String)> {
     let mut rows: Vec<(String, String)> = (narrowing.filters.iter())
         .map(|filter| (filter.clone(), String::new()))
         .collect();
-    if let Some(default) = &narrowing.default {
-        rows.push(("default".to_owned(), default.clone()));
+    if let Some(default) = default {
+        rows.push(("default".to_owned(), default.to_owned()));
     }
     if let Some(condition) = &narrowing.condition {
         rows.push(("condition".to_owned(), format!("'{condition}'")));

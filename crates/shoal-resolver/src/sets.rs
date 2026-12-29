@@ -4,7 +4,7 @@ use anyhow::Result;
 use shoal_daemon_base::callers::Caller;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Members, Page, Resolved};
-use shoal_selectors::{Kind, Query, Relation, Selector, Set, Walk};
+use shoal_selectors::{Kind, Query, Relation, Selector, Set, Walk, Way};
 
 use crate::daemon::Daemon;
 use crate::resolution::{Context, canonical_thread, one};
@@ -242,11 +242,15 @@ async fn first(
     let (daemon, caller) = (at.daemon, at.caller);
     if let Some(from) = set.from() {
         let (entity, from) = one(daemon, caller, context, from).await?;
+        let shared = match walk.way {
+            Way::Itself => shared(daemon, caller, &entity).await?,
+            Way::To(_) | Way::Down(_) | Way::Up => None,
+        };
         let start = [Candidate {
             selector: from,
             entity,
             holds: Vec::new(),
-            shared: None,
+            shared,
             queue_position: None,
         }];
         return chains::walk(at, walk, &start, Elsewhere::Refuse).await;
@@ -254,13 +258,13 @@ async fn first(
     let kind = walk.kind;
     let Some(owner) = kind.owner() else {
         let found = every(daemon, caller, at.graph, kind).await?;
-        return Ok(chains::kept(at, walk, found).await);
+        return chains::kept(at, walk, found).await;
     };
     let from = context_owner(context, owner).ok_or_else(|| ownerless(set, owner))?;
     let (entity, from) = one(daemon, caller, context, from).await?;
     let relation = Relation::between(owner, kind).expect("an owner steps to the kind it numbers");
     let found = steps::step(at, relation, from, &entity).await?;
-    Ok(chains::kept(at, walk, found).await)
+    chains::kept(at, walk, found).await
 }
 
 fn context_owner(context: &Context, owner: Kind) -> Option<Selector> {

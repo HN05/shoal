@@ -15,7 +15,7 @@ fn a_set_or_an_entity_of_another_kind_than_a_space_is_shown_as_lines() {
         assert_eq!(shown(space), None, "{space}");
     }
     let refused = lines_of(Some("r12/pr:done")).unwrap_err().to_string();
-    assert!(refused.contains("takes no filter `done`"), "{refused}");
+    assert!(refused.contains("take no filter `done`"), "{refused}");
 }
 
 #[test]

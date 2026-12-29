@@ -45,14 +45,17 @@ pub(super) fn lines(
         .collect();
     let of_rows = std::iter::once(None).chain(views.iter().map(Some));
     (cells.iter().zip(of_rows))
-        .map(|(row, of)| match of.and_then(|of| of.error.as_ref()) {
-            Some(error) => format!("{}  {}", row[0], palette.paint(Style::Warning, error)),
-            None => {
-                let padded: Vec<String> = (row.iter().zip(&widths))
-                    .map(|(cell, width)| shoal_text::pad(cell, *width))
-                    .collect();
-                padded.join("  ").trim_end().to_owned()
+        .map(|(row, of)| {
+            let error = (of.and_then(|of| of.error.as_ref()))
+                .map(|error| palette.paint(Style::Warning, error).to_string());
+            if let (Some(error), Some([])) = (&error, of.map(|of| of.fields.as_slice())) {
+                return format!("{}  {error}", row[0]);
             }
+            let padded: Vec<String> = (row.iter().zip(&widths))
+                .map(|(cell, width)| shoal_text::pad(cell, *width))
+                .chain(error)
+                .collect();
+            padded.join("  ").trim_end().to_owned()
         })
         .collect()
 }

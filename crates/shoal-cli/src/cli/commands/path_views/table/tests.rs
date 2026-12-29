@@ -60,3 +60,21 @@ fn paths_that_reach_nothing_show_no_header() {
     let properties = properties(&paths(&["m/name"]));
     assert!(lines(&[], &properties, Palette::stdout(true)).is_empty());
 }
+
+#[test]
+fn a_row_keeps_what_was_read_before_why_the_rest_was_not() {
+    let views = [view(json!({
+        "selector": "pr42",
+        "entity": {"kind": "item", "url": "https://forge.example/team/shoal/pulls/42"},
+        "fields": [{"property": "title", "value": {"type": "text", "value": "Fix login"}}],
+        "error": "checks is unknown: HTTP 500",
+    }))];
+    let properties = properties(&paths(&["pr42/title,checks"]));
+    assert_eq!(
+        lines(&views, &properties, Palette::stdout(true)),
+        [
+            "      title      checks",
+            "pr42  Fix login  -       checks is unknown: HTTP 500",
+        ]
+    );
+}

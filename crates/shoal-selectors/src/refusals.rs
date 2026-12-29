@@ -46,7 +46,8 @@ pub enum Refusal {
         kind: Kind,
         name: String,
     },
-    FilteredOne(String),
+    /// Filters or a condition on the owner before an entity it numbers.
+    FilteredOwner(String),
     SetKind {
         text: String,
         given: Kind,
@@ -269,10 +270,10 @@ impl fmt::Display for Refusal {
                 ),
             },
             Self::Filter { text, kind, name } => match kind.filters() {
-                [] => write!(f, "`{text}`: a set of {}s takes no filter", kind.noun()),
+                [] => write!(f, "`{text}`: {}s take no filter", kind.noun()),
                 filters => write!(
                     f,
-                    "`{text}`: a set of {}s takes no filter `{name}`; it takes {}",
+                    "`{text}`: {}s take no filter `{name}`; they take {}",
                     kind.noun(),
                     alternatives(
                         &filters
@@ -288,9 +289,9 @@ impl fmt::Display for Refusal {
                 given.noun(),
                 nouns(kinds)
             ),
-            Self::FilteredOne(text) => write!(
+            Self::FilteredOwner(text) => write!(
                 f,
-                "`{text}` names one entity, which takes no filter: filter a set, such as r12/pr:open"
+                "`{text}` filters the owner of the entity it names: filter that entity, such as r12/pr42:open"
             ),
             Self::NoCurrent { text, kind } => write!(
                 f,

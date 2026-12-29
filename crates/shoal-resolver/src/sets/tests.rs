@@ -337,11 +337,14 @@ async fn a_thread_two_spaces_number_is_one_member_of_their_set() {
 async fn a_thread_named_by_two_spaces_numbers_is_one_member() {
     assert_eq!(named(&["s6/t1", "s3/t8"]).await, "s3/t8");
     assert_eq!(named(&["s6/t1", "s3/t"]).await, "s3/t8 s3/t2");
+    assert_eq!(named(&["s6/t1:open", "s3/t8:open"]).await, "s3/t8");
 }
 
 #[tokio::test]
 async fn a_post_named_through_two_spaces_numbers_of_its_thread_is_one_member() {
     assert_eq!(named(&["s6/t1/post1", "s3/t8/post1"]).await, "s6/t1/post1");
+    let narrowed = ["s6/t1/post1[text!=\"x\"]", "s3/t8/post1[text!=\"x\"]"];
+    assert_eq!(named(&narrowed).await, "s6/t1/post1");
 }
 
 #[tokio::test]
@@ -431,4 +434,102 @@ async fn a_condition_that_names_a_state_reaches_past_the_default_filter() {
 async fn an_empty_set_is_an_answer() {
     let members = conditioned(&["s[priority>100]"]).await;
     assert_eq!((members.members.len(), members.total), (0, 0));
+}
+
+#[tokio::test]
+async fn a_narrowed_entity_is_there_while_it_is_in_that_state() {
+    for (there, absent) in [
+        ("s5:done", "s3:done"),
+        ("m2:offline", "m2:online"),
+        ("r12/pr40:merged", "r12/pr42:merged"),
+        ("r12/pr42:failing", "r12/pr42:passing"),
+        ("r12/i8:open", "r12/i9:open"),
+        ("r12/ci2765:-queued:-running", "r12/ci2766:-queued:-running"),
+        ("a8:unread", "a7:unread"),
+        ("s3/t2:open", "s3/t2:resolved"),
+        ("s3/review2:finished", "s3/review2:pending,cancelled"),
+    ] {
+        let entity = there.split(':').next().unwrap();
+        assert_eq!(named(&[there]).await, entity, "{there}");
+        assert_eq!(named(&[absent]).await, "", "{absent}");
+    }
+}
+
+#[tokio::test]
+async fn a_narrowed_entity_takes_a_condition_and_steps_on() {
+    assert_eq!(named(&["s3[name=\"three\"]"]).await, "s3");
+    assert_eq!(named(&["s3[name=\"other\"]"]).await, "");
+    assert_eq!(named(&["s3:-done/s:done"]).await, "s5");
+    assert_eq!(named(&["s3:done/s"]).await, "");
+}
+
+/// An empty set would say that the entity is in another state.
+#[tokio::test]
+async fn a_narrowed_entity_whose_state_cannot_be_read_is_refused() {
+    for (text, why) in [
+        ("s4:done", "s4 is not a space you read"),
+        ("r9/pr1:merged", "registered on another machine"),
+        ("r12/pr999:merged", "999"),
+        ("r12/pr999:queued", "999"),
+        ("r12/pr999:-queued", "999"),
+        ("r12/pr999:failing", "999"),
+        ("r12/pr999[title=\"x\"]", "999"),
+        ("r9/pr1[!conflicted]", "another machine"),
+    ] {
+        let refused = members_in(None, &[text], Page::default()).await;
+        let refused = format!("{:#}", refused.unwrap_err());
+        assert!(refused.contains(why), "{refused}");
+    }
+}
+
+#[tokio::test]
+async fn a_condition_takes_no_failed_read_of_a_pr_for_a_value() {
+    let daemon = crate::stand_in::StandIn {
+        checks_error: Some("CI lookup failed: HTTP 500"),
+        queue_error: Some("the merge queue does not answer"),
+        ..stand_in()
+    };
+    let resolved = async |text: &str| {
+        let selectors = [text.parse().unwrap()];
+        resolve_set(&daemon, Caller::root(), None, &selectors, &Page::default()).await
+    };
+    for condition in ["checks=\"failed\"", "!checks=\"failed\""] {
+        let refused = resolved(&format!("r12/pr42[{condition}]"))
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains("HTTP 500"), "{refused:#}");
+    }
+    let listed = resolved("r12/pr[!checks=\"failed\"]").await.unwrap();
+    assert_eq!(shown(&listed), "");
+    let partial = listed.partial.join("; ");
+    assert!(partial.contains("HTTP 500"), "{partial}");
+    let known = resolved("r12/pr42[!conflicted & title!=\"x\"]")
+        .await
+        .unwrap();
+    assert_eq!(shown(&known), "r12/pr42");
+    let known = resolved("r12/pr[!conflicted]").await.unwrap();
+    assert_eq!(shown(&known), "r12/pr44 r12/pr43 r12/pr42");
+    assert!(known.partial.is_empty(), "{:?}", known.partial);
+}
+
+#[tokio::test]
+async fn conflicts_the_forge_has_not_worked_out_are_unknown() {
+    let daemon = crate::stand_in::StandIn {
+        untried_merges: vec![42],
+        ..stand_in()
+    };
+    let resolved = async |text: &str| {
+        let selectors = [text.parse().unwrap()];
+        resolve_set(&daemon, Caller::root(), None, &selectors, &Page::default()).await
+    };
+    for condition in ["conflicted", "!conflicted"] {
+        let refused = resolved(&format!("r12/pr42[{condition}]"))
+            .await
+            .unwrap_err();
+        assert!(refused.to_string().contains("has not said"), "{refused:#}");
+    }
+    let listed = resolved("r12/pr[!conflicted]").await.unwrap();
+    assert_eq!(shown(&listed), "r12/pr44 r12/pr43");
+    let partial = listed.partial.join("; ");
+    assert!(partial.contains("r12/pr42"), "{partial}");
 }

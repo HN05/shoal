@@ -51,13 +51,13 @@ impl Condition {
     /// The condition `word` leaves open at `open`, where something
     /// completes it.
     pub(super) fn of(word: &str, open: usize) -> Option<Self> {
-        let Ok(Query::Set(set)) = Query::parse(&word[..open]) else {
-            return None;
-        };
-        if !set.takes_condition() {
+        let narrowed = Query::parse(&word[..open]).ok()?;
+        if let Query::Set(set) = &narrowed
+            && !set.takes_condition()
+        {
             return None;
         }
-        let kind = set.kind();
+        let kind = narrowed.kind();
         let typed = &word[open + 1..];
         // An odd number of quotes leaves the last one's text open.
         let quotes = typed.replace("\\\\", "").replace("\\\"", "");

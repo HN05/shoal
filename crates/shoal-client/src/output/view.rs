@@ -45,7 +45,7 @@ pub struct EntityView {
     pub details: Option<Details>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fields: Vec<Field>,
-    /// Why its properties could not be read, which leaves `fields` empty.
+    /// Why the properties that `fields` lacks could not be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

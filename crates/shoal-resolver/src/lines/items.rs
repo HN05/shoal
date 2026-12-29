@@ -1,4 +1,5 @@
 use anyhow::{Result, bail};
+use shoal_forge_types::activity::status::{FailedReads, PrStatus};
 use shoal_forge_types::ci::JobState;
 use shoal_forge_types::items::item::ItemState;
 use shoal_forge_types::items::link::ItemKind as ForgeKind;
@@ -9,6 +10,23 @@ use shoal_selectors::{RepositoryItem, Selector};
 
 use super::Describing;
 use crate::sets::states;
+
+/// A PR with the reads of its status that failed.
+#[derive(Debug, Clone)]
+pub(crate) struct ReadPr {
+    pub line: PrLine,
+    /// None while the forge has not said, such as before it tried the merge.
+    pub conflicts: Option<bool>,
+    pub failed: FailedReads,
+}
+
+/// Only an open PR can conflict, so a forge is not asked about another.
+fn conflicts(status: &PrStatus) -> Option<bool> {
+    match status.state {
+        Some(ItemState::Merged | ItemState::Closed) => Some(false),
+        Some(ItemState::Open) | None => status.merge_conflicts,
+    }
+}
 
 impl Describing<'_> {
     pub(super) async fn issue(&self, item: RepositoryItem, url: &ItemRef) -> Result<IssueLine> {
@@ -24,18 +42,13 @@ impl Describing<'_> {
         })
     }
 
-    pub(super) async fn pr(&self, item: RepositoryItem) -> Result<PrLine> {
+    pub(crate) async fn pr(&self, item: RepositoryItem) -> Result<ReadPr> {
         let id = self.forge_of(item)?;
-        let (title, state) = self.pr_state(id, item.number).await?;
-        Ok(PrLine { title, state })
+        self.numbered_pr(id, item.number).await
     }
 
-    /// The title and state of the PR `number` of the repository `id`.
-    pub(super) async fn pr_state(
-        &self,
-        id: &RepositoryId,
-        number: u64,
-    ) -> Result<(String, PrState)> {
+    /// The PR `number` of the repository `id`.
+    pub(super) async fn numbered_pr(&self, id: &RepositoryId, number: u64) -> Result<ReadPr> {
         let forge = self.daemon.forge();
         let (item, status) = futures_util::future::try_join(
             forge.item(self.caller, id, ForgeKind::Pr, number),
@@ -50,7 +63,14 @@ impl Describing<'_> {
                 Err(error) => add_error(&mut state, format!("merge queue unread: {error:#}")),
             }
         }
-        Ok((item.title, state))
+        Ok(ReadPr {
+            line: PrLine {
+                title: item.title,
+                state,
+            },
+            conflicts: conflicts(&status),
+            failed: status.failed,
+        })
     }
 
     pub(super) async fn run(&self, item: RepositoryItem) -> Result<RunLine> {
@@ -98,4 +118,25 @@ fn add_error(state: &mut PrState, error: String) {
         Some(earlier) => format!("{earlier}; {error}"),
         None => error,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use shoal_forge_types::items::link::LinkKind;
+
+    use super::*;
+
+    #[test]
+    fn only_an_open_pr_leaves_its_conflicts_unknown() {
+        let read = |state, merge_conflicts| {
+            conflicts(&PrStatus {
+                merge_conflicts,
+                ..PrStatus::new(crate::stand_in::url(LinkKind::Pr, 42), Some(state))
+            })
+        };
+        assert_eq!(read(ItemState::Open, None), None);
+        assert_eq!(read(ItemState::Open, Some(true)), Some(true));
+        assert_eq!(read(ItemState::Merged, None), Some(false));
+        assert_eq!(read(ItemState::Closed, None), Some(false));
+    }
 }

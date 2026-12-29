@@ -12,6 +12,13 @@ fn parses(text: &str) {
     }
 }
 
+fn narrows(text: &str, narrowing: &Narrowing) {
+    for filter in &narrowing.filters {
+        parses(&format!("{text}{filter}"));
+    }
+    narrowing.condition.iter().for_each(|text| parses(text));
+}
+
 fn members(schema: &Schema) -> &Members {
     match &schema.names {
         Described::Entity { members, .. } | Described::Set { members, .. } => members,
@@ -67,18 +74,16 @@ fn all_a_schema_offers_can_follow_its_path() {
                 }
             }
             match &schema.names {
-                Described::Entity { items, .. } => {
+                Described::Entity {
+                    items, narrowing, ..
+                } => {
                     for item in items {
                         let item = item.path.replace("<number>", "1");
                         parses(&format!("{text}{item}"));
                     }
+                    narrows(&text, narrowing);
                 }
-                Described::Set { narrowing, .. } => {
-                    for filter in &narrowing.filters {
-                        parses(&format!("{text}{filter}"));
-                    }
-                    narrowing.condition.iter().for_each(|text| parses(text));
-                }
+                Described::Set { narrowing, .. } => narrows(&text, narrowing),
                 other => panic!("{text}: {other:?}"),
             }
         }
@@ -88,23 +93,41 @@ fn all_a_schema_offers_can_follow_its_path() {
 #[test]
 fn a_set_offers_only_the_narrowing_its_last_step_still_takes() {
     let narrowing = |text: &str| match schema(text).names {
-        Described::Set { narrowing, .. } => narrowing,
+        Described::Set {
+            narrowing, default, ..
+        } => (narrowing, default),
         other => panic!("{other:?}"),
     };
-    let plain = narrowing("r12/pr");
-    assert_eq!(plain.default.as_deref(), Some(":open"));
+    let (plain, default) = narrowing("r12/pr");
+    assert_eq!(default.as_deref(), Some(":open"));
     assert!(
         plain.filters.contains(&":merged".to_owned()),
         "{:?}",
         plain.filters
     );
     assert!(plain.condition.is_some());
-    let filtered = narrowing("r12/pr:draft");
-    assert_eq!((filtered.default, filtered.condition), (None, None));
+    let (filtered, default) = narrowing("r12/pr:draft");
+    assert_eq!((default, filtered.condition), (None, None));
     assert!(!filtered.filters.is_empty());
-    let conditional = narrowing("r12/pr[conflicted]");
+    let (conditional, _) = narrowing("r12/pr[conflicted]");
     assert!(conditional.filters.is_empty());
     assert_eq!(conditional.condition, None);
+}
+
+#[test]
+fn an_entity_offers_the_states_that_narrow_it() {
+    let narrowing = |text: &str| match schema(text).names {
+        Described::Entity { narrowing, .. } => narrowing,
+        other => panic!("{other:?}"),
+    };
+    let review = narrowing("s3/review2");
+    assert_eq!(review.filters, [":pending", ":finished", ":cancelled"]);
+    let pr = narrowing("r12/pr42");
+    assert!(
+        pr.condition
+            .is_some_and(|condition| condition.starts_with("r12/pr42["))
+    );
+    assert_eq!(narrowing("r12").filters, Vec::<String>::new());
 }
 
 #[test]

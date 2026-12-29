@@ -127,6 +127,7 @@ spaces on machine 1 link.
 | CI run | `queued`, `running`, `passed`, `failed`, `cancelled` |
 | thread | `open`, `resolved`, `waiting` |
 | alert | `unread`, `read` |
+| review | `pending`, `finished`, `cancelled` |
 
 `-` negates a filter, `:a:b` keeps what matches both, and `,` what matches
 either: `m1/s:-done`, `r12/pr:failing,pending:-draft`. A step may have a
@@ -145,6 +146,14 @@ a PR that has since merged or left the queue starts again at the queue's head,
 since that PR's place is gone: it repeats members rather than skip the rest
 of the queue. A CI run's
 `queued` is its own state, which the merge queue does not touch.
+
+A filter after one entity makes a set of it alone, which holds the entity
+while it is in that state: `pr42:merged`, `s3/review2:finished,cancelled`.
+`ci2765:-queued:-running` holds the run once it ended, while
+`:-queued,running` also keeps one that runs. The filter follows the entity
+itself, never the owner before it. A command that acts on a set does nothing
+where the entity is in another state. An entity that is gone, or whose state
+cannot be read, is refused, so an empty set always means another state.
 
 ### Chains and hierarchies
 
@@ -248,7 +257,8 @@ and steps the kind holds. So is a word after a property, such as
 
 ### Conditions
 
-A step takes either `:` filters or a condition in brackets, never both:
+A step, or one entity, takes either `:` filters or a condition in brackets,
+never both:
 `s[priority>80 & !done]`, `m[memory/free<2GiB | paused]`. Quote a
 condition in the shell. A condition holds:
 
@@ -279,7 +289,11 @@ step, so a condition finds out nothing a view of the member would not show.
 It reads a space's properties from the facts sets read, and a machine's
 from the hub's records. It reads any other entity's from its status line,
 a few members at a time. A member whose properties cannot be read is left
-out with a note, as a member of a source that only partly listed is.
+out with a note, as a member of a source that only partly listed is. A
+named entity, as in `pr42[checks="passed"]`, refuses the set instead. A
+PR's checks and reviews are read apart from the PR, so one failed read
+leaves only its own property unread. `conflicted` is unread too while the
+forge has not worked out whether an open PR merges.
 
 A set without members is an answer, not a refusal. A command that acts on
 a set resolves it once and lists the members by selector. After
@@ -296,8 +310,8 @@ appears in all of them. It holds:
 - for an entity or a set, each property with its type, units, operators and
   a condition that compares it, and the relative path of each section and
   step; for one entity, also the items it numbers;
-- for a set, the filters and the condition its last step still takes, and
-  the filters it has by default;
+- for an entity or a set, the filters and the condition it still takes, and
+  for a set the filters it has by default;
 - for a property, its type, units, operators and condition; for a section,
   how a path names one of its entries.
 

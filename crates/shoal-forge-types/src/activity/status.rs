@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_refs::CommitId;
@@ -27,6 +29,31 @@ pub struct PrStatus {
     pub errors: Vec<String>,
     #[serde(skip)]
     pub head: Option<CommitId>,
+    /// Which of `errors` left what unread.
+    #[serde(skip)]
+    pub failed: FailedReads,
+}
+
+/// The reads that make up a PR's status. Its state and conflicts come with
+/// the PR.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum StatusRead {
+    Pull,
+    Checks,
+    Reviews,
+}
+
+/// Why each read that failed did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FailedReads(BTreeMap<StatusRead, String>);
+
+impl FailedReads {
+    /// Why what `read` gives is unknown. Without the PR, nothing is known.
+    pub fn why(&self, read: StatusRead) -> Option<&str> {
+        (self.0.get(&StatusRead::Pull))
+            .or_else(|| self.0.get(&read))
+            .map(String::as_str)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -49,13 +76,18 @@ impl PrStatus {
             review: None,
             errors: Vec::new(),
             head: None,
+            failed: FailedReads::default(),
         }
     }
 
     pub fn failed(url: crate::items::reference::ItemRef, error: &anyhow::Error) -> Self {
-        Self {
-            errors: vec![format!("{error:#}")],
-            ..Self::new(url, None)
-        }
+        let mut status = Self::new(url, None);
+        status.fail(StatusRead::Pull, format!("{error:#}"));
+        status
+    }
+
+    pub fn fail(&mut self, read: StatusRead, error: String) {
+        self.errors.push(error.clone());
+        self.failed.0.insert(read, error);
     }
 }

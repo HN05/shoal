@@ -6,7 +6,7 @@ use crate::{ci::approval::ApprovalRequests, transport::account::Account, updates
 use shoal_forge_types::{
     ForgeRepo,
     activity::{
-        status::{PrStatus, ReviewState},
+        status::{PrStatus, ReviewState, StatusRead},
         view::SubmittedReviewState,
     },
     backends::ForgeKind,
@@ -28,14 +28,14 @@ pub(crate) trait Statuses {
 #[shoal_forge_derive::extension(pub(crate) StatusRecords)]
 impl PrStatus {
     pub(crate) fn record_snapshot(&mut self, snapshot: Snapshot) {
-        self.errors.extend(
-            snapshot
-                .errors
-                .iter()
-                .map(|(source, error)| format!("{source} lookup failed: {error}")),
-        );
+        for (source, error) in &snapshot.errors {
+            self.fail(
+                StatusRead::Checks,
+                format!("{source} lookup failed: {error}"),
+            );
+        }
         if let Some(limit) = &snapshot.limited {
-            self.errors.push(format!("CI lookup failed: {limit}"));
+            self.fail(StatusRead::Checks, format!("CI lookup failed: {limit}"));
         }
         self.merge_conflicts = snapshot.conflict;
         self.checks = snapshot.check_results();
@@ -45,9 +45,10 @@ impl PrStatus {
     pub(crate) fn record_reviews(&mut self, reviews: Result<Vec<(String, Verdict)>>) {
         match reviews {
             Ok(reviews) => self.review = Some(summarize(reviews)),
-            Err(error) => self
-                .errors
-                .push(format!("reviews lookup failed: {error:#}")),
+            Err(error) => self.fail(
+                StatusRead::Reviews,
+                format!("reviews lookup failed: {error:#}"),
+            ),
         }
     }
 }
@@ -76,9 +77,10 @@ impl ForgeRepo {
         };
         match self.waiting_runs(account, head.as_str()).await {
             Ok(runs) => status.waiting_runs = runs,
-            Err(error) => status
-                .errors
-                .push(format!("waiting CI runs lookup failed: {error:#}")),
+            Err(error) => status.fail(
+                StatusRead::Checks,
+                format!("waiting CI runs lookup failed: {error:#}"),
+            ),
         }
     }
 }

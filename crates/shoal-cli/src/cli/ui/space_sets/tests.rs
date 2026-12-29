@@ -53,6 +53,10 @@ fn a_picker_offers_the_members_the_command_takes_then_those_it_refuses() {
 fn a_set_naming_no_space_is_refused_as_it_resolves() {
     let refused = set("s:done", &[]).named().unwrap_err().to_string();
     assert!(refused.contains("s:done matches no"), "{refused}");
+    let narrowed = set("s3:done", &[]);
+    let refused = "s3:done matches no space, since s3 is in another state";
+    assert_eq!(narrowed.only(false).unwrap_err().to_string(), refused);
+    assert_eq!(narrowed.named().unwrap_err().to_string(), refused);
     assert!(set("s:done", &[("six", "s6")]).named().is_ok());
 }
 
@@ -62,7 +66,7 @@ fn an_action_on_a_set_keeps_the_members_it_takes_but_its_own_space() {
 
     use shoal_protocol::model::Offer;
 
-    let members = set(
+    let named = set(
         "s",
         &[
             ("own", "s1"),
@@ -82,7 +86,15 @@ fn an_action_on_a_set_keeps_the_members_it_takes_but_its_own_space() {
         (id("three"), Offer::Accepted),
     ]);
     let offers = Offers::new(judged, None);
-    let taken = taken_but(members.members, &offers, false, Some(&id("own")));
-    let lines: Vec<&str> = taken.iter().map(|member| member.line.as_str()).collect();
+    let taken = taken_but(named, &offers, false, Some(&id("own"))).unwrap();
+    let lines: Vec<&str> = (taken.members.iter())
+        .map(|member| member.line.as_str())
+        .collect();
     assert_eq!(lines, ["s3"]);
+    let only_own = set("s1:-done", &[("own", "s1")]);
+    let refused = taken_but(only_own, &offers, false, Some(&id("own"))).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "s1:-done names no space but your own or those this command refuses"
+    );
 }

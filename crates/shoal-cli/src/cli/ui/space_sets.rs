@@ -2,7 +2,7 @@ use anyhow::{Result, bail, ensure};
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::entities::{Entity, Page};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Query, Set};
+use shoal_selectors::{Query, Set, Way};
 
 use super::{
     Acting,
@@ -50,15 +50,20 @@ pub(super) async fn resolve(ctx: &Context, set: Set) -> Result<SetSpaces> {
     Ok(SetSpaces { set, members })
 }
 
+fn names_none(set: &Set) -> String {
+    match (set.from(), set.walk().as_slice()) {
+        (Some(space), [only]) if only.way == Way::Itself => {
+            format!("{set} matches no space, since {space} is in another state")
+        }
+        _ => format!("{set} matches no space you can access"),
+    }
+}
+
 impl SetSpaces {
     /// It, refused when it names no space the caller reads, before any
     /// other target opens a picker.
     pub fn named(self) -> Result<Self> {
-        ensure!(
-            !self.members.is_empty(),
-            "{} matches no space you can access",
-            self.set
-        );
+        ensure!(!self.members.is_empty(), "{}", names_none(&self.set));
         Ok(self)
     }
 
@@ -68,7 +73,7 @@ impl SetSpaces {
     pub fn only(&self, interactive: bool) -> Result<Option<SpaceId>> {
         let Self { set, members } = self;
         match members.as_slice() {
-            [] => bail!("{set} matches no space you can access"),
+            [] => bail!("{}", names_none(set)),
             [only] => Ok(Some(only.id.clone())),
             _ if interactive => Ok(None),
             _ => bail!(
@@ -144,29 +149,35 @@ pub async fn confirmed_members_but(
     acting: &Acting,
     own: Option<&SpaceId>,
 ) -> Result<Vec<SpaceSelector>> {
-    let SetSpaces { set, members } = resolve(ctx, set).await?;
+    let named = resolve(ctx, set).await?.named()?;
     let offers = Offers::of(ctx, acting).await;
-    let members = taken_but(members, &offers, acting.acts_here(), own);
-    let set = SetSpaces { set, members }.named()?;
+    let set = taken_but(named, &offers, acting.acts_here(), own)?;
     confirm_sets(ctx, std::slice::from_ref(&set))?;
     Ok((set.members.into_iter())
         .map(|member| SpaceSelector::Id(member.id))
         .collect())
 }
 
-/// The `members` that `offers` takes, as a picker offers them, but the
-/// space `own`. Unlike a set given beside other targets, a member the
-/// command refuses is left out rather than refusing the set.
+/// The members of `named` that `offers` takes, as a picker offers them, but
+/// the space `own`. Unlike a set given beside other targets, a member the
+/// command refuses is left out rather than refusing the set, unless it
+/// leaves none.
 fn taken_but(
-    members: Vec<Member>,
+    named: SetSpaces,
     offers: &Offers,
     here: bool,
     own: Option<&SpaceId>,
-) -> Vec<Member> {
-    (offered(members, offers, here).into_iter())
+) -> Result<SetSpaces> {
+    let SetSpaces { set, members } = named;
+    let members: Vec<Member> = (offered(members, offers, here).into_iter())
         .filter(|(member, refusal)| refusal.is_none() && Some(&member.id) != own)
         .map(|(member, _)| member)
-        .collect()
+        .collect();
+    ensure!(
+        !members.is_empty(),
+        "{set} names no space but your own or those this command refuses"
+    );
+    Ok(SetSpaces { set, members })
 }
 
 /// Before an action on every member of `sets`, list them and ask, as

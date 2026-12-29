@@ -102,7 +102,16 @@ pub(super) async fn without_current(ctx: &Context, path: Path, in_directory: boo
     let selector = match path.entities {
         Entities::Current(current) => ui::current_selector(ctx, current).await?,
         Entities::Query(Query::One(selector)) => selector,
-        Entities::Query(Query::Set(_)) => return Ok(path),
+        Entities::Query(Query::Set(set)) => {
+            let set = match set.from().filter(|_| in_directory) {
+                Some(from) => set.starting(ui::in_current_repository(ctx, from).await?),
+                None => set,
+            };
+            return Ok(Path {
+                entities: Entities::Query(Query::Set(set)),
+                ..path
+            });
+        }
     };
     path.check(selector.kind())?;
     let selector = match in_directory {

@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::{Kind, Refusal};
 
-/// A state a set filters its members by. One name means the same on every
+/// A state a set filters its members by, or a path the entity it names. One name means the same on every
 /// kind that has it, and each kind takes the closed set [`Kind::filters`]
 /// lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -24,6 +24,7 @@ pub enum Filter {
     Passing,
     Failing,
     Pending,
+    Finished,
     Running,
     Passed,
     Failed,
@@ -34,7 +35,7 @@ pub enum Filter {
 }
 
 impl Filter {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::Working,
         Self::Waiting,
         Self::Idle,
@@ -52,6 +53,7 @@ impl Filter {
         Self::Passing,
         Self::Failing,
         Self::Pending,
+        Self::Finished,
         Self::Running,
         Self::Passed,
         Self::Failed,
@@ -80,6 +82,7 @@ impl Filter {
             Self::Passing => "passing",
             Self::Failing => "failing",
             Self::Pending => "pending",
+            Self::Finished => "finished",
             Self::Running => "running",
             Self::Passed => "passed",
             Self::Failed => "failed",
@@ -110,7 +113,8 @@ impl Kind {
             Self::Ci => &[Queued, Running, Passed, Failed, Cancelled],
             Self::Thread => &[Open, Resolved, Waiting],
             Self::Alert => &[Unread, Read],
-            Self::Repository | Self::Approval | Self::Post | Self::Review => &[],
+            Self::Review => &[Pending, Finished, Cancelled],
+            Self::Repository | Self::Approval | Self::Post => &[],
         }
     }
 }

@@ -27,6 +27,31 @@ fn rate_limited_checks_are_reported_as_unread() {
     );
 }
 
+#[test]
+fn a_failed_read_leaves_only_what_it_gives_unknown() {
+    let url: ItemRef = "https://forge.example/team/repo/pulls/1".parse().unwrap();
+    let mut status = PrStatus::new(url.clone(), Some(ItemState::Open));
+    status.record_reviews(Err(anyhow::anyhow!("HTTP 500")));
+    assert_eq!(
+        status.failed.why(StatusRead::Reviews),
+        Some("reviews lookup failed: HTTP 500")
+    );
+    assert_eq!(status.failed.why(StatusRead::Checks), None);
+    assert_eq!(status.failed.why(StatusRead::Pull), None);
+    let mut unread = Snapshot::default();
+    unread.replace_checks(Err(anyhow::anyhow!("HTTP 502")));
+    status.record_snapshot(unread);
+    assert_eq!(
+        status.failed.why(StatusRead::Checks),
+        Some("CI lookup failed: HTTP 502")
+    );
+    assert_eq!(status.errors.len(), 2);
+    let gone = PrStatus::failed(url, &anyhow::anyhow!("no PR 1"));
+    for read in [StatusRead::Pull, StatusRead::Checks, StatusRead::Reviews] {
+        assert_eq!(gone.failed.why(read), Some("no PR 1"));
+    }
+}
+
 fn review(reviewer: &str, verdict: Verdict) -> (String, Verdict) {
     (reviewer.into(), verdict)
 }

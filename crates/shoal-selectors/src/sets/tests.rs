@@ -9,15 +9,16 @@ use crate::{Filter, Term};
 fn set() -> impl Strategy<Value = Set> {
     let first = proptest::sample::select(Relation::ALL.to_vec());
     let ways = proptest::collection::vec((any::<prop::sample::Index>(), 0..3u8), 0..3);
-    let picks = proptest::collection::vec(proptest::option::of(clauses()), 4);
+    let picks = proptest::collection::vec(proptest::option::of(clauses()), 5);
     (
         first,
         crate::selectors::tests::selector(),
         any::<bool>(),
+        any::<bool>(),
         ways,
         picks,
     )
-        .prop_map(|(relation, selector, alone, ways, picks)| {
+        .prop_map(|(relation, selector, alone, narrowed, ways, picks)| {
             let (from, kind) = relation.step();
             let from = Selector::of(from, None, selector.number()).filter(|_| !alone);
             let mut steps = vec![Step {
@@ -39,13 +40,21 @@ fn set() -> impl Strategy<Value = Set> {
                 };
                 last = match way {
                     Way::To(kind) | Way::Down(kind) => kind,
-                    Way::Up => last,
+                    Way::Itself | Way::Up => last,
                 };
                 steps.push(Step {
                     way,
                     filters: None,
                     predicate: None,
                 });
+            }
+            if narrowed && from.is_some_and(|from| !from.kind().filters().is_empty()) {
+                let itself = Step {
+                    way: Way::Itself,
+                    filters: None,
+                    predicate: None,
+                };
+                steps.insert(0, itself);
             }
             let mut set = Set { from, steps };
             let kinds: Vec<Kind> = set.walk().iter().map(|walk| walk.kind).collect();
@@ -54,6 +63,10 @@ fn set() -> impl Strategy<Value = Set> {
                     ([], _) | (_, None) => None,
                     (taken, Some(clauses)) => Some(filters(taken, clauses)),
                 };
+            }
+            // A narrowed entity names what narrows it.
+            if set.steps[0].way == Way::Itself && set.steps[0].filters.is_none() {
+                set.steps.remove(0);
             }
             set
         })
@@ -201,9 +214,55 @@ fn an_owned_item_steps_on_after_its_owner() {
 }
 
 #[test]
-fn a_filter_after_one_entity_is_refused() {
-    let refusal = "r12/pr42:open".parse::<Query>().unwrap_err();
-    assert_eq!(refusal, Refusal::FilteredOne("r12/pr42:open".into()));
+fn a_narrowed_entity_is_a_set_that_starts_with_itself() {
+    let walked = walk("r12/pr42:merged/s:-done");
+    let ways: Vec<Way> = walked.iter().map(|walk| walk.way).collect();
+    assert_eq!(ways, [Way::Itself, Way::To(Kind::Space)]);
+    assert_eq!((walked[0].kind, walked[0].relation), (Kind::Pr, None));
+    assert_eq!(walked[1].relation, Some(Relation::PrSpaces));
+    for text in [
+        "pr42:merged",
+        "r12/ci2765:-queued:-running",
+        "s3/review2:finished,cancelled",
+        "m1[memory/free>20GiB]",
+        "r12/pr42[title=\"a/b\"]/s",
+        "s12:blocked//s",
+    ] {
+        assert_eq!(text.parse::<Query>().unwrap().to_string(), text);
+    }
+}
+
+/// `-` negates one term and `,` takes either, so `:-queued,running` keeps a
+/// run that is running.
+#[test]
+fn a_run_that_ended_is_neither_queued_nor_running() {
+    let keeps = |text: &str, state| {
+        let filters = walk(text).remove(0).filters.expect("it filters");
+        filters.keeps(|filter| filter == state)
+    };
+    assert!(keeps("ci1:-queued,running", Filter::Running));
+    for ended in ["ci1:-queued:-running", "ci1:passed,failed,cancelled"] {
+        assert!(!keeps(ended, Filter::Queued) && !keeps(ended, Filter::Running));
+        assert!(keeps(ended, Filter::Failed));
+    }
+}
+
+#[test]
+fn a_condition_on_one_entity_takes_no_default_filter() {
+    assert_eq!(walk("r12/pr42[conflicted]")[0].filters, None);
+}
+
+#[test]
+fn an_entity_takes_only_what_narrows_its_kind_and_its_owner_nothing() {
+    let refusal = |text: &str| text.parse::<Query>().unwrap_err();
+    assert!(matches!(refusal("s3:merged"), Refusal::Filter { .. }));
+    assert!(matches!(refusal("r12:open"), Refusal::Filter { .. }));
+    assert!(matches!(
+        refusal("pr42:open[conflicted]"),
+        Refusal::Mixed { .. }
+    ));
+    let owner = "s3:done/t2";
+    assert_eq!(refusal(owner), Refusal::FilteredOwner(owner.into()));
 }
 
 #[test]

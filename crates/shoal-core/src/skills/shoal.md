@@ -83,7 +83,10 @@ members a condition holds for, in place of `:` filters:
 `shoal view 'm:online/s[priority>80 & !done]/pr:failing'`,
 `'m[memory/free<2GiB | paused]'`. `!` binds tightest, then `&`, then `|`;
 text is quoted, and a size takes a unit such as `GiB`. An empty set prints
-nothing and succeeds.
+nothing and succeeds. Filters and brackets also follow one entity, which the
+set then holds only in that state: `pr42:merged`,
+`s3/review2:finished,cancelled`, `ci2765:-queued:-running` for a run that
+ended.
 
 `shoal view` shows the details of the only entity its paths reach, and a status
 line per entity for several, 20 at a time. `--full` shows the details of every

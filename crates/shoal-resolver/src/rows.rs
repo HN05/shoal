@@ -271,11 +271,7 @@ impl Describing<'_> {
             Shows::Line => Some(self.status_line(shown.candidate).await.line),
             Shows::Details | Shows::Members => None,
         };
-        let fields = self.fields(shown.candidate, &shown.named.properties);
-        let (fields, error) = match fields.await {
-            Ok(fields) => (fields, None),
-            Err(error) => (Vec::new(), Some(format!("{error:#}"))),
-        };
+        let (fields, error) = self.fields(shown.candidate, &shown.named.properties).await;
         ViewRow {
             line,
             fields,
@@ -284,17 +280,28 @@ impl Describing<'_> {
         }
     }
 
-    async fn fields(&self, candidate: &Candidate, properties: &[Property]) -> Result<Vec<Field>> {
+    /// The `properties` that could be read, and why any others could not.
+    async fn fields(
+        &self,
+        candidate: &Candidate,
+        properties: &[Property],
+    ) -> (Vec<Field>, Option<String>) {
         if properties.is_empty() {
-            return Ok(Vec::new());
+            return (Vec::new(), None);
         }
-        let held = self.held(candidate).await?;
-        Ok((properties.iter())
-            .map(|&property| Field {
-                property,
-                value: held.value(property),
-            })
-            .collect())
+        let held = match self.held(candidate).await {
+            Ok(held) => held,
+            Err(error) => return (Vec::new(), Some(format!("{error:#}"))),
+        };
+        let mut fields = Vec::new();
+        let mut unread = Vec::new();
+        for &property in properties {
+            match held.value(property) {
+                Ok(value) => fields.push(Field { property, value }),
+                Err(error) => unread.push(format!("{error:#}")),
+            }
+        }
+        (fields, (!unread.is_empty()).then(|| unread.join("; ")))
     }
 }
 
