@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use shoal_curves::{Curve, Forecast, Prediction, Profile, READ_STEP, Reading, Recording};
+use shoal_curves::{Curve, Forecast, Outlook, Prediction, Profile, READ_STEP, Reading, Recording};
 
 #[derive(Debug, Clone)]
 pub(super) struct Followed {
@@ -19,6 +19,11 @@ impl Followed {
             readings: Recording::new(READ_STEP),
             forecast,
         }
+    }
+
+    /// What it is expected to do from now on, none where nothing forecasts it.
+    pub(super) fn outlook(&self) -> Option<Outlook> {
+        Some(self.forecast.as_ref()?.outlook())
     }
 
     pub(super) fn prediction(&self) -> Option<Prediction> {

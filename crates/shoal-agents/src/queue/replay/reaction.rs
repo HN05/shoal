@@ -9,6 +9,9 @@ pub enum Policy {
     #[default]
     Estimates,
     Feedback,
+    /// `shoal_schedule::plan`, by what each build is forecast to need over
+    /// time.
+    Planned,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

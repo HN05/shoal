@@ -691,7 +691,7 @@ still follows [Bookings](#bookings) above.
   limit.
 - **The room is not settled.** A high amount holds in nine of ten steps, not
   for nine of ten whole [runs](#forecasts), and builds pass each other in many
-  steps. On two recorded days it held back 226 of 1,934 starts that had room.
+  steps.
   [#6443](https://git.henriknordvik.com/HN05/shoal/issues/6443) sets it from
   measured misses before the daemon uses it.
 - **Beside agents.** Agents stay for as long as they like, so no entry waits
@@ -700,7 +700,8 @@ still follows [Bookings](#bookings) above.
   holds nothing back and other work runs around it. Each pass decides that
   anew, so an entry gives up its claim once agents grow into it.
 - **Never idle.** While no build runs, a pass starts one if the likely demand
-  of any fits in free memory.
+  of any fits in free memory. The replay counts the time in which that fails,
+  up to the last build that runs.
 - **Ends.** A run counts until its late end, and for good without one. One
   run in ten or more outlasts its late end, so a booking can still slip.
 - **Work without a known end.** An entry that fits only once such work ends
@@ -742,6 +743,12 @@ recorded curves. Keep replay in `shoal-agents` so it calls the daemon's
 admission code with the same snapshot policies. A separate implementation
 in the policy crate would drift and measure a different decision.
 
+Use it to find faults, such as loops, work that never starts, broken bounds
+and slow planning, and to check known cases. Do not use it to predict stops,
+lost work or waits. Given a machine's recorded queue and rules, it stopped
+61 to 69% less work for rank than that machine did on one day
+([#6443](https://git.henriknordvik.com/HN05/shoal/issues/6443)).
+
 What the simulated machine cannot show limits what a result means:
 
 - A run holds the most of each step of its curve from the step's start.
@@ -767,6 +774,14 @@ What the simulated machine cannot show limits what a result means:
 The replay counts how many later builds of its priority and tier started
 before each build. Of those, it counts separately the ones that held the
 measured memory the build could have started in. Only those held it up.
+
+Planned starts treat the runs of one command as those of one commit, since a
+store records no commits.
+
+They ask for each forecast at the jobs admission counts: one before a build
+starts, and those it has once it runs.
+
+A job that the CPU holds back leaves its planned room to other builds.
 
 A stop counts as foreseen when the estimates of the running work, without
 margins, already passed the machine's memory as the stopped run started.

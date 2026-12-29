@@ -87,7 +87,8 @@ def add_replay_options(parser):
 def add_policy_option(parser, choices):
     parser.add_argument("--policy", choices=choices,
                         help="what starts and stops builds: the daemon's admission by estimates, "
-                             "the default, or feedback, by what the machine is doing")
+                             "the default, feedback, by what the machine is doing, or planned, "
+                             "by what each build is forecast to need over time")
 
 
 def add_reaction_options(parser):
@@ -114,7 +115,7 @@ def add_reaction_options(parser):
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     add_replay_options(parser)
-    add_policy_option(parser, ["estimates", "feedback"])
+    add_policy_option(parser, ["estimates", "feedback", "planned"])
     add_reaction_options(parser)
     parser.add_argument("--json", action="store_true", help="print JSON")
     return parser.parse_args(argv)

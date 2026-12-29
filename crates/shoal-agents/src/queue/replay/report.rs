@@ -36,6 +36,9 @@ pub struct Report {
     pub overruns: Overruns,
     pub past_ram: u128,
     pub idle_memory: u128,
+    /// The seconds no build ran although the likely demand of a waiting one
+    /// fitted. A scheduler that never starves the machine keeps it at zero.
+    pub idled_beside_waits: u64,
     pub unstarted: usize,
     pub unended: usize,
     pub without_curve: usize,
@@ -378,6 +381,11 @@ impl Report {
             gib_hours(self.past_ram)
         );
         let _ = writeln!(text, "Idle memory         {idle:.1} GiB-hours");
+        let _ = writeln!(
+            text,
+            "Idled beside waits  {} without a build although one fitted",
+            duration(self.idled_beside_waits)
+        );
         let _ = writeln!(text, "Never started       {}", self.unstarted);
         let _ = writeln!(text, "Never ended         {}", self.unended);
         if self.without_curve > 0 {

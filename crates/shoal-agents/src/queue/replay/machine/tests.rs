@@ -235,6 +235,12 @@ fn a_machine_bids_for_an_offer_admission_picks_and_starts_it_once_won() {
 }
 
 fn calibrating_machine(job: Arrival) -> Machine {
+    machine_after(Duration::from_secs(600), Default::default(), job)
+}
+
+/// A machine on which three runs of the key of `job` took `duration` along
+/// `curve`.
+fn machine_after(duration: Duration, curve: shoal_curves::Curve, job: Arrival) -> Machine {
     let memory = Memory {
         work: 16 * GIB,
         critical: 10 * GIB,
@@ -246,13 +252,13 @@ fn calibrating_machine(job: Arrival) -> Machine {
         let usage = RunUsage {
             ended_at: UnixTime::from_seconds(run),
             peak_memory: 4 * GIB,
-            duration: Duration::from_secs(600),
+            duration,
             whole: true,
             oom_killed: false,
             estimate: None,
             pauses: Vec::new(),
             stop: None,
-            curve: Default::default(),
+            curve: curve.clone(),
             after_stop: false,
             failed: false,
             shortfall: None,
@@ -339,15 +345,16 @@ fn later_peak(minutes: u32) -> Vec<shoal_curves::Reading> {
         .collect()
 }
 
+fn curve_of(readings: Vec<shoal_curves::Reading>) -> shoal_curves::Curve {
+    let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
+    for reading in readings {
+        recording.record(reading);
+    }
+    recording.curve()
+}
+
 fn followed_command() -> Work {
-    let curve = |readings: Vec<shoal_curves::Reading>| {
-        let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
-        for reading in readings {
-            recording.record(reading);
-        }
-        recording.curve()
-    };
-    let earlier: Vec<_> = (0..3).map(|_| curve(later_peak(20))).collect();
+    let earlier: Vec<_> = (0..3).map(|_| curve_of(later_peak(20))).collect();
     let mut followed = Followed::new(Some(shoal_curves::Forecast::new(
         &earlier,
         None,
@@ -404,4 +411,38 @@ fn a_capped_run_s_relief_takes_its_rest_at_its_whole_margin_and_keeps_its_capped
     assert_eq!(relief.at(0), 0, "{relief:?}");
     assert_eq!(relief.at(relief.len() - 1), GIB, "{relief:?}");
     assert_eq!(relief.at(relief.len()), 4 * GIB, "{relief:?}");
+}
+
+#[test]
+fn a_paused_build_is_planned_for_what_is_left_of_its_run() {
+    let minutes = |minutes: u64| Duration::from_secs(minutes * 60);
+    let curve = curve_of(later_peak(20));
+    let build = Arrival {
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: RunKey::Command(shoal_protocol::runs::CommandKey::Named("test".into())),
+            arguments: None,
+        }),
+        curve: RunCurve::of(&curve),
+        peak: 4 * GIB,
+        runs_for: Some(minutes(20)),
+        ..command(State::queued(UnixTime::EPOCH)).arrival
+    };
+    let mut machine = machine_after(minutes(20), curve, build);
+    let planned = |machine: &Machine| {
+        let need = (machine.waiting(&machine.work[0], &mut Default::default())).need;
+        let peak = need.demand.memory.likely.highest();
+        (need.lasts.expect("a foretold end"), peak)
+    };
+    machine.arrive();
+    let (whole, peak) = planned(&machine);
+    while machine.now < UnixTime::EPOCH + minutes(15) {
+        machine.step(&Ranking, STEP);
+    }
+    machine.pause(&"command".into(), u64::MAX);
+
+    let (rest, peak_left) = planned(&machine);
+
+    assert!(rest < whole, "{rest:?} of {whole:?}");
+    assert!(peak_left < peak, "{peak_left} of {peak}");
 }

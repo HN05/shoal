@@ -47,6 +47,7 @@ mod followed;
 mod outside;
 mod overlap;
 mod overrun;
+mod planned;
 mod pool;
 mod protection;
 mod reacting;
@@ -513,6 +514,8 @@ pub(super) struct Machine {
     overlapping: overlap::Overlapping,
     reaction: Reaction,
     learned: Option<Learned>,
+    /// What `Policy::Planned` places the waiting builds by.
+    forecasts: Option<planned::Forecasts>,
     following: HashMap<QueueEntryId, Vec<(Duration, Arrival)>>,
 }
 
@@ -544,6 +547,7 @@ impl Machine {
             overlapping: overlap::Overlapping::default(),
             reaction: Reaction::default(),
             learned: None,
+            forecasts: None,
             following: HashMap::new(),
         }
         .holding_followers()
@@ -553,6 +557,7 @@ impl Machine {
         Self {
             reaction,
             learned: (policy == Policy::Feedback).then(Learned::default),
+            forecasts: (policy == Policy::Planned).then(planned::Forecasts::default),
             ..self
         }
     }
@@ -609,7 +614,14 @@ impl Machine {
             None => {
                 self.end_long_pauses();
                 self.protect(scheduler);
-                let pass = self.pass(scheduler);
+                let pass = match self.forecasts.take() {
+                    Some(mut forecasts) => {
+                        let pass = self.planned_pass(scheduler, &mut forecasts);
+                        self.forecasts = Some(forecasts);
+                        pass
+                    }
+                    None => self.pass(scheduler),
+                };
                 self.account(&pass, step);
                 self.apply(pass);
             }
@@ -801,15 +813,7 @@ impl Machine {
     fn pass_over(&self, scheduler: &dyn Scheduler, weighed: impl Fn(&Work) -> bool) -> Pass {
         let snapshot = self.snapshot();
         let (order, ranks) = ranked(scheduler, &snapshot);
-        let by_id: HashMap<&QueueEntryId, &Work> = (self.work.iter())
-            .filter(|work| work.admissible() && weighed(work))
-            .filter(|work| self.awaited(&work.arrival).is_empty())
-            .map(|work| (&work.arrival.id, work))
-            .collect();
-        let ready: Vec<&Work> = (order.iter())
-            .filter_map(|id| by_id.get(id).copied())
-            .collect();
-        let waiting: Vec<Waiting> = (self.claimable(ready).into_iter())
+        let waiting: Vec<Waiting> = (self.eligible(&order, weighed).into_iter())
             .map(|work| {
                 let id = &work.arrival.id;
                 Waiting {
@@ -828,6 +832,18 @@ impl Machine {
         let recovered = self.in_use() <= self.memory.work;
         let admission = limits::admit(&self.slots(), &waiting, &limits, recovered);
         Pass { admission }
+    }
+
+    /// The waiting work that `weighed` picks and only room holds back, in
+    /// `order`.
+    fn eligible(&self, order: &[QueueEntryId], weighed: impl Fn(&Work) -> bool) -> Vec<&Work> {
+        let by_id: HashMap<&QueueEntryId, &Work> = (self.work.iter())
+            .filter(|work| work.admissible() && weighed(work))
+            .filter(|work| self.awaited(&work.arrival).is_empty())
+            .map(|work| (&work.arrival.id, work))
+            .collect();
+        let ready = order.iter().filter_map(|id| by_id.get(id).copied());
+        self.claimable(ready.collect())
     }
 
     fn slots(&self) -> Vec<Option<RepositoryId>> {
@@ -1083,6 +1099,11 @@ impl Machine {
         }
         if memory_waits {
             self.tallies.idle(free, step);
+        }
+        if self.runs_builds(admitted) {
+            self.tallies.ran_builds();
+        } else if self.fits_a_build() {
+            self.tallies.idled_beside_waits(step);
         }
         let cores = (idle_cpu.min(waiting_need), self.cores.capacity());
         self.tallies.cores_beside_waits(cores, step);

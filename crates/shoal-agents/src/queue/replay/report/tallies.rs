@@ -55,6 +55,9 @@ pub(in crate::queue::replay) struct Tallies {
     overrun: u128,
     past_ram: u128,
     idle: u128,
+    idled_beside_waits: Duration,
+    /// How long it has idled so since a build last ran.
+    idling: Duration,
     usage: UsageTally,
     room: BTreeMap<WaitKind, Room>,
     held_beside_idle_cores: BTreeMap<WaitReason, Duration>,
@@ -97,6 +100,8 @@ impl Tallies {
             overrun: 0,
             past_ram: 0,
             idle: 0,
+            idled_beside_waits: Duration::ZERO,
+            idling: Duration::ZERO,
             usage: UsageTally::default(),
             room: BTreeMap::new(),
             held_beside_idle_cores: BTreeMap::new(),
@@ -226,6 +231,17 @@ impl Tallies {
         }
     }
 
+    /// Count `step` as idle beside a waiting build once a build runs again. A
+    /// build that no policy can run would otherwise count until the replay
+    /// ends.
+    pub(in crate::queue::replay) fn idled_beside_waits(&mut self, step: Duration) {
+        self.idling += step;
+    }
+
+    pub(in crate::queue::replay) fn ran_builds(&mut self) {
+        self.idled_beside_waits += std::mem::take(&mut self.idling);
+    }
+
     pub(in crate::queue::replay) fn idle(&mut self, free: u64, step: Duration) {
         self.idle += u128::from(free) * u128::from(step.as_secs());
     }
@@ -320,6 +336,7 @@ impl Tallies {
             },
             past_ram: self.past_ram,
             idle_memory: self.idle,
+            idled_beside_waits: self.idled_beside_waits.as_secs(),
             unstarted: left.unstarted,
             unended: left.unended,
             without_curve: left.without_curve,

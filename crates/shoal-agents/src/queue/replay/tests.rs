@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 mod feedback;
 mod overlap;
+mod planned;
 
 const GIB: u64 = 1 << 30;
 const START: i64 = 1_000_000;

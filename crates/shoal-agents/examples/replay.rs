@@ -130,6 +130,7 @@ fn text(printed: &Printed) -> String {
     let policy = match printed.policy {
         Policy::Estimates => "admission by estimates",
         Policy::Feedback => "feedback",
+        Policy::Planned => "planned starts",
     };
     text + &format!(
         "\nReplay of {policy} with {estimates} estimates\n{}\nScorecard\n{}\nReplay against the recording\n{}",
@@ -183,8 +184,9 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
                 policies = match value()?.as_str() {
                     "estimates" => vec![Policy::Estimates],
                     "feedback" => vec![Policy::Feedback],
+                    "planned" => vec![Policy::Planned],
                     "both" => vec![Policy::Estimates, Policy::Feedback],
-                    other => bail!("--policy is estimates, feedback or both, not {other}"),
+                    other => bail!("--policy is estimates, feedback, planned or both, not {other}"),
                 }
             }
             "--delay-seconds" => reaction.delay = Duration::from_secs(value()?.parse()?),
