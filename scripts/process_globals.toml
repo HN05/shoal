@@ -5,6 +5,7 @@
 # The modules that build a process's context at startup, which read its
 # environment, each with the context it builds.
 [startup]
+"crates/shoal-privileged/src/activation.rs" = "the socket systemd passes to the privileged service, which depends on no shared context"
 "crates/shoal-protocol/src/env/inherited.rs" = "the environment every process reads once as its entry point starts"
 
 # Statics that hold a cache whose answer cannot change for its key, or a

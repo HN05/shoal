@@ -328,6 +328,10 @@ dependencies = [
 [shoal-power]
 dependencies = ["shoal-core", "shoal-daemon-base"]
 
+[shoal-privileged]
+dependencies = ["shoal-privileged-protocol"]
+dev-dependencies = ["shoal-core"]
+
 [shoal-privileged-protocol]
 dependencies = []
 

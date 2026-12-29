@@ -39,7 +39,9 @@ between files.
 ## Architecture
 
 One Rust binary contains the CLI, [execution wrapper](execution.md) and
-[daemon](daemon.md). All repositories in a state directory share one daemon
+[daemon](daemon.md), which all run as the user. On Linux, a separate small
+executable, the [privileged service](privileged.md), runs the few operations
+that need root. All repositories in a state directory share one daemon
 so decisions about shared state and permissions have one owner.
 [Subsystem interfaces](daemon.md#composition) let each subsystem build and
 test independently. Keep tool-specific behavior in [integrations](agents.md#configuration-and-integrations)

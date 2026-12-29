@@ -9,6 +9,10 @@ Ship Shoal and [Quay](quay.md) from the same tag. Each client speaks only
 its own release's protocol. Keep builds, asset names and Homebrew platform
 selectors in sync through the shared release target table.
 
+The [privileged service](privileged.md) is an executable of its own for the
+Linux targets. It has Shoal's version, and the two work together only at the
+same one.
+
 Ship single executables directly. Archive the signed macOS app as a unit
 because changing its contents invalidates its signature. Build it on a
 [Mac](../ci.md#where-each-platform-builds) for Apple's SDK and use the
@@ -33,6 +37,9 @@ of the kernel's huge pages. Each allocation above 64 KiB gets its own
 allocator page. A long-lived block can otherwise keep up to 4 MiB resident
 after neighboring blocks return to the free list. Separate pages cost more
 bookkeeping and can leave unused space in the last 64 KiB arena slice.
+
+`shoal-privileged` keeps the default allocator. It serves a few short requests
+and exits once idle, so it has no peak to give back, and less code runs as root.
 
 A command's runtime has two worker threads, whatever the machine's cores, since
 each thread keeps a stack and allocator pages. A machine runs several `shoal`
