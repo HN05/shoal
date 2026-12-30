@@ -135,8 +135,10 @@ module executions {
   }
 
   // `exit::preparation`: the connection stops the command's survivors,
-  // then scans for them, recording each step before it starts.
+  // then scans for them, recording each step before it starts. An end the
+  // store refused takes neither step again.
   action stopSurvivors = all {
+    connected,
     phase == Finished,
     phase' = StoppingSurvivors,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
@@ -144,7 +146,10 @@ module executions {
     unrecorded' = unrecorded,
   }
 
+  // The same connection then scans for survivors. One that fails before its
+  // wrapper reports the exit verifies too, which the spec leaves out.
   action verify = all {
+    connected,
     phase == Finished or phase == StoppingSurvivors,
     phase' = Verifying,
     stopRecorded' = stopRecorded, wrapper' = wrapper, connected' = connected, ended' = ended,
@@ -427,6 +432,38 @@ module executions {
       .then(verify)
       .then(complete)
       .expect(ended == Exited and invariants)
+
+  // An end the store refused takes no further completion step: only
+  // reconciliation or a restart moves it on.
+  run anUnrecordedEndAfterAPauseStopsNoSurvivorsTest =
+    init
+      .then(pauses)
+      .then(commandExits)
+      .then(reportExit)
+      .then(endUnrecorded)
+      .then(all { assert(phase == Finished), stopSurvivors.fail() })
+
+  run anUnrecordedEndOfAnExitStopsNoSurvivorsTest =
+    init
+      .then(commandExits)
+      .then(reportExit)
+      .then(endUnrecorded)
+      .then(all { assert(phase == Finished), stopSurvivors.fail() })
+
+  run anUnrecordedFinishedEndIsNotVerifiedTest =
+    init
+      .then(commandExits)
+      .then(reportExit)
+      .then(endUnrecorded)
+      .then(all { assert(phase == Finished), verify.fail() })
+
+  run anUnrecordedEndWhileStoppingSurvivorsIsNotVerifiedTest =
+    init
+      .then(commandExits)
+      .then(reportExit)
+      .then(stopSurvivors)
+      .then(endUnrecorded)
+      .then(all { assert(phase == StoppingSurvivors), verify.fail() })
 
   // An end the store refused whole, from the stop's phase: the wrapper
   // reattaches to the recorded stop, and its exit ends as the stop.

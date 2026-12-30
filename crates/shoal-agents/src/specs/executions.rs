@@ -398,6 +398,7 @@ fn stop_survivors(code: &mut Code, _: &Picks) -> Result<()> {
 }
 
 fn verify(code: &mut Code, _: &Picks) -> Result<()> {
+    code.reported()?;
     code.complete_step(ExecutionState::Verifying)
 }
 
