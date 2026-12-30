@@ -217,7 +217,7 @@ recorded. An agent thus cannot raise its permissions by replaying a record.
 `shoal resume` and `shoal restart` change the given values key by key. A parent
 thus changes what a child may do without ending its session or restating the
 rest. The mode stays, since a new mode would change the agent's rules
-mid-session.
+mid-session. A [conversion](spaces.md#conversion) changes it in a fork.
 
 A dropped key falls back to the space's value without one. The giver must hold
 that value too, so a drop cannot hand a child what a space between them was
@@ -227,6 +227,21 @@ The change goes into the record that every restore reads. A wrapper that
 restores its own agent, after an in-place restart or a protection stop, reads
 it too, and rebuilds its push rewrites when they changed. The daemon claims
 the record until the agent starts, so no change lands unseen.
+
+### Converting to another mode
+
+A mode carries permissions, so choosing one grants them. A start is bounded by
+its place below the caller, but a conversion changes a space in place: an
+agent below the user could otherwise convert itself to a mode that holds more.
+The daemon therefore compares what the space would have with what it has and
+what the caller holds, for every key. It refuses a conversion that raises one
+above both. Narrowing the mode instead would leave an agent told it can do
+what its permissions deny.
+
+The parent caps the mode first, so a value it withholds is no raise. A chat
+without a repository resolves each action in that action's repository. The
+check covers the global config and every registered repository, since any may
+widen the mode.
 
 ### Computed at each check
 

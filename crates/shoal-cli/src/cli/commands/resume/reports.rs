@@ -186,7 +186,7 @@ pub(super) fn continuing(agent: impl Display) {
 /// The user converted a converted space, so its agent's start needs no notice.
 pub(super) fn starting_changed(agent: impl Display, change: &Change, forked: bool) {
     match (change, forked) {
-        (Change::Converted, _) => {}
+        (Change::Converted | Change::ChangedMode(_), _) => {}
         (Change::HandedOver(_), _) => {
             eprintln!("shoal: starting a new {agent} session to take the space's work over")
         }

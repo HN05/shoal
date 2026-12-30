@@ -12,7 +12,7 @@ fn space() -> SpaceId {
 }
 
 fn request() -> Unit {
-    Unit::new(UnitKind::Request, "convert_agent").acting_for(Some(space()))
+    Unit::new(UnitKind::Request, "convert").acting_for(Some(space()))
 }
 
 /// What the record shows for the space after a while in which `work`, a
@@ -45,7 +45,7 @@ async fn a_unit_shows_a_wait_until_it_ends() {
         let [unit] = &units[..] else {
             panic!("one unit acts for the space: {units:?}");
         };
-        assert_eq!(unit.unit.subject, "convert_agent");
+        assert_eq!(unit.unit.subject, "convert");
         unit.waits.as_ref().map(UnitWait::to_string)
     };
 

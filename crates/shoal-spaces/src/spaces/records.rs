@@ -129,7 +129,14 @@ pub fn convert(
         row.narrowing = narrowing_keys(narrowing);
         row.root_dir = root_dir.map(Path::to_path_buf);
     });
-    shoal_store::journal::append(tx, id, SpaceEvent::Converted { handoff: None })
+    shoal_store::journal::append(
+        tx,
+        id,
+        SpaceEvent::Converted {
+            handoff: None,
+            mode: None,
+        },
+    )
 }
 
 pub fn record_mode(

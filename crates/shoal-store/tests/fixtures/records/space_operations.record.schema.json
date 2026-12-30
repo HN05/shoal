@@ -321,6 +321,23 @@
       ],
       "type": "object"
     },
+    "HandoffBrief": {
+      "properties": {
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "told": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "told"
+      ],
+      "type": "object"
+    },
     "HostName": {
       "enum": [
         "herdr",
@@ -421,8 +438,20 @@
         "agent": {
           "$ref": "#/$defs/Agent"
         },
+        "effort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "execution": {
           "$ref": "#/$defs/ExecutionId"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "origin": {
           "anyOf": [
@@ -438,6 +467,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/AgentSessionId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "untold": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Untold"
             },
             {
               "type": "null"
@@ -1963,6 +2002,35 @@
       "type": "object"
     },
     "Taking": {
+      "anyOf": [
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "resumes": {
+                  "$ref": "#/$defs/AgentSessionId"
+                }
+              },
+              "required": [
+                "resumes"
+              ],
+              "type": "object"
+            },
+            {
+              "properties": {
+                "leaves": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "leaves"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        {}
+      ],
       "properties": {
         "agent": {
           "$ref": "#/$defs/Agent"
@@ -1974,6 +2042,16 @@
           "$ref": "#/$defs/ModelChoice",
           "default": {}
         },
+        "narrowed_from": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "narrowing": {
           "$ref": "#/$defs/PermissionsConfig",
           "default": {}
@@ -1982,16 +2060,6 @@
           "type": [
             "string",
             "null"
-          ]
-        },
-        "resumes": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/AgentSessionId"
-            },
-            {
-              "type": "null"
-            }
           ]
         }
       },
@@ -2258,6 +2326,25 @@
           "type": "object"
         }
       ]
+    },
+    "Untold": {
+      "properties": {
+        "brief": {
+          "$ref": "#/$defs/HandoffBrief"
+        },
+        "forks": {
+          "type": "boolean"
+        },
+        "mode": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "brief",
+        "forks",
+        "mode"
+      ],
+      "type": "object"
     },
     "VouchedSpace": {
       "properties": {

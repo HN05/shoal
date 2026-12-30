@@ -3,7 +3,7 @@ use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, ensure};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
-use super::handoff::Taking;
+use super::handoff::{Continues, Taking};
 use crate::{
     agent::Agent,
     config::{Effective, modes::ModeName, permissions::PermissionsConfig},
@@ -15,7 +15,9 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::operations::OperationId;
 
 impl Spaces {
-    pub async fn convert_agent(
+    /// Restarts the agent of the space in another mode, hands its work to
+    /// another agent tool, or both, without touching its worktree.
+    pub async fn convert(
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
@@ -30,56 +32,54 @@ impl Spaces {
             "{} is being removed",
             space.name
         );
-        let to = (change.agent.clone())
-            .context("name the agent tool that takes the work over")?
-            .normalized();
         let from = self.agent_of(&space.id).await?;
-        ensure!(
-            from.as_ref() != Some(&to),
-            "the agent of {} is {to} already",
-            space.name
-        );
-        let mode = mode.or(space.mode.clone());
-        let mode = mode.unwrap_or_else(|| default_mode(&space));
+        let current = (space.mode.clone()).unwrap_or_else(|| default_mode(&space));
+        let given = (change.agent.clone().map(|agent| agent.normalized()), mode);
+        let Target {
+            agent: to,
+            mode,
+            continues,
+        } = target(&space.name, (from.as_ref(), current), given)?;
         let settings = (daemon
             .settings()
             .space_settings_with_templates(&space, None))
         .await?;
-        let taking = taking(
-            space.narrowing,
-            (&settings, self.config.inherited()),
-            to.clone(),
-            mode,
-            change,
-        )?;
-        self.ensure_taking_held(daemon, &space.id, &taking, caller)
-            .await?;
+        let taking = Taking {
+            continues,
+            ..taking(
+                space.narrowing,
+                (&settings, self.config.inherited()),
+                to.clone(),
+                mode.clone(),
+                change,
+            )?
+        };
+        (self.ensure_taking_held(daemon, &space, &taking, caller)).await?;
         let switching = self.switch_agent(daemon, &space, taking).await?;
         Ok(AgentSwitch {
             space,
             from,
             to,
+            mode,
             operation: switching.operation.into(),
             after_turn: switching.after_turn,
         })
     }
 
-    pub(super) async fn ensure_taking_held(
+    /// Refuses a caller who holds less than the space would have: neither a
+    /// `--permission` nor the mode gives it more than its caller has.
+    async fn ensure_taking_held(
         &self,
         daemon: &dyn Daemon,
-        id: &SpaceId,
+        space: &Space,
         taking: &Taking,
         caller: &Caller,
     ) -> Result<()> {
-        let selector = SpaceSelector::id(id);
-        (daemon.coordination().ensure_agent_held(
-            daemon.coordination_daemon(),
-            caller,
-            &selector,
-            &taking.mode,
-            &taking.narrowing,
-        ))
-        .await
+        let (coordination, on) = (daemon.coordination(), daemon.coordination_daemon());
+        let selector = SpaceSelector::id(&space.id);
+        let agent = (&taking.mode, &taking.narrowing);
+        (coordination.ensure_agent_held(on, caller, &selector, agent.0, agent.1)).await?;
+        (coordination.ensure_conversion_held(on, caller, space, agent)).await
     }
 
     /// Records the switch, which the relocation carries out once the running
@@ -142,6 +142,43 @@ pub(super) struct Switching {
     after_turn: bool,
 }
 
+/// What a conversion makes of a space's agent.
+#[derive(Debug, PartialEq, Eq)]
+struct Target {
+    agent: Agent,
+    mode: ModeName,
+    continues: Option<Continues>,
+}
+
+/// The agent and mode a space of agent `from` in mode `current` converts to
+/// when asked for `agent` and `mode`. The same agent goes on from its session;
+/// another one takes the work over in a new session.
+fn target(
+    name: &str,
+    (from, current): (Option<&Agent>, ModeName),
+    (agent, mode): (Option<Agent>, Option<ModeName>),
+) -> Result<Target> {
+    let agent = (agent.or(from.cloned())).with_context(|| {
+        format!("{name} has no agent to restart; name the tool that starts there with --agent")
+    })?;
+    let mode = mode.unwrap_or_else(|| current.clone());
+    let continues = match from == Some(&agent) {
+        true => {
+            ensure!(
+                mode != current,
+                "the agent of {name} is {agent} in the {current} mode already"
+            );
+            Some(Continues::Leaves(current))
+        }
+        false => None,
+    };
+    Ok(Target {
+        agent,
+        mode,
+        continues,
+    })
+}
+
 pub(super) fn taking(
     narrowing: PermissionsConfig,
     (settings, inherited): (&Effective, &shoal_core::env::Environment),
@@ -160,8 +197,9 @@ pub(super) fn taking(
         mode,
         model: change.model,
         narrowing: change.permissions.applied_to(narrowing),
+        narrowed_from: Some(narrowing),
         note: change.note,
-        resumes: None,
+        continues: None,
     })
 }
 
@@ -171,3 +209,6 @@ pub(crate) fn default_mode(space: &Space) -> ModeName {
         None => crate::model::chat_mode(),
     }
 }
+
+#[cfg(test)]
+mod tests;

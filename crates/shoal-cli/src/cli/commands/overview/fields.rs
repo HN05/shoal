@@ -91,6 +91,7 @@ fn conversion_label(conversion: &ConversionStatus) -> String {
         ConversionKind::ToWorkspace => "into a workspace",
         ConversionKind::ToChat => "into a chat",
         ConversionKind::ToAgent => "to another agent",
+        ConversionKind::ToMode => "to another mode",
         ConversionKind::ToDirectory => "to another directory",
     };
     let waits = match conversion.waits {

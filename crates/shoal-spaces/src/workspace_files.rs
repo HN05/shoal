@@ -98,7 +98,7 @@ impl<W: crate::model::RepositoryPart> From<crate::model::Space<W>> for Space {
 
 const ADDED: &str = "shoal files add";
 
-const HANDOFF: &str = "shoal convert agent";
+const HANDOFF: &str = "shoal convert --agent";
 
 /// Callers hold the gate of the repository's attached files.
 pub async fn keep(

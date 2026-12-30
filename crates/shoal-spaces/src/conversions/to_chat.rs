@@ -2,6 +2,7 @@ use crate::Spaces;
 use crate::daemon::Daemon;
 use anyhow::{Context as _, Result, bail, ensure};
 
+use super::handoff::Continues;
 use super::pending::ConvertedChat;
 use crate::lifecycle::Chat;
 use crate::{
@@ -101,10 +102,18 @@ impl Spaces {
             Some(super::Pending::Workspace(_)) => bail!(
                 "the agent of the chat that became workspace {name} moves there once its turn ends; start another agent there then"
             ),
-            Some(super::Pending::Agent(super::pending::ToAgent { taking, .. })) => bail!(
-                "the work of space {name} goes over to {}; start another agent there once it has",
-                taking.agent
-            ),
+            Some(super::Pending::Agent(super::pending::ToAgent { taking, .. })) => {
+                match taking.continues {
+                    Some(Continues::Leaves(_)) => bail!(
+                        "space {name} changes to the {} mode once its agent's turn ends; start another agent there then",
+                        taking.mode
+                    ),
+                    Some(Continues::Resumes(_)) | None => bail!(
+                        "the work of space {name} goes over to {}; start another agent there once it has",
+                        taking.agent
+                    ),
+                }
+            }
             Some(super::Pending::Directory(_)) => bail!(
                 "space {name} moves into another directory once its agent's turn ends; start another agent there then"
             ),

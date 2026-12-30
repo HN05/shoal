@@ -8,10 +8,10 @@ use crate::{
     space_names::SpaceSelector,
 };
 
-/// How a converted space's agent goes on. The tool `agent` names takes the
-/// work over in a new session from copies of the space's sessions, told
-/// `note` after its mode's instructions. Without one, the agent goes on from
-/// a fork of its session.
+/// How a converted space's agent goes on. Another tool that `agent` names
+/// takes the work over in a new session from copies of the space's sessions.
+/// Without one, the agent goes on from a fork of its session. Either is told
+/// `note` after its mode's instructions.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -29,6 +29,8 @@ pub struct AgentSwitch {
     pub space: crate::model::Space,
     pub from: Option<Agent>,
     pub to: Agent,
+    /// The mode the agent restarts in.
+    pub mode: ModeName,
     /// The conversion recorded for it, which the space's overview names until
     /// it ends.
     pub operation: i64,
@@ -45,11 +47,12 @@ impl AgentChange {
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ConversionMethod {
-    /// Record that the work of `space` goes over to the agent tool `agent`
-    /// names, once the turn of its running agent ends, or without waiting
-    /// for a turn from a stopped or asleep one. Answers with
+    /// Record that the agent of `space` restarts in `mode`, or that its work
+    /// goes over to the agent tool `agent` names, or both, once the turn of
+    /// its running agent ends, or without waiting for a turn from a stopped
+    /// or asleep one. The space's worktree stays as it is. Answers with
     /// [`super::Body::AgentSwitch`] once it is recorded.
-    ConvertAgent {
+    Convert {
         space: SpaceSelector,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<ModeName>,
@@ -60,13 +63,13 @@ pub enum ConversionMethod {
 impl ConversionMethod {
     pub(super) fn reads_only(&self) -> bool {
         match self {
-            Self::ConvertAgent { .. } => false,
+            Self::Convert { .. } => false,
         }
     }
 
     pub(super) fn repeatable(&self) -> bool {
         match self {
-            Self::ConvertAgent { .. } => false,
+            Self::Convert { .. } => false,
         }
     }
 }
@@ -74,13 +77,13 @@ impl ConversionMethod {
 impl ConversionMethod {
     pub fn forwarding(&self) -> Forwarding {
         match self {
-            Self::ConvertAgent { .. } => Forwarding::Online,
+            Self::Convert { .. } => Forwarding::Online,
         }
     }
 
     pub fn target(&self) -> Option<Target<'_>> {
         match self {
-            Self::ConvertAgent { space, .. } => Some(Target::Space(space)),
+            Self::Convert { space, .. } => Some(Target::Space(space)),
         }
     }
 }

@@ -6488,6 +6488,58 @@
   {
     "created_at": 1,
     "id": 103,
+    "kind": "to_agent",
+    "record": {
+      "execution": "e13",
+      "taking": {
+        "agent": "claude",
+        "leaves": "chat",
+        "mode": "worker",
+        "model": {},
+        "narrowed_from": {
+          "merge": "deny"
+        },
+        "narrowing": {},
+        "note": "carry on"
+      }
+    },
+    "state": "waiting",
+    "subject": "space-102"
+  },
+  {
+    "created_at": 1,
+    "id": 104,
+    "kind": "to_chat",
+    "record": {
+      "chat": {
+        "agent": "claude",
+        "execution": "e14",
+        "mode": "chat",
+        "narrowing": {},
+        "origin": null
+      },
+      "leaving": {
+        "agent": "claude",
+        "effort": "high",
+        "execution": "e14",
+        "model": "opus",
+        "session": "s1",
+        "untold": {
+          "brief": {
+            "note": "carry on",
+            "told": "Now a worker."
+          },
+          "forks": true,
+          "mode": "worker"
+        }
+      }
+    },
+    "state": "waiting",
+    "subject": "space-103"
+  },
+  {
+    "created_at": 1,
+    "id": 105,
     "kind": "to_directory",
     "record": {
       "execution": "e11",
@@ -6496,12 +6548,11 @@
       "worktree": "w12"
     },
     "state": "waiting",
-    "subject": "space-102"
+    "subject": "space-104"
   },
   {
-    "claim": 7,
     "created_at": 1,
-    "id": 104,
+    "id": 106,
     "kind": "to_directory",
     "record": {
       "execution": "e12",
@@ -6511,6 +6562,34 @@
       }
     },
     "state": "waiting",
-    "subject": "space-103"
+    "subject": "space-105"
+  },
+  {
+    "claim": 7,
+    "created_at": 1,
+    "id": 107,
+    "kind": "to_chat",
+    "record": {
+      "chat": {
+        "agent": "codex",
+        "execution": "e15",
+        "mode": "chat",
+        "narrowing": {},
+        "origin": null
+      },
+      "leaving": {
+        "agent": "codex",
+        "execution": "e15",
+        "untold": {
+          "brief": {
+            "told": "Codex takes over."
+          },
+          "forks": false,
+          "mode": "worker"
+        }
+      }
+    },
+    "state": "waiting",
+    "subject": "space-106"
   }
 ]

@@ -34,7 +34,9 @@ pub fn line(details: &EventDetails) -> (String, String) {
         SpaceEvent::Removed { .. } => fixed("Removed", cause_text()),
         SpaceEvent::Restored => fixed("Restored", String::new()),
         SpaceEvent::Moved { from } => fixed("Moved here", format!("from {from}")),
-        SpaceEvent::Converted { handoff } => fixed("Converted", converted(details, handoff)),
+        SpaceEvent::Converted { handoff, mode } => {
+            fixed("Converted", converted(details, handoff, mode.as_ref()))
+        }
         SpaceEvent::Absorbed { absorb } => fixed("Absorbed", absorbed_into(absorb)),
         SpaceEvent::AbsorbedSpace { absorb } => fixed("Absorbed a space", took_over(absorb)),
         SpaceEvent::AgentStarted { agent } => fixed("Agent started", started(agent)),
@@ -176,13 +178,20 @@ fn created(
     parts.join(", ")
 }
 
-fn converted(details: &EventDetails, handoff: &Option<Box<HandoffEvent>>) -> String {
+fn converted(
+    details: &EventDetails,
+    handoff: &Option<Box<HandoffEvent>>,
+    mode: Option<&crate::config::modes::ModeName>,
+) -> String {
     if let Some(handoff) = handoff {
         return format!(
             "from {} to {}",
             handed_over(&handoff.from),
             handed_over(&handoff.to)
         );
+    }
+    if let Some(mode) = mode {
+        return format!("to the {mode} mode");
     }
     match &details.worktree {
         Some(EventWorktree {

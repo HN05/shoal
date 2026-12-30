@@ -15,23 +15,21 @@ use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use super::{
     Conversion, Pending,
     decide::{Effect, Event, Follows},
-    handoff::Taking,
+    handoff::{Continues, Taking, brief},
     pending::{ConvertedChat, Restart, ToAgent, ToChat, ToDirectory, ToWorkspace},
     record::ChatRow,
     steps::{Step, ToWorkspaceState},
 };
 use crate::{
-    agent::Agent,
     config::{modes::ModeName, permissions::PermissionsConfig},
-    execution::recovery::{LastSession, SavedValue},
-    sessions::Origin,
-    spaces::sessions::Leaving,
+    execution::recovery::{HandoffBrief, LastSession},
+    spaces::sessions::{Leaving, Untold, newest_saved, saved_of},
     {
         log,
         notifications::{About, AlertKind},
     },
 };
-use shoal_protocol::space_names::SpaceSelector;
+use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
 struct Converted {
     mode: ModeName,
@@ -498,19 +496,28 @@ impl Spaces {
             return Ok(None);
         };
         let saved = leaving.execution.clone();
+        let space = self.space(&SpaceSelector::id(id)).await?;
         daemon
             .agents()
-            .save_last_session(id, forked(leaving, mode, narrowing))
+            .save_last_session(id, forked(&space.name, leaving, mode, narrowing))
             .await?;
         Ok(Some(saved))
     }
 
     async fn converted_agent(&self, id: &SpaceId, chat: &ConvertedChat) -> Result<Leaving> {
+        let saved = saved_of(&self.saved_entries(id).await?, &chat.execution);
         Ok(Leaving {
             agent: chat.agent.clone(),
-            session: self.latest_session(id, &chat.execution).await?,
+            session: self.latest_session(&chat.execution, saved.as_ref()),
             execution: chat.execution.clone(),
             origin: chat.origin.clone(),
+            model: match self.running_as(id, &chat.execution).await? {
+                Some(running) => running.model,
+                None => (saved.as_ref())
+                    .map(|saved| saved.model.clone())
+                    .unwrap_or_default(),
+            },
+            untold: saved.and_then(|saved| saved.untold),
         })
     }
 
@@ -519,45 +526,34 @@ impl Spaces {
         id: &SpaceId,
         execution: &ExecutionId,
     ) -> Result<Option<Leaving>> {
-        let Some((agent, origin)) = self.converting_agent(id, execution).await? else {
-            return Ok(crate::spaces::sessions::newest_saved(
-                &self.saved_entries(id).await?,
-            ));
+        let entries = self.saved_entries(id).await?;
+        let saved = saved_of(&entries, execution);
+        let Some(running) = self.running_as(id, execution).await? else {
+            let saved = saved.map(|saved| Leaving {
+                session: self.latest_session(execution, Some(&saved)),
+                ..saved
+            });
+            return Ok(saved.or_else(|| newest_saved(&entries)));
         };
-        Ok(Some(Leaving {
+        Ok(running.agent.map(|agent| Leaving {
             agent,
-            session: self.latest_session(id, execution).await?,
+            session: self.latest_session(execution, saved.as_ref()),
             execution: execution.clone(),
-            origin,
+            origin: running.origin,
+            model: running.model,
+            untold: saved.and_then(|saved| saved.untold),
         }))
     }
 
-    async fn converting_agent(
+    /// The agent's execution, while the space still records it.
+    async fn running_as(
         &self,
         id: &SpaceId,
         execution: &ExecutionId,
-    ) -> Result<Option<(Agent, Option<Origin>)>> {
+    ) -> Result<Option<crate::model::Execution>> {
         let executions = self.workspace_executions(id).await?;
-        let running = (executions.into_iter()).find(|recorded| recorded.id == *execution);
-        if let Some(recorded) = running
-            && let Some(agent) = recorded.agent
-        {
-            return Ok(Some((agent, recorded.origin)));
-        }
-        let last = self.last_session_of(id, execution).await?;
-        Ok(last.map(|last| (last.agent, last.origin)))
-    }
-
-    async fn last_session_of(
-        &self,
-        id: &SpaceId,
-        execution: &ExecutionId,
-    ) -> Result<Option<LastSession>> {
-        let saved = self.saved_entries(id).await?;
-        Ok(saved.into_iter().find_map(|entry| match entry.value {
-            SavedValue::LastSession(last) if entry.execution == *execution => Some(*last),
-            _ => None,
-        }))
+        Ok((executions.into_iter())
+            .find(|recorded| recorded.id == *execution && recorded.agent.is_some()))
     }
 
     async fn relocate_to_chat(
@@ -598,27 +594,13 @@ impl Spaces {
         (self.queue_restart(daemon, (id, conversion), &restart)).await
     }
 
-    async fn latest_session(
+    fn latest_session(
         &self,
-        id: &SpaceId,
         execution: &ExecutionId,
-    ) -> Result<Option<AgentSessionId>> {
-        let (records, query) = (self.records.clone(), execution.clone());
-        let carried = records.saved().continued(&self.store.state(), &query);
-        if let Some(session) = carried.session {
-            return Ok(Some(session));
-        }
-        let last = self.last_session_of(id, execution).await?;
-        if let Some(session) = last.and_then(|last| last.session) {
-            return Ok(Some(session));
-        }
-        let saved = self.saved_entries(id).await?;
-        Ok((saved.into_iter())
-            .filter(|entry| entry.execution == *execution)
-            .find_map(|entry| match entry.value {
-                SavedValue::Stopped(record) => record.session,
-                _ => None,
-            }))
+        saved: Option<&Leaving>,
+    ) -> Option<AgentSessionId> {
+        let carried = (self.records.saved()).continued(&self.store.state(), execution);
+        (carried.session).or_else(|| saved.and_then(|saved| saved.session.clone()))
     }
 
     async fn report_failed_relocation(
@@ -664,6 +646,15 @@ impl Spaces {
                 "{name} did not become a chat: {error:#}; it stays a workspace, whose stopped agent shoal resume {number} continues",
                 number = Selector::from(number)
             ),
+            Pending::Agent(ToAgent { taking, .. })
+                if matches!(taking.continues, Some(Continues::Leaves(_))) =>
+            {
+                format!(
+                    "{name} did not change to the {} mode: {error:#}; continue its agent with shoal resume {number}, or convert it again",
+                    taking.mode,
+                    number = Selector::from(number)
+                )
+            }
             Pending::Agent(ToAgent { taking, .. }) => format!(
                 "The work of {name} did not go over to {}: {error:#}; continue it with shoal resume {number}, or convert it again",
                 taking.agent,
@@ -729,10 +720,12 @@ fn recorded(restart: Option<&Restart>) -> Result<&Restart> {
     restart.ok_or_else(|| anyhow::anyhow!("the hand-over recorded no restart"))
 }
 
+/// The agent in its new place, still to be told what it was not told before.
 fn forked(
+    space: &SpaceName,
     leaving: Leaving,
     mode: ModeName,
-    narrowing: crate::config::permissions::PermissionsConfig,
+    narrowing: PermissionsConfig,
 ) -> LastSession {
     LastSession {
         execution: leaving.execution,
@@ -740,13 +733,27 @@ fn forked(
         session: leaving.session,
         moved: false,
         copied: None,
-        converted: true,
-        handoff: None,
+        converted: (leaving.untold.as_ref()).is_none_or(|untold| untold.forks),
+        handoff: (leaving.untold).map(|untold| still_told(space, untold, &mode)),
         origin: leaving.origin,
         stop: None,
         turn: None,
-        model: Default::default(),
+        model: leaving.model,
         mode,
         narrowing,
     }
 }
+
+fn still_told(space: &SpaceName, untold: Untold, mode: &ModeName) -> HandoffBrief {
+    if untold.mode == *mode {
+        return untold.brief;
+    }
+    let changed = HandoffBrief {
+        told: brief::changed_mode(space, &untold.mode, mode),
+        note: None,
+    };
+    brief::after(untold.brief, changed, true)
+}
+
+#[cfg(test)]
+mod tests;

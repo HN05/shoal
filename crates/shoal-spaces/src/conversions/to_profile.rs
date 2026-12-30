@@ -1,7 +1,7 @@
 //! Shoal's own switch of a space's agent to another profile when its own
 //! runs out: a profile of the same harness resumes the agent's session,
-//! and another harness takes the work over as `shoal convert agent` hands
-//! it. No caller asks for it, so it influences no reviewer.
+//! and another harness takes the work over as `shoal convert --agent`
+//! hands it. No caller asks for it, so it influences no reviewer.
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ use shoal_protocol::integrations::IntegrationKind;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{self, AgentEnvironment, Environments, SpaceSessions};
 
+use super::handoff;
 use crate::Spaces;
 use crate::agent::Agent;
 use crate::config::Effective;
@@ -58,7 +59,8 @@ impl Spaces {
         if continues == Continues::Resumes {
             let sessions = self.space_sessions(daemon, &SpaceSelector::id(id)).await?;
             let moved = self.session_move(&settings, &sessions, &to)?;
-            taking.resumes = Some(self.copy_session_to(&sessions, moved).await?);
+            let session = self.copy_session_to(&sessions, moved).await?;
+            taking.continues = Some(handoff::Continues::Resumes(session));
         }
         self.switch_agent(daemon, &space, taking).await.map(drop)
     }

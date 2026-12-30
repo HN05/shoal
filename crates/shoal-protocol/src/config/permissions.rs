@@ -143,6 +143,20 @@ macro_rules! permission_keys {
                 }
             }
 
+            /// Each key set wider here than both `current` and `held` have it,
+            /// with its value here.
+            pub fn raised_over(
+                &self,
+                current: &Self,
+                held: &Self,
+            ) -> Vec<(PermissionKey, &'static str)> {
+                let mut raised = Vec::new();
+                $(if self.$field.value > current.$field.value.max(held.$field.value) {
+                    raised.push((PermissionKey::$key, self.$field.value.as_str()));
+                })+
+                raised
+            }
+
             pub fn values(&self) -> PermissionsConfig {
                 PermissionsConfig {
                     $($field: Some(self.$field.value),)+

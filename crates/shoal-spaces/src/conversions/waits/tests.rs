@@ -83,3 +83,16 @@ fn a_switch_waits_only_for_its_agents_turn() {
     assert_eq!(waits(step, chat), Some(ConversionWait::Turn));
     assert_eq!(waits(step, READY), Some(ConversionWait::Turn));
 }
+
+#[test]
+fn a_mode_change_shows_as_one_and_not_as_a_switch_of_tools() {
+    let shown = |continues| {
+        let mut to = crate::conversions::pending::tests::to_agent();
+        to.taking.continues = continues;
+        made_of_the_space(&Pending::Agent(to))
+    };
+    let left = crate::model::chat_mode();
+
+    assert_eq!(shown(Some(Continues::Leaves(left))), ConversionKind::ToMode);
+    assert_eq!(shown(None), ConversionKind::ToAgent);
+}

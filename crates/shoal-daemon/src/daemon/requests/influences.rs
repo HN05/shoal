@@ -247,9 +247,7 @@ impl Influencing for AgentMethod {
 impl Influencing for ConversionMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
-            Self::ConvertAgent { space, .. } => {
-                Some(Influenced::of(space, InfluenceKind::Conversion))
-            }
+            Self::Convert { space, .. } => Some(Influenced::of(space, InfluenceKind::Conversion)),
         }
     }
 }

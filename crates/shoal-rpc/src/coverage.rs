@@ -325,7 +325,7 @@ coverage! {
         ChatRoot => Planned,
     }
     Conversion(ConversionMethod) {
-        ConvertAgent => Planned,
+        Convert => Planned,
     }
     Launch(LaunchMethod) {
         Launch => Planned,

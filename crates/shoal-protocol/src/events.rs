@@ -298,6 +298,9 @@ pub enum SpaceEvent {
     },
     Converted {
         handoff: Option<Box<HandoffEvent>>,
+        /// The mode the space changed to, when it kept its place and agent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<crate::config::modes::ModeName>,
     },
     JobEnded {
         job: Box<JobEndedEvent>,

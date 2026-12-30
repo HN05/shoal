@@ -7,6 +7,8 @@ use crate::subject::{IssueFields, Subject};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
     HandedOver(HandoffBrief),
+    /// The same tool goes on from its session in another mode.
+    ChangedMode(HandoffBrief),
     Converted,
     Copied(Copied),
     Moved,
@@ -15,7 +17,11 @@ pub enum Change {
 impl Change {
     pub fn of(last: &LastSession) -> Option<Self> {
         if let Some(brief) = &last.handoff {
-            return Some(Self::HandedOver(brief.clone()));
+            let brief = brief.clone();
+            return Some(match last.converted {
+                true => Self::ChangedMode(brief),
+                false => Self::HandedOver(brief),
+            });
         }
         if last.converted {
             return Some(Self::Converted);
@@ -40,7 +46,8 @@ impl Change {
         handoff: Option<&str>,
     ) -> Subject {
         let mut text = match self {
-            Self::HandedOver(brief) => brief.told.clone(),
+            Self::HandedOver(brief) => format!("{}\n\n{}", brief.told, place(space)),
+            Self::ChangedMode(brief) => changed_mode_prompt(brief, space, forked),
             Self::Converted => converted_prompt(space, forked),
             Self::Copied(copied) => copied_prompt(space, *copied, forked, mid_turn),
             Self::Moved => moved_prompt(space, mid_turn),
@@ -54,6 +61,28 @@ impl Change {
             prompt: None,
             issue: IssueFields::linked(&space.links),
         }
+    }
+}
+
+fn changed_mode_prompt(brief: &HandoffBrief, space: &Space, forked: bool) -> String {
+    let session = match forked {
+        true => "This conversation continues the earlier one.",
+        false => {
+            "The earlier session is not available here: read the space's linked issue to see where the work stands."
+        }
+    };
+    format!("{} {} {session}", brief.told, place(space))
+}
+
+/// Read at launch, since the space may move after its agent's brief was saved.
+fn place(space: &Space) -> String {
+    let path = space.workdir.path().display();
+    match space.worktree() {
+        Some(worktree) => format!(
+            "You work in its worktree at {path}, on branch {}.",
+            worktree.branch().map(BranchName::as_str).unwrap_or("-")
+        ),
+        None => format!("You work in {path}."),
     }
 }
 

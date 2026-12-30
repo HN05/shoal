@@ -134,8 +134,9 @@ pub(crate) fn to_agent() -> ToAgent {
             mode: crate::model::chat_mode(),
             model: Default::default(),
             narrowing: Default::default(),
+            narrowed_from: None,
             note: Some("carry on".into()),
-            resumes: None,
+            continues: None,
         }),
         held: false,
         restart: None,
@@ -479,6 +480,8 @@ async fn a_hand_off_into_a_chat_keeps_the_leaving_agent_for_its_restart() {
         session: Some("session-1".into()),
         execution: ExecutionId::generate(),
         origin: None,
+        model: Default::default(),
+        untold: None,
     };
     let recorded = leaving.clone();
     let to = to_chat();

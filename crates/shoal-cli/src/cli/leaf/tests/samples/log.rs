@@ -455,6 +455,7 @@ fn work(log: &mut Log) {
         "to": {"agent": "codex", "integration": "codex"},
     }}));
     log.event(json!({"kind": "converted", "handoff": null}));
+    log.event(json!({"kind": "converted", "mode": "worker"}));
     log.event(json!({"kind": "job_ended", "job": {
         "name": "test",
         "omitted": 2,

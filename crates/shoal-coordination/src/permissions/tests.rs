@@ -375,6 +375,113 @@ async fn a_scoped_process_drops_a_key_only_to_a_value_it_holds() {
     assert!(registered.await.is_err());
 }
 
+#[tokio::test]
+async fn a_conversion_gives_a_space_no_more_than_its_caller_holds() {
+    let fixture = Arc::new(Fixture::in_no_hub(|_| {}).await);
+    let repo = fixture.repository("repo").await;
+    let config = "[modes.chat.permissions]\npush = 'direct'\nmerge = 'direct'\n\
+                  [modes.worker.permissions]\npush = 'propose'\nmerge = 'propose'\n\
+                  [modes.lead.permissions]\npush = 'direct'\nmerge = 'direct'\n\
+                  [modes.quiet.permissions]\npush = 'deny'\nmerge = 'deny'\n\
+                  [modes.admin.permissions]\npush = 'propose'\nmerge = 'propose'\nadmin = 'direct'\n";
+    fixture.set_local_config(&repo, config);
+    let top = fixture.chat("top", "chat", Some(&repo), None).await;
+    let child = fixture
+        .workspace_in(repo.as_str(), "child", Some(&top.id), Some("worker"))
+        .await;
+    let child = fixture.space_of(&child.id);
+    let converting = |caller: Caller, space: &crate::model::Space, mode: &'static str| {
+        let (fixture, space) = (fixture.clone(), space.clone());
+        async move {
+            let given = space.narrowing;
+            fixture
+                .coordination
+                .ensure_conversion_held(&**fixture, &caller, &space, (&mode.into(), &given))
+                .await
+                .map_err(|error| format!("{error:#}"))
+        }
+    };
+    let itself = || Caller::of_space(child.id.clone());
+    let coordinator = || Caller::of_space(top.id.clone());
+
+    let refused = converting(itself(), &child, "lead").await.unwrap_err();
+    assert!(
+        refused.contains("push=direct") && refused.contains("merge=direct"),
+        "{refused}"
+    );
+    assert!(refused.contains("coordinator"), "{refused}");
+    converting(itself(), &child, "quiet").await.unwrap();
+    converting(coordinator(), &child, "lead").await.unwrap();
+    converting(Caller::root().clone(), &child, "lead")
+        .await
+        .unwrap();
+
+    // The space above caps the mode, so what it withholds raises nothing.
+    converting(itself(), &child, "admin").await.unwrap();
+    let refused = converting(coordinator(), &fixture.space_of(&top.id), "admin")
+        .await
+        .unwrap_err();
+    assert!(refused.contains("admin=direct"), "{refused}");
+    converting(Caller::root().clone(), &fixture.space_of(&top.id), "admin")
+        .await
+        .unwrap();
+}
+
+/// What the space has already, such as a permission the user gave it, a
+/// conversion below a narrower caller keeps.
+#[tokio::test]
+async fn a_conversion_keeps_a_permission_wider_than_its_caller_s() {
+    let fixture = Fixture::in_no_hub(|_| {}).await;
+    let repo = fixture.repository("repo").await;
+    let config = "[modes.chat.permissions]\nmerge = 'propose'\n";
+    fixture.set_local_config(&repo, config);
+    let top = fixture.chat("top", "chat", Some(&repo), None).await;
+    let child = fixture
+        .workspace_in(repo.as_str(), "child", Some(&top.id), Some("worker"))
+        .await;
+    fixture.give(&child.id, &["merge=direct"]);
+    let child = fixture.space_of(&child.id);
+
+    fixture
+        .coordination
+        .ensure_conversion_held(
+            &*fixture,
+            &Caller::of_space(top.id.clone()),
+            &child,
+            (&"plan".into(), &child.narrowing),
+        )
+        .await
+        .unwrap();
+}
+
+/// Its permissions follow the repository each of its actions is in, so a
+/// mode only one of them widens is a raise too.
+#[tokio::test]
+async fn a_conversion_without_a_repository_raises_nothing_in_any() {
+    let fixture = Fixture::in_no_hub(|_| {}).await;
+    fixture.repository("other").await;
+    let repo = fixture.repository("repo").await;
+    let talk = fixture.chat("talk", "chat", None, None).await;
+    let plan = crate::config::modes::ModeName::PLAN;
+    let itself = Caller::of_space(talk.id.clone());
+    let converting = || {
+        fixture.coordination.ensure_conversion_held(
+            &*fixture,
+            &itself,
+            &talk,
+            (&plan, &talk.narrowing),
+        )
+    };
+
+    converting().await.unwrap();
+    let config = "[modes.chat.permissions]\nmerge = 'deny'\n\
+                  [modes.plan.permissions]\nmerge = 'direct'\n";
+    fixture.set_local_config(&repo, config);
+
+    let refused = format!("{:#}", converting().await.unwrap_err());
+    assert!(refused.contains("merge=direct"), "{refused}");
+}
+
 static WORKER: crate::config::modes::ModeName = crate::config::modes::ModeName::DEFAULT;
 static CHAT: crate::config::modes::ModeName = crate::config::modes::ModeName::CHAT;
 

@@ -74,6 +74,7 @@ fn space_events() -> Vec<Value> {
             "from": {"agent": "claude", "session": "s1", "integration": "claude"},
             "to": {"agent": "codex", "integration": "codex"}}})),
         workspace(json!({"kind": "converted", "handoff": null})),
+        workspace(json!({"kind": "converted", "mode": "worker"})),
         workspace(json!({"kind": "child_created", "child": workspace_child})),
         workspace(json!({"kind": "removed", "parent": null})),
         // A chat removed below the workspace, whose child_removed event

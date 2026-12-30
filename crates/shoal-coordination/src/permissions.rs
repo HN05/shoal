@@ -1,14 +1,14 @@
 //! Permissions are computed at each check, never stored, so a config change
 //! reaches running agents.
 use crate::{Coordination, daemon::Daemon};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use shoal_ids::repository_ids::RepositoryId;
 
 use crate::{
     config::{
         Config,
         modes::ModeName,
-        permissions::{self, PermissionChange, Permissions, PermissionsConfig},
+        permissions::{self, PermissionChange, PermissionKey, Permissions, PermissionsConfig},
     },
     model::{Space, Workspace},
     scope::Caller,
@@ -183,6 +183,50 @@ impl Coordination {
         (self.ensure_change_held(daemon, giver, &space, &change, repository.as_ref())).await
     }
 
+    /// Refuse to convert `space` to an agent in `mode` with the permissions
+    /// `given` when that raises a permission above what `caller` holds. What
+    /// the space has already is no raise. The space above caps the mode as it
+    /// caps any agent's.
+    pub async fn ensure_conversion_held(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        space: &Space,
+        (mode, given): (&ModeName, &PermissionsConfig),
+    ) -> Result<()> {
+        let config = self.config.current();
+        for repository in self.resolving_repositories(daemon, space).await? {
+            let repository = repository.as_ref();
+            let held = (self.caller_permissions_from(daemon, &config, caller, repository)).await?;
+            // Nothing exceeds it, and the hub, which the rest may take, need
+            // not answer.
+            if PermissionsConfig::ROOT.ensure_held(&held).is_ok() {
+                continue;
+            }
+            let resolved =
+                |agent| self.permissions_below_parent(daemon, &config, space, agent, repository);
+            let current = resolved(recorded_agent(space)).await?;
+            let converted = resolved(Some((mode, *given))).await?;
+            ensure_not_raised((&space.name, mode), &converted.raised_over(&current, &held))?;
+        }
+        Ok(())
+    }
+
+    /// The repositories whose config may decide the permissions of `space`:
+    /// its own, or for a space without one, that of any action it takes.
+    async fn resolving_repositories(
+        &self,
+        daemon: &dyn Daemon,
+        space: &Space,
+    ) -> Result<Vec<Option<RepositoryId>>> {
+        if let Some(own) = space.repository_id() {
+            return Ok(vec![Some(own.clone())]);
+        }
+        let registered = daemon.repositories().repositories().await?;
+        let each = registered.into_iter().map(|repository| Some(repository.id));
+        Ok(std::iter::once(None).chain(each).collect())
+    }
+
     pub async fn launch_permissions(
         &self,
         daemon: &dyn Daemon,
@@ -260,6 +304,22 @@ impl Coordination {
         };
         Ok(permissions.given(&given.unwrap_or_default()))
     }
+}
+
+fn ensure_not_raised(
+    (space, mode): (&str, &ModeName),
+    raised: &[(PermissionKey, &'static str)],
+) -> Result<()> {
+    if raised.is_empty() {
+        return Ok(());
+    }
+    let raised: Vec<String> = (raised.iter())
+        .map(|(key, value)| format!("{key}={value}"))
+        .collect();
+    bail!(
+        "converting {space} to the {mode} mode would raise permissions above yours: {}; its coordinator, where it holds them, or the user can run shoal convert",
+        raised.join(", ")
+    )
 }
 
 /// Neither config nor a space above changes a built-in space's permissions.

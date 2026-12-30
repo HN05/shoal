@@ -2,7 +2,7 @@
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use crate::execution::recovery::{
-    Carried, Saved, SavedEntry, SavedExt as _, SavedKind, SavedValue,
+    Carried, HandoffBrief, Saved, SavedEntry, SavedExt as _, SavedKind, SavedValue,
 };
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::{agent::Agent, model::Space, sessions::Origin};
+use crate::{agent::Agent, config::modes::ModeName, model::Space, sessions::Origin};
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::transcripts::{ReportedSession, SpaceSessions};
 
@@ -25,6 +25,21 @@ pub struct Leaving {
     pub execution: ExecutionId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+    /// What it ran with, which a fork of its session keeps.
+    #[serde(default, flatten)]
+    pub model: crate::agent::ModelChoice,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untold: Option<Untold>,
+}
+
+/// What an agent that leaves before it started was still to be told.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct Untold {
+    pub brief: HandoffBrief,
+    /// It was to go on from a fork of its session, not to start a new one.
+    pub forks: bool,
+    /// The mode it was to start in.
+    pub mode: ModeName,
 }
 
 impl Spaces {
@@ -187,22 +202,48 @@ pub fn newest_saved(saved: &[SavedEntry]) -> Option<Leaving> {
             .filter(|entry| entry.kind() == kind)
             .max_by_key(|entry| entry.saved_at)
     };
-    let newest = newest(SavedKind::Stopped).or_else(|| newest(SavedKind::LastSession))?;
-    match &newest.value {
-        SavedValue::Stopped(record) => Some(Leaving {
-            agent: record.agent.clone(),
-            session: record.session.clone(),
-            execution: newest.execution.clone(),
-            origin: record.origin.clone(),
+    let newest = newest(SavedKind::Stopped).or_else(|| newest(SavedKind::LastSession));
+    newest.and_then(leaving)
+}
+
+pub fn saved_of(saved: &[SavedEntry], execution: &ExecutionId) -> Option<Leaving> {
+    let saved =
+        |kind| (saved.iter()).find(|entry| entry.kind() == kind && entry.execution == *execution);
+    let saved = saved(SavedKind::LastSession).or_else(|| saved(SavedKind::Stopped));
+    saved.and_then(leaving)
+}
+
+fn leaving(entry: &SavedEntry) -> Option<Leaving> {
+    let (agent, origin, model, mode, carried) = match &entry.value {
+        SavedValue::Stopped(record) => (
+            &record.agent,
+            &record.origin,
+            &record.model,
+            &record.mode,
+            Carried::of_record(record),
+        ),
+        SavedValue::LastSession(last) => (
+            &last.agent,
+            &last.origin,
+            &last.model,
+            &last.mode,
+            Carried::of_last_session(last),
+        ),
+        SavedValue::Command(_) => return None,
+    };
+    let forks = carried.converted;
+    Some(Leaving {
+        agent: agent.clone(),
+        session: carried.session,
+        execution: entry.execution.clone(),
+        origin: origin.clone(),
+        model: model.clone(),
+        untold: carried.handoff.map(|brief| Untold {
+            brief,
+            forks,
+            mode: mode.clone(),
         }),
-        SavedValue::LastSession(last) => Some(Leaving {
-            agent: last.agent.clone(),
-            session: last.session.clone(),
-            execution: last.execution.clone(),
-            origin: last.origin.clone(),
-        }),
-        SavedValue::Command(_) => None,
-    }
+    })
 }
 
 fn saved_sessions(saved: &[SavedEntry]) -> Vec<ReportedSession> {

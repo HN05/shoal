@@ -5772,6 +5772,44 @@
     }
   },
   {
+    "execution": "e13",
+    "taking": {
+      "agent": "claude",
+      "leaves": "chat",
+      "mode": "worker",
+      "model": {},
+      "narrowed_from": {
+        "merge": "deny"
+      },
+      "narrowing": {},
+      "note": "carry on"
+    }
+  },
+  {
+    "chat": {
+      "agent": "claude",
+      "execution": "e14",
+      "mode": "chat",
+      "narrowing": {},
+      "origin": null
+    },
+    "leaving": {
+      "agent": "claude",
+      "effort": "high",
+      "execution": "e14",
+      "model": "opus",
+      "session": "s1",
+      "untold": {
+        "brief": {
+          "note": "carry on",
+          "told": "Now a worker."
+        },
+        "forks": true,
+        "mode": "worker"
+      }
+    }
+  },
+  {
     "execution": "e11",
     "held": true,
     "mode": "review",
@@ -5782,6 +5820,26 @@
     "releasing": "work",
     "restart": {
       "execution": "e12"
+    }
+  },
+  {
+    "chat": {
+      "agent": "codex",
+      "execution": "e15",
+      "mode": "chat",
+      "narrowing": {},
+      "origin": null
+    },
+    "leaving": {
+      "agent": "codex",
+      "execution": "e15",
+      "untold": {
+        "brief": {
+          "told": "Codex takes over."
+        },
+        "forks": false,
+        "mode": "worker"
+      }
     }
   }
 ]

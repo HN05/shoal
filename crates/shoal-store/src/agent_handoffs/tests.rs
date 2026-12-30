@@ -97,13 +97,14 @@ fn the_new_tools_first_session_completes_the_handoff_and_journals_it() -> Result
     );
     assert_eq!(event.get("worktree"), None);
     let details: shoal_protocol::events::EventDetails = serde_json::from_value(event.clone())?;
-    let shoal_protocol::events::SpaceEvent::Converted { handoff } = details.event else {
+    let shoal_protocol::events::SpaceEvent::Converted { handoff, mode } = details.event else {
         anyhow::bail!("not a conversion: {:?}", details.event);
     };
     assert_eq!(
         handoff.map(|handoff| handoff.to.session),
         Some(Some("after".into()))
     );
+    assert_eq!(mode, None);
     Ok(())
 }
 

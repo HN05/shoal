@@ -2646,6 +2646,7 @@
         "to_workspace",
         "to_chat",
         "to_agent",
+        "to_mode",
         "to_directory"
       ],
       "type": "string"
@@ -6556,6 +6557,12 @@
             "kind": {
               "const": "converted",
               "type": "string"
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

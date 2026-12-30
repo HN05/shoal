@@ -21,6 +21,7 @@ shoal_states::states! {
         ToWorkspace => "to_workspace",
         ToChat => "to_chat",
         ToAgent => "to_agent",
+        ToMode => "to_mode",
         ToDirectory => "to_directory",
     }
 }

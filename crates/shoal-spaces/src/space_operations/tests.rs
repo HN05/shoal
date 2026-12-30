@@ -22,8 +22,9 @@ fn records() -> Vec<SpaceOperation> {
         .chain(
             ranked_preparations().map(|preparing| SpaceOperation::Preparation(Box::new(preparing))),
         )
-        .chain([SpaceOperation::Conversion(resuming())])
+        .chain([resuming(), changing_mode(), leaving_in_full()].map(SpaceOperation::Conversion))
         .chain(directory_changes().map(SpaceOperation::Conversion))
+        .chain([SpaceOperation::Conversion(leaving_before_its_handoff())])
         .collect()
 }
 
@@ -34,8 +35,50 @@ fn resuming() -> crate::conversions::pending::Pending {
     switch.execution = "e10".into();
     switch.taking.agent = "claude-personal".into();
     switch.taking.note = None;
-    switch.taking.resumes = Some("s1".into());
+    switch.taking.continues = Some(crate::conversions::handoff::Continues::Resumes("s1".into()));
     crate::conversions::pending::Pending::Agent(switch)
+}
+
+/// A change of the space's mode, which the agent takes in a fork of its
+/// session, and which needed no migration.
+fn changing_mode() -> crate::conversions::pending::Pending {
+    let mut switch = crate::conversions::pending::tests::to_agent();
+    switch.execution = "e13".into();
+    switch.taking.agent = "claude".into();
+    switch.taking.mode = crate::config::modes::ModeName::DEFAULT;
+    let left = crate::model::chat_mode();
+    switch.taking.continues = Some(crate::conversions::handoff::Continues::Leaves(left));
+    let denied = &["merge=deny".to_owned()];
+    let from = crate::config::permissions::PermissionsConfig::assigned(denied).unwrap();
+    switch.taking.narrowed_from = Some(from);
+    crate::conversions::pending::Pending::Agent(switch)
+}
+
+/// A workspace that becomes a chat, whose agent keeps its model there and is
+/// still to be told of an earlier change, which needed no migration.
+fn leaving_in_full() -> crate::conversions::pending::Pending {
+    let record = serde_json::json!({
+        "chat": {"agent": "claude", "execution": "e14", "origin": null, "mode": "chat",
+            "narrowing": {}},
+        "leaving": {"agent": "claude", "session": "s1", "execution": "e14",
+            "model": "opus", "effort": "high",
+            "untold": {"brief": {"told": "Now a worker.", "note": "carry on"}, "forks": true,
+                "mode": "worker"}},
+    });
+    serde_json::from_value(record).unwrap()
+}
+
+/// A workspace that becomes a chat before the tool that took it over started,
+/// which needed no migration.
+fn leaving_before_its_handoff() -> crate::conversions::pending::Pending {
+    let record = serde_json::json!({
+        "chat": {"agent": "codex", "execution": "e15", "origin": null, "mode": "chat",
+            "narrowing": {}},
+        "leaving": {"agent": "codex", "execution": "e15",
+            "untold": {"brief": {"told": "Codex takes over."}, "forks": false,
+                "mode": "worker"}},
+    });
+    serde_json::from_value(record).unwrap()
 }
 
 /// Moves of a space into a worktree, and back to its checkout releasing the

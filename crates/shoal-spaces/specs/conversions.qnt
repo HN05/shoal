@@ -572,7 +572,7 @@ module conversions {
     },
   }
 
-  // Models `convert_agent`, `record_agent_switch`.
+  // Models `convert`, `record_agent_switch`.
   action convertsToAgent = all {
     s.step == NoConversion,
     s.task == NoTask,

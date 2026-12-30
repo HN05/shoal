@@ -1,7 +1,9 @@
-use shoal_refs::BranchName;
+use shoal_protocol::space_names::SpaceName;
 
 use super::{Leaving, copies::Listed};
-use crate::{agent::Agent, model::Space};
+use crate::{
+    agent::Agent, config::modes::ModeName, execution::recovery::HandoffBrief, model::Space,
+};
 
 pub fn told(space: &Space, leaving: Option<&Leaving>, taking: &Agent, listed: &[Listed]) -> String {
     let mut parts = vec![taken_over(space, leaving, taking)];
@@ -11,18 +13,32 @@ pub fn told(space: &Space, leaving: Option<&Leaving>, taking: &Agent, listed: &[
     parts.join("\n\n")
 }
 
+/// The agent's session went on under the instructions of the mode it `left`,
+/// which its fork still reads.
+pub fn changed_mode(space: &SpaceName, left: &ModeName, mode: &ModeName) -> String {
+    format!(
+        "Shoal converted this space, {space}, from the {left} mode to the {mode} mode. The instructions of the {mode} mode replace those of the {left} mode."
+    )
+}
+
+/// `next` for an agent that leaves before it was told `earlier`. Its notes
+/// stand, and what it was told does too where the same agent `goes_on`; one
+/// that takes over is told of every session anew.
+pub fn after(earlier: HandoffBrief, next: HandoffBrief, goes_on: bool) -> HandoffBrief {
+    let joined = |parts: Vec<String>| (!parts.is_empty()).then(|| parts.join("\n\n"));
+    HandoffBrief {
+        told: match goes_on {
+            true => format!("{}\n\n{}", earlier.told, next.told),
+            false => next.told,
+        },
+        note: joined(earlier.note.into_iter().chain(next.note).collect()),
+    }
+}
+
 fn taken_over(space: &Space, leaving: Option<&Leaving>, taking: &Agent) -> String {
     let from = match leaving {
         Some(leaving) => format!(" that {} started", leaving.agent),
         None => String::new(),
-    };
-    let path = space.workdir.path().display();
-    let place = match space.worktree() {
-        Some(worktree) => format!(
-            "Its worktree is at {path}, on branch {}.",
-            worktree.branch().map(BranchName::as_str).unwrap_or("-")
-        ),
-        None => format!("It runs in {path}."),
     };
     let work = match space.links.issue() {
         Some(issue) => match &issue.title {
@@ -32,7 +48,7 @@ fn taken_over(space: &Space, leaving: Option<&Leaving>, taking: &Agent) -> Strin
         None => String::new(),
     };
     format!(
-        "Shoal handed the work of this space, {}, over to you, {taking}: you continue work{from} in another agent tool. {place}{work}",
+        "Shoal handed the work of this space, {}, over to you, {taking}: you continue work{from} in another agent tool.{work}",
         space.name
     )
 }

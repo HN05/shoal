@@ -181,6 +181,10 @@ fn a_conversion_names_what_the_space_became() {
             "to": {"agent": "codex", "session": "x1", "integration": "codex"}}})),
         "from claude session c1 to codex session x1"
     );
+    assert_eq!(
+        converted(serde_json::json!({"mode": "worker"})),
+        "to the worker mode"
+    );
 }
 
 #[test]

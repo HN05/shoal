@@ -209,4 +209,10 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-0',103,
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (103,'space-directory-0','to_directory','waiting','{"execution":"e11","worktree":"w12","mode":"review","held":true}',1);
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-directory-1',104,0,'{"name":"space-directory-1","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (104,'space-directory-1','to_directory','waiting','{"execution":"e12","releasing":"work","restart":{"execution":"e12"}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-changing-mode-0',105,0,'{"name":"space-changing-mode-0","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (105,'space-changing-mode-0','to_agent','waiting','{"execution":"e13","taking":{"agent":"claude","mode":"worker","model":{},"narrowing":{},"narrowed_from":{"merge":"deny"},"note":"carry on","leaves":"chat"}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-leaving-0',106,0,'{"name":"space-leaving-0","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (106,'space-leaving-0','to_chat','waiting','{"chat":{"agent":"claude","execution":"e14","origin":null,"mode":"chat","narrowing":{}},"leaving":{"agent":"claude","session":"s1","execution":"e14","model":"opus","effort":"high","untold":{"brief":{"told":"Now a worker.","note":"carry on"},"forks":true,"mode":"worker"}}}',1);
+INSERT INTO spaces(id,number,disposable,record) VALUES ('space-leaving-1',107,0,'{"name":"space-leaving-1","created_at":0}');
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (107,'space-leaving-1','to_chat','waiting','{"chat":{"agent":"codex","execution":"e15","origin":null,"mode":"chat","narrowing":{}},"leaving":{"agent":"codex","execution":"e15","untold":{"brief":{"told":"Codex takes over."},"forks":false,"mode":"worker"}}}',1);
 COMMIT;

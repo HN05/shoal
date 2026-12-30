@@ -20,10 +20,10 @@ pub(super) async fn handle(
     caller: &Caller,
 ) -> Result<Answer> {
     Ok(Answer::Body(match method {
-        ConversionMethod::ConvertAgent { space, mode, agent } => Body::AgentSwitch(Box::new(
+        ConversionMethod::Convert { space, mode, agent } => Body::AgentSwitch(Box::new(
             manager
                 .spaces
-                .convert_agent(&**manager, &space, mode, agent, caller)
+                .convert(&**manager, &space, mode, agent, caller)
                 .await?,
         )),
     }))
@@ -32,7 +32,7 @@ pub(super) async fn handle(
 impl Checked for ConversionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            Self::ConvertAgent { .. } => Some(TargetCheck::Convert(Conversion::Agent)),
+            Self::Convert { .. } => Some(TargetCheck::Convert(Conversion::Agent)),
         }
     }
 }
@@ -45,7 +45,7 @@ impl Scoped for ConversionMethod {
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            ConversionMethod::ConvertAgent { space, .. } => Some(space),
+            ConversionMethod::Convert { space, .. } => Some(space),
         })
     }
 

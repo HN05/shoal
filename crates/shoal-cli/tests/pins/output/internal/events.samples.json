@@ -3401,7 +3401,24 @@
     "cause": null,
     "created_at": 1795900250,
     "error": null,
+    "handoff": null,
     "id": 250,
+    "kind": "converted",
+    "mode": "worker",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
+    "created_at": 1795900251,
+    "error": null,
+    "id": 251,
     "job": {
       "name": "test",
       "omitted": 2,
@@ -3426,9 +3443,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900251,
+    "created_at": 1795900252,
     "error": null,
-    "id": 251,
+    "id": 252,
     "job": {
       "name": "lint",
       "reason": "cancelled",
@@ -3456,9 +3473,9 @@
       "oom_killed": true,
       "peak": 2147483648
     },
-    "created_at": 1795900252,
+    "created_at": 1795900253,
     "error": null,
-    "id": 252,
+    "id": 253,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3481,33 +3498,6 @@
       "duration_ms": 5000,
       "end": "stopped",
       "peak": 1073741824
-    },
-    "created_at": 1795900253,
-    "error": null,
-    "id": 253,
-    "kind": "command_ran",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "command": {
-      "command": {
-        "named": "build"
-      },
-      "duration_ms": 30000,
-      "end": "finished",
-      "estimate": {
-        "memory": 1073741824,
-        "source": "own"
-      },
-      "peak": 1610612736
     },
     "created_at": 1795900254,
     "error": null,
@@ -3532,7 +3522,7 @@
       "end": "finished",
       "estimate": {
         "memory": 1073741824,
-        "source": "family"
+        "source": "own"
       },
       "peak": 1610612736
     },
@@ -3559,13 +3549,40 @@
       "end": "finished",
       "estimate": {
         "memory": 1073741824,
-        "source": "repository"
+        "source": "family"
       },
       "peak": 1610612736
     },
     "created_at": 1795900256,
     "error": null,
     "id": 256,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
+    "command": {
+      "command": {
+        "named": "build"
+      },
+      "duration_ms": 30000,
+      "end": "finished",
+      "estimate": {
+        "memory": 1073741824,
+        "source": "repository"
+      },
+      "peak": 1610612736
+    },
+    "created_at": 1795900257,
+    "error": null,
+    "id": 257,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3600,9 +3617,9 @@
       },
       "peak": 1610612736
     },
-    "created_at": 1795900257,
+    "created_at": 1795900258,
     "error": null,
-    "id": 257,
+    "id": 258,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3627,9 +3644,9 @@
         "least": 1073741824
       }
     },
-    "created_at": 1795900258,
+    "created_at": 1795900259,
     "error": null,
-    "id": 258,
+    "id": 259,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3659,9 +3676,9 @@
         }
       }
     },
-    "created_at": 1795900259,
+    "created_at": 1795900260,
     "error": null,
-    "id": 259,
+    "id": 260,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3691,9 +3708,9 @@
         }
       }
     },
-    "created_at": 1795900260,
+    "created_at": 1795900261,
     "error": null,
-    "id": 260,
+    "id": 261,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3720,9 +3737,9 @@
         }
       }
     },
-    "created_at": 1795900261,
+    "created_at": 1795900262,
     "error": null,
-    "id": 261,
+    "id": 262,
     "kind": "command_ran",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3756,35 +3773,6 @@
         "cause": "displaced"
       }
     },
-    "created_at": 1795900262,
-    "error": null,
-    "id": 262,
-    "kind": "command_ran",
-    "name": "Fix login",
-    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
-    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
-    "type": "event",
-    "worktree": {
-      "branch": "fix-login",
-      "path": "/src/shoal/fix-login"
-    }
-  },
-  {
-    "cause": null,
-    "command": {
-      "command": {
-        "named": "test"
-      },
-      "duration_ms": 5000,
-      "end": "stopped",
-      "peak": 1073741824,
-      "stop": {
-        "by": {
-          "work": "ci_job"
-        },
-        "cause": "displaced"
-      }
-    },
     "created_at": 1795900263,
     "error": null,
     "id": 263,
@@ -3809,14 +3797,7 @@
       "peak": 1073741824,
       "stop": {
         "by": {
-          "space": {
-            "id": "s2",
-            "name": "fix-login",
-            "worktree": {
-              "branch": "fix-login"
-            }
-          },
-          "work": "command"
+          "work": "ci_job"
         },
         "cause": "displaced"
       }
@@ -3852,7 +3833,7 @@
               "branch": "fix-login"
             }
           },
-          "work": "seed_build"
+          "work": "command"
         },
         "cause": "displaced"
       }
@@ -3880,6 +3861,16 @@
       "end": "stopped",
       "peak": 1073741824,
       "stop": {
+        "by": {
+          "space": {
+            "id": "s2",
+            "name": "fix-login",
+            "worktree": {
+              "branch": "fix-login"
+            }
+          },
+          "work": "seed_build"
+        },
         "cause": "displaced"
       }
     },
@@ -3906,7 +3897,7 @@
       "end": "stopped",
       "peak": 1073741824,
       "stop": {
-        "cause": "long_pause"
+        "cause": "displaced"
       }
     },
     "created_at": 1795900267,
@@ -3924,9 +3915,35 @@
   },
   {
     "cause": null,
+    "command": {
+      "command": {
+        "named": "test"
+      },
+      "duration_ms": 5000,
+      "end": "stopped",
+      "peak": 1073741824,
+      "stop": {
+        "cause": "long_pause"
+      }
+    },
     "created_at": 1795900268,
     "error": null,
     "id": 268,
+    "kind": "command_ran",
+    "name": "Fix login",
+    "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
+    "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
+    "type": "event",
+    "worktree": {
+      "branch": "fix-login",
+      "path": "/src/shoal/fix-login"
+    }
+  },
+  {
+    "cause": null,
+    "created_at": 1795900269,
+    "error": null,
+    "id": 269,
     "kind": "no_merge_runs",
     "merge": {
       "commit": "4083579493ce993013b9bfcee66789b25d020efb",
@@ -3943,9 +3960,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900269,
+    "created_at": 1795900270,
     "error": null,
-    "id": 269,
+    "id": 270,
     "kind": "no_merge_runs",
     "merge": {
       "commit": "4083579493ce993013b9bfcee66789b25d020efb"
@@ -3968,9 +3985,9 @@
       ]
     },
     "cause": null,
-    "created_at": 1795900270,
+    "created_at": 1795900271,
     "error": null,
-    "id": 270,
+    "id": 271,
     "kind": "ci_cancelled",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -3982,7 +3999,7 @@
     }
   },
   {
-    "created_at": 1795900271,
+    "created_at": 1795900272,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4007,14 +4024,14 @@
       },
       "title": "Report"
     },
-    "id": 271,
+    "id": 272,
     "kind": "file_added",
     "repository_id": null,
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900272,
+    "created_at": 1795900273,
     "file": {
       "attached_by": {
         "agent": "claude",
@@ -4039,14 +4056,14 @@
         "name": "Fix login"
       }
     },
-    "id": 272,
+    "id": 273,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900273,
+    "created_at": 1795900274,
     "file": {
       "attached_by": {
         "agent": "codex",
@@ -4064,14 +4081,14 @@
         "name": "Plan"
       }
     },
-    "id": 273,
+    "id": 274,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900274,
+    "created_at": 1795900275,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4093,14 +4110,14 @@
         "name": "Fix login"
       }
     },
-    "id": 274,
+    "id": 275,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900275,
+    "created_at": 1795900276,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4116,14 +4133,14 @@
         "name": "Fix login"
       }
     },
-    "id": 275,
+    "id": 276,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900276,
+    "created_at": 1795900277,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4139,14 +4156,14 @@
         "name": "Fix login"
       }
     },
-    "id": 276,
+    "id": 277,
     "kind": "file_removed",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900277,
+    "created_at": 1795900278,
     "file": {
       "attached_by": {
         "kind": "user"
@@ -4162,41 +4179,41 @@
         "name": "Fix login"
       }
     },
-    "id": 277,
+    "id": 278,
     "kind": "file_added",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
     "space_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96",
     "type": "file"
   },
   {
-    "created_at": 1795900278,
-    "id": 278,
+    "created_at": 1795900279,
+    "id": 279,
     "kind": "daemon_started",
     "type": "shoal",
     "version": "0.42.0"
   },
   {
-    "created_at": 1795900279,
-    "id": 279,
+    "created_at": 1795900280,
+    "id": 280,
     "kind": "daemon_stopped",
     "type": "shoal"
   },
   {
-    "created_at": 1795900280,
-    "id": 280,
+    "created_at": 1795900281,
+    "id": 281,
     "kind": "daemon_restarted",
     "type": "shoal"
   },
   {
-    "created_at": 1795900281,
+    "created_at": 1795900282,
     "error": "invalid TOML",
-    "id": 281,
+    "id": 282,
     "kind": "config_reloaded",
     "type": "shoal"
   },
   {
-    "created_at": 1795900282,
-    "id": 282,
+    "created_at": 1795900283,
+    "id": 283,
     "kind": "cleanup_ran",
     "removed": [
       "Fix login"
@@ -4204,21 +4221,11 @@
     "type": "shoal"
   },
   {
-    "created_at": 1795900283,
-    "id": 283,
-    "kind": "machine_news",
-    "news": {
-      "kind": "approval_requested",
-      "message": "Memory use is high on desk"
-    },
-    "type": "shoal"
-  },
-  {
     "created_at": 1795900284,
     "id": 284,
     "kind": "machine_news",
     "news": {
-      "kind": "approval_withdrawn",
+      "kind": "approval_requested",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4228,7 +4235,7 @@
     "id": 285,
     "kind": "machine_news",
     "news": {
-      "kind": "push_failed",
+      "kind": "approval_withdrawn",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4238,7 +4245,7 @@
     "id": 286,
     "kind": "machine_news",
     "news": {
-      "kind": "thread_posted",
+      "kind": "push_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4248,7 +4255,7 @@
     "id": 287,
     "kind": "machine_news",
     "news": {
-      "kind": "thread_forwarded",
+      "kind": "thread_posted",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4258,7 +4265,7 @@
     "id": 288,
     "kind": "machine_news",
     "news": {
-      "kind": "thread_resolved",
+      "kind": "thread_forwarded",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4268,7 +4275,7 @@
     "id": 289,
     "kind": "machine_news",
     "news": {
-      "kind": "resource_busy",
+      "kind": "thread_resolved",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4278,7 +4285,7 @@
     "id": 290,
     "kind": "machine_news",
     "news": {
-      "kind": "port_conflict",
+      "kind": "resource_busy",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4288,7 +4295,7 @@
     "id": 291,
     "kind": "machine_news",
     "news": {
-      "kind": "agent_exited",
+      "kind": "port_conflict",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4298,7 +4305,7 @@
     "id": 292,
     "kind": "machine_news",
     "news": {
-      "kind": "agent_stopped",
+      "kind": "agent_exited",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4308,7 +4315,7 @@
     "id": 293,
     "kind": "machine_news",
     "news": {
-      "kind": "agent_resumed",
+      "kind": "agent_stopped",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4318,7 +4325,7 @@
     "id": 294,
     "kind": "machine_news",
     "news": {
-      "kind": "recovery_blocked",
+      "kind": "agent_resumed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4328,7 +4335,7 @@
     "id": 295,
     "kind": "machine_news",
     "news": {
-      "kind": "move_finished",
+      "kind": "recovery_blocked",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4338,7 +4345,7 @@
     "id": 296,
     "kind": "machine_news",
     "news": {
-      "kind": "space_moved",
+      "kind": "move_finished",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4348,7 +4355,7 @@
     "id": 297,
     "kind": "machine_news",
     "news": {
-      "kind": "workspace_removed",
+      "kind": "space_moved",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4358,7 +4365,7 @@
     "id": 298,
     "kind": "machine_news",
     "news": {
-      "kind": "read_ended",
+      "kind": "workspace_removed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4368,7 +4375,7 @@
     "id": 299,
     "kind": "machine_news",
     "news": {
-      "kind": "workspace_done",
+      "kind": "read_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4378,7 +4385,7 @@
     "id": 300,
     "kind": "machine_news",
     "news": {
-      "kind": "space_blocked",
+      "kind": "workspace_done",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4388,7 +4395,7 @@
     "id": 301,
     "kind": "machine_news",
     "news": {
-      "kind": "cleanup_failed",
+      "kind": "space_blocked",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4398,7 +4405,7 @@
     "id": 302,
     "kind": "machine_news",
     "news": {
-      "kind": "removal_failed",
+      "kind": "cleanup_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4408,7 +4415,7 @@
     "id": 303,
     "kind": "machine_news",
     "news": {
-      "kind": "stop_failed",
+      "kind": "removal_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4418,7 +4425,7 @@
     "id": 304,
     "kind": "machine_news",
     "news": {
-      "kind": "hook_failed",
+      "kind": "stop_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4428,7 +4435,7 @@
     "id": 305,
     "kind": "machine_news",
     "news": {
-      "kind": "gate_unavailable",
+      "kind": "hook_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4438,7 +4445,7 @@
     "id": 306,
     "kind": "machine_news",
     "news": {
-      "kind": "message",
+      "kind": "gate_unavailable",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4448,7 +4455,7 @@
     "id": 307,
     "kind": "machine_news",
     "news": {
-      "kind": "approval_decided",
+      "kind": "message",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4458,7 +4465,7 @@
     "id": 308,
     "kind": "machine_news",
     "news": {
-      "kind": "review_finished",
+      "kind": "approval_decided",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4468,7 +4475,7 @@
     "id": 309,
     "kind": "machine_news",
     "news": {
-      "kind": "ready_marked",
+      "kind": "review_finished",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4478,7 +4485,7 @@
     "id": 310,
     "kind": "machine_news",
     "news": {
-      "kind": "pr_ended",
+      "kind": "ready_marked",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4488,7 +4495,7 @@
     "id": 311,
     "kind": "machine_news",
     "news": {
-      "kind": "gate_decided",
+      "kind": "pr_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4498,7 +4505,7 @@
     "id": 312,
     "kind": "machine_news",
     "news": {
-      "kind": "idle_wake",
+      "kind": "gate_decided",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4508,7 +4515,7 @@
     "id": 313,
     "kind": "machine_news",
     "news": {
-      "kind": "wake_timer",
+      "kind": "idle_wake",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4518,7 +4525,7 @@
     "id": 314,
     "kind": "machine_news",
     "news": {
-      "kind": "turn_retried",
+      "kind": "wake_timer",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4528,7 +4535,7 @@
     "id": 315,
     "kind": "machine_news",
     "news": {
-      "kind": "chat_message_unsent",
+      "kind": "turn_retried",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4538,7 +4545,7 @@
     "id": 316,
     "kind": "machine_news",
     "news": {
-      "kind": "load_warning",
+      "kind": "chat_message_unsent",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4548,7 +4555,7 @@
     "id": 317,
     "kind": "machine_news",
     "news": {
-      "kind": "journal_bounded",
+      "kind": "load_warning",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4558,7 +4565,7 @@
     "id": 318,
     "kind": "machine_news",
     "news": {
-      "kind": "blockers_changed",
+      "kind": "journal_bounded",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4568,7 +4575,7 @@
     "id": 319,
     "kind": "machine_news",
     "news": {
-      "kind": "space_absorbed",
+      "kind": "blockers_changed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4578,7 +4585,7 @@
     "id": 320,
     "kind": "machine_news",
     "news": {
-      "kind": "space_reparented",
+      "kind": "space_absorbed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4588,7 +4595,7 @@
     "id": 321,
     "kind": "machine_news",
     "news": {
-      "kind": "base_changed",
+      "kind": "space_reparented",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4598,7 +4605,7 @@
     "id": 322,
     "kind": "machine_news",
     "news": {
-      "kind": "branches_conflict",
+      "kind": "base_changed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4608,7 +4615,7 @@
     "id": 323,
     "kind": "machine_news",
     "news": {
-      "kind": "item_activity",
+      "kind": "branches_conflict",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4618,7 +4625,7 @@
     "id": 324,
     "kind": "machine_news",
     "news": {
-      "kind": "queue_started",
+      "kind": "item_activity",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4628,7 +4635,7 @@
     "id": 325,
     "kind": "machine_news",
     "news": {
-      "kind": "queue_failed",
+      "kind": "queue_started",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4638,7 +4645,7 @@
     "id": 326,
     "kind": "machine_news",
     "news": {
-      "kind": "start_warned",
+      "kind": "queue_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4648,7 +4655,7 @@
     "id": 327,
     "kind": "machine_news",
     "news": {
-      "kind": "issue_shared",
+      "kind": "start_warned",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4658,7 +4665,7 @@
     "id": 328,
     "kind": "machine_news",
     "news": {
-      "kind": "start_failed",
+      "kind": "issue_shared",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4668,7 +4675,7 @@
     "id": 329,
     "kind": "machine_news",
     "news": {
-      "kind": "preparation_failed",
+      "kind": "start_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4678,7 +4685,7 @@
     "id": 330,
     "kind": "machine_news",
     "news": {
-      "kind": "outputs_reset",
+      "kind": "preparation_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4688,7 +4695,7 @@
     "id": 331,
     "kind": "machine_news",
     "news": {
-      "kind": "disk_outputs_reset",
+      "kind": "outputs_reset",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4698,7 +4705,7 @@
     "id": 332,
     "kind": "machine_news",
     "news": {
-      "kind": "seed_failed",
+      "kind": "disk_outputs_reset",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4708,7 +4715,7 @@
     "id": 333,
     "kind": "machine_news",
     "news": {
-      "kind": "caches_emptied",
+      "kind": "seed_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4718,7 +4725,7 @@
     "id": 334,
     "kind": "machine_news",
     "news": {
-      "kind": "results_deleted",
+      "kind": "caches_emptied",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4728,7 +4735,7 @@
     "id": 335,
     "kind": "machine_news",
     "news": {
-      "kind": "forge_limited",
+      "kind": "results_deleted",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4738,7 +4745,7 @@
     "id": 336,
     "kind": "machine_news",
     "news": {
-      "kind": "system_shutdown",
+      "kind": "forge_limited",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4748,7 +4755,7 @@
     "id": 337,
     "kind": "machine_news",
     "news": {
-      "kind": "daemon_stopped",
+      "kind": "system_shutdown",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4758,7 +4765,7 @@
     "id": 338,
     "kind": "machine_news",
     "news": {
-      "kind": "handed_over",
+      "kind": "daemon_stopped",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4768,7 +4775,7 @@
     "id": 339,
     "kind": "machine_news",
     "news": {
-      "kind": "keep_awake_failed",
+      "kind": "handed_over",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4778,7 +4785,7 @@
     "id": 340,
     "kind": "machine_news",
     "news": {
-      "kind": "repository_removed",
+      "kind": "keep_awake_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4788,7 +4795,7 @@
     "id": 341,
     "kind": "machine_news",
     "news": {
-      "kind": "trust_left",
+      "kind": "repository_removed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4798,7 +4805,7 @@
     "id": 342,
     "kind": "machine_news",
     "news": {
-      "kind": "turn_failed",
+      "kind": "trust_left",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4808,7 +4815,7 @@
     "id": 343,
     "kind": "machine_news",
     "news": {
-      "kind": "state_report_failed",
+      "kind": "turn_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4818,7 +4825,7 @@
     "id": 344,
     "kind": "machine_news",
     "news": {
-      "kind": "environment_problem",
+      "kind": "state_report_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4828,7 +4835,7 @@
     "id": 345,
     "kind": "machine_news",
     "news": {
-      "kind": "sync_failed",
+      "kind": "environment_problem",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4838,7 +4845,7 @@
     "id": 346,
     "kind": "machine_news",
     "news": {
-      "kind": "update_failed",
+      "kind": "sync_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4848,7 +4855,7 @@
     "id": 347,
     "kind": "machine_news",
     "news": {
-      "kind": "access_stalled",
+      "kind": "update_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4858,7 +4865,7 @@
     "id": 348,
     "kind": "machine_news",
     "news": {
-      "kind": "runner_failed",
+      "kind": "access_stalled",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4868,7 +4875,7 @@
     "id": 349,
     "kind": "machine_news",
     "news": {
-      "kind": "jobs_rerun",
+      "kind": "runner_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4878,7 +4885,7 @@
     "id": 350,
     "kind": "machine_news",
     "news": {
-      "kind": "config_ignored",
+      "kind": "jobs_rerun",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4888,7 +4895,7 @@
     "id": 351,
     "kind": "machine_news",
     "news": {
-      "kind": "unassign_failed",
+      "kind": "config_ignored",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4898,7 +4905,7 @@
     "id": 352,
     "kind": "machine_news",
     "news": {
-      "kind": "release_failed",
+      "kind": "unassign_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4908,7 +4915,7 @@
     "id": 353,
     "kind": "machine_news",
     "news": {
-      "kind": "lease_taken",
+      "kind": "release_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4918,7 +4925,7 @@
     "id": 354,
     "kind": "machine_news",
     "news": {
-      "kind": "hub_refused",
+      "kind": "lease_taken",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4928,7 +4935,7 @@
     "id": 355,
     "kind": "machine_news",
     "news": {
-      "kind": "space_conflict",
+      "kind": "hub_refused",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4938,7 +4945,7 @@
     "id": 356,
     "kind": "machine_news",
     "news": {
-      "kind": "space_renumbered",
+      "kind": "space_conflict",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4948,7 +4955,7 @@
     "id": 357,
     "kind": "machine_news",
     "news": {
-      "kind": "alert_renumbered",
+      "kind": "space_renumbered",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4958,7 +4965,7 @@
     "id": 358,
     "kind": "machine_news",
     "news": {
-      "kind": "hub_expired",
+      "kind": "alert_renumbered",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4968,7 +4975,7 @@
     "id": 359,
     "kind": "machine_news",
     "news": {
-      "kind": "hub_package_refused",
+      "kind": "hub_expired",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4978,7 +4985,7 @@
     "id": 360,
     "kind": "machine_news",
     "news": {
-      "kind": "space_diverged",
+      "kind": "hub_package_refused",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4988,7 +4995,7 @@
     "id": 361,
     "kind": "machine_news",
     "news": {
-      "kind": "machine_unreachable",
+      "kind": "space_diverged",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -4998,7 +5005,7 @@
     "id": 362,
     "kind": "machine_news",
     "news": {
-      "kind": "handover_failed",
+      "kind": "machine_unreachable",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5008,7 +5015,7 @@
     "id": 363,
     "kind": "machine_news",
     "news": {
-      "kind": "spaces_taken_over",
+      "kind": "handover_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5018,7 +5025,7 @@
     "id": 364,
     "kind": "machine_news",
     "news": {
-      "kind": "shared_file_kept",
+      "kind": "spaces_taken_over",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5028,7 +5035,7 @@
     "id": 365,
     "kind": "machine_news",
     "news": {
-      "kind": "shared_repository_failed",
+      "kind": "shared_file_kept",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5038,7 +5045,7 @@
     "id": 366,
     "kind": "machine_news",
     "news": {
-      "kind": "rollout",
+      "kind": "shared_repository_failed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5048,7 +5055,7 @@
     "id": 367,
     "kind": "machine_news",
     "news": {
-      "kind": "revert_ended",
+      "kind": "rollout",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5058,7 +5065,7 @@
     "id": 368,
     "kind": "machine_news",
     "news": {
-      "kind": "thread_invited",
+      "kind": "revert_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5068,7 +5075,7 @@
     "id": 369,
     "kind": "machine_news",
     "news": {
-      "kind": "pull_opening_ended",
+      "kind": "thread_invited",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5078,7 +5085,7 @@
     "id": 370,
     "kind": "machine_news",
     "news": {
-      "kind": "command_ended",
+      "kind": "pull_opening_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5088,7 +5095,7 @@
     "id": 371,
     "kind": "machine_news",
     "news": {
-      "kind": "seed_image_differs",
+      "kind": "command_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5098,7 +5105,7 @@
     "id": 372,
     "kind": "machine_news",
     "news": {
-      "kind": "worktree_removed",
+      "kind": "seed_image_differs",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5108,7 +5115,7 @@
     "id": 373,
     "kind": "machine_news",
     "news": {
-      "kind": "command_runs_long",
+      "kind": "worktree_removed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5118,7 +5125,7 @@
     "id": 374,
     "kind": "machine_news",
     "news": {
-      "kind": "unmerge_ended",
+      "kind": "command_runs_long",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5128,7 +5135,7 @@
     "id": 375,
     "kind": "machine_news",
     "news": {
-      "kind": "merge_ended",
+      "kind": "unmerge_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5138,7 +5145,7 @@
     "id": 376,
     "kind": "machine_news",
     "news": {
-      "kind": "merge_queue_stopped",
+      "kind": "merge_ended",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5148,7 +5155,7 @@
     "id": 377,
     "kind": "machine_news",
     "news": {
-      "kind": "review_requested",
+      "kind": "merge_queue_stopped",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5158,7 +5165,7 @@
     "id": 378,
     "kind": "machine_news",
     "news": {
-      "kind": "review_cancelled",
+      "kind": "review_requested",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5168,7 +5175,7 @@
     "id": 379,
     "kind": "machine_news",
     "news": {
-      "kind": "agent_switched",
+      "kind": "review_cancelled",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5178,7 +5185,7 @@
     "id": 380,
     "kind": "machine_news",
     "news": {
-      "kind": "agent_limited",
+      "kind": "agent_switched",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5188,7 +5195,7 @@
     "id": 381,
     "kind": "machine_news",
     "news": {
-      "kind": "worktree_merged",
+      "kind": "agent_limited",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5198,7 +5205,7 @@
     "id": 382,
     "kind": "machine_news",
     "news": {
-      "kind": "watch_changed",
+      "kind": "worktree_merged",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5208,7 +5215,7 @@
     "id": 383,
     "kind": "machine_news",
     "news": {
-      "kind": "work_stopped",
+      "kind": "watch_changed",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5218,7 +5225,7 @@
     "id": 384,
     "kind": "machine_news",
     "news": {
-      "kind": "job_cut_off",
+      "kind": "work_stopped",
       "message": "Memory use is high on desk"
     },
     "type": "shoal"
@@ -5226,6 +5233,16 @@
   {
     "created_at": 1795900385,
     "id": 385,
+    "kind": "machine_news",
+    "news": {
+      "kind": "job_cut_off",
+      "message": "Memory use is high on desk"
+    },
+    "type": "shoal"
+  },
+  {
+    "created_at": 1795900386,
+    "id": 386,
     "kind": "machine_news",
     "news": {
       "kind": "worktree_renumbered",
@@ -5236,9 +5253,9 @@
   {
     "bytes": 1073741824,
     "cause": "requested",
-    "created_at": 1795900386,
+    "created_at": 1795900387,
     "error": null,
-    "id": 386,
+    "id": 387,
     "kind": "outputs_reset",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -5251,9 +5268,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900387,
+    "created_at": 1795900388,
     "error": "cannot submit prompt",
-    "id": 387,
+    "id": 388,
     "kind": "wake_failed",
     "name": "Fix login",
     "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
@@ -5266,9 +5283,9 @@
   },
   {
     "cause": null,
-    "created_at": 1795900388,
+    "created_at": 1795900389,
     "error": null,
-    "id": 388,
+    "id": 389,
     "item_activity": {
       "kind": "pr",
       "update": {

@@ -3727,6 +3727,9 @@
         }
       ]
     },
+    "mode": {
+      "type": "string"
+    },
     "operation": {
       "format": "int64",
       "type": "integer"
@@ -3742,6 +3745,7 @@
     "space",
     "from",
     "to",
+    "mode",
     "operation",
     "after_turn"
   ],

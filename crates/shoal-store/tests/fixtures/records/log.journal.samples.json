@@ -165,6 +165,20 @@
   },
   {
     "cause": "manual",
+    "error": null,
+    "handoff": null,
+    "kind": "converted",
+    "mode": "worker",
+    "name": "fix",
+    "repository_id": "repo",
+    "space_id": "work",
+    "worktree": {
+      "branch": "fix",
+      "path": "/work/fix"
+    }
+  },
+  {
+    "cause": "manual",
     "child": {
       "id": "child",
       "name": "child",

@@ -86,11 +86,13 @@ async fn launch_in<C: Prints<Started>>(
     };
     let mode = session.mode.clone();
     let opening = match change {
-        Change::HandedOver(brief) => shoal_workers::launch::Opening::New {
-            mode,
-            subject: Some(told),
-            note: brief.note,
-        },
+        Change::HandedOver(brief) | Change::ChangedMode(brief) => {
+            shoal_workers::launch::Opening::New {
+                mode,
+                subject: Some(told),
+                note: brief.note,
+            }
+        }
         Change::Converted => shoal_workers::launch::Opening::New {
             mode,
             subject: Some(told),

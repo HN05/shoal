@@ -36,6 +36,7 @@ crate::stored_record! {
             };
             let event = SpaceEvent::Converted {
                 handoff: Some(Box::new(handoff)),
+                mode: None,
             };
             Some((new.space_id.clone(), event))
         }

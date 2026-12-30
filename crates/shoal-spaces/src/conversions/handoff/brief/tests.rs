@@ -1,7 +1,8 @@
 use shoal_protocol::integrations::IntegrationKind;
 
 use super::super::{Leaving, copies::Listed};
-use super::told;
+use super::{changed_mode, told};
+use crate::config::modes::ModeName;
 use crate::model::{LinkedItem, Space, Workdir, Workspace};
 
 const ISSUE: &str = "https://forge.example/team/repo/issues/7";
@@ -48,6 +49,8 @@ fn claude_stopped(session: &str) -> Leaving {
         session: Some(session.into()),
         execution: "e1".to_owned().into(),
         origin: None,
+        model: Default::default(),
+        untold: None,
     }
 }
 
@@ -82,7 +85,7 @@ fn the_new_tool_learns_the_space_and_where_each_session_is_copied() {
     let [space, sessions] = told.split("\n\n").collect::<Vec<_>>()[..] else {
         panic!("two paragraphs: {told}");
     };
-    for fact in ["login", "claude", "/work/fix-login", "fix-login", ISSUE] {
+    for fact in ["login", "claude", ISSUE] {
         assert!(space.contains(fact), "{fact}: {space}");
     }
     let lines: Vec<_> = sessions.lines().skip(1).collect();
@@ -111,12 +114,19 @@ fn the_new_tool_learns_the_space_and_where_each_session_is_copied() {
 }
 
 #[test]
+fn an_agent_whose_mode_changes_learns_both_modes() {
+    let (chat_mode, worker) = (crate::model::chat_mode(), ModeName::DEFAULT);
+    let told = changed_mode(&workspace().name, &chat_mode, &worker);
+    assert!(
+        told.contains("from the chat mode to the worker mode"),
+        "{told}"
+    );
+}
+
+#[test]
 fn a_space_without_sessions_or_an_agent_is_told_only_what_it_is() {
     let told = told(&chat(), None, &"codex".into(), &[]);
     assert!(!told.contains("\n\n"), "{told}");
-    assert!(
-        told.contains("/repos/repo") && told.contains("this space"),
-        "{told}"
-    );
+    assert!(told.contains("this space"), "{told}");
     assert!(!told.contains("started"), "{told}");
 }

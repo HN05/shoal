@@ -4517,6 +4517,7 @@
           "to_workspace",
           "to_chat",
           "to_agent",
+          "to_mode",
           "to_directory"
         ],
         "type": "string"
@@ -9707,6 +9708,10 @@
               },
               "kind": {
                 "const": "converted",
+                "type": "string"
+              },
+              "mode": {
+                "description": "The mode the space changed to, when it kept its place and agent.",
                 "type": "string"
               }
             },
@@ -24015,7 +24020,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.46"
+    "version": "0.47"
   },
   "methods": [
     {

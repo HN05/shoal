@@ -148,13 +148,39 @@ fn a_handoffs_new_tool_starts_anew_on_its_brief_whatever_else_the_space_is() {
         note: None,
     };
     let handed_over = last(|last| {
-        last.converted = true;
+        last.copied = Some(Copied::default());
         last.handoff = Some(brief.clone());
     });
     let change = Change::of(&handed_over).expect("a handoff");
     assert_eq!(change, Change::HandedOver(brief));
     assert!(!change.forks());
     let told = change.told(&workspace(), false, true, Some("handoff"));
-    assert_eq!(told.text, "Codex takes over\n\nhandoff");
+    assert_eq!(
+        told.text,
+        "Codex takes over\n\nYou work in its worktree at /work/fix-login, on branch fix-login.\n\nhandoff"
+    );
     assert_eq!(told.issue.map(|issue| issue.number), Some(7));
+}
+
+#[test]
+fn an_agent_whose_mode_changed_forks_its_session_and_is_told_the_mode() {
+    let brief = HandoffBrief {
+        told: "Now a worker.".into(),
+        note: Some("Start with the test".into()),
+    };
+    let changed = last(|last| {
+        last.converted = true;
+        last.handoff = Some(brief.clone());
+    });
+    let change = Change::of(&changed).expect("a changed mode");
+    assert_eq!(change, Change::ChangedMode(brief));
+    assert!(change.forks());
+    let forked = change.told(&chat(), true, true, None).text;
+    assert!(
+        forked.starts_with("Now a worker. You work in /repos/repo.")
+            && forked.contains("continues"),
+        "{forked}"
+    );
+    let anew = change.told(&chat(), false, true, None).text;
+    assert!(anew.contains("not available here"), "{anew}");
 }

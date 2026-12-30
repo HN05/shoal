@@ -92,7 +92,7 @@ fn a_restart_or_resume_influences_only_by_changing_permissions() {
 
 #[test]
 fn a_conversion_influences_the_agent_it_restarts() {
-    let converted = Operation::Conversion(ConversionMethod::ConvertAgent {
+    let converted = Operation::Conversion(ConversionMethod::Convert {
         space: reviewer(),
         mode: None,
         agent: AgentChange::default(),

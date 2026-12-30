@@ -119,7 +119,7 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
     let selector = SpaceSelector::id(&workspace.id);
 
     let refused = (manager.spaces)
-        .convert_agent(
+        .convert(
             &*manager,
             &selector,
             None,
@@ -151,7 +151,7 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
         .unwrap();
     let selector = SpaceSelector::id(&workspace.id);
 
-    let switching = (manager.spaces).convert_agent(
+    let switching = (manager.spaces).convert(
         &*manager,
         &selector,
         None,
@@ -171,6 +171,330 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
+/// A change to the same agent, going on with `note`.
+fn noted(note: &str) -> AgentChange {
+    AgentChange {
+        note: Some(note.into()),
+        ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn a_mode_changes_once_the_turn_ends_in_a_fork_of_the_session() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let repo = repository_with_sessions(root.path(), &manager).await;
+    let talk = crate::daemon::test_support::chat(&manager, "talk", "chat", Some(&repo), None).await;
+    let mut process = crate::daemon::test_support::agent_process(&manager, &talk.id).await;
+    crate::daemon::test_support::report_session(&manager, &talk.id, "s1").await;
+    let selector = SpaceSelector::id(&talk.id);
+    let state = |state| (manager.agents).set_agent_state(&*manager, &selector, state, None, None);
+    state(AgentState::Working).await.unwrap();
+
+    let switched = (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some(ModeName::DEFAULT),
+            noted("Fix the test"),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    assert!(switched.after_turn);
+    assert_eq!(switched.from.as_ref(), Some(&switched.to));
+    relocate(&manager).await;
+    assert!(manager.spaces.converting(&talk.id).await.unwrap());
+    state(AgentState::Idle).await.unwrap();
+    relocate(&manager).await;
+
+    process.wait().unwrap();
+    assert!(!manager.spaces.converting(&talk.id).await.unwrap());
+    let last = only_last_session(&manager, &talk.id).await;
+    assert_eq!(last.session.as_ref().map(|s| s.as_str()), Some("s1"));
+    assert!(last.converted, "the session forks");
+    assert_eq!(last.mode, ModeName::DEFAULT);
+    let brief = last.handoff.expect("what the agent is told");
+    assert!(brief.told.contains("worker mode"), "{}", brief.told);
+    assert_eq!(brief.note.as_deref(), Some("Fix the test"));
+    // No session goes to another tool, and the mode opens no worktree.
+    let files = manager.spaces.attached_files(&selector).await.unwrap();
+    assert!(files.is_empty(), "{files:?}");
+    let space = manager.spaces.space(&selector).await.unwrap();
+    assert_eq!(space.mode, Some(ModeName::DEFAULT));
+    assert!(space.worktree().is_none());
+    assert!(restore_queued(&manager, &talk.id).await);
+}
+
+#[tokio::test]
+async fn a_mode_without_a_worktree_leaves_a_stopped_agent_s_and_its_model() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    let mut stopped = only_last_session(&manager, &workspace.id).await;
+    stopped.model.model = Some("opus".into());
+    (manager.agents)
+        .save_last_session(&*manager, &workspace.id, stopped)
+        .await
+        .unwrap();
+    let selector = SpaceSelector::id(&workspace.id);
+
+    let switched = (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some(ModeName::CHAT),
+            AgentChange::default(),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    assert!(!switched.after_turn);
+    relocate(&manager).await;
+
+    let last = only_last_session(&manager, &workspace.id).await;
+    assert_eq!(last.mode, ModeName::CHAT);
+    assert_eq!(last.model.model.as_deref(), Some("opus"));
+    let space = manager.spaces.space(&selector).await.unwrap();
+    assert_eq!(space.mode, Some(ModeName::CHAT));
+    assert!(space.worktree().is_some());
+    assert!(restore_queued(&manager, &workspace.id).await);
+}
+
+/// The space's agent becomes Codex, which did not start since.
+async fn hand_over_to_codex(manager: &Manager, id: &SpaceId) {
+    let waiting = LastSession {
+        agent: "codex".into(),
+        session: None,
+        handoff: Some(crate::execution::recovery::HandoffBrief {
+            told: "The sessions are in the attached files.".into(),
+            note: Some("Fix the test".into()),
+        }),
+        ..only_last_session(manager, id).await
+    };
+    (manager.agents)
+        .save_last_session(manager, id, waiting)
+        .await
+        .unwrap();
+}
+
+/// A tool that takes work over has no session until it starts, so what it is
+/// to be told is all it has of the work.
+#[tokio::test]
+async fn a_mode_change_keeps_a_handoff_the_new_tool_was_not_told_yet() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    hand_over_to_codex(&manager, &workspace.id).await;
+    let selector = SpaceSelector::id(&workspace.id);
+
+    (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some(ModeName::CHAT),
+            noted("Then plan"),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    relocate(&manager).await;
+
+    let last = only_last_session(&manager, &workspace.id).await;
+    assert_eq!(last.mode, ModeName::CHAT);
+    assert_eq!(last.session, None);
+    assert!(!last.converted, "it has no session to fork");
+    let brief = last.handoff.expect("what the agent is told");
+    assert!(brief.told.contains("attached files"), "{}", brief.told);
+    assert!(brief.told.contains("chat mode"), "{}", brief.told);
+    assert_eq!(brief.note.as_deref(), Some("Fix the test\n\nThen plan"));
+}
+
+#[tokio::test]
+async fn a_mode_change_keeps_what_an_agent_stopped_as_it_started_was_not_told() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    let stopped = serde_json::json!({
+        "agent": "claude", "stage": "stopped", "session": "s1", "converted": true,
+        "handoff": {"told": "Now a planner.", "note": "Fix the test"},
+        "model": "opus", "mode": "plan",
+    });
+    let stopped = serde_json::from_value(stopped).unwrap();
+    (manager.agents)
+        .seed_saved_record(
+            &*manager,
+            &workspace.id,
+            &ExecutionId::generate(),
+            stopped,
+            None,
+        )
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .convert(
+            &*manager,
+            &SpaceSelector::id(&workspace.id),
+            Some(ModeName::CHAT),
+            noted("Then talk"),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    relocate(&manager).await;
+
+    let sessions = crate::daemon::test_support::last_sessions(&manager, &workspace.id).await;
+    let mut changed = (sessions.into_iter()).filter(|last| last.mode == ModeName::CHAT);
+    let last = changed.next().expect("the agent in its new mode");
+    assert_eq!((last.converted, last.session), (true, Some("s1".into())));
+    assert_eq!(last.model.model.as_deref(), Some("opus"));
+    let brief = last.handoff.expect("what the agent is told");
+    assert!(
+        brief.told.starts_with("Now a planner.") && brief.told.contains("chat mode"),
+        "{}",
+        brief.told
+    );
+    assert_eq!(brief.note.as_deref(), Some("Fix the test\n\nThen talk"));
+}
+
+#[tokio::test]
+async fn a_move_keeps_a_handoff_the_new_tool_was_not_told_yet() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    hand_over_to_codex(&manager, &workspace.id).await;
+    let waiting = only_last_session(&manager, &workspace.id).await;
+
+    let worktree = &workspace.repository.worktree.id;
+    (manager.spaces)
+        .release_worktree(&*manager, &workspace.id, worktree)
+        .await
+        .unwrap();
+
+    let space = (manager.spaces)
+        .space(&SpaceSelector::id(&workspace.id))
+        .await
+        .unwrap();
+    assert!(space.worktree().is_none(), "it left its worktree");
+    let last = only_last_session(&manager, &workspace.id).await;
+    assert!(!last.converted, "it has no session to fork");
+    assert_eq!(last.handoff, waiting.handoff);
+}
+
+#[tokio::test]
+async fn a_permission_narrowed_while_a_mode_change_waits_stays_narrowed() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let repo = repository_with_sessions(root.path(), &manager).await;
+    let talk = crate::daemon::test_support::chat(&manager, "talk", "chat", Some(&repo), None).await;
+    let mut process = crate::daemon::test_support::agent_process(&manager, &talk.id).await;
+    crate::daemon::test_support::report_session(&manager, &talk.id, "s1").await;
+    let selector = SpaceSelector::id(&talk.id);
+    let state = |state| (manager.agents).set_agent_state(&*manager, &selector, state, None, None);
+    state(AgentState::Working).await.unwrap();
+    let assigned = |assignment: &str| {
+        crate::config::permissions::PermissionsConfig::assigned(&[assignment.to_owned()]).unwrap()
+    };
+
+    let change = AgentChange {
+        permissions: crate::config::permissions::PermissionChange {
+            set: assigned("push=propose"),
+            dropped: Vec::new(),
+        },
+        ..Default::default()
+    };
+    (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some(ModeName::DEFAULT),
+            change,
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    let (id, denied) = (talk.id.clone(), assigned("merge=deny"));
+    (manager.store)
+        .write(move |tx| {
+            shoal_spaces::spaces::records::record_mode(tx, &id, &ModeName::CHAT, &denied)
+        })
+        .await
+        .unwrap();
+    state(AgentState::Idle).await.unwrap();
+    relocate(&manager).await;
+    process.wait().unwrap();
+
+    let mut both = vec!["merge=deny".to_owned(), "push=propose".to_owned()];
+    let last = only_last_session(&manager, &talk.id).await;
+    let space = manager.spaces.space(&selector).await.unwrap();
+    both.sort();
+    for narrowing in [last.narrowing, space.narrowing] {
+        let mut assignments = narrowing.assignments();
+        assignments.sort();
+        assert_eq!(assignments, both);
+    }
+}
+
+#[tokio::test]
+async fn a_space_has_its_new_mode_before_the_other_tool_starts() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    let selector = SpaceSelector::id(&workspace.id);
+
+    (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some(ModeName::CHAT),
+            to("codex", None),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+    relocate(&manager).await;
+
+    assert!(restore_queued(&manager, &workspace.id).await);
+    let space = manager.spaces.space(&selector).await.unwrap();
+    assert_eq!(space.mode, Some(ModeName::CHAT));
+}
+
+/// Neither a mode alone nor one that comes with another tool raises what
+/// the space's own agent holds.
+#[tokio::test]
+async fn an_agent_converts_its_space_to_no_wider_mode() {
+    let (root, manager) = manager().await;
+    let modes = "[modes.lead.permissions]\nmerge = 'direct'\n";
+    manager.publish_config(global_config(&format!("{TOOLS}{modes}")));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    let selector = SpaceSelector::id(&workspace.id);
+    let itself = Caller::of_space(workspace.id.clone());
+
+    for change in [AgentChange::default(), to("codex", None)] {
+        let refused = (manager.spaces)
+            .convert(&*manager, &selector, Some("lead".into()), change, &itself)
+            .await
+            .unwrap_err();
+        assert!(
+            format!("{refused:#}").contains("merge=direct"),
+            "{refused:#}"
+        );
+    }
+    assert!(!manager.spaces.converting(&workspace.id).await.unwrap());
+
+    (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some("lead".into()),
+            to("codex", None),
+            Caller::root(),
+        )
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
 async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
     let (root, manager) = manager().await;
@@ -180,7 +504,7 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
     let selector = SpaceSelector::id(&workspace.id);
 
     let switched = (manager.spaces)
-        .convert_agent(
+        .convert(
             &*manager,
             &selector,
             None,
@@ -280,7 +604,7 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
         .unwrap();
 
     let switched = (manager.spaces)
-        .convert_agent(
+        .convert(
             &*manager,
             &selector,
             None,
@@ -398,8 +722,9 @@ async fn no_agent_is_admitted_while_a_switch_copies_the_sessions() {
         mode: crate::model::chat_mode(),
         model: Default::default(),
         narrowing: Default::default(),
+        narrowed_from: None,
         note: None,
-        resumes: None,
+        continues: None,
     };
     let id = talk.id.clone();
     (manager.store)
@@ -523,7 +848,7 @@ async fn an_agent_hands_over_while_a_conversion_of_another_repository_waits() {
     transcript(root.path(), "s1", "{}\n");
     let selector = SpaceSelector::id(&workspace.id);
 
-    let switching = (manager.spaces).convert_agent(
+    let switching = (manager.spaces).convert(
         &*manager,
         &selector,
         None,

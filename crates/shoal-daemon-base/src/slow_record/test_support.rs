@@ -15,7 +15,7 @@ pub(crate) async fn waits_beside(
 ) -> UnitWait {
     let record = SlowRecord::default();
     let space = SpaceId::from("space");
-    let request = Unit::new(UnitKind::Request, "convert_agent").acting_for(Some(space.clone()));
+    let request = Unit::new(UnitKind::Request, "convert").acting_for(Some(space.clone()));
     let shown = async {
         ready.await;
         tokio::time::sleep(THRESHOLD * 2).await;

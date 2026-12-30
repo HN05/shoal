@@ -27,7 +27,7 @@ pub(super) async fn to_agent(
 ) -> Result<i32> {
     let switching = to_agent_request(mode.clone(), agent.clone());
     let space = ui::select_space(ctx, space, own_space(ctx, &switching)).await?;
-    let switched = (crate::client::conversions::to_agent(space, mode, agent))
+    let switched = (crate::client::conversions::convert(space, mode, agent))
         .send(&ctx.paths)
         .await?;
     let name = Palette::stdout(ctx.json).paint(Style::Heading, &switched.space.name);
@@ -55,6 +55,6 @@ fn own_space<'a>(ctx: &Context, acting: &'a Acting) -> Fallback<'a> {
 
 pub(super) fn to_agent_request(mode: Option<ModeName>, agent: AgentChange) -> Acting {
     Acting::request(move |space| {
-        crate::client::conversions::to_agent(space, mode.clone(), agent.clone())
+        crate::client::conversions::convert(space, mode.clone(), agent.clone())
     })
 }

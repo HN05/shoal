@@ -2127,6 +2127,12 @@
             "kind": {
               "const": "converted",
               "type": "string"
+            },
+            "mode": {
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

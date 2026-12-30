@@ -151,7 +151,7 @@ pub enum Continues {
     /// It resumes its session under a profile of its own harness.
     Resumes,
     /// Another harness takes its work over in a new session, through the
-    /// handoff `shoal convert agent` makes.
+    /// handoff `shoal convert --agent` makes.
     HandsOff,
 }
 

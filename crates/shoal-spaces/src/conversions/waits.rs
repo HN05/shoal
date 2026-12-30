@@ -5,6 +5,7 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::conversion_status::{ConversionKind, ConversionStatus, ConversionWait};
 use shoal_protocol::state::WorkspaceState;
 
+use super::handoff::Continues;
 use super::steps::{Step, ToWorkspaceState};
 use super::{Conversion, Pending};
 use crate::Spaces;
@@ -46,7 +47,10 @@ fn made_of_the_space(pending: &Pending) -> ConversionKind {
     match pending {
         Pending::Workspace(_) => ConversionKind::ToWorkspace,
         Pending::Chat(_) => ConversionKind::ToChat,
-        Pending::Agent(_) => ConversionKind::ToAgent,
+        Pending::Agent(to) => match to.taking.continues {
+            Some(Continues::Leaves(_)) => ConversionKind::ToMode,
+            Some(Continues::Resumes(_)) | None => ConversionKind::ToAgent,
+        },
         Pending::Directory(_) => ConversionKind::ToDirectory,
     }
 }

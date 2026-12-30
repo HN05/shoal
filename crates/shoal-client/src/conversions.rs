@@ -5,10 +5,10 @@ use shoal_protocol::{
     protocol::{AgentChange, AgentSwitch, ConversionMethod},
 };
 
-pub fn to_agent(
+pub fn convert(
     space: SpaceSelector,
     mode: Option<ModeName>,
     agent: AgentChange,
 ) -> Prepared<Box<AgentSwitch>> {
-    Prepared::new(ConversionMethod::ConvertAgent { space, mode, agent })
+    Prepared::new(ConversionMethod::Convert { space, mode, agent })
 }

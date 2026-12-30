@@ -385,7 +385,7 @@ const REQUESTS: &[&str] = &[
     r#"{"subscribe":{"topics":["spaces","threads"]}}"#,
     r#"{"start_workspace":{"repository":"app","name":"fix","issue":"https://forge.example/team/app/issues/42","agent":{"agent":"claude","prompt":null}}}"#,
     r#"{"start_child":{"parent":"fix","name":"part","base":"HEAD"}}"#,
-    r#"{"convert_agent":{"space":"fix","agent":{"agent":"codex","model":"gpt-5","permissions":{"set":{"push":"propose"}},"note":"Focus on the failing test"}}}"#,
+    r#"{"convert":{"space":"fix","mode":"worker","agent":{"agent":"codex","model":"gpt-5","permissions":{"set":{"push":"propose"}},"note":"Focus on the failing test"}}}"#,
 ];
 
 #[test]
