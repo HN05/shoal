@@ -1,0 +1,22 @@
+{
+  "$defs": {
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "expected": {
+      "type": "boolean"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "space_id",
+    "expected"
+  ],
+  "title": "StoredUnturnedRestore",
+  "type": "object"
+}

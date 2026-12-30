@@ -85,6 +85,8 @@ struct Restore {
     asleep: Option<Asleep>,
     /// Queued, or starting at once.
     state: EntryState,
+    /// Whether updates wait for an agent that starts at once.
+    updated: bool,
 }
 
 impl Restore {
@@ -103,6 +105,7 @@ impl Restore {
             env: env.clone(),
             asleep,
             state: EntryState::Queued,
+            updated: false,
         })
     }
 
@@ -110,11 +113,13 @@ impl Restore {
         self.asleep.is_some()
     }
 
-    /// The restore, admitted as the entry `id` as it is recorded.
-    fn starting(self, id: QueueEntryId) -> Self {
+    /// The restore, admitted as the entry `id` as it is recorded, of an agent
+    /// for which updates wait when `updated`.
+    fn starting(self, id: QueueEntryId, updated: bool) -> Self {
         Self {
             id,
             state: EntryState::Starting,
+            updated,
             ..self
         }
     }
@@ -179,6 +184,10 @@ fn insert(tx: &Write<'_>, restore: &Restore) -> Result<()> {
         automatic: restore.automatic(),
     });
     super::store::record::insert(tx, row, queued);
+    if restore.state == EntryState::Starting {
+        let (space, execution) = (&restore.target.id, &restore.execution);
+        crate::first_turns::restoring(tx, space, execution, restore.updated);
+    }
     Ok(())
 }
 
@@ -678,8 +687,9 @@ impl Agents {
             record.origin.as_ref(),
             self.config.inherited(),
         );
-        let restore =
-            Restore::new(Target::of(space), execution, &record.agent, &env, None)?.starting(id);
+        let updated = super::dispatch::updates::updates_recorded(daemon, &space.id).await;
+        let restore = Restore::new(Target::of(space), execution, &record.agent, &env, None)?
+            .starting(id, updated);
         let start = Start {
             id: restore.id.clone(),
             name: space.name.clone(),

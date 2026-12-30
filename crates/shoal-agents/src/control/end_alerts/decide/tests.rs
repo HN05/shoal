@@ -10,8 +10,8 @@ fn agent() -> Agent {
 
 fn waiting() -> SpaceState {
     SpaceState {
-        done: false,
         waits: true,
+        ..SpaceState::default()
     }
 }
 
@@ -22,7 +22,7 @@ fn idle() -> SpaceState {
 fn done() -> SpaceState {
     SpaceState {
         done: true,
-        waits: false,
+        ..SpaceState::default()
     }
 }
 
@@ -94,6 +94,54 @@ fn an_idle_stop_with_nothing_to_wait_on_says_so() {
     );
     assert!(
         message.contains("shoal resume s7 --execution run-1"),
+        "{message}"
+    );
+}
+
+#[test]
+fn an_idle_stop_after_a_restore_that_missed_its_turn_alerts_though_the_space_waits() {
+    let away = Protection::idle(EndCause::IdleSleep);
+    let missed = SpaceState {
+        since_restore: SinceRestore::MissedTurn,
+        ..waiting()
+    };
+    let message = stop_message(&away, Stopped::BetweenTurns, Restore::Automatic, missed);
+    assert!(
+        message.contains("started no turn since it was restored"),
+        "{message}"
+    );
+    assert!(
+        !message.contains("nothing that will restore it"),
+        "{message}"
+    );
+}
+
+#[test]
+fn an_idle_stop_after_a_restore_with_nothing_to_do_says_it_took_no_turn_unless_the_space_waits() {
+    let away = Protection::idle(EndCause::IdleSleep);
+    let idled = |state| SpaceState {
+        since_restore: SinceRestore::Idled,
+        ..state
+    };
+    let quiet = stop_alert(
+        &away,
+        Stopped::BetweenTurns,
+        Restore::Automatic,
+        idled(waiting()),
+    );
+    assert_eq!(quiet, None);
+    let message = stop_message(
+        &away,
+        Stopped::BetweenTurns,
+        Restore::Automatic,
+        idled(idle()),
+    );
+    assert!(
+        message.contains("started no turn since it was restored"),
+        "{message}"
+    );
+    assert!(
+        message.contains("nothing that will restore it"),
         "{message}"
     );
 }

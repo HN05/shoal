@@ -1,9 +1,16 @@
 use serde_json::{Value, json};
 
 use super::{
+    directory::{give_origin, join, workspace},
+    moves::{RESUMING_CLAUDE, resuming_agent},
     numbers::reroute,
-    shutdowns::{machines, running, runs_agent},
-    support::{daemon_client, fixture::Base, printed, wait::wait_for},
+    shutdowns::{hosting, machines, running, runs_agent},
+    support::{
+        daemon_client,
+        fixture::{Base, home},
+        printed, shoal_binary,
+        wait::wait_for,
+    },
 };
 
 fn reported(hub: &Base, id: &str, ready: impl Fn(&Value) -> bool) -> Value {
@@ -59,6 +66,45 @@ fn stop_and_resume_take_the_spaces_another_machine_reports_by_its_name_or_number
     };
     assert_eq!(queued["machine"], "laptop", "{resumed}");
     assert_eq!(queued["queued"][0]["kind"], "restore", "{resumed}");
+}
+
+/// A message without `--wake` starts no turn of a stopped agent, so only the
+/// resume makes it one the restored session opens with.
+#[test]
+fn an_agent_resumed_from_another_machine_opens_with_a_message_sent_while_it_was_stopped() {
+    let hub = "[machine.hub]\nenabled = true\nlisten = \"127.0.0.1:0\"\n";
+    let hub = hosting(Base::start(home(), hub, "app", &[]));
+    let laptop = hosting(Base::start(home(), RESUMING_CLAUDE, "app", &[]));
+    give_origin(&laptop);
+    join(&laptop, &hub, "laptop");
+    let root = laptop.root.path();
+    // An agent that never took a turn takes any message as its first prompt.
+    let report = |state| {
+        let session = r#"{"session_id":"moved-session"}"#;
+        let shoal = shoal_binary();
+        format!("printf '{session}' | '{shoal}' internal agent-state {state} >/dev/null || exit 3")
+    };
+    let turn = format!("{}\n{}", report("working"), report("idle"));
+    std::fs::write(root.join("agent.sh"), resuming_agent(&turn)).unwrap();
+    let work = workspace(&laptop, "work");
+    let started = laptop.run(&["start", "--in", &work, "--agent", "claude", "--json"]);
+    assert!(started.status.success(), "{}", printed(&started));
+    wait_for("the agent's session", || {
+        root.join("reported").exists().then_some(())
+    });
+    laptop.ok(&["stop", &work]);
+    reported(&hub, &work, |space| space["resumable"] == "saved");
+
+    let sent = hub.ok(&["send", &work, "Rebase onto main"]);
+    let reached = &sent["on_start"][0];
+    assert_eq!(reached["id"], work, "{sent}");
+    assert_ne!(reached["wakes"], true, "{sent}");
+    hub.ok(&["resume", &work]);
+
+    let resumed = wait_for("the restored agent", || {
+        std::fs::read_to_string(root.join("resumed")).ok()
+    });
+    assert!(resumed.contains("Rebase onto main"), "{resumed}");
 }
 
 #[test]

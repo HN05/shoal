@@ -166,7 +166,7 @@ impl Agents {
         match self.restore_link(&entry).await? {
             Some(execution) => self.grant_now(daemon, &entry, &execution).await?,
             None => {
-                let (start, follow_ups) = self.mark_requested_starting(&entry).await?;
+                let (start, follow_ups) = self.mark_requested_starting(daemon, &entry).await?;
                 let caller = here.then_some(&entry.id);
                 self.start_launches(daemon, start.into_iter().collect(), caller)
                     .await?;
@@ -206,9 +206,8 @@ impl Agents {
         );
         // The wrapper reads its grant once it sees the entry starting.
         self.agent_queue.grant_restore(execution, Grant::Queue);
-        let (_, follow_ups) = self.mark_requested_starting(entry).await.inspect_err(|_| {
-            self.agent_queue.revoke_restore(execution);
-        })?;
+        let (_, follow_ups) = (self.mark_requested_starting(daemon, entry).await)
+            .inspect_err(|_| self.agent_queue.revoke_restore(execution))?;
         self.follow_up(daemon, follow_ups).await;
         Ok(())
     }

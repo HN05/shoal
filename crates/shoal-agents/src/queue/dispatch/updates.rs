@@ -1,6 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::{Daemon, EntryWait, HeldBy, QueueEntryId, SpaceId, WaitingWork, Wake};
+use crate::Agents;
 use crate::queue::{
     store::QueuedRow,
     waits::WaitReason,
@@ -84,12 +85,43 @@ impl WaitingWork {
         }) {
             return true;
         }
-        match daemon.links().agent_updates_recorded(space).await {
-            Ok(recorded) => recorded,
-            Err(error) => {
-                crate::log!("Could not check for an update for {space}: {error:#}");
-                false
+        updates_recorded(daemon, space).await
+    }
+}
+
+impl Agents {
+    /// Those of `ids` that restore an agent updates wait for.
+    pub(super) async fn updated_restores(
+        &self,
+        daemon: &dyn Daemon,
+        ids: &[QueueEntryId],
+    ) -> HashSet<QueueEntryId> {
+        let restores: Vec<(QueueEntryId, SpaceId)> = {
+            let state = self.store.state();
+            (ids.iter())
+                .filter_map(|id| shoal_store::agent_queue::get(&state, id))
+                .filter(|entry| entry.execution().is_some())
+                .filter_map(|entry| Some((entry.id.clone(), entry.space_id.clone()?)))
+                .collect()
+        };
+        let mut updated = HashSet::new();
+        for (id, space) in restores {
+            if updates_recorded(daemon, &space).await {
+                updated.insert(id);
             }
+        }
+        updated
+    }
+}
+
+/// Whether updates wait for the agent of `space`; none where that cannot be
+/// read.
+pub(in crate::queue) async fn updates_recorded(daemon: &dyn Daemon, space: &SpaceId) -> bool {
+    match daemon.links().agent_updates_recorded(space).await {
+        Ok(recorded) => recorded,
+        Err(error) => {
+            crate::log!("Could not check for an update for {space}: {error:#}");
+            false
         }
     }
 }

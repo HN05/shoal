@@ -216,6 +216,120 @@ async fn a_stopped_agent_queues_its_restore() {
     assert_eq!(record.narrowing, change.set);
 }
 
+/// Whether updates wait that open the restored session of the agent of
+/// `workspace` with a prompt.
+async fn opens_with_updates(manager: &Manager, workspace: &Workspace) -> bool {
+    let space = SpaceSelector::id(&workspace.id);
+    manager.updates_waiting(&space).await.unwrap()
+}
+
+/// Stop the agent of `workspace` idle, then queue it `alert`.
+async fn stop_idle_with(
+    manager: &Manager,
+    workspace: &Workspace,
+    alert: shoal_daemon_base::alerts::NewAlert,
+) {
+    stop_idle(manager, workspace).await;
+    (manager.agents)
+        .queue_alert(manager, &workspace.id, alert, false)
+        .await
+        .unwrap();
+}
+
+fn now() -> AgentResume {
+    AgentResume {
+        now: true,
+        ..AgentResume::default()
+    }
+}
+
+/// A message sent without `--wake` leaves an agent that stopped idle asleep,
+/// and starts its turn once a resume restores it.
+#[tokio::test]
+async fn a_resumed_agent_opens_with_a_message_sent_while_it_was_stopped() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "fix").await;
+    let message = shoal_daemon_base::alerts::NewAlert {
+        sender: shoal_daemon_base::alerts::Sender::User,
+        ..passive_notice()
+    };
+    stop_idle_with(&manager, &workspace, message).await;
+    assert!(!opens_with_updates(&manager, &workspace).await);
+
+    let entries = queued(resume(&manager, &workspace, now()).await.unwrap());
+
+    assert_eq!(entries[0].state, QueueState::Starting);
+    assert!(opens_with_updates(&manager, &workspace).await);
+}
+
+/// Whether a message sent to `workspace` without `--wake` wakes its agent.
+async fn sent_wakes(manager: &Manager, workspace: &Workspace) -> bool {
+    let to = shoal_protocol::protocol::AlertTarget::Space {
+        space: SpaceSelector::id(&workspace.id),
+    };
+    let message = crate::daemon::alerts::Outgoing::text("Rebase onto main".into());
+    (manager.coordination)
+        .send_alert(manager, Caller::root(), to, message)
+        .await
+        .unwrap();
+    (manager.agents.unread_messages(&workspace.id).await)
+        .unwrap()
+        .wakes
+}
+
+/// Save the record of an agent of `workspace` stopped between turns.
+async fn stop_idle(manager: &Manager, workspace: &Workspace) {
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","turn":"idle"}"#;
+    (manager.agents)
+        .seed_saved_json(manager, &workspace.id, &"idle".into(), record)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_message_sent_after_a_resume_starts_the_agents_turn() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "fix").await;
+    stop_idle(&manager, &workspace).await;
+
+    let entries = queued(resume(&manager, &workspace, now()).await.unwrap());
+
+    assert_eq!(entries[0].state, QueueState::Starting);
+    assert!(sent_wakes(&manager, &workspace).await);
+}
+
+#[tokio::test]
+async fn a_message_leaves_a_stopped_agent_asleep() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "fix").await;
+    stop_idle(&manager, &workspace).await;
+
+    assert!(!sent_wakes(&manager, &workspace).await);
+}
+
+/// Shoal's routine notices wait for the resumed agent's next turn.
+#[tokio::test]
+async fn a_resumed_agent_opens_without_a_routine_notice() {
+    let (root, manager) = manager().await;
+    let workspace = workspace(&manager, &root, "fix").await;
+    stop_idle_with(&manager, &workspace, passive_notice()).await;
+
+    queued(resume(&manager, &workspace, now()).await.unwrap());
+
+    assert!(!opens_with_updates(&manager, &workspace).await);
+}
+
+/// A notice of Shoal's that wakes no agent.
+fn passive_notice() -> shoal_daemon_base::alerts::NewAlert {
+    use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
+    NewAlert::shoal(
+        AlertKind::Message,
+        About::default(),
+        "Rebase onto main".into(),
+    )
+    .waking(false)
+}
+
 /// A resume that names executions, as a move's restore of the agents it
 /// stopped does, queues only their restores.
 #[tokio::test]

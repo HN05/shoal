@@ -53,7 +53,7 @@ use shoal_schedule::warmth::{self, AwaitedWarming};
 use shoal_store::Write;
 use shoal_store::transitions::Transition;
 
-mod updates;
+pub(super) mod updates;
 use updates::Updates;
 
 pub(crate) use shoal_schedule::overrun::PAUSE_LIMIT;
@@ -450,7 +450,7 @@ impl Agents {
         let now = clock();
         let waits = self.leaving_waits(&work, &granted, assumed, now);
         let placed = work.placed_restores();
-        let starts = self.mark_starting(granted.entries, waits, now).await?;
+        let starts = (self.mark_starting(daemon, granted.entries, waits, now)).await?;
         let starts = starts
             .into_iter()
             .filter(|start| !placed.contains(&start.id));
@@ -1070,11 +1070,13 @@ impl Agents {
     /// a start environment.
     async fn mark_starting(
         &self,
+        daemon: &dyn Daemon,
         admitted: Vec<QueueEntryId>,
         mut leaving: Leaving,
         now: UnixTime,
     ) -> Result<Vec<Start>> {
         let records = self.records.clone();
+        let updated = self.updated_restores(daemon, &admitted).await;
         self.store
             .write(move |tx| {
                 let moving = records.spaces().moving_spaces(&tx.state());
@@ -1084,7 +1086,10 @@ impl Agents {
                         continue;
                     }
                     let wait = leaving.entries.remove(&id);
-                    starts.extend(mark_entry_starting(tx, id, now, wait, &moving)?);
+                    let by = By::Admission {
+                        updated: updated.contains(&id),
+                    };
+                    starts.extend(mark_entry_starting(tx, id, now, wait, &moving, by)?);
                 }
                 record_waits(tx, now, leaving.oneshots);
                 Ok(starts)
@@ -1097,8 +1102,11 @@ impl Agents {
     /// refuses it, even one recorded since the caller chose it.
     pub(super) async fn mark_requested_starting(
         &self,
+        daemon: &dyn Daemon,
         entry: &QueueEntry,
     ) -> Result<(Option<Start>, FollowUps)> {
+        let ids = std::slice::from_ref(&entry.id);
+        let updated = !self.updated_restores(daemon, ids).await.is_empty();
         let kind = entry.kind;
         let (id, space) = (entry.id.clone(), entry.space_id.clone());
         let records = self.records.clone();
@@ -1111,7 +1119,7 @@ impl Agents {
                 {
                     anyhow::bail!("manual sleep holds this restore. End manual sleep in the target space first");
                 }
-                let start = mark_requested(tx, id, space.as_ref(), UnixTime::now(), &moving)?;
+                let start = mark_requested(tx, id, space.as_ref(), &moving, updated)?;
                 let follow_ups = if kind == QueueKind::Job {
                     FollowUps::call(Call::WakeJobs)
                 } else {
@@ -1301,6 +1309,27 @@ fn restore_held(state: &State, id: &QueueEntryId) -> bool {
         })
 }
 
+/// What starts a waiting entry, and whether updates wait for the agent it
+/// restores.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// Admission, once what the entry waits for has come.
+    Admission { updated: bool },
+    /// A caller, whatever the entry still waits for.
+    Request { updated: bool },
+}
+
+impl By {
+    /// Whether a restore this starts has something to start a turn with. One
+    /// Shoal queued on its own, as `automatic` says, waited for that.
+    fn turn_due(self, automatic: bool) -> bool {
+        match self {
+            Self::Admission { updated } => updated || automatic,
+            Self::Request { updated } => updated,
+        }
+    }
+}
+
 /// Mark the waiting entry `id` starting, recording its `wait`,
 /// and return its start when the daemon starts it. An entry that left the
 /// queue, or that another pass started, is not this pass's to start. One
@@ -1312,6 +1341,7 @@ fn mark_entry_starting(
     now: UnixTime,
     wait: Option<QueueWait>,
     moving: &HashSet<SpaceId>,
+    by: By,
 ) -> Result<Option<Start>> {
     if entry_space_moving(&tx.state(), &id, moving) {
         return Ok(None);
@@ -1323,9 +1353,14 @@ fn mark_entry_starting(
     record_waits(tx, now, wait);
     super::store::record::update(tx, &id, |record| record.seen_at = Some(now))?;
     let state = tx.state();
-    let Some(queued) = super::store::record::get(&state, &id) else {
+    let Some(entry) = super::store::record::entry(&state, &id) else {
         return Ok(None);
     };
+    let queued = entry.queued;
+    if let (Some(space), Some(execution)) = (entry.space(), entry.core.execution()) {
+        let due = by.turn_due(queued.automatic());
+        crate::first_turns::restoring(tx, space, execution, due);
+    }
     let env = queued.env().cloned();
     let name: SpaceName = queued.entry().name.clone();
     Ok(env.map(|env| Start { id, name, env }))
@@ -1337,13 +1372,14 @@ fn mark_requested(
     tx: &Write<'_>,
     id: QueueEntryId,
     space: Option<&SpaceId>,
-    now: UnixTime,
     moving: &HashSet<SpaceId>,
+    updated: bool,
 ) -> Result<Option<Start>> {
     if let Some(space) = space {
         crate::moving::ensure_not_moving(&tx.state(), moving, space)?;
     }
-    mark_entry_starting(tx, id, now, None, moving)
+    let by = By::Request { updated };
+    mark_entry_starting(tx, id, UnixTime::now(), None, moving, by)
 }
 
 /// Whether the space the entry `id` starts in is among the `moving` ones.

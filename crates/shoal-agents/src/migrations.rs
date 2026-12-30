@@ -14,7 +14,7 @@ use crate::control::stops::StopKind;
 use crate::engagement::{EngagementKind, ReplyKind};
 use crate::executions::registrations::RegistrationKind;
 use crate::executions::stop_requests::StopRequestKind;
-use crate::first_turns::EmptyPromptKind;
+use crate::first_turns::{EmptyPromptKind, UnturnedRestoreKind};
 use crate::handed_runs::RunKind;
 use crate::idle_wakes::sleep::SleepKind;
 use crate::measurements::MeasuredKind;
@@ -84,6 +84,7 @@ pub static SCHEMA: Schema = Schema {
         SavedWorkKind::INFO,
         SessionKind::INFO,
         EmptyPromptKind::INFO,
+        UnturnedRestoreKind::INFO,
         OriginKind::INFO,
         OverrunKind::INFO,
         MeasuredKind::INFO,

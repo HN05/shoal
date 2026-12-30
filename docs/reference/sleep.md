@@ -118,7 +118,7 @@ read. The agent queue restores it for that update.
 The idle stop saves the agent as [overload protection](load.md#protection-stops) does and
 records an `agent_stopped` entry in the space's [log](log.md). It alerts the
 coordinator, or you, only when nothing the space waits on will restore the
-agent, as [Agent stops and exits](alerts.md#agent-stops-and-exits) says. An
+agent or its last restore started no turn, as [Agent stops and exits](alerts.md#agent-stops-and-exits) says. An
 update for the agent restores it, even when its assignment is done and
 whatever `[machine.overload.recovery]` says.
 

@@ -378,6 +378,12 @@ in this terminal, useful when no background host is available. Both still
 require proof that the old processes stopped, and both wait out
 [disk stops](#disk-stops).
 
+The queue starts the agent's turn with the messages people and agents sent it
+while it was stopped, with or without `--wake`. An agent that stopped between
+turns and has no message opens idle, so send one to give it work. A message
+sent after the resume and before the agent's first turn starts that turn too,
+within a few minutes of the agent opening idle.
+
 ### Failed setups and launches
 
 A workspace whose setup failed, or never started, is refused. The refusal names

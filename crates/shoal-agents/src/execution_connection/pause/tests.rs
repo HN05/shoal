@@ -240,6 +240,31 @@ async fn an_idle_stop_in_a_waiting_space_alerts_no_one() {
     assert_eq!(stopped_alerts(&fixture, &space), Vec::<String>::new());
 }
 
+/// An agent that restored and took no turn counts a message as its first
+/// turn's while it runs, and a stop tells of the missed turn and ends that.
+#[tokio::test]
+async fn an_idle_stop_tells_of_a_turn_its_restore_missed_and_forgets_it() {
+    let (fixture, space, execution) = connected_agent(true).await;
+    waits(&fixture, &space).await;
+    let (id, restored) = (space.clone(), execution.id.clone());
+    (fixture.agents.store)
+        .write(move |tx| {
+            crate::first_turns::restoring(tx, &id, &restored, true);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let agents = &fixture.agents;
+    assert!(agents.takes_first_turn(&*fixture.daemon, &space).await);
+
+    record_stop(&fixture, &execution, &Protection::idle(EndCause::IdleSleep)).await;
+    pause(&fixture, &execution).await;
+
+    let message = stopped_alert(&fixture, &space);
+    assert!(message.contains("started no turn"), "{message}");
+    assert!(!agents.takes_first_turn(&*fixture.daemon, &space).await);
+}
+
 #[tokio::test]
 async fn a_stop_in_a_done_space_alerts_no_one() {
     let (fixture, space, execution) = connected_agent(true).await;

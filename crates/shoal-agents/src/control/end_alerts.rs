@@ -38,7 +38,10 @@ pub(crate) fn exit_alert(
         announced_removal: end.announced_removal,
     };
     // An exit's alert reads nothing the space waits on.
-    let state = SpaceState { done, waits: false };
+    let state = SpaceState {
+        done,
+        ..SpaceState::default()
+    };
     decide::alert(&End::Exit(exit), state)
 }
 

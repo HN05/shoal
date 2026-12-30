@@ -22,6 +22,7 @@ after it has been read.
 | Ordinary message | Arrives with the next tool call or turn |
 | `--wake` | Starts an idle agent's turn or restores one sleeping for updates |
 | Agent awaiting its first turn | Becomes part of the first prompt when Shoal can prompt the agent |
+| Agent you [resume](load.md#shoal-resume) | Starts its turn with the messages people and agents sent it since it stopped |
 | Thread post | Wakes the other side automatically |
 
 Use `--wake` if waiting for the next turn would stall work, for example
@@ -228,6 +229,9 @@ A stop alerts when:
   any machine of the network, whose agent runs or waits in the agent queue. A
   space below without an agent of its own passes the activity of what it watches
   up, which counts too. The alert says that nothing will restore the agent.
+- the agent stopped idle without a turn since its restore, though the restore
+  had something to start one with: a message, another update or an unfinished
+  turn. The alert says that it started no turn, whatever its space waits on.
 - protection stopped the agent in a turn, for memory or disk space.
 - the agent has no automatic restore, such as when the store could not record
   its stop.

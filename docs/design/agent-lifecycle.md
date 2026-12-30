@@ -96,6 +96,13 @@ Never replay an arbitrary stopped command. Report its arguments once to
 the restored agent or user. A resumed session already has the original
 task, so deliver only the handoff and pending updates.
 
+Record with the start of a queued restore whether it has something to start a
+turn with, until the agent reports working. An idle stop that still finds the
+record tells the coordinator that the restore started no turn. A restore that
+had something to start one with alerts even in a space that waits, since a
+later restore would fail the same way unseen. One without, such as after the
+user only looked at the agent, stays quiet there.
+
 ### Which session restores
 
 Use the session ID reported by that execution. A space's latest session

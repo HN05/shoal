@@ -19,6 +19,7 @@ mod settle;
 mod store;
 
 pub use settle::SettleClock;
+pub(crate) use store::wake_for_sent;
 pub use store::{
     agent_alert_unread, ensure_holders_fit, every_unread, hand_to_user, party_alert_unread,
     user_alert_unread, waking_unread,

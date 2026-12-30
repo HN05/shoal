@@ -1124,6 +1124,8 @@ an idle recipient's next turn instead: send it when the recipient must act
 now, such as to stop a server that holds your port. A Claude Code, Codex or
 ACP agent that has taken no turn, queued to launch or idle at the empty prompt
 it started at, takes your alert as its first prompt, with or without `--wake`.
+A stopped agent that `shoal resume` restores starts its turn with the alerts
+you sent it since it stopped.
 `shoal send` says for each space whether the alert wakes its agent, and
 `--json` marks those with `wakes: true`. Shoal's own alerts wake or wait by
 their kind: answers, decisions, reviews and failures wake, and notices such as

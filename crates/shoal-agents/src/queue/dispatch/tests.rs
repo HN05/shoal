@@ -15,6 +15,54 @@ use std::collections::HashSet;
 
 const GIB: u64 = 1 << 30;
 
+const ADMITTED: By = By::Admission { updated: false };
+
+#[test]
+fn a_restore_has_a_turn_due_for_updates_or_once_its_own_wait_ends() {
+    let cases = [
+        (By::Admission { updated: false }, false, false),
+        (By::Admission { updated: true }, false, true),
+        (By::Admission { updated: false }, true, true),
+        (By::Request { updated: false }, false, false),
+        // A caller starts it before what it waits for comes.
+        (By::Request { updated: false }, true, false),
+        (By::Request { updated: true }, false, true),
+    ];
+    for (by, automatic, due) in cases {
+        assert_eq!(by.turn_due(automatic), due, "{automatic}, due {due}");
+    }
+}
+
+/// A requested start of a restore that only PR or issue updates wait for
+/// records that it has a turn to start.
+#[tokio::test]
+async fn a_requested_restore_with_only_item_updates_misses_its_turn_until_it_starts() -> Result<()>
+{
+    use crate::first_turns::{SinceRestore, since_restore};
+    use crate::queue::tests::live;
+    let fixture = crate::stand_in::Fixture::new().await;
+    let ws = fixture.workspace("selected").await;
+    let execution = shoal_ids::execution_ids::ExecutionId::from("idle");
+    let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","turn":"idle"}"#;
+    let (agents, daemon) = (&fixture.agents, &*fixture.daemon);
+    agents
+        .seed_saved_json(daemon, &ws.id, &execution, record)
+        .await?;
+    let space = shoal_protocol::space_names::SpaceSelector::id(&ws.id);
+    agents
+        .queue_stopped_restore(daemon, &space, &execution, Default::default())
+        .await?;
+    fixture.recorded.updated.lock().unwrap().push(ws.id.clone());
+    let entries = live(&fixture).await;
+
+    let (start, _) = agents.mark_requested_starting(daemon, &entries[0]).await?;
+    assert!(start.is_some());
+
+    let since = since_restore(&agents.store.state(), &ws.id);
+    assert_eq!(since, SinceRestore::MissedTurn);
+    Ok(())
+}
+
 /// Record a launch `id` in `state`, whose start carries an environment.
 fn launch(db: &Write<'_>, id: &str, state: EntryState) {
     let entry = crate::queue::store::seeds::QueueEntry::new(id, QueueKind::Launch, state);
@@ -33,7 +81,7 @@ fn a_waiting_launch_starts_and_records_when() {
     let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     launch(&db, "a", EntryState::Queued);
     let now = UnixTime::now();
-    let start = mark_entry_starting(&db, "a".into(), now, None, &HashSet::new()).unwrap();
+    let start = mark_entry_starting(&db, "a".into(), now, None, &HashSet::new(), ADMITTED).unwrap();
     assert_eq!(start.map(|start| start.id), Some("a".into()));
     assert_eq!(seen_at(&db, "a"), Some(now));
 }
@@ -43,7 +91,14 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     launch(&db, "a", EntryState::Starting);
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &HashSet::new());
+    let start = mark_entry_starting(
+        &db,
+        "a".into(),
+        UnixTime::now(),
+        None,
+        &HashSet::new(),
+        ADMITTED,
+    );
     assert!(start.unwrap().is_none());
     assert_eq!(seen_at(&db, "a"), None);
 }
@@ -52,7 +107,14 @@ fn a_launch_another_pass_started_gives_no_start_and_keeps_its_marks() {
 fn a_launch_that_left_the_queue_gives_no_start() {
     let mut db = migrated_with(crate::migrations::TESTED).unwrap();
     let db = shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &HashSet::new());
+    let start = mark_entry_starting(
+        &db,
+        "a".into(),
+        UnixTime::now(),
+        None,
+        &HashSet::new(),
+        ADMITTED,
+    );
     assert!(start.unwrap().is_none());
 }
 
@@ -93,7 +155,12 @@ async fn an_update_after_selection_keeps_the_restore_queued() -> Result<()> {
     };
     fixture
         .agents
-        .mark_starting(vec![restore.id.clone()], leaving, UnixTime::now())
+        .mark_starting(
+            &*fixture.daemon,
+            vec![restore.id.clone()],
+            leaving,
+            UnixTime::now(),
+        )
         .await?;
     let entries = live(&fixture).await;
     assert_eq!(entries[0].state, QueueState::Queued, "{entries:?}");
@@ -107,7 +174,7 @@ fn a_launch_whose_space_a_move_took_since_its_admission_keeps_waiting() {
     let chat = launch_in_moving_chat(&db);
 
     let moving = HashSet::from([chat]);
-    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &moving);
+    let start = mark_entry_starting(&db, "a".into(), UnixTime::now(), None, &moving, ADMITTED);
     assert!(start.unwrap().is_none());
     assert_eq!(state(&db, "a"), QueueState::Queued);
 }
@@ -119,8 +186,7 @@ fn a_requested_start_of_a_launch_whose_space_a_move_took_is_refused() {
     let chat = launch_in_moving_chat(&db);
 
     let moving = HashSet::from([chat.clone()]);
-    let Err(refusal) = mark_requested(&db, "a".into(), Some(&chat), UnixTime::now(), &moving)
-    else {
+    let Err(refusal) = mark_requested(&db, "a".into(), Some(&chat), &moving, false) else {
         panic!("the start of a moving space's launch went ahead");
     };
     assert_eq!(
@@ -321,6 +387,7 @@ fn a_launch_that_starts_records_its_wait_once() {
         now,
         Some(launch_wait("a")),
         &HashSet::new(),
+        ADMITTED,
     )
     .unwrap();
     // Another pass finds it starting already.
@@ -330,6 +397,7 @@ fn a_launch_that_starts_records_its_wait_once() {
         now,
         Some(launch_wait("a")),
         &HashSet::new(),
+        ADMITTED,
     )
     .unwrap();
 
@@ -343,7 +411,15 @@ fn a_launch_a_move_keeps_waiting_records_no_wait() {
     let moving = HashSet::from([launch_in_moving_chat(&db)]);
 
     let now = UnixTime::from_seconds(100);
-    mark_entry_starting(&db, "a".into(), now, Some(launch_wait("a")), &moving).unwrap();
+    mark_entry_starting(
+        &db,
+        "a".into(),
+        now,
+        Some(launch_wait("a")),
+        &moving,
+        ADMITTED,
+    )
+    .unwrap();
 
     assert!(recorded_waits(&db).is_empty());
 }
@@ -653,12 +729,17 @@ async fn manual_sleep_after_selection_holds_both_automatic_and_explicit_restores
     };
     fixture
         .agents
-        .mark_starting(vec![restore.id.clone()], leaving, UnixTime::now())
+        .mark_starting(
+            &*fixture.daemon,
+            vec![restore.id.clone()],
+            leaving,
+            UnixTime::now(),
+        )
         .await?;
     assert!(
         fixture
             .agents
-            .mark_requested_starting(restore)
+            .mark_requested_starting(&*fixture.daemon, restore)
             .await
             .is_err()
     );

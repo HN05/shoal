@@ -647,12 +647,12 @@ fn a_moved_space_whose_agent_waits_in_the_queue_starts_it_where_it_arrives() {
     );
 }
 
-const RESUMING_CLAUDE: &str = "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
+pub(super) const RESUMING_CLAUDE: &str = "[agents.profiles.claude]\ncommand = ['sh', '-c', 'exec sh \"$HOME/agent.sh\" \"$@\"', 'claude']\n";
 
 /// Records the arguments of a restore, and otherwise reports a session
 /// whose transcript a move carries, does the shell command `work` and waits
 /// between turns.
-fn resuming_agent(work: &str) -> String {
+pub(super) fn resuming_agent(work: &str) -> String {
     format!(
         "if [ \"$1\" = --resume ]; then printf '%s\\0' \"$@\" > \"$HOME/resumed.tmp\"; mv \"$HOME/resumed.tmp\" \"$HOME/resumed\"; exec sleep 600; fi\n\
          mkdir -p \"$HOME/.claude/projects/p\"\n\

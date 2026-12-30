@@ -144,6 +144,15 @@ messages in the launch prompt or prompt an empty session if the wrapper
 supports it. Leave a terminal that requires user input alone.
 See [wake behavior](../reference/alerts.md#wake-the-recipient).
 
+A restored session has the same problem. It idles at an empty prompt, and no
+activity of its own carries the messages that waited. The transaction that
+starts a queued restore therefore has every unread message from the user or
+an agent wake the recipient, so terminal and ACP agents open with them by the
+usual wake rules. Shoal's own routine notices still wait. Doing this when the
+message is sent instead would restore every sleeping agent for it. A message
+sent from the resume until the restored agent's first turn wakes it as it is
+sent, since the transaction may already have run.
+
 ### Alerts stay in the terminal
 
 The CLI shows the user's alerts once, unless asked to keep them unread. It shows

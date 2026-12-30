@@ -176,6 +176,7 @@ fn alert_stop(tx: &Write<'_>, first: &ReadFirst, paused: &Paused) -> Result<Foll
     let state = SpaceState {
         done: first.records.spaces().space_done(&tx.state(), &space.id),
         waits: first.waits,
+        since_restore: crate::first_turns::take_since_restore(tx, &space.id),
     };
     let Some(alert) = end_alerts::pause_alert(&pause, state) else {
         return Ok(FollowUps::default());

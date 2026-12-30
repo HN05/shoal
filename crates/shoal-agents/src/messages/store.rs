@@ -238,6 +238,18 @@ pub fn waking_unread(state: &State, space_id: &SpaceId) -> WakingUnread {
     }
 }
 
+/// Have the unread alerts that the user or another agent sent the agent of
+/// the space `space_id` wake it. Shoal's own keep whether they do.
+pub(crate) fn wake_for_sent(tx: &Write<'_>, space_id: &SpaceId) {
+    let sent: Vec<i64> = (unread_in_order(&tx.state(), space_id).into_iter())
+        .filter(|kept| !kept.wakes && kept.sender != Sender::Shoal)
+        .map(|kept| kept.id)
+        .collect();
+    for id in sent {
+        alerts::mark_waking(tx, id, space_id);
+    }
+}
+
 /// Whether an unread alert the user sent waits to wake the agent of the
 /// space `space_id`, which makes its restore the user's own.
 pub fn user_alert_unread(state: &State, space_id: &SpaceId) -> bool {
