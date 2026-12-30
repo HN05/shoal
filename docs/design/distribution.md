@@ -136,6 +136,52 @@ references on GitHub because the mirror carries only Git data. Build both
 tap updates from their respective hosts' checksums. Retry on the tap's
 latest main without force-pushing.
 
+## Signed Linux releases
+
+`SHA256SUMS` comes from the same server as the files it lists, so it only
+catches a damaged download. The privileged service will replace an executable
+that runs as root and needs evidence that no server, hub or user can forge.
+
+The verifier exists, but releases are not signed yet and no key is trusted.
+[#6751](https://git.henriknordvik.com/HN05/shoal/issues/6751) tracks the
+publication and where the signing keys live.
+
+A signed release carries `release-manifest.json`, which names the component,
+target, version, size and digest of each Linux `shoal` and `shoal-privileged`,
+and `release-manifest.sig`, its Ed25519 signatures.
+
+[shoal-release](../../crates/shoal-release/src/lib.rs) verifies them. It
+is a small crate so that the root-owned service can link it. Callers name the
+version, component and target they expect, so a genuine file in the wrong
+place fails too. They verify while copying the file to where only they can
+write, then make that copy executable. Checking the original would let its
+owner swap it afterwards.
+
+An older release stays validly signed. Verification answers whether a
+release is official, and the updater decides whether to accept a downgrade.
+
+### Trust
+
+The trusted keys are compiled into each executable from
+[trusted-keys.txt](../../crates/shoal-release/trusted-keys.txt). The initial
+trust is thus the installation the administrator approved. Afterwards the
+root-owned executable's own keys judge its replacement. No request, download
+or setting can add a key. A build without keys refuses every release.
+
+A manifest carries one signature per key and one trusted signature suffices.
+Each names its public key, so a retired key can keep signing after new builds
+stop trusting it. A machine that skipped the releases in between then still
+moves to the new key.
+
+Treat a stolen key the same way, but drop it from the trusted keys at once.
+Withholding its signature would not stop the thief. It would only keep a
+machine that trusts no other key from installing the release that drops it.
+A lost key cannot sign that release, so trust a standby key from the start.
+
+Verifiers ignore fields and components they do not know, because an installed
+one must read later manifests. Raise the format only to make installed
+verifiers refuse a release.
+
 ## macOS signing
 
 macOS keeps privacy grants, such as Removable Volumes, for an app bundle by its

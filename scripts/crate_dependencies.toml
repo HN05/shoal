@@ -357,6 +357,9 @@ dependencies = ["shoal-retry", "shoal-time"]
 [shoal-refs]
 dependencies = []
 
+[shoal-release]
+dependencies = []
+
 [shoal-replica]
 dependencies = ["shoal-ids", "shoal-protocol", "shoal-time"]
 dev-dependencies = ["shoal-core"]

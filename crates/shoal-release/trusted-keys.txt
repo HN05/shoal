@@ -1,0 +1,3 @@
+# The Ed25519 public keys that authorize Shoal releases, one `<name> <base64>`
+# per line. A line here lets its key replace code that runs as root, so only the
+# owner adds one. See docs/design/distribution.md#signed-linux-releases.

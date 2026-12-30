@@ -5678,6 +5678,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "shoal-release"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "hex",
+ "ring",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "shoal-replica"
 version = "0.28.14"
 dependencies = [
