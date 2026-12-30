@@ -29,8 +29,7 @@ fn execution_scope_limits_management_and_expires() {
             .unwrap()
     };
     let output = scoped(&["--json", "list"]);
-    assert!(output.status.success());
-    let list: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let list = succeeded_json("scoped list", &output);
     assert_eq!(list[0]["name"], "worker");
     assert_eq!(list[0]["controls"], true);
     let others = &list.as_array().unwrap()[1..];
@@ -772,8 +771,10 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
         .status
         .success()
     );
-    let other: Value =
-        serde_json::from_slice(&scoped_command(&fixture, "human", &["approvals"]).stdout).unwrap();
+    let other = succeeded_json(
+        "scoped approvals",
+        &scoped_command(&fixture, "human", &["approvals"]),
+    );
     assert!(other.as_array().unwrap().is_empty());
     fixture.ok(&[
         "acquire",
@@ -784,8 +785,10 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     ]);
     fixture.ok(&["approvals", "--approve", id]);
     fixture.restart();
-    let busy: Value =
-        serde_json::from_slice(&scoped_command(&fixture, "agent", &args).stdout).unwrap();
+    let busy = refused_json(
+        "scoped acquire resource",
+        &scoped_command(&fixture, "agent", &args),
+    );
     assert_eq!(busy["code"], "resource_busy");
     fixture.ok(&[
         "release",
@@ -811,8 +814,10 @@ fn resource_approvals_require_unscoped_decisions_and_preserve_capacity() {
     assert_eq!(next["status"], "pending");
     assert_eq!(next["selector"], pending["selector"]);
     fixture.ok(&["approvals", "--deny", next["selector"].as_str().unwrap()]);
-    let denied: Value =
-        serde_json::from_slice(&scoped_command(&fixture, "agent", &args).stdout).unwrap();
+    let denied = refused_json(
+        "scoped acquire resource",
+        &scoped_command(&fixture, "agent", &args),
+    );
     assert_eq!(denied["code"], "approval_denied");
     fixture.ok(&[
         "release",
@@ -878,8 +883,7 @@ fn resource_approvals_bind_a_member_even_when_the_pool_is_busy() {
         "default",
     ]);
     let acquired = scoped_command(&fixture, "agent", &args);
-    assert!(acquired.status.success());
-    let lease: Value = serde_json::from_slice(&acquired.stdout).unwrap();
+    let lease = succeeded_json("scoped acquire resource", &acquired);
     assert_eq!(lease["resource"], "alpha");
     assert_eq!(
         fixture.ok(&["leases", "resource", "--space", &fixture.id("agent")])["pools"][0]["used"],
@@ -1069,15 +1073,14 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
     ));
     assert_ne!(clean["selector"], pending["selector"]);
     fixture.ok(&["approvals", "--deny", clean["selector"].as_str().unwrap()]);
-    let denied: Value = serde_json::from_slice(
+    let denied = refused_json(
+        "scoped acquire sim --clean",
         &scoped_command(
             &fixture,
             "agent",
             &["acquire", "sim", "--clean", "--reason", "isolate app state"],
-        )
-        .stdout,
-    )
-    .unwrap();
+        ),
+    );
     assert_eq!(denied["code"], "approval_denied");
     fixture.ok(&[
         "release",
@@ -1119,12 +1122,7 @@ fn simulator_approvals_precede_mutations_and_cannot_be_bypassed_by_device_args()
             .map(|request| request["selector"].as_str().unwrap().to_owned())
     });
     fixture.ok(&["approvals", "--approve", &id]);
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    finished("queued acquire sim --clean", child);
     let history = fixture.ok(&["history", "sim", "--workspace", &fixture.id("agent")]);
     assert_eq!(history[0]["status"], "acquired");
     assert_eq!(

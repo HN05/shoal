@@ -33,8 +33,8 @@ use std::{fs, path::Path, process::Output};
 
 use serde_json::{Value, json};
 use support::{
-    cli as command, daemon::DaemonGuard, daemon_client, home::Home, printed, shoal_binary,
-    wait::wait_for,
+    cli as command, daemon::DaemonGuard, daemon_client, home::Home, outcome::succeeded_json,
+    printed, shoal_binary, wait::wait_for,
 };
 
 struct Machine {
@@ -70,10 +70,10 @@ impl Machine {
         command(self.root.path()).args(args).output().unwrap()
     }
 
+    #[track_caller]
     fn json(&self, args: &[&str]) -> Value {
         let output = self.run(&[args, &["--json"]].concat());
-        assert!(output.status.success(), "{}", printed(&output));
-        serde_json::from_slice(&output.stdout).unwrap()
+        succeeded_json(format_args!("{args:?}"), &output)
     }
 
     fn connect(&self) -> String {
@@ -398,7 +398,7 @@ fn joins_at_once_leave_one_membership() {
         .filter(|output| output.status.success())
         .collect();
     assert_eq!(joined.len(), 1);
-    let membership: Value = serde_json::from_slice(&joined[0].stdout).unwrap();
+    let membership = succeeded_json("network join", joined[0]);
     let role = laptop.connected();
     assert_eq!(role["membership"]["member"], membership["member"]);
 }

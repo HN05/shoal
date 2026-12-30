@@ -30,8 +30,8 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
             "claude",
         ])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_until("agent started", || path.join("agent-started").exists());
@@ -48,7 +48,7 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
     let file = fixture.root.path().join("moving.shoal");
     let file = file.to_str().unwrap();
     let exported = fixture.ok(&["move", &fixture.id("moving"), "-o", file]);
-    assert!(agent.wait_with_output().unwrap().status.success());
+    finished("start --here", agent);
     assert_eq!(exported["moved"][0]["manifest"]["record"]["name"], "moving");
     assert!(
         exported["moved"][0]["manifest"]["bundle"]
@@ -127,13 +127,7 @@ fn export_and_import_move_a_workspace_through_a_file_or_a_pipe() {
         .unwrap()
         .write_all(&exported.stdout)
         .unwrap();
-    let imported = import.wait_with_output().unwrap();
-    assert!(
-        imported.status.success(),
-        "{}",
-        String::from_utf8_lossy(&imported.stderr)
-    );
-    let imported: Value = serde_json::from_slice(&imported.stdout).unwrap();
+    let imported = finished_json("restore --from -", import);
     assert_eq!(imported["space"]["name"], "moving");
     assert_eq!(fs::read_to_string(path.join("notes")).unwrap(), "draft\n");
 }
@@ -176,8 +170,8 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
             "claude",
         ])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_until("agent started", || path.join("agent-started").exists());
@@ -189,7 +183,7 @@ fn import_restore_queues_the_agents_the_export_stopped_once_post_setup_succeeds(
         file
     };
     let file = export("first.shoal");
-    assert!(agent.wait_with_output().unwrap().status.success());
+    finished("start --here", agent);
 
     fs::write(&armed, "").unwrap();
     let failed = fixture.run(&["restore", "--from", file.to_str().unwrap(), "--repo", repo]);
@@ -284,8 +278,8 @@ fn start_handed_agent(fixture: &Fixture) -> (std::process::Child, PathBuf) {
             "claude",
         ])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_until("agent started", || path.join("agent-started").exists());
@@ -329,7 +323,7 @@ fn move_ssh_hands_a_workspace_and_its_agent_to_another_shoal() {
         "--shoal",
         shoal,
     ]);
-    assert!(agent.wait_with_output().unwrap().status.success());
+    finished("start --here", agent);
     assert_eq!(moved["failed"], serde_json::json!([]), "{moved}");
     let arrived = &moved["moved"][0]["arrived"];
     assert_eq!(arrived["space"]["name"], "handed", "{moved}");
@@ -373,7 +367,7 @@ fn a_failed_move_leaves_the_workspace_here_and_restarts_its_agent() {
     assert!(!failed.status.success(), "{}", printed(&failed));
     let report: Value = serde_json::from_slice(&failed.stdout).unwrap();
     assert_eq!(report["moved"], serde_json::json!([]), "{report}");
-    assert!(agent.wait_with_output().unwrap().status.success());
+    finished("start --here", agent);
     wait_until("agent restarted here", || {
         path.join("agent-restarted").exists()
     });

@@ -1,6 +1,6 @@
 use crate::support;
 
-use support::{daemon::DaemonGuard, home::Home, printed, prompt};
+use support::{daemon::DaemonGuard, home::Home, outcome::succeeded_json, printed, prompt};
 
 use std::{
     fs,
@@ -116,8 +116,7 @@ fn the_daemon_points_the_state_directory_s_link_at_the_binary_it_started_through
 fn cli_connects_to_daemon_and_stops_it() {
     let mut daemon = Daemon::start();
     let output = daemon.run(&["--json", "status"]);
-    assert!(output.status.success());
-    let status: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let status = succeeded_json("status", &output);
     assert_eq!(status["daemon"]["pid"], daemon.guard.child.id());
     assert_eq!(status["running"], true);
     assert_eq!(

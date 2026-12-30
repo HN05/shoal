@@ -99,7 +99,7 @@ fn notifications_report_conflicts_agent_exits_and_removals_once() {
         "{}",
         printed(&first)
     );
-    let first: Value = serde_json::from_slice(&first.stdout).unwrap();
+    let first = succeeded_json("alert list", &first);
     assert_eq!(first[0]["kind"], "resource_busy", "{first}");
     let shown = fixture.ok(&["alert", "list", "--unread"]);
     assert_eq!(shown.as_array().unwrap().len(), 2, "{shown}");

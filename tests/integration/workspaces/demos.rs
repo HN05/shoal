@@ -88,12 +88,7 @@ fn demos_restart_until_stopped_and_show_their_screen() {
             .args(args)
             .output()
             .unwrap();
-        assert!(
-            output.status.success(),
-            "{args:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+        succeeded_json(format_args!("demo {args:?}"), &output)
     };
     let started = demo(&[
         "start",
@@ -168,6 +163,7 @@ fn demos_restart_until_stopped_and_show_their_screen() {
     );
 }
 
+#[track_caller]
 pub(crate) fn demo(fixture: &Fixture, args: &[&str]) -> Value {
     let output = fixture
         .command()
@@ -177,12 +173,7 @@ pub(crate) fn demo(fixture: &Fixture, args: &[&str]) -> Value {
         .args(args)
         .output()
         .unwrap();
-    assert!(
-        output.status.success(),
-        "{args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    serde_json::from_slice(&output.stdout).unwrap()
+    succeeded_json(format_args!("demo {args:?}"), &output)
 }
 
 fn demo_path(fixture: &Fixture) -> String {

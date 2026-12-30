@@ -8,7 +8,9 @@ mod resumed_openings;
 use support::{
     fixture::{Base, details},
     forge::{Server, github_search, github_text_search},
-    git, git_with_identity, printed, repository_with,
+    git, git_with_identity,
+    outcome::{refused_json, succeeded_json},
+    printed, repository_with,
 };
 
 use serde_json::{Value, json};
@@ -2670,7 +2672,8 @@ fn a_pr_from_another_branch_of_the_worktree_is_assigned_and_watched() {
         "--no-comments",
         "--json",
     ]);
-    let shown = details(&serde_json::from_slice(&output.stdout).unwrap());
+    // The forge serves neither PR whole, so the report comes with a failure.
+    let shown = details(&refused_json("view", &output));
     let relations: Vec<_> = (shown.as_array().unwrap().iter())
         .map(|item| (item["url"].clone(), item["relations"].clone()))
         .collect();
@@ -6331,13 +6334,13 @@ fn item_commands_act_from_a_registered_checkout() {
         [json!(["POST repos/team/project/issues/40/comments", {"body": "Seen"}])]
     );
     let listed = in_checkout(&["--json", "issue", "ls", "flaky"]);
-    let listed: Value = serde_json::from_slice(&listed.stdout).unwrap();
+    let listed = succeeded_json("issue ls", &listed);
     assert_eq!(listed[0]["url"], format!("{}/issues/40", fixture.web));
     let viewed = in_checkout(&["--json", "view", "i40", "--no-comments"]);
-    let viewed = details(&serde_json::from_slice(&viewed.stdout).unwrap());
+    let viewed = details(&succeeded_json("view i40", &viewed));
     assert_eq!(viewed[0]["url"], format!("{}/issues/40", fixture.web));
     let reviewers = in_checkout(&["--json", "pr", "reviewers", "8"]);
-    let reviewers: Value = serde_json::from_slice(&reviewers.stdout).unwrap();
+    let reviewers = succeeded_json("pr reviewers", &reviewers);
     assert_eq!(reviewers[0]["name"], "kim", "{reviewers}");
     let resolved = in_checkout(&["--json", "resolve", "pr8/post3"]);
     assert!(resolved.status.success(), "{}", printed(&resolved));
@@ -6346,7 +6349,7 @@ fn item_commands_act_from_a_registered_checkout() {
         "GET repos/team/tool": {"body": {"name": "tool"}},
     }));
     let labels = in_checkout(&["--json", "label", "ls", "--repo", "team/tool"]);
-    let labels: Value = serde_json::from_slice(&labels.stdout).unwrap();
+    let labels = succeeded_json("label ls", &labels);
     assert_eq!(labels[0]["name"], "bug", "{labels}");
     let api = [
         "--json",
@@ -6356,7 +6359,7 @@ fn item_commands_act_from_a_registered_checkout() {
         "--repo",
         "team/tool",
     ];
-    let read: Value = serde_json::from_slice(&in_checkout(&api).stdout).unwrap();
+    let read = succeeded_json("forge api", &in_checkout(&api));
     assert_eq!(read, json!({"name": "tool"}));
     for args in [&["issue", "close"][..], &["view"]] {
         let refused = in_checkout(args);

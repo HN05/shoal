@@ -448,7 +448,7 @@ fn space_defaults_and_explicit_dot_keep_their_meaning_after_cd() {
         .args(["--json", "status"])
         .output()
         .unwrap();
-    let status: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let status = succeeded_json("nested status", &output);
     assert!(status.get("workspace").is_none(), "{status}");
 }
 
@@ -647,8 +647,7 @@ fn status_summarizes_current_workspace_work_and_supports_json() {
             .unwrap()
     };
     let own = scoped("summary");
-    assert!(own.status.success());
-    let own: Value = serde_json::from_slice(&own.stdout).unwrap();
+    let own = succeeded_json("scoped status resource", &own);
     assert_eq!(own[0]["name"], "summary");
     let other = scoped("waiter");
     assert!(other.status.success(), "{}", printed(&other));

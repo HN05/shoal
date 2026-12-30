@@ -163,13 +163,7 @@ fn ports_avoid_listeners_and_concurrent_allocations_are_unique_and_persistent() 
     }
     let mut numbers = std::collections::HashSet::new();
     for child in children {
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let reservation: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let reservation = finished_json("concurrent acquire port", child);
         assert!(numbers.insert(reservation["port"].as_u64().unwrap()));
     }
     let before = fixture.ok(&["leases", "port", "--space", &fixture.id("ports")]);
@@ -264,7 +258,7 @@ fn port_range_exhaustion_and_release() -> bool {
 
 fn port_lease(output: Output) -> Option<Value> {
     if output.status.success() {
-        return Some(serde_json::from_slice(&output.stdout).unwrap());
+        return Some(succeeded_json("acquire port", &output));
     }
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("no available TCP ports"), "{stderr}");
@@ -362,8 +356,7 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
         .args(["--json", "leases", "port", "-s", "."])
         .output()
         .unwrap();
-    assert!(overview.status.success());
-    let overview: Value = serde_json::from_slice(&overview.stdout).unwrap();
+    let overview = succeeded_json("leases port", &overview);
     assert_eq!(overview["reserved"], serde_json::json!([]));
     assert_eq!(
         fixture.ok(&["leases", "port", "--space", &fixture.id("configured")]),
@@ -375,8 +368,7 @@ fn configured_ports_are_lazy_and_conflicts_require_acceptance() {
         .args(["--json", "catalog", "port", "-w", "."])
         .output()
         .unwrap();
-    assert!(catalog.status.success());
-    let catalog: Value = serde_json::from_slice(&catalog.stdout).unwrap();
+    let catalog = succeeded_json("catalog port", &catalog);
     assert_eq!(catalog["configured"]["web"]["port"], preferred);
     let proposal = fixture.run(&[
         "--json",
@@ -779,7 +771,7 @@ fn resource_claims_are_atomic_persistent_and_wait_for_release() {
     for child in children {
         let output = child.wait_with_output().unwrap();
         if output.status.success() {
-            successes.push(serde_json::from_slice::<Value>(&output.stdout).unwrap());
+            successes.push(succeeded_json("acquire resource", &output));
         } else {
             assert_eq!(
                 output.status.code(),
@@ -810,6 +802,7 @@ fn resource_claims_are_atomic_persistent_and_wait_for_release() {
             "--queue",
         ])
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_for_busy(&fixture, "worker");
@@ -823,7 +816,7 @@ fn resource_claims_are_atomic_persistent_and_wait_for_release() {
         "--name",
         successes[0]["name"].as_str().unwrap(),
     ]);
-    assert!(waiter.wait_with_output().unwrap().status.success());
+    finished("queued acquire resource", waiter);
     fs::write(
         Path::new(workspace["path"].as_str().unwrap()).join("dirty"),
         "retain",
@@ -959,14 +952,8 @@ fn repo_resources_share_across_branches_and_refuse_conflicting_definitions() {
         .args(["--json", "leases", "resource", "-s", "."])
         .output()
         .unwrap();
-    assert!(output.status.success());
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()["leases"]
-            .as_array()
-            .unwrap()
-            .len(),
-        2
-    );
+    let listed = succeeded_json("leases resource", &output);
+    assert_eq!(listed["leases"].as_array().unwrap().len(), 2);
 }
 
 #[test]
@@ -1048,8 +1035,10 @@ fn resource_scopes_separate_repos_share_global_capacity_and_limit_agents() {
             .status
             .success()
     );
-    let listed: Value =
-        serde_json::from_slice(&scoped(&["--json", "leases", "resource", "--all"]).stdout).unwrap();
+    let listed = succeeded_json(
+        "scoped leases resource",
+        &scoped(&["--json", "leases", "resource", "--all"]),
+    );
     let leases = listed[0]["leases"].as_array().unwrap();
     assert_eq!(leases.len(), 2);
     assert!(
@@ -1143,12 +1132,7 @@ fn rwlock_readers_share_one_slot_and_writers_exclude_everyone() {
         })
         .collect();
     for child in children {
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        finished("concurrent acquire resource", child);
     }
     let overview = fixture.ok(&["leases", "resource", "--space", &fixture.id("first")]);
     let pool = &overview["pools"][0];
@@ -1391,7 +1375,7 @@ fn rwlock_claims_are_atomic_across_readers_and_writers() {
     for child in children {
         let output = child.wait_with_output().unwrap();
         if output.status.success() {
-            let lease: Value = serde_json::from_slice(&output.stdout).unwrap();
+            let lease = succeeded_json("acquire resource", &output);
             if lease["mode"] == "read" {
                 reads += 1;
             } else {
@@ -1516,16 +1500,8 @@ fn rwlock_modes_survive_restart_wait_and_failed_removal() {
         "--name",
         "default",
     ]);
-    let output = waiter.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    assert_eq!(
-        serde_json::from_slice::<Value>(&output.stdout).unwrap()["mode"],
-        "write"
-    );
+    let lease = finished_json("queued acquire resource", waiter);
+    assert_eq!(lease["mode"], "write");
 }
 
 #[test]
@@ -1601,8 +1577,7 @@ fn rwlock_scope_and_kind_drift_preserve_active_leases() {
         "--mode",
         "read",
     ]);
-    assert!(output.status.success());
-    let lease: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let lease = succeeded_json("scoped acquire resource", &output);
     assert_eq!(lease["mode"], "read");
     assert!(
         !fixture

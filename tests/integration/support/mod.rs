@@ -5,6 +5,7 @@ pub mod fixture;
 pub mod forge;
 pub mod hang_report;
 pub mod home;
+pub mod outcome;
 pub mod ports;
 pub mod prompt;
 pub mod pty;

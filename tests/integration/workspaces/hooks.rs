@@ -314,7 +314,7 @@ while test ! -f "$HOME/hook-continue"; do sleep 0.05; done
         assert!(!output.status.success(), "{}", printed(&output));
     }
     fs::write(fixture.root.path().join("hook-continue"), "").unwrap();
-    assert!(acquire.wait_with_output().unwrap().status.success());
+    finished("acquire resource", acquire);
     fixture.ok(&["rm", "--wait", &fixture.id("hooked"), "--yes"]);
 }
 

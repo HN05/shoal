@@ -51,7 +51,9 @@ use support::{
     fake_agent_script,
     fixture::{Base, WORKTREE_AT_START, details, shown_section},
     git, git_with_identity, install_fake_agent, install_hook_script, install_test_script,
-    install_test_script_with_mode, ports, printed, prompt, pty, repository_with,
+    install_test_script_with_mode,
+    outcome::{finished, finished_json, refused_json, succeeded_json},
+    ports, printed, prompt, pty, repository_with,
     wait::{try_wait_for, try_wait_within, wait_for, wait_until},
     zmx::{PASSTHROUGH_ZMX, terminal_zmx},
 };

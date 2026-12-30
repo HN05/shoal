@@ -745,23 +745,11 @@ fn a_newer_pr_wait_supersedes_the_older_one_without_taking_its_updates() {
     wait_until("the superseded wait", || {
         older.try_wait().unwrap().is_some()
     });
-    let output = older.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let superseded: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let superseded = finished_json("superseded watch pr", older);
     assert_eq!(superseded["superseded"], true);
     assert!(superseded["updates"].as_array().unwrap().is_empty());
     fs::write(fixture.root.path().join("forge/release"), "").unwrap();
-    let output = newer.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let received: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let received = finished_json("newer watch pr", newer);
     assert_eq!(received["superseded"], false);
     assert_eq!(received["updates"][0]["kind"], "comment");
 }

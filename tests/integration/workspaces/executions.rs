@@ -119,12 +119,7 @@ finally:
             let _ = child.wait();
             panic!("terminal driver hung: {mode} {term:?}:\n{transcript}");
         }
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{mode} {term:?}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        finished(format_args!("terminal driver {mode} {term:?}"), child);
         // The nonblocking master may report WouldBlock or EIO once drained.
         let _ = master.read_to_string(&mut transcript);
         let resets_input = term == Some("xterm-256color");

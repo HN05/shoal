@@ -2555,6 +2555,7 @@ fn start_runs_a_repositorys_own_mode_and_records_it() {
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{}", printed(&output));
     assert!(!stderr.contains("no mode"), "{}", printed(&output));
     let reopened: Value =
         serde_json::from_slice(output.stdout.split(|b| *b == b'\n').next().unwrap()).unwrap();

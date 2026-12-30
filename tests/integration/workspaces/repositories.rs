@@ -422,8 +422,8 @@ fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
             "claude",
         ])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_until("agent started", || old.join("started").exists());
@@ -464,7 +464,7 @@ fn migrate_stops_running_agents_and_resumes_them_after_the_move() {
     assert!(output.status.success(), "{stderr}");
     let moved: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(moved.as_array().unwrap().len(), 1, "{moved}");
-    assert!(agent.wait_with_output().unwrap().status.success());
+    finished("start --here", agent);
     command.wait_with_output().unwrap();
     // The stopped command comes back with its space's agent.
     let resumed = fixture.ok(&["resume", &fixture.id("building")]);

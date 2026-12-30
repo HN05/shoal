@@ -20,8 +20,7 @@ fn config_show_reports_effective_values_and_their_layers() {
         .args(["--json", "config", "show", "--repo", "r."])
         .output()
         .unwrap();
-    assert!(checkout.status.success());
-    let checkout: Value = serde_json::from_slice(&checkout.stdout).unwrap();
+    let checkout = succeeded_json("config show", &checkout);
     let checkout_entry = checkout
         .as_array()
         .unwrap()

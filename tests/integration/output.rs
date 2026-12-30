@@ -1,7 +1,10 @@
 use crate::support;
 use shoal_core::test_support::stalls;
 
-use support::{printed, pty};
+use support::{
+    outcome::{refused_json, succeeded_json},
+    printed, pty,
+};
 
 use std::{
     io::Read,
@@ -457,11 +460,11 @@ fn a_program_reads_json_output_with_the_librarys_types() {
     assert_eq!(repository.id, "test");
 
     let (output, _) = run(&["--json", "skill"], None, &[]);
-    let skill: Skill = serde_json::from_slice(&output.stdout).unwrap();
+    let skill: Skill = serde_json::from_value(succeeded_json("skill", &output)).unwrap();
     assert_eq!(skill.name, "shoal");
 
     let (output, _) = run(&["--json", "status"], None, &[]);
-    let status: Status = serde_json::from_slice(&output.stdout).unwrap();
+    let status: Status = serde_json::from_value(refused_json("status", &output)).unwrap();
     assert!(!status.running && status.daemon.is_none());
 
     let refused = serde_json::json!({

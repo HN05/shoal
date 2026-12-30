@@ -129,6 +129,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
             "--queue",
         ])
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_for_busy(&fixture, "second");
@@ -145,9 +146,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
         fixture.section(&fixture.id("first"), "leases")["simulators"],
         serde_json::json!([])
     );
-    let second = waiting.wait_with_output().unwrap();
-    assert!(second.status.success());
-    let second: Value = serde_json::from_slice(&second.stdout).unwrap();
+    let second = finished_json("queued acquire sim", waiting);
     assert_eq!(second["udid"], first["udid"]);
     let events = fs::read_to_string(fixture.root.path().join("sim-events")).unwrap();
     assert!(
@@ -180,7 +179,7 @@ fn simulator_exclusivity_wait_reuse_scope_and_removal() {
         "--all",
     ]);
     assert_eq!(
-        serde_json::from_slice::<Value>(&listed.stdout).unwrap()["simulators"],
+        succeeded_json("scoped leases sim", &listed)["simulators"],
         serde_json::json!([])
     );
     fixture.ok(&["rm", "--wait", &fixture.id("first")]);
@@ -553,19 +552,18 @@ fn simulators_allocate_concurrently_and_idle_expiry_keeps_active_leases() {
         .command()
         .args(["--json", "acquire", "sim", "--space", &fixture.id("first")])
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let second = fixture
         .command()
         .args(["--json", "acquire", "sim", "--space", &fixture.id("second")])
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    let first = first.wait_with_output().unwrap();
-    let second = second.wait_with_output().unwrap();
-    assert!(first.status.success() && second.status.success());
-    let first: Value = serde_json::from_slice(&first.stdout).unwrap();
-    let second: Value = serde_json::from_slice(&second.stdout).unwrap();
+    let first = finished_json("first acquire sim", first);
+    let second = finished_json("second acquire sim", second);
     assert_ne!(first["udid"], second["udid"]);
     fixture.ok(&[
         "release",
@@ -703,7 +701,7 @@ fn clean_simulator_requires_reason_minimizes_erasure_and_keeps_audit_after_remov
         "--all",
     ]);
     assert_eq!(
-        serde_json::from_slice::<Value>(&visible.stdout).unwrap(),
+        succeeded_json("scoped history sim", &visible),
         serde_json::json!([])
     );
     fixture.ok(&["rm", "--wait", &fixture.id("third")]);
@@ -785,6 +783,7 @@ fn clean_simulator_wait_retries_share_one_audit_entry() {
             "--queue",
         ])
         .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     wait_until("busy simulator history entry", || {
@@ -799,8 +798,7 @@ fn clean_simulator_wait_retries_share_one_audit_entry() {
         "--space",
         &fixture.id("first"),
     ]);
-    let output = waiting.wait_with_output().unwrap();
-    assert!(output.status.success());
+    finished("queued acquire sim --clean", waiting);
     let entries = fixture.ok(&["history", "sim", "--all"]);
     assert_eq!(entries.as_array().unwrap().len(), 1);
     assert!(entries[0]["attempts"].as_u64().unwrap() >= 2);

@@ -12,6 +12,7 @@ use crate::support::{
     daemon::{CommandGroup, DaemonGuard},
     git,
     home::Home,
+    outcome::succeeded_json,
     repository_with,
 };
 
@@ -193,18 +194,15 @@ impl Base {
         self.output(self.command().args(args))
     }
 
+    #[track_caller]
     pub fn ok(&self, args: &[&str]) -> Value {
         self.ok_from(&mut self.command(), args)
     }
 
+    #[track_caller]
     pub fn ok_from(&self, command: &mut Command, args: &[&str]) -> Value {
         let output = self.output(command.arg("--json").args(args));
-        assert!(
-            output.status.success(),
-            "{args:?}: {}",
-            support::printed(&output)
-        );
-        serde_json::from_slice(&output.stdout).unwrap()
+        succeeded_json(format_args!("{args:?}"), &output)
     }
 
     /// The space `shoal start` starts with `args` and the stub agent from
