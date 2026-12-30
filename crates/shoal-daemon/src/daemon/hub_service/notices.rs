@@ -60,6 +60,39 @@ impl shoal_spaces::daemon::NoticeRecords for NoticeWriter {
         shoal_hub::notices::take_carried_completion(tx, opener)
     }
 
+    fn heard(
+        &self,
+        state: &shoal_store::State,
+        opener: &shoal_ids::space_ids::SpaceId,
+    ) -> shoal_protocol::hub::notices::Heard {
+        shoal_hub::notices::carried::heard(state, opener)
+    }
+
+    fn keep_heard(
+        &self,
+        tx: &Write<'_>,
+        space: &shoal_ids::space_ids::SpaceId,
+        heard: std::collections::BTreeMap<
+            shoal_ids::space_ids::SpaceId,
+            shoal_protocol::hub::notices::Heard,
+        >,
+    ) {
+        shoal_hub::notices::carried::keep(tx, space, heard)
+    }
+
+    fn take_carried(
+        &self,
+        tx: &Write<'_>,
+        space: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<
+        std::collections::BTreeMap<
+            shoal_ids::space_ids::SpaceId,
+            shoal_protocol::hub::notices::CarriedParty,
+        >,
+    > {
+        shoal_hub::notices::carried::take(tx, space)
+    }
+
     fn take_thread_change(
         &self,
         tx: &Write<'_>,

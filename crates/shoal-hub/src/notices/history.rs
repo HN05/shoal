@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use super::provisional::Provisional;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::{member_ids::MemberId, space_ids::SpaceId};
-use shoal_protocol::hub::notices::{NoticeId, ThreadChange};
+use shoal_protocol::hub::notices::{Heard, NoticeId, ThreadChange};
 use shoal_store::{Key, State, Write, kinds::Index};
 
 shoal_store::stored_record! {
@@ -53,6 +55,9 @@ pub(crate) enum Channel {
     Reserved(SpaceId, NoticeId),
     Inherited(SpaceId, Vec<NoticeId>),
     Provisional(SpaceId, Provisional),
+    /// What the source of an imported space had heard of the parties of its
+    /// threads, until its restore.
+    Carried(SpaceId, BTreeMap<SpaceId, Heard>),
 }
 
 impl Channel {
@@ -72,6 +77,7 @@ impl Channel {
             }
             Self::Inherited(space, _) => Key::new(format!("inherited/{space}")),
             Self::Provisional(space, _) => Key::new(format!("provisional/{space}")),
+            Self::Carried(space, _) => Key::new(format!("carried/{space}")),
         }
     }
 
@@ -147,6 +153,22 @@ pub(crate) fn accept(channel: Channel, last: u64, number: u64) -> Option<NoticeH
 }
 
 #[cfg(test)]
+fn carried_sample() -> BTreeMap<SpaceId, Heard> {
+    use shoal_protocol::hub::notices::PartyState;
+    let states = [
+        PartyState::Working,
+        PartyState::Finished,
+        PartyState::Removed { finished: true },
+    ];
+    (states.into_iter().zip(1..))
+        .map(|(state, through)| {
+            let party = SpaceId::from(format!("party-{through}"));
+            (party, Heard { through, state })
+        })
+        .collect()
+}
+
+#[cfg(test)]
 fn samples() -> Vec<NoticeHistory> {
     let member = MemberId::from("desk".to_owned());
     let id = NoticeId {
@@ -180,6 +202,7 @@ fn samples() -> Vec<NoticeHistory> {
                 completion: Some(shoal_protocol::hub::notices::CompletionNotice::Completed(2)),
             },
         ),
+        Channel::Carried(SpaceId::from("moved"), carried_sample()),
         Channel::Provisional(
             SpaceId::from("undone"),
             Provisional {

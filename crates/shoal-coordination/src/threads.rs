@@ -21,6 +21,7 @@ use posting::Opening;
 use records::{NewThread, Opener};
 
 mod amending;
+pub mod carried;
 mod chat;
 mod closing;
 mod delivery;
@@ -52,7 +53,7 @@ pub mod turns;
 mod user_turns;
 
 pub use chat::{number_of, record_replies as record_chat_replies};
-pub use closing::{close, reopen};
+pub use closing::{close, reopen, reopen_on_arrival};
 pub(crate) use holds::ThreadHoldKind;
 pub(crate) use location::{LocatedThread, ThreadLocation};
 pub(crate) use party_numbers::PartyNumberKind;
@@ -174,6 +175,9 @@ impl Coordination {
                 outside
                     .spaces()
                     .require_taking_work(&tx.read(), &opened.space_id)?;
+                outside
+                    .spaces()
+                    .require_staying(&tx.state(), &opened.space_id)?;
                 if let Some(opener) = &opened.opener {
                     crate::alerts::ensure_tells(&tx.state(), &opener.id)?;
                 }
@@ -389,6 +393,14 @@ fn joining(
             (kind.unwrap_or(ThreadKind::Question), None)
         }
     })
+}
+
+/// A thread numbered in a space that moves to another machine goes with it,
+/// so it takes no change meanwhile.
+fn ensure_staying(tx: &Write<'_>, outside: &dyn Records, id: i64) -> Result<()> {
+    let state = tx.state();
+    let thread = stored::read(&state, id)?;
+    outside.spaces().require_staying(&state, &thread.space_id)
 }
 
 fn ensure_open(thread: &Thread) -> Result<()> {

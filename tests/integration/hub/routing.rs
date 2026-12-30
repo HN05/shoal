@@ -627,6 +627,51 @@ fn a_coordinator_opens_a_thread_with_its_child_on_another_machine() {
 }
 
 #[test]
+fn a_moved_space_keeps_its_threads_on_its_new_machine() {
+    let Tree {
+        hub,
+        laptop,
+        coordinator,
+        child,
+        ..
+    } = tree_across_machines();
+    working(&laptop, &child);
+    let asked = ask(&laptop, &child);
+    message_with(&hub, &coordinator, "Postgres or SQLite?");
+    ok_in(&hub, &coordinator, &["send", &asked, "SQLite"]);
+    message_with(&laptop, &child, "SQLite");
+
+    let moved = laptop.ok(&["move", &child, "--machine", &hub_machine(&hub), "--yes"]);
+
+    assert_eq!(moved["failed"], json!([]), "{moved}");
+    wait_for("the child on the hub", || {
+        own_space(&hub, &child).then_some(())
+    });
+    working(&hub, &child);
+    let listed = ok_in(&hub, &child, &["thread", "list", "--state", "all"]);
+    let threads = listed["threads"].as_array().unwrap();
+    assert!(
+        threads
+            .iter()
+            .any(|thread| thread["selector"] == asked.as_str()),
+        "{listed}"
+    );
+    ok_in(&hub, &child, &["send", &asked, "With WAL?"]);
+    message_with(&hub, &coordinator, "With WAL?");
+    ok_in(&hub, &coordinator, &["send", &asked, "Yes"]);
+    message_with(&hub, &child, "Yes");
+    let next = ok_in(&hub, &child, &["thread", "open", "Which port?"]);
+    assert_ne!(next["selector"], asked.as_str(), "{next}");
+    let resolved = ok_in(&hub, &child, &["resolve", &asked, "answered"]);
+    assert_eq!(resolved["resolution"]["outcome"], "answered", "{resolved}");
+}
+
+fn own_space(machine: &Base, id: &str) -> bool {
+    let spaces = machine.ok(&["list"]);
+    (spaces.as_array().unwrap().iter()).any(|space| space["id"] == id && space["machine"].is_null())
+}
+
+#[test]
 fn a_thread_resolves_as_a_duplicate_of_one_on_another_machine() {
     let Tree {
         hub,

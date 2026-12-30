@@ -41,6 +41,82 @@ their order with the hub before issuing later changes. Only the source
 submits those deferred changes.
 A copy gets new space IDs and needs no such ordering.
 
+### Threads
+
+The machine that runs a space numbers and stores the threads numbered in it,
+and the hub routes a request for one by its space. So those threads travel in
+the package, open or resolved, and keep their numbers. A space's items
+otherwise stay where they were made. The threads of other spaces that the space
+took part in stay, with the space as a party on another machine.
+
+The importer records the threads as those of a removed space, without a number,
+in the transaction that records the space's removal record. The restore numbers
+them as it numbers threads that outlived a removal here, and reopens those that
+the space's own removal closed, as in the package of a removed space. As where
+the space stays, a thread stays closed while another party is removed, which
+the package tells of when that happened on the source. A thread that another
+party's removal closed before packing arrives closed, since no removal here
+closed it. They replace any threads of the space that an earlier stay left on
+this machine. Thread numbers come from the space's item sequence, which counts
+the arrived threads, so a new thread or approval never takes one of their
+numbers.
+
+The package carries what belongs to the thread: its posts with the code they
+point at, its holders and its holds. It leaves out what belongs to other
+spaces or to this machine:
+
+- Links and the numbers other spaces gave the thread. They are records of
+  those spaces, which stay. Those spaces reach the thread by the moved
+  space's number.
+- Edits, which belong to worktrees on this machine.
+- Alerts, which record delivery on this machine. The agent reads the thread
+  where it arrives.
+- Attached files, which stay with their space's files until a move carries
+  those. The post arrives with its text and without its files, and the export
+  warns of how many posts lose some.
+- The review a finding came from and a settlement proposed for the finding,
+  since reviews stay. The finding stays open, and a new settlement starts
+  over.
+- The comments of a review not yet sent, which go with that review.
+
+The source closes none of the threads. Once the removal ends the space here,
+it deletes the threads numbered in it, without a closing post. It gives up
+the numbers the space gave other threads, and keeps the space's holds as
+another machine's. From the move's record until the space ends here, a
+request that changes one of its threads, such as a post, a resolution, a
+settlement or a forward, or that opens a thread in the space, is refused with
+`move_in_progress`, since the package would lose the change.
+
+The completion, removal, undo and restore of another party still reach the
+threads. They close and reopen threads by
+[hub notice](hub.md#pending-daemon-notices), which reaches each machine in
+order, each at its own pace. The source applies a notice it takes after packing
+only to its own copy, and the destination may take one before the threads
+arrive or before the restore numbers them. Each machine keeps the last number
+of each kind of change of a party, which tells where the party stands. The
+package carries, for each other party of the threads, the last number the
+source had taken and the state that left. When the restore here knows a later
+number and a different state, it brings the threads to that state: open while
+the party works, else closed for whichever of its completion and removal came
+first, with Shoal's closing post. Changes this machine made to the party that
+the hub has yet to order, as while it is out of reach, follow what either
+machine heard, since the hub orders them last. A thread something else resolved
+stays. A reopening drops Shoal's posts since the closing, as it does where a
+thread stays, so the threads end with the posts they would have had there. The
+`carried_threads` spec of shoal-hub checks that.
+
+A thread follows its party's state that way only if it opened while the party
+worked. One opened to a party that had already finished may end otherwise
+than the notices, applied one by one, would have left it. While the destination
+has heard less of a party than the source had, a notice it then takes may
+close a carried thread until the next one reopens it. Between machines that
+share no hub, no notice reaches the threads after the move, and a change the
+source made after packing is lost. The removal of a disposable space in which
+no agent started tells no machine
+([#6845](https://git.henriknordvik.com/HN05/shoal/issues/6845)).
+
+A copy carries no threads, since it is new work under an ID of its own.
+
 ### The spaces below
 
 Package descendants in parent order so each parent exists when its

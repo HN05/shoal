@@ -286,6 +286,16 @@ fn space_import(
         } else {
             packaged.notice_sequence.clone()
         },
+        threads: if manifest.copy.is_some() {
+            Vec::new()
+        } else {
+            packaged.threads.clone()
+        },
+        heard: if manifest.copy.is_some() {
+            BTreeMap::new()
+        } else {
+            packaged.heard.clone()
+        },
         repository: destinations.of(&space),
         bundle: (parts.bundles.get(id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),

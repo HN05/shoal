@@ -399,6 +399,10 @@ pub(super) fn put(tx: &Write<'_>, thread: StoredThread) {
     tx.put(&ThreadWriter::new(), thread);
 }
 
+pub(super) fn remove(tx: &Write<'_>, id: i64) {
+    tx.remove(&ThreadWriter::new(), &ids::key(id));
+}
+
 pub(super) fn post(state: &State, id: i64) -> Result<StoredPost> {
     (state.get::<PostKind>(&ids::key(id)))
         .cloned()

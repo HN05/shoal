@@ -119,6 +119,32 @@
   },
   {
     "channel": {
+      "carried": [
+        "moved",
+        {
+          "party-1": {
+            "state": "working",
+            "through": 1
+          },
+          "party-2": {
+            "state": "finished",
+            "through": 2
+          },
+          "party-3": {
+            "state": {
+              "removed": {
+                "finished": true
+              }
+            },
+            "through": 3
+          }
+        }
+      ]
+    },
+    "number": 2
+  },
+  {
+    "channel": {
       "provisional": [
         "undone",
         {

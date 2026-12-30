@@ -145,6 +145,8 @@ pub(super) fn workspace_import(
     let packaged = packaged_workspace(&import.manifest);
     SpaceImport {
         notice_sequence: Default::default(),
+        threads: packaged.threads.clone(),
+        heard: packaged.heard.clone(),
         repository: Some((&repo.id).into()),
         bundle: (import.bundles.get(&workspace.space_id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),

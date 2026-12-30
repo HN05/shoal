@@ -1096,6 +1096,8 @@ async fn a_root_move_takes_the_session_files_kept_for_chats_without_a_repository
     // Imported again, the chat keeps them until a caller puts them in place.
     let import = crate::daemon::restore::SpaceImport {
         notice_sequence: Default::default(),
+        threads: Vec::new(),
+        heard: Default::default(),
         repository: None,
         bundle: None,
         prerequisite: None,

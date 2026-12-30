@@ -1150,6 +1150,27 @@ pub trait NoticeRecords: Send + Sync {
         tx: &shoal_store::Write<'_>,
         opener: &shoal_ids::space_ids::SpaceId,
     ) -> Option<shoal_protocol::hub::notices::ThreadChange>;
+    /// What this machine heard of `opener` by its thread change notices.
+    fn heard(
+        &self,
+        state: &shoal_store::State,
+        opener: &SpaceId,
+    ) -> shoal_protocol::hub::notices::Heard;
+    /// Kept for the restore of `space`, which takes it with
+    /// [`Self::take_carried`].
+    fn keep_heard(
+        &self,
+        tx: &Write<'_>,
+        space: &SpaceId,
+        heard: BTreeMap<SpaceId, shoal_protocol::hub::notices::Heard>,
+    );
+    /// None unless `space` arrived in a package. Else the parties of its
+    /// threads, each where the later of its source and this machine heard it.
+    fn take_carried(
+        &self,
+        tx: &Write<'_>,
+        space: &SpaceId,
+    ) -> Option<BTreeMap<SpaceId, shoal_protocol::hub::notices::CarriedParty>>;
 
     fn take_thread_change(
         &self,

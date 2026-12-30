@@ -95,6 +95,7 @@ impl Coordination {
         let (id, outside, seen) = (thread.id, self.records.clone(), Seen::of(thread));
         self.store
             .write(move |tx| {
+                super::ensure_staying(tx, &*outside, id)?;
                 let current = records::reread(tx, id)?;
                 rechecks::ensure_side_kept(&current, side, &seen)?;
                 if resolution.is_none() && current.is_open() {

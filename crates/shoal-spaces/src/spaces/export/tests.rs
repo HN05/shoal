@@ -124,6 +124,8 @@ async fn working_below(
 fn chat_import(repository: Option<&Repository>, chat: RemovedSpace) -> SpaceImport {
     SpaceImport {
         notice_sequence: Default::default(),
+        threads: Vec::new(),
+        heard: Default::default(),
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,
         prerequisite: None,
@@ -243,6 +245,8 @@ async fn import_record(
     let packaged = packaged_workspace(&import.manifest);
     let import = SpaceImport {
         notice_sequence: Default::default(),
+        threads: packaged.threads.clone(),
+        heard: packaged.heard.clone(),
         repository: Some((&repo.id).into()),
         bundle: (import.bundles.get(&workspace.space_id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),
@@ -834,6 +838,58 @@ async fn a_packed_move_blocks_label_edits_on_the_chat_and_carried_workspace_unti
         .await?;
     edit_space(&chat.id).await?;
     edit_tree().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_moving_space_carries_its_threads_and_refuses_their_changes_until_it_ends_here()
+-> Result<()> {
+    use shoal_protocol::refusal::Reason;
+    use shoal_protocol::threads::{NewPost, ThreadNumber};
+
+    let (manager, repo) = exporter().await;
+    let chat = manager.chat("top", "chat", Some(&repo), None).await;
+    let asked = manager.ask(&chat.id, "Which database?").await;
+    manager.answer(asked.number, "SQLite").await;
+    let selector = SpaceSelector::id(&chat.id);
+    let packing = move_to_desk(Carrying::Subtree);
+    let ticket = packing.ticket.clone();
+    let post = || {
+        let post = NewPost {
+            text: "With WAL?".into(),
+            ..NewPost::default()
+        };
+        let number = ThreadNumber::Full(asked.number);
+        (manager.coordination).post_to_thread(
+            &*manager,
+            Caller::root(),
+            number,
+            post,
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+            &shoal_protocol::references::WrittenIn::HERE,
+        )
+    };
+
+    let exported = (manager.spaces)
+        .export_moving_space(&*manager, &selector, packing)
+        .await?;
+    let refused = post().await.unwrap_err();
+    (manager.spaces)
+        .end_moved_space(&*manager, &selector, &ticket)
+        .await?;
+
+    assert_eq!(exported.manifest.space.threads.len(), 1);
+    assert_eq!(
+        Reason::of(&refused),
+        Some(Reason::MoveInProgress),
+        "{refused:#}"
+    );
+    let state = manager.store.state();
+    let number = asked.number;
+    let numbered = shoal_store::thread_numbers::numbered(&state, number.space, number.item);
+    assert!(numbered.is_none(), "{numbered:?}");
     Ok(())
 }
 

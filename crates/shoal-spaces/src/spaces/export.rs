@@ -277,7 +277,7 @@ impl Spaces {
         sessions.retain(|found| !is_kept(found));
         sessions.extend(kept);
         let mut manifest = manifest;
-        self.carry_stored(&mut manifest)?;
+        warnings.extend(self.carry_stored(&mut manifest)?);
         let bundles = bundles::deliver_all(repos, &mut manifest).await?;
         let paths = bundles.iter().map(bundles::Bundle::path).collect();
         let (manifest, left_out) = crate::transfer::export(manifest, sessions, paths, file).await?;
@@ -285,19 +285,40 @@ impl Spaces {
         Ok((manifest, warnings))
     }
 
-    /// What the package takes from the store as it is written.
-    fn carry_stored(&self, manifest: &mut Manifest) -> Result<()> {
+    /// What the package takes from the store as it is written. A copy takes
+    /// no threads, since it is new work under an ID of its own. Attached
+    /// files stay here, so a post that has some arrives without them, with a
+    /// warning.
+    fn carry_stored(&self, manifest: &mut Manifest) -> Result<Vec<String>> {
         let state = self.store.state();
         let now = UnixTime::now();
+        let copy = manifest.copy.is_some();
+        let mut warnings = Vec::new();
         for packaged in crate::transfer::packaged_mut(manifest) {
-            packaged.notice_sequence = self
-                .records
-                .notices()
-                .notice_sequence(&state, &packaged.record.space_id);
+            let space = &packaged.record.space_id;
+            packaged.notice_sequence = self.records.notices().notice_sequence(&state, space);
             let watches = self.records.saved_watches();
-            packaged.watches = watches.pack_watches(&state, &packaged.record.space_id, now)?;
+            packaged.watches = watches.pack_watches(&state, space, now)?;
+            if copy {
+                continue;
+            }
+            let packed = crate::threads::carried::pack(&state, space)?;
+            packaged.threads = packed.threads;
+            let notices = self.records.notices();
+            packaged.heard = (packed.parties.into_iter())
+                .map(|party| {
+                    let heard = notices.heard(&state, &party);
+                    (party, heard)
+                })
+                .collect();
+            if packed.posts_losing_files > 0 {
+                warnings.push(format!(
+                    "{} posts in the threads of {} arrive without their attached files, which stay on this machine",
+                    packed.posts_losing_files, packaged.record.name
+                ));
+            }
         }
-        Ok(())
+        Ok(warnings)
     }
 
     /// A session left out gets a warning, and starts over on the importing

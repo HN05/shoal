@@ -469,7 +469,8 @@ A thread has two sides, opener and holder. Keep the current parties
 separate from the history of who spoke for them. Forwarding changes who
 can act for a side while preserving earlier participants' ability to
 reply. The machine that numbers the thread stores it even if its holder
-runs elsewhere.
+runs elsewhere. A thread goes with the space it is numbered in when that
+space [moves](moves.md#threads) to another machine.
 
 ### Kinds and outcomes
 
@@ -560,7 +561,7 @@ answer.
 
 A new party numbers the thread in its own space as it joins, and no number
 changes. The thread's waiting follows its opener. The holder and the linked
-spaces hear who opens it now. A thread does not move between machines, so an
+spaces hear who opens it now. A forward moves no thread between machines, so an
 opener's role goes only to a space of the thread's machine.
 
 ### Inviting
@@ -613,6 +614,8 @@ after the holder's. The inbox lists the threads whose turn is the user's.
 `done` closes every open thread the space opened or holds, on any machine,
 since finished work waits on no answer. It tells an opener other
 than the space that the holder finished. Removing a space does the same.
+A move ends the space on one machine without ending its work, so it closes
+nothing.
 
 `done --undo` and a restore reopen the threads closed for that cause, without
 Shoal's closing posts. A thread something resolved since stays resolved. A

@@ -1,4 +1,5 @@
 use super::CompletedAncestor;
+use super::RecordEnd;
 use super::refused::Refused;
 use super::worktree::{WorktreeRemoval, WorktreeStage};
 use super::{Removal, Stage};
@@ -622,10 +623,15 @@ impl Spaces {
             }
             return self.follow_up(daemon, follow_ups).await;
         }
-        // Read while the space's record keeps whether an agent started in
-        // it before its restore here.
-        let tells = removal.ends_space() && !self.wrote_nothing_elsewhere(space).await;
-        self.delete_space_record(daemon, space, cause, tells).await
+        let end = match removal.lives_on() {
+            true => RecordEnd::LivesOn,
+            // Read while the space's record keeps whether an agent started
+            // in it before its restore here.
+            false => RecordEnd::Removed {
+                tell_peers: removal.ends_space() && !self.wrote_nothing_elsewhere(space).await,
+            },
+        };
+        self.delete_space_record(daemon, space, cause, end).await
     }
 
     async fn taken_with(&self, id: &SpaceId, removal: Removal<'_>) -> Result<Vec<SpaceRef>> {

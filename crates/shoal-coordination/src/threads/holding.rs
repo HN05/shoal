@@ -16,9 +16,10 @@ impl Coordination {
         reason: Option<String>,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
-        let (id, space) = (thread.id, caller.space_id.clone());
+        let (id, space, outside) = (thread.id, caller.space_id.clone(), self.records.clone());
         (self.store)
             .write(move |tx| {
+                super::ensure_staying(tx, &*outside, id)?;
                 let keeper = Keeper::party(&tx.state(), &space);
                 holds::place(tx, id, keeper, reason);
                 party_numbers::join(tx, id, &space)?;
@@ -35,10 +36,11 @@ impl Coordination {
         number: ThreadNumber,
     ) -> Result<Thread> {
         let thread = self.readable_thread(daemon, caller, number).await?;
-        let (id, space) = (thread.id, caller.space_id.clone());
+        let (id, space, outside) = (thread.id, caller.space_id.clone(), self.records.clone());
         let selector = thread.number.thread();
         (self.store)
             .write(move |tx| {
+                super::ensure_staying(tx, &*outside, id)?;
                 let keeper = Keeper::party(&tx.state(), &space);
                 ensure!(
                     holds::release(tx, id, &keeper),

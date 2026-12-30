@@ -92,6 +92,10 @@ pub(crate) struct StoredCode {
 }
 
 impl StoredCode {
+    pub(crate) fn repository(&self) -> &RepositoryId {
+        &self.repository_id
+    }
+
     fn code_ref(&self, db: &Read<'_>) -> Result<CodeRef> {
         let mut space = crate::threads::thread_space(db, &self.space_id)?;
         space.name = space.name.or_else(|| Some(self.space_name.clone()));
@@ -143,6 +147,24 @@ pub(crate) fn insert(tx: &Write<'_>, post: i64, new: &NewCode) {
         state: CodeState::Unchanged,
     };
     tx.put(&CodeWriter::new(), code);
+}
+
+pub(crate) fn of_post(state: &State, post: i64) -> Vec<StoredCode> {
+    (state.find::<CodeKind>(&BY_POST, &ids::key(post)))
+        .cloned()
+        .collect()
+}
+
+/// `code` as another machine kept it, for the post `post` and the
+/// repository `repository` here.
+pub(crate) fn put_carried(tx: &Write<'_>, post: i64, code: StoredCode, repository: RepositoryId) {
+    let carried = StoredCode {
+        id: kind_ids::next(tx, &CodeWriter::new()),
+        post_id: post,
+        repository_id: repository,
+        ..code
+    };
+    tx.put(&CodeWriter::new(), carried);
 }
 
 pub(super) fn follow(

@@ -26,9 +26,10 @@ impl Coordination {
         let thread = self.readable_thread(daemon, caller, number).await?;
         let amended = amended_post(&thread, post, &caller.space_id)?.id;
         let mentions = self.mentions(daemon, caller, written_in, &text).await?;
-        let id = thread.id;
+        let (id, outside) = (thread.id, self.records.clone());
         let thread = (self.store)
             .write(move |tx| {
+                super::ensure_staying(tx, &*outside, id)?;
                 records::amend_text(tx, amended, &text, &mentions, UnixTime::now())?;
                 let thread = records::reread(tx, id)?;
                 records::ensure_fits(&thread)?;

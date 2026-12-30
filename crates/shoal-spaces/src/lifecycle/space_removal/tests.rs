@@ -24,7 +24,7 @@ async fn deleting_a_record_passes_on_what_it_decided_and_announces_its_threads()
                 tx,
                 &*records,
                 (&id, std::slice::from_ref(&id)),
-                cause,
+                (cause, super::RecordEnd::Removed { tell_peers: false }),
                 times,
             )
         })
@@ -122,7 +122,8 @@ async fn the_last_holder_s_record_refuses_a_worktree_its_step_did_not_hold() {
             let times = (UnixTime::EPOCH, UnixTime::EPOCH);
             let cause = crate::model::EventCause::Manual;
             let taken = std::slice::from_ref(&id);
-            super::delete_record(tx, &*records, (&id, taken), cause, times).map(|_| ())
+            let end = super::RecordEnd::Removed { tell_peers: false };
+            super::delete_record(tx, &*records, (&id, taken), (cause, end), times).map(|_| ())
         })
     };
 

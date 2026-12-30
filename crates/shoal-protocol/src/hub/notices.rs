@@ -15,6 +15,51 @@ pub struct NoticeSequence {
     pub completion: Option<CompletionNotice>,
 }
 
+/// Where a space stood by the thread change notices a machine took of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PartyState {
+    Working,
+    Finished,
+    Removed { finished: bool },
+}
+
+impl PartyState {
+    pub fn new(removed: bool, finished: bool) -> Self {
+        match (removed, finished) {
+            (true, finished) => Self::Removed { finished },
+            (false, true) => Self::Finished,
+            (false, false) => Self::Working,
+        }
+    }
+
+    pub fn is_removed(self) -> bool {
+        matches!(self, Self::Removed { .. })
+    }
+
+    pub fn has_finished(self) -> bool {
+        matches!(self, Self::Finished | Self::Removed { finished: true })
+    }
+}
+
+/// Where a party of an arrived space's threads stands, by the later of what
+/// the package's source and this machine heard, and whether this machine
+/// heard of a state its source did not know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CarriedParty {
+    pub state: PartyState,
+    pub changed: bool,
+}
+
+/// What a machine had heard of a space when it packed a thread the space
+/// takes part in: the last number of its thread change notices, and where
+/// that left it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Heard {
+    pub through: u64,
+    pub state: PartyState,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CompletionNotice {

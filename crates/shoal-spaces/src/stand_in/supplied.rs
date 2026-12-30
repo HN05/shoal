@@ -217,6 +217,41 @@ impl NoticeRecords for Supplied {
         None
     }
 
+    fn heard(
+        &self,
+        _: &shoal_store::State,
+        _: &shoal_ids::space_ids::SpaceId,
+    ) -> shoal_protocol::hub::notices::Heard {
+        shoal_protocol::hub::notices::Heard {
+            through: 0,
+            state: shoal_protocol::hub::notices::PartyState::Working,
+        }
+    }
+
+    fn keep_heard(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+        _: std::collections::BTreeMap<
+            shoal_ids::space_ids::SpaceId,
+            shoal_protocol::hub::notices::Heard,
+        >,
+    ) {
+    }
+
+    fn take_carried(
+        &self,
+        _: &shoal_store::Write<'_>,
+        _: &shoal_ids::space_ids::SpaceId,
+    ) -> Option<
+        std::collections::BTreeMap<
+            shoal_ids::space_ids::SpaceId,
+            shoal_protocol::hub::notices::CarriedParty,
+        >,
+    > {
+        None
+    }
+
     fn take_thread_change(
         &self,
         _: &shoal_store::Write<'_>,

@@ -472,6 +472,12 @@
             "null"
           ]
         },
+        "heard": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Heard"
+          },
+          "type": "object"
+        },
         "notice_sequence": {
           "$ref": "#/$defs/NoticeSequence"
         },
@@ -493,6 +499,10 @@
         },
         "sessions": {
           "$ref": "#/$defs/Sessions"
+        },
+        "threads": {
+          "items": true,
+          "type": "array"
         },
         "watches": {
           "anyOf": [
@@ -1826,6 +1836,23 @@
       ],
       "type": "object"
     },
+    "Heard": {
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/PartyState"
+        },
+        "through": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "through",
+        "state"
+      ],
+      "type": "object"
+    },
     "HeldBy": {
       "oneOf": [
         {
@@ -3063,6 +3090,12 @@
             }
           ]
         },
+        "heard": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Heard"
+          },
+          "type": "object"
+        },
         "notice_sequence": {
           "$ref": "#/$defs/NoticeSequence"
         },
@@ -3097,6 +3130,10 @@
               "type": "null"
             }
           ]
+        },
+        "threads": {
+          "items": true,
+          "type": "array"
         },
         "watches": {
           "anyOf": [
@@ -3460,6 +3497,37 @@
       "type": "object"
     },
     "PackedWatches": {},
+    "PartyState": {
+      "oneOf": [
+        {
+          "enum": [
+            "working",
+            "finished"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "removed": {
+              "properties": {
+                "finished": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "finished"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "removed"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Percent": {
       "format": "double",
       "type": "number"

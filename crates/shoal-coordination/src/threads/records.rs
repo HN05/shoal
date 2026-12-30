@@ -1014,7 +1014,7 @@ pub fn number_space(tx: &Write<'_>, id: &SpaceId, number: SpaceNumber) -> Result
     Ok(())
 }
 
-fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
+pub(super) fn ids_of_space(state: &State, id: &SpaceId) -> Vec<i64> {
     (stored::find(state, &stored::THREADS_BY_SPACE, &space_key(id)))
         .map(|thread| thread.id)
         .collect()
@@ -1039,9 +1039,13 @@ pub(super) fn opener_here<'a>(state: &State, thread: &'a Thread) -> Option<&'a S
     (thread.opener_id()).filter(|opener| shoal_store::spaces::exists(state, opener))
 }
 
+/// The thread's other records go with it as the transaction commits.
+/// Its state goes at once, so the rest of the transaction finds no thread
+/// without a number.
 pub(crate) fn delete(tx: &Write<'_>, ids: &[i64]) -> Result<()> {
     for id in ids {
         tx.remove(&ThreadNumberWriter::new(), &thread_numbers::key(*id));
+        stored::remove(tx, *id);
     }
     Ok(())
 }

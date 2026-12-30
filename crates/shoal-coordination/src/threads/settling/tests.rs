@@ -183,3 +183,27 @@ async fn a_disputed_finding_below_a_blocker_resolves_at_once() {
     let resolved = resolve(fixture, &caller(&tree.child), &thread, wont_fix()).await;
     assert!(!resolved.is_open());
 }
+
+/// The package of a moving workspace already carries the finding.
+#[tokio::test]
+async fn a_moving_workspace_proposes_no_settlement() {
+    let tree = tree().await;
+    let fixture = &tree.fixture;
+    let thread = blocker(&tree, Severity::Blocker).await;
+    fixture.start_moving(&tree.child.id);
+
+    let refused = fixture
+        .coordination
+        .resolve_thread(&**fixture, &caller(&tree.child), full(&thread), wont_fix())
+        .await
+        .unwrap_err();
+
+    let reason = crate::refusal::Reason::of(&refused);
+    assert_eq!(
+        reason,
+        Some(crate::refusal::Reason::MoveInProgress),
+        "{refused:#}"
+    );
+    let kept = fixture.coordination.thread_by_id(thread.id).await.unwrap();
+    assert_eq!(kept.unwrap().posts.len(), thread.posts.len());
+}

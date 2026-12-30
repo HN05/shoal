@@ -70,6 +70,8 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
                 "mode": "chat",
             }))
             .unwrap(),
+            threads: Vec::new(),
+            heard: Default::default(),
         },
         sessions: None,
         session_files: Vec::new(),

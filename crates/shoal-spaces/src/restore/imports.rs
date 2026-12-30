@@ -31,6 +31,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone)]
 pub struct SpaceImport {
     pub notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
+    /// The threads numbered in the space, which a copy takes none of.
+    pub threads: Vec<serde_json::Value>,
+    /// What the package's source had heard of the parties of those threads.
+    pub heard: BTreeMap<SpaceId, shoal_protocol::hub::notices::Heard>,
     pub repository: Option<Selector>,
     pub bundle: Option<PathBuf>,
     pub prerequisite: Option<String>,
@@ -51,6 +55,11 @@ pub struct SpaceImport {
 struct Carried {
     notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
     watches: Option<PackedWatches>,
+    threads: Vec<serde_json::Value>,
+    heard: BTreeMap<SpaceId, shoal_protocol::hub::notices::Heard>,
+    /// The repository the package names, which the code its threads point
+    /// at is in.
+    repository: Option<shoal_ids::repository_ids::RepositoryId>,
 }
 
 impl Spaces {
@@ -175,6 +184,13 @@ impl Spaces {
     ) -> Result<RecordedImport> {
         self.ensure_not_here(&import.space.space_id, import.copy)
             .await?;
+        let carried = Carried {
+            notice_sequence: import.notice_sequence,
+            watches: import.watches,
+            threads: import.threads,
+            heard: import.heard,
+            repository: import.space.repository_id.clone(),
+        };
         let repo = match &import.repository {
             Some(selector) => Some(
                 daemon
@@ -231,16 +247,7 @@ impl Spaces {
             Claim::Plain | Claim::Move(_) => ((removed, None), None),
         };
         let (removed, kept) = self
-            .record_imported(
-                daemon,
-                recording,
-                &import.session_files,
-                ticket,
-                Carried {
-                    notice_sequence: import.notice_sequence,
-                    watches: import.watches,
-                },
-            )
+            .record_imported(daemon, recording, &import.session_files, ticket, carried)
             .await?;
         let taken_over = taken_over.map(|taken_over| newer_copy::keeping(taken_over, kept));
         Ok(RecordedImport {
@@ -470,7 +477,14 @@ impl Spaces {
         let records = self.records.clone();
         let recording = move |tx: &Write<'_>| {
             let id = record.space_id.clone();
+            let here = record.repository_id.clone();
             let kept = record_import(tx, (record, kept), ticket.as_ref())?;
+            let repositories = crate::threads::carried::Repositories {
+                there: carried.repository.as_ref(),
+                here: here.as_ref(),
+            };
+            crate::threads::carried::unpack(tx, &id, &carried.threads, repositories)?;
+            records.notices().keep_heard(tx, &id, carried.heard);
             records
                 .notices()
                 .continue_notice_sequence(tx, &id, carried.notice_sequence)?;

@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::notices::{CompletionNotice, NoticeId, ThreadChange};
+use shoal_protocol::hub::notices::{CompletionNotice, NoticeId, PartyState, ThreadChange};
 use shoal_store::{State, Write};
 
 use super::{
@@ -35,6 +35,24 @@ impl Provisional {
                 self.applied != 0 || self.restored != 0
             }
         }
+    }
+
+    /// Where its space stands once the changes it holds follow `heard`. The
+    /// hub orders them after every change it has, so they come last.
+    pub(super) fn after(&self, heard: PartyState) -> PartyState {
+        let completion = self.completion.map_or(0, CompletionNotice::number);
+        // No completion or undo follows a removal before its restore.
+        let removed = if self.applied != 0 && self.applied != completion {
+            self.applied > self.restored
+        } else {
+            heard.is_removed() && self.applied == 0 && self.restored == 0
+        };
+        let finished = match self.completion {
+            Some(CompletionNotice::Completed(_)) => true,
+            Some(CompletionNotice::Undone(_)) => false,
+            None => heard.has_finished(),
+        };
+        PartyState::new(removed, finished)
     }
 
     pub(crate) fn take_completion(&mut self) -> Option<ThreadChange> {

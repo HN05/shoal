@@ -511,7 +511,7 @@ impl Spaces {
         daemon: &dyn Daemon,
         space: &Space,
         cause: crate::model::EventCause,
-        tell_peers: bool,
+        end: RecordEnd,
     ) -> Result<()> {
         let expires_at = self.removed_files_expiry(daemon, space).await;
         let (id, records) = (space.id.to_owned(), self.records.clone());
@@ -519,8 +519,8 @@ impl Spaces {
         let taken = self.taken_by_removal(&space.id, true);
         let deleted = (self.store)
             .write(move |tx| {
-                let mut deleted = delete_record(tx, &*records, (&id, &taken), cause, times)?;
-                if tell_peers {
+                let mut deleted = delete_record(tx, &*records, (&id, &taken), (cause, end), times)?;
+                if end.tells_peers() {
                     let sequence = records.notices().notice_sequence(&tx.state(), &id);
                     let change = ThreadChange::Removed {
                         completion: sequence.completion,
@@ -603,6 +603,23 @@ impl Spaces {
     }
 }
 
+/// How a space's record ends here, for the threads it takes part in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordEnd {
+    /// Its threads close, and with `tell_peers` the threads of other
+    /// machines hear of it.
+    Removed { tell_peers: bool },
+    /// It goes on on another machine, whose package took the threads
+    /// numbered in it.
+    LivesOn,
+}
+
+impl RecordEnd {
+    fn tells_peers(self) -> bool {
+        matches!(self, Self::Removed { tell_peers: true })
+    }
+}
+
 struct Deleted {
     assignees: Vec<Dropped>,
     issues: Vec<ItemRef>,
@@ -623,7 +640,7 @@ fn delete_record(
     tx: &Write<'_>,
     records: &dyn Records,
     (id, taken): (&SpaceId, &[SpaceId]),
-    cause: crate::model::EventCause,
+    (cause, end): (crate::model::EventCause, RecordEnd),
     (expires_at, now): (UnixTime, UnixTime),
 ) -> Result<Deleted> {
     // No child may outlive its parent.
@@ -640,7 +657,12 @@ fn delete_record(
     let released = release_decided_by(tx, id)?;
     let (assignees, issues) = records.links().remove_issue_links(&tx.state(), id)?;
     records.reviews().drop_pending_reviews(tx, id)?;
-    let (_, threads) = threads::close(tx, records.coordination(), id, CloseCause::Removal)?;
+    let threads = match end {
+        RecordEnd::Removed { .. } => {
+            threads::close(tx, records.coordination(), id, CloseCause::Removal)?.1
+        }
+        RecordEnd::LivesOn => threads::carried::leave(tx, id)?,
+    };
     let reached = crate::accesses::records::reached_by(&tx.state(), id);
     let reads_ended = crate::accesses::records::tell_of_going(tx, records, id, taken, &reached)?;
     ensure!(

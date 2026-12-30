@@ -62,6 +62,38 @@ remote's default branch from the Git bundle.
 Ignored files, leases, permits, approvals, grants and holds stay behind. Setup
 rebuilds what the workspace needs.
 
+### Threads
+
+The threads numbered in a moved space go with it, open or resolved, with their
+posts, under the same selectors, such as `s80/t1`. Its agent posts in them and
+resolves them where it arrives, and the other side keeps them under those
+selectors. A new thread there takes a number none of them holds. While the move
+runs, new threads, posts, resolutions, forwards and other requests that change
+them are refused with `move_in_progress`. Retry once the move ends. When
+another space in them finishes, is removed or comes back meanwhile, they close
+or reopen where they arrive, as long as both machines share a hub.
+
+Some parts of those threads stay behind:
+
+- Files attached to their posts. Those posts arrive with their text and
+  without the files, and the move warns, naming how many.
+- The numbers other spaces gave those threads. Those spaces reach them under
+  the moved space's selector.
+- Spaces linked to them.
+- Edits made for them.
+- The reviews their findings came from, and settlements proposed for those
+  findings.
+- Comments of a review not yet sent.
+- Between machines that share no hub, what the source did to them after it
+  packed them, such as closing them when another space there was removed.
+
+The threads of spaces that stay, which the moved space opened, holds or took
+part in, stay open where they are, with the moved space as a party on another
+machine. It reaches them under their own selectors, such as `s5/t3`. Any number
+it gave them goes.
+
+A copy takes no threads.
+
 A space whose agent reported no session moves with a warning. Its agent starts
 as a new one where the space arrives.
 

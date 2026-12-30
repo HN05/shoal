@@ -95,5 +95,18 @@ pub fn moving(state: &State, id: &SpaceId) -> bool {
     !moves_of(state, id).is_empty()
 }
 
+/// The package of a moving space carries the threads numbered in it, which
+/// would lose a change made meanwhile.
+pub fn ensure_threads_stay(state: &State, id: &SpaceId) -> anyhow::Result<()> {
+    if !moving(state, id) {
+        return Ok(());
+    }
+    let space = shoal_store::spaces::shown(state, id);
+    let message = format!(
+        "space {space} is moving to another machine with its threads. Retry once the move ends"
+    );
+    Err(crate::refusal::Refusal::new(crate::refusal::Reason::MoveInProgress, message).into())
+}
+
 #[cfg(test)]
 mod tests;

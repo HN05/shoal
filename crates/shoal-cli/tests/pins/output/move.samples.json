@@ -1662,6 +1662,24 @@
         "manifest": {
           "carried": [
             {
+              "heard": {
+                "lead-parent": {
+                  "state": "working",
+                  "through": 3
+                },
+                "reviewer": {
+                  "state": "finished",
+                  "through": 4
+                },
+                "sibling": {
+                  "state": {
+                    "removed": {
+                      "finished": false
+                    }
+                  },
+                  "through": 5
+                }
+              },
               "notice_sequence": {
                 "completion": {
                   "completed": 1
@@ -2715,6 +2733,35 @@
                 "workspace_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f96"
               },
               "sessions": {},
+              "threads": [
+                {
+                  "number": 1,
+                  "posts": [
+                    {
+                      "post": {
+                        "created_at": 1,
+                        "id": 9,
+                        "number": 1,
+                        "sender": "space",
+                        "sender_id": "lead",
+                        "side": "opener",
+                        "text": "Postgres or SQLite?",
+                        "thread_id": 7
+                      }
+                    }
+                  ],
+                  "thread": {
+                    "created_at": 1,
+                    "holder_id": "0",
+                    "id": 7,
+                    "kind": "question",
+                    "name": "Which database?",
+                    "opener": "space",
+                    "opener_id": "lead",
+                    "space_id": "lead"
+                  }
+                }
+              ],
               "watches": {
                 "changes": [],
                 "delivery": {
@@ -3266,6 +3313,24 @@
           "copy": {
             "earlier_files": true
           },
+          "heard": {
+            "lead-parent": {
+              "state": "working",
+              "through": 3
+            },
+            "reviewer": {
+              "state": "finished",
+              "through": 4
+            },
+            "sibling": {
+              "state": {
+                "removed": {
+                  "finished": false
+                }
+              },
+              "through": 5
+            }
+          },
           "notice_sequence": {
             "completion": null,
             "deferred": [],
@@ -3312,6 +3377,35 @@
               }
             ]
           },
+          "threads": [
+            {
+              "number": 1,
+              "posts": [
+                {
+                  "post": {
+                    "created_at": 1,
+                    "id": 9,
+                    "number": 1,
+                    "sender": "space",
+                    "sender_id": "lead",
+                    "side": "opener",
+                    "text": "Postgres or SQLite?",
+                    "thread_id": 7
+                  }
+                }
+              ],
+              "thread": {
+                "created_at": 1,
+                "holder_id": "0",
+                "id": 7,
+                "kind": "question",
+                "name": "Which database?",
+                "opener": "space",
+                "opener_id": "lead",
+                "space_id": "lead"
+              }
+            }
+          ],
           "watches": {
             "changes": [],
             "delivery": {

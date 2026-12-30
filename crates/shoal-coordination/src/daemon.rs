@@ -349,6 +349,10 @@ pub trait Records: Send + Sync {
 #[interface]
 pub trait SpaceRecords: Send + Sync {
     fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()>;
+
+    /// Refuses while the space moves to another machine, whose package
+    /// carries the threads numbered in it.
+    fn require_staying(&self, state: &State, id: &SpaceId) -> Result<()>;
 }
 
 #[interface]

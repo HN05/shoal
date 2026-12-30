@@ -35,9 +35,10 @@ impl Coordination {
             reaction,
             by: stored_party(&by),
         };
-        let id = thread.id;
+        let (id, outside) = (thread.id, self.records.clone());
         let (thread, changed) = (self.store)
             .write(move |tx| {
+                super::ensure_staying(tx, &*outside, id)?;
                 let current = stored::post(&tx.state(), reacted)?.reactions;
                 let changed = match with_reaction(&current, given, remove) {
                     None => false,

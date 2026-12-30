@@ -186,6 +186,7 @@ pub fn record_post(
     in_chat: bool,
     outside: &dyn Records,
 ) -> Result<(Thread, FollowUps)> {
+    super::ensure_staying(tx, outside, id)?;
     let thread = records::reread(tx, id)?;
     ensure_open(&thread)?;
     if let Some(space) = &poster.space {

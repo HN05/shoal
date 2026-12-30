@@ -539,6 +539,10 @@ impl SpaceRecords for CoordinationRecords {
     fn require_taking_work(&self, db: &shoal_store::Read<'_>, id: &SpaceId) -> Result<()> {
         self.removing.require_taking_work(db, id)
     }
+
+    fn require_staying(&self, state: &shoal_store::State, id: &SpaceId) -> Result<()> {
+        shoal_spaces::spaces::export::records::taken::ensure_threads_stay(state, id)
+    }
 }
 
 impl ReviewRecords for CoordinationRecords {

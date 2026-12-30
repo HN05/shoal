@@ -17,6 +17,7 @@ pub use abandoned::fail_interrupted_removals;
 
 pub use policy::{Chat, CompletedAncestor, ConvertedTo, Removal};
 use policy::{Retention, Stage};
+pub use space_removal::RecordEnd;
 pub use worktree::WorktreeRemoval;
 
 #[cfg(test)]

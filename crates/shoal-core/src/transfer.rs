@@ -274,6 +274,8 @@ impl PackagedSpaceExt for PackagedSpace {
             bundle: None,
             record: moved(removed),
             watches: None,
+            threads: Vec::new(),
+            heard: Default::default(),
         }
     }
 

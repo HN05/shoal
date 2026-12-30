@@ -116,6 +116,10 @@ pub(crate) fn place(tx: &Write<'_>, thread: i64, keeper: Keeper, reason: Option<
     tx.put(&ThreadHoldWriter::new(), hold);
 }
 
+pub(crate) fn put(tx: &Write<'_>, hold: StoredThreadHold) {
+    tx.put(&ThreadHoldWriter::new(), hold);
+}
+
 /// Whether `keeper` had a hold on the thread.
 pub(crate) fn release(tx: &Write<'_>, thread: i64, keeper: &Keeper) -> bool {
     tx.remove(&ThreadHoldWriter::new(), &hold_key(thread, keeper))
@@ -140,6 +144,24 @@ pub(crate) fn forget_space(tx: &Write<'_>, id: &SpaceId) {
         .collect();
     for thread in held {
         release(tx, thread, &placed);
+    }
+}
+
+/// The space goes on on another machine, which keeps its record now.
+pub(crate) fn move_elsewhere(tx: &Write<'_>, id: &SpaceId) {
+    let placed = Keeper::Space {
+        space_id: id.clone(),
+    };
+    let held: Vec<StoredThreadHold> = (tx.state().all::<ThreadHoldKind>())
+        .filter(|hold| hold.keeper == placed)
+        .cloned()
+        .collect();
+    for hold in held {
+        release(tx, hold.thread_id, &placed);
+        let keeper = Keeper::Elsewhere {
+            space_id: id.clone(),
+        };
+        put(tx, StoredThreadHold { keeper, ..hold });
     }
 }
 

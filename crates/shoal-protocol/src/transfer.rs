@@ -79,6 +79,14 @@ pub struct PackagedSpace {
     pub record: RemovedSpace,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watches: Option<PackedWatches>,
+    /// The threads numbered in the space, in the shape their owner keeps
+    /// them, which only a package of the same version reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threads: Vec<serde_json::Value>,
+    /// What the source had heard of each other party of those threads. An
+    /// importer that heard of a later state brings the threads to it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub heard: BTreeMap<SpaceId, crate::hub::notices::Heard>,
 }
 
 /// The saved watches of a space with what each last saw, as `shoal-watches`

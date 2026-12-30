@@ -444,6 +444,9 @@ unless the opener is that space. Removing the space does the same.
 reopen the threads closed for that cause, without Shoal's posts. A thread
 something else resolved since stays resolved.
 
+A [move](move.md#threads) to another machine closes nothing. The threads
+numbered in the space go with it.
+
 ## Threads as JSON
 
 `--json` gives a thread's:

@@ -22,6 +22,7 @@ use shoal_protocol::space_names::SpaceSelector;
 mod kept;
 mod moving;
 mod subtree;
+mod threads;
 mod transfer;
 
 /// A package read back as an import reads it, with the directory its parts
@@ -98,6 +99,8 @@ async fn chat_running(name: &str, script: &str) -> (tempfile::TempDir, Arc<Manag
 fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace) -> SpaceImport {
     SpaceImport {
         notice_sequence: Default::default(),
+        threads: Vec::new(),
+        heard: Default::default(),
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,
         prerequisite: None,

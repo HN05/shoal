@@ -11,6 +11,7 @@ use shoal_store::Write;
 use crate::{Hub, daemon::Daemon, membership, outbox};
 
 pub(crate) mod admission;
+pub mod carried;
 pub(crate) mod history;
 pub(crate) mod ownership;
 pub(crate) mod provisional;

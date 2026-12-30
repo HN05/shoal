@@ -79,6 +79,7 @@ impl Fixture {
             config: config.clone(),
             spaces: Mutex::default(),
             elsewhere: Mutex::default(),
+            moving: Mutex::default(),
             agents: Mutex::default(),
             local: Mutex::default(),
             agreements: Mutex::default(),
@@ -290,6 +291,11 @@ impl Fixture {
         elsewhere.insert(id.clone(), machine.to_owned());
     }
 
+    /// A move of the space `id` packs its threads.
+    pub(crate) fn start_moving(&self, id: &SpaceId) {
+        self.recorded.0.moving.lock().unwrap().insert(id.clone());
+    }
+
     pub(crate) fn run_agent(&self, id: &SpaceId) {
         self.recorded.0.agents.lock().unwrap().insert(id.clone());
     }
@@ -323,6 +329,7 @@ struct State {
     config: Arc<ConfigState>,
     spaces: Mutex<Vec<Space>>,
     elsewhere: Mutex<HashMap<SpaceId, String>>,
+    moving: Mutex<HashSet<SpaceId>>,
     agents: Mutex<HashSet<SpaceId>>,
     local: Mutex<HashMap<RepositoryId, RepoConfig>>,
     agreements: Mutex<Vec<ReviewId>>,

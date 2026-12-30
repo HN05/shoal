@@ -185,7 +185,10 @@ impl Coordination {
         };
         let (id, outside) = (thread.id, self.records.clone());
         let (thread, follow_ups) = (self.store)
-            .write(move |tx| forward.record(tx, id, &*outside))
+            .write(move |tx| {
+                super::ensure_staying(tx, &*outside, id)?;
+                forward.record(tx, id, &*outside)
+            })
             .await?;
         self.follow_up(daemon, follow_ups).await;
         Ok(thread)

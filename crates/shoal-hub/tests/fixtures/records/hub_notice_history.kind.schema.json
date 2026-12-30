@@ -212,6 +212,31 @@
             "provisional"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "carried": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/SpaceId"
+                },
+                {
+                  "additionalProperties": {
+                    "$ref": "#/$defs/Heard"
+                  },
+                  "type": "object"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "carried"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -247,6 +272,23 @@
         }
       ]
     },
+    "Heard": {
+      "properties": {
+        "state": {
+          "$ref": "#/$defs/PartyState"
+        },
+        "through": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "through",
+        "state"
+      ],
+      "type": "object"
+    },
     "MemberId": {
       "type": "string"
     },
@@ -266,6 +308,37 @@
         "number"
       ],
       "type": "object"
+    },
+    "PartyState": {
+      "oneOf": [
+        {
+          "enum": [
+            "working",
+            "finished"
+          ],
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "removed": {
+              "properties": {
+                "finished": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "finished"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "removed"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "Provisional": {
       "properties": {

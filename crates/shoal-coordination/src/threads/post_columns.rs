@@ -15,6 +15,17 @@ pub struct StoredAnswer {
     values: Map<String, Value>,
 }
 
+impl StoredAnswer {
+    /// With the post it answers renumbered by `renumbered`, which gives
+    /// none for a post that did not come along.
+    pub(super) fn answering(self, renumbered: impl Fn(i64) -> Option<i64>) -> Self {
+        Self {
+            post: self.post.and_then(renumbered),
+            ..self
+        }
+    }
+}
+
 pub(super) fn stored_surface(surface: &Surface) -> Value {
     surface.as_json().clone()
 }
