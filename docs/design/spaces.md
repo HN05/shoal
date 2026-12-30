@@ -428,7 +428,7 @@ ignored files in the copy too.
 ## Conversion
 
 Keep the space ID, tree, links and agent context when changing the working
-directory or agent tool. Persist the handoff so a restart can finish it.
+directory, mode or agent tool. Persist the handoff so a restart can finish it.
 
 ### The agent moves after its turn
 
@@ -465,6 +465,12 @@ Capture the leaving session before removing its execution. Record the restart
 in the handoff transaction and fork the session into the new directory.
 A queued or running restore prevents a duplicate restart. An explicit stop
 or failed post-setup hook leaves the agent stopped.
+
+A mode change restarts the agent from a fork of its session, since its rules
+are system text a running session cannot replace. It leaves the worktree
+alone. A mode's `worktree` setting is about what a start opens, and removing
+or making a worktree has commands of its own. It may raise
+[no permission above the caller's](permissions.md#converting-to-another-mode).
 
 A tool change records the previous session until the new tool reports its
 first session. This supplies the continuation link between transcripts.

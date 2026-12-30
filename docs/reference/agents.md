@@ -469,7 +469,7 @@ out.
 A profile of the same harness resumes the session: Shoal copies the session's
 files where the other profile keeps its sessions, such as another
 `CLAUDE_CONFIG_DIR`, and restores the agent there. Another harness takes the
-work over as [`shoal convert agent`](chats.md#hand-a-space-to-another-agent-tool) hands it, told
+work over as [`shoal convert --agent`](chats.md#hand-the-work-to-another-tool) hands it, told
 why. Either way the switch passes the agent queue as a restore does, and
 counts as no influence on a reviewer. Its coordinator gets one alert, such as
 `s12 switched claude-work → claude-personal: usage limit until 2026-12-22

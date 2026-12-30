@@ -437,6 +437,29 @@ async fn a_permission_narrowed_while_a_mode_change_waits_stays_narrowed() {
 }
 
 #[tokio::test]
+async fn an_undefined_mode_is_refused_with_how_a_space_is_named() {
+    let (root, manager) = manager().await;
+    manager.publish_config(global_config(TOOLS));
+    let workspace = stopped_workspace(root.path(), &manager).await;
+    let selector = SpaceSelector::id(&workspace.id);
+
+    let refused = (manager.spaces)
+        .convert(
+            &*manager,
+            &selector,
+            Some("fix-login".into()),
+            to("codex", None),
+            Caller::root(),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        format!("{refused:#}"),
+        "no mode fix-login; [modes.fix-login] in config defines one; to name a space, give its number, its ID or an issue or PR URL"
+    );
+}
+
+#[tokio::test]
 async fn a_space_has_its_new_mode_before_the_other_tool_starts() {
     let (root, manager) = manager().await;
     manager.publish_config(global_config(TOOLS));

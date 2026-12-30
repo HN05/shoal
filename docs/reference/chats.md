@@ -135,25 +135,43 @@ No new agent starts in a moving space until its agent has moved:
 - Another agent's start in a chat's new workspace is refused until the chat's
   agent runs there.
 
-## Hand a space to another agent tool
+## Convert a space
 
 ```sh
-shoal convert agent codex                # Codex takes this space's work over
-shoal convert agent codex -- "Focus on the failing test"
+shoal convert worker                     # The agent goes on as a worker
+shoal convert plan s12                   # Space 12's agent goes on in the plan mode
+shoal convert --agent codex              # Codex takes this space's work over
+shoal convert worker --agent codex -- "Focus on the failing test"
 ```
 
+`shoal convert [MODE] [SPACE] [--agent AGENT] [--model M] [--effort E] [--permission KEY=VALUE]... [-- NOTE]`
+changes a space's [mode](modes.md), its agent tool, or both. Pass a mode, an
+agent or both. `--pr` or `--issue` can name the space instead. Every kind of
+space takes it, including a chat without a repository.
 
-`shoal convert agent AGENT [--mode MODE] [--model M] [--effort E] [--permission KEY=VALUE]... [--space S] [-- NOTE]`
-hands a space's work over to another agent tool, such as from Claude Code to
-Codex when a usage limit hits. Every kind of space takes it, including a
-chat without a repository.
+The space keeps its worktree, or stays without one. A mode's
+[`worktree` setting](modes.md#start-in-a-mode) only decides what a start
+opens. A workspace converted to `chat` thus keeps its worktree, and the agent
+of a chat converted to `worker` [adds one](#give-a-chat-a-worktree) itself.
 
-Shoal checks the tool as `shoal start` checks it, before anything changes.
-`convert agent` refuses the space's own tool.
+Shoal checks the mode and the tool as `shoal start` checks them, before
+anything changes. It refuses a conversion to the mode and tool the space
+already has.
 
-The command returns once Shoal recorded the conversion. A running agent hands
-over once its turn ends, as a chat's agent moves into a new worktree. A
-stopped or asleep agent hands over without waiting for a turn.
+The command returns once Shoal recorded the conversion. A running agent
+changes once its turn ends, as a chat's agent moves into a new worktree. A
+stopped or asleep agent restarts without waiting for a turn.
+
+### Change the mode
+
+The agent restarts in the new mode from a fork of its session, so it keeps
+its conversation, its model and its effort. It gets the mode's rules, and its
+first message says which mode it left, then gives the mode's instructions and
+`NOTE`. A space without an agent needs `--agent`.
+
+The mode's [permissions](modes.md#mode-permissions) apply, no wider than
+those of the space above. An agent cannot
+[raise a permission by converting](modes.md#convert-to-a-wider-mode).
 
 ### Follow a conversion
 
@@ -166,10 +184,13 @@ background pass that acts on the space now, and what holds up one that waits.
 A request to a space on another machine can go unanswered and still act
 there. Do not repeat it at once. Its conversion is recorded when there is a
 `converts` row, and it can still record one while a `runs` row shows
-`convert_agent`. With neither, the request ended or its conversion finished.
-Repeat it only if the space does not have the new agent or kind yet.
+`convert`. With neither, the request ended or its conversion finished.
+Repeat it only if the space does not have the new agent or mode yet.
 
-### Sessions the new tool reads
+### Hand the work to another tool
+
+`--agent` hands the space's work over to another agent tool, such as from
+Claude Code to Codex when a usage limit hits.
 
 Shoal never converts one tool's session into another's. It copies every
 session the space's agents reported into the space's
@@ -187,20 +208,19 @@ message says:
 
 The list marks the session just stopped to read first. It marks as not copied
 a session whose files are not on this machine, or whose tool Shoal does not
-know. The mode's instructions follow, then `NOTE`, which only a new tool
-takes.
+know. The mode's instructions follow, then `NOTE`.
 
-### Mode and options
+### Options
 
-The new agent runs in `--mode`, else the space's mode. `--model` and
+The new tool runs in `MODE`, else the space's mode. `--model` and
 `--effort` apply over the configured ones. `--permission` changes what the
 earlier agent was given, as `shoal resume --permission` does.
 
-A stop before the turn ends keeps the new tool's agent stopped for
+A stop before the turn ends keeps the converted agent stopped for
 `shoal resume`, as it keeps a moving agent down.
 
-The [journal](log.md#space-events) records the handoff. The space's `sessions`
-section lists the session the handoff started in `transcripts`, with the session it
+The [journal](log.md#space-events) records the conversion. The space's `sessions`
+section lists the session a handoff to another tool started in `transcripts`, with the session it
 `continued_from`.
 
 ## Master session

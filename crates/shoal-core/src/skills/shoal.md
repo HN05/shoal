@@ -352,24 +352,35 @@ copies another workspace, live or removed.
 `shoal rm <child>` removes a child, including one that a create left
 `preparing`.
 
-## Hand a space to another agent tool
+## Convert a space
 
 ```sh
-shoal convert agent codex -- "<note>" # Codex takes this space's work over
+shoal convert worker                    # Your agent goes on in the worker mode
+shoal convert plan s12                  # Space 12's, in the plan mode
+shoal convert --agent codex -- "<note>" # Codex takes this space's work over
 ```
 
-`convert agent` keeps the space with its number, name, parent, children,
-links, threads, files and progress. An agent converts its own space and the
-spaces below it.
+`convert [mode] [space]` changes a space's mode, its agent tool, or both. The
+space keeps its number, name, parent, children, links, threads, files,
+progress and worktree. One without a worktree stays without: the agent of a
+chat converted to `worker` adds its own. An agent converts its own space and
+the spaces below it.
 
-`convert agent <tool>` hands the space's work to another agent tool, once the
-running agent's turn ends, or without waiting for a turn from a stopped or
-asleep agent. The command returns once the conversion is recorded, and
-`shoal view` shows it as `converts` until it ends. Shoal attaches the space's
-sessions to it as `handoff` files. The new tool starts a new session that is
-told where they are, then its mode's instructions and the text after
-`--`. It keeps the space's mode unless `--mode` names another. `--model`,
-`--effort` and `--permission` set what the new agent runs with.
+A running agent changes once its turn ends, a stopped or asleep one without
+waiting for a turn. The command returns once the conversion is recorded, and
+`shoal view` shows it as `converts` until it ends. In the new mode, the agent
+goes on from a fork of its session, told the mode's instructions and the text
+after `--`.
+
+`--agent <tool>` hands the work to another agent tool, in the space's mode
+unless one is given. Shoal attaches the space's sessions to it as `handoff`
+files. The new tool starts a new session that is told where they are, then
+its mode's instructions and the text after `--`. `--model`, `--effort` and
+`--permission` set what the agent runs with.
+
+The mode's permissions apply. A conversion that would raise one above yours
+is refused, naming it. The space's coordinator, where it holds them, or the
+user can run it.
 
 ## Add a worktree
 

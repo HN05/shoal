@@ -917,7 +917,7 @@ session zmx cannot reach, and the places their terminals opened in `places`.
 - `files`, all its files, the transcript included, which Shoal finds where the
   agent's tool keeps them and never reads;
 - `continued_from`, for a session a
-  [handoff](chats.md#hand-a-space-to-another-agent-tool) started, the `agent`,
+  [handoff](chats.md#hand-the-work-to-another-tool) started, the `agent`,
   `session` and `integration` it took over from.
 
 A session whose files are not on this machine, or of an agent whose tool Shoal

@@ -150,7 +150,8 @@ use mode labels. Specify a mode explicitly for a fixed workflow.
 ### The recorded mode
 
 Restores and restarts keep the mode. A new agent in the same workspace
-can use another. Check `shoal view s12/sessions` or the `mode` field in
+can use another, and [`shoal convert`](chats.md#convert-a-space) changes the
+space's. Check `shoal view s12/sessions` or the `mode` field in
 `shoal list --json`.
 
 ## What an agent is told
@@ -255,6 +256,17 @@ space below it acts under its own.
 A space's `permissions` section lists its permissions, each with where its
 value comes from: `mode`, `given` or `parent`. `--json` gives them as
 `permissions`, each key with its `value` and `from`.
+
+### Convert to a wider mode
+
+A [conversion](chats.md#convert-a-space) gives a space no permission wider
+than its caller holds. Shoal refuses it otherwise, with or without `--agent`,
+and names each key it would raise. An agent that converts its own space thus
+raises nothing. Its coordinator can raise it up to its own permissions, and
+you can convert it to any mode. A permission the space holds already may stay.
+
+For a chat without a repository, Shoal checks the global config and that of
+every registered repository.
 
 ### Give an agent permissions
 

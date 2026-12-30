@@ -1,5 +1,5 @@
 use crate::cli::{
-    args::create::{ConvertAgentArgs, ConvertCommand, CreateCommand},
+    args::create::CreateCommand,
     commands::{convert, start},
     ui::Acting,
 };
@@ -7,15 +7,10 @@ use crate::cli::{
 pub(super) fn acting(command: &CreateCommand) -> Option<Acting> {
     Some(match command {
         CreateCommand::Start(_) => start::starting(),
-        CreateCommand::Convert {
-            command:
-                ConvertCommand::Agent(ConvertAgentArgs {
-                    tool,
-                    mode,
-                    carrying,
-                    ..
-                }),
-        } => convert::to_agent_request(mode.clone(), carrying.clone().change(Some(tool.clone()))),
+        CreateCommand::Convert(args) => {
+            let (mode, _) = args.named().ok()?;
+            convert::converting(mode, args.change())
+        }
         // A contribution forks a repository, not a space.
         CreateCommand::Contribute(_) => return None,
     })

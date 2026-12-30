@@ -8,7 +8,7 @@ use crate::{
     cli::args::{
         AgentParser, ModelArgs, issue_input, permission_assignment, pull_input, run_input,
     },
-    config::permissions::PermissionChange,
+    config::{modes::ModeName, permissions::PermissionChange},
 };
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_protocol::hub::MachineSelector;
@@ -36,47 +36,77 @@ pub enum CreateCommand {
     /// and pushes your branches to the fork. Once nothing of it is left, it
     /// removes the clone.
     Contribute(ContributeArgs),
-    /// Switch a space's agent tool.
+    /// Change a space's mode or its agent tool.
     ///
-    /// The space stays the same: it keeps its number, name, parent,
-    /// children, links, threads, files and progress. Another tool takes
-    /// the work over from copies of its conversation. A space's agent
-    /// converts the spaces its scope reaches.
-    Convert {
-        #[command(subcommand)]
-        command: ConvertCommand,
-    },
+    /// The agent restarts in the mode from a fork of its session, told the
+    /// mode's instructions, or another tool takes the work over from copies
+    /// of its sessions. A running agent changes once its turn ends, a
+    /// stopped or asleep one at once. The space stays the same: it keeps
+    /// its worktree, or goes on without one, and its number, name, parent,
+    /// children, links, threads, files and progress. A space's agent
+    /// converts its own space and those below it, and raises no permission
+    /// above its own.
+    Convert(ConvertArgs),
 }
 
-#[derive(Debug, Subcommand)]
-pub enum ConvertCommand {
-    /// Hand a space's work over to another agent tool.
-    ///
-    /// The tool starts a new session in the same space, told what the
-    /// space is and where the copies of its sessions so far are, which go
-    /// into its attached files; no session is converted between tools. A
-    /// running agent hands over once its turn ends, a stopped or asleep one
-    /// at once.
-    Agent(ConvertAgentArgs),
+/// What `convert` takes first: a mode, or with `--agent` alone, the space.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConvertTarget {
+    Mode(ModeName),
+    Space(SpaceArg),
+}
+
+impl std::str::FromStr for ConvertTarget {
+    type Err = std::convert::Infallible;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        Ok(match SpaceArg::parse(word) {
+            Ok(space) => Self::Space(space),
+            Err(_) => Self::Mode(word.into()),
+        })
+    }
 }
 
 #[derive(Debug, Args)]
-pub struct ConvertAgentArgs {
-    /// The agent tool that takes the work over, a built-in agent or a
-    /// configured command; the space's own is refused.
-    #[arg(value_parser = AgentParser)]
-    pub tool: Agent,
-    /// The mode the new agent starts in; defaults to the space's.
-    #[arg(short = 'm', long)]
-    pub mode: Option<crate::config::modes::ModeName>,
+pub struct ConvertArgs {
+    /// The mode the agent restarts in; without one, --agent keeps the
+    /// space's.
+    #[arg(required_unless_present = "agent")]
+    pub mode: Option<ConvertTarget>,
     /// The space, by number, ID or issue or PR URL; defaults to the space this runs in,
     /// else a picker.
-    #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
+    /// Hand the space's work to another agent tool, a built-in agent or a
+    /// configured command. It starts a new session, told where copies of
+    /// the space's sessions so far are, which go into its attached files.
+    #[arg(short = 'a', long, value_parser = AgentParser)]
+    pub agent: Option<Agent>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     #[command(flatten)]
     pub carrying: CarryingArgs,
+}
+
+impl ConvertArgs {
+    /// The mode and the space the two positions name, which `convert SPACE
+    /// --agent TOOL` leaves without a mode.
+    pub fn named(&self) -> anyhow::Result<(Option<ModeName>, Option<SpaceArg>)> {
+        match (&self.mode, &self.space) {
+            (Some(ConvertTarget::Space(space)), Some(second)) => {
+                anyhow::bail!("pass one space, not both {space} and {second}")
+            }
+            (Some(ConvertTarget::Space(space)), None) if self.agent.is_none() => {
+                anyhow::bail!("name the mode to convert {space} to, or an agent tool with --agent")
+            }
+            (Some(ConvertTarget::Space(space)), None) => Ok((None, Some(space.clone()))),
+            (Some(ConvertTarget::Mode(mode)), space) => Ok((Some(mode.clone()), space.clone())),
+            (None, space) => Ok((None, space.clone())),
+        }
+    }
+
+    pub fn change(&self) -> crate::protocol::AgentChange {
+        self.carrying.clone().change(self.agent.clone())
+    }
 }
 
 #[derive(Debug, Default, Clone, Args)]
@@ -88,8 +118,7 @@ pub struct CarryingArgs {
     /// theirs. Repeatable. A space's agent gives only what it holds itself.
     #[arg(long = "permission", value_name = "KEY=VALUE", value_parser = permission_assignment)]
     pub permissions: Vec<PermissionChange>,
-    /// What the agent tool taking the work over is told after its mode's
-    /// instructions.
+    /// What the agent is told after its mode's instructions.
     #[arg(last = true)]
     pub note: Vec<String>,
 }
@@ -433,3 +462,6 @@ pub struct ContributeArgs {
     #[arg(last = true)]
     pub args: Vec<OsString>,
 }
+
+#[cfg(test)]
+mod tests;

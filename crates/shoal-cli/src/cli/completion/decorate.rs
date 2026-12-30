@@ -205,13 +205,13 @@ pub(super) fn completion_of(id: &str, parent: &str, name: &str) -> Option<Comple
         _ => {}
     }
     let fixed = match (id, parent, name) {
-        ("mode", _, "start") | ("mode", "convert", _) => Fixed::Modes,
+        ("mode", _, "start") | ("mode", "", "convert") => Fixed::Modes,
         ("git_profile", _, _) => Fixed::GitProfiles,
         ("name", "acquire" | "release", "secret") => Fixed::Secrets,
         ("profile", "acquire", "sim") => Fixed::SimulatorProfiles,
         ("name", "demo", "start") => Fixed::Demos,
         ("name", "trigger", _) => Fixed::Triggers,
-        ("agent", _, "start") | ("agent", "review", "run") => Fixed::Agents,
+        ("agent", _, "start" | "convert") | ("agent", "review", "run") => Fixed::Agents,
         ("priority", _, _) => Fixed::Priorities,
         ("effort", _, _) => Fixed::Efforts,
         // A new agent has no value to drop.

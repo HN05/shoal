@@ -1,6 +1,6 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
-use anyhow::{Context as _, Result, ensure};
+use anyhow::{Context as _, Result, anyhow, ensure};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
 use super::handoff::{Continues, Taking};
@@ -44,6 +44,10 @@ impl Spaces {
             .settings()
             .space_settings_with_templates(&space, None))
         .await?;
+        // `shoal convert` reads any word that selects no space as a mode.
+        crate::config::modes::get(&settings.modes, &mode).map_err(|unknown| {
+            anyhow!("{unknown}; to name a space, give its number, its ID or an issue or PR URL")
+        })?;
         let taking = Taking {
             continues,
             ..taking(

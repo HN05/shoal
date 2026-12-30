@@ -153,6 +153,12 @@ impl Typed {
                     SetTarget::Entity(entity) => typed.label_target = Some(entity.clone()),
                 }
             }
+            // With only a tool to convert to, the first position is the space.
+            if let Ok(Some(crate::cli::args::create::ConvertTarget::Space(space))) =
+                leaf.try_get_one("mode")
+            {
+                typed.workspace = space.selector().cloned();
+            }
             typed.converting = path.first() == Some(&"convert");
             typed.triggering = path.first() == Some(&"trigger");
             typed.daemon_resolves_target =

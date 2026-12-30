@@ -1,7 +1,7 @@
 use anyhow::Result;
 
 use crate::cli::{
-    args::create::{ConvertCommand, CreateCommand},
+    args::create::CreateCommand,
     commands::{contribute, convert, start},
     context::Context,
     ui,
@@ -11,13 +11,12 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: CreateCommand) 
     match command {
         CreateCommand::Start(args) => start::run(&ctx.typed(&*args), *args).await,
         CreateCommand::Contribute(args) => contribute::contribute(&ctx.typed(&args), args).await,
-        CreateCommand::Convert { command } => match command {
-            ConvertCommand::Agent(args) => {
-                let ctx = ctx.typed(&args);
-                let change = args.carrying.change(Some(args.tool));
-                let space = ui::given_space(&ctx, args.space, args.by_item).await?;
-                convert::to_agent(&ctx, space, args.mode, change).await
-            }
-        },
+        CreateCommand::Convert(args) => {
+            let ctx = ctx.typed(&args);
+            let (mode, space) = args.named()?;
+            let change = args.change();
+            let space = ui::given_space(&ctx, space, args.by_item).await?;
+            convert::convert(&ctx, space, mode, change).await
+        }
     }
 }

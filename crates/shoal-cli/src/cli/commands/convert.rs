@@ -1,4 +1,4 @@
-use crate::cli::args::create::ConvertAgentArgs;
+use crate::cli::args::create::ConvertArgs;
 use crate::cli::context::CommandContext;
 use anyhow::Result;
 
@@ -9,35 +9,41 @@ use crate::{
         ui::{self, Acting, Fallback},
     },
     config::modes::ModeName,
-    protocol::AgentChange,
+    protocol::{AgentChange, AgentSwitch},
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-impl crate::cli::leaf::LeafCommand for ConvertAgentArgs {
-    const PATH: &'static [&'static str] = &["convert", "agent"];
+impl crate::cli::leaf::LeafCommand for ConvertArgs {
+    const PATH: &'static [&'static str] = &["convert"];
     const EFFECT: crate::cli::leaf::Effect = crate::cli::leaf::Effect::Action;
-    type Output = shoal_protocol::protocol::AgentSwitch;
+    type Output = AgentSwitch;
 }
 
-pub(super) async fn to_agent(
-    ctx: &CommandContext<ConvertAgentArgs>,
+pub(super) async fn convert(
+    ctx: &CommandContext<ConvertArgs>,
     space: Option<SpaceSelector>,
     mode: Option<ModeName>,
     agent: AgentChange,
 ) -> Result<i32> {
-    let switching = to_agent_request(mode.clone(), agent.clone());
-    let space = ui::select_space(ctx, space, own_space(ctx, &switching)).await?;
+    let acting = converting(mode.clone(), agent.clone());
+    let space = ui::select_space(ctx, space, own_space(ctx, &acting)).await?;
     let switched = (crate::client::conversions::convert(space, mode, agent))
         .send(&ctx.paths)
         .await?;
     let name = Palette::stdout(ctx.json).paint(Style::Heading, &switched.space.name);
-    let to = &switched.to;
+    let AgentSwitch { to, mode, .. } = &*switched;
     let when = match switched.after_turn {
         true => "after the current turn",
         false => "now",
     };
+    let change = match switched.from.as_ref() == Some(to) {
+        true => format!("{to} restarts {name} in the {mode} mode {when}."),
+        false => format!(
+            "{to} takes over {name} in the {mode} mode {when}. The attached files will contain copies of the previous agent's sessions."
+        ),
+    };
     let text = format!(
-        "{to} takes over {name} {when}. The attached files will contain copies of the previous agent's sessions. shoal view {number} shows how far it is",
+        "{change} shoal view {number} shows how far it is",
         number = shoal_selectors::Selector::from(switched.space.number)
     );
     ctx.emit(&text, *switched)?;
@@ -53,7 +59,7 @@ fn own_space<'a>(ctx: &Context, acting: &'a Acting) -> Fallback<'a> {
     }
 }
 
-pub(super) fn to_agent_request(mode: Option<ModeName>, agent: AgentChange) -> Acting {
+pub(super) fn converting(mode: Option<ModeName>, agent: AgentChange) -> Acting {
     Acting::request(move |space| {
         crate::client::conversions::convert(space, mode.clone(), agent.clone())
     })

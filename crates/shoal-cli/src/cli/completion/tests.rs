@@ -611,7 +611,8 @@ fn names_config_defines_complete_from_its_settings() {
 fn config_arguments_complete_what_config_defines() {
     let fixed = |fixed| Some(Completion::Fixed(fixed));
     for (path, flag, values) in [
-        (&["convert", "agent"][..], "mode", Fixed::Modes),
+        (&["convert"][..], "mode", Fixed::Modes),
+        (&["convert"], "agent", Fixed::Agents),
         (&["start"], "git-profile", Fixed::GitProfiles),
         (&["acquire", "secret"], "name", Fixed::Secrets),
         (&["release", "secret"], "name", Fixed::Secrets),
@@ -1484,7 +1485,7 @@ fn a_conversion_completes_from_the_space_it_converts() {
         let typed = Typed::of(&crate::cli::Cli::command(), &words, Default::default());
         typed.converting
     };
-    assert!(typed("shoal convert agent codex --mode "));
+    assert!(typed("shoal convert "));
     assert!(!typed("shoal start --mode "));
 }
 
