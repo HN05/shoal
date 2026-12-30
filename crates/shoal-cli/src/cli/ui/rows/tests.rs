@@ -933,12 +933,21 @@ fn a_task_space_lists_as_running_while_this_machine_runs_its_build() {
     let path = std::path::Path::new("/checkout");
     let mut task = shoal_protocol::test_support::chat("seed", Some("repo"), "chat", path);
     task.instead.task = Some(crate::model::SpaceTask::SeedBuild);
-    let running: crate::model::RunningBuild = serde_json::from_value(serde_json::json!({
-        "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
-        "has_process": true,
-        "reservation": {"holds": 0, "reserves": 0},
-    }))
-    .unwrap();
+    let running = crate::model::RunningBuild {
+        kind: crate::state::QueueKind::SeedBuild,
+        repository_id: "repo".into(),
+        space_id: "seed".into(),
+        name: "seed".parse().unwrap(),
+        runs: None,
+        has_process: true,
+        reservation: crate::model::Reservation {
+            holds: shoal_protocol::byte_counts::ByteCount(0),
+            reserves: shoal_protocol::byte_counts::ByteCount(0),
+            predicted_from: None,
+        },
+        elsewhere: false,
+        repository: None,
+    };
     let statuses = Statuses {
         running: vec![running],
         ..Statuses::default()

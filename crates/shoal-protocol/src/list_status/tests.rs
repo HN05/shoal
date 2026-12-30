@@ -235,12 +235,21 @@ fn a_task_space_shows_its_queued_entry_until_its_build_runs() {
         "agent": "", "state": "queued", "created_at": 0, "space_id": "seed",
     }))
     .expect("a queue entry");
-    let running: RunningBuild = serde_json::from_value(serde_json::json!({
-        "kind": "seed_build", "repository_id": "repo", "space_id": "seed", "name": "seed",
-        "has_process": true,
-        "reservation": {"holds": 0, "reserves": 0},
-    }))
-    .expect("a running build");
+    let running = RunningBuild {
+        kind: crate::state::QueueKind::SeedBuild,
+        repository_id: "repo".into(),
+        space_id: "seed".into(),
+        name: "seed".parse().unwrap(),
+        runs: None,
+        has_process: true,
+        reservation: crate::model::Reservation {
+            holds: crate::byte_counts::ByteCount(0),
+            reserves: crate::byte_counts::ByteCount(0),
+            predicted_from: None,
+        },
+        elsewhere: false,
+        repository: None,
+    };
     let (queued, running) = (
         std::slice::from_ref(&queued),
         std::slice::from_ref(&running),

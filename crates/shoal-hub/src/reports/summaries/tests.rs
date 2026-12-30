@@ -40,12 +40,21 @@ fn a_task_space_reports_its_queued_seed_build_until_the_build_runs() {
         "agent": "", "state": "queued", "position": 1, "created_at": 0, "space_id": "task",
     }))
     .unwrap();
-    let build: RunningBuild = serde_json::from_value(serde_json::json!({
-        "kind": "seed_build", "repository_id": "repo", "space_id": "task", "name": "seed build",
-        "has_process": true,
-        "reservation": {"holds": 0, "reserves": 0},
-    }))
-    .unwrap();
+    let build = RunningBuild {
+        kind: shoal_protocol::state::QueueKind::SeedBuild,
+        repository_id: "repo".into(),
+        space_id: "task".into(),
+        name: "seed build".parse().unwrap(),
+        runs: None,
+        has_process: true,
+        reservation: shoal_protocol::model::Reservation {
+            holds: shoal_protocol::byte_counts::ByteCount(0),
+            reserves: shoal_protocol::byte_counts::ByteCount(0),
+            predicted_from: None,
+        },
+        elsewhere: false,
+        repository: None,
+    };
     let status = |builds: Vec<RunningBuild>| {
         let facts = SpaceFacts {
             parent: SpaceId::system(),

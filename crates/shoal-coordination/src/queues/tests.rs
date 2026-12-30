@@ -310,13 +310,22 @@ impl crate::daemon::Queue for OneBuild {
     }
 
     fn running_builds(&self) -> BoxFuture<'_, Result<Vec<shoal_protocol::model::RunningBuild>>> {
-        let build = serde_json::from_value(serde_json::json!({
-            "kind": "command", "repository_id": "repo", "space_id": "work",
-            "name": "work", "runs": "test",
-            "has_process": true,
-            "reservation": {"holds": 1024, "reserves": 2048},
-        }));
-        Box::pin(async move { Ok(vec![build.unwrap()]) })
+        let build = shoal_protocol::model::RunningBuild {
+            kind: shoal_protocol::state::QueueKind::Command,
+            repository_id: "repo".into(),
+            space_id: "work".into(),
+            name: "work".parse().unwrap(),
+            runs: Some("test".into()),
+            has_process: true,
+            reservation: shoal_protocol::model::Reservation {
+                holds: shoal_protocol::byte_counts::ByteCount(1024),
+                reserves: shoal_protocol::byte_counts::ByteCount(2048),
+                predicted_from: None,
+            },
+            elsewhere: false,
+            repository: None,
+        };
+        Box::pin(async move { Ok(vec![build]) })
     }
 
     fn launch_parents(
