@@ -1,5 +1,7 @@
 //! Verifies that an executable is an official Shoal release for a component,
 //! target and version, without running it.
+//!
+//! `scripts/release_signing.py` writes what this crate reads.
 
 mod keys;
 mod manifest;

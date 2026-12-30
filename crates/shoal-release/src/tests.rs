@@ -315,3 +315,21 @@ fn unusable_trusted_keys_are_refused() {
         assert_eq!(refusal(TrustedKeys::read(&text)), expected);
     }
 }
+
+/// `scripts/test_release_signing.py` checks that the script still writes this
+/// manifest for these executables.
+#[test]
+fn the_release_scripts_output_verifies() -> Result<()> {
+    let keys = TrustedKeys::read(include_str!("tests/fixtures/trusted-keys.txt"))?;
+    let manifest = Manifest::verify(
+        include_bytes!("tests/fixtures/release-manifest.json"),
+        include_str!("tests/fixtures/release-manifest.sig"),
+        &keys,
+    )?;
+    for (component, target) in EVERY_ARTIFACT {
+        let artifact = manifest.artifact(VERSION, component, target)?;
+        let bytes = format!("binary {}", artifact.asset());
+        artifact.copy_verified(bytes.as_bytes(), &mut io::sink())?;
+    }
+    Ok(())
+}

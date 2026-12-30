@@ -142,13 +142,16 @@ latest main without force-pushing.
 catches a damaged download. The privileged service will replace an executable
 that runs as root and needs evidence that no server, hub or user can forge.
 
-The verifier exists, but releases are not signed yet and no key is trusted.
-[#6751](https://git.henriknordvik.com/HN05/shoal/issues/6751) tracks the
-publication and where the signing keys live.
+The verifier and signing script exist, but releases are not signed yet and no
+key is trusted. [#6751](https://git.henriknordvik.com/HN05/shoal/issues/6751)
+tracks the publication and where the signing keys live.
 
 A signed release carries `release-manifest.json`, which names the component,
 target, version, size and digest of each Linux `shoal` and `shoal-privileged`,
 and `release-manifest.sig`, its Ed25519 signatures.
+[release_signing.py](../../scripts/release_signing.py) writes both. It signs
+only a manifest that covers exactly the release's executables, so signing
+needs no build output but the manifest.
 
 [shoal-release](../../crates/shoal-release/src/lib.rs) verifies them. It
 is a small crate so that the root-owned service can link it. Callers name the

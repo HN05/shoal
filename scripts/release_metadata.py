@@ -8,7 +8,9 @@ from urllib.error import HTTPError
 
 STABLE_VERSION = r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
 STABLE_TAG = re.compile("v" + STABLE_VERSION)
-TARGETS_FILE = Path(__file__).parents[1] / ".forgejo/scripts/release-targets.txt"
+SOURCE = Path(__file__).parents[1]
+TARGETS_FILE = SOURCE / ".forgejo/scripts/release-targets.txt"
+TRUSTED_KEYS_FILE = SOURCE / "crates/shoal-release/trusted-keys.txt"
 
 
 def http_error_message(error: HTTPError):
@@ -107,6 +109,12 @@ def binary_asset(version, platform, binary="shoal"):
 
 def app_archive(version, platform):
     return f"shoal-v{version}-{platform}-app.tar.gz"
+
+
+def trusted_keys(path=TRUSTED_KEYS_FILE):
+    """The base64 public keys that a build trusts, by name."""
+    lines = path.read_text().splitlines()
+    return dict(line.split() for line in lines if line.strip() and not line.startswith("#"))
 
 
 # The public API's OpenRPC document as the tag commits it, under one name in

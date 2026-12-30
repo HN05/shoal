@@ -6,8 +6,9 @@ use serde::Deserialize;
 
 use crate::TrustedKeys;
 
-/// Raise it only for a change that an installed verifier must refuse. It
-/// ignores fields, components and targets it does not know.
+/// Raise it, with `scripts/release_signing.py`, only for a change that an
+/// installed verifier must refuse. It ignores fields, components and targets
+/// it does not know.
 const FORMAT: u64 = 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

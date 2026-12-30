@@ -1,4 +1,6 @@
 from io import BytesIO
+from pathlib import Path
+import tempfile
 import unittest
 from urllib.error import HTTPError
 
@@ -22,6 +24,14 @@ class ReleaseMetadataTests(unittest.TestCase):
                         {"package": {"name": "shoal"}}):
             with self.subTest(manifest=invalid), self.assertRaises(ValueError):
                 metadata.manifest_version(invalid)
+
+    def test_trusted_keys_skip_comments_and_blank_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "keys"
+            for text, keys in [("# None yet\n", {}), ("# One\n\n2027 AAAA\n", {"2027": "AAAA"})]:
+                with self.subTest(text):
+                    path.write_text(text)
+                    self.assertEqual(metadata.trusted_keys(path), keys)
 
     def test_stable_version_and_tag_round_trip(self):
         for version, parts in (("0.0.0", (0, 0, 0)), ("12.34.56", (12, 34, 56))):
