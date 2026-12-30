@@ -80,7 +80,10 @@ fn restore_reopens_a_removed_workspace_with_its_unsaved_files() {
     assert_eq!(removed[0]["name"], "Scratch notes");
     assert_eq!(removed[0]["cause"], "manual");
 
-    let restored = fixture.ok(&["restore", &fixture.id("Scratch notes")])["reopened"][0].clone();
+    // A resumed agent still running would refuse the checkpoint's restore.
+    let restored =
+        fixture.ok(&["restore", &fixture.id("Scratch notes"), "--no-resume"])["reopened"][0]
+            .clone();
     assert_eq!(restored["space"]["name"], "Scratch notes");
     assert_eq!(restored["space"]["branch"], "scratch");
     assert_eq!(restored["space"]["state"], "ready");
