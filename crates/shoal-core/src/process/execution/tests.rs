@@ -1,17 +1,23 @@
 use super::*;
 
+/// A system program, whose environment macOS hides, that carries the marker of
+/// `test-execution` and runs until its `Child` drops.
+fn marked_shell(directory: &Path) -> tokio::process::Command {
+    let mut command = tokio::process::Command::new("sh");
+    command
+        .args(["-c", "echo running; read line"])
+        .current_dir(directory)
+        .env_clear()
+        .env(crate::env::EXECUTION_ID, "test-execution")
+        .stdin(std::process::Stdio::piped());
+    command
+}
+
 #[tokio::test]
 async fn unreadable_evidence_blocks_only_while_the_same_process_is_alive() {
     let workspace = tempfile::tempdir().unwrap();
     // Reading it again shows the marker where macOS does not hide it.
-    let mut child = tokio::process::Command::new("sleep")
-        .arg("60")
-        .current_dir(workspace.path())
-        .env_clear()
-        .env(crate::env::EXECUTION_ID, "test-execution")
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
+    let mut child = crate::test_support::spawn_marked_child(&mut marked_shell(workspace.path()));
     let identity = process::capture(child.id().unwrap()).unwrap().unwrap();
     let execution = Execution {
         narrowing: Default::default(),
@@ -55,12 +61,7 @@ async fn unreadable_evidence_blocks_only_while_the_same_process_is_alive() {
 async fn unreadable_evidence_outside_the_workspace_does_not_block() -> anyhow::Result<()> {
     use anyhow::Context;
     let (workspace, elsewhere) = (tempfile::tempdir()?, tempfile::tempdir()?);
-    let mut child = tokio::process::Command::new("sleep")
-        .arg("60")
-        .current_dir(elsewhere.path())
-        .env(crate::env::EXECUTION_ID, "test-execution")
-        .kill_on_drop(true)
-        .spawn()?;
+    let mut child = crate::test_support::spawn_marked_child(&mut marked_shell(elsewhere.path()));
     let identity = process::capture(child.id().context("child PID")?)?.context("child")?;
     let execution = Execution {
         narrowing: Default::default(),
@@ -131,12 +132,7 @@ async fn unreadable_evidence_blocks_after_its_head_exits_unless_the_head_is_olde
 -> anyhow::Result<()> {
     use anyhow::Context;
     let workspace = tempfile::tempdir()?;
-    let mut child = tokio::process::Command::new("sleep")
-        .arg("60")
-        .current_dir(workspace.path())
-        .env(crate::env::EXECUTION_ID, "test-execution")
-        .kill_on_drop(true)
-        .spawn()?;
+    let mut child = crate::test_support::spawn_marked_child(&mut marked_shell(workspace.path()));
     let identity = process::capture(child.id().context("child PID")?)?.context("child")?;
     let execution = Execution {
         narrowing: Default::default(),
