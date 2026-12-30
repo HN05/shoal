@@ -3,7 +3,9 @@
 //! goes on from. From the queuing on, it finishes. A daemon restart and the
 //! loss of its worker make the same recovery decision.
 use anyhow::{Context, Result, ensure};
+use shoal_protocol::events::EventDetails;
 use shoal_protocol::executions::ExecutionKind;
+use shoal_protocol::model::EventCause;
 use shoal_protocol::protocol::operations::Failure;
 use shoal_protocol::protocol::operations::preparation::{
     PreparationAction, PreparationEvent, PreparationStep,
@@ -298,16 +300,36 @@ pub fn action(state: PreparationState, record: &PreparationRecord) -> Result<Pre
     })
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum Subject<'a> {
+    Recorded,
+    /// With its removal, while the journal keeps that.
+    Removed(Option<&'a EventDetails>),
+}
+
 /// A preparation's record goes with its space's, so the preparation of a space
 /// no longer recorded ended with that space's removal.
-pub fn unrecorded(preparation: impl std::fmt::Display, space_recorded: bool) -> Failure {
-    match space_recorded {
-        true => Failure::Failed {
+pub fn unrecorded(preparation: impl std::fmt::Display, subject: Subject<'_>) -> Failure {
+    match subject {
+        Subject::Recorded => Failure::Failed {
             message: format!("preparation {preparation} ended without its worker"),
         },
-        false => Failure::Removed {
-            message: "the workspace was removed before its preparation finished".to_owned(),
+        Subject::Removed(removal) => Failure::Removed {
+            message: format!("{} before its preparation finished", removed(removal)),
         },
+    }
+}
+
+fn removed(removal: Option<&EventDetails>) -> String {
+    let Some(removal) = removal else {
+        return "the workspace was removed".to_owned();
+    };
+    let name = &removal.name;
+    match (removal.cause, &removal.repository_id) {
+        (Some(EventCause::Repository), Some(repository)) => {
+            format!("{name} was removed with its repository {repository}")
+        }
+        _ => format!("{name} was removed"),
     }
 }
 

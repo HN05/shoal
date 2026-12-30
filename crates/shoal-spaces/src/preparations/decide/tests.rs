@@ -1,3 +1,4 @@
+use shoal_protocol::events::SpaceEvent;
 use shoal_protocol::protocol::operations::Preparation;
 
 use super::*;
@@ -319,6 +320,36 @@ fn a_preparation_whose_workspace_is_gone_ends_failed() {
         );
         assert_eq!(ended.interrupt, matches!(event, Event::Cancel), "{event:?}");
     }
+}
+
+#[test]
+fn a_removed_workspaces_preparation_names_the_repository_it_went_with() {
+    let removal = |cause| EventDetails {
+        space_id: "w".into(),
+        worktree: None,
+        repository_id: Some("repo-id".into()),
+        name: "fix".into(),
+        cause: Some(cause),
+        error: None,
+        event: SpaceEvent::Removed { parent: None },
+    };
+    let message = |removal: Option<&EventDetails>| {
+        let failure = unrecorded("preparation/1", Subject::Removed(removal));
+        assert!(matches!(failure, Failure::Removed { .. }), "{failure:?}");
+        failure.message().unwrap().to_owned()
+    };
+    assert_eq!(
+        message(Some(&removal(EventCause::Repository))),
+        "fix was removed with its repository repo-id before its preparation finished"
+    );
+    assert_eq!(
+        message(Some(&removal(EventCause::Manual))),
+        "fix was removed before its preparation finished"
+    );
+    assert_eq!(
+        message(None),
+        "the workspace was removed before its preparation finished"
+    );
 }
 
 #[test]

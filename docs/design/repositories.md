@@ -94,6 +94,7 @@ supply that consent.
 A start can read the repository's checkout before it requests a workspace.
 If removal wins that race and the checkout disappears, report the removed
 repository by ID so the caller can distinguish removal from a Git failure.
+Report it too when the removal takes the workspace during its preparation.
 
 ## Contributions
 

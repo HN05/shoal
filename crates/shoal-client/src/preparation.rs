@@ -313,8 +313,8 @@ impl<'d, D: Daemon> Preparing<'d, D> {
                 Followed::Ended(Ended::Succeeded(outcome)) => {
                     return Ok(Followed::Ended(Ok(Prepared::try_from(*outcome)?)));
                 }
-                Followed::Ended(Ended::Failed(Failure::Removed { .. })) => {
-                    return Err(removed(&self.workspace));
+                Followed::Ended(Ended::Failed(Failure::Removed { message })) => {
+                    return Err(removed(message));
                 }
                 Followed::Ended(Ended::Failed(failure)) => self.failed = Some(failure),
             }
@@ -348,13 +348,10 @@ impl<'d, D: Daemon> Preparing<'d, D> {
     }
 }
 
-fn removed(workspace: &Workspace) -> anyhow::Error {
+fn removed(message: String) -> anyhow::Error {
     shoal_protocol::protocol::RemoteError {
         code: shoal_protocol::protocol::ErrorCode::NotFound,
-        message: format!(
-            "{} was removed before its preparation finished",
-            workspace.name
-        ),
+        message,
     }
     .into()
 }

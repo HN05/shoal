@@ -245,7 +245,7 @@ fn removal_gives_up(code: &mut Code, _: &Picks) -> Result<()> {
 fn removal_deletes(code: &mut Code, _: &Picks) -> Result<()> {
     code.removal = spec::Removal::Deleted;
     if code.state.take().is_some() {
-        let failure = decide::unrecorded("preparation/1", false);
+        let failure = decide::unrecorded("preparation/1", decide::Subject::Removed(None));
         code.ending = Some(Ending::Failed(failure));
     }
     code.working = false;

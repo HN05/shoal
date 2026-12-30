@@ -12,8 +12,9 @@ use shoal_store::operations::OperationId;
 use shoal_store::transitions::Transition;
 use shoal_store::{State, Write};
 
-use super::decide::{self, Decision, Ending, Event, Facts, Next};
+use super::decide::{self, Decision, Ending, Event, Facts, Next, Subject};
 use super::record::{PreparationRecord, PreparationState, PreparationSteps};
+use crate::events;
 use crate::space_operations::{SpaceOperation, SpaceOperationRecord, SpaceOperations};
 use crate::starts::waiting::records::StoredSteps;
 
@@ -302,8 +303,12 @@ pub(super) fn recover(
     agent_taken: bool,
 ) -> Result<Recovered> {
     if recorded(&tx.state(), id)?.is_none() {
-        let space_recorded = shoal_store::spaces::facts(&tx.state(), workspace).is_some();
-        let failure = decide::unrecorded(id, space_recorded);
+        let removal = events::removal(&tx.read(), workspace)?;
+        let subject = match shoal_store::spaces::exists(&tx.state(), workspace) {
+            true => Subject::Recorded,
+            false => Subject::Removed(removal.as_ref()),
+        };
+        let failure = decide::unrecorded(id, subject);
         return Ok(Recovered::Ended(Ending::Failed(failure)));
     }
     let preparing = bound(&tx.state(), id, lost)?;
