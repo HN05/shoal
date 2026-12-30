@@ -87,7 +87,7 @@ pub(super) fn redraw(tx: &Write<'_>, machine: &MemberId, changed: &[StoredRow]) 
             .collect()
     };
     for row in spaces {
-        let key = outline_key(machine, &SpaceId::from(row.id.as_str()));
+        let key = outline_key(machine, &SpaceId::from(row.id.clone()));
         let stored = state.get::<ReplicaOutlineKind>(&key);
         let Ok(drawn) = drawn(&state, row) else {
             continue;
