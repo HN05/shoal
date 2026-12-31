@@ -27,17 +27,29 @@ class StallTestCase(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
+        self.groups = set()
 
     def until(self, condition, waited_for):
         deadline = time.monotonic() + WAIT_SECONDS
         while not condition():
-            self.assertLess(time.monotonic(), deadline, f"{waited_for} never happened")
+            if time.monotonic() >= deadline:
+                self.fail(f"{waited_for} never happened:\n{self.own_processes()}")
             time.sleep(0.02)
+
+    def own_processes(self):
+        """The `ps` rows of the groups this test spawned and of its keepers,
+        which name its directory."""
+        header, *rows = subprocess.run(
+            ["ps", "-axww", "-o", "pid,ppid,pgid,stat,wchan,args"], stdout=subprocess.PIPE,
+            text=True).stdout.splitlines()
+        return "\n".join([header] + [row for row in rows if int(row.split()[2]) in self.groups
+                                     or str(self.directory) in row])
 
     def spawn(self, command, **options):
         """A process group led by `command`, killed when the test ends."""
         process = subprocess.Popen(command, start_new_session=True, stdin=subprocess.DEVNULL,
                                    **options)
+        self.groups.add(process.pid)
         self.addCleanup(process.wait)
         self.addCleanup(self.kill_group, process.pid)
         return process
@@ -50,7 +62,9 @@ class StallTestCase(unittest.TestCase):
             pass
 
     def announced(self, script, **options):
-        """`script` run by a shell as nextest runs a test."""
+        """`script` run by a shell as nextest runs a test. A shell stopped
+        while it starts a program may never show as stopped, so a script whose
+        state matters replaces the shell with `exec`."""
         return self.spawn([sys.executable, stall_tests.__file__, "announce", str(self.directory),
                            "sh", "-c", script, "--exact", "a::test"],
                           env={**os.environ, "NEXTEST_BINARY_ID": "some-crate"}, **options)
@@ -82,6 +96,36 @@ class StopTreeTests(StallTestCase):
         self.assertNotIn(state(test.pid), ("T", None))
         self.assertNotIn(state(child), ("T", None))
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "only Linux shows this wait as D")
+    def test_holds_a_test_stopped_while_it_starts_a_program(self):
+        # The new process opens the FIFO before its exec, which the kernel
+        # has the test wait for: a signal reaches the test only after that.
+        fifo, started = self.directory / "fifo", self.directory / "started"
+        os.mkfifo(fifo)
+        test = self.spawn(
+            [sys.executable, "-c",
+             "import os, pathlib, sys, time\n"
+             "os.posix_spawn('/bin/sh', ['sh', '-c', ':'], os.environ,\n"
+             "               file_actions=[(os.POSIX_SPAWN_OPEN, 0, sys.argv[1], os.O_RDONLY, 0)])\n"
+             "pathlib.Path(sys.argv[2]).touch()\n"
+             "time.sleep(300)\n", str(fifo), str(started)])
+        self.until(lambda: len(processes.running_tree(test.pid)) == 2 and state(test.pid) == "D",
+                   "the wait for the exec")
+        _, child = processes.running_tree(test.pid)
+        stopped = []
+
+        stall_tests.stop_tree(stall_tests.Member.of(test.pid), stopped)
+
+        self.assertEqual({member.pid for member in stopped}, {test.pid, child})
+        self.until(lambda: state(child) == "T", "the stop")
+        writer = os.open(fifo, os.O_RDWR)
+        self.addCleanup(os.close, writer)
+        self.assertEqual((state(test.pid), state(child)), ("D", "T"))
+        self.assertFalse(started.exists())
+        stall_tests.resume(stopped)
+        self.until(started.exists, "the start of the program")
+        self.assertNotIn(state(test.pid), ("T", None))
+
     def test_a_test_that_ended_first_is_not_stopped(self):
         test = self.spawn(["sleep", "300"])
         ended = stall_tests.Member.of(test.pid)
@@ -98,12 +142,13 @@ class StopTreeTests(StallTestCase):
 class KeeperTests(StallTestCase):
     def test_stops_an_announced_test_and_continues_it_at_its_own_end(self):
         with stall_tests.KeeperProcess(self.directory, stall_tests.Pause(3600, 0, 0)) as keeper:
-            test = self.announced("sleep 300")
+            test = self.announced("exec sleep 300")
             self.until(self.recorded, "the record")
             self.until(lambda: state(test.pid) == "T", "the stop")
 
             self.assertEqual(keeper.new_stalls(), {("some-crate", "a::test"): 0})
             self.assertEqual(keeper.new_stalls(), {})
+            self.assertEqual(state(test.pid), "T")
         self.assertNotIn(state(test.pid), ("T", None))
 
     def test_continues_a_test_once_its_pause_is_over(self):
@@ -127,7 +172,7 @@ class KeeperTests(StallTestCase):
             env={**os.environ, "PYTHONPATH": str(SCRIPTS)}, stdout=subprocess.PIPE, text=True)
         self.addCleanup(script.stdout.close)
         self.assertEqual(script.stdout.readline(), "ready\n")
-        test = self.announced("sleep 300")
+        test = self.announced("exec sleep 300")
         self.until(lambda: state(test.pid) == "T", "the stop")
 
         script.kill()
