@@ -208,12 +208,35 @@ impl Spaces {
         let Some(worktree) = worktree else {
             return self.workspace(selector).await;
         };
-        // The user, whom no selector names as a space, has accesses too.
-        let space = match selector.selects_root() {
-            true => SpaceId::root(),
-            false => self.select_space_id(selector).await?,
-        };
+        let space = self.accessor_id(selector).await?;
         self.prepared_workspace(&space, worktree).await
+    }
+
+    /// [`Self::workspace_at`] to read it, for which any access to `worktree`
+    /// is enough.
+    pub async fn read_workspace_at(
+        &self,
+        selector: &SpaceSelector,
+        worktree: Option<&shoal_ids::worktree_ids::WorktreeId>,
+    ) -> Result<Workspace> {
+        let Some(worktree) = worktree else {
+            return self.workspace(selector).await;
+        };
+        let space = self.accessor_id(selector).await?;
+        let accesses = crate::accesses::records::accessors(&self.store.state(), worktree);
+        ensure!(
+            accesses.iter().any(|access| access.space == space),
+            "{space} has no access to worktree {worktree}"
+        );
+        self.workspace_in(&space, worktree).await
+    }
+
+    /// The user, whom no selector names as a space, has accesses too.
+    async fn accessor_id(&self, selector: &SpaceSelector) -> Result<SpaceId> {
+        match selector.selects_root() {
+            true => Ok(SpaceId::root()),
+            false => self.select_space_id(selector).await,
+        }
     }
 
     pub async fn worktree_setup(

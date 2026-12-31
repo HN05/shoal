@@ -244,6 +244,22 @@ async fn a_chat_inspects_a_worktree_it_writes_without_leases_of_its_own() {
 }
 
 #[tokio::test]
+async fn only_a_space_with_access_to_a_worktree_inspects_it() {
+    let (_root, manager, workspace) = fixture("exit 0").await;
+    let chat = crate::daemon::test_support::chat(&manager, "reader", "chat", None, None).await;
+    let selector = SpaceSelector::id(&chat.id);
+    let worktree = &workspace.repository.worktree.id;
+    let inspect = || (manager.spaces).inspect_workspace_at(&*manager, &selector, Some(worktree));
+
+    let refused = inspect().await.unwrap_err().to_string();
+    grant(&manager, &chat.id, (&workspace, crate::model::Access::Read)).await;
+    let inspection = inspect().await.unwrap();
+
+    assert!(refused.contains("has no access to worktree"), "{refused}");
+    assert_eq!(&inspection.workspace.repository.worktree.id, worktree);
+}
+
+#[tokio::test]
 async fn a_setup_in_a_worktree_its_space_only_reads_is_refused() {
     let (_root, manager, workspace) = fixture("exit 0").await;
 

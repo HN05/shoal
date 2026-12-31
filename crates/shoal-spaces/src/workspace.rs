@@ -127,7 +127,7 @@ impl Spaces {
         selector: &SpaceSelector,
         worktree: Option<&shoal_ids::worktree_ids::WorktreeId>,
     ) -> Result<Inspection> {
-        let workspace = self.workspace_at(selector, worktree).await?;
+        let workspace = self.read_workspace_at(selector, worktree).await?;
         let simulators = daemon.leases().list_simulators(Some(&workspace.id)).await?;
         let SpaceRecords {
             issues,

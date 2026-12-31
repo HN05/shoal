@@ -26,13 +26,30 @@ pub async fn configured_environment(
     paths: &CommandPaths,
     space: &Space,
 ) -> Result<BTreeMap<String, OsString>> {
-    // The user, whom no request takes as a space, has the repository's settings
-    // in a worktree of theirs, and no ports.
-    let target = match space.id.is_root() {
-        true => ConfigTarget::chat(space),
-        false => ConfigTarget::space(space),
-    };
-    let settings = of(paths, target).await?;
+    // No request takes the user as a space.
+    if space.id.is_root() {
+        return repository_environment(paths, space).await;
+    }
+    let settings = of(paths, ConfigTarget::space(space)).await?;
+    render(paths, space, &settings, &ports(paths, space).await?).await
+}
+
+/// The environment the repository of `space` configures, without the settings
+/// and ports of the space itself.
+pub async fn repository_environment(
+    paths: &CommandPaths,
+    space: &Space,
+) -> Result<BTreeMap<String, OsString>> {
+    let settings = of(paths, ConfigTarget::chat(space)).await?;
+    render(paths, space, &settings, &[]).await
+}
+
+async fn render(
+    paths: &CommandPaths,
+    space: &Space,
+    settings: &Effective,
+    ports: &[PortReservation],
+) -> Result<BTreeMap<String, OsString>> {
     let repo = repository(paths, space).await?;
     // Only the daemon creates them; tools create a missing cache, and
     // the daemon gives out hooks with the temporary directory created.
@@ -44,7 +61,7 @@ pub async fn configured_environment(
         &settings.env,
         space,
         repo.as_ref().map(Repository::display_name),
-        &ports(paths, space).await?,
+        ports,
         &caches,
         space.tmp_dir.as_deref(),
     ))
@@ -61,12 +78,12 @@ async fn repository(paths: &CommandPaths, space: &Space) -> Result<Option<Reposi
 
 async fn ports(paths: &CommandPaths, space: &Space) -> Result<Vec<PortReservation>> {
     match space.worktree() {
-        Some(_) if !space.id.is_root() => Ok(crate::client::workspaces::inspect(
-            SpaceSelector::id(&space.id),
-        )
-        .send(paths)
-        .await?
-        .ports),
+        Some(_) => Ok(
+            crate::client::workspaces::inspect(SpaceSelector::id(&space.id))
+                .send(paths)
+                .await?
+                .ports,
+        ),
         _ => Ok(Vec::new()),
     }
 }

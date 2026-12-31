@@ -16,7 +16,8 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{
     config::answers::NamedCommand,
-    model::{EnteredWorktree, Space, WorktreeRef, WorktreeSelector},
+    model::{EnteredWorktree, Space, WorktreeSelector},
+    reach::Question,
     space_names::SpaceSelector,
 };
 
@@ -79,8 +80,8 @@ pub(in crate::cli::commands) async fn edit_entered(
 
 /// Open a worktree as the space with access to it.
 async fn edit_worktree(ctx: &Context, picked: EnteredWorktree, args: Vec<OsString>) -> Result<i32> {
-    if picked.space.is_root() {
-        return edit_as_the_user(ctx, &picked.worktree, args).await;
+    if !runs_commands(ctx, &picked.space).await? {
+        return edit_untracked(ctx, picked, args).await;
     }
     let space = SpaceSelector::Id(picked.space);
     if configures_edit(ctx, &space).await? {
@@ -91,13 +92,27 @@ async fn edit_worktree(ctx: &Context, picked: EnteredWorktree, args: Vec<OsStrin
     shoal_workers::execution::run_command(ctx.caller(), space, command, None).await
 }
 
-async fn edit_as_the_user(
+/// Whether Shoal runs commands as `space`: the user has no record, and a
+/// chat runs only its agent.
+async fn runs_commands(ctx: &Context, space: &SpaceId) -> Result<bool> {
+    if space.is_root() {
+        return Ok(false);
+    }
+    let selector = SpaceSelector::id(space);
+    let space = crate::client::spaces::present_space(&ctx.paths, &selector, Question::Read)
+        .await?
+        .with_context(|| format!("no space {selector}"))?;
+    Ok(space.worktree().is_some())
+}
+
+async fn edit_untracked(
     ctx: &Context,
-    worktree: &WorktreeRef,
+    picked: EnteredWorktree,
     args: Vec<OsString>,
 ) -> Result<i32> {
-    let user = SpaceSelector::id(&SpaceId::root());
-    let inspection = crate::client::workspaces::inspect_in(user, Some(worktree.id.clone()))
+    let worktree = &picked.worktree;
+    let space = SpaceSelector::Id(picked.space);
+    let inspection = crate::client::workspaces::inspect_in(space, Some(worktree.id.clone()))
         .send(&ctx.paths)
         .await?;
     let space = Space::from(inspection.workspace);

@@ -5,13 +5,20 @@ const SETUP: &str = "#!/bin/sh\nprintf ran > .setup-ran\n\
     test \"$(cat \"$HOME/fail-setup\" 2>/dev/null)\" != \"$(basename \"$PWD\")\"\n";
 
 fn share_worktree(fixture: &Fixture, worker: &Value, holder: &str) {
+    give_worktree(fixture, worker, "write", holder);
+}
+
+/// Gives `space` `access` to the worktree of `worker`, whose selector it
+/// returns.
+fn give_worktree(fixture: &Fixture, worker: &Value, access: &str, space: &str) -> String {
     let listed = fixture.ok(&["worktree", "ls"]);
     let number = (listed.as_array().unwrap().iter())
         .find(|listed| listed["worktree"]["path"] == worker["path"])
         .map(|listed| listed["worktree"]["number"].clone())
         .unwrap_or_else(|| panic!("{listed}"));
     let worktree = format!("w{number}");
-    fixture.ok(&["worktree", "write", &worktree, "-s", holder]);
+    fixture.ok(&["worktree", access, &worktree, "-s", space]);
+    worktree
 }
 
 /// A worker's worktree that a second space holds, after both went: its
@@ -216,4 +223,60 @@ fn edit_inside_a_worktree_the_user_holds_opens_that_worktree() {
 
     assert!(output.status.success(), "{}", printed(&output));
     assert_eq!(String::from_utf8_lossy(&output.stdout), path);
+}
+
+/// A chat's ID, and a worker started after it.
+fn chat_and_worker(fixture: &Fixture) -> (String, Value) {
+    let repo = fixture.repo.to_str().unwrap();
+    let repository = fixture.ok(&["repo", "add", repo]);
+    fixture.chat_at(&repository, "talk", Value::Null);
+    let worker = fixture.started(&[repo, "--branch", "work"]);
+    (fixture.id("talk"), worker)
+}
+
+#[test]
+fn edit_opens_a_worktree_that_only_a_chat_holds() {
+    let fixture = Fixture::new();
+    commit_resource_config(
+        &fixture.repo,
+        "[commands]\nedit = ['sh', '-c', 'echo \"$GREETING $1 $PWD\" > \"$HOME/edited\"', 'edit', '{branch}']\n\
+         [env]\nGREETING = 'hello'\n",
+    );
+    let (chat, worker) = chat_and_worker(&fixture);
+    let worktree = give_worktree(&fixture, &worker, "write", &chat);
+    fixture.ok(&["rm", "--wait", worker["id"].as_str().unwrap(), "--yes"]);
+    let edited = fixture.root.path().join("edited");
+    let opened = format!("hello work {}\n", worker["path"].as_str().unwrap());
+
+    let (output, rows) = fixture.pick(&["edit"], "0", "");
+
+    assert!(output.status.success(), "{}\n{rows}", printed(&output));
+    assert_eq!(rows.lines().count(), 1, "{rows}");
+    assert_eq!(fs::read_to_string(&edited).unwrap(), opened);
+
+    fs::remove_file(&edited).unwrap();
+    let named = fixture.run(&["edit", &worktree]);
+
+    assert!(named.status.success(), "{}", printed(&named));
+    assert_eq!(fs::read_to_string(&edited).unwrap(), opened);
+}
+
+#[test]
+fn edit_opens_a_worktree_through_a_chat_that_only_reads_it() {
+    let fixture = Fixture::new();
+    commit_resource_config(
+        &fixture.repo,
+        "[commands]\nedit = ['sh', '-c', 'pwd > \"$HOME/edited\"']\n",
+    );
+    let (chat, worker) = chat_and_worker(&fixture);
+    give_worktree(&fixture, &worker, "read", &chat);
+
+    let (output, rows) = fixture.pick(&["edit"], "0", "");
+
+    assert!(output.status.success(), "{}\n{rows}", printed(&output));
+    assert!(rows.lines().next().unwrap().contains("talk"), "{rows}");
+    assert_eq!(
+        fs::read_to_string(fixture.root.path().join("edited")).unwrap(),
+        format!("{}\n", worker["path"].as_str().unwrap())
+    );
 }

@@ -156,8 +156,8 @@ It opens that worktree as the picked space, whose `edit` command gets the
 worktree's directory name, branch and path for `{workspace}`, `{branch}` and
 `{path}`. A command with `{diff_base}` works only in a space's own worktree.
 
-A worktree you have access to yourself, as `s0 user` in `shoal worktree ls`,
-opens in its own directory with the `edit` command and `[env]` of the
+A worktree opened through a chat, or through your own access as `s0 user` in
+`shoal worktree ls`, opens in its own directory with the `edit` command and `[env]` of the
 repository's checkout. Shoal does not track that editor, and it does not wait
 for memory.
 
