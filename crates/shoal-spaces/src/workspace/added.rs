@@ -111,7 +111,7 @@ impl Spaces {
                 path.display()
             );
         }
-        let repo = (self.chat_repository(&**daemon, space).await?)
+        let repo = (self.space_repository(&**daemon, space).await?)
             .context("a space without a repository holds its worktrees")?;
         let mut added = added;
         if let WorktreeStart::Branch { base, .. } = &mut added.start

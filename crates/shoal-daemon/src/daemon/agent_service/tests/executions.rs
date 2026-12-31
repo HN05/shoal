@@ -915,10 +915,15 @@ async fn command_reservation(
     state: WorkspaceState,
 ) -> Result<()> {
     manager.spaces.set_state(&workspace.id, state, None).await?;
-    let workspace = workspace.clone();
+    let (space, worktree) = (
+        workspace.id.clone(),
+        workspace.repository.worktree.id.clone(),
+    );
     manager
         .store
-        .write(move |tx| ExecutionKind::Command.reserve(tx, &AgentRecords, &workspace, None))
+        .write(move |tx| {
+            ExecutionKind::Command.reserve(tx, &AgentRecords, (&space, &worktree), None)
+        })
         .await
 }
 

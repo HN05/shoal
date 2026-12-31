@@ -16,7 +16,7 @@ pub(super) struct ImmediateStart {
 
 impl ImmediateStart {
     pub fn read(state: &State, records: &dyn Records, space: &SpaceId) -> Self {
-        let claimed_chat = shoal_store::spaces::is_chat(state, space)
+        let claimed_chat = shoal_store::spaces::lacks_worktree(state, space)
             && records.pool().pool_claims(state).iter().any(|claim| {
                 claim.space == *space
                     && claim.step == ClaimStep::Claimed

@@ -34,7 +34,7 @@ use crate::state::WorkspaceState;
 /// so a removal record taken during removal holds its final links; a chat
 /// takes them whenever it runs.
 pub(crate) fn ensure_accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<()> {
-    if space::is_chat(db.state(), id) {
+    if space::lacks_worktree(db.state(), id) {
         return Ok(());
     }
     crate::daemon::target_checks::linking(state(db, id)?).require()
@@ -43,7 +43,7 @@ pub(crate) fn ensure_accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<()> {
 /// Whether the workspace still exists and its state takes link changes now,
 /// or the chat still runs.
 pub(crate) fn accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
-    if space::is_chat(db.state(), id) {
+    if space::lacks_worktree(db.state(), id) {
         return Ok(true);
     }
     let state = shoal_store::spaces::workspace_state(db.state(), id);

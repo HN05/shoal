@@ -563,7 +563,7 @@ pub fn insert_launch(
 
 fn launch_workspace<'a>(state: &State, launch: &'a Launch) -> Result<Option<&'a SpaceId>> {
     Ok(match &launch.space {
-        Some(space) if shoal_store::spaces::is_workspace(state, space) => Some(space),
+        Some(space) if shoal_store::spaces::has_worktree(state, space) => Some(space),
         _ => None,
     })
 }

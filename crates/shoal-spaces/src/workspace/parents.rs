@@ -269,7 +269,7 @@ fn assign(
         "the workspace is being removed"
     );
     let current = crate::tree::parent_id(&tx.state(), workspace)?;
-    if current == parent.id || shoal_store::spaces::is_workspace(&tx.state(), &current) {
+    if current == parent.id || shoal_store::spaces::has_worktree(&tx.state(), &current) {
         return Ok(());
     }
     ensure!(

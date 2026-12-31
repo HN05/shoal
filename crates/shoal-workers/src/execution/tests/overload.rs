@@ -144,7 +144,7 @@ async fn chat_restore_child() {
     let records = crate::homes::records(&paths, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
-    let home = records.home().unwrap();
+    let home = records.home();
     assert_eq!(home.path(), checkout);
 
     let session = "s1".into();
@@ -164,8 +164,8 @@ async fn chat_restore_child() {
 
     // It continues its session, told the chat's rules again, with the
     // hooks of a chat and its directories: `/tmp`, the default agent
-    // directory, its repository's workspaces directory, where it works in
-    // the children it splits, and its temporary directory.
+    // directory, and its repository's workspaces directory, where it works in
+    // the children it splits and which holds its temporary directory.
     let settings = crate::settings::of(
         &paths,
         crate::protocol::ConfigTarget::Space(SpaceSelector::id(&chat.id)),
@@ -180,11 +180,9 @@ async fn chat_restore_child() {
     );
     assert!(!rules.is_empty());
     let tool = &crate::ai::tools(&Default::default())["claude"];
-    let hooks =
-        crate::agents::hook_args(tool.integration, crate::agents::AgentSpace::Chat, false).unwrap();
-    let tmp_dir = fs::canonicalize(chat.tmp_dir.unwrap()).unwrap();
+    let hooks = crate::agents::hook_args(tool.integration, (&records.space).into(), false).unwrap();
     let workspaces_dir = fs::canonicalize(workspace.path.parent().unwrap()).unwrap();
-    let directories = [fs::canonicalize("/tmp").unwrap(), workspaces_dir, tmp_dir];
+    let directories = [fs::canonicalize("/tmp").unwrap(), workspaces_dir];
     let expected: Vec<std::ffi::OsString> = ["claude-fixture", "--resume", "s1"]
         .into_iter()
         .map(std::ffi::OsString::from)
@@ -307,7 +305,7 @@ async fn moved_chat_restore_child() {
     steps.reach("resolving the restore");
     let recovery = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        records.home().unwrap(),
+        records.home(),
         restored,
         None,
         idle,
@@ -396,6 +394,11 @@ async fn built_in_restore_child() {
     let (_root, manager, workspace, serving) = fixture().await;
     // The daemon as the workspace's wrapper reaches it.
     let paths = CommandPaths::new(manager.paths.clone(), None);
+    let space = crate::model::Space::from(workspace.clone());
+    let home = crate::agents::AgentHome {
+        space: &space,
+        repository: None,
+    };
     fs::write(
         workspace.path.join(".shoal.toml"),
         "[agents.profiles.codex]\ncommand = ['codex-fixture', '{args}']\n[agents.profiles.claude]\ncommand = ['claude-fixture', '{args}']\n",
@@ -422,7 +425,7 @@ async fn built_in_restore_child() {
     ] {
         let recovery = crate::execution::restore::resolve(
             crate::caller::Caller::of(&paths),
-            &workspace,
+            home,
             restored(agent, None),
             handoff,
             Default::default(),
@@ -453,7 +456,7 @@ async fn built_in_restore_child() {
         let rules = crate::agents::restored_instruction_args(
             (&settings, crate::agents::TypedPrompts::Unavailable),
             &agent.into(),
-            &workspace,
+            home,
             &"worker".into(),
         );
         assert!(!rules.is_empty());
@@ -481,7 +484,7 @@ async fn built_in_restore_child() {
     ] {
         let recovery = crate::execution::restore::resolve(
             crate::caller::Caller::of(&paths),
-            &workspace,
+            home,
             restored(agent, Some(&"s1".into())),
             None,
             Default::default(),
@@ -508,7 +511,7 @@ async fn built_in_restore_child() {
     };
     let recovery = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         triage,
         None,
         Default::default(),
@@ -562,7 +565,7 @@ async fn built_in_restore_child() {
         };
         let recovery = crate::execution::restore::resolve(
             crate::caller::Caller::of(&paths),
-            &workspace,
+            home,
             restored,
             None,
             Default::default(),
@@ -579,7 +582,7 @@ async fn built_in_restore_child() {
     }
     let unsupported = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         restored("custom", None),
         None,
         Default::default(),
@@ -595,7 +598,7 @@ async fn built_in_restore_child() {
     .unwrap();
     let overridden = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         restored("codex", None),
         Some("handoff"),
         Default::default(),
@@ -615,7 +618,7 @@ async fn built_in_restore_child() {
     .unwrap();
     let prompted = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         restored("codex", None),
         Some("handoff"),
         Default::default(),
@@ -633,7 +636,7 @@ async fn built_in_restore_child() {
     );
     let prompted = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         restored("codex", None),
         None,
         Default::default(),
@@ -664,7 +667,7 @@ async fn built_in_restore_child() {
     };
     let kept = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         with_model(&codex),
         None,
         Default::default(),
@@ -678,7 +681,7 @@ async fn built_in_restore_child() {
     // A tool that cannot take it refuses the restore, which waits.
     let refused = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         with_model(&custom),
         None,
         Default::default(),
@@ -693,7 +696,7 @@ async fn built_in_restore_child() {
     .unwrap();
     let off = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         with_model(&codex),
         None,
         Default::default(),
@@ -714,7 +717,7 @@ async fn built_in_restore_child() {
     };
     let told = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         restored("codex", None),
         None,
         ending,
@@ -735,7 +738,7 @@ async fn built_in_restore_child() {
     ending.turn = Some(crate::state::AgentState::Idle);
     let waits = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
-        &workspace,
+        home,
         restored("codex", None),
         None,
         ending,
@@ -756,7 +759,7 @@ async fn built_in_restore_child() {
     let opens = async || {
         let resolved = crate::execution::restore::resolve(
             crate::caller::Caller::of(&paths),
-            &workspace,
+            home,
             restored("codex", None),
             None,
             ending,

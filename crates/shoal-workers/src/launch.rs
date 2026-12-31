@@ -22,11 +22,13 @@ use crate::{
     client::connection::CommandPaths,
     config::{Effective, modes, templates},
     env::Environment,
-    model::{RemovedSpace, Workspace},
+    model::RemovedSpace,
     protocol::ConfigTarget,
     subject::Subject,
 };
-use shoal_ids::{agent_session_ids::AgentSessionId, execution_ids::ExecutionId};
+use shoal_ids::{
+    agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
+};
 use shoal_protocol::executions::NewSession;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -196,8 +198,8 @@ fn noted(brief: templates::Brief, note: Option<&str>) -> templates::Brief {
     }
 }
 
-/// A chat's agent that takes no instructions apart from its first message, as
-/// `takes_instructions` says, gets them there. They go ahead of its subject, or
+/// The agent of a space without a worktree that takes no instructions apart from
+/// its first message, as `takes_instructions` says, gets them there. They go ahead of its subject, or
 /// else of the request to wait for the user, since they start a turn before the
 /// user speaks.
 fn delivered(
@@ -205,7 +207,7 @@ fn delivered(
     home: AgentHome<'_>,
     takes_instructions: bool,
 ) -> templates::Brief {
-    if takes_instructions || matches!(home, AgentHome::Workspace(_)) {
+    if takes_instructions || home.space.worktree().is_some() {
         return brief;
     }
     let templates::Brief {
@@ -271,7 +273,7 @@ pub async fn launch_agent(
     mut args: Vec<String>,
     options: LaunchOptions,
 ) -> Result<i32> {
-    let home = space.home()?;
+    let home = space.home();
     let target = ConfigTarget::Space(SpaceSelector::id(home.id()));
     let settings = crate::settings::of(caller.paths, target).await?;
     let integration = agent_integration(&settings, &agent);
@@ -398,7 +400,7 @@ pub fn interrupt_key(settings: &Effective, name: &Agent) -> Option<&'static str>
 }
 
 /// Resuming does not trust it as a launch does. Failures only warn.
-pub async fn trust_resumed(caller: Caller<'_>, workspace: &Workspace, removed: &RemovedSpace) {
+pub async fn trust_resumed(caller: Caller<'_>, space: &SpaceId, removed: &RemovedSpace) {
     let stopped = removed
         .agents
         .iter()
@@ -409,69 +411,58 @@ pub async fn trust_resumed(caller: Caller<'_>, workspace: &Workspace, removed: &
         .iter()
         .filter(|last| last.session.is_some())
         .map(|last| last.agent.clone());
-    trust_for(caller, workspace, stopped.chain(last).collect()).await;
+    trust_for(caller, space, stopped.chain(last).collect()).await;
 }
 
 /// Failures only warn.
-async fn trust_for(caller: Caller<'_>, workspace: &Workspace, agents: Vec<Agent>) {
-    let paths = caller.paths;
-    let settings =
-        match crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(&workspace.id)))
-            .await
-        {
-            Ok(settings) => settings,
-            Err(error) => {
-                eprintln!(
-                    "warning: cannot trust {} for its agents: {error:#}",
-                    workspace.path.display()
-                );
-                return;
-            }
-        };
-    for name in &agents {
-        if let Some(trust) = agent_integration(&settings, name).trust_file() {
-            let profile = &settings.launch(name).environment;
-            let home = AgentHome::Workspace(workspace);
-            let added = crate::homes::dirs(paths, home, &settings, name).await;
-            trust::tracked(trust, caller, workspace, profile, &added).await;
-        }
+async fn trust_for(caller: Caller<'_>, space: &SpaceId, agents: Vec<Agent>) {
+    if agents.is_empty() {
+        return;
+    }
+    match crate::homes::records(caller.paths, &SpaceSelector::id(space)).await {
+        Ok(records) => trust(caller, &records, &agents).await,
+        Err(error) => eprintln!("warning: cannot trust the agents' directories: {error:#}"),
     }
 }
 
-/// A restore can give it directories its launch did not, such as, for a chat
+/// A restore can give it directories its launch did not, such as, for a space
 /// without a repository, those of the repositories registered since. Failures
 /// only warn.
 pub async fn trust_restored(caller: Caller<'_>, space: &HomeRecords, name: &Agent) {
+    trust(caller, space, std::slice::from_ref(name)).await;
+}
+
+async fn trust(caller: Caller<'_>, space: &HomeRecords, agents: &[Agent]) {
     let paths = caller.paths;
-    let settings = match space.home() {
-        Ok(home) => crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(home.id()))),
-        // A chat without a home runs nowhere to trust.
-        Err(_) => return,
-    };
-    match settings.await {
-        Ok(settings) => {
-            if let Some(trust) = agent_integration(&settings, name).trust_file() {
-                trust_tracked(caller, trust, space, &settings, name).await;
-            }
-        }
+    let home = space.home();
+    let target = ConfigTarget::Space(SpaceSelector::id(home.id()));
+    let settings = match crate::settings::of(paths, target).await {
+        Ok(settings) => settings,
         Err(error) => {
-            eprintln!("warning: cannot trust the restored agent's directories: {error:#}")
+            eprintln!(
+                "warning: cannot trust {} for its agents: {error:#}",
+                home.path().display()
+            );
+            return;
+        }
+    };
+    for name in agents {
+        if let Some(file) = agent_integration(&settings, name).trust_file() {
+            trust_tracked(caller, file, home, &settings, name).await;
         }
     }
 }
 
 async fn trust_tracked(
     caller: Caller<'_>,
-    trust: &TrustFile,
-    space: &HomeRecords,
+    file: &TrustFile,
+    home: AgentHome<'_>,
     settings: &Effective,
     name: &Agent,
 ) {
-    let paths = caller.paths;
-    let Ok(home) = space.home() else { return };
     let profile = &settings.launch(name).environment;
-    let added = crate::homes::dirs(paths, home, settings, name).await;
-    trust::space(trust, caller, space, profile, &added).await;
+    let added = crate::homes::dirs(caller.paths, home, settings, name).await;
+    trust::space(file, caller, home, profile, &added).await;
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ fn chat_dir_args(
 ) -> Vec<OsString> {
     let name = Agent::from(name);
     let paths = Paths::for_test(home);
-    let directories = chat_dirs(settings, &name, &paths, chat, workspaces_dirs);
+    let directories = space_dirs(settings, &name, &paths, chat, workspaces_dirs);
     add_dir_args(settings, &name, &directories)
 }
 
@@ -78,7 +78,7 @@ fn a_restored_agent_whose_mode_is_gone_gets_the_default_rules() {
         restored_instruction_args(
             (&settings, crate::agents::TypedPrompts::Unavailable),
             &"claude".into(),
-            &workspace,
+            home_of(&workspace),
             mode,
         )
     };
@@ -87,7 +87,14 @@ fn a_restored_agent_whose_mode_is_gone_gets_the_default_rules() {
     assert_eq!(told(&"removed".into()), kept);
 }
 
-fn workspace() -> crate::model::Workspace {
+fn home_of(space: &Space) -> AgentHome<'_> {
+    AgentHome {
+        space,
+        repository: None,
+    }
+}
+
+fn workspace() -> Space {
     serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "started_at": 0, "worktree_id": "id", "workdir": {"kind": "worktree", "path": "/work/topic", "id": "id", "branch": "topic"},
@@ -141,7 +148,7 @@ fn chat(
 }
 
 #[test]
-fn a_chat_agent_gets_its_repositorys_workspaces_and_temporary_directories() {
+fn an_agent_gets_its_repositorys_workspaces_and_a_temporary_directory_outside_them() {
     let defaults = crate::config::Config::from_toml("")
         .unwrap()
         .resolve(&crate::config::repo::ConfigLayers::default())
@@ -161,6 +168,16 @@ fn a_chat_agent_gets_its_repositorys_workspaces_and_temporary_directories() {
             workspaces[0].clone().into(),
             "--add-dir".into(),
             cache.join("chat-id").into()
+        ]
+    );
+    let workspaces = [cache.clone()];
+    assert_eq!(
+        chat_dir_args(&defaults, "codex", home.path(), &chat, &workspaces),
+        [
+            OsString::from("--add-dir"),
+            fs::canonicalize("/tmp").unwrap().into(),
+            "--add-dir".into(),
+            fs::canonicalize(&cache).unwrap().into(),
         ]
     );
 }
@@ -189,11 +206,7 @@ fn a_chat_without_a_repository_gets_every_registered_workspaces_directory() {
         repository("other", &other),
     ];
     let given = |chat: &Space| {
-        let home = AgentHome::Chat {
-            chat,
-            home: crate::model::ChatHome::Root(Path::new("/root")),
-            repo: None,
-        };
+        let home = home_of(chat);
         let workspaces_dirs = home.workspaces_dirs(&registered).unwrap();
         home.dirs(
             &defaults,
@@ -212,12 +225,7 @@ fn a_chat_without_a_repository_gets_every_registered_workspaces_directory() {
     let of_other = chat("chat", Some("other"), None);
     assert_eq!(given(&of_other), [tmp, other]);
     let gone = chat("chat", Some("gone"), None);
-    let home = AgentHome::Chat {
-        chat: &gone,
-        home: crate::model::ChatHome::Root(Path::new("/root")),
-        repo: None,
-    };
-    assert!(home.workspaces_dirs(&registered).is_err());
+    assert!(home_of(&gone).workspaces_dirs(&registered).is_err());
 }
 
 #[test]
@@ -232,14 +240,7 @@ fn workspace_and_chat_agents_start_the_mcp_servers_of_their_settings() {
     let user_home = tempfile::tempdir().unwrap();
     let workspace = workspace();
     let chat = chat("chat", Some("repo"), None);
-    let homes = [
-        AgentHome::Workspace(&workspace),
-        AgentHome::Chat {
-            chat: &chat,
-            home: crate::model::ChatHome::Root(Path::new("/root")),
-            repo: Some("repo"),
-        },
-    ];
+    let homes = [home_of(&workspace), home_of(&chat)];
     let mcp = |settings: &Effective, name: &str, space: AgentHome| -> Vec<String> {
         let args = space.args(
             settings,
@@ -283,7 +284,7 @@ fn a_workspace_agent_gets_the_worktrees_it_reads_but_not_its_own() {
         {"worktree": {"id": "read", "number": 2, "path": "/work/read"}, "access": "read"},
     ]))
     .unwrap();
-    let dirs = AgentHome::Workspace(&workspace).dirs(
+    let dirs = home_of(&workspace).dirs(
         &defaults,
         &"codex".into(),
         &Paths::for_test(home.path()),

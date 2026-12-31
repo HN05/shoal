@@ -79,7 +79,7 @@ impl RestoreCommand<'_> {
         let fields = [(PROMPT, prompt)];
         crate::homes::expand(
             self.paths,
-            self.home,
+            self.home.space,
             commands,
             self.name.name(),
             args,
@@ -203,7 +203,7 @@ async fn resolve_in(
 ) -> Result<Recovery> {
     let paths = caller.paths;
     let records = crate::homes::records(paths, space).await?;
-    resolve(caller, records.home()?, restored, None, ending).await
+    resolve(caller, records.home(), restored, None, ending).await
 }
 
 async fn restore_in(
@@ -225,7 +225,7 @@ pub async fn resolve_trusted(
     ending: Ending<'_>,
 ) -> Result<Recovery> {
     crate::launch::trust_restored(caller, space, &restored.agent.normalized()).await;
-    resolve(caller, space.home()?, restored, handoff, ending).await
+    resolve(caller, space.home(), restored, handoff, ending).await
 }
 
 /// Restore the `restored` session, which ended as `ending` says. A session
@@ -235,17 +235,16 @@ pub async fn resolve_trusted(
 /// resume arguments and `{prompt}` in its `resume_command`.
 ///
 /// Resume arguments restore its session when known, and otherwise the
-/// latest session in `home`, a workspace or a chat, with its model and
+/// latest session in `home`, with its model and
 /// effort.
-pub async fn resolve<'a>(
+pub async fn resolve(
     caller: Caller<'_>,
-    home: impl Into<AgentHome<'a>>,
+    home: AgentHome<'_>,
     restored: Restored<'_>,
     handoff: Option<&str>,
     ending: Ending<'_>,
 ) -> Result<Recovery> {
     let paths = caller.paths;
-    let home = home.into();
     let settings =
         crate::settings::of(paths, ConfigTarget::Space(SpaceSelector::id(home.id()))).await?;
     let name = restored.agent.normalized();

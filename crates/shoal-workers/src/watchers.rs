@@ -171,7 +171,7 @@ pub async fn watch(
     Ok(0)
 }
 
-/// `None` while the daemon cannot say. A place another workspace or a chat took
+/// `None` while the daemon cannot say. A place another space took
 /// over is the daemon's to keep: only one it does not know is the watcher's.
 async fn at_removal(
     paths: &CommandPaths,

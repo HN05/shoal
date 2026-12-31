@@ -139,15 +139,21 @@ pub enum ConfigTarget {
 }
 
 impl ConfigTarget {
-    pub fn chat(chat: &crate::model::Space) -> Self {
-        match chat.repository_id() {
-            Some(id) => Self::Repository(id.clone().into()),
-            None => Self::Global,
+    /// The config of `space`. The user, whom no request takes as a space, has
+    /// the config of the repository they act in.
+    pub fn space(space: &crate::model::Space) -> Self {
+        match space.id.is_root() {
+            true => Self::repository_of(space),
+            false => Self::Space(crate::space_names::SpaceSelector::id(&space.id)),
         }
     }
 
-    pub fn space(space: &crate::model::Space) -> Self {
-        Self::Space(crate::space_names::SpaceSelector::id(&space.id))
+    /// The config of the repository `space` has, without the space's own.
+    pub fn repository_of(space: &crate::model::Space) -> Self {
+        match space.repository_id() {
+            Some(id) => Self::Repository(id.clone().into()),
+            None => Self::Global,
+        }
     }
 }
 
@@ -166,3 +172,6 @@ impl RepositoryLayers {
         Ok(serde_json::from_value(self.0)?)
     }
 }
+
+#[cfg(test)]
+mod tests;

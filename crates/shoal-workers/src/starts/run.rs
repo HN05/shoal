@@ -1,6 +1,6 @@
 use anyhow::{Context as _, Result};
 
-use super::{Starting, enter_workspace, in_space::InSpace};
+use super::{Starting, enter_worktree, in_space::InSpace};
 use crate::launch::{LaunchOptions, ModelRequest, Opening, SessionOrigin};
 use crate::{
     agent::Agent,
@@ -17,11 +17,12 @@ use crate::{
     model::QueuedStart,
     protocol::{ItemContext, operations::QueuedLaunch},
     subject::Subject,
-    terminal::{Owner, PlaceName},
+    terminal::PlaceName,
 };
 use shoal_ids::queue_entry_ids::QueueEntryId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
+use shoal_refs::BranchName;
 
 /// A failed start fails the entry.
 pub async fn run_entry(
@@ -79,25 +80,22 @@ pub async fn host(
 ) -> Result<()> {
     let label = place_label(space, place_name);
     let runs_agent = agent.is_some();
-    match space {
-        HomeRecords::Workspace(workspace) => {
-            let owner = Owner::Workspace(&workspace.id);
-            hosting::host_space(starting.caller(), owner, runs_agent, &label).await?;
-            enter_workspace(starting, workspace, agent).await
-        }
-        HomeRecords::Chat { chat, .. } => {
-            hosting::host_space(starting.caller(), Owner::Chat(&chat.id), runs_agent, &label).await
-        }
+    let owner = hosting::AgentSpace::of(&space.space).owner();
+    hosting::host_space(starting.caller(), owner, runs_agent, &label).await?;
+    match space.space.worktree() {
+        Some(worktree) => enter_worktree(starting, (&space.space.id, worktree), agent).await,
+        None => Ok(()),
     }
 }
 
 fn place_label(space: &HomeRecords, place_name: Option<PlaceName>) -> String {
-    match space {
-        HomeRecords::Workspace(workspace) => {
-            let (branch, name) = (workspace.branch_or_name(), workspace.name.as_str());
-            place_name.map_or_else(|| name.to_owned(), |place| place.render(branch, name))
+    let name = space.space.name.as_str();
+    match (space.space.worktree(), place_name) {
+        (Some(worktree), Some(place)) => {
+            let branch = worktree.branch().map_or(name, BranchName::as_str);
+            place.render(branch, name)
         }
-        HomeRecords::Chat { chat, .. } => chat.name.to_string(),
+        _ => name.to_owned(),
     }
 }
 
@@ -106,7 +104,7 @@ async fn start_item(
     space: &HomeRecords,
     start: &QueuedStart,
 ) -> Result<Option<Subject>> {
-    let space = SpaceSelector::id(space.home()?.id());
+    let space = SpaceSelector::id(&space.space.id);
     let paths = starting.caller().paths;
     let launch = &start.launch;
     if let Some(issue) = &launch.issue {
@@ -211,7 +209,7 @@ impl SpaceScope {
         if !paths.is_scoped() {
             return Ok(Self { held: None });
         }
-        let space = SpaceSelector::id(space.home()?.id());
+        let space = SpaceSelector::id(&space.space.id);
         let token = crate::client::spaces::issue_scope(space.clone())
             .send(paths)
             .await?;

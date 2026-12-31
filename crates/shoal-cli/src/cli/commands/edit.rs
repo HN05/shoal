@@ -116,7 +116,7 @@ async fn edit_untracked(
         .send(&ctx.paths)
         .await?;
     let space = Space::from(inspection.workspace);
-    let configured = configured::command_of(ctx, ConfigTarget::chat(&space), EDIT).await?;
+    let configured = configured::command_of(ctx, ConfigTarget::repository_of(&space), EDIT).await?;
     let command = match configured {
         Some(argv) => crate::named_commands::expand_in_worktree(EDIT, &argv, worktree, args)?,
         None => editor_command(ctx, worktree.path.clone().into(), args)?,

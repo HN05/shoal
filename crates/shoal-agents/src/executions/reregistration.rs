@@ -10,7 +10,7 @@ use shoal_core::ai::SkillDirectory;
 
 use crate::Agents;
 use crate::config::repo::Cache;
-use crate::daemon::{Daemon, Records};
+use crate::daemon::Daemon;
 use crate::executions::homes::Home;
 use crate::executions::homes::Provisions;
 use crate::model::ExecutionPlan;
@@ -30,11 +30,10 @@ impl Agents {
         let unclosed = crate::places::place_claim(place.iter().map(|place| &place.origin));
         let (home, scope_token, provisions) = {
             let id = id.to_owned();
-            let (caches, records) = (home.caches(), self.records.clone());
+            let caches = home.caches();
             self.claims
                 .write_unclaimed(unclosed, move |tx| {
-                    let (scope_token, provisions) =
-                        register_again(tx, &id, &home, place, &*records, &caches)?;
+                    let (scope_token, provisions) = register_again(tx, &id, &home, place, &caches)?;
                     Ok((home, scope_token, provisions))
                 })
                 .await?
@@ -71,7 +70,6 @@ fn register_again(
     id: &ExecutionId,
     home: &Home,
     place: Option<ExecutionPlace>,
-    records: &dyn Records,
     caches: &BTreeMap<String, Cache>,
 ) -> Result<(ScopeToken, Provisions)> {
     // Only commands, which may reattach, keep their token.
@@ -81,6 +79,6 @@ fn register_again(
         crate::places::record_execution_place(tx, id, home.id(), place)?;
     }
     let claim = crate::cache_claims::of_execution(&tx.state(), id);
-    let provisions = home.provide(&tx.state(), records, (caches, claim.as_ref()))?;
+    let provisions = home.provide(&tx.state(), (caches, claim.as_ref()))?;
     Ok((scope_token, provisions))
 }

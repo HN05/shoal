@@ -227,7 +227,7 @@ impl Config {
     }
 
     /// The global files' triggers, each starting in the repository it
-    /// names or in a chat without one; this machine's file replaces a
+    /// names or in a space without one; this machine's file replaces a
     /// shared trigger of the same name.
     pub fn triggers(&self) -> crate::triggers::Triggers {
         let mut triggers = self.shared.triggers.clone();

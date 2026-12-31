@@ -42,7 +42,7 @@ pub fn repository_moving(state: &State, repository_id: &RepositoryId) -> bool {
 
 /// A chat takes one whenever it is recorded.
 pub fn require_ready_space(state: &State, id: &SpaceId) -> Result<()> {
-    if crate::spaces::is_chat(state, id) {
+    if crate::spaces::lacks_worktree(state, id) {
         return Ok(());
     }
     require_ready(state, id)

@@ -194,11 +194,12 @@ pub trait Spaces: Send + Sync {
 
 #[interface]
 pub trait Chats: Send + Sync {
-    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>>;
+    fn space_repository<'a>(&'a self, chat: &'a Space)
+    -> BoxFuture<'a, Result<Option<Repository>>>;
 
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;
+    fn checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;
 
-    fn chat_tmp_dir(
+    fn space_tmp_dir(
         &self,
         repository: Option<&Repository>,
         chat: &Space,

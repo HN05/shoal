@@ -390,7 +390,7 @@ fn move_in_progress(space: &Space) -> Refusal {
 
 fn require_move_source(state: &shoal_store::State, id: &SpaceId) -> Result<()> {
     use shoal_store::spaces;
-    if spaces::is_chat(state, id) {
+    if spaces::lacks_worktree(state, id) {
         return Ok(());
     }
     let workspace =

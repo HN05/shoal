@@ -221,8 +221,8 @@ fn refuse_root_same_as(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
 }
 
 /// Refuse a mode's `repository` in a repository config: a mode that starts a
-/// chat without a repository is the global config's, since no repository's
-/// config applies to that chat.
+/// space without a repository is the global config's, since no repository's
+/// config applies to that space.
 fn refuse_mode_repositories(root: &Spanned<DeTable<'_>>) -> Result<(), Error> {
     let Some(DeValue::Table(modes)) = root.get_ref().get("modes").map(Spanned::get_ref) else {
         return Ok(());

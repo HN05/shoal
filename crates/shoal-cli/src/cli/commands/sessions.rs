@@ -242,17 +242,17 @@ async fn previous(ctx: &Context) -> Result<Chosen> {
     match listed {
         Some(chosen) => Ok(chosen),
         None => Ok(Chosen::Here(
-            Target::among(&ctx.paths, spaces.into_chats(), id).await?,
+            Target::among(&ctx.paths, spaces.into_parties_without_worktree(), id).await?,
         )),
     }
 }
 
 async fn resolve_here(ctx: &Context, name: Option<SpaceSelector>) -> Result<Chosen> {
     let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
-    let chats = spaces.into_chats();
+    let chats = spaces.into_parties_without_worktree();
     if let Some(name) = name {
         let target = match (chats.into_iter()).find(|chat| name.selects(&chat.id, chat.number)) {
-            Some(chat) => Target::Chat(Box::new(chat)),
+            Some(chat) => chat.into(),
             // A named workspace needs no picker.
             None => workspace(ctx, Some(name), Fallback::OwnSpace).await?,
         };
@@ -305,7 +305,7 @@ async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
 async fn conversation_chats(paths: &CommandPaths, chats: &[Space]) -> Vec<SpaceId> {
     let mut found = Vec::new();
     for chat in chats.iter().filter(|chat| chat.space_state.runs()) {
-        let target = Target::Chat(Box::new(chat.clone()));
+        let target = Target::from(chat.clone());
         if target.served_over_acp(paths).await.unwrap_or(false) {
             found.push(chat.id.clone());
         }

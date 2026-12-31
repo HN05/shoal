@@ -846,8 +846,7 @@ async fn gated_launch(caller: Caller<'_>, workspace: &SpaceSelector) -> Result<A
 
 /// The `push` permission at launch decides: the agent's, with its mode and
 /// narrowing, else the workspace's own. None where it pushes directly, as the
-/// user does, or in a chat, which has no branch of its own for push approvals to
-/// bind.
+/// user does, or without a worktree, whose branch push approvals bind.
 async fn prepare_push_gate(
     paths: &CommandPaths,
     space: &SpaceSelector,
@@ -856,11 +855,11 @@ async fn prepare_push_gate(
     if space.selects_root() {
         return Ok(Default::default());
     }
-    let records = crate::homes::records(paths, space).await?;
-    let crate::agents::AgentHome::Workspace(workspace) = records.home()? else {
+    let space = crate::homes::space(paths, space).await?;
+    if space.worktree().is_none() {
         return Ok(Default::default());
-    };
-    let workspace = &SpaceSelector::id(&workspace.id);
+    }
+    let workspace = &SpaceSelector::id(&space.id);
     let mode = agent.map(|agent| agent.mode.clone());
     let narrowing = agent.map(|agent| agent.narrowing).unwrap_or_default();
     let permissions =

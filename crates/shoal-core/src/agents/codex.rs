@@ -150,10 +150,10 @@ fn config_overrides(space: AgentSpace, shoal: &str) -> Vec<OsString> {
 }
 
 fn hook_groups(space: AgentSpace, shoal: &str) -> serde_json::Map<String, Value> {
-    let subagents = space.workspace().map(|_| hooks::subagent(shoal));
+    let subagents = space.worktree.map(|_| hooks::subagent(shoal));
     // Codex's matchers name its tools as it chooses; the report picks the
     // calls that change files.
-    let edits = match space.workspace() {
+    let edits = match space.worktree {
         Some(_) => ["PreToolUse", "PostToolUse"]
             .map(|event| (event, hooks::edits(shoal, IntegrationKind::Codex, None)))
             .to_vec(),

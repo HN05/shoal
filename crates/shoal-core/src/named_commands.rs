@@ -9,7 +9,7 @@ use shoal_refs::{BranchName, CommitId};
 
 use crate::{
     config::repo::{CacheRequirement, validate_requirements},
-    model::{Workspace, WorktreeRef},
+    model::{RepositoryPart, Space, WorktreeRef},
     placeholders::render_os as render,
 };
 
@@ -131,42 +131,38 @@ pub fn uses_diff_base(argv: &[String]) -> bool {
     argv.iter().any(|arg| arg.contains("{diff_base}"))
 }
 
-const WORKSPACE_ONLY: &[&str] = &["{worktree}", "{branch}", "{diff_base}"];
+const WORKTREE_ONLY: &[&str] = &["{worktree}", "{branch}", "{diff_base}"];
 
-pub(crate) fn workspace_only_placeholder(argv: &[String]) -> Option<&'static str> {
-    WORKSPACE_ONLY
+pub(crate) fn worktree_only_placeholder(argv: &[String]) -> Option<&'static str> {
+    WORKTREE_ONLY
         .iter()
         .copied()
         .find(|key| argv.iter().any(|arg| arg.contains(key)))
 }
 
-pub(crate) fn workspace_fields<'a>(
-    workspace: &'a Workspace,
+fn space_fields<'a, P: RepositoryPart>(
+    space: &'a Space<P>,
     diff_base: Option<&'a CommitId>,
 ) -> Vec<(&'static str, &'a OsStr)> {
-    let mut fields = vec![
-        ("{worktree}", OsStr::new(workspace.directory_name())),
-        (
-            "{branch}",
-            OsStr::new(
-                workspace
-                    .branch()
-                    .map(BranchName::as_str)
-                    .unwrap_or_default(),
-            ),
-        ),
-        ("{path}", workspace.path.as_os_str()),
-    ];
+    let mut fields = vec![("{path}", space.workdir.path().as_os_str())];
+    if let Some(worktree) = space.worktree() {
+        let branch = worktree.branch().map_or("", BranchName::as_str);
+        fields.push(("{worktree}", OsStr::new(worktree.directory_name())));
+        fields.push(("{branch}", OsStr::new(branch)));
+    }
     if let Some(base) = diff_base {
         fields.push(("{diff_base}", base.as_ref()));
     }
     fields
 }
 
-pub(crate) fn expand_with_fields(
+/// `name`'s command among `commands` in `space`, with `extra_fields` beside
+/// the space's own placeholders, and its worktree's `diff_base` when the
+/// command uses it.
+pub fn expand_with_fields<P: RepositoryPart>(
     commands: &Commands,
     name: &str,
-    workspace: &Workspace,
+    space: &Space<P>,
     args: Vec<OsString>,
     extra_fields: &[(&str, &OsStr)],
     diff_base: Option<&CommitId>,
@@ -174,23 +170,16 @@ pub(crate) fn expand_with_fields(
     let argv = commands
         .get(name)
         .with_context(|| format!("unknown command {name:?}"))?;
-    let mut fields = workspace_fields(workspace, diff_base);
-    fields.extend_from_slice(extra_fields);
-    Ok(substitute(argv, &fields, args))
-}
-
-pub(crate) fn substitute_outside_workspace(
-    name: &str,
-    argv: &[String],
-    fields: &[(&str, &OsStr)],
-    args: Vec<OsString>,
-) -> Result<Vec<OsString>> {
-    if let Some(placeholder) = workspace_only_placeholder(argv) {
+    if space.worktree().is_none()
+        && let Some(placeholder) = worktree_only_placeholder(argv)
+    {
         anyhow::bail!(
-            "the {name} command uses {placeholder}, which has no value outside a workspace"
+            "the {name} command uses {placeholder}, which has no value in a space without a worktree"
         );
     }
-    Ok(substitute(argv, fields, args))
+    let mut fields = space_fields(space, diff_base);
+    fields.extend_from_slice(extra_fields);
+    Ok(substitute(argv, &fields, args))
 }
 
 /// `argv` of the command `name` for a worktree a space has access to,

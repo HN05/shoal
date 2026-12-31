@@ -40,7 +40,7 @@ pub fn joined(
     if let Some(id) = pending_of(&tx.state(), workspace, writer) {
         return Ok(Some(id));
     }
-    if !starts || !shoal_store::spaces::is_workspace(&tx.state(), workspace) {
+    if !starts || !shoal_store::spaces::has_worktree(&tx.state(), workspace) {
         return Ok(None);
     }
     start(tx, workspace, writer, UnixTime::now()).map(Some)

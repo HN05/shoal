@@ -332,7 +332,7 @@ pub fn delete_waiting(db: &Write<'_>, records: &dyn Records, id: &QueueEntryId) 
         return Ok(false);
     };
     let opens = match &waiting.space_id {
-        Some(space) if shoal_store::spaces::is_workspace(&state, space) => Some(space),
+        Some(space) if shoal_store::spaces::has_worktree(&state, space) => Some(space),
         _ => None,
     };
     super::store::remove_entries(db, std::slice::from_ref(id))?;

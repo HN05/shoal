@@ -206,10 +206,10 @@ impl<'a> SpaceReads<'a> {
         })
     }
 
-    /// A chat has no branch to conflict.
+    /// A space without a worktree has no branch to conflict.
     async fn conflict(&self) -> Result<Content> {
         let space = self.manager.spaces.find_space(&self.id).await?;
-        if space.is_none_or(|space| space.is_chat()) {
+        if space.is_none_or(|space| space.worktree().is_none()) {
             return Ok(Content::Conflicts { check: None });
         }
         let check = (self.manager.spaces).check_conflicts(self.manager, &self.space, None);
@@ -218,10 +218,10 @@ impl<'a> SpaceReads<'a> {
         })
     }
 
-    /// A chat has no worktree to change.
+    /// A space without a worktree has no changes.
     async fn diff(&self, page: &SectionPage) -> Result<Content> {
         let space = self.manager.spaces.find_space(&self.id).await?;
-        if space.is_none_or(|space| space.is_chat()) {
+        if space.is_none_or(|space| space.worktree().is_none()) {
             return Ok(Content::Diff(Box::new(DiffPage::of("", None, 0))));
         }
         let patch = (self.manager.spaces).worktree_patch(self.manager, &self.space);

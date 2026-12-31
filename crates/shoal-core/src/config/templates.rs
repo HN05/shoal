@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 
 use crate::{
     config::{Settings, modes},
-    model::{Access, ChatHome, Head, MadeFor, Workspace, WorktreeAccess},
+    model::{Access, Head, MadeFor, Space, Workdir, Worktree, WorktreeAccess},
     subject::{IssueFields, Subject},
 };
 
@@ -40,8 +40,8 @@ pub(crate) fn repeats_guidance(template: &str) -> bool {
     template.lines().any(|line| openings.contains(&line.trim()))
 }
 
-/// Chat `instructions` sent as an agent's first message, which starts a turn
-/// before the user speaks: followed by the chat's `opening` task when it has
+/// A mode's `instructions` sent as an agent's first message, which starts a turn
+/// before the user speaks: followed by the `opening` task when there is
 /// one, otherwise by a request to wait for the user.
 pub fn chat_first_message(instructions: &str, opening: Option<&str>) -> Option<String> {
     let instructions = instructions.trim_end();
@@ -84,28 +84,12 @@ impl Delivery {
     }
 }
 
+/// The space an agent starts in, as its templates describe it.
 #[derive(Clone, Copy)]
-pub enum Place<'a> {
-    Workspace {
-        workspace: &'a Workspace,
-        delivery: Delivery,
-    },
-    Chat {
-        repo: Option<&'a str>,
-        home: ChatHome<'a>,
-        delivery: Delivery,
-        accesses: &'a [WorktreeAccess],
-    },
-}
-
-impl<'a> Place<'a> {
-    /// Its accesses to worktrees other than the one its agent works in.
-    fn accesses_elsewhere(self) -> Vec<&'a WorktreeAccess> {
-        match self {
-            Self::Workspace { workspace, .. } => workspace.accesses_elsewhere().collect(),
-            Self::Chat { accesses, .. } => accesses.iter().collect(),
-        }
-    }
+pub struct Place<'a> {
+    pub space: &'a Space,
+    pub repo: Option<&'a str>,
+    pub delivery: Delivery,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,7 +141,7 @@ fn system_text(
     if adds_its_worktree(place, resolved) {
         system.push(WORKTREE_RULE.to_owned());
     }
-    if let Place::Workspace { .. } = place {
+    if place.space.worktree().is_some() {
         system.push(commands_rule(settings));
     }
     for name in &resolved.rules {
@@ -168,14 +152,14 @@ fn system_text(
         system.push(rule.text.clone());
     }
     // After the fields, which a path must not fill in.
-    let reads = reads_fact(&place.accesses_elsewhere());
+    let reads = reads_fact(place.space.accesses_elsewhere());
     Ok(join(
         [fields.render(&join(system))].into_iter().chain(reads),
     ))
 }
 
-fn reads_fact(accesses: &[&WorktreeAccess]) -> Option<String> {
-    let reads: Vec<&WorktreeAccess> = (accesses.iter().copied())
+fn reads_fact<'a>(accesses: impl Iterator<Item = &'a WorktreeAccess>) -> Option<String> {
+    let reads: Vec<&WorktreeAccess> = accesses
         .filter(|access| access.access == Access::Read)
         .collect();
     if reads.is_empty() {
@@ -211,13 +195,7 @@ fn commands_rule(settings: &Settings) -> String {
 /// Whether the agent at `place` in `mode` is in a repository's checkout, and
 /// adds the worktree its mode works in once it knows the work.
 fn adds_its_worktree(place: Place<'_>, mode: &modes::Mode) -> bool {
-    let in_checkout = matches!(
-        place,
-        Place::Chat {
-            home: ChatHome::Checkout(_),
-            ..
-        }
-    );
+    let in_checkout = matches!(place.space.workdir, Workdir::Checkout { .. });
     in_checkout && mode.worktree.works_in_one()
 }
 
@@ -225,16 +203,16 @@ fn facts(place: Place<'_>, mode: &modes::Mode) -> &'static str {
     if adds_its_worktree(place, mode) {
         return CHECKOUT_BEFORE_WORKTREE_FACTS;
     }
-    match place {
-        Place::Workspace { workspace, .. } => match fork_pull(workspace) {
-            Some(_) => FORK_PULL_WORKSPACE_FACTS,
-            None if workspace.branch().is_some() => WORKSPACE_FACTS,
-            None => COMMIT_WORKSPACE_FACTS,
-        },
-        Place::Chat { home, .. } => match home {
-            ChatHome::Checkout(_) => CHECKOUT_FACTS,
-            ChatHome::Root(_) => ROOT_FACTS,
-        },
+    let Some(worktree) = place.space.worktree() else {
+        return match place.space.repository_id() {
+            Some(_) => CHECKOUT_FACTS,
+            None => ROOT_FACTS,
+        };
+    };
+    match fork_pull(worktree) {
+        Some(_) => FORK_PULL_WORKSPACE_FACTS,
+        None if worktree.branch().is_some() => WORKSPACE_FACTS,
+        None => COMMIT_WORKSPACE_FACTS,
     }
 }
 
@@ -255,49 +233,13 @@ impl Fields {
         place: Place<'_>,
         issue: Option<&IssueFields>,
     ) -> Self {
-        let mut fields = match place {
-            Place::Workspace {
-                workspace,
-                delivery,
-            } => vec![
-                ("{worktree}", workspace.directory_name().to_owned()),
-                (
-                    "{branch}",
-                    workspace
-                        .branch()
-                        .map(ToString::to_string)
-                        .unwrap_or_default(),
-                ),
-                ("{head}", head_label(workspace)),
-                ("{path}", workspace.path.to_string_lossy().into_owned()),
-                ("{updates}", delivery.description().to_owned()),
-                (
-                    "{pull}",
-                    fork_pull(workspace)
-                        .map(|pull| pull.to_string())
-                        .unwrap_or_default(),
-                ),
-                (
-                    "{pr}",
-                    fork_pull(workspace)
-                        .map(|pull| pull.selector().to_string())
-                        .unwrap_or_default(),
-                ),
-            ],
-            Place::Chat {
-                repo,
-                home,
-                delivery,
-                ..
-            } => {
-                let mut fields = vec![
-                    ("{path}", home.path().to_string_lossy().into_owned()),
-                    ("{updates}", delivery.description().to_owned()),
-                ];
-                fields.extend(repo.map(|repo| ("{repo}", repo.to_owned())));
-                fields
-            }
-        };
+        let path = place.space.workdir.path().to_string_lossy().into_owned();
+        let mut fields = vec![
+            ("{path}", path),
+            ("{updates}", place.delivery.description().to_owned()),
+        ];
+        fields.extend(place.repo.map(|repo| ("{repo}", repo.to_owned())));
+        fields.extend(place.space.worktree().into_iter().flat_map(worktree_fields));
         if let Some(issue) = issue {
             fields.extend([
                 ("{issue.number}", issue.number.to_string()),
@@ -317,15 +259,34 @@ impl Fields {
     }
 }
 
-fn fork_pull(workspace: &Workspace) -> Option<crate::forge::numbers::PullNumber> {
-    match workspace.at()?.made_for {
+fn worktree_fields(worktree: &Worktree) -> [(&'static str, String); 5] {
+    let branch = worktree.branch().map(ToString::to_string);
+    let pull = fork_pull(worktree);
+    [
+        ("{worktree}", worktree.directory_name().to_owned()),
+        ("{branch}", branch.unwrap_or_default()),
+        ("{head}", head_label(worktree)),
+        (
+            "{pull}",
+            pull.map(|pull| pull.to_string()).unwrap_or_default(),
+        ),
+        (
+            "{pr}",
+            pull.map(|pull| pull.selector().to_string())
+                .unwrap_or_default(),
+        ),
+    ]
+}
+
+fn fork_pull(worktree: &Worktree) -> Option<crate::forge::numbers::PullNumber> {
+    match worktree.at()?.made_for {
         Some(MadeFor::Pr(number)) => Some(number),
         _ => None,
     }
 }
 
-fn head_label(workspace: &Workspace) -> String {
-    match &workspace.head {
+fn head_label(worktree: &Worktree) -> String {
+    match &worktree.head {
         Head::Branch(branch) => format!("on branch {branch}"),
         Head::Commit(at) => format!("at commit {}", at.label()),
     }

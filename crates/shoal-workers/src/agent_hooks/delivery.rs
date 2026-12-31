@@ -191,8 +191,8 @@ async fn hook_updates(caller: Caller<'_>) -> Result<(Inbox, Updates)> {
     Ok((inbox, updates))
 }
 
-/// An agent's alerts arrive in its chat's inbox when it runs under one outside
-/// any workspace scope, otherwise in its workspace's.
+/// An agent's alerts arrive in its space's inbox, whether it runs in a
+/// worktree or without one.
 #[derive(Clone)]
 pub(crate) struct Inbox {
     space: SpaceSelector,

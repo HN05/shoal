@@ -67,7 +67,7 @@ fn invalid_commands_are_rejected() {
 #[test]
 fn outside_a_workspace_only_the_directory_placeholder_has_a_value() {
     let argv = |args: &[&str]| args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
-    let placeholder = |args: &[&str]| super::workspace_only_placeholder(&argv(args));
+    let placeholder = |args: &[&str]| super::worktree_only_placeholder(&argv(args));
     assert_eq!(placeholder(&["tool", "{path}", "{prompt}", "{args}"]), None);
     assert_eq!(
         placeholder(&["tool", "--name={worktree}"]),

@@ -3,7 +3,7 @@ use std::{ffi::OsString, path::Path};
 use serde_json::{Value, json};
 
 use super::{
-    AgentEnvironment, AgentSpace, AgentWorkspace, Integration, Wake, hooks,
+    AgentEnvironment, AgentSpace, Integration, Wake, hooks,
     trust::{CLAUDE_CODE, TrustFile},
 };
 use crate::{
@@ -187,12 +187,11 @@ impl Integration for Claude {
 /// and the inherited environment.
 fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
     let shoal = hooks::shoal()?;
-    let workspace = space.workspace();
-    let subagents = match workspace {
+    let subagents = match space.worktree {
         Some(_) => subagent_hooks(&shoal),
         None => Vec::new(),
     };
-    let edits = match workspace {
+    let edits = match space.worktree {
         Some(_) => edit_hooks(&shoal).to_vec(),
         None => vec![hooks::checkout_writes(
             &shoal,
@@ -213,25 +212,25 @@ fn settings(space: AgentSpace) -> std::io::Result<Vec<OsString>> {
         "hooks": hooks::by_event(groups),
         "permissions": {"allow": lifecycle_rules()},
     });
-    if let Some(own) = workspace.and_then(own_branch) {
+    if let Some(own) = own_branch(space) {
         settings["autoMode"] = json!({"environment": ["$defaults", own]});
     }
     Ok(vec!["--settings".into(), settings.to_string().into()])
 }
 
-/// The auto-mode environment entry that names `workspace`'s branch as its
+/// The auto-mode environment entry that names the branch of `space` as its
 /// agent's own work, so that Claude Code's classifier, which reads settings
 /// but not the agent's instructions, lets it push the rebased branch with
-/// `--force-with-lease`; `None` for a workspace without a branch. The list
+/// `--force-with-lease`; `None` for a space without a branch. The list
 /// it joins starts with `$defaults`, which keeps Claude Code's own entries.
-fn own_branch(workspace: AgentWorkspace) -> Option<String> {
-    let branch = workspace.branch?;
+fn own_branch(space: AgentSpace) -> Option<String> {
+    let branch = space.worktree?.branch?;
     Some(format!(
         "**Shoal workspace**: this session is the agent of Shoal workspace `{}`, \
          working on Git branch `{branch}`. That branch, its commits and its pull \
          request are this agent's own work. Rebasing the branch and pushing it \
          with `git push --force-with-lease` is the normal workflow.",
-        workspace.name
+        space.name
     ))
 }
 

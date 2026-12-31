@@ -7,7 +7,7 @@ use shoal_protocol::space_names::SpaceName;
 use super::{NewSpace, worktree::Worktree};
 use crate::{
     config::{Effective, modes::ModeName},
-    model::{ChatHome, Space},
+    model::Space,
     protocol::operations::{QueuedLaunch, WorkspaceStart},
     repository::Selector,
     {
@@ -121,11 +121,12 @@ impl Spaces {
         let name = match &home.repository {
             Some(repository) => {
                 let repository = daemon.repositories().repository(repository.into()).await?;
-                ChatHome::Checkout(&repository).chat_name(mode)
+                format!("{} {mode}", repository.display_name())
             }
             None => {
-                let root_dir = self.config.current().root_dir(&self.paths)?;
-                ChatHome::Root(&root_dir).chat_name(mode)
+                // Without a valid `root_dir`, there is nowhere to start.
+                self.config.current().root_dir(&self.paths)?;
+                mode.to_string()
             }
         };
         Ok(Some(SpaceName::derive(&name, "chat")))

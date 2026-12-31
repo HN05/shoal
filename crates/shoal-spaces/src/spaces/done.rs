@@ -47,9 +47,7 @@ fn judge_completion(
     event: CompletionEvent,
 ) -> Result<Result<()>> {
     let state = tx.state();
-    if !(shoal_store::spaces::is_workspace(&state, &space.id)
-        || shoal_store::spaces::is_chat(&state, &space.id))
-    {
+    if !shoal_store::spaces::exists(&state, &space.id) {
         return Ok(Err(anyhow!("no space {}", space.id)));
     }
     let current = super::snapshot::state(&tx.read(), records, &space.id)?;

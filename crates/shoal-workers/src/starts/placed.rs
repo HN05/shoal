@@ -8,7 +8,6 @@ use shoal_protocol::{
 
 use super::{Starting, follow_preparation, run::run_entry, shell_in, unprepared};
 use crate::{
-    agents::HomeRecords,
     client::output::{self, spaces::StartedBeside},
     hosting,
     model::{QueueEntry, Space},
@@ -182,11 +181,12 @@ async fn shell_in_place(
     place_name: Option<PlaceName>,
 ) -> Result<i32> {
     let records = crate::homes::records(starting.caller().paths, &SpaceSelector::id(space)).await?;
-    let HomeRecords::Workspace(workspace) = &records else {
-        anyhow::bail!("a space without a worktree starts with its agent");
-    };
+    anyhow::ensure!(
+        records.space.worktree().is_some(),
+        "a space without a worktree starts with its agent"
+    );
     super::run::host(starting, &records, place_name, None).await?;
-    hosting::open_shell(starting.caller(), &workspace.path).await
+    hosting::open_shell(starting.caller(), records.home().path()).await
 }
 
 async fn run_in_place(starting: &impl Starting, plan: PlacePlan) -> Result<i32> {

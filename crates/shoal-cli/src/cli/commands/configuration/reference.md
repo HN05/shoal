@@ -922,7 +922,7 @@ Rules and instructions may use these placeholders. Unknown ones stay literal.
 - `{pull}`: the number of the fork PR a workspace at a commit was made at;
   empty for any other.
 - `{pr}`: that PR's selector, such as `pr8`; empty for any other.
-- `{repo}`, for a space without a worktree.
+- `{repo}`: the name of the space's repository, where it has one.
 - `{updates}`: how the agent receives issue and PR activity.
 - `{issue.number}`, `{issue.title}` and `{issue.url}` of the subject's issue.
 - `{relabel}`: a sentence that has the agent swap its own mode's `label` for

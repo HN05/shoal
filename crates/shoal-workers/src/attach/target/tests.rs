@@ -8,18 +8,7 @@ fn workspace(agent: Option<&str>) -> Target {
     let mut workspace = test_support::workspace("w", "repo", "topic", Path::new("/w"));
     workspace.number = SpaceNumber::new(62);
     workspace.agent = agent.map(Agent::from);
-    Target::Workspace(Box::new(Inspection {
-        workspace,
-        completion: None,
-        executions: Vec::new(),
-        places: Vec::new(),
-        issues: Vec::new(),
-        pr_cleanup: None,
-        ports: Vec::new(),
-        resources: Vec::new(),
-        simulators: Vec::new(),
-        machine: None,
-    }))
+    Space::from(workspace).into()
 }
 
 fn settings() -> Effective {
@@ -31,7 +20,7 @@ fn chat(agent: Option<&str>) -> Target {
     let mut chat = test_support::chat("c", None, "chat", Path::new("/root"));
     chat.number = SpaceNumber::new(7);
     chat.agent = agent.map(Agent::from);
-    Target::Chat(Box::new(chat))
+    chat.into()
 }
 
 #[test]

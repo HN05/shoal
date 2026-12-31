@@ -233,7 +233,7 @@ fn in_home<'a>(state: &'a State, home: &HomeKey) -> impl Iterator<Item = &'a Spa
 pub(super) fn idle(state: &State, home: &HomeKey) -> Vec<AttachedFile> {
     let running = crate::executions::spaces_with_executions(state);
     (in_home(state, home))
-        .filter(|file| !shoal_store::spaces::is_chat(state, &file.space_id))
+        .filter(|file| !shoal_store::spaces::lacks_worktree(state, &file.space_id))
         .filter(|file| !running.contains(&file.space_id))
         .map(|file| attached(state, file))
         .collect()

@@ -1,8 +1,15 @@
 use super::*;
 
-pub(super) const WORKSPACE: AgentWorkspace = AgentWorkspace {
+pub(super) const WITH_WORKTREE: AgentSpace = AgentSpace {
     name: "fix-login",
-    branch: Some("fix-login-redirect"),
+    worktree: Some(AgentWorktree {
+        branch: Some("fix-login-redirect"),
+    }),
+};
+
+pub(super) const WITHOUT_WORKTREE: AgentSpace = AgentSpace {
+    name: "talk",
+    worktree: None,
 };
 
 #[test]

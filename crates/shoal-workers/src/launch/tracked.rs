@@ -23,8 +23,8 @@ pub(super) async fn tracked(
     ensure_available(&launch.name, &launch.settings, launcher)?;
     let model_args = crate::agents::model_args(&launch.settings, &launch.name, &launch.model)?;
     if let Some(trust) = integration.trust_file() {
-        let (space, settings) = (&launch.space, &launch.settings);
-        super::trust_tracked(caller, trust, space, settings, &launch.name).await;
+        let (home, settings) = (launch.space.home(), &launch.settings);
+        super::trust_tracked(caller, trust, home, settings, &launch.name).await;
     }
     let (command, prompted) = command(caller, &launch, model_args).await?;
     let Launch {
@@ -45,7 +45,7 @@ pub(super) async fn tracked(
         narrowing,
         new_session: super::new_session(new_session, prompted),
     };
-    let space = hosting::AgentSpace::of_home(records.home()?);
+    let space = hosting::AgentSpace::of_home(records.home());
     if let Some(code) = hosting::run_agent(
         caller,
         &settings,
@@ -83,7 +83,7 @@ async fn command(
         fork,
         ..
     } = launch;
-    let home = space.home()?;
+    let home = space.home();
     let space_args = crate::homes::args(caller.paths, home, settings, name).await?;
     let (args, prompt) = input(
         settings,
@@ -96,7 +96,7 @@ async fn command(
     let args = fork.iter().cloned().chain(args).collect();
     let command = crate::homes::expand(
         caller.paths,
-        home,
+        home.space,
         &settings.launchers,
         name.name(),
         args,

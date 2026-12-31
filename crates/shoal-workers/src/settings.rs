@@ -40,7 +40,7 @@ pub async fn repository_environment(
     paths: &CommandPaths,
     space: &Space,
 ) -> Result<BTreeMap<String, OsString>> {
-    let settings = of(paths, ConfigTarget::chat(space)).await?;
+    let settings = of(paths, ConfigTarget::repository_of(space)).await?;
     render(paths, space, &settings, &[]).await
 }
 

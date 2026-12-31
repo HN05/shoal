@@ -4,7 +4,6 @@ use anyhow::{Context as _, Result};
 
 use super::groups;
 use crate::{
-    agents::HomeRecords,
     caller::Caller,
     config::Effective,
     model::{Repository, Space, Workspace},
@@ -149,17 +148,13 @@ pub async fn restore_chat(
 ) -> Result<Origin> {
     let paths = caller.paths;
     let records = crate::homes::records(paths, &SpaceSelector::id(&space.id)).await?;
-    let home = records.home()?;
-    let repository = match &records {
-        HomeRecords::Chat { repository, .. } => repository.as_ref(),
-        HomeRecords::Workspace(_) => None,
-    };
+    let home = records.home();
     let group = GroupSpace {
         id: &space.id,
         name: &space.name,
     };
     let argv = shoal_command(paths, args)?;
-    open_chat(caller, settings, repository, home.path(), group, argv).await
+    open_chat(caller, settings, home.repository, home.path(), group, argv).await
 }
 
 /// The restore closes the place with the workspace when config says so.

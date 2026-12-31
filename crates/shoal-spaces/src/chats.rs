@@ -184,7 +184,7 @@ impl Spaces {
         mut chat: Space,
         repository: Option<&Repository>,
     ) -> Result<Space> {
-        match self.chat_tmp_dir(repository, &chat) {
+        match self.space_tmp_dir(repository, &chat) {
             Ok(tmp_dir) => {
                 chat.tmp_dir = tmp_dir;
                 Ok(chat)
@@ -205,7 +205,7 @@ impl Spaces {
         Ok(crate::spaces::sessions::with_agents(recorded))
     }
 
-    pub async fn chat_repository(
+    pub async fn space_repository(
         &self,
         daemon: &dyn Daemon,
         chat: &Space,
@@ -221,13 +221,13 @@ impl Spaces {
         }
     }
 
-    pub async fn chat_checkout_path(
+    pub async fn checkout_path(
         &self,
         daemon: &dyn Daemon,
         chat: &Space,
     ) -> Result<std::path::PathBuf> {
         match (
-            self.chat_repository(daemon, chat).await?,
+            self.space_repository(daemon, chat).await?,
             chat.workdir.root_dir(),
         ) {
             (Some(repository), _) => Ok(repository.path),
@@ -252,7 +252,7 @@ impl Spaces {
         std::fs::canonicalize(&self.paths.state).unwrap_or_else(|_| self.paths.state.clone())
     }
 
-    pub fn chat_tmp_dir(
+    pub fn space_tmp_dir(
         &self,
         repository: Option<&Repository>,
         chat: &Space,
@@ -479,7 +479,7 @@ fn recorded_rows(
     };
     let built_in = matches!(rows, Rows::BuiltIn { .. });
     spaces.retain(|space| {
-        space.id.is_built_in() == built_in && !shoal_store::spaces::is_workspace(state, &space.id)
+        space.id.is_built_in() == built_in && !shoal_store::spaces::has_worktree(state, &space.id)
     });
     spaces.sort_by_key(|space| (space.record.created_at, space.number));
     (spaces.into_iter())
@@ -563,7 +563,7 @@ fn workdir(
 }
 
 fn forget_unstarted(tx: &Write<'_>, id: &SpaceId, error: &str) -> Result<()> {
-    let unstarted = store::spaces::is_chat(&tx.state(), id)
+    let unstarted = store::spaces::lacks_worktree(&tx.state(), id)
         && crate::executions::execution_count(&tx.state(), id, None) == 0;
     if unstarted {
         let cause = crate::model::EventCause::StartFailed;

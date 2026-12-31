@@ -476,10 +476,6 @@ impl Space {
             }
         }
     }
-
-    pub fn is_chat(&self) -> bool {
-        self.worktree().is_none() && self.task().is_none()
-    }
 }
 
 impl From<Workspace> for Space {

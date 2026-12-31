@@ -655,8 +655,8 @@ impl Agents {
     }
 
     /// An acknowledgement that an unprovable execution ended cannot cover a
-    /// visible process. A chat's directory is another's, which this does not
-    /// tell apart.
+    /// visible process. A space without a worktree runs in a directory it
+    /// shares, which this does not tell apart.
     async fn ensure_worktree_unused(&self, id: &ExecutionId) -> Result<()> {
         let Some(path) = self.recorded_worktree_path(id) else {
             return Ok(());
@@ -685,7 +685,7 @@ impl Agents {
             .await
     }
 
-    /// The agent of a chat that became the workspace `id` is handed over first.
+    /// The agent of a space that `id`'s worktree was added to is handed over first.
     async fn stop_executions_keeping(
         &self,
         daemon: &dyn Daemon,

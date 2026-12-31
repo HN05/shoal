@@ -150,8 +150,8 @@ async fn saved(
     Ok(saved)
 }
 
-/// Lists the space's executions once the repair proves `selected` ended; a
-/// chat's agent registers only while none of it runs.
+/// Lists the space's executions once the repair proves `selected` ended; an
+/// agent without a worktree registers only while none of it runs.
 async fn active_executions(
     paths: &CommandPaths,
     space: &Space,

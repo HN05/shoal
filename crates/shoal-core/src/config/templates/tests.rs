@@ -23,23 +23,20 @@ fn issue() -> Subject {
 }
 
 fn worker(delivery: Delivery) -> Place<'static> {
-    let workspace = Box::leak(Box::new(workspace()));
-    Place::Workspace {
-        workspace,
-        delivery,
-    }
+    let space = Box::leak(Box::new(workspace().into()));
+    in_repository(space, delivery)
 }
 
 #[test]
 fn the_facts_tell_each_launch_how_it_receives_updates() {
     let settings = settings("");
-    let repo = repository();
+    let checkout = in_checkout();
     for delivery in [Delivery::Pushed, Delivery::Prompted, Delivery::Watched] {
         let workspace = brief(&settings, &"worker".into(), worker(delivery), None).unwrap();
         let chat = brief(
             &settings,
             &"chat".into(),
-            chat(ChatHome::Checkout(&repo), delivery),
+            in_repository(&checkout, delivery),
             None,
         );
         for system in [workspace.system, chat.unwrap().system] {
@@ -119,34 +116,52 @@ fn assert_layers(system: &str, place_text: &str, rules: &str) {
     assert!(!system.contains('{'), "{system}");
 }
 
-fn repository() -> crate::model::Repository {
-    serde_json::from_value(serde_json::json!({
-        "id": "r", "path": "/repo", "source": "/repo", "number": 1, "last_used": 0,
-        "workspaces_dir": "/shoal/repo",
-    }))
-    .unwrap()
+fn in_repository(space: &Space, delivery: Delivery) -> Place<'_> {
+    Place {
+        space,
+        repo: Some("shoal"),
+        delivery,
+    }
 }
 
-fn chat(home: ChatHome<'_>, delivery: Delivery) -> Place<'_> {
-    Place::Chat {
-        repo: Some("shoal"),
-        home,
-        delivery,
-        accesses: &[],
-    }
+fn without_worktree(workdir: Workdir) -> Space {
+    let mut space: Space = workspace().into();
+    let id = space.repository_id().unwrap().clone();
+    space.repository = match workdir {
+        Workdir::RootDir { .. } => None,
+        _ => Some(crate::model::SpaceRepository::without_worktree(id)),
+    };
+    space.workdir = workdir;
+    space
+}
+
+fn in_checkout() -> Space {
+    without_worktree(Workdir::Checkout {
+        path: "/repo".into(),
+    })
+}
+
+fn in_root_dir() -> Space {
+    without_worktree(Workdir::RootDir {
+        path: "/home/me/shoal".into(),
+    })
 }
 
 #[test]
 fn every_space_gets_its_facts_and_the_space_rules_before_its_modes_rules() {
     let settings = settings(
-        "[rules.worker]\ntext = 'Babysit {branch}.'\n\
+        "[rules.worker]\ntext = 'Babysit {branch} of {repo}.'\n\
          [rules.chat]\ntext = 'Answer in {repo}.'\n",
     );
     let worker = brief(&settings, &"worker".into(), worker(Delivery::Pushed), None).unwrap();
-    assert_layers(&worker.system, "workspace topic", "\n\nBabysit topic.");
-    let repo = repository();
-    for (home, place_text) in [(ChatHome::Checkout(&repo), "checkout at /repo")] {
-        let place = chat(home, Delivery::Pushed);
+    assert_layers(
+        &worker.system,
+        "workspace topic",
+        "\n\nBabysit topic of shoal.",
+    );
+    let checkout = in_checkout();
+    for (space, place_text) in [(&checkout, "checkout at /repo")] {
+        let place = in_repository(space, Delivery::Pushed);
         let chat = brief(&settings, &"chat".into(), place, None).unwrap();
         assert_layers(&chat.system, place_text, "\n\nAnswer in shoal.");
         for (mode, instructions) in [
@@ -165,8 +180,8 @@ fn every_space_gets_its_facts_and_the_space_rules_before_its_modes_rules() {
 #[test]
 fn an_agent_whose_mode_works_in_a_worktree_is_told_to_add_one_only_without_one() {
     let settings = settings("[modes.start]\nworktree = true\n");
-    let repo = repository();
-    let checkout = chat(ChatHome::Checkout(&repo), Delivery::Pushed);
+    let checkout = in_checkout();
+    let checkout = in_repository(&checkout, Delivery::Pushed);
     let told = |mode: &str, place| {
         let brief = brief(&settings, &mode.into(), place, Some(&issue())).unwrap();
         assert!(!brief.system.contains('{'), "{}", brief.system);
@@ -186,8 +201,8 @@ fn last_line(instructions: &str) -> &str {
 #[test]
 fn a_reader_is_told_each_worktree_it_reads_last() {
     let settings = settings("[rules.chat]\ntext = 'Answer in {repo}.'\n");
-    let repo = repository();
-    let accesses: Vec<crate::model::WorktreeAccess> = serde_json::from_value(serde_json::json!([
+    let mut reader = in_checkout();
+    reader.accesses = serde_json::from_value(serde_json::json!([
         {
             "worktree": {"id": "w", "number": 3, "path": "/work/{fix}"},
             "access": "read",
@@ -196,12 +211,7 @@ fn a_reader_is_told_each_worktree_it_reads_last() {
         {"worktree": {"id": "own", "number": 4, "path": "/work/own"}, "access": "write"},
     ]))
     .unwrap();
-    let place = Place::Chat {
-        repo: Some("shoal"),
-        home: ChatHome::Checkout(&repo),
-        delivery: Delivery::Pushed,
-        accesses: &accesses,
-    };
+    let place = in_repository(&reader, Delivery::Pushed);
     let system = brief(&settings, &"chat".into(), place, None)
         .unwrap()
         .system;
@@ -212,7 +222,8 @@ fn a_reader_is_told_each_worktree_it_reads_last() {
         system.find("Answer in shoal.") < system.find(read),
         "{system}"
     );
-    let unread = chat(ChatHome::Checkout(&repo), Delivery::Pushed);
+    let unread = in_checkout();
+    let unread = in_repository(&unread, Delivery::Pushed);
     let system = brief(&settings, &"chat".into(), unread, None)
         .unwrap()
         .system;
@@ -228,10 +239,8 @@ fn a_space_that_reads_only_its_own_worktree_is_told_of_no_reads() {
             "hold": {}},
     ]))
     .unwrap();
-    let place = Place::Workspace {
-        workspace: &workspace,
-        delivery: Delivery::Pushed,
-    };
+    let space = Space::from(workspace);
+    let place = in_repository(&space, Delivery::Pushed);
     let system = brief(&settings, &"review".into(), place, None)
         .unwrap()
         .system;
@@ -248,10 +257,8 @@ fn the_agent_of_a_workspace_at_a_commit_is_told_how_to_give_it_a_branch() {
             crate::forge::numbers::PullNumber::new(8),
         )),
     });
-    let place = Place::Workspace {
-        workspace: &workspace,
-        delivery: Delivery::Pushed,
-    };
+    let space = Space::from(workspace);
+    let place = in_repository(&space, Delivery::Pushed);
     let system = brief(&settings, &"worker".into(), place, None)
         .unwrap()
         .system;
@@ -283,18 +290,18 @@ fn built_in_modes_carry_the_work_rule_until_a_mode_leaves_it_out() {
 
 #[test]
 fn a_repository_extends_each_built_in_mode_through_a_rule_of_its_name() {
-    let repo = repository();
-    let root = Place::Chat {
+    let checkout = in_checkout();
+    let root_dir = in_root_dir();
+    let root = Place {
+        space: &root_dir,
         repo: None,
-        home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
-        accesses: &[],
     };
     for (name, mode) in modes::built_in_modes() {
         let place = match (mode.worktree, mode.repository) {
             (Some(worktree), _) if worktree.works_in_one() => worker(Delivery::Pushed),
             (_, Some(false)) => root,
-            _ => chat(ChatHome::Checkout(&repo), Delivery::Pushed),
+            _ => in_repository(&checkout, Delivery::Pushed),
         };
         let added = format!("Only for {name}.");
         let settings = settings(&format!("[rules.{name}]\ntext = '{added}'\n"));
@@ -311,19 +318,19 @@ fn a_chat_mode_without_the_chat_rule_still_gets_the_facts_and_space_rules() {
         "[rules.triage]\ntext = 'Label it.'\n\
          [modes.triage]\nworktree = false\nrules = ['triage']\n",
     );
-    let repo = repository();
-    let place = chat(ChatHome::Checkout(&repo), Delivery::Pushed);
+    let checkout = in_checkout();
+    let place = in_repository(&checkout, Delivery::Pushed);
     let triage = brief(&settings, &"triage".into(), place, None).unwrap();
     assert_layers(&triage.system, "checkout at /repo", "\n\nLabel it.");
 }
 
 #[test]
 fn a_chat_without_a_repository_is_told_it_runs_in_root_dir() {
-    let place = Place::Chat {
+    let root_dir = in_root_dir();
+    let place = Place {
+        space: &root_dir,
         repo: None,
-        home: ChatHome::Root(std::path::Path::new("/home/me/shoal")),
         delivery: Delivery::Pushed,
-        accesses: &[],
     };
     let chat = brief(&settings(""), &"chat".into(), place, None).unwrap();
     assert!(
@@ -391,10 +398,8 @@ fn restored_rules_name_the_issue_the_space_links() {
         title: Some("Decide".into()),
     }];
     let issue = IssueFields::linked(&linked.links);
-    let place = Place::Workspace {
-        workspace: &linked,
-        delivery: Delivery::Watched,
-    };
+    let space = Space::from(linked.clone());
+    let place = in_repository(&space, Delivery::Watched);
     let system = system(&settings, &"worker".into(), place, issue.as_ref()).unwrap();
     assert_layers(
         &system,
@@ -430,11 +435,11 @@ fn a_workspace_agent_is_told_to_run_the_configured_commands_through_shoal() {
     let system = plain.unwrap().system;
     assert!(system.contains("`shoal run <name>`"), "{system}");
     assert!(!system.contains("This repository's commands"), "{system}");
-    let repo = repository();
+    let checkout = in_checkout();
     let chat = brief(
         &configured,
         &"chat".into(),
-        chat(ChatHome::Checkout(&repo), Delivery::Pushed),
+        in_repository(&checkout, Delivery::Pushed),
         None,
     );
     let system = chat.unwrap().system;

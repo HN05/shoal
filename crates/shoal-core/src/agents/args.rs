@@ -44,10 +44,10 @@ fn missing_template(name: &Agent, template: &str) -> anyhow::Error {
 /// for an agent that takes it only in its first message, which its session
 /// already has. A mode no config defines anymore gives the default mode's,
 /// with a warning, so a restore never waits on config.
-pub fn restored_instruction_args<'a>(
+pub fn restored_instruction_args(
     (settings, typed_prompts): (&Effective, super::TypedPrompts),
     name: &Agent,
-    home: impl Into<AgentHome<'a>>,
+    home: AgentHome<'_>,
     mode: &crate::config::modes::ModeName,
 ) -> Vec<OsString> {
     match restored_system((settings, typed_prompts), name, home, mode) {
@@ -63,13 +63,12 @@ pub fn restored_instruction_args<'a>(
 
 /// The rules a restored agent `name` in `home` is told: those of the
 /// `mode` it ran in, or of the default mode once that one is gone.
-pub fn restored_system<'a>(
+pub fn restored_system(
     (settings, typed_prompts): (&Effective, super::TypedPrompts),
     name: &Agent,
-    home: impl Into<AgentHome<'a>>,
+    home: AgentHome<'_>,
     mode: &crate::config::modes::ModeName,
 ) -> Result<String> {
-    let home = home.into();
     home.system((settings, typed_prompts), name, mode)
         .or_else(|error| {
             eprintln!(
@@ -107,12 +106,7 @@ pub(super) fn space_args(
 /// permission prompt, then `extra`, such as the workspaces directories,
 /// where it works in the workspaces it splits or coordinates; none for an
 /// agent that takes no other working directory.
-pub(super) fn dirs(
-    settings: &Effective,
-    name: &Agent,
-    home: &Path,
-    extra: &[PathBuf],
-) -> Vec<PathBuf> {
+fn dirs(settings: &Effective, name: &Agent, home: &Path, extra: &[PathBuf]) -> Vec<PathBuf> {
     agent_dirs(settings, home)
         .into_iter()
         .chain(extra.iter().cloned())
@@ -143,40 +137,42 @@ pub fn add_dir_args(settings: &Effective, name: &Agent, directories: &[PathBuf])
         .collect()
 }
 
-/// The other working directories of agent `name` of `chat`, as [`dirs`]
+/// The other working directories of agent `name` of `space`, as [`dirs`]
 /// gives them under the home `paths` names: the configured agent
-/// directories, `extra`, the chat's temporary directory and, where it may
-/// change the config, the global config's directory.
-pub(super) fn chat_dirs(
+/// directories, `extra`, the space's temporary directory where it lies
+/// outside them and, where it may change the config, the global config's
+/// directory.
+pub(super) fn space_dirs(
     settings: &Effective,
     name: &Agent,
     paths: &Paths,
-    chat: &Space,
+    space: &Space,
     extra: &[PathBuf],
 ) -> Vec<PathBuf> {
-    let tmp_dir = chat
-        .tmp_dir
-        .as_ref()
-        .map(|directory| std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone()));
+    let canonical = |directory: &PathBuf| {
+        std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone())
+    };
+    let tmp_dir = (space.tmp_dir.as_ref().map(canonical))
+        .filter(|tmp| !extra.iter().any(|held| tmp.starts_with(canonical(held))));
     let extra: Vec<_> = (extra.iter().cloned())
         .chain(tmp_dir)
-        .chain(config_dir(settings, chat, &paths.config_home))
+        .chain(config_dir(settings, space, &paths.config_home))
         .collect();
     dirs(settings, name, &paths.home, &extra)
 }
 
 /// The directory of the global config under `config_home`, created when
-/// missing, for the agent of `chat` when the space has no repository and its
-/// mode, with the permissions given to it, does not deny `admin`. Such a
-/// chat works on its machine as a whole, and `config set` writes the file
+/// missing, for the agent of `space` when it has no repository and its
+/// mode, with the permissions given to it, does not deny `admin`. Such an
+/// agent works on its machine as a whole, and `config set` writes the file
 /// from the agent's own process, at once or once its request is approved,
 /// which a sandbox otherwise keeps out of that directory.
-fn config_dir(settings: &Effective, chat: &Space, config_home: &Path) -> Option<PathBuf> {
-    if chat.repository_id().is_some() {
+fn config_dir(settings: &Effective, space: &Space, config_home: &Path) -> Option<PathBuf> {
+    if space.repository_id().is_some() {
         return None;
     }
-    let permissions = permissions::resolve(settings, chat.mode.as_ref()).ok()?;
-    if permissions.given(&chat.narrowing).admin.value == Acting::Deny {
+    let permissions = permissions::resolve(settings, space.mode.as_ref()).ok()?;
+    if permissions.given(&space.narrowing).admin.value == Acting::Deny {
         return None;
     }
     let file = Config::path_in(config_home);

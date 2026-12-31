@@ -187,7 +187,7 @@ async fn expand(
 ) -> Result<Vec<OsString>> {
     shoal_workers::homes::expand(
         paths,
-        workspace.into(),
+        workspace,
         commands,
         name,
         args,

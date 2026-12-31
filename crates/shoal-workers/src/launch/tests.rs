@@ -132,11 +132,11 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
         .resolve(&Default::default())
         .unwrap();
     let (chat, repository) = chat_in_checkout();
-    let space = HomeRecords::Chat {
-        chat,
+    let space = HomeRecords {
+        space: chat,
         repository: Some(repository),
     };
-    let home = space.home().unwrap();
+    let home = space.home();
     let opening = Opening::New {
         mode: modes::ModeName::CHAT,
         subject: Some(Subject::told("You now work in a workspace.".into())),
@@ -175,11 +175,11 @@ fn a_new_sessions_note_ends_its_first_message() {
         .resolve(&Default::default())
         .unwrap();
     let (chat, repository) = chat_in_checkout();
-    let space = HomeRecords::Chat {
-        chat,
+    let space = HomeRecords {
+        space: chat,
         repository: Some(repository),
     };
-    let home = space.home().unwrap();
+    let home = space.home();
     let opening = Opening::New {
         mode: modes::ModeName::DEFAULT,
         subject: Some(Subject::told("Codex takes over.".into())),
@@ -205,11 +205,11 @@ fn a_resumed_session_whose_mode_is_gone_gets_the_default_rules() {
         .resolve(&Default::default())
         .unwrap();
     let (chat, repository) = chat_in_checkout();
-    let space = HomeRecords::Chat {
-        chat,
+    let space = HomeRecords {
+        space: chat,
         repository: Some(repository),
     };
-    let home = space.home().unwrap();
+    let home = space.home();
     let system = |mode: modes::ModeName| {
         let opening = Opening::Resumed {
             mode,

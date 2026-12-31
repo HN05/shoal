@@ -186,14 +186,7 @@ pub async fn find_forked_session(
     let Some(store) = transcripts::store(settings.integration(name)) else {
         return;
     };
-    let space_environment = match space {
-        crate::agents::HomeRecords::Workspace(workspace) => {
-            environment::agent_environment(paths, &Space::from(workspace.clone())).await
-        }
-        crate::agents::HomeRecords::Chat { chat, .. } => {
-            environment::agent_environment(paths, &chat.clone()).await
-        }
-    };
+    let space_environment = environment::agent_environment(paths, &space.space).await;
     let home = &paths.home;
     let directories = (
         session_dir(

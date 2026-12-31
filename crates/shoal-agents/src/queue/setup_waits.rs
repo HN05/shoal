@@ -252,7 +252,7 @@ pub(crate) fn give_launches(
             .filter(|entry| entry.state == EntryState::Queued)
             .and_then(|entry| entry.space_id.clone());
         let opens = match waits_in {
-            Some(space) => shoal_store::spaces::is_workspace(&tx.state(), &space),
+            Some(space) => shoal_store::spaces::has_worktree(&tx.state(), &space),
             None => false,
         };
         let mut given = Some(given);

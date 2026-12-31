@@ -183,24 +183,13 @@ pub struct ProcessDirectories {
 
 impl ProcessDirectories {
     fn prepare(
-        repository: &Repository,
-        (caches, claim): (&BTreeMap<String, Cache>, Option<&Claim>),
-        workspace: &Workspace,
-    ) -> Result<Self> {
-        let worktree = &workspace.repository.worktree.id;
-        Ok(Self {
-            caches: cache_directories(repository, (caches, claim), Some(worktree))?,
-            tmp_dir: Some(crate::tmp_dirs::directory(repository, &workspace.id)?),
-        })
-    }
-
-    fn of_chat(
         repository: Option<&Repository>,
         caches: (&BTreeMap<String, Cache>, Option<&Claim>),
+        worktree: Option<&WorktreeId>,
         tmp_dir: Option<PathBuf>,
     ) -> Result<Self> {
         let caches = match repository {
-            Some(repository) => cache_directories(repository, caches, None)?,
+            Some(repository) => cache_directories(repository, caches, worktree)?,
             None => CacheDirectories::default(),
         };
         Ok(Self { caches, tmp_dir })
@@ -234,7 +223,7 @@ pub trait ExecutionKindExt {
         self,
         tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
-        workspace: &Workspace,
+        place: (&SpaceId, &WorktreeId),
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()>;
 }
@@ -244,18 +233,16 @@ impl ExecutionKindExt for ExecutionKind {
         self,
         tx: &Write<'_>,
         records: &dyn crate::daemon::Records,
-        workspace: &Workspace,
+        (space, worktree): (&SpaceId, &WorktreeId),
         parent_execution: Option<&ExecutionId>,
     ) -> Result<()> {
-        let workspace_id = &workspace.id;
         // Quarantine may have left a moving workspace failed, which setup
         // would otherwise accept.
-        let worktree = &workspace.repository.worktree.id;
         shoal_store::ensure_no_pending_move(&tx.state(), worktree)?;
         match self {
             Self::Command | Self::Merge => {
-                reservation::ensure_unreserved(&tx.state(), workspace_id)?;
-                shoal_store::require_ready(&tx.state(), workspace_id)?
+                reservation::ensure_unreserved(&tx.state(), space)?;
+                shoal_store::require_ready(&tx.state(), space)?
             }
             Self::Setup => {
                 let blocking = executions_in(&tx.state(), worktree, parent_execution);
@@ -653,7 +640,7 @@ impl Agents {
         self.claims
             .write_unclaimed(unclosed, move |tx| {
                 let space_id = home.id();
-                home.reserve(tx, &*records, kind, agent, parent_execution.as_ref())?;
+                home.reserve(tx, kind, agent, parent_execution.as_ref())?;
                 let scope_token = home.scope_token(&tx.state())?;
                 // Only commands may reattach: setup and merge hold daemon
                 // gates that a restart releases.
@@ -670,7 +657,7 @@ impl Agents {
                     .transpose()?;
                 // Under the write lock emptying caches takes, and undone with the
                 // execution's record when the directories cannot be prepared.
-                let provisions = home.provide(&tx.state(), &*records, (&caches, claim.as_ref()))?;
+                let provisions = home.provide(&tx.state(), (&caches, claim.as_ref()))?;
                 let registration = registrations::Registration {
                     scope_token: reattach_token.cloned(),
                     agent_execution: agent_execution.clone(),

@@ -98,7 +98,7 @@ impl<A: Attaching> Steps<'_, A> {
     /// Wakes the agent whatever the agent limits and the queue's rank. Starts
     /// the restore that waits for it, as for an agent that sleeps. Waits for
     /// the agent a launch is starting there, even where a place opened for it
-    /// has a session already: the place a chat's agent nests its session in is
+    /// has a session already: the place an agent nests its session in is
     /// recorded before that session. When the target has no session, which
     /// `stopped` says, resumes its stopped agent now. Returns whether it woke
     /// one.

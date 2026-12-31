@@ -7,7 +7,10 @@ use super::Recorded;
 use crate::daemon::{Chats, Repositories};
 
 impl Chats for Recorded {
-    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {
+    fn space_repository<'a>(
+        &'a self,
+        chat: &'a Space,
+    ) -> BoxFuture<'a, Result<Option<Repository>>> {
         Box::pin(async move {
             match chat.repository_id() {
                 Some(id) => self.repository(id).await.map(Some),
@@ -16,12 +19,12 @@ impl Chats for Recorded {
         })
     }
 
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
+    fn checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
         let path = chat.workdir.path().to_owned();
         Box::pin(async { Ok(path) })
     }
 
-    fn chat_tmp_dir(&self, _: Option<&Repository>, _: &Space) -> Result<Option<PathBuf>> {
+    fn space_tmp_dir(&self, _: Option<&Repository>, _: &Space) -> Result<Option<PathBuf>> {
         Ok(None)
     }
 }

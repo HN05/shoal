@@ -240,14 +240,14 @@ fn execution_worktree(state: &State, id: &ExecutionId) -> Option<WorktreeId> {
 const SETUP_NOT_STARTED: &str =
     "setup did not start: its wrapper left before the daemon registered it; retry with shoal setup";
 
-/// Without the chat's one agent no one is there to decide its requests.
+/// Without the space's one agent no one is there to decide its requests.
 fn release_attended_decisions(
     tx: &Write<'_>,
     records: &dyn Records,
     id: &ExecutionId,
 ) -> Result<Option<Released>> {
     match agent_execution_space(&tx.state(), id)? {
-        Some(space) if shoal_store::spaces::is_chat(&tx.state(), &space) => {
+        Some(space) if shoal_store::spaces::lacks_worktree(&tx.state(), &space) => {
             records.approvals().release_decided_by(tx, &space).map(Some)
         }
         _ => Ok(None),

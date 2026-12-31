@@ -99,7 +99,7 @@ async fn unnamed_attach(
     };
     let result = guard(
         "the awake session",
-        steps.awake_session(Target::Chat(Box::new(chat)), None, sessions),
+        steps.awake_session(chat.into(), None, sessions),
     )
     .await;
     daemon.await??;

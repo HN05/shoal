@@ -667,7 +667,7 @@ async fn a_chat_without_a_repository_keeps_its_temporary_directory_in_root_dir()
     assert_eq!(listed.workdir.root_dir(), Some(root_dir.as_path()));
     let directory = manager
         .spaces
-        .chat_checkout_path(&*manager, &listed)
+        .checkout_path(&*manager, &listed)
         .await
         .unwrap();
     assert_eq!(directory, root_dir);

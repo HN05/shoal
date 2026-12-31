@@ -18,7 +18,7 @@ fn names_no_branch(launch: &Launch) -> bool {
         && !names_link
 }
 
-/// A launch that names no branch begins as a chat, so what only a branch takes
+/// A launch that names no branch begins without a worktree, so what only a branch takes
 /// is refused.
 pub fn ensure_branch_takes(launch: &Launch) -> Result<()> {
     match names_no_branch(launch) {

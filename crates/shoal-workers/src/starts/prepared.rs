@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 use super::Starting;
@@ -8,7 +9,7 @@ use crate::{
     client::preparation::{self, Preparing, Unprepared},
     following::error,
     hosting,
-    model::Workspace,
+    model::{Workspace, Worktree},
     preparation::{SetUp, follow, settle_setup},
     protocol::{
         ConfigTarget,
@@ -72,7 +73,7 @@ pub async fn finish_workspace(
         starting.prepared(workspace, reused)?;
     }
     let starts = agent.filter(|_| post_setup.is_ok());
-    enter_workspace(starting, workspace, starts).await?;
+    enter_worktree(starting, (&workspace.id, workspace), starts).await?;
     post_setup?;
     Ok(Some(prepared))
 }
@@ -119,15 +120,16 @@ async fn prepare_after_setup(
     })
 }
 
-pub async fn enter_workspace(
+/// Enters `worktree`, where `agent` of `space` starts.
+pub async fn enter_worktree(
     starting: &impl Starting,
-    workspace: &Workspace,
+    (space, worktree): (&SpaceId, &Worktree),
     agent: Option<&Agent>,
 ) -> Result<()> {
-    if enters(starting, workspace, agent).await?
+    if enters(starting, space, agent).await?
         && !hosting::enter_directory(
             starting.caller().paths,
-            &workspace.path,
+            &worktree.path,
             starting.caller().env,
         )?
     {
@@ -139,11 +141,7 @@ pub async fn enter_workspace(
 /// An agent that runs in a session this terminal attaches to leaves the shell
 /// where it was, as detaching returns to that shell rather than to the
 /// workspace.
-async fn enters(
-    starting: &impl Starting,
-    workspace: &Workspace,
-    agent: Option<&Agent>,
-) -> Result<bool> {
+async fn enters(starting: &impl Starting, space: &SpaceId, agent: Option<&Agent>) -> Result<bool> {
     let caller = starting.caller();
     if !hosting::follows_caller(caller) {
         return Ok(false);
@@ -151,7 +149,7 @@ async fn enters(
     let Some(chosen) = agent else {
         return Ok(true);
     };
-    let target = ConfigTarget::Space(SpaceSelector::id(&workspace.id));
+    let target = ConfigTarget::Space(SpaceSelector::id(space));
     let settings = crate::settings::of(caller.paths, target).await?;
     Ok(!crate::launch::runs_in_session(
         chosen, &settings, caller.env,

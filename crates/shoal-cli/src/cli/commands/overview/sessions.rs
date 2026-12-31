@@ -61,11 +61,7 @@ pub(in crate::cli::commands) async fn terminal_sessions(
     space: &Space,
     places: &SpacePlaces,
 ) -> Result<Vec<crate::terminal::Session>> {
-    let target = match space.worktree() {
-        Some(_) => ConfigTarget::space(space),
-        None => ConfigTarget::chat(space),
-    };
-    let settings = shoal_workers::settings::of(&ctx.paths, target).await?;
+    let settings = shoal_workers::settings::of(&ctx.paths, ConfigTarget::space(space)).await?;
     crate::terminal::sessions(
         &settings,
         &crate::terminal::Recorded::space(&places.executions, &places.places),

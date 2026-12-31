@@ -709,11 +709,11 @@ it work there:
 
 - every agent gets each `agents.dirs` entry;
 - the agent of a space with a repository gets the repository's workspaces
-  directory, which holds the worktrees Shoal makes, a workspace's
-  [temporary directory](setup.md#temporary-directories) and the local config;
+  directory, which holds the worktrees Shoal makes, the spaces'
+  [temporary directories](setup.md#temporary-directories) and the local config;
 - a space without a repository gets the workspaces directory of every
   repository registered on its machine, as of its latest launch;
-- a space without a worktree gets its temporary directory;
+- every space gets its temporary directory, where none of these holds it;
 - a space without a repository whose mode, with its `--permission`, does not
   deny `admin`, such as a [configure](config.md#set-up-config) space, also
   gets the global config's directory.

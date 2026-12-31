@@ -14,7 +14,7 @@ use crate::{
 use shoal_core::config::Effective;
 use shoal_terminal::sessions::Origin;
 
-/// A repository is looked up only once a name is needed. A chat without one
+/// A repository is looked up only once a name is needed. A space without one
 /// takes the directory name of the `root_dir` it runs in.
 pub enum Repo<'a> {
     Selected(crate::repository::Selector),

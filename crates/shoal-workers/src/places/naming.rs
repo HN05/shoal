@@ -9,7 +9,7 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A chat's place takes its name.
+/// A place outside a worktree takes its space's name.
 pub async fn name_plan(
     paths: &CommandPaths,
     template: Option<String>,

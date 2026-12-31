@@ -715,10 +715,14 @@ pub fn names(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&str> {
 /// identity. This test, which runs the daemon, did not start it, so it is
 /// not the daemon's own. Its ID, which [`ended`] waits on.
 pub async fn chat_process(manager: &Manager, chat: &crate::model::Space) -> u32 {
-    let repository = manager.spaces.chat_repository(manager, chat).await.unwrap();
+    let repository = manager
+        .spaces
+        .space_repository(manager, chat)
+        .await
+        .unwrap();
     let directory = manager
         .spaces
-        .chat_tmp_dir(repository.as_ref(), chat)
+        .space_tmp_dir(repository.as_ref(), chat)
         .unwrap();
     let output = unmarked("sh")
         .args(["-c", "sleep 6021 </dev/null >/dev/null 2>&1 & echo $!"])

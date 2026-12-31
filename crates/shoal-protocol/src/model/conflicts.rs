@@ -24,10 +24,12 @@ pub enum DiffRun {
 }
 
 impl DiffRun {
-    pub fn of(chat: bool, controls: bool) -> Self {
-        match (chat, controls) {
-            (false, true) => Self::Command,
-            (true, _) | (false, false) => Self::Read,
+    /// A caller whose own space has no worktree, such as one that
+    /// coordinates, only looks at the worktrees of others.
+    pub fn of(has_worktree: bool, controls: bool) -> Self {
+        match has_worktree && controls {
+            true => Self::Command,
+            false => Self::Read,
         }
     }
 }

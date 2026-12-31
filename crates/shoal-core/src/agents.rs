@@ -22,7 +22,7 @@ use crate::{
     agent::Agent,
     ai::IntegrationKind,
     config::{Effective, mcp, templates},
-    model::Workspace,
+    model::{RepositoryPart, Space},
 };
 
 pub use args::{
@@ -220,10 +220,10 @@ pub trait Integration: Sync {
     }
 }
 
-/// How an agent's workspace sessions and chats run.
+/// How an agent's sessions run.
 #[derive(Clone, Copy)]
 pub enum Launch<'a> {
-    /// In a terminal, or in place for a chat run there.
+    /// In a terminal, or in place where a start asks for it.
     Terminal,
     /// Detached from any terminal, in an app such as Happy.
     App(&'a dyn detached::App),
@@ -383,47 +383,27 @@ pub(crate) fn delivery(
     }
 }
 
+/// The space whose agent Shoal's hooks serve. One with a worktree also gets
+/// the hooks and rules that need it.
 #[derive(Clone, Copy)]
-pub struct AgentWorkspace<'a> {
+pub struct AgentSpace<'a> {
     pub(crate) name: &'a str,
+    pub(crate) worktree: Option<AgentWorktree<'a>>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct AgentWorktree<'a> {
     pub(crate) branch: Option<&'a str>,
 }
 
-impl<'a> From<&'a Workspace> for AgentWorkspace<'a> {
-    fn from(workspace: &'a Workspace) -> Self {
+impl<'a, P: RepositoryPart> From<&'a Space<P>> for AgentSpace<'a> {
+    fn from(space: &'a Space<P>) -> Self {
         Self {
-            name: &workspace.name,
-            branch: workspace.branch().map(BranchName::as_str),
+            name: &space.name,
+            worktree: space.worktree().map(|worktree| AgentWorktree {
+                branch: worktree.branch().map(BranchName::as_str),
+            }),
         }
-    }
-}
-
-/// The space whose agent Shoal's hooks serve: a workspace, whose agent
-/// also gets the hooks and rules that need its worktree, or a chat.
-#[derive(Clone, Copy)]
-pub enum AgentSpace<'a> {
-    Workspace(AgentWorkspace<'a>),
-    Chat,
-}
-
-impl<'a> AgentSpace<'a> {
-    pub(crate) fn workspace(self) -> Option<AgentWorkspace<'a>> {
-        match self {
-            Self::Workspace(workspace) => Some(workspace),
-            Self::Chat => None,
-        }
-    }
-}
-
-impl<'a> From<AgentWorkspace<'a>> for AgentSpace<'a> {
-    fn from(workspace: AgentWorkspace<'a>) -> Self {
-        Self::Workspace(workspace)
-    }
-}
-
-impl<'a> From<&'a Workspace> for AgentSpace<'a> {
-    fn from(workspace: &'a Workspace) -> Self {
-        Self::Workspace(workspace.into())
     }
 }
 

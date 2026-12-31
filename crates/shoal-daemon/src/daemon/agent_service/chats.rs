@@ -8,19 +8,22 @@ use shoal_agents::daemon::Chats;
 use std::path::PathBuf;
 
 impl Chats for Manager {
-    fn chat_repository<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<Option<Repository>>> {
-        Box::pin(self.spaces.chat_repository(self, chat))
+    fn space_repository<'a>(
+        &'a self,
+        chat: &'a Space,
+    ) -> BoxFuture<'a, Result<Option<Repository>>> {
+        Box::pin(self.spaces.space_repository(self, chat))
     }
 
-    fn chat_checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
-        Box::pin(self.spaces.chat_checkout_path(self, chat))
+    fn checkout_path<'a>(&'a self, chat: &'a Space) -> BoxFuture<'a, Result<PathBuf>> {
+        Box::pin(self.spaces.checkout_path(self, chat))
     }
 
-    fn chat_tmp_dir(
+    fn space_tmp_dir(
         &self,
         repository: Option<&Repository>,
         chat: &Space,
     ) -> Result<Option<PathBuf>> {
-        self.spaces.chat_tmp_dir(repository, chat)
+        self.spaces.space_tmp_dir(repository, chat)
     }
 }

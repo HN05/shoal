@@ -631,7 +631,7 @@ impl Agents {
                     );
                     return Ok(());
                 }
-                Err(chat) => return self.chat_path(daemon, &chat).await.map(drop),
+                Err(space) => return daemon.chats().checkout_path(&space).await.map(drop),
             }
         }
     }

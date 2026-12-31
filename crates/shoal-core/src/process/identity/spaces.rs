@@ -27,7 +27,7 @@ pub struct Space {
     /// its directory for temporary files.
     pub directories: Vec<PathBuf>,
     /// Where it builds programs, its worktree, whose programs are the
-    /// space's wherever they run; a chat has none.
+    /// space's wherever they run.
     pub programs: Option<PathBuf>,
 }
 
@@ -72,7 +72,7 @@ pub struct Untracked {
 
 impl Inventories {
     /// The untracked processes of each of `spaces`, by space ID: none of
-    /// them is one of `tracked`, such as an execution's wrapper or a chat's
+    /// them is one of `tracked`, such as an execution's wrapper or an
     /// agent, a process one of them started, or one that started one of
     /// them, nor a hook that a tracked process the inventory does not list,
     /// such as the daemon running the survey, still runs.

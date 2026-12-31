@@ -49,7 +49,7 @@ pub struct Kept {
     pub report: Report,
     pub execution: Option<ExecutionId>,
     /// The processes the hook ran under, nearest first, for an agent that
-    /// runs in no execution, such as a chat's: one of them is the agent
+    /// runs in no execution: one of them is the agent
     /// that made the report, which a restore replaces.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) ancestors: Vec<u32>,

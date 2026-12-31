@@ -110,7 +110,7 @@ pub struct RuleConfig {
 
 /// The modes Shoal ships, each with a rule of its own name last, which a
 /// repository's `rules/<mode>.md` extends, and all but the reviewer with the
-/// `work` rule first; the chats that wait for the user's input take the
+/// `work` rule first; the modes that wait for the user's input take the
 /// terminal, only the worker is woken while it stays idle, and the modes
 /// that only read code take no build outputs.
 pub fn built_in_modes() -> BTreeMap<String, ModeConfig> {

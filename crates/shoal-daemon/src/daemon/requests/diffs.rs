@@ -60,15 +60,15 @@ pub(super) async fn handle(
 }
 
 /// How `caller` runs its diff of the workspace `id`, as [`DiffRun::of`]
-/// decides from whether its own space is a chat and whether it controls
-/// the workspace.
+/// decides from whether its own space has a worktree and whether it
+/// controls the workspace.
 async fn diff_run(manager: &Manager, caller: &Caller, id: &SpaceId) -> Result<DiffRun> {
     let own = manager.spaces.find_space(&caller.space_id).await?;
-    let chat = own.is_some_and(|own| own.is_chat());
+    let has_worktree = own.is_none_or(|own| own.worktree().is_some());
     let controls = (manager.coordination)
         .reaches(manager, caller, id, Question::Control)
         .await?;
-    Ok(DiffRun::of(chat, controls))
+    Ok(DiffRun::of(has_worktree, controls))
 }
 
 impl Checked for DiffMethod {

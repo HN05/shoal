@@ -28,7 +28,7 @@ pub use agents::{
     AgentSession, AgentStatus, Asleep, InterruptedTurns, KeptKind, KeptLease, OomBackoff,
     Protection, RunningAgent, TurnInterruption,
 };
-pub use chats::{ChatHome, chat_mode};
+pub use chats::chat_mode;
 pub use checkpoints::{Checkpoint, CheckpointCause, RestoredCheckpoint, SentCheckpoint};
 pub use cleanup::CleanupReason;
 pub use completion::{Completion, HandedBack};

@@ -24,7 +24,7 @@ impl Caller<'_> {
         std::io::stdin().is_terminal() && std::io::stderr().is_terminal()
     }
 
-    /// A chat's scope names none.
+    /// A scope without a worktree names none.
     pub fn workspace_scoping(&self) -> Scoping {
         Scoping::of_workspace(self.env, self.paths.is_scoped())
     }

@@ -34,7 +34,7 @@ pub fn preparation(execution: &Execution, ending: &Ending, reported: Reported<'_
 pub struct ExitRecords {
     pub records: Records,
     pub space_done: bool,
-    /// A ready workspace or a chat takes a queued restore.
+    /// A space takes a queued restore once its worktree, if it has one, is ready.
     pub takes_restore: bool,
 }
 

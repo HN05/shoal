@@ -1,6 +1,3 @@
-use super::Repository;
-use shoal_ids::repository_ids::RepositoryId;
-
 pub fn chat_mode() -> crate::config::modes::ModeName {
     crate::config::modes::ModeName::CHAT
 }
@@ -10,36 +7,5 @@ impl super::Space {
     /// a space without a worktree recorded without one.
     pub fn agent_mode(&self) -> crate::config::modes::ModeName {
         self.mode.clone().unwrap_or_else(chat_mode)
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-pub enum ChatHome<'a> {
-    Checkout(&'a Repository),
-    Root(&'a std::path::Path),
-}
-
-impl<'a> ChatHome<'a> {
-    pub fn path(self) -> &'a std::path::Path {
-        match self {
-            Self::Checkout(repository) => &repository.path,
-            Self::Root(root) => root,
-        }
-    }
-
-    pub fn repository_id(self) -> Option<&'a RepositoryId> {
-        match self {
-            Self::Checkout(repository) => Some(&repository.id),
-            Self::Root(_) => None,
-        }
-    }
-
-    pub fn chat_name(self, mode: &crate::config::modes::ModeName) -> String {
-        match self {
-            Self::Checkout(repository) => {
-                format!("{} {mode}", repository.display_name())
-            }
-            Self::Root(_) => mode.to_string(),
-        }
     }
 }

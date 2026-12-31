@@ -102,8 +102,8 @@ async fn prepare_sessions(caller: Caller<'_>, restored: &RestoredSpace) {
     let removed = &restored.removed;
     crate::launch::install_kept_session_files(caller, space, removed, &restored.session_files)
         .await;
-    if let Some(workspace) = space.to_workspace() {
-        crate::launch::trust_resumed(caller, &workspace, removed).await;
+    if space.worktree().is_some() {
+        crate::launch::trust_resumed(caller, &space.id, removed).await;
     }
 }
 

@@ -84,7 +84,7 @@ pub(super) fn covered(state: &State) -> Covered {
 }
 
 pub(super) fn save(db: &Write<'_>, id: &SpaceId, other: &SpaceId, check: &Check) -> Result<()> {
-    if shoal_store::spaces::is_workspace(&db.state(), id) {
+    if shoal_store::spaces::has_worktree(&db.state(), id) {
         db.put(&PairWriter::new(), StoredCheck::of(id, other, check));
     }
     Ok(())

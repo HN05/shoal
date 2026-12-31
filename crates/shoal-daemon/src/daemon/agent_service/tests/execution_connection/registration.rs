@@ -151,7 +151,7 @@ async fn a_chats_agent_runs_as_an_execution_of_its_chat_with_the_chats_scope() {
     assert_eq!(plan.space.id, chat.id);
     let checkout = manager
         .spaces
-        .chat_checkout_path(&*manager, &chat)
+        .checkout_path(&*manager, &chat)
         .await
         .unwrap();
     assert_eq!(plan.space.path, checkout);
@@ -198,7 +198,7 @@ async fn a_chats_agent_runs_with_its_repositorys_env_without_a_worktrees() {
     let environment = &registered.plan.environment;
     let checkout = manager
         .spaces
-        .chat_checkout_path(&*manager, &chat)
+        .checkout_path(&*manager, &chat)
         .await
         .unwrap();
     assert_eq!(environment["PROJECT"], "repo");
@@ -236,7 +236,7 @@ async fn a_chat_without_a_repository_runs_with_the_global_env() {
     assert_eq!(environment["GLOBAL"], "yes");
     let home = manager
         .spaces
-        .chat_checkout_path(&*manager, &chat)
+        .checkout_path(&*manager, &chat)
         .await
         .unwrap();
     assert_eq!(environment["PROFILE"], home.join("profile").as_os_str());

@@ -32,8 +32,8 @@ pub struct Execution {
     pub stopped: Option<Protection>,
 }
 
-/// What only a workspace has, such as setup, ports and merges, is absent for
-/// a chat.
+/// What only a worktree brings, such as setup, ports and merges, is absent
+/// for a space without one.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ExecutionPlan {
     pub id: ExecutionId,

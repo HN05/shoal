@@ -164,7 +164,7 @@ fn children(state: &State) -> Vec<Edge> {
             waiting: Node::Space(link.parent_id.clone()),
             on: Node::Space(link.space_id.clone()),
             dependency: Dependency::Parent,
-            carries: match shoal_store::spaces::is_chat(state, &link.parent_id) {
+            carries: match shoal_store::spaces::lacks_worktree(state, &link.parent_id) {
                 true => Carries::SetPriority,
                 false => Carries::Rank,
             },

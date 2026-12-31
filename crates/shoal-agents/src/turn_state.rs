@@ -758,7 +758,7 @@ fn stopped(state: &State, report: &Report) -> bool {
 /// A chat's stop or removal clears its state, so a report checked against the
 /// chat before either would otherwise outlive it.
 fn takes_report(state: &State, id: &SpaceId) -> bool {
-    shoal_store::spaces::is_workspace(state, id)
+    shoal_store::spaces::has_worktree(state, id)
         || !shoal_store::executions::of_space(state, id).is_empty()
 }
 

@@ -74,7 +74,7 @@ impl shoal_spaces::daemon::Agents for Manager {
         chat: Space,
     ) -> BoxFuture<'a, Result<BTreeMap<String, OsString>>> {
         Box::pin(async move {
-            let home = self.agents.chat_execution_home(self, chat).await?;
+            let home = self.agents.home_of(self, chat).await?;
             let (_, values, _) = self.agents.joining_environment(home).await?;
             Ok(values)
         })

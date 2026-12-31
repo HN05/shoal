@@ -1,5 +1,6 @@
 use super::*;
-use crate::agents::tests::WORKSPACE;
+use crate::agents::AgentWorktree;
+use crate::agents::tests::{WITH_WORKTREE, WITHOUT_WORKTREE};
 
 fn settings_of(args: &[OsString]) -> Value {
     assert_eq!(args[0], "--settings");
@@ -8,7 +9,7 @@ fn settings_of(args: &[OsString]) -> Value {
 
 #[test]
 fn a_workspace_agent_may_not_stop_itself_without_a_check() {
-    let settings = settings_of(&Claude.hook_args(WORKSPACE.into(), false).unwrap());
+    let settings = settings_of(&Claude.hook_args(WITH_WORKTREE, false).unwrap());
     let allow = settings["permissions"]["allow"].as_array().unwrap();
     assert!(
         allow.contains(&json!("Bash(shoal stop --leftovers)")),
@@ -22,7 +23,7 @@ fn a_workspace_agent_may_not_stop_itself_without_a_check() {
 
 #[test]
 fn auto_mode_learns_that_the_workspace_branch_is_the_agents_own() {
-    let settings = settings_of(&Claude.hook_args(WORKSPACE.into(), false).unwrap());
+    let settings = settings_of(&Claude.hook_args(WITH_WORKTREE, false).unwrap());
     let environment = settings["autoMode"]["environment"].as_array().unwrap();
     // Claude Code keeps its own entries.
     assert_eq!(environment[0], "$defaults");
@@ -31,11 +32,11 @@ fn auto_mode_learns_that_the_workspace_branch_is_the_agents_own() {
     for named in ["`fix-login`", "`fix-login-redirect`"] {
         assert!(own.contains(named), "{named}: {own}");
     }
-    let detached = AgentWorkspace {
-        branch: None,
-        ..WORKSPACE
+    let detached = AgentSpace {
+        worktree: Some(AgentWorktree { branch: None }),
+        ..WITH_WORKTREE
     };
-    let settings = settings_of(&Claude.hook_args(detached.into(), false).unwrap());
+    let settings = settings_of(&Claude.hook_args(detached, false).unwrap());
     assert!(settings.get("autoMode").is_none(), "{settings}");
 }
 
@@ -58,7 +59,7 @@ fn stop_failure_errors_name_the_turn_failure() {
 
 #[test]
 fn an_interrupted_turn_reports_that_an_interrupt_ended_it() {
-    let settings = settings_of(&Claude.hook_args(WORKSPACE.into(), false).unwrap());
+    let settings = settings_of(&Claude.hook_args(WITH_WORKTREE, false).unwrap());
     let interrupt = settings["hooks"]["Interrupt"].to_string();
     let reports = "internal turn-interrupted --integration claude";
     assert!(interrupt.contains(reports), "{interrupt}");
@@ -90,9 +91,9 @@ fn a_stop_failure_states_the_reset_its_upstream_error_names() {
 }
 
 #[test]
-fn a_chat_agent_runs_a_workspace_agents_hooks_without_what_needs_a_worktree() {
-    let chat = settings_of(&Claude.hook_args(AgentSpace::Chat, false).unwrap());
-    let workspace = settings_of(&Claude.hook_args(WORKSPACE.into(), false).unwrap());
+fn an_agent_without_a_worktree_runs_every_hook_but_those_that_need_one() {
+    let chat = settings_of(&Claude.hook_args(WITHOUT_WORKTREE, false).unwrap());
+    let workspace = settings_of(&Claude.hook_args(WITH_WORKTREE, false).unwrap());
     let mut shared = workspace["hooks"].as_object().unwrap().clone();
     for event in ["WorktreeCreate", "WorktreeRemove"] {
         assert!(shared.remove(event).is_some(), "{event}");
@@ -146,7 +147,7 @@ fn refusal_reason(settings: &Value, tool: &str) -> String {
 
 #[test]
 fn claude_codes_own_timer_tools_are_refused_with_shoals_timer() {
-    for space in [AgentSpace::Chat, WORKSPACE.into()] {
+    for space in [WITHOUT_WORKTREE, WITH_WORKTREE] {
         let settings = settings_of(&Claude.hook_args(space, false).unwrap());
         for tool in ["ScheduleWakeup", "CronCreate", "CronDelete"] {
             let reason = refusal_reason(&settings, tool);
@@ -157,7 +158,7 @@ fn claude_codes_own_timer_tools_are_refused_with_shoals_timer() {
 
 #[test]
 fn claude_codes_question_dialog_is_refused_with_a_shoal_thread() {
-    for space in [AgentSpace::Chat, WORKSPACE.into()] {
+    for space in [WITHOUT_WORKTREE, WITH_WORKTREE] {
         let settings = settings_of(&Claude.hook_args(space, false).unwrap());
         let reason = refusal_reason(&settings, "AskUserQuestion");
         for command in ["shoal thread open", "shoal send", "shoal ready"] {
@@ -168,7 +169,7 @@ fn claude_codes_question_dialog_is_refused_with_a_shoal_thread() {
 
 #[test]
 fn a_refused_shell_call_is_recorded_and_its_batch_given_the_note() {
-    for space in [AgentSpace::Chat, WORKSPACE.into()] {
+    for space in [WITHOUT_WORKTREE, WITH_WORKTREE] {
         let settings = settings_of(&Claude.hook_args(space, false).unwrap());
         let [refused] = settings["hooks"]["PermissionDenied"]
             .as_array()
@@ -240,10 +241,10 @@ fn refusal_events_name_the_refused_shell_call_and_the_batchs_calls() {
 #[test]
 fn proxied_settings_send_api_requests_to_the_proxy() {
     assert_eq!(
-        Claude.hook_args(WORKSPACE.into(), true).unwrap(),
-        Claude.hook_args(WORKSPACE.into(), false).unwrap()
+        Claude.hook_args(WITH_WORKTREE, true).unwrap(),
+        Claude.hook_args(WITH_WORKTREE, false).unwrap()
     );
-    let mut args = Claude.hook_args(WORKSPACE.into(), true).unwrap();
+    let mut args = Claude.hook_args(WITH_WORKTREE, true).unwrap();
     args.extend([
         "--settings".into(),
         json!({"autoMode": {"environment": ["$defaults", "mine"]}})

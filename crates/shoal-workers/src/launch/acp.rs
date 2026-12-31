@@ -17,7 +17,6 @@ use crate::{
     config::Effective,
     execution::acp::Opening,
     launch::SessionOrigin,
-    model::Space,
     report::Report,
 };
 
@@ -49,7 +48,7 @@ pub(super) async fn start(
     if let SessionOrigin::Fork(session) = &origin {
         ensure_advertises_fork(caller.paths, &name, session)?;
     }
-    let home = space.home()?;
+    let home = space.home();
     let command = command(caller, home, &settings, &name, args).await?;
     let files = super::detached::session_files(caller.paths, home.id(), &name);
     let new_session = super::new_session(new_session, prompt.is_some());
@@ -78,7 +77,7 @@ pub(super) async fn start(
         ..Default::default()
     };
     let log = files.with_extension(crate::paths::SESSION_LOG);
-    let space = super::detached::execution_space(home);
+    let space = crate::model::ExecutionSpace::from(home.space);
     let launched =
         execution::launch_detached(caller.paths, &space, log, command, &wrapper, Some(&agent))
             .await
@@ -112,7 +111,7 @@ async fn command(
     let no_prompt = OsStr::new("");
     crate::homes::expand(
         caller.paths,
-        home,
+        home.space,
         &settings.launchers,
         name.name(),
         args,
@@ -135,10 +134,7 @@ fn report_session(
     name: &Agent,
     launch: &DetachedLaunch,
 ) -> Result<()> {
-    let space: Space = match home {
-        AgentHome::Workspace(workspace) => workspace.clone().into(),
-        AgentHome::Chat { chat, .. } => chat.clone(),
-    };
+    let space = home.space.clone();
     let message = format!(
         "Started {name} over ACP in {} (execution {}, pid {})\nOutput: {}",
         space.name,

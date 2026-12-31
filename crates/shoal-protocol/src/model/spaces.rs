@@ -282,13 +282,6 @@ impl Spaces {
         Self(spaces)
     }
 
-    pub fn chats(&self) -> Vec<Space> {
-        (self.iter())
-            .filter(|space| space.is_chat())
-            .cloned()
-            .collect()
-    }
-
     pub fn into_workspaces(self) -> Vec<Workspace> {
         (self.0.into_iter())
             .filter_map(|space| space.into_workspace().ok())
@@ -302,10 +295,11 @@ impl Spaces {
         spaces
     }
 
-    pub fn into_chats(self) -> Vec<Space> {
-        let mut chats = self.0;
-        chats.retain(Space::is_chat);
-        chats
+    /// Those of [`Self::into_parties`] without a worktree.
+    pub fn into_parties_without_worktree(self) -> Vec<Space> {
+        let mut spaces = self.into_parties();
+        spaces.retain(|space| space.worktree().is_none());
+        spaces
     }
 
     fn children(&self, id: &SpaceId) -> Vec<SpaceRef> {

@@ -313,12 +313,13 @@ pub fn workspaces_among(state: &State, among: Option<&[SpaceId]>) -> Result<Vec<
         .collect()
 }
 
-pub fn is_workspace(state: &State, id: &SpaceId) -> bool {
+pub fn has_worktree(state: &State, id: &SpaceId) -> bool {
     workspace_row(state, id).is_some()
 }
 
-pub fn is_chat(state: &State, id: &SpaceId) -> bool {
-    exists(state, id) && !is_workspace(state, id)
+/// Whether the space exists without a worktree.
+pub fn lacks_worktree(state: &State, id: &SpaceId) -> bool {
+    exists(state, id) && !has_worktree(state, id)
 }
 
 #[cfg(test)]

@@ -128,7 +128,7 @@ pub fn chat_launches<T>(
     for entry in record::entries(state) {
         if entry.kind() == QueueKind::Launch
             && let Some(space) = entry.space()
-            && shoal_store::spaces::is_chat(state, space)
+            && shoal_store::spaces::lacks_worktree(state, space)
         {
             launches.push(read(entry)?);
         }

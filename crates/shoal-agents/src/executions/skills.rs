@@ -65,9 +65,9 @@ impl Agents {
 
     async fn process_environment(&self, home: Home) -> Result<(Home, BTreeMap<String, OsString>)> {
         let caches = home.caches();
-        let (state, records) = (self.store.state(), self.records.clone());
+        let state = self.store.state();
         let (home, provisions) = off_runtime::run(move || {
-            let provisions = home.provide(&state, &*records, (&caches, None))?;
+            let provisions = home.provide(&state, (&caches, None))?;
             Ok((home, provisions))
         })
         .await?;

@@ -20,7 +20,6 @@ use crate::{
     },
     caller::Caller,
     config::Effective,
-    model::Space,
     paths::Paths,
 };
 use shoal_ids::space_ids::SpaceId;
@@ -51,7 +50,7 @@ pub(super) async fn start(
     } = launch;
     let launcher = crate::terminal::launcher_program(&settings, caller.env);
     crate::agents::ensure_available(&name, &settings, launcher)?;
-    let home = space.home()?;
+    let home = space.home();
     let model_args = model_args(app, &settings, &name, &model)?;
     let added = added_dirs(caller, app, &settings, home).await;
     let directories = crate::agents::add_dir_args(&settings, &app.agent(), &added);
@@ -59,7 +58,7 @@ pub(super) async fn start(
     let new_session = super::new_session(new_session, prompt.is_some());
     let (prompt, args) = session_input(app, &settings, instructions, directories, prompt, args);
     if let Some(trust) = integration.trust_file() {
-        super::trust::space(trust, caller, &space, &Default::default(), &added).await;
+        super::trust::space(trust, caller, home, &Default::default(), &added).await;
     }
     let files = session_files(caller.paths, home.id(), &name);
     let session = Session {
@@ -67,10 +66,9 @@ pub(super) async fn start(
         inherited: caller.env,
         http: caller.http,
         directory: home.path(),
-        branch: match home {
-            AgentHome::Workspace(workspace) => workspace.branch().map(BranchName::as_str),
-            AgentHome::Chat { .. } => None,
-        },
+        branch: (home.space.worktree())
+            .and_then(|worktree| worktree.branch())
+            .map(BranchName::as_str),
         prompt,
         args,
     };
@@ -85,7 +83,7 @@ pub(super) async fn start(
     let (execution, prepared) = launch_session(
         caller,
         (&agent, &replaces),
-        &execution_space(home),
+        &home.space.into(),
         &files,
         prepared,
         app.not_inherited(),
@@ -94,13 +92,6 @@ pub(super) async fn start(
     let (launch, delivered) = deliver_first_message(execution, prepared).await?;
     report_session(report, app, home, &launch, delivered)?;
     Ok(0)
-}
-
-pub(super) fn execution_space(home: AgentHome<'_>) -> crate::model::ExecutionSpace {
-    match home {
-        AgentHome::Workspace(workspace) => workspace.into(),
-        AgentHome::Chat { chat, .. } => chat.into(),
-    }
 }
 
 /// The session takes the saved agents and commands of the executions it
@@ -172,10 +163,7 @@ fn report_session(
     launch: &DetachedLaunch,
     delivered: Delivered,
 ) -> Result<()> {
-    let space: Space = match home {
-        AgentHome::Workspace(workspace) => workspace.clone().into(),
-        AgentHome::Chat { chat, .. } => chat.clone(),
-    };
+    let space = home.space.clone();
     let name = space.name.clone();
     let launched = Launched {
         space: Box::new(space),

@@ -114,7 +114,7 @@ fn named_workspace(
         Ok(selector) => crate::spaces::selected(state, &selector)?,
         Err(_) => None,
     };
-    if let Some(id) = selected.filter(|id| shoal_store::spaces::is_workspace(state, id)) {
+    if let Some(id) = selected.filter(|id| shoal_store::spaces::has_worktree(state, id)) {
         return Ok(Some(id));
     }
     Ok(stack::owner(state, repository_id, &base.into()))

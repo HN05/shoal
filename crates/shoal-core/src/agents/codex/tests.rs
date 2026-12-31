@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::agents::tests::WORKSPACE;
+use crate::agents::tests::{WITH_WORKTREE, WITHOUT_WORKTREE};
 
 #[test]
-fn a_chat_agent_runs_a_workspace_agents_hooks_without_the_subagent_brief() {
-    let mut chat = Codex.hook_args(AgentSpace::Chat, false).unwrap();
-    let mut workspace = Codex.hook_args(WORKSPACE.into(), false).unwrap();
+fn an_agent_without_a_worktree_runs_every_hook_but_the_subagent_brief() {
+    let mut chat = Codex.hook_args(WITHOUT_WORKTREE, false).unwrap();
+    let mut workspace = Codex.hook_args(WITH_WORKTREE, false).unwrap();
     let starts = |args: &[OsString]| {
         (args.iter())
             .position(|arg| arg.to_str().unwrap().starts_with("hooks.SubagentStart="))
@@ -84,7 +84,7 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
             Some(config) => std::fs::write(codex.join("config.toml"), config).unwrap(),
             None => drop(std::fs::remove_file(codex.join("config.toml"))),
         }
-        let mut args = Codex.hook_args(WORKSPACE.into(), true).unwrap();
+        let mut args = Codex.hook_args(WITH_WORKTREE, true).unwrap();
         assert_eq!(args.last().unwrap(), PROVIDER);
         let placeholder = args.len() - 1;
         let configured = BTreeMap::from([("CODEX_HOME".to_owned(), codex.clone().into())]);
@@ -124,7 +124,7 @@ fn proxied_codex_sends_the_provider_its_config_uses_to_the_proxy() {
     assert!(routed(Some("model_provider = 'oss'\n")).is_err());
     assert!(
         !Codex
-            .hook_args(WORKSPACE.into(), false)
+            .hook_args(WITH_WORKTREE, false)
             .unwrap()
             .iter()
             .any(|arg| arg == PROVIDER)
@@ -177,14 +177,14 @@ fn launch_state(space: AgentSpace, path: &str) -> toml::Table {
 #[test]
 fn workspace_approvals_match_codex_discovery() {
     let expected: toml::Table = toml::from_str(include_str!("hook-state.toml")).unwrap();
-    assert_eq!(launch_state(WORKSPACE.into(), "/bin/shoal"), expected);
+    assert_eq!(launch_state(WITH_WORKTREE, "/bin/shoal"), expected);
 }
 
 #[test]
 fn a_move_recomputes_only_the_chats_own_approvals() {
-    let original = launch_state(AgentSpace::Chat, "/bin/shoal");
-    let moved = launch_state(AgentSpace::Chat, "'/new dir/shoal'");
-    let workspace = launch_state(WORKSPACE.into(), "'/new dir/shoal'");
+    let original = launch_state(WITHOUT_WORKTREE, "/bin/shoal");
+    let moved = launch_state(WITHOUT_WORKTREE, "'/new dir/shoal'");
+    let workspace = launch_state(WITH_WORKTREE, "'/new dir/shoal'");
     assert_eq!(
         original.keys().collect::<Vec<_>>(),
         moved.keys().collect::<Vec<_>>()

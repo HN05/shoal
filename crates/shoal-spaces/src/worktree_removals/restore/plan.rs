@@ -34,7 +34,7 @@ pub(super) fn plan(
     agentless: bool,
 ) -> Result<Plan> {
     let returning = (removed.worker.as_ref())
-        .filter(|worker| agentless && shoal_store::spaces::is_chat(state, &worker.space_id));
+        .filter(|worker| agentless && shoal_store::spaces::lacks_worktree(state, &worker.space_id));
     if let Some(worker) = returning {
         return Ok(Plan {
             opener: Opener::Worker(worker.clone()),

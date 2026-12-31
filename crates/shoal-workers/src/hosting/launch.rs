@@ -140,10 +140,7 @@ impl<'a> AgentSpace<'a> {
     }
 
     pub fn of_home(home: crate::agents::AgentHome<'a>) -> Self {
-        match home {
-            crate::agents::AgentHome::Workspace(workspace) => Self::of(workspace),
-            crate::agents::AgentHome::Chat { chat, .. } => Self::of(chat),
-        }
+        Self::of(home.space)
     }
 
     pub fn owner(&self) -> Owner<'a> {
@@ -244,8 +241,8 @@ async fn run_agent_session(
     .await
 }
 
-/// A workspace's place closes with the workspace when config says so. A chat's
-/// goes with the chat's removal.
+/// A place in a worktree closes with it when config says so. Any other goes
+/// with its space's removal.
 fn agent_worker(
     caller: Caller<'_>,
     (name, closes_when_done): (HostName, bool),

@@ -17,8 +17,9 @@ impl Manager {
     }
 }
 
-/// Whether `id` names a recorded chat, whose links change whenever it runs.
-pub(crate) use shoal_store::spaces::is_chat;
+/// Whether `id` names a space without a worktree, whose links change whenever
+/// it runs.
+pub(crate) use shoal_store::spaces::lacks_worktree;
 
 #[cfg(test)]
 mod tests;
