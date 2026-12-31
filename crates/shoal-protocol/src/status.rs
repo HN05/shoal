@@ -1,12 +1,11 @@
 use crate::model::{
     ChangedOnBothSides, CheckoutSync, CleanupReason, Completion, Execution, PortReservation,
-    QueueEntry, ReviewMark, Space, SpaceLinks, SpaceRef, Workspace,
+    QueueEntry, Space, SpaceRef, Workspace,
 };
 use crate::resources::ResourceLease;
 use crate::sim::Simulator;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use shoal_ids::space_ids::SpaceId;
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct Inspection {
@@ -33,8 +32,10 @@ pub struct DiffSummary {
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceStatus {
-    #[serde(flatten)]
-    pub space: SpaceDetail,
+    pub space: Box<Space>,
+    /// What the worktree it works in holds; none for a space without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worktree: Option<Box<WorktreeStatus>>,
     pub issues: Vec<crate::links::issue::Registration>,
     pub completion: Option<Completion>,
     pub pr_cleanup: Option<crate::links::pr::Registration>,
@@ -116,73 +117,7 @@ pub struct Attention {
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum SpaceDetail {
-    Workspace(Box<WorktreeStatus>),
-    Chat { chat: Box<Space> },
-}
-
-impl SpaceDetail {
-    pub fn id(&self) -> &SpaceId {
-        match self {
-            Self::Workspace(status) => &status.workspace.id,
-            Self::Chat { chat } => &chat.id,
-        }
-    }
-
-    pub fn number(&self) -> shoal_ids::space_ids::SpaceNumber {
-        match self {
-            Self::Workspace(status) => status.workspace.number,
-            Self::Chat { chat } => chat.number,
-        }
-    }
-
-    pub fn label(&self) -> String {
-        match self {
-            Self::Workspace(status) => status.workspace.label(),
-            Self::Chat { chat } => chat.label(),
-        }
-    }
-
-    pub fn kind(&self) -> &'static str {
-        match self {
-            Self::Workspace(_) => "workspace",
-            Self::Chat { .. } => "chat",
-        }
-    }
-
-    pub fn worktree(&self) -> Option<&WorktreeStatus> {
-        match self {
-            Self::Workspace(status) => Some(status),
-            Self::Chat { .. } => None,
-        }
-    }
-
-    pub fn links(&self) -> &SpaceLinks {
-        match self {
-            Self::Workspace(status) => &status.workspace.links,
-            Self::Chat { chat } => &chat.links,
-        }
-    }
-
-    pub fn progress(&self) -> Option<&crate::progress::Progress> {
-        match self {
-            Self::Workspace(status) => status.workspace.progress.as_ref(),
-            Self::Chat { chat } => chat.progress.as_ref(),
-        }
-    }
-
-    pub fn review(&self) -> &[ReviewMark] {
-        match self {
-            Self::Workspace(status) => &status.workspace.review,
-            Self::Chat { chat } => &chat.review,
-        }
-    }
-}
-
-#[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct WorktreeStatus {
-    pub workspace: Workspace,
     pub executions: Vec<Execution>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub places: Vec<crate::sessions::Origin>,

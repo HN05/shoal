@@ -40,7 +40,7 @@ async fn status_reports_git_checks_that_stall_as_unavailable() {
         .check_conflicts(&*manager, &SpaceSelector::id(&workspace.id), None)
         .await
         .unwrap();
-    let status = manager
+    let (_, status) = manager
         .spaces
         .worktree_status(&*manager, &SpaceSelector::id(&workspace.id))
         .await
@@ -61,7 +61,7 @@ async fn status_reports_git_checks_that_stall_as_unavailable() {
     tokio::time::resume();
     assert!(stalled.is_err());
 
-    let status = manager
+    let (_, status) = manager
         .spaces
         .worktree_status(&*manager, &SpaceSelector::id(&workspace.id))
         .await

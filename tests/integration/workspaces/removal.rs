@@ -51,7 +51,7 @@ fn cleanup_removes_idle_candidates_on_request() {
     assert_eq!(report["retained"], serde_json::json!([]));
     assert_eq!(report["kept"], serde_json::json!([]));
     assert!(!Path::new(clean["path"].as_str().unwrap()).exists());
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats.as_array().unwrap().len(), 1, "{chats}");
     assert_eq!(chats[0]["name"], "talk", "{chats}");
     talking.kill().unwrap();

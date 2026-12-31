@@ -202,7 +202,7 @@ pub(super) fn run_chat_until_stopped(
 }
 
 fn chat_runs(fixture: &Fixture, name: &str) -> bool {
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = (chats.as_array().unwrap().iter()).find(|chat| chat["name"] == name);
     chat.unwrap_or_else(|| panic!("no chat {name}: {chats}"))["space_state"]["agent"]["state"]
         == "running"

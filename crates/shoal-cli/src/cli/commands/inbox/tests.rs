@@ -14,8 +14,7 @@ fn a_lone_sync_failure_names_its_repository() {
                 error: Some("could not refresh main\nmore".into()),
             },
         }],
-        workspaces: Vec::new(),
-        chats: Vec::new(),
+        spaces: Vec::new(),
         view: None,
         home: "/home/me".into(),
     };
@@ -61,8 +60,8 @@ fn a_thread_notes_its_latest_recommendation_and_files() {
 }
 
 #[test]
-fn a_chat_item_shows_its_mode_in_its_own_column() {
-    let chat: crate::model::Space = serde_json::from_value(serde_json::json!({
+fn an_item_shows_its_spaces_mode_in_its_own_column() {
+    let space: crate::model::Space = serde_json::from_value(serde_json::json!({
         "space_state": {"presence": {"state": "ready"}, "agent": {"state": "none"}, "work": {"blocked": false}, "retention": []},
         "workdir": {"kind": "checkout", "path": "/repo"},
         "id": "c", "repository_id": "r1", "name": "repo-plan-7", "agent": "claude",
@@ -70,9 +69,10 @@ fn a_chat_item_shows_its_mode_in_its_own_column() {
     }))
     .unwrap();
     let inbox = Inbox {
-        items: vec![Item::ChatDone { chat: chat.clone() }],
-        workspaces: Vec::new(),
-        chats: vec![chat],
+        items: vec![Item::Done {
+            space: space.clone(),
+        }],
+        spaces: vec![space],
         view: None,
         home: "/home/me".into(),
     };
@@ -81,7 +81,7 @@ fn a_chat_item_shows_its_mode_in_its_own_column() {
 }
 
 #[test]
-fn a_running_chat_whose_agent_needs_input_is_listed() {
+fn a_space_without_a_worktree_whose_agent_needs_input_is_listed() {
     let chat = |id: &str, state: &str, running: bool| -> crate::model::Space {
         let agent = match running {
             true => serde_json::json!({"state": "running", "turn": state}),
@@ -101,10 +101,10 @@ fn a_running_chat_whose_agent_needs_input_is_listed() {
         chat("working", "working", true),
         chat("stopped", "waiting", false),
     ];
-    let listed: Vec<String> = super::chat_items(&chats)
+    let listed: Vec<String> = super::space_items(&chats)
         .into_iter()
         .map(|item| match item {
-            Item::ChatNeedsInput { chat } => chat.id.into(),
+            Item::NeedsInput { space } => space.id.into(),
             _ => "other".into(),
         })
         .collect();
@@ -112,7 +112,7 @@ fn a_running_chat_whose_agent_needs_input_is_listed() {
 }
 
 #[test]
-fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
+fn a_space_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
     let chat = |id: &str, asleep: serde_json::Value| -> crate::model::Space {
         let agent = match &asleep {
             serde_json::Value::Null => serde_json::json!({"state": "running"}),
@@ -136,7 +136,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
         chat("asleep", asleep),
         chat("awake", serde_json::Value::Null),
     ];
-    let items = super::chat_items(&chats);
+    let items = super::space_items(&chats);
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].kind().0, "asleep");
     let text = items[0].text(std::path::Path::new("/home/me"));
@@ -146,7 +146,7 @@ fn a_chat_shoal_brings_back_is_listed_asleep_with_what_wakes_it() {
     let note = items[0].note();
     assert!(note.contains("shoal attach s4"), "{note}");
     chats[0].sleep = Some(crate::state::Sleep::Manual);
-    let items = super::chat_items(&chats);
+    let items = super::space_items(&chats);
     let note = items[0].note();
     assert!(note.contains("shoal sleep s4 --undo"), "{note}");
     let text = items[0].text(std::path::Path::new("/home/me"));
@@ -185,19 +185,33 @@ fn marks_wait_in_the_inbox_only_while_their_agent_is_not_working() {
         chat.review = vec![mark.clone()];
         chat
     };
-    let workspaces = [workspace("working", "working"), workspace("idle", "idle")];
-    let chats = [chat("working", "working"), chat("idle", "idle")];
+    let with = |space: crate::model::Space, key: &str, value: serde_json::Value| {
+        let mut json = serde_json::to_value(space).unwrap();
+        json["space_state"][key] = value;
+        serde_json::from_value::<crate::model::Space>(json).unwrap()
+    };
+    let done = |space| {
+        let work = serde_json::json!({"blocked": false, "done": {"head": "", "cleanup": true, "integrated": false}});
+        with(space, "work", work)
+    };
+    let stopped = |space| with(space, "agent", serde_json::json!({"state": "none"}));
+    let spaces = [
+        workspace("working", "working").into(),
+        workspace("idle", "idle").into(),
+        chat("chat working", "working"),
+        chat("chat idle", "idle"),
+        done(chat("chat finished", "idle")),
+        stopped(done(chat("chat finished and stopped", "idle"))),
+    ];
     let marked = |items: Vec<Item>| -> Vec<String> {
         (items.into_iter())
             .filter_map(|item| match item {
-                Item::Ready { workspace, .. } => Some(workspace.id.into()),
-                Item::ChatReady { chat, .. } => Some(chat.id.into()),
+                Item::Ready { space, .. } => Some(space.id.into()),
                 _ => None,
             })
             .collect()
     };
-    assert_eq!(marked(super::workspace_items(&workspaces)), ["idle"]);
-    assert_eq!(marked(super::chat_items(&chats)), ["idle"]);
+    assert_eq!(marked(super::space_items(&spaces)), ["idle", "chat idle"]);
 }
 
 #[test]
@@ -235,8 +249,7 @@ fn another_machines_thread_names_its_machine() {
     )));
     let inbox = Inbox {
         items,
-        workspaces: Vec::new(),
-        chats: Vec::new(),
+        spaces: Vec::new(),
         view: Some(view),
         home: "/home/me".into(),
     };
@@ -251,13 +264,10 @@ fn another_machines_thread_names_its_machine() {
 }
 
 fn sample_items(samples: &[shoal_protocol::test_support::states::Sample]) -> Inbox {
-    let (workspaces, chats) = shoal_protocol::test_support::states::spaces(samples);
-    let mut items = super::workspace_items(&workspaces);
-    items.extend(super::chat_items(&chats));
+    let spaces: Vec<_> = samples.iter().map(|sample| sample.space.clone()).collect();
     Inbox {
-        items,
-        workspaces,
-        chats,
+        items: super::space_items(&spaces),
+        spaces,
         view: None,
         home: "/home/me".into(),
     }
@@ -272,13 +282,13 @@ fn the_inbox_shows_what_each_state_asks_of_the_user() {
         rows,
         [
             "needs input  needs input",
+            "needs input  chat needs input",
             "blocked      blocked           issue https://forge.example/o/r/issues/1: Needs it",
+            "blocked      chat blocked      issue https://forge.example/o/r/issues/1: Needs it",
             "failed       failed setup",
             "asleep       stopped asleep    idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach s8 or shoal queue start s8",
-            "ready        ready",
-            "needs input  chat needs input",
-            "blocked      chat blocked      issue https://forge.example/o/r/issues/1: Needs it",
             "asleep       chat asleep       idle while the user is away; wakes once an update arrives for it  wake it now with shoal attach s28 or shoal queue start s28",
+            "ready        ready",
             "ready        chat ready",
             "finished     chat done",
         ]
@@ -301,7 +311,7 @@ fn a_thread_outliving_the_space_it_was_opened_in_is_listed_by_a_party_that_numbe
         "numbers": [{"space_id": "holder", "space_number": 4, "item": 2}],
     }))
     .unwrap();
-    let items = super::decision_items([thread], Vec::new(), &[], &[chat], |_| false);
+    let items = super::decision_items([thread], Vec::new(), &[chat], |_| false);
     assert_eq!(items.len(), 1);
 }
 

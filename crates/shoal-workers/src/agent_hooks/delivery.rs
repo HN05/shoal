@@ -237,12 +237,12 @@ impl Inbox {
             Some(space) => Ok(Self {
                 space: SpaceSelector::id(&space.id),
             }),
-            None => bail!("no workspace or running chat {space}"),
+            None => bail!("no space {space} with a worktree or a running agent"),
         }
     }
 
     async fn current(caller: Caller<'_>) -> Result<Self> {
-        if let Some(chat) = crate::env::own_chat(caller.env) {
+        if let Some(chat) = crate::env::own_space_without_worktree(caller.env) {
             return Ok(Self {
                 space: SpaceSelector::Id(chat),
             });

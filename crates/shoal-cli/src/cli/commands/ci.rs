@@ -48,7 +48,11 @@ async fn workflow_target(
     url: bool,
     starting: &crate::cli::ui::Acting,
 ) -> Result<RepoTarget> {
-    if space.is_none() && repo.is_none() && url && ui::current_chat(ctx, &space).is_none() {
+    if space.is_none()
+        && repo.is_none()
+        && url
+        && ui::current_without_worktree(ctx, &space).is_none()
+    {
         let context = current_context(ctx).await?;
         return Ok(RepoTarget {
             context,

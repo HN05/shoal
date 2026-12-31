@@ -1,4 +1,4 @@
-use super::{Action, chat_action};
+use super::stop;
 use crate::cli::{
     Command,
     args::{
@@ -9,10 +9,10 @@ use crate::cli::{
 use shoal_protocol::space_names::SpaceSelector;
 
 #[test]
-fn the_stop_key_stops_a_chat() {
-    let chat = SpaceSelector::parse("3").unwrap();
+fn the_stop_key_stops_a_space_with_its_children() {
+    let space = SpaceSelector::parse("3").unwrap();
 
-    let command = chat_action(Action::Stop, chat.clone()).unwrap();
+    let command = stop(Some(space.clone()));
 
     let Command::Lifecycle(LifecycleCommand::Stop(StopArgs {
         targets,
@@ -24,6 +24,6 @@ fn the_stop_key_stops_a_chat() {
     else {
         panic!("not a stop");
     };
-    assert_eq!(targets.space, [SpaceArg::from(chat)]);
+    assert_eq!(targets.space, [SpaceArg::from(space)]);
     assert!(!targets.all);
 }

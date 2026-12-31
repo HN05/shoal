@@ -110,7 +110,8 @@ pub fn own_space(env: &Environment) -> Option<SpaceId> {
     env.nonempty(SPACE).map(|own| SpaceId::from(own.to_owned()))
 }
 
-pub fn own_chat(env: &Environment) -> Option<SpaceId> {
+/// The space of a process in a space without a worktree of its own.
+pub fn own_space_without_worktree(env: &Environment) -> Option<SpaceId> {
     own_space(env).filter(|_| !env.is_nonempty(WORKSPACE_PATH))
 }
 
@@ -121,7 +122,7 @@ pub fn own_workspace(env: &Environment) -> Option<SpaceId> {
 }
 
 pub fn workspace_scope(env: &Environment, scoped: bool) -> bool {
-    scoped && own_chat(env).is_none()
+    scoped && own_space_without_worktree(env).is_none()
 }
 
 #[cfg(test)]

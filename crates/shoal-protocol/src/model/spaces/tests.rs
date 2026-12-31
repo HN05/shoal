@@ -228,8 +228,11 @@ fn a_list_shows_a_hidden_space_and_lists_it_without_a_worktree_only_when_asked()
     (seed.instead.task, seed.hidden) = (Some(SpaceTask::SeedBuild), true);
     let spaces = Spaces(vec![chat("notes"), seed, workspace("fix").into()]);
     let ids = |hidden| {
-        let shown = spaces.clone().shown(hidden).without_worktree();
-        shown.into_iter().map(|space| space.id).collect::<Vec<_>>()
+        let shown = spaces.clone().shown(hidden);
+        (shown.iter())
+            .filter(|space| space.worktree().is_none())
+            .map(|space| space.id.clone())
+            .collect::<Vec<_>>()
     };
     assert_eq!(ids(HiddenSpaces::Left), [SpaceId::from("notes")]);
     let both = [SpaceId::from("notes"), SpaceId::from("seed")];

@@ -92,7 +92,7 @@ impl Typed {
             Target::Threads => coordination::threads(&paths).await,
             Target::SurfaceActions => {
                 let thread = self.thread.context("no thread typed")?;
-                let chat = crate::env::own_chat(&self.env).map(SpaceSelector::Id);
+                let chat = crate::env::own_space_without_worktree(&self.env).map(SpaceSelector::Id);
                 coordination::surface_actions(&paths, thread, chat).await
             }
             Target::Reviews => coordination::reviews(&paths).await,
@@ -138,7 +138,7 @@ impl Typed {
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
                 let space = own_space(
                     None,
-                    crate::env::own_chat(&self.env),
+                    crate::env::own_space_without_worktree(&self.env),
                     self.workspace_scoping(),
                     &context,
                 );
@@ -161,7 +161,7 @@ impl Typed {
             Target::Edits => {
                 let context =
                     WorkspaceContext::from_directory(&workspaces, self.directory.as_deref());
-                let own_chat = crate::env::own_chat(&self.env);
+                let own_chat = crate::env::own_space_without_worktree(&self.env);
                 let scoping = self.workspace_scoping();
                 let space = own_space(self.workspace.as_ref(), own_chat, scoping, &context);
                 coordination::edits(paths, space).await
@@ -256,7 +256,7 @@ impl Typed {
             (false, true) => OwnFirst::Chat,
             (false, false) => OwnFirst::Never,
         };
-        let own_chat = crate::env::own_chat(&self.env);
+        let own_chat = crate::env::own_space_without_worktree(&self.env);
         let scoping = self.workspace_scoping();
         acted_on(typed, own_chat, own_first, scoping, spaces, &context)
     }

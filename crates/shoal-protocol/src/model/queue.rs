@@ -29,7 +29,7 @@ pub struct QueueEntry {
     pub position: Option<usize>,
     pub created_at: crate::time::UnixTime,
     /// The space a launch starts its agent in, or a restore's own; none for
-    /// a chat's launch its caller records once admitted, and a CI job's.
+    /// a launch whose caller records the space once admitted, and a CI job's.
     pub space_id: Option<SpaceId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution: Option<ExecutionId>,

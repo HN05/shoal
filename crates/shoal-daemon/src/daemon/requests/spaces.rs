@@ -251,7 +251,7 @@ pub(super) async fn handle(
         SpaceMethod::SpaceStatus { space } => {
             let mut status = manager.spaces.space_status(&**manager, &space).await?;
             status.machine = super::forwarded::answering_machine(manager, scope).await?;
-            status.tokens = manager.usage.latest_turn(status.space.id()).await?;
+            status.tokens = manager.usage.latest_turn(&status.space.id).await?;
             manager.label_status_blockers(&mut status.space).await;
             Body::SpaceStatus(Box::new(status))
         }

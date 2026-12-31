@@ -94,30 +94,14 @@ fn pick(ctx: &Context, removed: &[RemovedSpace]) -> Result<Option<Vec<RemovedSpa
 
 fn print_restorable(restorable: &Restorable) {
     let removed = &restorable.removed;
-    if removed.is_empty() {
-        outln!("No removed spaces to restore");
-    }
-    let lines = super::reopen::removed_lines(removed);
-    let (workspaces, chats) = by_worktree(removed.iter().zip(lines));
-    for (heading, group) in [
-        ("Removed workspaces:", workspaces),
-        ("Removed chats:", chats),
-    ] {
-        if !group.is_empty() {
-            outln!("{heading}");
+    outln!(
+        "{}",
+        match removed.is_empty() {
+            true => "No removed spaces to restore",
+            false => "Removed spaces:",
         }
-        for (_, line) in group {
-            outln!("  {line}");
-        }
+    );
+    for line in super::reopen::removed_lines(removed) {
+        outln!("  {line}");
     }
-}
-
-/// Listed removed spaces, each with what shows for it.
-type Listed<'a, T> = Vec<(&'a RemovedSpace, T)>;
-
-/// The `listed` spaces whose agents worked in a worktree, and the others.
-pub(super) fn by_worktree<'a, T>(
-    listed: impl Iterator<Item = (&'a RemovedSpace, T)>,
-) -> (Listed<'a, T>, Listed<'a, T>) {
-    listed.partition(|(space, _)| space.had_worktree())
 }

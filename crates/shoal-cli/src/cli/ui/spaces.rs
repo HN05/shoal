@@ -6,11 +6,11 @@ use std::collections::HashMap;
 use anyhow::{Result, ensure};
 
 use super::{
-    Acting, Cell, Entries, chat_entries, elsewhere_entries,
+    Acting, Cell, Entries, elsewhere_entries,
     offers::Offers,
     pick, pick_many, pick_previewed, picker_width, require_argument, rows_with_status,
     workspaces::{
-        ALL_ID, Fallback, NoCurrentWorkspace, Resolution, resolve_workspace, workspace_entries,
+        ALL_ID, Fallback, NoCurrentWorkspace, Resolution, resolve_workspace, space_entries,
     },
 };
 use crate::client::output::resume::ResumableSpace;
@@ -23,7 +23,7 @@ use crate::{
         recent,
     },
     client::connection::CommandPaths,
-    model::{HiddenSpaces, Space, Workspace},
+    model::Spaces,
     scoping::Scoping,
     workspace_context::{ScopeOrder, WorkspaceContext},
 };
@@ -31,17 +31,16 @@ use shoal_protocol::hub::directory::{HubView, Offered};
 use shoal_protocol::saved::SavedSummary;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The spaces, workspaces or chats, a command that acts on several takes:
-/// those named, each once and in order, otherwise the current workspace,
-/// otherwise those picked among the workspaces and the running chats, or
-/// every chat when `stopped_chats`, of this machine and, for a command that
+/// The spaces a command that acts on several takes: those named, each once
+/// and in order, otherwise the current workspace, otherwise those picked
+/// among the spaces `offered` names, of this machine and, for a command that
 /// acts on them, the other joined machines. It ends what it acts on, so it
-/// never defaults to the chat it runs in. A name no workspace has stays as
-/// given, for a chat or the daemon's refusal.
+/// never defaults to the space without a worktree it runs in. A name no
+/// workspace has stays as given, for another space or the daemon's refusal.
 pub async fn select_spaces(
     ctx: &Context,
     names: Vec<SpaceSelector>,
-    stopped_chats: bool,
+    offered: Offered,
     acting: &Acting,
 ) -> Result<Vec<SpaceSelector>> {
     let mut selected = named_workspaces(ctx, names).await?;
@@ -49,10 +48,9 @@ pub async fn select_spaces(
         selected = match resolve_workspace(ctx, None, Fallback::Picker(acting)).await? {
             Resolution::Named(selector) => vec![selector],
             Resolution::Current(id) => vec![SpaceSelector::Id(id)],
-            Resolution::Picker(workspaces, acting) => {
-                let (chats, offered) = offered_chats(ctx, stopped_chats).await?;
+            Resolution::Picker(spaces, acting) => {
                 require_argument(ctx, "spaces", SPACE)?;
-                let entries = space_entries(ctx, workspaces, &chats, offered, acting).await;
+                let entries = offered_entries(ctx, spaces, offered, acting).await;
                 ensure!(!entries.is_empty(), "{NO_SPACE}");
                 picked_ids(pick_many(ctx, "Spaces> ", entries)?)
             }
@@ -98,8 +96,8 @@ async fn named_workspaces(ctx: &Context, names: Vec<SpaceSelector>) -> Result<Ve
 
 /// The spaces `shoal resume` picks without a space: the current workspace
 /// when it is among the `resumable` spaces, else those picked among them,
-/// workspaces then chats, then the spaces of the other machines in
-/// `elsewhere` with something to resume, each naming its machine. `None`
+/// then the spaces of the other machines in `elsewhere` with something to
+/// resume, each naming its machine. `None`
 /// without a terminal or anything to pick, which the caller lists instead.
 pub async fn select_resumable(
     ctx: &Context,
@@ -111,16 +109,7 @@ pub async fn select_resumable(
     {
         return Ok(Some(vec![SpaceSelector::Id(id)]));
     }
-    let mut entries = resumable_workspace_entries(ctx, resumable);
-    let chats: Vec<_> = (resumable.iter())
-        .filter(|space| space.space.worktree().is_none())
-        .map(|space| space.space.clone())
-        .collect();
-    entries.extend(chat_entries(
-        &chats,
-        Palette::stderr(ctx.json),
-        picker_width(),
-    ));
+    let mut entries = resumable_entries(ctx, resumable);
     let elsewhere = Offers::unjudged(elsewhere);
     entries.extend(elsewhere_entries(ctx, Offered::Resumable, &elsewhere));
     if entries.is_empty() || !ctx.interactive() {
@@ -129,20 +118,19 @@ pub async fn select_resumable(
     pick_many(ctx, "Spaces> ", entries).map(|picked| Some(picked_ids(picked)))
 }
 
-fn resumable_workspace_entries(ctx: &Context, resumable: &[ResumableSpace]) -> Entries {
-    let (statuses, workspaces): (Vec<_>, Vec<_>) = (resumable.iter())
-        .filter_map(|space| {
-            let workspace = space.space.to_workspace()?;
-            let (text, unfinished) = self::resumable(space);
-            let status = ListStatus::of(&workspace);
-            Some(((status, resumable_status_cell(text, unfinished)), workspace))
+fn resumable_entries(ctx: &Context, resumable: &[ResumableSpace]) -> Entries {
+    let (statuses, spaces): (Vec<_>, Vec<_>) = (resumable.iter())
+        .map(|resumable| {
+            let (text, unfinished) = self::resumable(resumable);
+            let status = ListStatus::of(&resumable.space);
+            let cell = resumable_status_cell(text, unfinished);
+            ((status, cell), resumable.space.clone())
         })
         .unzip();
     let palette = Palette::stderr(ctx.json);
-    let labels = rows_with_status(&workspaces, &[], statuses, palette, picker_width(), false);
-    workspaces
-        .into_iter()
-        .map(|w| w.id.into())
+    let labels = rows_with_status(&spaces, &[], statuses, palette, picker_width(), false);
+    (spaces.into_iter())
+        .map(|space| space.id.into())
         .zip(labels)
         .collect()
 }
@@ -190,45 +178,36 @@ fn resumable_status_cell(text: String, unfinished: bool) -> Cell {
     }
 }
 
-async fn offered_chats(ctx: &Context, stopped_chats: bool) -> Result<(Vec<Space>, Offered)> {
-    let spaces = crate::client::spaces::list(&ctx.paths, Question::Read).await?;
-    Ok(match stopped_chats {
-        true => (spaces.into_chats(), Offered::Spaces),
-        false => (spaces.into_running_chats(), Offered::RunningChats),
-    })
-}
-
 pub async fn select_any_space(
     ctx: &Context,
     explicit: Option<SpaceSelector>,
     acting: &Acting,
 ) -> Result<SpaceSelector> {
-    if let Some(chat) = current_chat(ctx, &explicit) {
-        return Ok(SpaceSelector::Id(chat));
+    if let Some(own) = current_without_worktree(ctx, &explicit) {
+        return Ok(SpaceSelector::Id(own));
     }
-    select_with_chats(ctx, explicit, Fallback::Picker(acting), true).await
+    select_offered(ctx, explicit, Fallback::Picker(acting), Offered::Spaces).await
 }
 
-/// The space, a workspace or chat, a command acts on: the one `explicit`
-/// names, else the chat this process runs in, else the workspace
-/// `fallback` chooses, where a picker offers the workspaces and running
-/// chats.
+/// The space a command acts on: the one `explicit` names, else the space
+/// without a worktree this process runs in, else the one `fallback` chooses,
+/// where a picker offers the [occupied](Offered::Occupied) spaces.
 pub async fn select_space(
     ctx: &Context,
     explicit: Option<SpaceSelector>,
     fallback: Fallback<'_>,
 ) -> Result<SpaceSelector> {
-    match current_chat(ctx, &explicit) {
-        Some(chat) => Ok(SpaceSelector::Id(chat)),
-        None => select_other_space(ctx, explicit, fallback).await,
+    if let Some(own) = current_without_worktree(ctx, &explicit) {
+        return Ok(SpaceSelector::Id(own));
     }
+    select_offered(ctx, explicit, fallback, Offered::Occupied).await
 }
 
 /// The space this process acts for, never offering a picker: a scoped
-/// caller's own chat or workspace; none for the user.
+/// caller's own; none for the user.
 pub async fn space_here(ctx: &Context) -> Result<Option<SpaceSelector>> {
-    if let Some(chat) = current_chat(ctx, &None) {
-        return Ok(Some(SpaceSelector::Id(chat)));
+    if let Some(own) = current_without_worktree(ctx, &None) {
+        return Ok(Some(SpaceSelector::Id(own)));
     }
     let Some(id) = current_workspace_id(ctx).await? else {
         return Ok(None);
@@ -247,40 +226,33 @@ async fn current_workspace_id(ctx: &Context) -> Result<Option<SpaceId>> {
     }
 }
 
-/// [`select_space`] for a command that never acts on the chat it runs in,
-/// such as one that ends the space it acts on: without one `explicit`, the
-/// workspace `fallback` chooses or a picker decides.
-pub async fn select_other_space(
+async fn select_offered(
     ctx: &Context,
     explicit: Option<SpaceSelector>,
     fallback: Fallback<'_>,
-) -> Result<SpaceSelector> {
-    select_with_chats(ctx, explicit, fallback, false).await
-}
-
-async fn select_with_chats(
-    ctx: &Context,
-    explicit: Option<SpaceSelector>,
-    fallback: Fallback<'_>,
-    stopped_chats: bool,
+    offered: Offered,
 ) -> Result<SpaceSelector> {
     let space = match resolve_workspace(ctx, explicit, fallback).await? {
         Resolution::Named(selector) => selector,
         Resolution::Current(id) => SpaceSelector::Id(id),
-        Resolution::Picker(workspaces, acting) => {
-            let (chats, offered) = offered_chats(ctx, stopped_chats).await?;
-            SpaceSelector::Id(pick_space(ctx, workspaces, &chats, offered, SPACE, acting).await?)
+        Resolution::Picker(spaces, acting) => {
+            SpaceSelector::Id(pick_space(ctx, spaces, offered, SPACE, acting).await?)
         }
     };
     recent::record(ctx, &space).await;
     Ok(space)
 }
 
-pub fn current_chat(ctx: &Context, explicit: &Option<SpaceSelector>) -> Option<SpaceId> {
+/// The space without a worktree this process runs in, for a command whose
+/// target is not `explicit`: its directory names no space.
+pub fn current_without_worktree(
+    ctx: &Context,
+    explicit: &Option<SpaceSelector>,
+) -> Option<SpaceId> {
     if explicit.is_some() {
         return None;
     }
-    crate::env::own_chat(&ctx.env)
+    crate::env::own_space_without_worktree(&ctx.env)
 }
 
 /// [`select_space`] for a command that also acts on every space: `None`
@@ -293,7 +265,7 @@ pub async fn select_space_filter(
     if filter.all {
         return Ok(None);
     }
-    if current_chat(ctx, &filter.space).is_some() {
+    if current_without_worktree(ctx, &filter.space).is_some() {
         let space = select_space(ctx, filter.space, Fallback::Picker(acting)).await?;
         return Ok(Some(space));
     }
@@ -301,11 +273,8 @@ pub async fn select_space_filter(
         match resolve_workspace(ctx, filter.space, Fallback::Picker(acting)).await? {
             Resolution::Named(selector) => Some(selector),
             Resolution::Current(id) => Some(SpaceSelector::Id(id)),
-            Resolution::Picker(workspaces, acting) => {
-                let chats = crate::client::spaces::list(&ctx.paths, Question::Read)
-                    .await?
-                    .into_running_chats();
-                (pick_space_or_all(ctx, workspaces, &chats, acting).await?).map(SpaceSelector::Id)
+            Resolution::Picker(spaces, acting) => {
+                (pick_space_or_all(ctx, spaces, acting).await?).map(SpaceSelector::Id)
             }
         },
     )
@@ -313,12 +282,10 @@ pub async fn select_space_filter(
 
 async fn pick_space_or_all(
     ctx: &Context,
-    workspaces: Vec<Workspace>,
-    chats: &[Space],
+    spaces: Spaces,
     acting: &Acting,
 ) -> Result<Option<SpaceId>> {
-    let offered = Offered::RunningChats;
-    let mut entries = space_entries(ctx, workspaces, chats, offered, acting).await;
+    let mut entries = offered_entries(ctx, spaces, Offered::Occupied, acting).await;
     entries.push((ALL_ID.to_owned(), ALL_SPACES.to_owned()));
     require_argument(ctx, "space", SPACE)?;
     let id = pick(ctx, "Space> ", entries)?;
@@ -331,19 +298,17 @@ const ALL_SPACES: &str = "All spaces";
 
 const NO_SPACE: &str = "no space is available for this command";
 
-/// Pick a space: one of `workspaces`, or one of `chats`, listed after them
-/// by name, or for a command that acts on them one of the other joined
-/// machines' spaces `offered` names, for the command's `argument`. Returns
-/// the chosen space's ID.
+/// Pick one of the spaces `offered` names among `spaces`, or for a command
+/// that acts on them one of the other joined machines', for the command's
+/// `argument`. Returns the chosen space's ID.
 pub async fn pick_space(
     ctx: &Context,
-    workspaces: Vec<Workspace>,
-    chats: &[Space],
+    spaces: Spaces,
     offered: Offered,
     argument: &str,
     acting: &Acting,
 ) -> Result<SpaceId> {
-    let entries = space_entries(ctx, workspaces, chats, offered, acting).await;
+    let entries = offered_entries(ctx, spaces, offered, acting).await;
     ensure!(!entries.is_empty(), "{NO_SPACE}");
     require_argument(ctx, "space", argument)?;
     // The preview names this executable, which a process started in a
@@ -355,25 +320,16 @@ pub async fn pick_space(
     Ok(SpaceId::from(picked))
 }
 
-async fn space_entries(
+async fn offered_entries(
     ctx: &Context,
-    workspaces: Vec<Workspace>,
-    chats: &[Space],
+    spaces: Spaces,
     offered: Offered,
     acting: &Acting,
 ) -> Entries {
     let offers = Offers::of(ctx, acting).await;
-    let mut entries = workspace_entries(ctx, workspaces, true, &offers).await;
-    let mut chats: Vec<Space> = (chats.iter())
-        .filter(|chat| offers.shown(&chat.id).is_some())
-        .cloned()
-        .collect();
-    HiddenSpaces::Left.retain(&mut chats);
-    entries.extend(chat_entries(
-        &chats,
-        Palette::stderr(ctx.json),
-        picker_width(),
-    ));
+    let mut spaces = spaces.0;
+    spaces.retain(|space| offered.offers_here(space));
+    let mut entries = space_entries(ctx, spaces, &offers);
     entries.extend(elsewhere_entries(ctx, offered, &offers));
     entries
 }

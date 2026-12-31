@@ -10,10 +10,10 @@ use crate::cli::list_status;
 pub enum SpaceCommand {
     /// Open the agent's working directory in a desktop app.
     ///
-    /// A workspace opens in its worktree, a chat in the worktree or
-    /// checkout it runs in, or in root_dir for a chat without a repository.
-    /// The app runs untracked: Shoal gives it no instructions, scope or
-    /// mode, and cleanup does not see its activity.
+    /// It opens in the space's worktree, else in the checkout the space
+    /// runs in, or in root_dir for a space without a repository. The app
+    /// runs untracked: Shoal gives it no instructions, scope or mode, and
+    /// cleanup does not see its activity.
     Open(OpenArgs),
     /// Show messages, approvals, failures and work awaiting review.
     Inbox(InboxArgs),
@@ -79,13 +79,13 @@ pub struct InboxArgs {
 
 #[derive(Debug, Args)]
 pub struct ListArgs {
-    /// List only the running chats.
+    /// List only the spaces without a worktree.
     #[arg(long)]
-    pub chats: bool,
-    /// List only this registered repository's workspaces, chats and agents.
+    pub no_worktree: bool,
+    /// List only this registered repository's spaces and queued agents.
     #[arg(short = 'r', long = "repo")]
     pub repository: Option<String>,
-    /// List only workspaces, chats and agents with this status; repeat or separate with commas.
+    /// List only spaces and queued agents with this status; repeat or separate with commas.
     #[arg(long, value_delimiter = ',')]
     pub status: Vec<list_status::ListStatus>,
     /// Print the list instead of opening the picker, as filters and JSON do.

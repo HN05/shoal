@@ -719,7 +719,7 @@ done
         .unwrap();
     assert!(stopped.success());
     wait_until("the daemon to record the chat stopped", || {
-        !support::runs(&fixture.ok(&["list", "--chats"])[0])
+        !support::runs(&fixture.ok(&["list", "--no-worktree"])[0])
     });
     fs::write(fixture.root.path().join("setup-release"), "").unwrap();
     let output = setup.wait_with_output().unwrap();
@@ -853,7 +853,7 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
     running["space_state"]["retention"] = serde_json::json!([{"claim": "agent_running"}]);
     running["controls"] = serde_json::json!(true);
     assert_eq!(
-        fixture.ok(&["list", "--chats"]),
+        fixture.ok(&["list", "--no-worktree"]),
         serde_json::json!([running])
     );
     let log = PathBuf::from(started["start"]["log"].as_str().unwrap());
@@ -882,7 +882,7 @@ fn happy_chats_run_detached_in_the_checkout_while_their_session_lives() {
         Command::new("kill").arg(pid.to_string()).status().unwrap();
     }
     wait_until("the chats to stop", || {
-        let chats = fixture.ok(&["list", "--chats"]);
+        let chats = fixture.ok(&["list", "--no-worktree"]);
         let chats = chats.as_array().unwrap();
         !chats.is_empty() && chats.iter().all(|chat| !support::runs(chat))
     });
@@ -1050,7 +1050,7 @@ fn a_happy_chat_whose_start_fails_keeps_its_failed_launch() {
         .unwrap();
 
     assert!(!output.status.success(), "{}", printed(&output));
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let [chat] = chats.as_array().unwrap().as_slice() else {
         panic!("{chats}");
     };

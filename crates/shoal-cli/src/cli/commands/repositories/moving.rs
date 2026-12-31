@@ -42,7 +42,7 @@ pub(super) async fn run(ctx: &CommandContext<RepoMoveArgs>, args: RepoMoveArgs) 
     let confirmed = confirmation.yes;
     let root = root.map(|root| super::absolute(ctx, root)).transpose()?;
     let moves = plan_moves(ctx, root.clone(), regular_dir).await?;
-    if !confirmed && !(moves.repositories.is_empty() && moves.chats.is_empty()) {
+    if !confirmed && !(moves.repositories.is_empty() && moves.spaces.is_empty()) {
         let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
         ensure!(
             ui::confirm(ctx, &plan(&moves, &spaces), "--yes")?,
@@ -200,11 +200,11 @@ fn plan(moves: &RepositoryMoves, spaces: &Spaces) -> String {
             repo.workspaces_dir.display()
         ));
     }
-    if !moves.chats.is_empty() {
-        text.push_str("\nMove the files of these chats without a repository:");
+    if !moves.spaces.is_empty() {
+        text.push_str("\nMove the files of these spaces without a repository:");
     }
-    for chat in &moves.chats {
-        text.push_str(&format!("\n  {chat}"));
+    for space in &moves.spaces {
+        text.push_str(&format!("\n  {space}"));
     }
     if !moves.executions.is_empty() {
         text.push_str("\nStop, then restore after the move:");

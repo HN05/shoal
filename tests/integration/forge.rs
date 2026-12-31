@@ -990,9 +990,9 @@ fn a_chat_marks_its_pr_ready_whatever_its_head_or_itself() {
     let marks = fixture.ok(&["ready", "--space", &fixture.id("planning")]);
     assert_eq!(marks[0]["url"], Value::Null, "{marks}");
     let inbox = fixture.ok(&["inbox"]);
-    assert_eq!(inbox[0]["kind"], "chat_ready", "{inbox}");
-    assert_eq!(inbox[0]["chat"]["name"], "planning", "{inbox}");
-    let ready = fixture.ok(&["list", "--chats", "--status", "ready"]);
+    assert_eq!(inbox[0]["kind"], "ready", "{inbox}");
+    assert_eq!(inbox[0]["space"]["name"], "planning", "{inbox}");
+    let ready = fixture.ok(&["list", "--no-worktree", "--status", "ready"]);
     assert_eq!(ready.to_string().matches("planning").count(), 1, "{ready}");
 
     let mut pr = pull(9, "open", "Fix", &[]);

@@ -1,6 +1,7 @@
 use crate::cli::ui::Acting;
 use crate::transfer::{MoveDestination, MoveOrder};
 use anyhow::{Context as _, Result, ensure};
+use shoal_protocol::hub::directory::Offered;
 use shoal_protocol::reach::Question;
 
 use crate::cli::{args::transfer::MoveArgs, context::Context, ui};
@@ -56,7 +57,7 @@ fn names_no_space(error: &anyhow::Error) -> bool {
 
 async fn picked(ctx: &Context) -> Result<Vec<SpaceId>> {
     let mut ids = Vec::new();
-    for selector in ui::select_spaces(ctx, Vec::new(), true, &moving()).await? {
+    for selector in ui::select_spaces(ctx, Vec::new(), Offered::Spaces, &moving()).await? {
         let located = crate::client::spaces::locate(&ctx.paths, selector).await?;
         ids.push(located.id().clone());
     }

@@ -1,4 +1,5 @@
 use anyhow::{Result, ensure};
+use shoal_protocol::hub::directory::Offered;
 use shoal_protocol::reach::Question;
 
 use super::super::removal::{ensure_batch_removable, leaving};
@@ -53,7 +54,7 @@ pub(in crate::cli::commands) async fn remove(
         return Ok(code);
     }
     // What a removal asks first of each space it takes.
-    let selected = ui::select_spaces(ctx, names, true, &removing()).await?;
+    let selected = ui::select_spaces(ctx, names, Offered::Spaces, &removing()).await?;
     let (checks, pooled) = check_removals(ctx, selected, yes).await?;
     confirm_removals(ctx, &checks, &sets, yes)?;
     let releases = Releases::offer(ctx, &checks, &pooled, yes).await?;

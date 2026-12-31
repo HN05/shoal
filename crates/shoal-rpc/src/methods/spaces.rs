@@ -18,7 +18,7 @@ use crate::{
 };
 
 /// List the spaces on this machine the caller reads, or with `question`
-/// `control` those it controls, its own first, workspaces and chats alike.
+/// `control` those it controls, its own first.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct List {

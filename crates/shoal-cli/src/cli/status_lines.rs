@@ -114,15 +114,8 @@ fn cells(line: &StatusLine, palette: Palette) -> Cells {
 
 fn space_state(space: &SpaceLine, palette: Palette) -> String {
     let mut parts = Vec::new();
-    if space.chat {
-        parts.push("chat".to_owned());
-    }
-    let default_mode = if space.chat {
-        ModeName::CHAT
-    } else {
-        ModeName::DEFAULT
-    };
-    let mode = space.mode.as_ref().filter(|mode| **mode != default_mode);
+    // The default mode works in a worktree, so it says nothing only with one.
+    let mode = (space.mode.as_ref()).filter(|mode| !space.worktree || **mode != ModeName::DEFAULT);
     parts.extend(mode.map(ToString::to_string));
     parts.extend(space.agent.as_ref().map(ToString::to_string));
     parts.push(palette.paint(space.status.style(), space.status.to_string()));

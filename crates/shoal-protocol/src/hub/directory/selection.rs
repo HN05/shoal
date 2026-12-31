@@ -1,12 +1,14 @@
 use shoal_ids::space_ids::SpaceId;
 
 use super::{HubView, Listed, SpaceSummary};
-use crate::{list_status::ListStatus, space_names::SpaceSelector};
+use crate::{list_status::ListStatus, model::Space, space_names::SpaceSelector};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Offered {
-    Workspaces,
-    RunningChats,
+    /// Those with a worktree.
+    WithWorktree,
+    /// Those with a worktree, or an agent that runs or sleeps.
+    Occupied,
     Spaces,
     Resumable,
 }
@@ -17,8 +19,22 @@ impl Offered {
             Self::Resumable => space.resumable.is_some(),
             _ if space.worktree.is_some() => true,
             Self::Spaces => true,
-            Self::RunningChats => space.agent_runs_or_sleeps(),
-            Self::Workspaces => false,
+            Self::Occupied => space.agent_runs_or_sleeps(),
+            Self::WithWorktree => false,
+        }
+    }
+}
+
+impl Offered {
+    /// Whether a picker offers `space` of this machine; never a task space,
+    /// and what can resume is for the daemon to say.
+    pub fn offers_here(self, space: &Space) -> bool {
+        match self {
+            _ if space.worktree().is_some() => true,
+            _ if space.task().is_some() => false,
+            Self::Spaces | Self::Resumable => true,
+            Self::Occupied => space.space_state.live(),
+            Self::WithWorktree => false,
         }
     }
 }
@@ -47,9 +63,9 @@ impl HubView {
         }
     }
 
-    /// The IDs of the spaces `attach -` returns to: the workspaces, and the
-    /// chats whose agent runs or sleeps, since a chat whose agent exited has
-    /// no session left.
+    /// The IDs of the spaces `attach -` returns to: those with a
+    /// worktree, and the others whose agent runs or sleeps, since one whose
+    /// agent exited has no session left.
     pub fn attachable(&self) -> Vec<SpaceId> {
         (self.directory.spaces.iter())
             .filter(|listed| listed.space.worktree.is_some() || listed.space.agent_runs_or_sleeps())

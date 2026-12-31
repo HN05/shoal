@@ -24,7 +24,7 @@ async fn own_space(caller: Caller<'_>, explicit: Option<SpaceSelector>) -> Resul
     if let Some(space) = explicit {
         return Ok(space);
     }
-    if let Some(chat) = crate::env::own_chat(caller.env) {
+    if let Some(chat) = crate::env::own_space_without_worktree(caller.env) {
         return Ok(SpaceSelector::Id(chat));
     }
     own_workspace(caller).await

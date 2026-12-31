@@ -158,7 +158,7 @@ fn a_comma_offers_the_siblings_not_yet_named_of_the_same_sort() {
         words[..4],
         [
             "s:blocked/name,state,mode",
-            "s:blocked/name,state,chat",
+            "s:blocked/name,state,worktree",
             "s:blocked/name,state,priority",
             "s:blocked/name,state,progress",
         ]
@@ -210,7 +210,7 @@ fn every_offered_word_parses() {
         "r12/pr[draft & ",
         "s./",
         "m[memory/free<10",
-        "s[chat=",
+        "s[worktree=",
     ] {
         for text in texts(VIEW, typed) {
             let whole = match conditions::unclosed(&text) {
@@ -246,7 +246,10 @@ fn a_condition_offers_states_and_properties_then_the_units_of_a_size() {
         units.contains(&"m[memory/free<10GiB".to_owned()),
         "{units:?}"
     );
-    assert_eq!(texts(VIEW, "s[chat="), ["s[chat=true", "s[chat=false"]);
+    assert_eq!(
+        texts(VIEW, "s[worktree="),
+        ["s[worktree=true", "s[worktree=false"]
+    );
     for typed in [
         "s[name=\"do",
         "s[priority>8",

@@ -1,6 +1,5 @@
-use crate::config::modes::ModeName;
-use crate::model::{Execution, RepositoryPart, Space};
-use crate::status::{SpaceDetail, SpaceStatus};
+use crate::model::{Execution, Space, chat_mode};
+use crate::status::SpaceStatus;
 use crate::transcripts::SpaceSessions;
 
 use super::{Cleanup, Content, RunningJob, Sessions, SpaceUsage, StepBlocker};
@@ -14,16 +13,8 @@ impl Content {
         executions: Vec<Execution>,
         sessions: SpaceSessions,
     ) -> Vec<Self> {
-        let (progress, mut agent) = match &status.space {
-            SpaceDetail::Workspace(worktree) => (
-                worktree.workspace.progress.clone(),
-                agent_of(&worktree.workspace, worktree.workspace.mode.clone()),
-            ),
-            SpaceDetail::Chat { chat } => (
-                chat.progress.clone(),
-                agent_of(chat, Some(chat.agent_mode())),
-            ),
-        };
+        let progress = status.space.progress.clone();
+        let mut agent = agent_of(&status.space);
         agent.queued = status.queued_agent;
         agent.turn_retry = status.turn_retry;
         agent.proxy_retry = status.proxy_retry;
@@ -48,7 +39,7 @@ impl Content {
             waiting_jobs: status.waiting_jobs,
             ..SpaceUsage::default()
         };
-        if let SpaceDetail::Workspace(worktree) = status.space {
+        if let Some(worktree) = status.worktree {
             let worktree = *worktree;
             usage.leftovers = worktree.leftovers;
             usage.leftover_count = worktree.leftover_count;
@@ -73,13 +64,14 @@ impl Content {
     }
 }
 
-/// How the agent of `space`, which runs in `mode`, runs now.
-fn agent_of<R: RepositoryPart>(space: &Space<R>, mode: Option<ModeName>) -> Sessions {
+/// How the agent of `space` runs now.
+fn agent_of(space: &Space) -> Sessions {
+    let unrecorded = || space.worktree().is_none().then(chat_mode);
     let turn = space.space_state.agent.turn();
     let asleep = (space.asleep.clone()).filter(|_| space.space_state.agent.asleep());
     Sessions {
         agent: space.agent.clone(),
-        mode,
+        mode: space.mode.clone().or_else(unrecorded),
         turn,
         prompt_cache_expires_at: (turn.and(space.agent_state))
             .and_then(|status| status.prompt_cache_expires_at),

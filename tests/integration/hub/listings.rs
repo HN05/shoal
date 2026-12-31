@@ -102,7 +102,7 @@ fn a_chat_without_a_repository_can_inspect_another_machine() {
         },
     );
     let token = hub.chat_scope(&chat);
-    let chats = hub.ok(&["list", "--chats"]);
+    let chats = hub.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["id"], chat, "{chats}");
     assert_eq!(chats[0]["repository_id"], Value::Null, "{chats}");
     for args in [

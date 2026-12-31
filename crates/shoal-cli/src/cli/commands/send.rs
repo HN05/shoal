@@ -22,7 +22,7 @@ use crate::{
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::{
-    alerts::{MissingSpace, Reached, ReachedSpace, Recipient, RefusedSpace, Sent},
+    alerts::{MissingSpace, Reached, ReachedSpace, RefusedSpace, Sent},
     files::NewFile,
     protocol::AlertTarget,
     threads::ThreadNumber,
@@ -277,7 +277,7 @@ fn show_sent(ctx: &CommandContext<SendArgs>, sent: Sent) -> Result<i32> {
         } else if !sent.alerts.is_empty() && reached.is_empty() {
             outln!("It went to the coordinating agent.");
         } else if reached.is_empty() {
-            outln!("No workspace or chat has an agent.");
+            outln!("No space has an agent.");
         }
         for (heading, spaces) in reached_groups(reached) {
             show_reached(heading, &spaces);
@@ -321,7 +321,7 @@ fn show_reached(heading: &str, spaces: &[&ReachedSpace]) {
     }
     outln!("{heading}");
     for space in spaces {
-        outln!("  {}", space_label(&space.space, space.worktree));
+        outln!("  {}", space.space.label());
     }
 }
 
@@ -331,18 +331,11 @@ fn show_refused(refused: &[RefusedSpace], missing: &[MissingSpace]) {
     }
     outln!("Not sent to:");
     for refusal in refused {
-        let label = space_label(&refusal.space, refusal.worktree);
+        let label = refusal.space.label();
         outln!("  {label}: {}", refusal.error);
     }
     for missing in missing {
         outln!("  {}: {}", missing.space, missing.error);
-    }
-}
-
-fn space_label(space: &Recipient, worktree: bool) -> String {
-    match worktree {
-        true => space.label(),
-        false => format!("{} (chat)", space.label()),
     }
 }
 

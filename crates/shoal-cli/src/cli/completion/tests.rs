@@ -8,7 +8,7 @@ use super::{
     candidates::{
         LookupLimit, OwnFirst, acted_on, agents, coordination, current_space, files_space,
         launch_repository, leases, live, machines, offers_own_issues, own_space, repository,
-        spaces::{STOPPED_CHAT, offered, stopped_chat_candidates},
+        spaces::{STOPPED, offered, stopped_candidates},
     },
     decorate::{Completion, Target, completion_of},
     settings::{layered_settings, running_triggers, space_targets, with_repository_triggers},
@@ -142,7 +142,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
         job: None,
         instead: Default::default(),
     };
-    let candidates = stopped_chat_candidates(vec![chat("talk", false), chat("running", true)]);
+    let candidates = stopped_candidates(vec![chat("talk", false), chat("running", true)]);
     let offered: Vec<_> = candidates
         .iter()
         .map(|candidate| {
@@ -152,7 +152,7 @@ fn resume_completes_resumable_spaces_and_restore_removed_ones() {
             )
         })
         .collect();
-    let help = format!("talk ({STOPPED_CHAT})");
+    let help = format!("talk ({STOPPED})");
     assert_eq!(offered, [("s1".into(), Some(help))]);
 }
 

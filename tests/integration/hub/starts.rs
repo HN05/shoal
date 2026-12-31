@@ -64,7 +64,7 @@ fn start_in_coordinator(machines: &Machines, args: &[&str]) -> std::process::Out
 
 fn on_laptop(machines: &Machines, name: &str, kind: &str) -> Value {
     let list = match kind {
-        "chat" => &["list", "--chats"][..],
+        "chat" => &["list", "--no-worktree"][..],
         _ => &["list"][..],
     };
     wait_for("the space on the laptop", || {
@@ -78,7 +78,7 @@ fn on_laptop(machines: &Machines, name: &str, kind: &str) -> Value {
 fn on_hub(machines: &Machines, name: &str, kind: &str) -> Value {
     let hub = hub_machine(&machines.hub);
     let list = match kind {
-        "chat" => &["list", "--chats"][..],
+        "chat" => &["list", "--no-worktree"][..],
         _ => &["list"][..],
     };
     wait_for("the space on the hub", || {

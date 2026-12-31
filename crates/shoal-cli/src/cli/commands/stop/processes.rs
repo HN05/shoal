@@ -1,5 +1,6 @@
 use crate::cli::ui::Acting;
 use anyhow::{Result, ensure};
+use shoal_protocol::hub::directory::Offered;
 
 use crate::cli::{
     args::lifecycle::StopArgs,
@@ -18,12 +19,12 @@ pub(in crate::cli::commands) async fn processes(
     // Unlike what ends a space, a stop of its processes may take the chat it
     // runs in.
     let stopping = stopping_processes(selection);
-    let selectors = match ui::current_chat(ctx, &None) {
+    let selectors = match ui::current_without_worktree(ctx, &None) {
         Some(_) if selectors.is_empty() => {
             let fallback = ui::Fallback::Picker(&stopping);
             vec![ui::select_space(ctx, None, fallback).await?]
         }
-        _ => ui::select_spaces(ctx, selectors, false, &stopping).await?,
+        _ => ui::select_spaces(ctx, selectors, Offered::Occupied, &stopping).await?,
     };
     if selectors.len() > 1 {
         ensure_spaces(ctx, &selectors).await?;

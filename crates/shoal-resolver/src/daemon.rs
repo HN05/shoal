@@ -72,8 +72,7 @@ pub struct SpaceFacts {
     pub state: Option<SpaceState>,
     pub status: ListStatus,
     pub links: Vec<(Relation, ItemRef)>,
-    /// Whether it is a chat, which has no worktree.
-    pub chat: bool,
+    pub worktree: bool,
     pub mode: Option<shoal_protocol::config::modes::ModeName>,
     pub priority: shoal_protocol::priority::Priority,
     /// The profile its agent runs, or ran last.

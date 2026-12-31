@@ -2327,7 +2327,7 @@ fn start_gives_the_agent_permissions_and_records_them() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(
         chats[0]["narrowing"],
         serde_json::json!({"api_writes": "direct"}),
@@ -2442,7 +2442,8 @@ fn resume_changes_the_permissions_a_stopped_chat_was_given() {
     });
     assert!(fixture.daemon.child.wait().unwrap().success());
     fixture.restart();
-    let narrowing = |fixture: &Fixture| fixture.ok(&["list", "--chats"])[0]["narrowing"].clone();
+    let narrowing =
+        |fixture: &Fixture| fixture.ok(&["list", "--no-worktree"])[0]["narrowing"].clone();
     let resume = |fixture: &Fixture, args: &[&str]| {
         let mut command = fixture.command();
         command
@@ -2580,7 +2581,7 @@ fn start_puts_a_chat_below_the_parent_it_names() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["parent"]["name"], "worker", "{chats}");
     assert_eq!(chats[0]["mode"], "chat", "{chats}");
     let other = repository_with(fixture.root.path(), "other", &[("tracked", "other\n")]);
@@ -2652,7 +2653,7 @@ fn start_on_a_terminal_picks_its_mode() {
         ],
         "{rows}"
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["mode"], "chat", "{chats}");
     let repo = fixture.repo.to_str().unwrap();
     let (_, rows) = fixture.pick(&["start", "--wait", repo, "--agent", "claude"], "none", "");

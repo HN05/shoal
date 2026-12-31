@@ -5,36 +5,12 @@ use crate::cli::{
 };
 use crate::client::output::spaces::Done as Finished;
 use anyhow::Result;
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::assignments::Done;
-use shoal_protocol::reach::Question;
 
-use crate::cli::{
-    context::Context,
-    ui::{self, Acting, Fallback},
-};
+use crate::cli::ui::{self, Acting, Fallback};
 use crate::client::assignments;
 use crate::client::output::spaces::{self, Withdrawn};
 use shoal_protocol::space_names::SpaceSelector;
-
-async fn selected(ctx: &Context, space: Option<SpaceSelector>) -> Result<Selected> {
-    let marking = marking();
-    let space = ui::select_space(ctx, space, Fallback::Picker(&marking)).await?;
-    Ok(
-        match crate::client::spaces::present_space(&ctx.paths, &space, Question::Control)
-            .await?
-            .map(crate::model::Space::into_workspace)
-        {
-            Some(Err(chat)) => Selected::Chat(chat.id),
-            _ => Selected::Workspace(space),
-        },
-    )
-}
-
-enum Selected {
-    Chat(SpaceId),
-    Workspace(SpaceSelector),
-}
 
 impl LeafCommand for DoneArgs {
     const PATH: &'static [&'static str] = &["done"];
@@ -63,20 +39,10 @@ pub(in crate::cli::commands) async fn done(
     space: Option<SpaceSelector>,
     done: Done,
 ) -> Result<i32> {
-    let selected = selected(ctx, space).await?;
-    let space = match &selected {
-        Selected::Chat(chat) => SpaceSelector::id(chat),
-        Selected::Workspace(workspace) => workspace.clone(),
-    };
+    let marking = marking();
+    let space = ui::select_space(ctx, space, Fallback::Picker(&marking)).await?;
     let completion = assignments::mark_done(space, done).send(&ctx.paths).await?;
-    let message = match selected {
-        Selected::Chat(_) if completion.cleanup => {
-            "Chat marked done; cleanup requested. Its agent may stop and the chat may be removed."
-                .to_owned()
-        }
-        Selected::Chat(_) => "Chat marked done; no cleanup requested.".to_owned(),
-        Selected::Workspace(_) => spaces::workspace_done(&completion),
-    };
+    let message = spaces::marked_done(&completion);
     ctx.emit(&message, completion)?;
     Ok(0)
 }

@@ -16,7 +16,7 @@ pub enum Property {
     Title,
     State,
     Mode,
-    Chat,
+    Worktree,
     Priority,
     Paused,
     Agents,
@@ -47,7 +47,7 @@ impl Property {
         Self::Title,
         Self::State,
         Self::Mode,
-        Self::Chat,
+        Self::Worktree,
         Self::Priority,
         Self::Paused,
         Self::Agents,
@@ -67,7 +67,7 @@ impl Property {
             Self::Title => &["title"],
             Self::State => &["state"],
             Self::Mode => &["mode"],
-            Self::Chat => &["chat"],
+            Self::Worktree => &["worktree"],
             Self::Priority => &["priority"],
             Self::Paused => &["paused"],
             Self::Agents => &["agents"],
@@ -94,7 +94,7 @@ impl Property {
             | Self::Text => Type::Text,
             Self::Priority | Self::Agents => Type::Number,
             Self::MemoryFree => Type::Bytes,
-            Self::Chat | Self::Paused | Self::Conflicted => Type::Bool,
+            Self::Worktree | Self::Paused | Self::Conflicted => Type::Bool,
         }
     }
 
@@ -106,7 +106,7 @@ impl Property {
                 Self::Name,
                 Self::State,
                 Self::Mode,
-                Self::Chat,
+                Self::Worktree,
                 Self::Priority,
             ],
             Kind::Machine => &[

@@ -106,7 +106,7 @@ impl Line {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SpaceLine {
     pub name: SpaceName,
-    pub chat: bool,
+    pub worktree: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<crate::config::modes::ModeName>,
     /// The profile its agent runs, or ran last.

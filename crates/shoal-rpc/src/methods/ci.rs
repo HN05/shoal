@@ -66,8 +66,8 @@ fn ten() -> usize {
 }
 
 /// The newest CI runs of a repository: on the head of the PR `pr` names,
-/// else on `branch`, by default the space's branch, a chat's linked PR's
-/// head, or else the repository's default branch.
+/// else on `branch`, by default the space's branch, without one its
+/// linked PR's head, or else the repository's default branch.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct List {

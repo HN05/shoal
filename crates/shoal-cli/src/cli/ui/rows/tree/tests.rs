@@ -1,6 +1,6 @@
 use super::*;
 use crate::cli::ui::rows::tests::{workspace, workspace_tree_rows};
-use crate::state::WorkspaceState;
+use crate::{model::Workspace, state::WorkspaceState};
 use shoal_protocol::space_state::{SpaceSnapshot, SpaceState};
 use shoal_protocol::test_support::states;
 
@@ -198,7 +198,7 @@ fn entry(name: &str, position: Option<usize>, workspace: Option<&SpaceId>) -> Qu
 }
 
 #[test]
-fn a_queued_agent_shows_as_its_workspaces_status_or_its_own_row() {
+fn a_queued_agent_shows_as_its_spaces_status_or_its_own_row() {
     let plain = Palette::stdout(true);
     let numbered = |name: &str, number: u32| Workspace {
         number: number.into(),
@@ -287,8 +287,7 @@ fn another_machines_space_lists_below_its_parent_naming_its_machine() {
     }))
     .unwrap();
     let listing = Listing {
-        workspaces: std::slice::from_ref(&parent),
-        chats: &[],
+        spaces: &[parent.into()],
         elsewhere: Some(Elsewhere {
             spaces: view.directory.spaces.iter().collect(),
             machines: Machines::new(&view),

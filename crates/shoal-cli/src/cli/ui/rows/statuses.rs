@@ -1,6 +1,6 @@
 use super::{Cell, status_cell, waiting_reasons};
 use crate::cli::list_status::{self, ListStatus};
-use crate::model::{QueueEntry, RepositoryPart, RunningBuild, Space, Workspace};
+use crate::model::{QueueEntry, RunningBuild, Space};
 
 #[derive(Default)]
 pub struct Statuses {
@@ -13,11 +13,11 @@ pub struct Statuses {
 }
 
 impl Statuses {
-    pub fn of<W: RepositoryPart>(&self, space: &Space<W>) -> ListStatus {
+    pub fn of(&self, space: &Space) -> ListStatus {
         ListStatus::of_queued_or_running(space, &self.queued, &self.running)
     }
 
-    pub fn shown<W: RepositoryPart>(&self, space: &Space<W>) -> Vec<ListStatus> {
+    pub fn shown(&self, space: &Space) -> Vec<ListStatus> {
         let mut shown = vec![self.of(space)];
         for status in self.entries(space).into_iter().map(ListStatus::of_entry) {
             if !shown.contains(&status) {
@@ -27,13 +27,13 @@ impl Statuses {
         shown
     }
 
-    pub(super) fn entries<W: RepositoryPart>(&self, space: &Space<W>) -> Vec<&QueueEntry> {
+    pub(super) fn entries(&self, space: &Space) -> Vec<&QueueEntry> {
         list_status::queued_in(space, &self.queued)
     }
 
-    /// Sort `workspaces` as lists show them: by status, then number.
-    pub fn sort(&self, workspaces: &mut [Workspace]) {
-        workspaces.sort_by_key(|workspace| (self.of(workspace), workspace.number));
+    /// Sort `spaces` as lists show them: by status, then number.
+    pub fn sort(&self, spaces: &mut [Space]) {
+        spaces.sort_by_key(|space| (self.of(space), space.number));
     }
 }
 

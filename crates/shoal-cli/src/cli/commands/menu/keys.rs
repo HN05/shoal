@@ -21,7 +21,6 @@ use crate::cli::{
     context::Context,
     ui::Key,
 };
-use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -107,32 +106,22 @@ pub(super) async fn command(ctx: &Context, action: Action, row: Row) -> Result<C
     }
     let space = row.space();
     ensure!(space.is_some(), "select a space for this action");
-    if let Some(chat) = chat_id(ctx, space.as_ref()).await? {
-        return Ok(Choice::Run(Box::new(chat_action(
-            action,
-            SpaceSelector::Id(chat),
-        )?)));
+    if matches!(action, Action::Diff | Action::Execute)
+        && let Some(space) = &space
+    {
+        ensure!(
+            !lacks_worktree(ctx, space).await?,
+            "this action needs a space with a worktree"
+        );
     }
     Ok(Choice::Run(Box::new(
-        workspace_command(ctx, action, space).await?,
+        space_command(ctx, action, space).await?,
     )))
 }
 
-/// The ID of the chat `space` names, if it is one, whose inbox rows only
-/// some keys act on.
-async fn chat_id(ctx: &Context, space: Option<&SpaceSelector>) -> Result<Option<SpaceId>> {
-    let Some(space) = space else {
-        return Ok(None);
-    };
-    Ok(
-        match crate::client::spaces::present_space(&ctx.paths, space, Question::Read)
-            .await?
-            .map(crate::model::Space::into_workspace)
-        {
-            Some(Err(chat)) => Some(chat.id),
-            _ => None,
-        },
-    )
+async fn lacks_worktree(ctx: &Context, space: &SpaceSelector) -> Result<bool> {
+    let present = crate::client::spaces::present_space(&ctx.paths, space, Question::Read).await?;
+    Ok(present.is_some_and(|space| space.worktree().is_none()))
 }
 
 /// Picks one of the items `space` links to view.
@@ -161,27 +150,13 @@ fn view(item: Option<ItemWord>, space: Option<SpaceSelector>, pick: bool) -> Com
     }))
 }
 
-/// What `action` does to the chat `chat`: only attaching, viewing its items,
-/// stopping and removing it act on a chat.
-fn chat_action(action: Action, chat: SpaceSelector) -> Result<Command> {
-    let chat = Some(chat);
-    Ok(match action {
-        Action::View => pick_item(chat),
-        Action::Delete => Command::Lifecycle(LifecycleCommand::Rm(RmArgs {
-            space: chat.into_iter().map(SpaceArg::from).collect(),
-            by_item: ItemSpace::default(),
-            confirmation: ConfirmationArgs::default(),
-            wait: false,
-        })),
-        Action::Attach => Command::Sessions(SessionsCommand::Attach(AttachArgs {
-            target: chat.map(SpaceArg::from),
-            by_item: ItemSpace::default(),
-            session: None,
-            resume: None,
-        })),
-        Action::Stop => stop(chat),
-        _ => anyhow::bail!("this action acts only on workspaces"),
-    })
+fn attach(space: SpaceSelector) -> Command {
+    Command::Sessions(SessionsCommand::Attach(AttachArgs {
+        target: Some(space.into()),
+        by_item: ItemSpace::default(),
+        session: None,
+        resume: None,
+    }))
 }
 
 async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
@@ -199,14 +174,7 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             let decided = approvals::decide_listed(&ctx, number, created_at).await?;
             return Ok(Choice::Done(decided));
         }
-        Row::NeedsInput(space) | Row::Asleep(space) => {
-            Command::Sessions(SessionsCommand::Attach(AttachArgs {
-                target: Some(SpaceSelector::Id(space).into()),
-                by_item: ItemSpace::default(),
-                session: None,
-                resume: None,
-            }))
-        }
+        Row::NeedsInput(space) | Row::Asleep(space) => attach(SpaceSelector::Id(space)),
         Row::Failed(space) | Row::Blocked(space) | Row::Elsewhere(space) => {
             Command::Space(SpaceCommand::Status(StatusArgs {
                 space: Some(space.to_string()),
@@ -223,15 +191,11 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
             false,
         ),
         Row::Ready { space, url: None } => {
-            match chat_id(ctx, Some(&SpaceSelector::id(&space))).await? {
-                // A chat marked itself, so its agent says what is ready.
-                Some(chat) => Command::Sessions(SessionsCommand::Attach(AttachArgs {
-                    target: Some(SpaceSelector::Id(chat).into()),
-                    by_item: ItemSpace::default(),
-                    session: None,
-                    resume: None,
-                })),
-                None => Command::Space(SpaceCommand::Status(StatusArgs {
+            let selector = SpaceSelector::id(&space);
+            match lacks_worktree(ctx, &selector).await? {
+                // Its agent says what is ready, as it has no diff to show.
+                true => attach(selector),
+                false => Command::Space(SpaceCommand::Status(StatusArgs {
                     space: Some(space.to_string()),
                     item: None,
                     page: Default::default(),
@@ -262,10 +226,16 @@ async fn enter(ctx: &Context, row: Row) -> Result<Choice> {
                 repository: Some(repository.into()),
             })),
         }),
-        Row::Workspace(workspace) => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
-            workspace: Some(CdTarget::Space(SpaceSelector::id(&workspace).into())),
-            by_item: ItemSpace::default(),
-        })),
+        Row::Space(space) => {
+            let selector = SpaceSelector::id(&space);
+            match lacks_worktree(ctx, &selector).await? {
+                true => attach(selector),
+                false => Command::Workspace(WorkspaceCommand::Cd(CdArgs {
+                    workspace: Some(CdTarget::Space(selector.into())),
+                    by_item: ItemSpace::default(),
+                })),
+            }
+        }
         Row::Alert(id) => {
             ensure!(!id.is_empty(), "the notification names no workspace");
             Command::Workspace(WorkspaceCommand::Cd(CdArgs {
@@ -297,7 +267,7 @@ fn add() -> Command {
     })))
 }
 
-async fn workspace_command(
+async fn space_command(
     ctx: &Context,
     action: Action,
     workspace: Option<SpaceSelector>,

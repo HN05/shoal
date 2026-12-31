@@ -5,7 +5,7 @@ use super::SpaceSnapshot;
 use crate::state::WorkspaceState;
 use crate::transfer::MovePhase;
 
-/// A chat is ready unless a move carries it.
+/// A space without a worktree is ready unless a move carries it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Presence {

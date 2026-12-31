@@ -27,7 +27,7 @@ fn rendered(lines: Vec<StatusLine>) -> Vec<String> {
 fn space(name: &str, prs: Vec<LinkedPr>, blockers: Vec<Blocking>) -> Line {
     Line::Space(SpaceLine {
         name: name.into(),
-        chat: false,
+        worktree: true,
         mode: None,
         agent: None,
         status: ListStatus::Working,
@@ -88,13 +88,13 @@ fn a_task_space_s_line_names_it_a_task_with_its_status() {
 }
 
 #[test]
-fn a_space_line_names_a_mode_other_than_its_kind_s_default() {
-    let with_mode = |chat: bool, mode: ModeName| {
+fn a_space_line_names_every_mode_but_a_worker_s_in_its_worktree() {
+    let with_mode = |worktree: bool, mode: ModeName| {
         let Line::Space(line) = space("Plan the rollout", Vec::new(), Vec::new()) else {
             unreachable!("space builds a space line");
         };
         let line = Line::Space(SpaceLine {
-            chat,
+            worktree,
             mode: Some(mode),
             machine: None,
             ..line
@@ -102,15 +102,19 @@ fn a_space_line_names_a_mode_other_than_its_kind_s_default() {
         rendered(vec![status_line("s3", line)])
     };
     assert_eq!(
-        with_mode(true, ModeName::PLAN),
-        ["s3  Plan the rollout  chat · plan · working"]
+        with_mode(false, ModeName::PLAN),
+        ["s3  Plan the rollout  plan · working"]
     );
     assert_eq!(
-        with_mode(true, ModeName::CHAT),
+        with_mode(false, ModeName::CHAT),
         ["s3  Plan the rollout  chat · working"]
     );
     assert_eq!(
         with_mode(false, ModeName::DEFAULT),
+        ["s3  Plan the rollout  worker · working"]
+    );
+    assert_eq!(
+        with_mode(true, ModeName::DEFAULT),
         ["s3  Plan the rollout  working"]
     );
 }

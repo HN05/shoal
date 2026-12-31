@@ -67,7 +67,7 @@ impl Repositories {
             directory,
             repositories,
             executions,
-            chats: chats.into_iter().map(|chat| chat.name).collect(),
+            spaces: chats.into_iter().map(|chat| chat.name).collect(),
         })
     }
 

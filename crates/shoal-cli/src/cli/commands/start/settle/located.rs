@@ -31,8 +31,8 @@ pub(super) async fn launch(ctx: &Context, args: &StartArgs) -> Result<Launch> {
 /// existing workspace creates none.
 fn made_here(ctx: &Context, launch: &mut Launch) -> Result<()> {
     if launch.in_workspace.is_none() {
-        launch.parent =
-            (launch.parent.take()).or(crate::env::own_chat(&ctx.env).map(SpaceSelector::Id));
+        launch.parent = (launch.parent.take())
+            .or(crate::env::own_space_without_worktree(&ctx.env).map(SpaceSelector::Id));
     }
     launch.directory = ui::current_directory()?;
     Ok(())

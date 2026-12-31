@@ -1,4 +1,5 @@
 use anyhow::Result;
+use shoal_protocol::hub::directory::Offered;
 use shoal_protocol::hub::{MachineSelector, Member, directory::Listed};
 use shoal_protocol::model::Located;
 
@@ -28,7 +29,7 @@ pub(super) async fn located(
     if !targets.machines.is_empty() {
         return on_machines(ctx, targets.machines).await;
     }
-    let selected = ui::select_spaces(ctx, targets.space, false, acting).await?;
+    let selected = ui::select_spaces(ctx, targets.space, Offered::Occupied, acting).await?;
     crate::client::spaces::select(&ctx.paths, selected, Vec::new(), below).await
 }
 

@@ -36,7 +36,7 @@ impl ListedOn {
     }
 }
 
-pub fn workspace_done(completion: &Completion) -> String {
+pub fn marked_done(completion: &Completion) -> String {
     let marked = if completion.integrated {
         "Assignment marked done; integrated elsewhere"
     } else {
@@ -44,7 +44,7 @@ pub fn workspace_done(completion: &Completion) -> String {
     };
     if completion.cleanup {
         format!(
-            "{marked}; cleanup requested. Tracked commands may stop and the workspace may be removed."
+            "{marked}; cleanup requested. Its agent and tracked commands may stop and the space may be removed."
         )
     } else {
         format!("{marked}; no cleanup requested.")

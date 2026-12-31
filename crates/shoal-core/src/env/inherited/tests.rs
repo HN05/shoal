@@ -62,13 +62,16 @@ fn work_for_another_process_goes_without_what_this_one_was_handed() {
 #[test]
 fn only_a_space_without_a_worktree_is_a_chat() {
     let chat = Environment::from_iter([(SPACE, "chat")]);
-    assert_eq!(own_chat(&chat), Some(SpaceId::from("chat".to_owned())));
+    assert_eq!(
+        own_space_without_worktree(&chat),
+        Some(SpaceId::from("chat".to_owned()))
+    );
     let workspace = chat.with([(WORKSPACE_PATH, "/work")]);
     assert_eq!(
         own_space(&workspace),
         Some(SpaceId::from("chat".to_owned()))
     );
-    assert_eq!(own_chat(&workspace), None);
+    assert_eq!(own_space_without_worktree(&workspace), None);
     assert_eq!(own_workspace(&workspace), own_space(&workspace));
     assert_eq!(own_workspace(&chat), None);
     assert_eq!(own_space(&Environment::from_iter([(SPACE, "")])), None);

@@ -119,7 +119,7 @@ fn space(id: &str, number: u32, machine: &str, status: ListStatus) -> SpaceFacts
         state: None,
         status,
         links: Vec::new(),
-        chat: false,
+        worktree: true,
         mode: None,
         priority: shoal_protocol::priority::Priority::default(),
         agent: None,

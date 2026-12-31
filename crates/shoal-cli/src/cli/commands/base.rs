@@ -182,11 +182,10 @@ pub(super) fn render(out: &mut Text, workspace: &Workspace) {
 
 pub(super) fn describe_space(space: &SpaceRef) -> String {
     match &space.worktree {
-        None => format!("{} (chat)", space.name),
         Some(RefWorktree {
             branch: Some(branch),
         }) if branch.as_str() != space.name.as_str() => format!("{} ({branch})", space.name),
-        Some(RefWorktree { .. }) => space.name.to_string(),
+        _ => space.name.to_string(),
     }
 }
 

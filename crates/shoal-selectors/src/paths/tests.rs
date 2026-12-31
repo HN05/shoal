@@ -94,9 +94,9 @@ fn a_condition_keeps_its_slashes_and_quoted_text() {
 fn filters_and_a_condition_on_one_step_are_refused_with_the_condition_for_both() {
     let message = refused("s:-done[priority>80]");
     assert!(message.contains("'s[!done & priority>80]'"), "{message}");
-    let message = refused("m1/s:blocked,waiting[chat]/pr");
+    let message = refused("m1/s:blocked,waiting[worktree]/pr");
     assert!(
-        message.contains("'m1/s[(blocked | waiting) & chat]/pr'"),
+        message.contains("'m1/s[(blocked | waiting) & worktree]/pr'"),
         "{message}"
     );
 }

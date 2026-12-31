@@ -506,7 +506,7 @@ user's alerts require `notifications`.
 ## Follow progress
 
 ```sh
-shoal list            # Spaces, children below their parent; --chats, --hidden
+shoal list            # Spaces, children below their parent; --no-worktree, --hidden
 shoal inbox           # Threads, approvals, waiting or failed spaces, ready marks
 shoal status s3       # Its status line: state, mode, machine, PRs, blockers
 shoal view s3         # Its overview: path, branch, setup, base, relations, sections

@@ -41,7 +41,7 @@ fn a_block_starts_with_the_status_line_or_what_names_the_entity() {
     let palette = Palette::stdout(true);
     assert_eq!(heading(&space(json!({})), palette), "s3");
     let line = json!({"line": {
-        "kind": "space", "name": "three", "chat": false, "status": "working",
+        "kind": "space", "name": "three", "worktree": true, "status": "working",
     }});
     assert_eq!(heading(&space(line), palette), "s3  three  working");
 }

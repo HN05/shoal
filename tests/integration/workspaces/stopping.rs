@@ -6,7 +6,7 @@ fn completion_offers_chats_to_stop() {
     let fixture = Fixture::new();
     fixture.add("planned");
     let (mut agent, id) = fixture.run_chat("planning", &[]);
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = format!(
         "s{}",
         (chats.as_array().unwrap().iter())

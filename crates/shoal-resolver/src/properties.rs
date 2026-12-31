@@ -95,7 +95,7 @@ fn of_space(facts: &SpaceFacts, property: Property) -> Option<Value> {
         Property::Name => Value::Text(facts.name.to_string()),
         Property::State => Value::Text(facts.status.to_string()),
         Property::Mode => Value::Text(facts.mode.as_ref()?.to_string()),
-        Property::Chat => Value::Bool(facts.chat),
+        Property::Worktree => Value::Bool(facts.worktree),
         Property::Priority => Value::Number(facts.priority.value().into()),
         _ => return None,
     })

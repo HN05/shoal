@@ -17,9 +17,9 @@ use crate::{
 };
 pub(crate) use inherited::inherited_port_exports;
 pub use inherited::{
-    agent_output, inherited_secret_exports, output_setting, own_chat, own_space, own_workspace,
-    path_without_secret_tools, without_inherited_secrets, without_secrets, without_shoal_variables,
-    workspace_scope,
+    agent_output, inherited_secret_exports, output_setting, own_space, own_space_without_worktree,
+    own_workspace, path_without_secret_tools, without_inherited_secrets, without_secrets,
+    without_shoal_variables, workspace_scope,
 };
 pub use launch::{Launch, hand_down, hands_down, without_own};
 pub use shoal_protocol::env::*;

@@ -88,7 +88,7 @@ async fn caller<D: Daemon>(context: &Context<D>) -> anyhow::Result<Caller> {
     })
 }
 
-/// Whether `space` is a chat without a repository, which acts in the
+/// Whether `space` is a space without a repository, which acts in the
 /// checkout of every registered repository as its own.
 async fn outside_repositories<D: Daemon>(
     context: &Context<D>,

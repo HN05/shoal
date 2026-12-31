@@ -1,5 +1,5 @@
 use crate::daemon::notifications::AlertKind;
-use shoal_protocol::status::{SpaceDetail, SpaceStatus};
+use shoal_protocol::status::SpaceStatus;
 
 #[tokio::test]
 async fn status_counts_only_the_spaces_own_unread_notifications() {
@@ -74,10 +74,8 @@ async fn status_counts_only_the_spaces_own_unread_notifications() {
         .space_status(&*manager, &manager.named("planning").await)
         .await
         .unwrap();
-    let SpaceDetail::Chat { chat: shown } = &status.space else {
-        panic!("expected a chat: {:?}", status.space);
-    };
-    assert_eq!(shown.id, chat.id);
+    assert_eq!(status.space.id, chat.id);
+    assert!(status.worktree.is_none());
     assert_eq!(unread(status), 1);
 }
 

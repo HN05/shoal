@@ -30,7 +30,7 @@ impl Describing<'_> {
         }
         Ok(SpaceLine {
             name: facts.name.clone(),
-            chat: facts.chat,
+            worktree: facts.worktree,
             mode: facts.mode.clone(),
             agent: facts.agent.clone(),
             status: facts.status,

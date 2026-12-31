@@ -15,7 +15,7 @@ pub enum Predicate {
     All(Vec<Predicate>),
     Not(Box<Predicate>),
     State(Filter),
-    /// A property that is yes or no, such as a space's `chat`.
+    /// A property that is yes or no, such as a space's `worktree`.
     Holds(Property),
     Compare(Comparison),
 }

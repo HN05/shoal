@@ -1215,9 +1215,6 @@
           },
           "type": "array"
         },
-        "chat": {
-          "type": "boolean"
-        },
         "machine": {
           "anyOf": [
             {
@@ -1245,11 +1242,14 @@
         },
         "status": {
           "$ref": "#/$defs/ListStatus"
+        },
+        "worktree": {
+          "type": "boolean"
         }
       },
       "required": [
         "name",
-        "chat",
+        "worktree",
         "status"
       ],
       "type": "object"

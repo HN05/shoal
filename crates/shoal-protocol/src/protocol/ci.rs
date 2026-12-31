@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunsOf {
-    /// The branch its filter names, by default the workspace's, a chat's
+    /// The branch its filter names, by default the space's, one without a branch's
     /// linked PR's head or else the repository's default branch.
     #[default]
     Branch,

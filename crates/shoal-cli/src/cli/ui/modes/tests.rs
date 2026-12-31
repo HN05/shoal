@@ -11,7 +11,7 @@ fn listed(options: &[ModeOption]) -> Vec<(String, String)> {
 }
 
 #[test]
-fn the_mode_picker_names_the_space_each_mode_starts() {
+fn the_mode_picker_names_where_each_mode_starts() {
     let option = |name: &str, worktree, repository| ModeOption {
         name: name.into(),
         worktree,
@@ -27,9 +27,9 @@ fn the_mode_picker_names_the_space_each_mode_starts() {
     assert_eq!(
         listed(&options),
         [
-            pair("worker", "workspace"),
-            pair("plan", "chat"),
-            pair("orchestrate", "master")
+            pair("worker", "worktree"),
+            pair("plan", "checkout"),
+            pair("orchestrate", "root_dir")
         ]
     );
 }

@@ -282,13 +282,6 @@ impl Spaces {
         Self(spaces)
     }
 
-    pub fn without_worktree(&self) -> Vec<Space> {
-        (self.iter())
-            .filter(|space| space.worktree().is_none())
-            .cloned()
-            .collect()
-    }
-
     pub fn chats(&self) -> Vec<Space> {
         (self.iter())
             .filter(|space| space.is_chat())
@@ -302,15 +295,16 @@ impl Spaces {
             .collect()
     }
 
+    /// The spaces that act for someone, without the machine's task spaces.
+    pub fn into_parties(self) -> Vec<Space> {
+        let mut spaces = self.0;
+        spaces.retain(|space| space.task().is_none());
+        spaces
+    }
+
     pub fn into_chats(self) -> Vec<Space> {
         let mut chats = self.0;
         chats.retain(Space::is_chat);
-        chats
-    }
-
-    pub fn into_running_chats(self) -> Vec<Space> {
-        let mut chats = self.into_chats();
-        chats.retain(|chat| chat.space_state.live());
         chats
     }
 

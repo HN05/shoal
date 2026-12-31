@@ -6,7 +6,7 @@ use std::collections::HashSet;
 
 use crate::{
     cli::{context::Context, list_status::ListStatus, ui},
-    model::{MachineEntry, PooledEntry, QueueEntry, RunningBuild, Space, Workspace},
+    model::{MachineEntry, PooledEntry, QueueEntry, RunningBuild, Space},
 };
 
 /// No statuses keeps every status.
@@ -52,10 +52,11 @@ impl ListFilter {
         })
     }
 
-    /// `shown` are the statuses the workspace's row shows, one of which
-    /// the status filter must keep.
-    pub(super) fn keeps_workspace(&self, workspace: &Workspace, shown: &[ListStatus]) -> bool {
-        self.keeps_repository(workspace.repository_id())
+    /// A space without a repository is in none, which a repository filter
+    /// leaves out. `shown` are the statuses the space's row shows, one of
+    /// which the status filter must keep.
+    pub(super) fn keeps_space(&self, space: &Space, shown: &[ListStatus]) -> bool {
+        self.keeps_space_repository(space.repository_id())
             && shown.iter().any(|status| self.keeps_status(*status))
     }
 
@@ -110,15 +111,6 @@ impl ListFilter {
             Some(_) => origin.is_some() && origin == self.origin.as_ref(),
             None => true,
         }
-    }
-
-    /// A chat without a repository is in none, which a repository filter
-    /// leaves out.
-    /// `shown` are the statuses the chat's row shows, one of which the
-    /// status filter must keep.
-    pub(super) fn keeps_chat(&self, chat: &Space, shown: &[ListStatus]) -> bool {
-        self.keeps_space_repository(chat.repository_id())
-            && shown.iter().any(|status| self.keeps_status(*status))
     }
 
     /// Whether the repository filter keeps a space of `repository`, or one

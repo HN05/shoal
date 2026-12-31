@@ -515,7 +515,7 @@
     },
     {
       "kind": "needs_input",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -941,7 +941,7 @@
     },
     {
       "kind": "failed",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -1136,7 +1136,7 @@
     },
     {
       "kind": "blocked",
-      "workspace": {
+      "space": {
         "agent_state": {
           "since": 1795900300,
           "state": "idle"
@@ -1263,7 +1263,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -1422,7 +1422,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -2455,7 +2455,7 @@
     },
     {
       "kind": "needs_input",
-      "workspace": {
+      "space": {
         "agent_state": {
           "prompt_cache_expires_at": 1795900120,
           "since": 1795900120,
@@ -2754,7 +2754,7 @@
     },
     {
       "kind": "failed",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -2941,7 +2941,7 @@
     },
     {
       "kind": "blocked",
-      "workspace": {
+      "space": {
         "agent_state": {
           "since": 1795900300,
           "state": "idle"
@@ -3071,7 +3071,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -3216,7 +3216,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -3364,7 +3364,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -3512,7 +3512,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -3662,7 +3662,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "agent": "agent 1",
         "asleep": {
           "between_turns": true,
@@ -3762,7 +3762,8 @@
   ],
   [
     {
-      "chat": {
+      "kind": "needs_input",
+      "space": {
         "agent": "agent 1",
         "agent_state": {
           "since": 1795900060,
@@ -3849,11 +3850,11 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-1/path"
         }
-      },
-      "kind": "chat_needs_input"
+      }
     },
     {
-      "chat": {
+      "kind": "needs_input",
+      "space": {
         "agent": "agent 1",
         "agent_state": {
           "since": 1795900060,
@@ -3938,11 +3939,11 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-1/path"
         }
-      },
-      "kind": "chat_needs_input"
+      }
     },
     {
-      "chat": {
+      "kind": "blocked",
+      "space": {
         "children": [
           {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
@@ -4056,11 +4057,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-2/path"
         }
-      },
-      "kind": "chat_blocked"
+      }
     },
     {
-      "chat": {
+      "kind": "asleep",
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -4164,11 +4165,16 @@
           "number": 0,
           "path": "/home/user/src/repo-3/path"
         }
-      },
-      "kind": "chat_asleep"
+      }
     },
     {
-      "chat": {
+      "kind": "ready",
+      "mark": {
+        "created_at": 1795900240,
+        "kind": null,
+        "url": null
+      },
+      "space": {
         "asleep": {
           "cause": {
             "kind": "restore_cancelled"
@@ -4217,16 +4223,11 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-4/path"
         }
-      },
-      "kind": "chat_ready",
-      "mark": {
-        "created_at": 1795900240,
-        "kind": null,
-        "url": null
       }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -4274,8 +4275,7 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
       "demo": {
@@ -4998,7 +4998,8 @@
       }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5045,11 +5046,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5096,11 +5097,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5148,11 +5149,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5200,11 +5201,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5251,11 +5252,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5305,11 +5306,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5360,11 +5361,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5413,11 +5414,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5466,11 +5467,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5517,11 +5518,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -5568,8 +5569,7 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     }
   ],
   [
@@ -5608,7 +5608,7 @@
     },
     {
       "kind": "blocked",
-      "workspace": {
+      "space": {
         "agent": "agent 1",
         "asleep": {
           "cause": {
@@ -5697,7 +5697,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -5828,7 +5828,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "cause": {
             "kind": "conversion"
@@ -5890,7 +5890,8 @@
       }
     },
     {
-      "chat": {
+      "kind": "needs_input",
+      "space": {
         "agent": "agent 1",
         "asleep": {
           "between_turns": true,
@@ -5951,8 +5952,7 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-8/path"
         }
-      },
-      "kind": "chat_needs_input"
+      }
     },
     {
       "demo": {
@@ -7996,7 +7996,8 @@
   ],
   [
     {
-      "chat": {
+      "kind": "needs_input",
+      "space": {
         "agent": "agent 1",
         "agent_state": {
           "prompt_cache_expires_at": 1795900120,
@@ -8314,11 +8315,11 @@
         },
         "worktree_id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
         "worktree_number": 0
-      },
-      "kind": "chat_needs_input"
+      }
     },
     {
-      "chat": {
+      "kind": "blocked",
+      "space": {
         "children": [
           {
             "id": "8399cf16-eaf4-4b70-8fa5-d29d48557f98",
@@ -8370,11 +8371,11 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-2/path"
         }
-      },
-      "kind": "chat_blocked"
+      }
     },
     {
-      "chat": {
+      "kind": "asleep",
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -8482,11 +8483,16 @@
           "number": 0,
           "path": "/home/user/src/repo-3/path"
         }
-      },
-      "kind": "chat_asleep"
+      }
     },
     {
-      "chat": {
+      "kind": "ready",
+      "mark": {
+        "created_at": 1795900240,
+        "kind": null,
+        "url": null
+      },
+      "space": {
         "asleep": {
           "cause": {
             "kind": "job_untaken"
@@ -8542,16 +8548,11 @@
           "kind": "checkout",
           "path": "/home/user/src/repo-4/path"
         }
-      },
-      "kind": "chat_ready",
-      "mark": {
-        "created_at": 1795900240,
-        "kind": null,
-        "url": null
       }
     },
     {
-      "chat": {
+      "kind": "done",
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {
@@ -8656,8 +8657,7 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-5/path"
         }
-      },
-      "kind": "chat_done"
+      }
     },
     {
       "demo": {
@@ -9573,7 +9573,7 @@
     },
     {
       "kind": "blocked",
-      "workspace": {
+      "space": {
         "agent": "agent 1",
         "asleep": {
           "cause": {
@@ -9662,7 +9662,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -9793,7 +9793,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "cause": {
             "kind": "conversion"
@@ -9855,7 +9855,8 @@
       }
     },
     {
-      "chat": {
+      "kind": "needs_input",
+      "space": {
         "agent": "agent 1",
         "asleep": {
           "between_turns": true,
@@ -9916,8 +9917,7 @@
           "kind": "root_dir",
           "path": "/home/user/src/repo-8/path"
         }
-      },
-      "kind": "chat_needs_input"
+      }
     },
     {
       "demo": {
@@ -9957,7 +9957,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "cause": {
             "kind": "conversion"
@@ -10030,7 +10030,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "cause": {
             "kind": "conversion"
@@ -10126,7 +10126,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "cause": {
             "kind": "conversion"
@@ -10533,7 +10533,7 @@
     },
     {
       "kind": "needs_input",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -10953,7 +10953,7 @@
     },
     {
       "kind": "failed",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -11146,7 +11146,7 @@
     },
     {
       "kind": "blocked",
-      "workspace": {
+      "space": {
         "agent_state": {
           "since": 1795900300,
           "state": "idle"
@@ -11273,7 +11273,7 @@
     },
     {
       "kind": "asleep",
-      "workspace": {
+      "space": {
         "accesses": [
           {
             "access": "read",
@@ -11431,7 +11431,7 @@
         "kind": null,
         "url": null
       },
-      "workspace": {
+      "space": {
         "asleep": {
           "between_turns": true,
           "cause": {

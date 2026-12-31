@@ -45,7 +45,7 @@ pub(crate) fn save_running_chat(fixture: &Fixture, stop: impl FnOnce(&Fixture)) 
             )
         });
         wait_until("chat started", || home.join("chat-started").exists());
-        let chats = fixture.ok(&["list", "--chats"]);
+        let chats = fixture.ok(&["list", "--no-worktree"]);
         stop(fixture);
         let (output, transcript) = chat.join().unwrap();
         assert!(
@@ -63,7 +63,7 @@ pub(crate) fn save_running_chat(fixture: &Fixture, stop: impl FnOnce(&Fixture)) 
 fn a_saved_chats_waiting_thread_stays_in_the_inbox() {
     let mut fixture = chat_session_fixture();
     save_running_chat(&fixture, |fixture| {
-        let chat = fixture.ok(&["list", "--chats"])[0]["id"].clone();
+        let chat = fixture.ok(&["list", "--no-worktree"])[0]["id"].clone();
         let in_chat = |args: &[&str]| {
             let output = fixture
                 .command()
@@ -129,7 +129,7 @@ fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
         .output()
         .unwrap();
     assert!(!output.status.success(), "{}", printed(&output));
-    let saved = fixture.ok(&["list", "--chats"]);
+    let saved = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(saved[0]["id"], id, "{saved}");
     assert_eq!(saved[0]["name"], "talk", "{saved}");
     assert!(!support::runs(&saved[0]), "{saved}");
@@ -154,7 +154,7 @@ fn a_chat_daemon_stop_saved_resumes_under_its_name_and_session() {
         fs::read_to_string(home.join("chat-tmpdir")).unwrap().trim(),
         tmp_dir.to_str().unwrap()
     );
-    assert!(!support::runs(&fixture.ok(&["list", "--chats"])[0]));
+    assert!(!support::runs(&fixture.ok(&["list", "--no-worktree"])[0]));
     assert!(tmp_dir.exists());
     assert_eq!(chat_kinds(&fixture), ["created"]);
 }
@@ -184,7 +184,7 @@ fn a_resume_takes_saved_chats_and_workspaces_together() {
         let discarded = discarded["discarded"].as_array().unwrap();
         assert_eq!(discarded.len(), 2, "{discarded:?}");
         assert!(discarded.contains(&"worker-agent".into()), "{discarded:?}");
-        let chats = fixture.ok(&["list", "--chats"]);
+        let chats = fixture.ok(&["list", "--no-worktree"]);
         assert!(!support::runs(&chats[0]), "{chats}");
         fixture.ok(&["rm", "--wait", chat, "--yes"]);
     };
@@ -223,7 +223,7 @@ fn restore_all_skips_a_done_chat_beside_a_stopped_workspace() {
     );
     let mut stopped = Value::Null;
     let chat = save_running_chat(&fixture, |fixture| {
-        let chat = fixture.ok(&["list", "--chats"])[0]["id"].clone();
+        let chat = fixture.ok(&["list", "--no-worktree"])[0]["id"].clone();
         fixture.ok(&["done", chat.as_str().unwrap()]);
         stopped = fixture.ok(&["daemon", "stop"]);
     });
@@ -265,8 +265,12 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
     // the restore by the chat's ID wakes it at once.
     let id = chat["id"].as_str().unwrap();
     wait_until("chat asleep", || {
-        (fixture.ok(&["list", "--chats"]).as_array().unwrap().iter())
-            .any(|listed| listed["id"] == id && listed["space_state"]["agent"]["state"] == "asleep")
+        (fixture
+            .ok(&["list", "--no-worktree"])
+            .as_array()
+            .unwrap()
+            .iter())
+        .any(|listed| listed["id"] == id && listed["space_state"]["agent"]["state"] == "asleep")
     });
     let queued = support::queued_entries(fixture.ok(&["queue"]));
     assert_eq!(queued, serde_json::json!([]));
@@ -283,7 +287,7 @@ fn a_chat_a_signal_saved_between_turns_waits_then_comes_back_in_its_place() {
         fs::read_to_string(home.join("chat-id")).is_ok_and(|written| written.trim() == id)
     });
     wait_until("restored chat stopped", || {
-        !support::runs(&fixture.ok(&["list", "--chats"])[0])
+        !support::runs(&fixture.ok(&["list", "--no-worktree"])[0])
     });
     assert_eq!(chat_kinds(&fixture), ["created"]);
 }
@@ -412,7 +416,7 @@ fn a_chat_s_overview_leaves_out_the_fields_a_worktree_has() {
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
 
     let overview = fixture.overview(&chat);
-    assert_eq!(overview["line"]["line"]["chat"], true, "{overview}");
+    assert_eq!(overview["line"]["line"]["worktree"], false, "{overview}");
     assert_eq!(overview["fields"].get("worktree"), None, "{overview}");
     let session = fixture.section(&chat, "sessions");
     assert_eq!(
@@ -424,7 +428,7 @@ fn a_chat_s_overview_leaves_out_the_fields_a_worktree_has() {
     assert_eq!(cleanup["reason"]["reason"], "agent_running", "{cleanup}");
 
     let overview = fixture.overview(&fixture.id("own"));
-    assert_eq!(overview["line"]["line"]["chat"], false, "{overview}");
+    assert_eq!(overview["line"]["line"]["worktree"], true, "{overview}");
     let setup = &overview["fields"]["worktree"]["setup"];
     assert_eq!(setup["state"], "finished", "{overview}");
 
@@ -446,7 +450,7 @@ fn a_chat_s_overview_leaves_out_the_fields_a_worktree_has() {
 }
 
 #[test]
-fn the_inbox_acts_on_a_chats_ready_row_as_a_chat() {
+fn the_inbox_acts_on_a_ready_space_without_a_worktree() {
     let fixture = Fixture::new();
     let (mut agent, _) = start_test_chat(&fixture, "planning");
     fixture.ok(&["ready", "--space", &fixture.id("planning")]);
@@ -465,9 +469,11 @@ awk -F '\t' -v pick="$PICK" 'index($1, pick) == 1 { print; exit }' "$HOME/picker
         fixture.terminal_command(&mut command, "", true)
     };
     let (output, transcript) = press("ctrl-o");
+    assert!(output.status.success(), "{transcript}");
+    let (output, transcript) = press("ctrl-f");
     assert!(!output.status.success(), "{transcript}");
     assert!(
-        transcript.contains("this action acts only on workspaces"),
+        transcript.contains("this action needs a space with a worktree"),
         "{transcript}"
     );
     let (output, transcript) = press("ctrl-v");
@@ -505,10 +511,10 @@ fn a_chat_records_its_work_done_and_withdraws_it() {
         completion["results"][0]["name"], "report.md",
         "{completion}"
     );
-    let finished = fixture.ok(&["list", "--chats", "--status", "finished"]);
+    let finished = fixture.ok(&["list", "--no-worktree", "--status", "finished"]);
     assert!(finished.to_string().contains("planning"), "{finished}");
     let inbox = fixture.ok(&["inbox"]);
-    assert_eq!(inbox[0]["kind"], "chat_done", "{inbox}");
+    assert_eq!(inbox[0]["kind"], "done", "{inbox}");
     let alerts = fixture.ok(&["alert", "list", "--unread"]);
     assert!(
         alerts
@@ -538,7 +544,7 @@ fn a_chat_records_its_work_done_and_withdraws_it() {
     let completion: Value = serde_json::from_slice(&output.stdout).unwrap();
     let withdrawn = fixture.ok(&["done", "--undo", &fixture.id("planning")]);
     assert_eq!(withdrawn["withdrawn"]["results"], completion["results"]);
-    let finished = fixture.ok(&["list", "--chats", "--status", "finished"]);
+    let finished = fixture.ok(&["list", "--no-worktree", "--status", "finished"]);
     assert!(!finished.to_string().contains("planning"), "{finished}");
     let output = fixture.run(&["done", "--undo", &fixture.id("planning")]);
     assert!(!output.status.success(), "{}", printed(&output));
@@ -579,7 +585,10 @@ fn completion_cleanup_removes_a_done_chat_with_the_workspaces_below_it() {
             .iter()
             .any(|alert| alert["kind"] == "workspace_removed" && alert["space"] == "planning")
     });
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
     agent.wait().unwrap();
 }
@@ -673,7 +682,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = chats
         .as_array()
         .unwrap()
@@ -704,7 +713,7 @@ fn detaching_from_a_new_chats_session_names_its_number() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let number = &chats[0]["number"];
     assert!(
         transcript.contains(&format!("run `shoal attach s{number}` to return")),
@@ -898,7 +907,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     install_test_script(
         home.join("bin/claude"),
         format!(
-            "#!/bin/sh\nshoal='{}'\n\"$shoal\" --json start \"$PWD\" --branch chat-worker --wait --here --agent stub --prompt wait </dev/null > \"$HOME/chat-add\"\n\"$shoal\" --text list > \"$HOME/chat-work\"\n\"$shoal\" --json list --chats > \"$HOME/chat-chats\"\nprintf '%s' \"$TMPDIR\" > \"$HOME/chat-tmpdir\"\n",
+            "#!/bin/sh\nshoal='{}'\n\"$shoal\" --json start \"$PWD\" --branch chat-worker --wait --here --agent stub --prompt wait </dev/null > \"$HOME/chat-add\"\n\"$shoal\" --text list > \"$HOME/chat-work\"\n\"$shoal\" --json list --no-worktree > \"$HOME/chat-chats\"\nprintf '%s' \"$TMPDIR\" > \"$HOME/chat-tmpdir\"\n",
             support::shoal_binary()
         ),
     );
@@ -964,7 +973,7 @@ fn workspaces_belong_to_the_chat_that_opened_them() {
     assert!(rows[0].contains(CHAT_NAME), "{rows:?}");
     assert!(rows[1].contains("└ chat-worker"), "{rows:?}");
 
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert!(!support::runs(&chats[0]), "{chats}");
     assert_eq!(fixture.ok(&["list"])[0]["parent"]["id"], chats[0]["id"]);
 }
@@ -1006,7 +1015,10 @@ fn removing_a_chat_removes_the_workspaces_below_it_and_stops_its_agent() {
         "{removed}"
     );
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
     agent.wait().unwrap();
 }
 
@@ -1041,7 +1053,7 @@ fn a_workspace_a_chat_opens_is_below_it_and_in_its_repository() {
     assert_eq!(opened["parent"]["id"], chat.as_str());
     assert_eq!(opened["parent"].get("worktree"), None);
     assert_eq!(opened["children"][0]["name"], "below");
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let listed = chats
         .as_array()
         .unwrap()
@@ -1279,7 +1291,7 @@ run remove rm "$below" --yes --wait
         let (code, error) = status(refused);
         assert_ne!(code, "0", "{refused}: {error}");
     }
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["name"], "renamed", "{chats}");
     let names: Vec<_> = (fixture.ok(&["list"]).as_array().unwrap().iter())
         .filter(|space| space.get("path").is_some())
@@ -1345,7 +1357,7 @@ fn a_chats_agent_adds_a_workspace_whose_agent_the_daemon_starts() {
     let later = (queue.as_array().unwrap().iter())
         .find(|entry| entry["name"] == "later")
         .unwrap_or_else(|| panic!("{queue}"));
-    let chat = &fixture.ok(&["list", "--chats"])[0];
+    let chat = &fixture.ok(&["list", "--no-worktree"])[0];
     let workspace = fixture.space(&fixture.id("later"));
     assert_eq!(later["space_id"], workspace["id"], "{later}");
     assert_eq!(workspace["parent"]["id"], chat["id"], "{workspace} {chat}");
@@ -1518,7 +1530,7 @@ fn a_chats_agent_plans_an_issue_in_a_chat_below_it() {
     wait_until("the plan's agent", || {
         fs::read_to_string(home.join("chats-started")).is_ok_and(|ids| ids.lines().count() == 2)
     });
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let plan = (chats.as_array().into_iter().flatten())
         .find(|chat| chat["name"] == "Clarify retries")
         .unwrap_or_else(|| panic!("{chats}"));
@@ -1552,7 +1564,7 @@ fn a_configure_start_without_a_terminal_launches_its_agent_through_the_daemon() 
         .nth(1)
         .unwrap();
     assert!(system.contains("`shoal config set"), "{system}");
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = &chats[0];
     assert_eq!(chat["mode"], "configure", "{chats}");
     assert_eq!(chat["repository_id"], Value::Null, "{chats}");
@@ -1581,7 +1593,7 @@ fn a_scoped_start_runs_a_chat_here_as_its_own() {
         "{}\n{transcript}",
         printed(&output)
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let [chat] = chats.as_array().unwrap().as_slice() else {
         panic!("{chats}");
     };
@@ -1659,7 +1671,7 @@ fn control_any_space_opens_any_kind_of_child() {
     wait_until("nested's agent", || {
         fs::read_to_string(home.join("chats-started")).is_ok_and(|ids| ids.lines().count() == 2)
     });
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = |name: &str| {
         let found = chats
             .as_array()
@@ -1687,7 +1699,10 @@ fn control_any_space_opens_any_kind_of_child() {
         children.iter().position(|child| child == "nested")
             < children.iter().position(|child| child == "sub")
     );
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
 }
 
 #[test]
@@ -1703,7 +1718,7 @@ fn a_workspace_agent_starts_a_chat_that_reads_its_own_worktree() {
     ];
     let reader = scoped_command(&fixture, "parent", &args);
     assert!(reader.status.success(), "{}", printed(&reader));
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["parent"]["id"], parent.as_str(), "{chats}");
     let read = &chats[0]["accesses"][0];
     assert_eq!(read["access"], "read", "{chats}");
@@ -1749,7 +1764,7 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
     wait_until("the chat's workspace", || home.join("chat-ready").exists());
     let deep = fixture.space(&fixture.id("deep"));
     assert_eq!(deep["parent"]["name"], "middle", "{deep}");
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let middle = chats[0]["id"].as_str().unwrap().to_owned();
     assert_eq!(chats[0]["parent"]["name"], "top", "{chats}");
 
@@ -1793,7 +1808,10 @@ fn a_chat_between_workspaces_decides_and_coordinates_for_the_one_below() {
         "{removed}"
     );
     assert_eq!(fixture.ok(&["list"]), serde_json::json!([]));
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
 }
 
 #[test]
@@ -1890,7 +1908,7 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
     let add_dir = format!("--add-dir={worktree_arg}");
     assert!(args.contains(&add_dir), "{args:?}");
     assert!(args[1].contains(worktree_arg), "{}", args[1]);
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = &chats[0];
     assert_eq!(
         chat["accesses"][0]["writers"][0]["name"], "worker",
@@ -1929,7 +1947,7 @@ fn a_chat_reads_a_workspaces_worktree_and_outlives_it() {
 
     let removed = fixture.run(&["rm", "--wait", &worker, "--yes"]);
     assert!(removed.status.success(), "{}", printed(&removed));
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["id"], id.as_str(), "{chats}");
     assert!(chats[0].get("accesses").is_none(), "{chats}");
 }
@@ -2010,7 +2028,11 @@ fn chat_with_an_open_tab() -> (Fixture, Command) {
     let (caller, transcript) = herdr_call(&fixture, &start, "\n");
     assert!(caller.status.success(), "{} {transcript}", printed(&caller));
     assert_eq!(
-        fixture.ok(&["list", "--chats"]).as_array().unwrap().len(),
+        fixture
+            .ok(&["list", "--no-worktree"])
+            .as_array()
+            .unwrap()
+            .len(),
         1
     );
     let mut tab = herdr_worker_command(&fixture);
@@ -2036,7 +2058,7 @@ fn failed_chat_launch() -> Fixture {
 }
 
 fn assert_failed_launch_kept(fixture: &Fixture, context: &str) {
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let [chat] = chats.as_array().unwrap().as_slice() else {
         panic!("{chats} {context}");
     };
@@ -2079,7 +2101,7 @@ fn chat_opens_a_focused_herdr_tab_at_the_checkout() {
     assert_eq!(Path::new(&option("--cwd")), fixture.repo);
     assert_eq!(option("--label"), CHAT_NAME);
     assert!(create.iter().any(|arg| arg == "--focus"));
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat_id = chats[0]["id"].as_str().unwrap();
     let worker = herdr_worker(&fixture);
     let place = worker.iter().position(|arg| arg == "internal").unwrap();
@@ -2279,7 +2301,7 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
     assert!(rows.is_empty(), "a picker opened: {rows}");
     let output = fixture.run(&["start", "--mode", "chat", repo, "--agent", "claude"]);
     assert!(output.status.success(), "{}", printed(&output));
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["agent"], "claude", "{chats}");
     fs::write(
         fixture.repo.join(".shoal.toml"),
@@ -2363,7 +2385,7 @@ fn chat_rename_renames_the_named_own_or_picked_chat() {
     );
     let (talk, plan) = (ids[0].clone(), ids[1].clone());
     let names = || -> Vec<String> {
-        let chats = fixture.ok(&["list", "--chats"]);
+        let chats = fixture.ok(&["list", "--no-worktree"]);
         chats
             .as_array()
             .unwrap()
@@ -2485,7 +2507,10 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
     let (mut agent, chat) = start_test_chat(&fixture, "planning");
     fixture.ok(&["rm", "--wait", &chat, "--yes"]);
     agent.wait().unwrap();
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
 
     let listed = fixture.ok(&["restore"]);
     let removed = listed["removed"].as_array().unwrap();
@@ -2497,7 +2522,7 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
     let reopened = &restored["reopened"][0];
     assert_eq!(reopened["space"].get("path"), None, "{restored}");
     assert_eq!(reopened["space"]["id"], chat.as_str(), "{restored}");
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["id"], chat.as_str(), "{chats}");
     assert_eq!(chats[0]["name"], "planning", "{chats}");
     assert_eq!(fixture.ok(&["restore"])["removed"], serde_json::json!([]));
@@ -2506,7 +2531,7 @@ fn a_removed_chat_restores_under_its_id_from_the_removed_chats() {
 #[test]
 fn a_chats_failed_launch_resumes_with_shoal_resume() {
     let fixture = failed_chat_launch();
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = chats[0]["id"].as_str().unwrap().to_owned();
     let number = chats[0]["number"].to_string();
 
@@ -2529,7 +2554,7 @@ fn a_chats_failed_launch_resumes_with_shoal_resume() {
 #[test]
 fn discarding_a_chats_agent_drops_its_failed_launch() {
     let mut fixture = failed_chat_launch();
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     let chat = chats[0]["id"].as_str().unwrap().to_owned();
     fixture.save_stopped_command(&chats[0]);
 
@@ -2544,7 +2569,10 @@ fn discarding_a_chats_agent_drops_its_failed_launch() {
         support::queued_entries(fixture.ok(&["queue"])),
         serde_json::json!([])
     );
-    assert_eq!(fixture.ok(&["list", "--chats"])[0]["id"], chat.as_str());
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"])[0]["id"],
+        chat.as_str()
+    );
 }
 
 #[test]

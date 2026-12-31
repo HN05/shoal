@@ -82,13 +82,12 @@ fn usage_with_processes_left_running_shows_after_every_execution_exits() {
     assert!(Content::Usage(Box::default()).summary().is_none());
 }
 
-fn chat_status() -> crate::status::SpaceStatus {
-    use crate::status::{Attention, SpaceDetail, SpaceStatus};
+fn bare_status() -> crate::status::SpaceStatus {
+    use crate::status::{Attention, SpaceStatus};
     let path = std::path::Path::new("/work/chat");
     SpaceStatus {
-        space: SpaceDetail::Chat {
-            chat: Box::new(crate::test_support::chat("chat", None, "chat", path)),
-        },
+        space: Box::new(crate::test_support::chat("chat", None, "chat", path)),
+        worktree: None,
         issues: Vec::new(),
         completion: None,
         pr_cleanup: None,
@@ -118,9 +117,9 @@ fn chat_status() -> crate::status::SpaceStatus {
 }
 
 #[test]
-fn a_chat_s_usage_holds_the_executions_its_status_lacks() {
+fn usage_holds_the_executions_the_status_lacks() {
     let executions = vec![crate::test_support::execution("e1", "chat")];
-    let sections = Content::of_status(chat_status(), executions, SpaceSessions::default());
+    let sections = Content::of_status(bare_status(), executions, SpaceSessions::default());
     let usage = sections.iter().find_map(|content| match content {
         Content::Usage(usage) => Some(usage),
         _ => None,
@@ -138,7 +137,7 @@ fn cleanup_holds_the_pr_watch_that_keeps_the_space() {
     };
     let status = crate::status::SpaceStatus {
         pr_cleanup: Some(watch.clone()),
-        ..chat_status()
+        ..bare_status()
     };
     let sections = Content::of_status(status, Vec::new(), SpaceSessions::default());
     let cleanup = sections.iter().find_map(|content| match content {
@@ -185,8 +184,8 @@ fn a_config_counts_its_files_and_a_run_s_usage_its_running_jobs() {
 }
 
 #[test]
-fn a_chat_s_session_names_the_chat_mode_it_runs_in_without_a_recorded_one() {
-    let sections = Content::of_status(chat_status(), Vec::new(), SpaceSessions::default());
+fn a_session_without_a_worktree_or_a_recorded_mode_names_the_chat_mode() {
+    let sections = Content::of_status(bare_status(), Vec::new(), SpaceSessions::default());
     let session = sections.iter().find_map(|content| match content {
         Content::Sessions(session) => Some(session),
         _ => None,
@@ -195,17 +194,18 @@ fn a_chat_s_session_names_the_chat_mode_it_runs_in_without_a_recorded_one() {
     assert_eq!(mode, Some(crate::config::modes::ModeName::CHAT));
 }
 
-fn worktree_status() -> crate::status::WorktreeStatus {
+fn setup_of(finished: bool, change: impl FnOnce(&mut crate::model::Workspace)) -> Option<Setup> {
     let path = std::path::Path::new("/work/fix-login");
-    crate::status::WorktreeStatus {
-        workspace: crate::test_support::workspace("ws-7", "repo", "fix-login", path),
+    let mut workspace = crate::test_support::workspace("ws-7", "repo", "fix-login", path);
+    change(&mut workspace);
+    let worktree = crate::status::WorktreeStatus {
         executions: Vec::new(),
         places: Vec::new(),
         ports: Vec::new(),
         resources: Vec::new(),
         simulators: Vec::new(),
         containers: None,
-        setup_finished: false,
+        setup_finished: finished,
         diff: None,
         diff_error: None,
         leftover_count: 0,
@@ -213,13 +213,11 @@ fn worktree_status() -> crate::status::WorktreeStatus {
         sync: None,
         changed_on_both_sides: None,
         readers: Vec::new(),
-    }
-}
-
-fn setup_of(worktree: crate::status::WorktreeStatus) -> Option<Setup> {
+    };
     let status = crate::status::SpaceStatus {
-        space: crate::status::SpaceDetail::Workspace(Box::new(worktree)),
-        ..chat_status()
+        space: Box::new(workspace.into()),
+        worktree: Some(Box::new(worktree)),
+        ..bare_status()
     };
     SpaceFields::of(&status)
         .worktree
@@ -228,31 +226,28 @@ fn setup_of(worktree: crate::status::WorktreeStatus) -> Option<Setup> {
 
 #[test]
 fn setup_is_skipped_finished_waiting_or_running() {
-    assert_eq!(setup_of(worktree_status()), Some(Setup::Running));
-    let finished = crate::status::WorktreeStatus {
-        setup_finished: true,
-        ..worktree_status()
-    };
-    assert_eq!(setup_of(finished), Some(Setup::Finished));
-    let mut waiting = worktree_status();
-    waiting.workspace.preparation_waits = Some(crate::model::PreparationWait::Disk);
-    let waits = crate::model::PreparationWait::Disk;
-    assert_eq!(setup_of(waiting), Some(Setup::Waiting { waits }));
-    let mut skipped = worktree_status();
-    skipped.workspace.setup_skipped = true;
-    skipped.workspace.preparation_waits = Some(crate::model::PreparationWait::Disk);
-    assert_eq!(setup_of(skipped), Some(Setup::Skipped));
+    use crate::model::PreparationWait;
+    assert_eq!(setup_of(false, |_| ()), Some(Setup::Running));
+    assert_eq!(setup_of(true, |_| ()), Some(Setup::Finished));
+    let waiting = setup_of(false, |workspace| {
+        workspace.preparation_waits = Some(PreparationWait::Disk);
+    });
+    let waits = PreparationWait::Disk;
+    assert_eq!(waiting, Some(Setup::Waiting { waits }));
+    let skipped = setup_of(false, |workspace| {
+        workspace.setup_skipped = true;
+        workspace.preparation_waits = Some(PreparationWait::Disk);
+    });
+    assert_eq!(skipped, Some(Setup::Skipped));
 }
 
 #[test]
-fn a_chat_s_fields_keep_the_worktrees_it_reads_but_not_the_root_parent() {
-    let mut status = chat_status();
-    let crate::status::SpaceDetail::Chat { chat } = &mut status.space else {
-        unreachable!("chat_status builds a chat");
-    };
+fn fields_keep_the_worktrees_a_space_reads_but_not_the_root_parent() {
+    let mut status = bare_status();
+    let space = &mut status.space;
     let root = shoal_ids::space_ids::SpaceId::ROOT;
-    chat.parent = Some(serde_json::from_value(json!({"id": root, "name": "root"})).unwrap());
-    chat.accesses = serde_json::from_value(json!([
+    space.parent = Some(serde_json::from_value(json!({"id": root, "name": "root"})).unwrap());
+    space.accesses = serde_json::from_value(json!([
         {"worktree": {"id": "d", "number": 2, "path": "/work/docs"}, "access": "read"},
         {"worktree": {"id": "own", "number": 3, "path": "/work/own"}, "access": "write"},
     ]))

@@ -10,7 +10,7 @@ fn space_line() -> StatusLine {
         selector: "s12".parse().unwrap(),
         line: Line::Space(SpaceLine {
             name: "Store change log rollout".into(),
-            chat: true,
+            worktree: false,
             mode: None,
             agent: None,
             status: ListStatus::Working,
@@ -59,7 +59,7 @@ fn an_overview_lists_relations_then_sections_by_the_selector_that_shows_more() {
     assert_eq!(
         overview_lines(&overview, Palette::stdout(true), UnixTime::from_seconds(0)),
         [
-            "s12  Store change log rollout  chat · working · m1",
+            "s12  Store change log rollout  working · m1",
             "  /s         2 spaces, 1 blocked or waiting",
             "  /pr        1 PR",
             "  /progress  #4450 merged",
@@ -107,7 +107,7 @@ fn a_failure_that_kept_several_sections_unread_shows_once_after_the_rest() {
     assert_eq!(
         overview_lines(&overview, Palette::stdout(true), UnixTime::from_seconds(0)),
         [
-            "s12  Store change log rollout  chat · working · m1",
+            "s12  Store change log rollout  working · m1",
             "  /a    26 alerts, 26 unread",
             "  /log  not read: the log is locked",
             "  3 sections not read: s12 runs on m1, which is offline",

@@ -57,7 +57,7 @@ async fn chosen<D: Daemon>(
 }
 
 /// Reviews, newest first: of the workspace `space` names, of the PRs a
-/// chat links in workspaces the caller reads, or of the workspaces of the
+/// space without a worktree links in workspaces the caller reads, or of the workspaces of the
 /// registered repository `repository` names, such as `r3`; without either,
 /// of the space the client's working directory is in, else of all.
 #[derive(Debug, Deserialize, JsonSchema)]

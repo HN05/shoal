@@ -10,8 +10,6 @@ use crate::{
     config::modes::ModeName,
 };
 
-const MASTER: &str = "master";
-
 /// The mode picked among `options`, whose first, the default, Enter keeps.
 pub fn pick_mode(ctx: &Context, options: &[ModeOption]) -> Result<ModeName> {
     if let [only] = options {
@@ -24,13 +22,15 @@ pub fn pick_mode(ctx: &Context, options: &[ModeOption]) -> Result<ModeName> {
 fn mode_entries(options: &[ModeOption], palette: Palette) -> Entries {
     let rows = (options.iter())
         .map(|option| {
-            // Only a chat goes without a repository: a master session.
-            let space = match (option.repository, option.worktree) {
-                (true, true) => "workspace".to_owned(),
-                (true, false) => "chat".to_owned(),
-                (false, _) => MASTER.to_owned(),
+            let place = match (option.repository, option.worktree) {
+                (true, true) => "worktree",
+                (true, false) => "checkout",
+                (false, _) => "root_dir",
             };
-            [(option.name.to_string(), None), (space, Some(Style::Muted))]
+            [
+                (option.name.to_string(), None),
+                (place.to_owned(), Some(Style::Muted)),
+            ]
         })
         .collect();
     let labels = aligned(rows, palette);

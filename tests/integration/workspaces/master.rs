@@ -72,7 +72,7 @@ fn orchestrate_starts_a_chat_without_a_repository_in_root_dir() {
         assert!(error.contains("origin remote"), "{error}");
     }
     assert_eq!(started.tmp_dir, root.join(".tmp").join(id));
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert!(!support::runs(&chats[0]), "{chats}");
 
     let resumed = run_agent(&fixture, &["resume", &fixture.id("master"), "--focus"]);
@@ -95,7 +95,7 @@ fn run_agent(fixture: &Fixture, args: &[&str]) -> Ran {
         });
         wait_until("chat started", || home.join("chat-started").exists());
         let ran = Ran {
-            chats: fixture.ok(&["list", "--chats"]),
+            chats: fixture.ok(&["list", "--no-worktree"]),
             directory: PathBuf::from(
                 fs::read_to_string(home.join("chat-dir"))
                     .unwrap()
@@ -167,7 +167,10 @@ fn a_master_session_moves_and_continues_its_session_in_root_dir() {
         Value::Null,
         "{exported}"
     );
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
     fixture.ok(&["restore", "--from", file, "--no-resume"]);
     let imported = run_agent(&fixture, &["resume", &id, "--focus"]);
     assert_eq!(

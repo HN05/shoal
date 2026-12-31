@@ -152,7 +152,7 @@ fn picker_start(ctx: &Context, command: Option<&Command>) -> Option<Option<menu:
             print: false,
         }))) if lists_interactively(ctx) && !ctx.inherits_scope() => Some(Some(menu::View::Inbox)),
         Some(Command::Space(SpaceCommand::List(ListArgs {
-            chats: false,
+            no_worktree: false,
             repository: None,
             status,
             print: false,

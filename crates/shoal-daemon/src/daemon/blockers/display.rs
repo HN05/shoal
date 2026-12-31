@@ -1,5 +1,5 @@
 use anyhow::Result;
-use shoal_protocol::{progress::Progress, space_names::SpaceSelector, status::SpaceDetail};
+use shoal_protocol::{model::Space, progress::Progress, space_names::SpaceSelector};
 
 use crate::daemon::Manager;
 
@@ -15,14 +15,9 @@ impl Manager {
         Ok(space.progress)
     }
 
-    pub(crate) async fn label_status_blockers(&self, detail: &mut SpaceDetail) {
-        let id = detail.id().clone();
-        let progress = match detail {
-            SpaceDetail::Workspace(detail) => &mut detail.workspace.progress,
-            SpaceDetail::Chat { chat } => &mut chat.progress,
-        };
+    pub(crate) async fn label_status_blockers(&self, space: &mut Space) {
         self.agents
-            .label_removed_blockers(self, &id, progress)
+            .label_removed_blockers(self, &space.id, &mut space.progress)
             .await;
     }
 }

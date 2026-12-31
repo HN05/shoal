@@ -85,7 +85,7 @@ pub struct SpaceSummary {
     /// on other machines.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permissions: Option<crate::config::permissions::Permissions>,
-    /// For a chat without a repository, whose permissions resolve in the
+    /// For a space without a repository, whose permissions resolve in the
     /// repository of each action: its tree's modes, from the top down.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chat_modes: Vec<crate::hub::routing::ChainedMode>,

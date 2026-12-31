@@ -541,9 +541,9 @@ the space the command runs in. `cd` also remembers the space it leaves.
 as `start` or `claude`, showed here and left running, also on another joined
 machine, and of each place a focused `start` opened.
 
-`-` passes over removed spaces, and `attach -` over chats that no longer run.
-A command that acts only on workspaces keeps a chat named to it out of its
-history. Scoped callers keep no such history.
+`-` passes over removed spaces, and `attach -` over spaces without a worktree
+whose agent no longer runs. A command that needs a worktree keeps a space
+without one out of its history. Scoped callers keep no such history.
 
 ## List
 
@@ -555,9 +555,9 @@ Use `shoal list --print` for a snapshot or `--json` for records including
 `controls`. Children appear below their parents. The list includes visible
 spaces across machines and queued launches without a space row.
 
-- `--chats` lists only the chats.
-- `--repo <repository>` lists only that registered repository's workspaces,
-  chats and queued agents.
+- `--no-worktree` lists only the spaces without a worktree.
+- `--repo <repository>` lists only that registered repository's spaces and
+  queued agents.
 - `--status <status>`, repeated or comma-separated, lists only the rows with
   one of those statuses, spelled in kebab case, such as `needs-input`,
   `process-running` or `queued`.
@@ -596,7 +596,8 @@ a mark of what its status asks of you:
 
 A row then shows the space's number, its name, its repository when the rows
 span several, its status, what its processes and containers use while any run,
-and the linked issue's title or the CI job. It is cut with `…` to fit the
+and its status line, else the CI job, the linked issue's title or the agent.
+It is cut with `…` to fit the
 terminal.
 
 Usage counts every process that carries the workspace's `SHOAL_SPACE`, with
@@ -617,9 +618,8 @@ bytes and percent, with the process count.
 
 ### Statuses
 
-A space's status, a workspace's or a chat's, shows its
-[state](../design/states.md). While the space is not ready, it is the
-workspace's lifecycle state, or `moving` while a move carries the space to
+A space's status shows its [state](../design/states.md). While the space is
+not ready, it is the space's lifecycle state, or `moving` while a move carries the space to
 another machine. A preparing workspace whose preparation waits for its agent's
 [blockers](queue.md#preparations-that-wait) shows `preparation blocked`. A
 ready space shows the first of these that holds:
@@ -651,7 +651,7 @@ ready space shows the first of these that holds:
 The header names the keys the list binds, most used first, on as many lines as
 the terminal needs. Each action returns to your shell.
 
-- Enter enters the selection.
+- Enter enters the selection's worktree, or attaches to a space without one.
 - Ctrl-T attaches.
 - Ctrl-F shows the diff.
 - Ctrl-V picks one of the items the space links, as `shoal view --pick` does.
@@ -664,16 +664,16 @@ the terminal needs. Each action returns to your shell.
 
 ## Inbox
 
-The inbox lists what needs you, each item with its workspace:
+The inbox lists what needs you, each item with its space:
 
 - threads whose turn is yours, with their [number](threads.md#numbers);
 - pending approval requests that no coordinating agent decides, including
   issue [proposals](approvals.md#approval-for-agent-issues-and-prs) whose
   workspace is gone;
-- workspaces and running chats whose agent needs input;
-- blocked workspaces and chats, with the first of what blocks them;
-- failed workspaces;
-- workspaces and chats whose agent is [asleep](sleep.md), with why, what wakes
+- spaces whose agent needs input;
+- blocked spaces, with the first of what blocks them;
+- failed spaces;
+- spaces whose agent is [asleep](sleep.md), with why, what wakes
   it and the commands that wake it now;
 - the [ready marks](completion.md#ready-for-review) of spaces whose agent is
   not working, one row per marked item;

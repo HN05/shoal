@@ -1006,7 +1006,7 @@ async fn a_root_move_stops_the_chats_without_a_repository_and_takes_their_files(
         .map(|execution| &execution.space_id)
         .collect();
     assert_eq!(
-        (planned.chats, stopping),
+        (planned.spaces, stopping),
         (vec!["master".into()], vec![&chat.id])
     );
     assert!(

@@ -7,7 +7,7 @@ use shoal_protocol::{
     demos::Running,
     hub::directory::Listed,
     list_status::ListStatus,
-    model::{CheckoutSync, QueueEntry, ReviewMark, Space, UntrackedWorktree, Workspace},
+    model::{CheckoutSync, QueueEntry, ReviewMark, Space, UntrackedWorktree},
     threads::Thread,
 };
 
@@ -21,10 +21,10 @@ pub enum Item {
         request: ApprovalRequest,
     },
     NeedsInput {
-        workspace: Workspace,
+        space: Space,
     },
     Failed {
-        workspace: Workspace,
+        space: Space,
     },
     StartFailed {
         entry: QueueEntry,
@@ -32,30 +32,19 @@ pub enum Item {
         number: SpaceNumber,
     },
     Blocked {
-        workspace: Workspace,
+        space: Space,
     },
     Asleep {
-        workspace: Workspace,
+        space: Space,
     },
     Ready {
-        workspace: Workspace,
+        space: Space,
         mark: ReviewMark,
     },
-    ChatNeedsInput {
-        chat: Space,
-    },
-    ChatBlocked {
-        chat: Space,
-    },
-    ChatAsleep {
-        chat: Space,
-    },
-    ChatReady {
-        chat: Space,
-        mark: ReviewMark,
-    },
-    ChatDone {
-        chat: Space,
+    /// Marked done while its agent still runs. A space with a worktree shows
+    /// its outcome through its PR instead.
+    Done {
+        space: Space,
     },
     Demo {
         demo: Running,

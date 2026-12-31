@@ -175,7 +175,7 @@ impl<'a> SpaceReads<'a> {
         let mut status = (self.manager.spaces)
             .recorded_status(self.manager, &self.space)
             .await?;
-        status.tokens = self.manager.usage.latest_turn(status.space.id()).await?;
+        status.tokens = self.manager.usage.latest_turn(&status.space.id).await?;
         let places = self.manager.agents.space_places(self.manager, &self.space);
         let sessions = (self.manager.spaces).space_sessions(self.manager, &self.space);
         let executions = places.await?.executions;

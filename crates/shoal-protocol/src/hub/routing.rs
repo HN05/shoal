@@ -39,7 +39,7 @@ pub struct VouchedSpace {
     pub priority: crate::priority::Priority,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent: Option<crate::files::Attacher>,
-    /// For a chat without a repository, whose permissions resolve in the
+    /// For a space without a repository, whose permissions resolve in the
     /// repository each action is in: its tree's modes, which the owning
     /// machine resolves in the action's repository there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -47,7 +47,7 @@ pub struct VouchedSpace {
 }
 
 /// The mode a space's agent started in, with the values its `--permission`
-/// gave, in the chain of a chat without a repository from the top of its
+/// gave, in the chain of a space without a repository from the top of its
 /// tree down to it, each narrowed by the one above.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChainedMode {

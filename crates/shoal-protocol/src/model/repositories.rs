@@ -126,7 +126,8 @@ pub struct RepositoryMoves {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub executions: Vec<Execution>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub chats: Vec<crate::space_names::SpaceName>,
+    /// Those without a repository, whose files move too.
+    pub spaces: Vec<crate::space_names::SpaceName>,
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]

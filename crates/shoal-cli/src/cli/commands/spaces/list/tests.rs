@@ -10,10 +10,9 @@ fn rows(hidden: HiddenSpaces) -> Vec<String> {
     (zero.number, zero.name, zero.hidden) = (0.into(), "user".into(), true);
     let mut notes = test_support::chat("notes", None, "chat", Path::new("/root"));
     notes.number = 1.into();
-    let (workspaces, chats) = shown_here(Spaces(vec![zero, notes]), hidden);
+    let spaces = crate::model::Spaces(vec![zero, notes]).shown(hidden).0;
     let listing = ui::Listing {
-        workspaces: &workspaces,
-        chats: &chats,
+        spaces: &spaces,
         elsewhere: None,
     };
     let statuses = ui::Statuses::default();
@@ -56,19 +55,19 @@ fn waiting_seed_build() -> (Space, QueueEntry) {
 fn a_status_filter_keeps_a_space_by_the_entry_queued_in_it() {
     let (task, entry) = waiting_seed_build();
     let queued = listing::ListFilter::of_statuses(vec![ListStatus::Queued]);
-    let (_, kept, statuses) = kept_here((vec![], vec![task]), vec![entry], &queued, false);
+    let (kept, statuses) = kept_here(vec![task], vec![entry], &queued, false);
     let ids: Vec<_> = kept.iter().map(|space| space.id.to_string()).collect();
     assert_eq!(ids, ["task"]);
     assert_eq!(statuses.queued.len(), 1);
 }
 
 #[test]
-fn a_list_of_chats_keeps_only_the_entries_queued_in_its_spaces() {
+fn a_list_without_worktrees_keeps_only_the_entries_queued_in_its_spaces() {
     let (task, entry) = waiting_seed_build();
     let mut other = entry.clone();
     (other.id, other.space_id) = ("other".into(), None);
     let all = listing::ListFilter::of_statuses(vec![]);
-    let (_, kept, statuses) = kept_here((vec![], vec![task]), vec![entry, other], &all, true);
+    let (kept, statuses) = kept_here(vec![task], vec![entry, other], &all, true);
     assert_eq!(kept.len(), 1);
     let entries: Vec<_> = statuses
         .queued

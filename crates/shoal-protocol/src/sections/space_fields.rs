@@ -5,11 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::conversion_status::ConversionStatus;
 use crate::model::{
-    Access, CheckoutSync, CopiedFrom, Head, PreparationWait, QueuedJob, RepositoryPart, Space,
-    SpaceRef, WorktreeAccess, WrittenWorktree,
+    Access, CheckoutSync, CopiedFrom, Head, PreparationWait, QueuedJob, Space, SpaceRef, Worktree,
+    WorktreeAccess, WrittenWorktree,
 };
 use crate::running_units::RunningUnit;
-use crate::status::{SpaceDetail, SpaceStatus, WorktreeStatus};
+use crate::status::{SpaceStatus, WorktreeStatus};
 
 /// What a space records of itself that neither its status line, a relation
 /// nor a section shows, which its overview lists under its status line.
@@ -68,22 +68,18 @@ pub enum Setup {
 
 impl SpaceFields {
     pub fn of(status: &SpaceStatus) -> Self {
-        let (space, worktree) = match &status.space {
-            SpaceDetail::Workspace(worktree) => (
-                Self::of_space(&worktree.workspace),
-                Some(Box::new(WorktreeFields::of(worktree))),
-            ),
-            SpaceDetail::Chat { chat } => (Self::of_space(chat), None),
-        };
+        let worktree = (status.space.worktree())
+            .zip(status.worktree.as_deref())
+            .map(|(worktree, held)| WorktreeFields::of(worktree, held, &status.space));
         Self {
-            worktree,
+            worktree: worktree.map(Box::new),
             conversion: status.conversion.clone(),
             running_units: status.running_units.clone(),
-            ..space
+            ..Self::of_space(&status.space)
         }
     }
 
-    fn of_space<R: RepositoryPart>(space: &Space<R>) -> Self {
+    fn of_space(space: &Space) -> Self {
         Self {
             parent: (space.parent.clone()).filter(|parent| !parent.id.is_root()),
             reads: (space.accesses.iter())
@@ -99,12 +95,11 @@ impl SpaceFields {
 }
 
 impl WorktreeFields {
-    fn of(status: &WorktreeStatus) -> Self {
-        let workspace = &status.workspace;
-        let setup = match (workspace.setup_skipped, status.setup_finished) {
+    fn of(worktree: &Worktree, status: &WorktreeStatus, space: &Space) -> Self {
+        let setup = match (worktree.setup_skipped, status.setup_finished) {
             (true, _) => Setup::Skipped,
             (false, true) => Setup::Finished,
-            (false, false) => match &workspace.preparation_waits {
+            (false, false) => match &worktree.preparation_waits {
                 Some(waits) => Setup::Waiting {
                     waits: waits.clone(),
                 },
@@ -112,16 +107,16 @@ impl WorktreeFields {
             },
         };
         Self {
-            path: workspace.path.clone(),
-            head: workspace.head.clone(),
-            copied_from: workspace.copied_from.clone(),
-            base_worktree: workspace.base_worktree.clone(),
-            stacked_worktrees: workspace.stacked_worktrees.clone(),
+            path: worktree.path.clone(),
+            head: worktree.head.clone(),
+            copied_from: worktree.copied_from.clone(),
+            base_worktree: worktree.base_worktree.clone(),
+            stacked_worktrees: worktree.stacked_worktrees.clone(),
             readers: status.readers.clone(),
             setup,
-            job: workspace.job.clone(),
+            job: space.job.clone(),
             sync: status.sync.clone(),
-            error: workspace.error.clone(),
+            error: worktree.error.clone(),
         }
     }
 }

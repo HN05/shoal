@@ -9,11 +9,10 @@ use super::super::{decorate::Target, typed::Typed};
 use crate::{
     cli::ui,
     client::connection::CommandPaths,
-    model::{Space, Workspace},
+    model::{Space, Spaces, Workspace},
 };
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::model::Offer;
-use shoal_protocol::space_names::SpaceName;
 
 impl Typed {
     pub(super) async fn live_spaces(
@@ -25,12 +24,18 @@ impl Typed {
         let offers = self.offers(paths).await;
         let mut candidates: Vec<_> = (workspaces.iter())
             .filter_map(|w| {
-                let candidate = space_candidate(w.number, &w.name);
+                let candidate = space_candidate(w.number, w.name.to_string());
                 offered(candidate, w.name.to_string(), offers.get(&w.id))
             })
             .collect();
         if target == Target::Spaces {
-            candidates.extend(chat_candidates(paths, &offers).await?);
+            let listed = crate::client::spaces::list(paths, Question::Read).await?;
+            let without = without_worktree(listed);
+            candidates.extend(without.iter().filter_map(|space| {
+                let help = described(space);
+                let candidate = space_candidate(space.number, help.clone());
+                offered(candidate, help, offers.get(&space.id))
+            }));
         }
         Ok(candidates)
     }
@@ -59,14 +64,11 @@ pub(super) async fn resumable(
             let status = ui::saved_status(summaries.get(&w.id))
                 .map_or_else(|| ui::NOTHING_TO_RESUME.into(), |(text, _)| text);
             let help = format!("{}: {status}", w.name);
-            space_candidate(w.number, &w.name).help(Some(help.into()))
+            space_candidate(w.number, help)
         })
         .collect();
-    candidates.extend(stopped_chat_candidates(
-        crate::client::spaces::list(paths, Question::Control)
-            .await?
-            .into_chats(),
-    ));
+    let listed = crate::client::spaces::list(paths, Question::Control).await?;
+    candidates.extend(stopped_candidates(without_worktree(listed)));
     Ok(candidates)
 }
 
@@ -82,14 +84,23 @@ pub(super) async fn removed(paths: &CommandPaths) -> Result<Vec<CompletionCandid
 }
 
 /// A space as completion offers it: its number, which selects it, with
-/// its name, which does not, as its description.
-fn space_candidate(number: SpaceNumber, name: &SpaceName) -> CompletionCandidate {
-    CompletionCandidate::new(Selector::from(number).to_string()).help(Some(name.to_string().into()))
+/// `help`, such as its name, which does not, as its description.
+fn space_candidate(number: SpaceNumber, help: String) -> CompletionCandidate {
+    CompletionCandidate::new(Selector::from(number).to_string()).help(Some(help.into()))
 }
 
-fn chat_candidate(chat: &Space, kind: &str) -> CompletionCandidate {
-    let help = format!("{} ({kind})", chat.name);
-    CompletionCandidate::new(Selector::from(chat.number).to_string()).help(Some(help.into()))
+fn without_worktree(listed: Spaces) -> Vec<Space> {
+    let mut spaces = listed.into_parties();
+    spaces.retain(|space| space.worktree().is_none());
+    spaces
+}
+
+/// The name of a space, marked when its agent stopped.
+fn described(space: &Space) -> String {
+    match space.space_state.live() {
+        true => space.name.to_string(),
+        false => format!("{} ({STOPPED})", space.name),
+    }
 }
 
 /// `candidate` as `offer` shows it: described by why the command refuses
@@ -108,33 +119,13 @@ pub(in crate::cli::completion) fn offered(
     }
 }
 
-async fn chat_candidates(
-    paths: &CommandPaths,
-    offers: &HashMap<SpaceId, Offer>,
-) -> Result<Vec<CompletionCandidate>> {
-    let chats = crate::client::spaces::list(paths, Question::Read)
-        .await?
-        .into_chats();
-    Ok((chats.iter())
-        .filter_map(|chat| {
-            let kind = match chat.space_state.live() {
-                false => STOPPED_CHAT,
-                true => "chat",
-            };
-            let label = format!("{} ({kind})", chat.name);
-            offered(chat_candidate(chat, kind), label, offers.get(&chat.id))
-        })
-        .collect())
-}
-
-pub(in crate::cli::completion) fn stopped_chat_candidates(
-    chats: Vec<Space>,
+pub(in crate::cli::completion) fn stopped_candidates(
+    spaces: Vec<Space>,
 ) -> Vec<CompletionCandidate> {
-    chats
-        .iter()
-        .filter(|chat| !chat.space_state.live())
-        .map(|chat| chat_candidate(chat, STOPPED_CHAT))
+    (spaces.iter())
+        .filter(|space| !space.space_state.live())
+        .map(|space| space_candidate(space.number, described(space)))
         .collect()
 }
 
-pub(in crate::cli::completion) const STOPPED_CHAT: &str = "stopped chat";
+pub(in crate::cli::completion) const STOPPED: &str = "stopped";

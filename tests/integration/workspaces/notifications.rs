@@ -1262,7 +1262,7 @@ fn agents_mark_their_workspace_ready_whatever_it_commits() {
     let listed = fixture.ok(&["inbox"]);
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert_eq!(listed[0]["kind"], "ready");
-    assert_eq!(listed[0]["workspace"]["name"], "reviewed");
+    assert_eq!(listed[0]["space"]["name"], "reviewed");
 
     fs::write(path.join("later"), "later\n").unwrap();
     git(path, &["add", "later"]);

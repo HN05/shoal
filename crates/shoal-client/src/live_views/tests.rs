@@ -108,7 +108,7 @@ fn a_space_shown_with_its_details_shows_the_prs_its_line_does() {
     let paths = Path::parse_all("s3").unwrap();
     let pace = |prs: Value, detailed: bool| {
         let line = json!({
-            "kind": "space", "name": "api", "chat": false, "status": "working", "prs": prs,
+            "kind": "space", "name": "api", "worktree": true, "status": "working", "prs": prs,
         });
         let mut view = json!({"entity": {"kind": "space", "id": "three", "name": "api"}});
         match detailed {

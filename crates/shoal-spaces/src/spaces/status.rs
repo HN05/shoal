@@ -1,7 +1,7 @@
 use crate::Spaces;
 use crate::daemon::Daemon;
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::status::{Attention, IssueStatus, SpaceDetail, SpaceStatus};
+use shoal_protocol::status::{Attention, IssueStatus, SpaceStatus, WorktreeStatus};
 use shoal_store::{Key, space_records::SpaceKind, watches::Interest};
 
 use anyhow::Result;
@@ -9,7 +9,7 @@ use anyhow::Result;
 use crate::{
     config::permissions::Permissions,
     forge::activity::status::PrStatus,
-    model::{Completion, RepositoryPart, Space},
+    model::{Completion, Space},
     {approvals, store, workspace_files},
 };
 use shoal_protocol::space_names::SpaceSelector;
@@ -66,16 +66,17 @@ impl Spaces {
         let cleanup_at = self.cleanup_at(&space.id);
         let cleanup_error = self.workspace_cleanup_problem(&space.id);
         let records = self.space_records(daemon, &space.id).await?;
-        let space = self.space_detail(daemon, space).await?;
-        let attention = self.attention(daemon, &space).await?;
-        let jobs = daemon.runner().linked_job_spaces(space.id()).await?;
-        let waiting_jobs = daemon.runner().linked_waiting_jobs(space.id()).await?;
-        let queued_agent = queued_agent(daemon, space.id()).await;
-        let (turn_retry, proxy_retry) = self.agent_retries(daemon, space.id()).await?;
-        let conversion = self.conversion_status(daemon, space.id()).await?;
-        let running_units = self.slow_record.running_for(space.id());
+        let (space, worktree) = self.space_detail(daemon, space).await?;
+        let attention = self.attention(daemon, &space.id).await?;
+        let jobs = daemon.runner().linked_job_spaces(&space.id).await?;
+        let waiting_jobs = daemon.runner().linked_waiting_jobs(&space.id).await?;
+        let queued_agent = queued_agent(daemon, &space.id).await;
+        let (turn_retry, proxy_retry) = self.agent_retries(daemon, &space.id).await?;
+        let conversion = self.conversion_status(daemon, &space.id).await?;
+        let running_units = self.slow_record.running_for(&space.id);
         Ok(SpaceStatus {
-            space,
+            space: Box::new(space),
+            worktree: worktree.map(Box::new),
             issues: records.issues,
             completion: records.completion,
             pr_cleanup: records.pr_cleanup,
@@ -108,24 +109,23 @@ impl Spaces {
         .await
     }
 
-    async fn space_detail(&self, daemon: &dyn Daemon, space: Space) -> Result<SpaceDetail> {
-        Ok(match space.into_workspace() {
-            Ok(workspace) => {
-                let mut status =
-                    (self.worktree_status(daemon, &SpaceSelector::id(&workspace.id))).await?;
-                add_asleep_details(daemon, &mut status.workspace).await;
-                self.add_tree_elsewhere(daemon, &mut status.workspace).await;
-                SpaceDetail::Workspace(Box::new(status))
+    async fn space_detail(
+        &self,
+        daemon: &dyn Daemon,
+        space: Space,
+    ) -> Result<(Space, Option<WorktreeStatus>)> {
+        let (mut space, worktree) = match space.worktree() {
+            Some(_) => {
+                let selector = SpaceSelector::id(&space.id);
+                let (workspace, status) = self.worktree_status(daemon, &selector).await?;
+                (Space::from(workspace), Some(status))
             }
-            Err(mut chat) => {
-                add_asleep_details(daemon, &mut chat).await;
-                self.add_tree_elsewhere(daemon, &mut chat).await;
-                self.add_job(daemon, &mut chat).await?;
-                SpaceDetail::Chat {
-                    chat: Box::new(chat),
-                }
-            }
-        })
+            None => (space, None),
+        };
+        add_asleep_details(daemon, &mut space).await;
+        self.add_tree_elsewhere(daemon, &mut space).await;
+        self.add_job(daemon, &mut space).await?;
+        Ok((space, worktree))
     }
 
     async fn add_job(&self, daemon: &dyn Daemon, space: &mut Space) -> Result<()> {
@@ -139,10 +139,10 @@ impl Spaces {
         Ok(())
     }
 
-    async fn attention(&self, daemon: &dyn Daemon, space: &SpaceDetail) -> Result<Attention> {
-        let unread_notifications = self.notifications.unread_of_space(space.id()).await?;
-        let waiting_threads = self.waiting_threads(daemon, space.id()).await?;
-        let id = space.id().to_owned();
+    async fn attention(&self, daemon: &dyn Daemon, id: &SpaceId) -> Result<Attention> {
+        let unread_notifications = self.notifications.unread_of_space(id).await?;
+        let waiting_threads = self.waiting_threads(daemon, id).await?;
+        let id = id.to_owned();
         self.store
             .read(move |db| {
                 Ok(Attention {
@@ -213,7 +213,7 @@ async fn queued_agent(
     }
 }
 
-async fn add_asleep_details<W: RepositoryPart>(daemon: &dyn Daemon, space: &mut Space<W>) {
+async fn add_asleep_details(daemon: &dyn Daemon, space: &mut Space) {
     if !space.space_state.agent.asleep() {
         return;
     }

@@ -37,7 +37,7 @@ fn entries(judged: &[(&str, Offer)]) -> Entries {
     let offers = Offers::new(judged, None);
     view_entries(
         &view(),
-        Offered::Workspaces,
+        Offered::WithWorktree,
         &offers,
         Palette::stdout(true),
         None,

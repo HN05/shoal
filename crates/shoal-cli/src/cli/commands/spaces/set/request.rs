@@ -73,12 +73,12 @@ async fn asked_space(ctx: &Context, selector: &SpaceSelector) -> Result<AskedSpa
             });
         }
     };
-    let id = SpaceSelector::id(space.id());
+    let id = SpaceSelector::id(&space.id);
     let agents = crate::client::agents::running(&ctx.paths, id.clone()).await?;
     Ok(AskedSpace {
         selector: id,
         label: space.label(),
-        number: space.number(),
+        number: space.number,
         running: !agents.is_empty(),
     })
 }

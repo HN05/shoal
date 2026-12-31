@@ -64,7 +64,7 @@ pub(super) enum Row {
     SyncFailed(RepositoryId),
     /// Another joined machine's space, whose status the row shows.
     Elsewhere(SpaceId),
-    Workspace(SpaceId),
+    Space(SpaceId),
     Alert(String),
     Add,
 }
@@ -81,25 +81,18 @@ impl Row {
                 created_at: request.created_at,
                 workspace: request.space_id.clone(),
             },
-            Item::NeedsInput { workspace } => Self::NeedsInput(workspace.id.clone()),
-            Item::ChatNeedsInput { chat } => Self::NeedsInput(chat.id.clone()),
-            Item::Failed { workspace } => Self::Failed(workspace.id.clone()),
+            Item::NeedsInput { space } => Self::NeedsInput(space.id.clone()),
+            Item::Failed { space } => Self::Failed(space.id.clone()),
             Item::StartFailed { space, .. } => Self::Failed(space.clone()),
-            Item::Blocked { workspace } => Self::Blocked(workspace.id.clone()),
-            Item::ChatBlocked { chat } => Self::Blocked(chat.id.clone()),
-            Item::Asleep { workspace } => Self::Asleep(workspace.id.clone()),
-            Item::ChatAsleep { chat } => Self::Asleep(chat.id.clone()),
-            Item::Ready { workspace, mark } => Self::Ready {
-                space: workspace.id.clone(),
+            Item::Blocked { space } => Self::Blocked(space.id.clone()),
+            Item::Asleep { space } => Self::Asleep(space.id.clone()),
+            Item::Ready { space, mark } => Self::Ready {
+                space: space.id.clone(),
                 url: mark.url.clone(),
             },
-            Item::ChatReady { chat, mark } => Self::Ready {
-                space: chat.id.clone(),
-                url: mark.url.clone(),
-            },
-            // Enter attaches to the chat, whose agent says what it finished.
-            Item::ChatDone { chat } => Self::Ready {
-                space: chat.id.clone(),
+            // Enter attaches to the space, whose agent says what it finished.
+            Item::Done { space } => Self::Ready {
+                space: space.id.clone(),
                 url: None,
             },
             Item::Demo { demo } => Self::Demo {
@@ -115,7 +108,7 @@ impl Row {
     }
 
     /// Its picker id: the kind and its fields, colon-separated, with a URL
-    /// last since it holds colons itself; a workspace row is its ID.
+    /// last since it holds colons itself; a space row is its ID.
     fn id(&self) -> String {
         match self {
             Self::Thread { number, space } => format!("thread:{space}:{}", row_number(*number)),
@@ -138,7 +131,7 @@ impl Row {
             Self::Cleanup => "cleanup:".into(),
             Self::SyncFailed(repository) => format!("sync-failed:{repository}"),
             Self::Elsewhere(space) => format!("elsewhere:{space}"),
-            Self::Workspace(workspace) => workspace.to_string(),
+            Self::Space(workspace) => workspace.to_string(),
             Self::Alert(id) => format!("alert:{id}"),
             Self::Add => ADD_ENTRY.into(),
         }
@@ -149,7 +142,7 @@ impl Row {
             return Ok(Self::Add);
         }
         let Some((kind, rest)) = id.split_once(':') else {
-            return Ok(Self::Workspace(SpaceId::from(id)));
+            return Ok(Self::Space(SpaceId::from(id)));
         };
         if kind == "alert" {
             return Ok(Self::Alert(rest.to_owned()));
@@ -214,7 +207,7 @@ impl Row {
             | Self::Demo {
                 workspace: space, ..
             }
-            | Self::Workspace(space) => Some(SpaceSelector::id(space)),
+            | Self::Space(space) => Some(SpaceSelector::id(space)),
             Self::Alert(id) => (!id.is_empty()).then(|| SpaceSelector::Id(id.clone().into())),
             // Keys that act on a space act on this machine's.
             Self::Untracked(_)
@@ -317,17 +310,17 @@ async fn inbox_rows(ctx: &Context) -> Result<Entries> {
 async fn space_rows(ctx: &Context, scoping: Scoping) -> Result<Entries> {
     let repos = ui::repository_choices(crate::client::repositories::list(&ctx.paths).await?).await;
     let spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
-    let mut workspaces = spaces.shown(HiddenSpaces::Left).into_workspaces();
+    let mut spaces = spaces.shown(HiddenSpaces::Left).0;
     let palette = Palette::picker();
     let statuses = ui::Statuses {
         queued: queued_agents::entries(ctx).await?,
         ..ui::Statuses::default()
     };
-    statuses.sort(&mut workspaces);
-    let rows = ui::workspace_rows(&workspaces, &repos, &statuses, palette, ui::picker_width());
-    let mut entries: Entries = workspaces
+    statuses.sort(&mut spaces);
+    let rows = ui::space_rows(&spaces, &repos, &statuses, palette, ui::picker_width());
+    let mut entries: Entries = spaces
         .into_iter()
-        .map(|w| w.id.into())
+        .map(|space| space.id.into())
         .zip(rows)
         .collect();
     entries.extend(elsewhere_rows(ctx, palette).await);

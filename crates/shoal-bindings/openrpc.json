@@ -2072,7 +2072,7 @@
         "type": "object"
       },
       "ChainedMode": {
-        "description": "The mode a space's agent started in, with the values its `--permission`\ngave, in the chain of a chat without a repository from the top of its\ntree down to it, each narrowed by the one above.",
+        "description": "The mode a space's agent started in, with the values its `--permission`\ngave, in the chain of a space without a repository from the top of its\ntree down to it, each narrowed by the one above.",
         "properties": {
           "given": {
             "allOf": [
@@ -11382,7 +11382,7 @@
             "type": "boolean"
           },
           "chat_modes": {
-            "description": "For a chat without a repository, whose permissions resolve in the\nrepository of each action: its tree's modes, from the top down.",
+            "description": "For a space without a repository, whose permissions resolve in the\nrepository of each action: its tree's modes, from the top down.",
             "items": {
               "$ref": "#/components/schemas/ChainedMode"
             },
@@ -14666,7 +14666,7 @@
         ]
       },
       "Presence": {
-        "description": "A chat is ready unless a move carries it.",
+        "description": "A space without a worktree is ready unless a move carries it.",
         "oneOf": [
           {
             "properties": {
@@ -14950,7 +14950,7 @@
           "title",
           "state",
           "mode",
-          "chat",
+          "worktree",
           "priority",
           "paused",
           "agents",
@@ -15470,7 +15470,7 @@
                 "$ref": "#/components/schemas/SpaceId"
               }
             ],
-            "description": "The space a launch starts its agent in, or a restore's own; none for\na chat's launch its caller records once admitted, and a CI job's."
+            "description": "The space a launch starts its agent in, or a restore's own; none for\na launch whose caller records the space once admitted, and a CI job's."
           },
           "state": {
             "$ref": "#/components/schemas/QueueState"
@@ -20810,9 +20810,6 @@
             },
             "type": "array"
           },
-          "chat": {
-            "type": "boolean"
-          },
           "machine": {
             "allOf": [
               {
@@ -20835,11 +20832,14 @@
           },
           "status": {
             "$ref": "#/components/schemas/ListStatus"
+          },
+          "worktree": {
+            "type": "boolean"
           }
         },
         "required": [
           "name",
-          "chat",
+          "worktree",
           "status"
         ],
         "type": "object"
@@ -21034,41 +21034,6 @@
         "type": "object"
       },
       "SpaceStatus": {
-        "oneOf": [
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/WorktreeStatus"
-              }
-            ],
-            "properties": {
-              "kind": {
-                "const": "workspace",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ],
-            "type": "object"
-          },
-          {
-            "properties": {
-              "chat": {
-                "$ref": "#/components/schemas/Space"
-              },
-              "kind": {
-                "const": "chat",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "chat"
-            ],
-            "type": "object"
-          }
-        ],
         "properties": {
           "attached_files": {
             "default": 0,
@@ -21182,6 +21147,9 @@
             },
             "type": "array"
           },
+          "space": {
+            "$ref": "#/components/schemas/Space"
+          },
           "tokens": {
             "allOf": [
               {
@@ -21213,9 +21181,18 @@
             "format": "uint",
             "minimum": 0,
             "type": "integer"
+          },
+          "worktree": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorktreeStatus"
+              }
+            ],
+            "description": "What the worktree it works in holds; none for a space without one."
           }
         },
         "required": [
+          "space",
           "issues",
           "unread_notifications",
           "waiting_threads",
@@ -24093,13 +24070,9 @@
                 "$ref": "#/components/schemas/CheckoutSync"
               }
             ]
-          },
-          "workspace": {
-            "$ref": "#/components/schemas/Space2"
           }
         },
         "required": [
-          "workspace",
           "executions",
           "ports",
           "resources",
@@ -24242,7 +24215,7 @@
       }
     },
     {
-      "description": "List the spaces on this machine the caller reads, or with `question`\n`control` those it controls, its own first, workspaces and chats alike.",
+      "description": "List the spaces on this machine the caller reads, or with `question`\n`control` those it controls, its own first.",
       "errors": [
         {
           "code": 1,
@@ -30096,7 +30069,7 @@
       }
     },
     {
-      "description": "The newest CI runs of a repository: on the head of the PR `pr` names,\nelse on `branch`, by default the space's branch, a chat's linked PR's\nhead, or else the repository's default branch.",
+      "description": "The newest CI runs of a repository: on the head of the PR `pr` names,\nelse on `branch`, by default the space's branch, without one its\nlinked PR's head, or else the repository's default branch.",
       "errors": [
         {
           "code": 1,
@@ -30748,7 +30721,7 @@
       "x-shoal-target": "check"
     },
     {
-      "description": "Reviews, newest first: of the workspace `space` names, of the PRs a\nchat links in workspaces the caller reads, or of the workspaces of the\nregistered repository `repository` names, such as `r3`; without either,\nof the space the client's working directory is in, else of all.",
+      "description": "Reviews, newest first: of the workspace `space` names, of the PRs a\nspace without a worktree links in workspaces the caller reads, or of the workspaces of the\nregistered repository `repository` names, such as `r3`; without either,\nof the space the client's working directory is in, else of all.",
       "errors": [
         {
           "code": 1,

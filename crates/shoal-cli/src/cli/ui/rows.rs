@@ -1,4 +1,3 @@
-use shoal_ids::repository_ids::RepositoryId;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use std::{
     collections::{HashMap, HashSet},
@@ -40,7 +39,7 @@ use crate::{
     config::modes::ModeName,
     model::{
         AgentRestart, Asleep, MachineEntry, PreparationWait, QueueEntry, Queues, Repository,
-        RepositoryPart, ReviewMark, Space, Workspace, WorkspaceUsage,
+        ReviewMark, Space, WorkspaceUsage,
     },
     state::{AgentState, QueueKind, QueueState},
 };
@@ -81,40 +80,27 @@ pub(super) fn status_cell(status: ListStatus) -> Cell {
     (status.label().into(), Some(status.style()))
 }
 
-/// The chat's status with the places of `entries`, the entries queued in
-/// it, such as a waiting seed build's in its task space, followed by when
-/// its agent restarts for the restart the daemon recorded.
-fn chat_status_cell(chat: &Space, status: ListStatus, entries: &[&QueueEntry]) -> Cell {
-    let (label, style) = statuses::place_cell(status, entries);
-    match &chat.restart {
-        Some(restart) => (format!("{label}, {}", restart_label(restart)), style),
-        None => (label, style),
-    }
-}
-
-/// The workspace's status, with the places of `entries`, the agents queued
-/// in it, and what its preparation waits for besides their blockers,
-/// followed by its latest review's, such as `waiting, review 17 finished:
-/// 1 blocker` or `preparing, waiting for disk space`.
-fn workspace_status_cell(
-    workspace: &Workspace,
-    status: ListStatus,
-    entries: &[&QueueEntry],
-) -> Cell {
+/// The space's status, with the places of `entries`, the agents and tasks
+/// queued in it, and what its worktree's preparation waits for besides their
+/// blockers, followed by when its agent restarts and its worktree's latest
+/// review, such as `waiting, review 17 finished: 1 blocker` or `preparing,
+/// waiting for disk space`.
+fn space_status_cell(space: &Space, status: ListStatus, entries: &[&QueueEntry]) -> Cell {
     let (mut label, style) = statuses::place_cell(status, entries);
+    let worktree = space.worktree();
     // The agent's entry names the blockers the preparation waits for.
-    let waits = (workspace.preparation_waits.as_ref())
+    let waits = (worktree.and_then(|worktree| worktree.preparation_waits.as_ref()))
         .filter(|waits| !matches!(waits, PreparationWait::Blockers { .. }));
     if let Some(waits) = waits {
         label += &format!(", waiting for {waits}");
     }
-    if let Some(restart) = &workspace.restart {
+    if let Some(restart) = &space.restart {
         label += &format!(", {}", restart_label(restart));
     }
-    match &workspace.latest_review {
-        Some(review) => (format!("{label}, {}", review_label(review)), style),
-        None => (label, style),
+    if let Some(review) = worktree.and_then(|worktree| worktree.latest_review.as_ref()) {
+        label += &format!(", {}", review_label(review));
     }
+    (label, style)
 }
 
 pub fn review_label(review: &crate::reviews::ReviewStatus) -> String {
@@ -123,7 +109,7 @@ pub fn review_label(review: &crate::reviews::ReviewStatus) -> String {
     format!("review{} {}{by}", review.number, review.status)
 }
 
-fn usage_cell<R: RepositoryPart>(space: &Space<R>) -> Cell {
+fn usage_cell(space: &Space) -> Cell {
     (
         space.usage.as_ref().map(usage_label).unwrap_or_default(),
         Some(Style::Muted),
@@ -145,24 +131,21 @@ pub fn usage_label(usage: &WorkspaceUsage) -> String {
     }
 }
 
-pub fn workspace_rows(
-    workspaces: &[Workspace],
+pub fn space_rows(
+    spaces: &[Space],
     repositories: &[(String, String)],
     statuses: &Statuses,
     palette: Palette,
     width: Option<usize>,
 ) -> Vec<String> {
-    let cells = workspaces
-        .iter()
-        .map(|w| {
-            let status = statuses.of(w);
-            (
-                status,
-                workspace_status_cell(w, status, &statuses.entries(w)),
-            )
+    let cells = (spaces.iter())
+        .map(|space| {
+            let status = statuses.of(space);
+            let cell = space_status_cell(space, status, &statuses.entries(space));
+            (status, cell)
         })
         .collect();
-    rows_with_status(workspaces, repositories, cells, palette, width, true)
+    rows_with_status(spaces, repositories, cells, palette, width, true)
 }
 
 fn indented(name: &str, depth: usize) -> String {
@@ -172,11 +155,22 @@ fn indented(name: &str, depth: usize) -> String {
     }
 }
 
-fn workspace_text(workspace: &Workspace) -> String {
-    match status_line(workspace.progress.as_ref()) {
-        Some(status) => status.to_owned(),
-        None => workspace_subject(workspace),
+/// Its status line, else the CI job it runs, else its issue, else its agent
+/// unless the row's `status` names it already.
+fn space_text(space: &Space, status: &str) -> String {
+    if let Some(line) = status_line(space.progress.as_ref()) {
+        return line.to_owned();
     }
+    if let Some(job) = &space.job {
+        return job_subject(job);
+    }
+    let agent = || {
+        let name = space.agent.as_ref().map(|agent| agent.name());
+        name.filter(|name| !status.contains(name))
+    };
+    (space.links.issue_title().or_else(agent))
+        .unwrap_or_default()
+        .to_owned()
 }
 
 fn status_line(progress: Option<&Progress>) -> Option<&str> {
@@ -200,65 +194,26 @@ fn progress_cell(progress: Option<&Progress>) -> Cell {
     (text, None)
 }
 
-fn workspace_subject(workspace: &Workspace) -> String {
-    match &workspace.job {
-        Some(job) => job_subject(job),
-        None => workspace.links.issue_title().unwrap_or_default().to_owned(),
-    }
-}
-
-pub fn chat_entries(chats: &[Space], palette: Palette, width: Option<usize>) -> Entries {
-    let (markers, cells): (Vec<_>, Vec<_>) = (chats.iter())
-        .map(|chat| chat_row(chat, (ListStatus::of(chat), &[]), 0, palette))
-        .unzip();
-    let labels = markers
-        .into_iter()
-        .zip(aligned_to(cells, palette, title_limit(width)))
-        .map(|(marker, row)| format!("{marker} {row}"));
-    chats
-        .iter()
-        .map(|chat| chat.id.to_string())
-        .zip(labels)
-        .collect()
-}
-
-fn chat_row(
-    chat: &Space,
-    (status, entries): (ListStatus, &[&QueueEntry]),
-    depth: usize,
-    palette: Palette,
-) -> (String, [Cell; 8]) {
-    (
-        status.marker(palette),
-        [
-            (chat.selecting_number()).map_or((String::new(), None), number_cell),
-            (indented(&chat.name, depth), Some(Style::Heading)),
-            (String::new(), None),
-            chat_mode_cell(chat),
-            chat_status_cell(chat, status, entries),
-            usage_cell(chat),
-            progress_cell(chat.progress.as_ref()),
-            (chat_text(chat), None),
-        ],
-    )
-}
-
-/// Its status line, else the CI job it runs, else its agent.
-fn chat_text(chat: &Space) -> String {
-    if let Some(status) = status_line(chat.progress.as_ref()) {
-        return status.to_owned();
-    }
-    match (&chat.job, &chat.agent) {
-        (Some(job), _) => job_subject(job),
-        (None, Some(agent)) => agent.name().to_owned(),
-        (None, None) => String::new(),
-    }
+/// The cells of a space's row, with the `status` and `repository` its caller
+/// words.
+fn space_cells(space: &Space, repository: Cell, status: Cell, depth: usize) -> [Cell; 8] {
+    let text = space_text(space, &status.0);
+    [
+        (space.selecting_number()).map_or((String::new(), None), number_cell),
+        (indented(&space.name, depth), Some(Style::Heading)),
+        repository,
+        space_mode_cell(space.worktree().is_some(), space.mode.as_ref()),
+        status,
+        usage_cell(space),
+        progress_cell(space.progress.as_ref()),
+        (text, None),
+    ]
 }
 
 /// `with_markers` starts each row with its state marker, which multi-select
 /// pickers leave out beside their selection marks.
 pub(super) fn rows_with_status(
-    workspaces: &[Workspace],
+    spaces: &[Space],
     repositories: &[(String, String)],
     statuses: Vec<(ListStatus, Cell)>,
     palette: Palette,
@@ -269,22 +224,10 @@ pub(super) fn rows_with_status(
         .into_iter()
         .map(|(status, cell)| (status.marker(palette), cell))
         .unzip();
-    let cells: Vec<[Cell; 8]> = workspaces
-        .iter()
-        .zip(repository_column(workspaces, repositories))
+    let cells = (spaces.iter())
+        .zip(repository_column(spaces, repositories))
         .zip(statuses)
-        .map(|((w, repository), status)| {
-            [
-                number_cell(w.number),
-                (w.name.to_string(), Some(Style::Heading)),
-                (repository, None),
-                workspace_mode_cell(w),
-                status,
-                usage_cell(w),
-                progress_cell(w.progress.as_ref()),
-                (workspace_text(w), None),
-            ]
-        })
+        .map(|((space, repository), status)| space_cells(space, (repository, None), status, 0))
         .collect();
     markers
         .into_iter()
@@ -299,27 +242,20 @@ pub(super) fn rows_with_status(
         .collect()
 }
 
-/// A space's `mode`, which rows leave out when it is the kind's `usual`
-/// mode or none.
+/// A space's `mode`, which rows leave out when it is the `usual` one or none.
 pub fn mode_cell(mode: Option<&ModeName>, usual: &ModeName) -> Cell {
     let shown = mode.filter(|mode| *mode != usual);
     (shown.map(ToString::to_string).unwrap_or_default(), None)
 }
 
-pub fn workspace_mode_cell(workspace: &Workspace) -> Cell {
-    mode_cell(workspace.mode.as_ref(), &ModeName::DEFAULT)
-}
-
+/// A space usually runs the mode a start without one gives it: the default
+/// with a worktree, `chat` without.
 pub fn space_mode_cell(worktree: bool, mode: Option<&ModeName>) -> Cell {
     let usual = match worktree {
         true => ModeName::DEFAULT,
         false => crate::model::chat_mode(),
     };
     mode_cell(mode, &usual)
-}
-
-pub fn chat_mode_cell(chat: &Space) -> Cell {
-    mode_cell(chat.mode.as_ref(), &crate::model::chat_mode())
 }
 
 fn number_cell(number: SpaceNumber) -> Cell {
@@ -600,24 +536,21 @@ pub fn mark_label(mark: &ReviewMark) -> String {
     )
 }
 
-/// Each workspace's repository name, or empty cells when all share one.
+/// Each space's repository name, or empty cells when all share one.
 /// Repositories are `(id, name)` pairs.
-fn repository_column(workspaces: &[Workspace], repositories: &[(String, String)]) -> Vec<String> {
-    repository_cells(
-        workspaces.iter().map(|w| Some(w.repository_id())),
-        repositories,
-    )
-}
-
-pub fn repository_cells<'a>(
-    ids: impl Iterator<Item = Option<&'a RepositoryId>>,
-    repositories: &'a [(String, String)],
-) -> Vec<String> {
-    named_repository_cells(ids.map(|repository| {
-        let named =
-            repository.and_then(|repository| repositories.iter().find(|(id, _)| repository == id));
-        named.map(|(_, name)| name.as_str())
-    }))
+fn repository_column(spaces: &[Space], repositories: &[(String, String)]) -> Vec<String> {
+    let named = |space: &'_ Space| {
+        let id = space.repository_id()?;
+        let (_, name) = repositories
+            .iter()
+            .find(|(repository, _)| id == repository)?;
+        Some(name.clone())
+    };
+    let names: Vec<Option<String>> = spaces.iter().map(named).collect();
+    let several = names.iter().flatten().collect::<HashSet<_>>().len() > 1;
+    (names.into_iter())
+        .map(|name| name.filter(|_| several).unwrap_or_default())
+        .collect()
 }
 
 pub fn named_repository_cells<'a>(names: impl Iterator<Item = Option<&'a str>>) -> Vec<String> {

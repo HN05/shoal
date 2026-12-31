@@ -190,7 +190,7 @@ impl<C: Prints<QueueEntry>> Attaching for Callbacks<'_, C> {
     }
 }
 
-/// A chat whose agent exited has no session left.
+/// A space without a worktree whose agent exited has no session left.
 fn attachable(spaces: Spaces) -> Spaces {
     (spaces.0.into_iter())
         .filter(|space| space.worktree().is_some() || space.space_state.live())
@@ -287,18 +287,10 @@ async fn picked(ctx: &Context, chats: Vec<Space>) -> Result<Chosen> {
                 || chat.space_state.agent.asleep()
         })
         .collect();
-    let workspaces = crate::client::spaces::list(&ctx.paths, Question::Control)
-        .await?
-        .into_workspaces();
-    let id = ui::pick_space(
-        ctx,
-        workspaces,
-        &chats,
-        Offered::Spaces,
-        "workspace",
-        &attaching(),
-    )
-    .await?;
+    let mut spaces = crate::client::spaces::list(&ctx.paths, Question::Control).await?;
+    (spaces.0)
+        .retain(|space| space.worktree().is_some() || chats.iter().any(|chat| chat.id == space.id));
+    let id = ui::pick_space(ctx, spaces, Offered::Spaces, "space", &attaching()).await?;
     match crate::client::spaces::locate(&ctx.paths, SpaceSelector::id(&id)).await? {
         Located::Elsewhere { space, machine, .. } => {
             Ok(chosen_elsewhere(space.space.id, machine.name))

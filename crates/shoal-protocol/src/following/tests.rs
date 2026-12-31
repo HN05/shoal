@@ -35,7 +35,7 @@ fn a_member_left_unless_a_source_that_fails_since_may_have_it() {
 }
 
 fn space(prs: Value) -> Value {
-    json!({"kind": "space", "name": "api", "chat": false, "status": "working", "prs": prs})
+    json!({"kind": "space", "name": "api", "worktree": true, "status": "working", "prs": prs})
 }
 
 #[test]

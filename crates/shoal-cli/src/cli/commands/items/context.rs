@@ -17,7 +17,7 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 const NO_CONTEXT: &str =
-    "no current workspace, chat or registered checkout; run this in one, or pass --space or --repo";
+    "no current space or registered checkout; run this in one, or pass --space or --repo";
 
 const NO_REPOSITORY: &str =
     "no current workspace or registered checkout; run this in one, or pass --repo";
@@ -62,7 +62,7 @@ pub(in crate::cli::commands) async fn select_item_target(
 /// Where a command about the space's items runs without asking, as
 /// [`Caller::item_place`] decides: in the space `space` names, else where
 /// the caller runs, with the registered repository of the issue or PR URL
-/// `item` before a chat without a repository and after anywhere else.
+/// `item` before a space without a repository and after anywhere else.
 async fn known_item_context(
     ctx: &Context,
     space: Option<SpaceSelector>,
@@ -189,7 +189,7 @@ async fn caller(ctx: &Context) -> Result<Caller> {
 /// The chat this runs in, when it has no repository and so acts in the
 /// checkout of every registered repository as its own.
 async fn chat_outside_repositories(ctx: &Context) -> Result<Option<SpaceSelector>> {
-    let Some(chat) = ui::current_chat(ctx, &None) else {
+    let Some(chat) = ui::current_without_worktree(ctx, &None) else {
         return Ok(None);
     };
     let chat = SpaceSelector::id(&chat);
@@ -239,7 +239,7 @@ async fn registered_origin(ctx: &Context, named: &str) -> Result<Option<(Reposit
 pub(in crate::cli::commands) async fn current_context(
     ctx: &Context,
 ) -> Result<Option<ItemContext>> {
-    if let Some(chat) = ui::current_chat(ctx, &None) {
+    if let Some(chat) = ui::current_without_worktree(ctx, &None) {
         return Ok(Some(ItemContext::space(SpaceSelector::id(&chat))));
     }
     match ui::select_workspace(ctx, None, ui::Fallback::OwnSpace).await {

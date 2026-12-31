@@ -89,8 +89,8 @@ fn text_and_yes_or_no_compare_only_by_equality() {
     let message = refused(Kind::Space, r#"name<"b""#);
     assert!(message.contains("compares only with = and !="), "{message}");
     assert_eq!(
-        parsed(Kind::Space, "chat"),
-        Predicate::Holds(Property::Chat)
+        parsed(Kind::Space, "worktree"),
+        Predicate::Holds(Property::Worktree)
     );
     let message = refused(Kind::Space, "name");
     assert!(
@@ -151,7 +151,7 @@ pub(crate) fn predicate() -> impl Strategy<Value = Predicate> {
     let filters = Kind::Space.filters().to_vec();
     let atom = prop_oneof![
         proptest::sample::select(filters).prop_map(Predicate::State),
-        Just(Predicate::Holds(Property::Chat)),
+        Just(Predicate::Holds(Property::Worktree)),
         (0..200u64, 0..6usize).prop_map(|(number, op)| compare(
             Property::Priority,
             OPS[op],

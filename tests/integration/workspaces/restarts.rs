@@ -131,7 +131,7 @@ fn restart_restores_a_chat_in_a_new_place() {
         !Path::new(words[ran].trim_matches('\'')).exists(),
         "{sent:?}"
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(chats[0]["restore"], Value::Null, "{chats}");
     fixture.ok(&["rm", "--wait", &fixture.id("talk"), "--yes"]);
     wait_zmx_sessions_ended(&home);
@@ -183,7 +183,7 @@ fn restart_gives_a_chats_agent_permissions() {
     let fixture = parent_fixture();
     let home = fixture.root.path().to_owned();
     let restored = home.join("chat-restored");
-    let narrowing = || fixture.ok(&["list", "--chats"])[0]["narrowing"].clone();
+    let narrowing = || fixture.ok(&["list", "--no-worktree"])[0]["narrowing"].clone();
     std::thread::scope(|scope| {
         let chat = scope.spawn(|| {
             fixture.interactive_command(
@@ -201,7 +201,10 @@ fn restart_gives_a_chats_agent_permissions() {
             "pushes=propose",
         ]);
         assert!(!output.status.success(), "{}", printed(&output));
-        assert_eq!(fixture.ok(&["list", "--chats"])[0]["restore"], Value::Null);
+        assert_eq!(
+            fixture.ok(&["list", "--no-worktree"])[0]["restore"],
+            Value::Null
+        );
         fixture.ok(&[
             "restart",
             &fixture.id("talk"),

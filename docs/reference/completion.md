@@ -60,7 +60,7 @@ branch. `list --json` gives the completion with `integrated`.
 
 A [chat](chats.md) records its checkout's HEAD, or an empty HEAD without
 a repository. It has no branch and rejects `--integrated`. Its agent can
-continue until cleanup removes the chat. `shoal list --chats` shows it as
+continue until cleanup removes the chat. `shoal list --no-worktree` shows it as
 `finished`.
 
 ### Cleanup after `done`
@@ -261,7 +261,7 @@ A [chat](chats.md)'s checkout is not on a PR's branch. So a chat marks each
 linked open PR whatever its head on the forge. It also marks its linked issue,
 or the chat itself when nothing is linked.
 
-`list --chats` shows a marked chat as `ready`. `inbox` lists its marks, and
+`list --no-worktree` shows a marked chat as `ready`. `inbox` lists its marks, and
 `list --json` lists them as the chat's `review`.
 
 The [review gate](reviews.md#review-gates) does not apply to a chat's marks.

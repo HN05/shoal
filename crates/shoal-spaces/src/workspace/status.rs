@@ -21,7 +21,7 @@ impl Spaces {
         &self,
         daemon: &dyn Daemon,
         selector: &SpaceSelector,
-    ) -> Result<WorktreeStatus> {
+    ) -> Result<(Workspace, WorktreeStatus)> {
         let Inspection {
             mut workspace,
             executions,
@@ -57,8 +57,7 @@ impl Spaces {
             .flatten()
             .map(Box::new);
         let readers = self.readers(&workspace.repository.worktree.id).await?;
-        Ok(WorktreeStatus {
-            workspace,
+        let status = WorktreeStatus {
             executions,
             places,
             ports,
@@ -73,7 +72,8 @@ impl Spaces {
             sync,
             changed_on_both_sides,
             readers,
-        })
+        };
+        Ok((workspace, status))
     }
 }
 

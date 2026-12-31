@@ -2046,7 +2046,6 @@
                     "name": "setup of s6"
                   }
                 ],
-                "chat": false,
                 "kind": "space",
                 "machine": "m1",
                 "name": "Fix login",
@@ -2068,7 +2067,8 @@
                     }
                   }
                 ],
-                "status": "working"
+                "status": "working",
+                "worktree": true
               },
               "selector": "s6"
             },
@@ -2474,7 +2474,6 @@
                     "name": "setup of s6"
                   }
                 ],
-                "chat": false,
                 "kind": "space",
                 "machine": "m1",
                 "name": "Fix login",
@@ -2496,7 +2495,8 @@
                     }
                   }
                 ],
-                "status": "working"
+                "status": "working",
+                "worktree": true
               },
               "selector": "s6"
             }
@@ -2924,10 +2924,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": true,
                 "kind": "space",
                 "name": "Fix logout",
-                "status": "finished"
+                "status": "finished",
+                "worktree": false
               },
               "selector": "s3"
             }
@@ -3578,7 +3578,6 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "Elsewhere",
                 "prs": [
@@ -3587,7 +3586,8 @@
                     "state": {}
                   }
                 ],
-                "status": "working"
+                "status": "working",
+                "worktree": true
               },
               "selector": "s4"
             }
@@ -3643,10 +3643,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "working"
+                "status": "working",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3674,10 +3674,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "process-running"
+                "status": "process-running",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3705,10 +3705,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "parent-working"
+                "status": "parent-working",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3736,10 +3736,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "needs-input"
+                "status": "needs-input",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3767,10 +3767,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "ready"
+                "status": "ready",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3798,10 +3798,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "stopped"
+                "status": "stopped",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3829,10 +3829,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "failed"
+                "status": "failed",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3860,10 +3860,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "starting"
+                "status": "starting",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3891,10 +3891,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "preparing"
+                "status": "preparing",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3922,10 +3922,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "restoring"
+                "status": "restoring",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3953,10 +3953,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "updating"
+                "status": "updating",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -3984,10 +3984,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "reconciling"
+                "status": "reconciling",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4015,10 +4015,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "stopping"
+                "status": "stopping",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4046,10 +4046,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "removing"
+                "status": "removing",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4077,10 +4077,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "moving"
+                "status": "moving",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4108,10 +4108,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "queued"
+                "status": "queued",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4139,10 +4139,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "blocked"
+                "status": "blocked",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4170,10 +4170,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "preparation-blocked"
+                "status": "preparation-blocked",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4201,10 +4201,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "waiting"
+                "status": "waiting",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4232,10 +4232,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "asleep"
+                "status": "asleep",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4263,10 +4263,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "inactive"
+                "status": "inactive",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -4294,10 +4294,10 @@
           "overview": {
             "line": {
               "line": {
-                "chat": false,
                 "kind": "space",
                 "name": "fix",
-                "status": "finished"
+                "status": "finished",
+                "worktree": true
               },
               "selector": "s3"
             }
@@ -7732,7 +7732,6 @@
                     "name": "setup of s6"
                   }
                 ],
-                "chat": false,
                 "kind": "space",
                 "machine": "m1",
                 "mode": "plan",
@@ -7755,7 +7754,8 @@
                     }
                   }
                 ],
-                "status": "working"
+                "status": "working",
+                "worktree": true
               },
               "selector": "s6"
             }
@@ -13308,7 +13308,7 @@
             }
           },
           {
-            "property": "chat",
+            "property": "worktree",
             "value": {
               "type": "bool",
               "value": true
@@ -13437,7 +13437,6 @@
               "name": "setup of s6"
             }
           ],
-          "chat": false,
           "kind": "space",
           "machine": "m1",
           "name": "Fix login",
@@ -13459,7 +13458,8 @@
               }
             }
           ],
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s6"
       },
@@ -13674,10 +13674,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": true,
           "kind": "space",
           "name": "Fix logout",
-          "status": "finished"
+          "status": "finished",
+          "worktree": false
         },
         "selector": "s3"
       },
@@ -13987,7 +13987,6 @@
           "name": "space-4"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "Elsewhere",
           "prs": [
@@ -13996,7 +13995,8 @@
               "state": {}
             }
           ],
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s4"
       },
@@ -14049,7 +14049,6 @@
               "name": "setup of s6"
             }
           ],
-          "chat": false,
           "kind": "space",
           "machine": "m1",
           "name": "Fix login",
@@ -14071,7 +14070,8 @@
               }
             }
           ],
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s6"
       },
@@ -14250,10 +14250,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": true,
           "kind": "space",
           "name": "Fix logout",
-          "status": "finished"
+          "status": "finished",
+          "worktree": false
         },
         "selector": "s3"
       },
@@ -14563,7 +14563,6 @@
           "name": "space-4"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "Elsewhere",
           "prs": [
@@ -14572,7 +14571,8 @@
               "state": {}
             }
           ],
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s4"
       },
@@ -14594,10 +14594,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14608,10 +14608,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "process-running"
+          "status": "process-running",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14622,10 +14622,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "parent-working"
+          "status": "parent-working",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14636,10 +14636,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "needs-input"
+          "status": "needs-input",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14650,10 +14650,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "ready"
+          "status": "ready",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14664,10 +14664,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "stopped"
+          "status": "stopped",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14678,10 +14678,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "failed"
+          "status": "failed",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14692,10 +14692,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "starting"
+          "status": "starting",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14706,10 +14706,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "preparing"
+          "status": "preparing",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14720,10 +14720,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "restoring"
+          "status": "restoring",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14734,10 +14734,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "updating"
+          "status": "updating",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14748,10 +14748,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "reconciling"
+          "status": "reconciling",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14762,10 +14762,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "stopping"
+          "status": "stopping",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14776,10 +14776,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "removing"
+          "status": "removing",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14790,10 +14790,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "moving"
+          "status": "moving",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14804,10 +14804,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "queued"
+          "status": "queued",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14818,10 +14818,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "blocked"
+          "status": "blocked",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14832,10 +14832,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "preparation-blocked"
+          "status": "preparation-blocked",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14846,10 +14846,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "waiting"
+          "status": "waiting",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14860,10 +14860,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "asleep"
+          "status": "asleep",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14874,10 +14874,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "inactive"
+          "status": "inactive",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14888,10 +14888,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "fix",
-          "status": "finished"
+          "status": "finished",
+          "worktree": true
         },
         "selector": "s3"
       },
@@ -14912,7 +14912,6 @@
               "name": "setup of s6"
             }
           ],
-          "chat": false,
           "kind": "space",
           "machine": "m1",
           "mode": "plan",
@@ -14935,7 +14934,8 @@
               }
             }
           ],
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s6"
       },
@@ -15068,10 +15068,10 @@
           "name": "space-3"
         },
         "line": {
-          "chat": true,
           "kind": "space",
           "name": "Fix logout",
-          "status": "finished"
+          "status": "finished",
+          "worktree": false
         },
         "selector": "s3"
       },
@@ -15381,7 +15381,6 @@
           "name": "space-4"
         },
         "line": {
-          "chat": false,
           "kind": "space",
           "name": "Elsewhere",
           "prs": [
@@ -15390,7 +15389,8 @@
               "state": {}
             }
           ],
-          "status": "working"
+          "status": "working",
+          "worktree": true
         },
         "selector": "s4"
       },

@@ -10,7 +10,7 @@ use crate::{
     client::{
         assignments,
         connection::CommandPaths,
-        output::spaces::workspace_done,
+        output::spaces::marked_done,
         preparation::{self, NewChild},
     },
     model::Workspace,
@@ -68,7 +68,7 @@ pub async fn remove(
             let completion = assignments::mark_done(child, Default::default())
                 .send(paths)
                 .await?;
-            let message = workspace_done(&completion);
+            let message = marked_done(&completion);
             printer.report(&message, completion)?;
             Ok(0)
         }

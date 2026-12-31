@@ -104,7 +104,7 @@ impl Kind {
 
     fn long_words(self) -> &'static [&'static str] {
         match self {
-            Self::Space => &["space", "workspace", "chat"],
+            Self::Space => &["space", "workspace"],
             Self::Machine => &["machine", "member"],
             Self::Repository => &["repo", "repository"],
             Self::Alert => &["alert"],

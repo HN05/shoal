@@ -21,7 +21,7 @@ use crate::{
         output::{self, Palette, Style},
         ui::{self, Cell, WidthLimit},
     },
-    model::{HiddenSpaces, QueueEntry, ReviewMark, Space, SpaceLinks, Workspace},
+    model::{HiddenSpaces, QueueEntry, ReviewMark, Space, SpaceLinks},
     state::QueueState,
 };
 use shoal_protocol::demos::DemoUse;
@@ -32,8 +32,7 @@ mod elsewhere;
 
 pub(in crate::cli) struct Inbox {
     pub items: Vec<Item>,
-    workspaces: Vec<Workspace>,
-    chats: Vec<Space>,
+    spaces: Vec<Space>,
     view: Option<HubView>,
     /// The caller's home, which untracked worktrees' paths are shown under.
     home: std::path::PathBuf,
@@ -80,13 +79,11 @@ impl Inbox {
             crate::cli::everywhere::spaces(ctx, HiddenSpaces::Left, Question::Control).await?;
         let spaces = everywhere.here.shown(HiddenSpaces::Left);
         let view = everywhere.elsewhere;
-        let mut workspaces = spaces.workspaces();
-        let existing: HashSet<SpaceId> = workspaces.iter().map(|w| w.id.clone()).collect();
-        workspaces.retain(|w| filter.keeps_workspace(w, &[ListStatus::of(w)]));
-        // Scoped processes see the chats of their own tree. A stopped chat
+        let existing: HashSet<SpaceId> = spaces.iter().map(|space| space.id.clone()).collect();
+        // Scoped processes see the spaces of their own tree. A stopped space
         // keeps its threads.
-        let mut chats = spaces.into_chats();
-        chats.retain(|chat| filter.keeps_chat(chat, &[ListStatus::of(chat)]));
+        let mut spaces = spaces.into_parties();
+        spaces.retain(|space| filter.keeps_space(space, &[ListStatus::of(space)]));
         let threads = crate::client::threads::for_user(&ctx.paths).await?.threads;
         let requests = crate::client::approvals::list(&ctx.paths, None).await?;
         let detached = |request: &ApprovalRequest| {
@@ -97,15 +94,14 @@ impl Inbox {
                     .is_some_and(|repository| filter.keeps_detached(repository))
         };
         let demos = crate::client::demos::running(&ctx.paths, None, DemoUse::Watch).await?;
-        let mut items = decision_items(threads, requests, &workspaces, &chats, detached);
-        items.extend(workspace_items(&workspaces));
-        items.extend(chat_items(&chats));
+        let mut items = decision_items(threads, requests, &spaces, detached);
+        items.extend(space_items(&spaces));
         let entries = crate::client::queue::entries(&ctx.paths).await?;
-        items.extend(failed_starts(entries, &workspaces, &chats));
+        items.extend(failed_starts(entries, &spaces));
         items.extend(
             demos
                 .into_iter()
-                .filter(|demo| workspaces.iter().any(|w| w.id == demo.workspace_id))
+                .filter(|demo| spaces.iter().any(|space| space.id == demo.workspace_id))
                 .map(|demo| Item::Demo { demo }),
         );
         // Workspace processes see their own tree, which no untracked worktree
@@ -146,8 +142,7 @@ impl Inbox {
         }));
         Ok(Self {
             items,
-            workspaces,
-            chats,
+            spaces,
             view,
             home: ctx.paths.home.clone(),
         })
@@ -196,7 +191,7 @@ impl Inbox {
         if let Item::Elsewhere { space, .. } = item {
             return (space.space.repository.as_ref()).map(|origin| origin.name.as_str());
         }
-        let id = repository_of(&self.workspaces, &self.chats, item)?;
+        let id = repository_of(&self.spaces, item)?;
         let named = repositories.iter().find(|(repository, _)| id == repository);
         named.map(|(_, name)| name.as_str())
     }
@@ -210,32 +205,21 @@ fn machine_cell(machines: Option<&ui::Machines<'_>>, item: &Item) -> Cell {
     }
 }
 
-fn repository_of<'a>(
-    workspaces: &'a [Workspace],
-    chats: &'a [Space],
-    item: &'a Item,
-) -> Option<&'a RepositoryId> {
-    let space = item.space_id();
-    workspaces
-        .iter()
-        .find(|w| Some(&w.id) == space)
-        .map(|w| w.repository_id())
-        .or_else(|| {
-            let chat = chats.iter().find(|chat| Some(&chat.id) == space);
-            chat.and_then(|chat| chat.repository_id())
-        })
+fn repository_of<'a>(spaces: &'a [Space], item: &'a Item) -> Option<&'a RepositoryId> {
+    let id = item.space_id();
+    (spaces.iter())
+        .find(|space| Some(&space.id) == id)
+        .and_then(|space| space.repository_id())
         .or_else(|| item.repository_id())
 }
 
 fn decision_items(
     threads: impl IntoIterator<Item = Thread>,
     requests: Vec<ApprovalRequest>,
-    workspaces: &[Workspace],
-    chats: &[Space],
+    spaces: &[Space],
     detached: impl Fn(&ApprovalRequest) -> bool,
 ) -> Vec<Item> {
-    let kept = |id: &SpaceId| workspaces.iter().any(|w| w.id == *id);
-    let asked = |id: &SpaceId| kept(id) || chats.iter().any(|chat| chat.id == *id);
+    let asked = |id: &SpaceId| spaces.iter().any(|space| space.id == *id);
     let numbered_here = |thread: &Thread| {
         asked(&thread.space_id) || (thread.numbers.iter()).any(|party| asked(&party.space_id))
     };
@@ -247,20 +231,17 @@ fn decision_items(
     let requests = requests
         .into_iter()
         .filter(|request| {
-            request.waits_for_user() && (kept(&request.space_id) || detached(request))
+            request.waits_for_user() && (asked(&request.space_id) || detached(request))
         })
         .map(|request| Item::Approval { request });
     threads.chain(requests).collect()
 }
 
-fn failed_starts(entries: Vec<QueueEntry>, workspaces: &[Workspace], chats: &[Space]) -> Vec<Item> {
-    let number = |space: &SpaceId| {
-        (workspaces.iter().find(|w| w.id == *space).map(|w| w.number)).or_else(|| {
-            chats
-                .iter()
-                .find(|chat| chat.id == *space)
-                .map(|chat| chat.number)
-        })
+fn failed_starts(entries: Vec<QueueEntry>, spaces: &[Space]) -> Vec<Item> {
+    let number = |id: &SpaceId| {
+        (spaces.iter())
+            .find(|space| space.id == *id)
+            .map(|space| space.number)
     };
     (entries.into_iter())
         .filter(|entry| entry.state == QueueState::Failed)
@@ -276,69 +257,49 @@ fn failed_starts(entries: Vec<QueueEntry>, workspaces: &[Workspace], chats: &[Sp
         .collect()
 }
 
-fn workspace_items(workspaces: &[Workspace]) -> Vec<Item> {
-    let status = |w: &Workspace| ListStatus::of(w);
-    let waiting = workspaces
-        .iter()
-        .filter(|w| status(w) == ListStatus::NeedsInput)
-        .map(|w| Item::NeedsInput {
-            workspace: w.clone(),
-        });
-    let blocked = workspaces
-        .iter()
-        .filter(|w| status(w) == ListStatus::Blocked)
-        .map(|w| Item::Blocked {
-            workspace: w.clone(),
-        });
-    let failed = workspaces
-        .iter()
-        .filter(|w| w.space_state.presence == Presence::Failed)
-        .map(|w| Item::Failed {
-            workspace: w.clone(),
-        });
-    let asleep = (workspaces.iter())
-        .filter(|w| status(w) == ListStatus::Asleep && w.space_state.agent.asleep())
-        .map(|w| Item::Asleep {
-            workspace: w.clone(),
-        });
-    let waiting_marks =
-        (workspaces.iter()).filter(|w| list_status::marks_wait(w.space_state.agent.turn()));
-    let review = waiting_marks.flat_map(|w| {
-        w.review.iter().map(|mark| Item::Ready {
-            workspace: w.clone(),
-            mark: mark.clone(),
-        })
+fn space_items(spaces: &[Space]) -> Vec<Item> {
+    let with_status =
+        |status| (spaces.iter()).filter(move |space| ListStatus::of(*space) == status);
+    let waiting = (with_status(ListStatus::NeedsInput)).map(|space| Item::NeedsInput {
+        space: space.clone(),
     });
+    let blocked = (with_status(ListStatus::Blocked)).map(|space| Item::Blocked {
+        space: space.clone(),
+    });
+    let failed = (spaces.iter())
+        .filter(|space| space.space_state.presence == Presence::Failed)
+        .map(|space| Item::Failed {
+            space: space.clone(),
+        });
+    let asleep = with_status(ListStatus::Asleep)
+        .filter(|space| space.space_state.agent.asleep())
+        .map(|space| Item::Asleep {
+            space: space.clone(),
+        });
+    let ready = (spaces.iter())
+        .filter(|space| !finished(space))
+        .filter(|space| list_status::marks_wait(space.space_state.agent.turn()))
+        .flat_map(|space| {
+            (space.review.iter()).map(|mark| Item::Ready {
+                space: space.clone(),
+                mark: mark.clone(),
+            })
+        });
+    let done = (spaces.iter())
+        .filter(|space| finished(space) && space.space_state.agent.runs())
+        .map(|space| Item::Done {
+            space: space.clone(),
+        });
     (waiting.chain(blocked).chain(failed))
         .chain(asleep)
-        .chain(review)
+        .chain(ready)
+        .chain(done)
         .collect()
 }
 
-fn chat_items(chats: &[Space]) -> Vec<Item> {
-    let running = || chats.iter().filter(|chat| chat.space_state.agent.runs());
-    let waiting = running()
-        .filter(|chat| ListStatus::of(chat) == ListStatus::NeedsInput)
-        .map(|chat| Item::ChatNeedsInput { chat: chat.clone() });
-    let blocked = (chats.iter())
-        .filter(|chat| ListStatus::of(chat) == ListStatus::Blocked)
-        .map(|chat| Item::ChatBlocked { chat: chat.clone() });
-    let asleep = (chats.iter())
-        .filter(|chat| chat.space_state.agent.asleep())
-        .map(|chat| Item::ChatAsleep { chat: chat.clone() });
-    let finished = running().flat_map(|chat| match chat.space_state.work.done {
-        Some(_) => vec![Item::ChatDone { chat: chat.clone() }],
-        None if list_status::marks_wait(chat.space_state.agent.turn()) => (chat.review.iter())
-            .map(|mark| Item::ChatReady {
-                chat: chat.clone(),
-                mark: mark.clone(),
-            })
-            .collect(),
-        None => Vec::new(),
-    });
-    (waiting.chain(blocked).chain(asleep))
-        .chain(finished)
-        .collect()
+/// Whether nothing is left to review once its agent stops: no branch waits.
+fn finished(space: &Space) -> bool {
+    space.done() && space.worktree().is_none()
 }
 
 /// Operations on the client type [`Item`] that only the `shoal` command uses.
@@ -369,16 +330,12 @@ impl ItemExt for Item {
         match self {
             Self::Thread { thread } => Some(&thread.space_id),
             Self::Approval { request } => Some(&request.space_id),
-            Self::NeedsInput { workspace }
-            | Self::Blocked { workspace }
-            | Self::Failed { workspace }
-            | Self::Asleep { workspace }
-            | Self::Ready { workspace, .. } => Some(&workspace.id),
-            Self::ChatNeedsInput { chat }
-            | Self::ChatBlocked { chat }
-            | Self::ChatAsleep { chat }
-            | Self::ChatReady { chat, .. }
-            | Self::ChatDone { chat } => Some(&chat.id),
+            Self::NeedsInput { space }
+            | Self::Blocked { space }
+            | Self::Failed { space }
+            | Self::Asleep { space }
+            | Self::Ready { space, .. }
+            | Self::Done { space } => Some(&space.id),
             Self::Demo { demo } => Some(&demo.workspace_id),
             Self::StartFailed { space, .. } => Some(space),
             Self::Elsewhere { space, .. } => Some(&space.space.id),
@@ -402,16 +359,12 @@ impl ItemExt for Item {
         let name: &str = match self {
             Self::Thread { thread } => &thread.space,
             Self::Approval { request } => return super::approvals::space_label(request),
-            Self::NeedsInput { workspace }
-            | Self::Blocked { workspace }
-            | Self::Failed { workspace }
-            | Self::Asleep { workspace }
-            | Self::Ready { workspace, .. } => &workspace.name,
-            Self::ChatNeedsInput { chat }
-            | Self::ChatBlocked { chat }
-            | Self::ChatAsleep { chat }
-            | Self::ChatReady { chat, .. }
-            | Self::ChatDone { chat } => &chat.name,
+            Self::NeedsInput { space }
+            | Self::Blocked { space }
+            | Self::Failed { space }
+            | Self::Asleep { space }
+            | Self::Ready { space, .. }
+            | Self::Done { space } => &space.name,
             Self::Demo { demo } => &demo.workspace,
             Self::StartFailed { entry, .. } => &entry.name,
             Self::Elsewhere { space, .. } => &space.space.name,
@@ -444,15 +397,13 @@ impl ItemExt for Item {
                     Some(Style::Warning),
                 );
             }
-            Self::NeedsInput { .. } | Self::ChatNeedsInput { .. } => {
-                ("needs input", Style::Warning)
-            }
-            Self::Blocked { .. } | Self::ChatBlocked { .. } => ("blocked", Style::Warning),
+            Self::NeedsInput { .. } => ("needs input", Style::Warning),
+            Self::Blocked { .. } => ("blocked", Style::Warning),
             Self::Failed { .. } => ("failed", Style::Error),
             Self::StartFailed { .. } => ("start failed", Style::Error),
-            Self::Asleep { .. } | Self::ChatAsleep { .. } => ("asleep", Style::Idle),
-            Self::Ready { .. } | Self::ChatReady { .. } => ("ready", Style::Success),
-            Self::ChatDone { .. } => ("finished", Style::Success),
+            Self::Asleep { .. } => ("asleep", Style::Idle),
+            Self::Ready { .. } => ("ready", Style::Success),
+            Self::Done { .. } => ("finished", Style::Success),
             Self::Demo { .. } => ("demo", Style::Success),
             Self::Untracked { .. } => ("untracked", Style::Warning),
             Self::Disk { .. } => ("disk", Style::Error),
@@ -464,30 +415,19 @@ impl ItemExt for Item {
     }
 
     fn text(&self, home: &std::path::Path) -> String {
-        let title = |w: &Workspace| w.links.issue_title().unwrap_or_default().to_owned();
+        let title = |space: &Space| space.links.issue_title().unwrap_or_default().to_owned();
         match self {
             Self::Thread { thread } => thread.one_line(),
             Self::Approval { request } => super::approvals::about(request),
-            Self::NeedsInput { workspace } => title(workspace),
-            Self::Blocked { workspace } => blocked_by(workspace.progress.as_ref()),
-            Self::Asleep { workspace } => asleep(workspace.asleep.as_ref(), workspace.sleep),
-            Self::ChatAsleep { chat } => asleep(chat.asleep.as_ref(), chat.sleep),
-            Self::ChatBlocked { chat } => blocked_by(chat.progress.as_ref()),
-            Self::Failed { workspace } => workspace
-                .error
-                .as_deref()
-                .and_then(|error| error.lines().next())
-                .map_or_else(|| title(workspace), str::to_owned),
-            // A mark on the workspace itself needs no label beside its name.
-            Self::Ready { workspace, mark } if mark.url.is_none() => title(workspace),
-            Self::Ready { workspace, mark } => marked(mark, &workspace.links),
-            Self::ChatReady { chat, mark } if mark.url.is_none() => {
-                chat.links.issue_title().unwrap_or_default().to_owned()
-            }
-            Self::ChatReady { chat, mark } => marked(mark, &chat.links),
-            Self::ChatNeedsInput { chat } | Self::ChatDone { chat } => {
-                chat.links.issue_title().unwrap_or_default().to_owned()
-            }
+            Self::NeedsInput { space } | Self::Done { space } => title(space),
+            Self::Blocked { space } => blocked_by(space.progress.as_ref()),
+            Self::Asleep { space } => asleep(space.asleep.as_ref(), space.sleep),
+            Self::Failed { space } => (space.worktree())
+                .and_then(|worktree| worktree.error.as_deref()?.lines().next())
+                .map_or_else(|| title(space), str::to_owned),
+            // A mark on the space itself needs no label beside its name.
+            Self::Ready { space, mark } if mark.url.is_none() => title(space),
+            Self::Ready { space, mark } => marked(mark, &space.links),
             Self::Demo { demo } => demo.launch.name.clone(),
             Self::StartFailed { entry, .. } => entry.error.clone().unwrap_or_default(),
             Self::Elsewhere { space, need } => elsewhere::text(space, need),
@@ -505,16 +445,14 @@ impl ItemExt for Item {
 
     fn mode(&self) -> Cell {
         match self {
-            Self::NeedsInput { workspace }
-            | Self::Blocked { workspace }
-            | Self::Failed { workspace }
-            | Self::Asleep { workspace }
-            | Self::Ready { workspace, .. } => ui::workspace_mode_cell(workspace),
-            Self::ChatNeedsInput { chat }
-            | Self::ChatBlocked { chat }
-            | Self::ChatAsleep { chat }
-            | Self::ChatReady { chat, .. }
-            | Self::ChatDone { chat } => ui::chat_mode_cell(chat),
+            Self::NeedsInput { space }
+            | Self::Blocked { space }
+            | Self::Failed { space }
+            | Self::Asleep { space }
+            | Self::Ready { space, .. }
+            | Self::Done { space } => {
+                ui::space_mode_cell(space.worktree().is_some(), space.mode.as_ref())
+            }
             Self::Elsewhere { space, .. } => {
                 ui::space_mode_cell(space.space.worktree.is_some(), space.space.mode.as_ref())
             }
@@ -531,8 +469,7 @@ impl ItemExt for Item {
             } => thread_note(thread),
             Self::Untracked { .. } => "adopt it with shoal worktree add --adopt".to_owned(),
             Self::SyncFailed { .. } => "retry with shoal repo sync".to_owned(),
-            Self::Asleep { workspace } => ui::wake_now(workspace.number, workspace.sleep),
-            Self::ChatAsleep { chat } => ui::wake_now(chat.number, chat.sleep),
+            Self::Asleep { space } => ui::wake_now(space.number, space.sleep),
             Self::StartFailed { number, .. } => {
                 format!(
                     "start it again with shoal resume {number}, or remove it with shoal rm {number}",

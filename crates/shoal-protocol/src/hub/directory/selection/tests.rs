@@ -38,11 +38,8 @@ fn pickers_offer_the_other_machines_spaces_of_the_kinds_they_pick() {
     let offered = |offered: Offered| {
         ids((view.directory.spaces.iter()).filter(|listed| offered.offers(&listed.space)))
     };
-    assert_eq!(offered(Offered::Workspaces), ["work", "build"]);
-    assert_eq!(
-        offered(Offered::RunningChats),
-        ["work", "talk", "nap", "build"]
-    );
+    assert_eq!(offered(Offered::WithWorktree), ["work", "build"]);
+    assert_eq!(offered(Offered::Occupied), ["work", "talk", "nap", "build"]);
     assert_eq!(
         offered(Offered::Spaces),
         ["work", "talk", "quiet", "nap", "build"]

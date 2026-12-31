@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use crate::model::{AgentStatus, Asleep, QueueEntry, ReviewMark, Space, Workspace};
+use crate::model::{AgentStatus, Asleep, QueueEntry, ReviewMark, Space};
 use crate::progress::{Progress, RecordedBlocker};
 use crate::space_state::{AgentRecords, PendingStart, SpaceSnapshot, SpaceState, StartKind};
 use crate::state::{AgentState, BlockerKind, ExecutionState, QueueState, Sleep, WorkspaceState};
@@ -67,17 +67,6 @@ pub fn samples() -> Vec<Sample> {
         .enumerate()
         .map(|(index, (name, recorded))| recorded.sample(name, index + 1))
         .collect()
-}
-
-pub fn spaces(samples: &[Sample]) -> (Vec<Workspace>, Vec<Space>) {
-    let (mut workspaces, mut chats) = (Vec::new(), Vec::new());
-    for sample in samples {
-        match sample.space.to_workspace() {
-            Some(workspace) => workspaces.push(workspace),
-            None => chats.push(sample.space.clone()),
-        }
-    }
-    (workspaces, chats)
 }
 
 pub fn running(turn: Option<AgentState>) -> SpaceSnapshot {

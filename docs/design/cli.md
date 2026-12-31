@@ -25,7 +25,7 @@ and prompts, including when adding a new way to select a target.
   kind first, as in `acquire port web`.
 - Group other actions by subject, as in `pr close` and `ci ls`. Use `ls` or
   a descriptive noun for printed lists. Reserve `list` for pickers.
-- Use *space* and `--space` for commands that work in chats and workspaces.
+- Use *space* and `--space` for commands that work with or without a worktree.
   Use *workspace* and `--workspace` for operations that need a worktree.
 - Choose short, unique names. Remove old spellings on rename. Give frequent
   flags consistent short forms and reserve each for one long flag.
@@ -226,7 +226,7 @@ groups properties, such as `memory`, names each property below it.
 
 | Kind | Properties |
 |---|---|
-| space | `name`, `state`, `mode`, `chat`, `priority` |
+| space | `name`, `state`, `mode`, `worktree`, `priority` |
 | machine | `name`, `state`, `agents`, `memory/free`, `paused` |
 | repository | `name` |
 | issue | `title`, `state` |
@@ -289,7 +289,7 @@ never both:
 condition in the shell. A condition holds:
 
 - a state of the step's kind, from the table in Sets;
-- a property that is yes or no, such as `chat`;
+- a property that is yes or no, such as `worktree`;
 - a comparison of a property with a literal by `=`, `!=`, `<`, `<=`, `>`
   or `>=`, on either side;
 - `!`, then `&`, then `|`, from the tightest binding to the loosest, and

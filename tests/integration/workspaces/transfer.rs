@@ -1064,7 +1064,7 @@ fn talk_until(fixture: &Fixture, ending: impl FnOnce(&Path, &Value)) {
             )
         });
         wait_until("chat started", || home.join("chat-started").exists());
-        let chats = fixture.ok(&["list", "--chats"]);
+        let chats = fixture.ok(&["list", "--no-worktree"]);
         let space = chats[0]["id"].clone();
         let sessions = fixture.request(serde_json::json!({"space_sessions": {"space": space}}));
         assert_eq!(
@@ -1083,7 +1083,10 @@ fn talk_until(fixture: &Fixture, ending: impl FnOnce(&Path, &Value)) {
             printed(&output)
         );
     });
-    assert_eq!(fixture.ok(&["list", "--chats"]), serde_json::json!([]));
+    assert_eq!(
+        fixture.ok(&["list", "--no-worktree"]),
+        serde_json::json!([])
+    );
 }
 
 fn import_continues_the_chat(fixture: &Fixture, file: &str, id: &str) {
@@ -1102,7 +1105,7 @@ fn import_continues_the_chat(fixture: &Fixture, file: &str, id: &str) {
         fs::read_to_string(project.join("chat-session.jsonl")).unwrap(),
         "{\"turn\":1}\n"
     );
-    let chats = fixture.ok(&["list", "--chats"]);
+    let chats = fixture.ok(&["list", "--no-worktree"]);
     assert_eq!(
         (&chats[0]["id"], support::runs(&chats[0])),
         (&Value::from(id), false),
@@ -1154,7 +1157,7 @@ fn a_chat_moves_with_its_session_and_continues_it() {
             .output()
             .unwrap();
         assert!(!inside.status.success(), "{}", printed(&inside));
-        assert_eq!(fixture.ok(&["list", "--chats"])[0]["name"], "talk");
+        assert_eq!(fixture.ok(&["list", "--no-worktree"])[0]["name"], "talk");
 
         let exported = fixture.ok(&["move", &fixture.id("talk"), "-o", file]);
         let manifest = &exported["moved"][0]["manifest"];
