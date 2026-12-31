@@ -1,8 +1,8 @@
 # Alerts
 
 Use `shoal send` for a one-way notice. To collect a reply, open a
-[thread](threads.md). From a workspace or chat, omit the destination
-to reach your coordinator or name the space that needs the message.
+[thread](threads.md). From a space, omit the destination to reach your
+coordinator or name the space that needs the message.
 
 ```sh
 shoal send "Tests pass"
@@ -160,8 +160,9 @@ that the agent wrote in its chat.
 
 A prompt the user submits during the turn drops the alert. The agent's next
 delivery then says the alert was not sent. It says the same, with why, when a
-marked post or alert fails to send at the end of the turn. A prompt in a chat
-also marks read the user's unread alerts that the chat sent with `--in-chat`.
+marked post or alert fails to send at the end of the turn. A prompt in a space
+without a worktree also marks read the user's unread alerts that the space
+sent with `--in-chat`.
 
 ## Shoal's alerts
 
@@ -241,8 +242,8 @@ stop that never reaches the agent alerts no one. A stop for a turn retry, for
 a blocked space or by `shoal restart` alerts no one. A blocked space's notice already told its coordinator.
 
 An exit alerts with its code, or with a note to run `shoal stop` when it left
-processes behind or disconnected, and counts OOM kills. A chat's clean exit
-alerts no one, since the user saw it end.
+processes behind or disconnected, and counts OOM kills. A clean exit in a space
+without a worktree alerts no one, since the user saw it end.
 
 Once the space is done, no stop or exit alerts. Nor does an end that
 cleanup's removal of the space, or of a space above it, asked for, whether
@@ -350,7 +351,7 @@ Shoal drops read alerts older than the newest 500. Every alert for the user,
 read or not, expires after
 [`[cleanup.restore] retention_days`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#cleanup).
 The setting comes from the repository of the space the alert is about. For an
-alert about no space, or about a chat without a repository, it comes from the
+alert about no space, or about a space without a repository, it comes from the
 global config.
 
 ## Scope
@@ -368,8 +369,8 @@ tool call or prompt, the hook gives it as additional context:
 - its new alerts, each with its kind and sender;
 - the activity on its linked issues and PRs that the daemon has queued for the
   next watch;
-- the [leftovers](daemon.md#untracked-processes) of its workspace or chat that
-  it has not been told about, with their PIDs, commands and running times and
+- the [leftovers](daemon.md#untracked-processes) of its space that it has not
+  been told about, with their PIDs, commands and running times and
   `shoal stop --leftovers`;
 - when its own memory, outside the commands its space runs, rose more than
   2 GiB above what it held at the call's start, as a build or test it ran
@@ -485,20 +486,21 @@ A restored agent that stopped between turns opens with the same prompt while
 updates wait for it. The restore first waits for unread alerts to
 [settle](#settle-alerts).
 
-## Chats
+## Alerts without a worktree
 
-A chat registers the same alert and [turn-state](agents.md#agent-state) hooks,
-and for Claude Code the wake hook. A chat's agent runs outside any workspace
-scope. Its hooks and `shoal alert list` deliver the chat's alerts about the
-workspaces it [coordinates](create.md#coordinators), and those Shoal sends it for the user.
-An idle Codex chat receives a [wake prompt](#wake-prompts) like a workspace.
+An agent without a worktree has the same alert and
+[turn-state](agents.md#agent-state) hooks, and for Claude Code the wake hook.
+Its hooks and `shoal alert list` deliver the space's alerts about the
+workspaces it [coordinates](create.md#coordinators), and those Shoal sends it
+for the user. An idle Codex space receives a [wake prompt](#wake-prompts) like
+a workspace.
 
 ## Settle alerts
 
-The hooks, `shoal watch` and the wake prompt hold a workspace's or chat's
-unread alerts until none has arrived for
+The hooks, `shoal watch` and the wake prompt hold a space's unread alerts
+until none has arrived for
 [`[alerts] settle_seconds`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#alerts).
-They hold them at most six times as long after the first. A run of alerts, such
-as several approval decisions, then reaches the agent in one delivery.
+They hold them at most six times as long after the first. A run of alerts,
+such as several approval decisions, then reaches the agent in one delivery.
 `shoal alert list` shows them at once. A `settle_seconds` of 0 delivers each
 alert as it arrives.

@@ -56,12 +56,12 @@ that no remote or default branch has no longer keep the workspace from
 completion cleanup. Uncommitted files still keep it, and removal keeps its
 branch. `list --json` gives the completion with `integrated`.
 
-### Done chats
+### Done without a worktree
 
-A [chat](chats.md) records its checkout's HEAD, or an empty HEAD without
-a repository. It has no branch and rejects `--integrated`. Its agent can
-continue until cleanup removes the chat. `shoal list --no-worktree` shows it as
-`finished`.
+A [space without a worktree](workspaces.md#spaces-without-a-worktree) records
+its checkout's HEAD, or an empty HEAD without a repository. It has no branch
+and rejects `--integrated`. Its agent can continue until cleanup removes the
+space. `shoal list --no-worktree` shows it as `finished`.
 
 ### Cleanup after `done`
 
@@ -88,7 +88,7 @@ Any other workspace goes once its work is kept:
 
 Shoal checks the files and the done HEAD again after it stops the agent and
 runs the removal hooks. When HEAD changed, cleanup waits for a new `done`.
-A chat goes whatever PRs it watches.
+A space without a worktree goes whatever PRs it watches.
 
 A thread the space opened after `done` that waits, or a pending
 [PR proposal](approvals.md#approval-for-agent-issues-and-prs) keeps the space.
@@ -144,10 +144,10 @@ before cleanup. It runs even when the space is kept. Each `done` runs it again,
 and a daemon restart does not replay it.
 
 The hook runs without a terminal, with a 60-second limit. Its working
-directory is the one the space's agent works in. A chat without a repository
+directory is the one the space's agent works in. A space without a repository
 runs the global config's hook in its `root_dir`, with the global config's
-`[env]`. The hook receives the [hook environment](setup.md#hook-environment) and
-`SHOAL_DONE_CHOICE`, `keep` or `cleanup`.
+`[env]`. The hook receives the [hook environment](setup.md#hook-environment)
+and `SHOAL_DONE_CHOICE`, `keep` or `cleanup`.
 
 When the hook cannot start, fails or runs past its limit, `done` fails with
 the reason and Shoal records a `hook_failed` alert. The completion stands, and
@@ -159,11 +159,11 @@ that change that space's completion or the PRs it watches.
 
 ### The agent-exit hook
 
-`hooks.post_agent_exit` runs when the agent of a ready workspace or a chat
-exits, beside the exit's alert. It also runs for configured agents and
-disconnects. It runs after Shoal acknowledges the wrapper's exit, and not while
-a removal has the space. Plain commands and restarts run no exit hook, and
-removal runs its own hooks.
+`hooks.post_agent_exit` runs when the agent of a ready workspace or a space
+without a worktree exits, beside the exit's alert. It also runs for configured
+agents and disconnects. It runs after Shoal acknowledges the wrapper's exit,
+and not while a removal has the space. Plain commands and restarts run no exit
+hook, and removal runs its own hooks.
 
 It runs where `hooks.post_done` runs, under the same rules, with these
 variables:
@@ -196,17 +196,17 @@ cleanup unchanged.
 linked. Selecting a kind with no linked items fails.
 
 In a workspace, push HEAD before marking a PR. The PR must be open
-and its forge head must match HEAD. [Chats](#marks-in-chats) have no
-branch to check. Shoal prints skipped PRs and the reasons on stderr.
-The command fails if you selected a skipped PR explicitly or nothing
-remains to mark.
+and its forge head must match HEAD.
+[Spaces without a worktree](#marks-without-a-worktree) have no branch to
+check. Shoal prints skipped PRs and the reasons on stderr. The command fails
+if you selected a skipped PR explicitly or nothing remains to mark.
 
 Marking again refreshes a mark. Marking linked items replaces the mark made
 while nothing was linked. A mark carries no commit, so new commits leave it as
 it was.
 
 A scoped agent marks only its own space. For the user, `--space` selects
-another workspace or a chat.
+another workspace or a space without a worktree.
 
 ### Where marks show
 
@@ -255,18 +255,20 @@ rules of [the completion hook](#the-completion-hook).
 hook records `hook_failed` and keeps the marks. Every `shoal ready` runs it
 again.
 
-### Marks in chats
+### Marks without a worktree
 
-A [chat](chats.md)'s checkout is not on a PR's branch. So a chat marks each
-linked open PR whatever its head on the forge. It also marks its linked issue,
-or the chat itself when nothing is linked.
+The checkout a
+[space without a worktree](workspaces.md#spaces-without-a-worktree) runs in is
+not on a PR's branch. So the space marks each linked open PR whatever its head
+on the forge. It also marks its linked issue, or the space itself when nothing
+is linked.
 
-`list --no-worktree` shows a marked chat as `ready`. `inbox` lists its marks, and
-`list --json` lists them as the chat's `review`.
+`list --no-worktree` shows a marked space without a worktree as `ready`.
+`inbox` lists its marks, and `list --json` lists them as the space's `review`.
 
-The [review gate](reviews.md#review-gates) does not apply to a chat's marks.
+The [review gate](reviews.md#review-gates) does not apply to these marks.
 
-A chat's `hooks.post_ready` runs where the chat works: its repository's
-checkout. It gets the repository's `[env]`, whose
-`{path}` is that directory and `{repo}` the repository. A chat has no
-`{workspace}`, `{branch}` or ports.
+`hooks.post_ready` runs where the space works: its repository's checkout. It
+gets the repository's `[env]`, whose `{path}` is that directory and `{repo}`
+the repository. A space without a worktree has no `{workspace}`, `{branch}` or
+ports.

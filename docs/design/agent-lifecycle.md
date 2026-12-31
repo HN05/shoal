@@ -171,9 +171,9 @@ when the model reaches for it.
   `shoal ready`, and has the agent end its turn. The question then reaches the
   coordinator, the inbox and Quay as a thread.
 
-Claude Code's own plan mode is separate from Shoal's planning chat.
-Keep both of Claude Code's plan tools available so a user who enters
-that mode can still leave it through `ExitPlanMode`.
+Claude Code's own plan mode is separate from Shoal's plan space. Keep both of
+Claude Code's plan tools available so a user who enters that mode can still
+leave it through `ExitPlanMode`.
 
 ## Timers and `shoal sleep`
 

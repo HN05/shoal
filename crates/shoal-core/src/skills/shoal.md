@@ -1,6 +1,6 @@
 ---
 name: shoal
-description: What Shoal's commands do, for agents in a Shoal workspace or chat and for sessions outside one — start and coordinate agents, open, change, watch and review issues and PRs, mark work ready, ask the user, hand back files, finish with `shoal done`, sync the default branch, create workspaces without an agent, and reserve ports, simulators, containers, resource permits and secrets.
+description: What Shoal's commands do, for agents in a Shoal space and for sessions outside one — start and coordinate agents, open, change, watch and review issues and PRs, mark work ready, ask the user, hand back files, finish with `shoal done`, sync the default branch, create workspaces without an agent, and reserve ports, simulators, containers, resource permits and secrets.
 ---
 
 # Shoal
@@ -13,8 +13,9 @@ for the agents it launches. Elsewhere, pass `--json`.
 
 ## Spaces and scope
 
-A space is a workspace or a chat. A workspace has its own worktree and branch;
-a chat has neither. Spaces form a tree, and each has at most one parent.
+A space can have a repository, a worktree and a branch. A workspace has its
+own worktree and branch; a space without a worktree has neither. Spaces form a
+tree, and each has at most one parent.
 
 An agent Shoal launches reads every space and controls its own space and the
 spaces below it. A command that only reads a space, such as `status`, `diff`
@@ -25,9 +26,9 @@ needs to control it. Its `read_any_space`
 approval of the command lets it reach the space it names, `deny` never. A
 refusal to act on a space it reads names the space's coordinator to ask
 instead.
-Only the user's own terminal is unscoped. A master session is a chat without a
-repository, which `shoal start --mode orchestrate` starts in `root_dir`. That
-mode holds `control_any_space` at `direct`.
+Only the user's own terminal is unscoped. A master session is a space without
+a repository, which `shoal start --mode orchestrate` starts in `root_dir`.
+That mode holds `control_any_space` at `direct`.
 
 Space commands such as `status`, `log`, `progress`, `done`, `stop` and
 `set` default to your own space even after you change directories.
@@ -180,8 +181,8 @@ before the first forwarded option as the task.
 An issue or PR comes whole, with its comments, reviews and checks as
 `shoal view` shows them. Shoal reports every later change, so the agent needs
 no `shoal view` of it. A run starts in the workspace of its PR or branch.
-A run on the default branch or a tag starts in a chat named after it.
-The space links the run as related.
+A run on the default branch or a tag starts in a space without a worktree
+named after it. The space links the run as related.
 
 Every start starts an agent: the one `--agent` names, else the best available
 profile of the agent tiers, `agents.ranking` or `agents.default`, else one
@@ -246,10 +247,10 @@ on a new branch from the default branch. A master session creates children in
 any registered repository.
 
 Agents start detached from inside a space, and wherever there is no terminal,
-such as in a tool call. A chat-mode start returns once the chat is recorded,
-with its agent's queue entry; the agent queue opens the chat in a background
-place. `--here` runs the agent in the calling terminal, once its workspace is
-prepared, until the agent exits.
+such as in a tool call. A start in a mode without a worktree returns once the
+space is recorded, with its agent's queue entry; the agent queue opens the
+space in a background place. `--here` runs the agent in the calling terminal,
+once its workspace is prepared, until the agent exits.
 
 `--fork` starts the child's agent from a fork of your session, so give it only
 its task with `--prompt`. With the same model, the child reads your prompt cache
@@ -284,15 +285,16 @@ set a space's priority, at most your own space's. `--recursive` sets the
 priority of the spaces below it too.
 
 `--add-blocker <space|queued agent|issue>`, repeatable, holds the agent, in a
-workspace or a chat, until that work is done: a space or issue by its
-selector, such as `s12` or `i42`, a PR or CI run by its selector or URL, and
-a queued agent by its entry's ID. A chat without a repository takes an
-issue's URL. Modes with `implements = true`, by default `worker` and
+workspace or a space without a worktree, until that work is done: a space or
+issue by its selector, such as `s12` or `i42`, a PR or CI run by its selector
+or URL, and a queued agent by its entry's ID. A space without a repository
+takes an issue's URL. Modes with `implements = true`, by default `worker` and
 `coordinate`, assign the issue they start on. Other modes link it as related.
 An implementing agent waits at launch and while running when every assigned
 issue has an open blocker. Shoal checks forge dependencies and the issue's
-"Blocked by" section. A task or prompt leaves blockers unchanged. A new workspace waits without a worktree, listed as
-`preparation blocked`. A blocker only holds the agent: the new branch starts from the default branch, or from
+"Blocked by" section. A task or prompt leaves blockers unchanged. A new
+workspace waits without a worktree, listed as `preparation blocked`. A blocker
+only holds the agent: the new branch starts from the default branch, or from
 `--base`. `blockers` lists what still blocks the agent.
 
 Use `shoal start --label ios` to label a new space. Use `shoal set s12 --add-label release --remove-label ios` to edit a
@@ -303,9 +305,9 @@ groups them by machine and `r:ios/s/labels` shows the spaces in repositories
 labelled `ios`. Built-in state labels are read-only. Only the user edits
 shared repository labels with `shoal set r12 --add-label ios`.
 
-Use `shoal set [space]` to change the blockers of a workspace or chat you
-control, even before launch. Use the same targets as `start`. Repeat either
-flag and give one optional one-line `--reason` for the additions. For example,
+Use `shoal set [space]` to change the blockers of a space you control, even
+before launch. Use the same targets as `start`. Repeat either flag and give
+one optional one-line `--reason` for the additions. For example,
 
 ```sh
 shoal set s119 --remove-blocker i4626 --add-blocker i4630
@@ -334,9 +336,9 @@ shoal start --branch api-part --base <space> --prompt "…"  # Stacked on that s
 shoal start --copy --prompt "…"            # A copy of this workspace's files
 ```
 
-A start inside a space creates a child of the current space, a workspace or a
-chat, or of the space `--parent` names. The child has its own worktree, branch,
-setup and agent, which receives its issue and PR activity.
+A start inside a space creates a child of the current space, or of the space
+`--parent` names. The child has its own worktree, branch, setup and agent, which
+receives its issue and PR activity.
 
 A start in a mode with `branch = false` opens a workspace at a commit, with no
 branch or PR. Its agent cannot push until `shoal branch create` gives it a
@@ -363,7 +365,7 @@ shoal convert --agent codex -- "<note>" # Codex takes this space's work over
 `convert [mode] [space]` changes a space's mode, its agent tool, or both. The
 space keeps its number, name, parent, children, links, threads, files,
 progress and worktree. One without a worktree stays without: the agent of a
-chat converted to `worker` adds its own. An agent converts its own space and
+space converted to `worker` adds its own. An agent converts its own space and
 the spaces below it.
 
 A running agent changes once its turn ends, a stopped or asleep one without
@@ -395,13 +397,13 @@ branch at the ref `--at` names. `--adopt PATH` takes over a linked worktree
 Shoal does not own in place, from a workspace or the user's terminal. Its setup runs before the command returns,
 unless `--skip-setup`. `--path` places it at a new directory, and
 `--git-profile` applies a named Git profile. In a worktree, your space
-writes and holds the new one while you go on working where you are. In a chat, the new worktree becomes yours, and you
-restart there after this turn, resuming your session in the mode you have.
-`--issue` links and assigns the issue to your space first; without a branch
-or `--issue`, your space's linked issue names the branch. A space without a
-repository of its own, such as space 0 in the user's terminal or an
-orchestrator's chat, holds the new worktree, in `--repo` or the current
-checkout's repository.
+writes and holds the new one while you go on working where you are. In a space
+without a worktree, the new worktree becomes yours, and you restart there
+after this turn, resuming your session in the mode you have. `--issue` links
+and assigns the issue to your space first; without a branch or `--issue`, your
+space's linked issue names the branch. A space without a repository of its
+own, such as space 0 in the user's terminal or an orchestrator's space, holds
+the new worktree, in `--repo` or the current checkout's repository.
 
 ## Remove a worktree
 
@@ -440,14 +442,14 @@ shoal send s.//s "<text>" --yes     # Each space below yours
 shoal send <thread> "<answer>"      # In a thread it holds you in
 shoal stop <child>                  # --skip-children stops only the child
 shoal interrupt <child>             # Cancel its agent's turn, keeping it running
-shoal restart <child>               # Its agent, a workspace's or a chat's
-shoal resume <child>                # Bring back its agent, a workspace's or a chat's
+shoal restart <child>               # Its agent
+shoal resume <child>                # Bring back its agent
 shoal restore --discard-agent <child>  # Discard its stopped agent instead
 shoal files <child>
 shoal absorb <child> [--into <space>] [--force]
 ```
 
-These commands act on the agent of a workspace or a chat alike:
+These commands act on a space's agent:
 
 - `stop` stops the child's agent and the agents below it, keeping their
   sessions. It cancels agents queued to start there.
@@ -725,8 +727,7 @@ The body shows an image or video where it references the file as
 `![alt](FILE)`, and links any other file there.
 
 `shoal diff pr12`, `r2/pr12`, a PR's URL, or `pr` for the linked PR prints the
-PR's diff as its forge serves it, which `git apply` accepts, in a workspace or a
-chat.
+PR's diff as its forge serves it, which `git apply` accepts, in any space.
 
 `shoal view` numbers each comment as a post. `shoal send pr<N>/post<M>`
 replies in the thread of a review comment's post, and
@@ -824,7 +825,8 @@ item directly. Either may edit its title and description first. The decision
 arrives as a message. It names the opened item, or for a denial the reason or
 the duplicate issue. A proposed issue stays after the space is removed. A
 pending PR proposal keeps the workspace from cleanup. A new commit outdates it
-until `pr open` runs again. A chat proposes issues, never PRs.
+until `pr open` runs again. A space without a worktree proposes issues, never
+PRs.
 
 When the `push` permission requires approval, `pr open` pushes nothing. It
 proposes the PR together with the push, or only the push for an open PR. Plain
@@ -928,11 +930,11 @@ selects one check's log.
 
 ### Activity of watched items
 
-A workspace or chat follows its starting issue, assigned issues, assigned and
-related PRs and linked runs. Both `shoal watch` and `shoal watch pr` include
-related PRs. Link a PR as `related` for updates without taking responsibility
-for its completion, CI or review status. Only an assigned PR supplies the
-default for `view --check`. Unlinking ends the watch.
+A space follows its starting issue, assigned issues, assigned and related PRs
+and linked runs. Both `shoal watch` and `shoal watch pr` include related PRs.
+Link a PR as `related` for updates without taking responsibility for its
+completion, CI or review status. Only an assigned PR supplies the default for
+`view --check`. Unlinking ends the watch.
 
 Shoal logs and delivers comments and reviews, edits, changes to issue
 dependencies, CI results, merge conflicts, closing, reopening, merging
@@ -1014,9 +1016,10 @@ Without `--check`, it reruns every failed check. `ci cancel` cancels running
 and waiting checks. With a run URL, both act on that one run.
 
 `ci run` starts a workflow, by its file name or its link. It runs on the
-space's branch, on the default branch for a chat, or on `--branch`. This is a
-new run, not a rerun: on Forgejo, a failed check on the PR stays failed. When
-`ci run` links the run as opened, a watch reports when it finishes.
+space's branch, on the default branch for a space without a worktree, or on
+`--branch`. This is a new run, not a rerun: on Forgejo, a failed check on the
+PR stays failed. When `ci run` links the run as opened, a watch reports when
+it finishes.
 
 A space's agent acts on the runs of the default branch, of the branches of the
 workspaces below it, and of their PRs on any commit. `--repo`, or a run's URL,
@@ -1045,15 +1048,15 @@ shoal resolve s3/t5 duplicate --of s3/t2
 ```
 
 `review request` asks a reviewer for a review of the committed HEAD.
-Uncommitted edits stay out of it. With a PR URL, or from a chat for its
-linked PR, it reviews the PR's head. The reviewer is an agent in the `review`
-mode, in a workspace of its own at the reviewed commit, below the workspace
-whose work it reviews, or at the top for a PR no workspace owns. A request
-wakes the newest reviewer the target has, its workspace moved to the new head,
-or starts one, of another agent family than the author's where one is
-available; `--agent` with another agent starts a second one. It shows in
-`shoal queue` as any agent, and sleeps between rounds. `shoal start --mode
-review` always starts a new reviewer.
+Uncommitted edits stay out of it. With a PR URL, or from a space without a
+worktree for its linked PR, it reviews the PR's head. The reviewer is an agent
+in the `review` mode, in a workspace of its own at the reviewed commit, below
+the workspace whose work it reviews, or at the top for a PR no workspace owns.
+A request wakes the newest reviewer the target has, its workspace moved to the
+new head, or starts one, of another agent family than the author's where one
+is available; `--agent` with another agent starts a second one. It shows in
+`shoal queue` as any agent, and sleeps between rounds.
+`shoal start --mode review` always starts a new reviewer.
 
 The reviewer writes its review with `thread open`, `send` and
 `review submit`. Each finding is a `review` [thread](#threads), held by the
@@ -1291,8 +1294,9 @@ else's. A generated, binary or large file is one edit without hunks.
 
 In a workspace, `thread switch` assigns your edits and mixed edits to an open
 thread you opened or hold, even on another machine. The switch lasts until
-the next switch or until the thread is resolved. In a chat, reply directly
-with `shoal send`. Chats have no edits to assign.
+the next switch or until the thread is resolved. In a space without a
+worktree, reply directly with `shoal send`. Spaces without a worktree have no
+edits to assign.
 
 After a command, Shoal lists the mixed edits it left. It also names, once,
 the untracked files that no checkpoint keeps: build output in a directory
@@ -1354,7 +1358,7 @@ unless `[cleanup.done] enabled = false`, and `--cleanup` overrides it.
 - A done workspace goes once every assigned PR has merged and contains HEAD.
 - Without a PR, it goes once its files are clean and every commit is pushed,
   on the default branch, or on the branch it builds on.
-- A done chat goes whatever PRs it watches.
+- A done space without a worktree goes whatever PRs it watches.
 
 A space that watches PRs stays while worktrees are stacked on one it writes but
 does not work in, and that would go with it.
@@ -1411,14 +1415,15 @@ exits or is stopped. `restore --checkpoint` lists a workspace's checkpoints.
 With a number, it returns to that checkpoint, after keeping the current state
 in a new one. It refuses while another command runs in the workspace.
 
-`restore <id>` reopens a removed workspace or chat below the space it was
-below, and resumes its agents; `--no-resume` leaves them for `shoal resume`.
-The picker lists local records. By ID, restore reopens the space on the
-machine that keeps its record. `--focus` attaches this terminal to the agent
-there. `--parent <space>` opens it below that space, or at the top level with
-`--parent 0`. An agent needs control of the recorded and chosen parents.
-When a space's `intermittent` machine is offline, `restore <space>` takes
-the space over here, from the copy the hub keeps, as the space's `admin` permission allows.
+`restore <id>` reopens a removed space below the space it was below, and
+resumes its agents; `--no-resume` leaves them for `shoal resume`. The picker
+lists local records. By ID, restore reopens the space on the machine that
+keeps its record. `--focus` attaches this terminal to the agent there.
+`--parent <space>` opens it below that space, or at the top level with
+`--parent 0`. An agent needs control of the recorded and chosen parents. When
+a space's `intermittent` machine is offline, `restore <space>` takes the space
+over here, from the copy the hub keeps, as the space's `admin` permission
+allows.
 
 `cleanup spaces` removes every space that automatic cleanup would remove,
 without waiting for its idle delay. `--dry-run` lists those, and says why each
@@ -1528,9 +1533,10 @@ selection succeeds without asking.
 
 `merge` merges a space's work. It merges the one open PR linked as assigned or
 opened, on the forge. Without one, it merges a workspace's committed branch
-into the default branch, locally. Several open PRs, or a chat without one,
-refuse it; closing the PR lets a workspace merge locally. A PR, such as pr12
-or 12, or its URL merges that PR, and `pr` alone the assigned one.
+into the default branch, locally. Several open PRs, or a space with
+neither a worktree nor a PR, refuse it; closing the PR lets a workspace merge
+locally. A PR, such as pr12 or 12, or its URL merges that PR, and `pr` alone
+the assigned one.
 
 A PR merges by `-X`, else by `[merge] method`, else by the repository's
 default. `--message` sets a squash merge's commit message. `--auto` merges the
@@ -1645,7 +1651,7 @@ waits for approval, or its preferred port is taken.
 Removing the workspace removes them with their volumes. With
 `start = "setup"`, they start once setup readies the workspace, before its
 post-setup hook and agent. An agent that starts there starts them when they
-are stopped. Chats have no containers.
+are stopped. Spaces without a worktree have no containers.
 
 ## Secrets
 
@@ -1669,7 +1675,7 @@ shoal demo stop tui
 
 Shoal keeps a demo's command running and restarts it when it exits. It tells
 the user how to open the demo, and `shoal demo open` and the inbox open it
-for them. Chats have no demos.
+for them. Spaces without a worktree have no demos.
 
 A preset prepares what the demo needs:
 
@@ -1698,10 +1704,10 @@ A trigger, `[triggers.NAME]` in a repository's config or the global config,
 starts an agent when its source fires. A source is, for example, a timer at
 set times, an HTTP request to the trigger's webhook route, an issue with a
 label or a space's blocker that no space has worked on for a while, or an
-open PR with a label or a requested reviewer. An unfinished space owns its assigned issues. A plan chat also owns
-its starting issue. Queued work counts before the agent starts. The agent starts
-as the user's `shoal start` would: through the agent queue, in a top-level
-space, with its mode's permissions.
+open PR with a label or a requested reviewer. An unfinished space owns its
+assigned issues. A plan space also owns its starting issue. Queued work counts
+before the agent starts. The agent starts as the user's `shoal start` would:
+through the agent queue, in a top-level space, with its mode's permissions.
 
 The commands act on the triggers of the repository you act in, or the one
 `--repo` names, and the global config's. They change a trigger's runtime

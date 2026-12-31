@@ -13,8 +13,8 @@ shoal start -m configure --prompt "Configure this machine's global config"
 shoal start -m configure --prompt "Configure my-project"
 ```
 
-A [configure chat](modes.md#the-configure-mode) asks before writing settings.
-Use `--machine` to start the chat where the files should change. For a
+A [configure space](modes.md#the-configure-mode) asks before writing settings.
+Use `--machine` to start the space where the files should change. For a
 repository, choose whether to commit the settings or
 [save them outside Git](#store-repository-config-outside-git).
 

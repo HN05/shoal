@@ -75,8 +75,8 @@ workspace, else one a terminal picks.
 ## Repository menu
 
 Press Enter to start an agent, Ctrl-A to register, Ctrl-R to rename,
-Ctrl-O to show local config, Ctrl-S to start a configuration chat or
-Ctrl-D to delete.
+Ctrl-O to show local config, Ctrl-S to start a configuration agent or Ctrl-D
+to delete.
 
 ## Default branch sync
 
@@ -126,8 +126,9 @@ shoal contribute https://github.com/owner/repo --branch fix-typo
 ```
 
 Use `contribute` for occasional work in someone else's repository. Supply
-a repository, issue, PR or branch URL. A repository URL alone starts a chat.
-The [start options](workspaces.md#branches) also apply here.
+a repository, issue, PR or branch URL. A repository URL alone starts a space
+without a worktree. The [start options](workspaces.md#branches) also apply
+here.
 
 Shoal reuses an existing registration. For a new clone without push
 access, Shoal creates or reuses a fork on GitHub, Forgejo or Gitea.
@@ -142,7 +143,8 @@ has been left for
 Something is left of it while it has:
 
 - a running `shoal contribute`;
-- a workspace, a queued agent, a chat or a pending issue proposal;
+- a workspace, a queued agent, a space without a worktree or a pending issue
+  proposal;
 - a kept branch, or a resource another repository's workspace borrows;
 - an unexpired [checkpoint](removal.md#checkpoints), removal
   record or removed space's [files](files.md);
@@ -150,8 +152,8 @@ Something is left of it while it has:
 - commits in its checkout that no branch or tag its remotes advertise has.
 
 From the start of the removal, Shoal refuses new workspaces, queued agents and
-chats in it. Once it is removed, a `repository_removed` alert tells you, and
-names your fork when the clone pushed to one.
+spaces without a worktree in it. Once it is removed, a `repository_removed`
+alert tells you, and names your fork when the clone pushed to one.
 
 The fork stays on the forge, where a later `contribute` reuses it. Delete it
 there when you no longer need it.
@@ -183,8 +185,8 @@ refuses a repository whose shared config sets `core.worktree` or
 
 **Back up anything you need before confirming.** `repo rm` stops managed
 work and permanently deletes the checkout, including an in-place checkout
-with uncommitted or unpushed changes. It removes workspaces, chats,
-resources, seeds, shared caches and local config.
+with uncommitted or unpushed changes. It removes spaces, resources, seeds,
+shared caches and local config.
 
 ```sh
 shoal repo rm web
@@ -249,10 +251,10 @@ repositories back.
 ### Confirmation and agents
 
 On a terminal, `repo move` runs [its checks](#checks-before-a-move), then lists
-the directories to move, the chats whose files move, and the commands and
-agents running in them. Then it asks. `-y`/`--yes` skips the prompt. Scripts
-and `--json` need it. `--json` returns each moved `repository`, its old
-directory as `from` and its old `workspace_paths`.
+the directories to move, the spaces without a worktree whose files move, and
+the commands and agents running in them. Then it asks. `-y`/`--yes` skips the
+prompt. Scripts and `--json` need it. `--json` returns each moved
+`repository`, its old directory as `from` and its old `workspace_paths`.
 
 The move stops those commands and agents as [`shoal stop`](load.md#shoal-stop)
 does. Once the move is done, or has failed, it queues their agents' restores
@@ -268,7 +270,8 @@ new ones.
 Shoal checks every repository before the first one moves. The move is refused
 while a repository directory has:
 
-- a running chat, queued agent launches or a starting CI job;
+- a running space without a worktree, queued agent launches or a starting CI
+  job;
 - a queued or running review, or an import reading a package into it;
 - a workspace in another lifecycle operation;
 - a checkout leased as a repository resource;
@@ -279,17 +282,18 @@ while a repository directory has:
 A Git command the daemon itself runs there counts only after Shoal has waited
 up to a minute for it.
 
-### Chats without a repository
+### Spaces without a repository
 
-The files of a [master session](chats.md#master-session) and of any other chat
-without a repository move with the repositories into the new root. They are
-its temporary directory, attached files and kept imported session files. They
-move whether the chat is running, stopped or removed, and the chat runs from
-the new root from then on. A running chat stops and restores as the agents do.
+The files of a [master session](workspaces.md#spaces-without-a-repository) and
+of any other space without a repository move with the repositories into the
+new root. They are its temporary directory, attached files and kept imported
+session files. They move whether the space is running, stopped or removed, and
+the space runs from the new root from then on. A running space without a
+worktree stops and restores as the agents do.
 
 The move deletes the `.tmp`, `.attachments`, `.sessions` and `.imports` these
-chats leave in the old root. It refuses while an import reads a package into
-that root.
+spaces without a worktree leave in the old root. It refuses while an import
+reads a package into that root.
 
 ### Interrupted moves
 

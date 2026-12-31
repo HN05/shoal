@@ -19,4 +19,4 @@ carries out this issue. Open
 each sub-issue with `--blocker <issue>` for each sub-issue it waits for, so the
 issues record their order.{relabel}
 Open follow-up issues for work the plan splits off. Writing the plan and its
-follow-ups usually finishes the chat's work; then run `shoal done --summary`.
+follow-ups usually finishes the space's work; then run `shoal done --summary`.

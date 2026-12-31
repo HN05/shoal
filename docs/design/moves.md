@@ -1,9 +1,9 @@
 # Moves
 
 A move transfers a space's identity. The source stops its agents so two
-workspaces cannot push the same branch and two chat sessions cannot
-continue independently under one ID. A [copy](#copies) gets a new ID.
-See [Moving spaces](../reference/move.md) for commands and recovery steps.
+workspaces cannot push the same branch and two sessions of one space cannot
+continue independently under one ID. A [copy](#copies) gets a new ID. See
+[Moving spaces](../reference/move.md) for commands and recovery steps.
 
 ## A removal there, a restore here
 
@@ -157,9 +157,8 @@ A workspace's copy is one of its checkpoints. The import opens it as a new
 workspace on a branch of its own. It links the original's issues, but not its
 PRs or CI runs, which belong to the original's branch.
 
-Every copied agent, a chat's included, starts from a fork of its session under
-a new ID. So the original conversation never changes, even on the same
-machine.
+Every copied agent starts from a fork of its session under a new ID. So the
+original conversation never changes, even on the same machine.
 
 A copy of an earlier checkpoint carries sessions newer than its files. The
 export, the import and the forked agents are each told so.
@@ -325,10 +324,11 @@ open the root and let the caller open descendants in parent order. Use
 the destination directory when resuming an agent because its stored
 session can still refer to paths on the source.
 
-### Chats
+### Spaces without a worktree
 
-Launch a chat in its mode under a free name in the repository checkout
-or `root_dir`. [Reader access](spaces.md#readers) stays on the source.
+Launch a space without a worktree in its mode under a free name in the
+repository checkout or `root_dir`. [Reader access](spaces.md#readers) stays on
+the source.
 
 ## Sessions
 

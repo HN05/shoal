@@ -635,10 +635,10 @@ The request uses the logins, the rate limits and the 64 MiB response bound of
 other forge requests. On Forgejo, a GET whose query sets `limit` without `page`
 reads the first page.
 
-Processes inside a workspace and a chat's agent send the request as the
-[agent account](agents.md#agent-accounts). They send only GET, unless their
-space's `api_writes` [permission](modes.md#mode-permissions) lets them send
-other methods to their space's repository:
+Processes inside a space send the request as the [agent
+account](agents.md#agent-accounts). They send only GET, unless their space's
+`api_writes` [permission](modes.md#mode-permissions) lets them send other
+methods to their space's repository:
 
 - `"direct"` sends them.
 - `"propose"` makes each an approval request, bound to its method, path and

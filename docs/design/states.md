@@ -13,9 +13,9 @@ action checks and cleanup so they agree on the facts.
 | Work | Is the assignment blocked or done? At which HEAD? |
 | Retention | Which claims could prevent unattended removal? |
 
-Chats skip worktree operations. A [task space](spaces.md#task-spaces)
-has only presence until a CI claim turns it into a workspace. Giving up
-the claim can turn it back into a task space.
+Spaces without a worktree skip worktree operations. A
+[task space](spaces.md#task-spaces) has only presence until a CI claim turns
+it into a workspace. Giving up the claim can turn it back into a task space.
 
 ## The derived state
 
@@ -42,8 +42,8 @@ An empty list of claims alone never authorizes deletion.
 
 `shoal_protocol::target_checks::TargetCheck` maps an event and a space record
 to a verdict. It reads the derived state and the facts that distinguish
-spaces with the same state, such as a chat and a ready workspace. Only a
-read that accepts any space can select a task. A removal record has its own
+spaces with the same state, such as whether a ready space has a worktree. Only
+a read that accepts any space can select a task. A removal record has its own
 restore check. A live space can still have a removal record during removal.
 
 - An accepted event passes the recorded checks. A wait names the operation
@@ -172,12 +172,13 @@ To keep a failure found with a fresh seed, regenerate with
 ### Replaying completion through the daemon
 
 [`completion.qnt`](../../crates/shoal-daemon/specs/completion.qnt)
-uses the guards and transitions of `spaces.qnt` for a chat and its child
-workspace on one machine. The [driver](../../crates/shoal-daemon/src/specs/completion.rs)
-runs the real services for blockers, questions, completion and undo. It reads
-both spaces and thread resolutions after each step. A thread closed by
-completion and one answered by the coordinator can both stop blocking removal,
-so checking retention alone would miss a wrong resolution.
+uses the guards and transitions of `spaces.qnt` for a space without a worktree
+and its child workspace on one machine. The
+[driver](../../crates/shoal-daemon/src/specs/completion.rs) runs the real
+services for blockers, questions, completion and undo. It reads both spaces
+and thread resolutions after each step. A thread closed by completion and one
+answered by the coordinator can both stop blocking removal, so checking
+retention alone would miss a wrong resolution.
 
 The scenario excludes running agents, moves and automatic removal.
 Cleanup has its own model event and the daemon's grace period keeps it

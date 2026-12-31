@@ -1,8 +1,8 @@
 # Demos
 
 Use a demo to let someone try a command in your workspace. Shoal keeps
-it running after you disconnect and restarts it when it exits. Chats
-cannot run demos.
+it running after you disconnect and restarts it when it exits. Spaces without
+a worktree cannot run demos.
 
 ```sh
 shoal demo ls

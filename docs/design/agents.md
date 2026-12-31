@@ -49,10 +49,10 @@ that directory but not remove its variable.
 ## Model and effort
 
 Without an explicit agent, [tiers](#agent-tiers) select the profile. Every
-new launch, including chats, reviews and gates, resolves model and effort
-independently. Explicit launch values override the profile and its bases.
-Terminal launchers pass them through `model_args` and `effort_args`.
-[ACP agents](#acp-agents) use session options.
+new launch, including spaces without a worktree, reviews and gates, resolves
+model and effort independently. Explicit launch values override the profile
+and its bases. Terminal launchers pass them through `model_args` and
+`effort_args`. [ACP agents](#acp-agents) use session options.
 
 A shared value applies only when the launcher can pass that argument. A
 missing template for an explicit or inherited profile value prevents the
@@ -119,7 +119,7 @@ The agents' service orders what spans I/O with
   does.
 - An agent's admission claims its space until the daemon tracks the agent. A
   conversion claims it while it picks the agent that carries on and records
-  itself, so no agent starts in a workspace that becomes a chat.
+  itself, so no agent starts in a workspace that loses its worktree.
 - An agent's hand-over claims its space while a conversion, a stop or a
   removal replaces or ends the agent. It comes before any other claim or gate
   of the space, and a [conversion](spaces.md#the-agent-moves-after-its-turn)
@@ -152,7 +152,7 @@ usually a broken install or login, which a daemon restart is a fair time to
 try again. A start of the profile clears the mark.
 
 A start's agent settings become the space's own once its agent starts, since a
-chat's record does not exist before then. The agents' crate keeps a space's
+space's record does not exist before then. The agents' crate keeps a space's
 own settings, which the queue and the switch read, beside the space's other
 agent records.
 
@@ -292,13 +292,12 @@ Agents launch through the [execution wrapper](execution.md). Claude Code and
 Codex keep their own sandbox and approval settings. Shoal adds what its own
 commands need.
 
-Every Codex launch, chats included, turns on network access in its
-workspace-write sandbox, whatever the configured command. The agent needs the
-daemon's socket, and Codex allows a socket only along with the network.
+Every Codex launch turns on network access in its workspace-write sandbox,
+whatever the configured command. The agent needs the daemon's socket, and
+Codex allows a socket only along with the network.
 
-Every Claude agent, chats included, may run the Shoal commands that finish its
-assignment. Completion thus never depends on the check of Claude Code's auto
-mode.
+Every Claude agent may run the Shoal commands that finish its assignment.
+Completion thus never depends on the check of Claude Code's auto mode.
 
 A workspace agent's settings tell auto mode that the workspace's branch,
 commits and PR are the agent's own work. They do so in an
@@ -309,32 +308,30 @@ command, where an allow rule would pass every push.
 
 Auto mode judges a Bash call as a whole, so it may refuse a pipe, list, loop
 or substitution that holds a `shoal` command when the `shoal` command alone
-would pass. Every Claude agent, chats included, then gets a note before its
-next model request. The note tells it to run each `shoal` command the call held
-as a call of its own before it reports the refusal or asks the user. A
-`PermissionDenied` hook records such a refused call in the agent's temporary
-directory, and the `PostToolBatch` hook of its batch prints the note, so
-neither asks the daemon. A refused lone `shoal` command gets no note, and Shoal
-changes no call before auto mode judges it. The check errs towards a note,
-since a needless one costs the agent little. Codex has no auto-mode check and
-gets no note.
+would pass. Every Claude agent then gets a note before its next model request.
+The note tells it to run each `shoal` command the call held as a call of its
+own before it reports the refusal or asks the user. A `PermissionDenied` hook
+records such a refused call in the agent's temporary directory, and the
+`PostToolBatch` hook of its batch prints the note, so neither asks the daemon.
+A refused lone `shoal` command gets no note, and Shoal changes no call before
+auto mode judges it. The check errs towards a note, since a needless one costs
+the agent little. Codex has no auto-mode check and gets no note.
 
 ## Working directories
 
-Every agent, chats included, gets the `agents.dirs` entries as working
-directories. It thus reads what the tools it runs leave there, such as in
-`/tmp`, without a permission prompt. The agent of a workspace or of a chat
-of a repository also gets the repository's workspaces directory. It thus works
-in the child workspaces it creates there without leaving its sandbox or
-permission rules. A chat without a repository coordinates across
-repositories, so it gets the workspaces directory of every repository
-registered on its machine. Claude Code runs Git without asking only in
-directories it gets so. Shoal reads the repositories at each launch, restart
-and resume, so a chat gets a repository registered while it runs at its next
-restart. The scope rules, not these directories, decide what a chat may do to
-a space.
+Every agent gets the `agents.dirs` entries as working directories. It thus
+reads what the tools it runs leave there, such as in `/tmp`, without a
+permission prompt. The agent of a space with a repository also gets the
+repository's workspaces directory. It thus works in the child workspaces it
+creates there without leaving its sandbox or permission rules. A space without
+a repository coordinates across repositories, so it gets the workspaces
+directory of every repository registered on its machine. Claude Code runs Git
+without asking only in directories it gets so. Shoal reads the repositories at
+each launch, restart and resume, so it gets a repository registered while it
+runs at its next restart. The scope rules, not these directories, decide what
+an agent may do to a space.
 
-A chat without a repository works on its machine as a whole, so one whose
+A space without a repository works on its machine as a whole, so one whose
 mode does not deny `admin` also gets the global config's directory.
 `config set` writes the file from the agent's own process, at once or once its
 request is approved, and a sandbox would keep it out.
@@ -363,12 +360,11 @@ new path. Both keep other project settings.
 
 The operation edits the tools' default configs and each config location an
 agent ran with. The daemon records those locations, inherited variables
-included, when the CLI trusts its space there. A chat without a repository
-records its location for each repository whose workspaces directory it
-trusts. It cannot find them later: a
-renamed or removed space, or a changed `[env]`, no longer resolves to them, and
-the daemon never reads a caller's environment. A removal forgets the locations
-after cleanup, when no agent can add one.
+included, when the CLI trusts its space there. A space without a repository
+records its location for each repository whose workspaces directory it trusts.
+It cannot find them later: a renamed or removed space, or a changed `[env]`,
+no longer resolves to them, and the daemon never reads a caller's environment.
+A removal forgets the locations after cleanup, when no agent can add one.
 
 A failure is logged and alerts the user, and never fails the removal or move.
 A development build changes only the configs in a home that is not the user's
@@ -472,8 +468,8 @@ own configuration thus stays the user's.
 Every report counts from when its hook made it. A workspace keeps the latest
 report. A report from a tracked execution shows only while that execution runs,
 and ends with its record. A report from outside lasts until another replaces it
-or the space goes. A chat's late report counts only while the chat runs the
-agent that made it.
+or the space goes. A late report from an agent without a worktree counts only
+while its space still runs that agent.
 
 Each change and each end of a workspace's state is a journal event. Repeating
 the current state is no change, and keeps its start time.

@@ -1,8 +1,9 @@
 # Workspaces
 
 Start a workspace for an agent to edit files in its own Git worktree.
-For discussion, [start a chat](chats.md). To use another checkout without
-starting another agent, [add a worktree](#add-a-worktree).
+For discussion,
+[start a space without a worktree](#spaces-without-a-worktree). To use another
+checkout without starting another agent, [add a worktree](#add-a-worktree).
 
 ```sh
 shoal start my-project --branch fix-login
@@ -71,18 +72,18 @@ run of each workflow and ref whose latest attempt failed.
 - A run on a branch other than the default branch opens that branch as
   `--branch` does.
 - A run on the default branch, a tag or no branch names no work, so the start
-  begins as a chat in its mode.
+  begins as a space without a worktree in its mode.
 
-A mode that starts a chat starts one on any run. The mode is `--mode`'s, else
-the default; a PR's labels choose none. A run refuses `--issue`, `--pr`,
-`--branch`, `--copy`, `--in` and a second link.
+A mode that starts a space without a worktree starts one on any run. The mode
+is `--mode`'s, else the default; a PR's labels choose none. A run refuses
+`--issue`, `--pr`, `--branch`, `--copy`, `--in` and a second link.
 
 The new or reopened space links the run as related, so its watch reports later
 attempts. Its agent starts on the run: its workflow, number, ref, URL, commit,
-state and failed jobs, with a pointer to `shoal view ci` for their logs. A chat
-on a run is named `<workflow> run <number> on <ref>` unless `--name` names it.
-A scoped caller's run of another repository is refused as
-[`shoal link ci`](links.md#select-items) refuses it.
+state and failed jobs, with a pointer to `shoal view ci` for their logs. A
+space without a worktree on a run is named `<workflow> run <number> on <ref>`
+unless `--name` names it. A scoped caller's run of another repository is
+refused as [`shoal link ci`](links.md#select-items) refuses it.
 
 ### Branch links
 
@@ -103,13 +104,14 @@ A branch that already has a workspace takes the start into that workspace, as
 workspace reopens without setup, hooks or refresh. A branch checked out
 anywhere else, including the registered checkout's `main`, is refused.
 
-A start that names no branch, issue, PR or copy begins as a [chat](chats.md) in
-its mode, `worker` by default, under the chat's default name. This includes the
-picker's "Create a new branch" and a start without a terminal. The mode tells
-its agent to give the chat a worktree with
-[`shoal worktree add <branch>`](chats.md#give-a-chat-a-worktree)
-once it knows the work, before it changes any files. That worktree starts from
-the start's `--base`, unless the command names another. Flags that only a new
+A start that names no branch, issue, PR or copy begins
+[without a worktree](#spaces-without-a-worktree) in its mode, `worker` by
+default, under the space's default name. This includes the picker's "Create a
+new branch" and a start without a terminal. The mode tells its agent to give
+the space a worktree with
+[`shoal worktree add <branch>`](#a-space-without-a-worktree-gets-one) once it
+knows the work, before it changes any files. That worktree starts from the
+start's `--base`, unless the command names another. Flags that only a new
 branch takes, such as `--path`, are refused there.
 
 On a terminal, `shoal start` offers repositories, most recently used first. It
@@ -145,12 +147,12 @@ a commit whose short ID has only digits.
 `--base` resolves when the worktree is created, which for a start the
 [queue](queue.md#preparations-that-wait) holds is once the start leaves it. A
 space's branch is read then, as it is at that moment. Until the space has a
-branch with a worktree, such as a chat that has yet to become a workspace or a
+branch with a worktree, such as one whose agent has yet to add a worktree or a
 workspace still preparing, the preparation waits. A space removed before then
 fails the creation, which the new workspace's coordinator hears of, as a base
-ref that is gone does. A start without a worktree records its `--base` instead,
-and `shoal worktree add` is refused while no worktree can build on it. The space
-must run on the caller's machine, where the start then stays.
+ref that is gone does. A start without a worktree records its `--base`
+instead, and `shoal worktree add` is refused while no worktree can build on
+it. The space must run on the caller's machine, where the start then stays.
 
 A workspace on an existing branch diffs against the local default branch, or
 against its opening commit when it is on that branch or it is unavailable.
@@ -188,6 +190,78 @@ state, a checkout, a workspace or another repository's directory, is refused.
 Reopening a workspace accepts its current path but cannot move it. A custom
 location has the same setup, ownership and cleanup rules as the default one.
 
+## Spaces without a worktree
+
+```sh
+shoal start my-project --mode chat
+shoal start my-project --mode plan --issue 42
+shoal start --mode chat --read 7 --prompt "Review the changes in space 7"
+```
+
+Start a space without a worktree to discuss a repository or coordinate work.
+Its agent runs in the repository's registered checkout. Modes with
+`worktree = false` start one, such as `chat`, `plan` and `coordinate`. Name a
+repository, use an issue URL, start in a checkout or pick a repository. The
+agent's launcher must use only placeholders available there.
+
+You and other spaces share the checkout, so Shoal refuses the edit tools of a
+Claude Code or Codex agent there. The agent [adds a
+worktree](#a-space-without-a-worktree-gets-one) first. To look at another
+space's live work, committed and uncommitted, start the space with `--read`,
+or give it [read access](#give-a-space-access-to-a-worktree) while it runs.
+
+`--issue` links the issue, and the space takes the issue's title as its name.
+The agent starts on the issue with its mode's instructions. `--issue` without
+a value offers the open issues, only those with the mode's `label` where the
+mode has one. Without a task or item, the agent waits for you.
+
+Use `--here` to stay in this terminal. Otherwise the terminal host chooses the
+place. The mode's `focus` overrides `terminal.focus`. With neither set, a
+space without a worktree or a task opens focused. A clean exit of its agent
+sends no alert.
+
+### Spaces without a repository
+
+Run `shoal start --mode orchestrate` for a master session, which coordinates
+across repositories. Modes with `repository = false` use the global settings
+and start in `root_dir`. Omit repository, issue and `--in` arguments. The
+space keeps its original directory and `TMPDIR` even if the configuration
+changes. Removing it removes its descendants across all repositories.
+
+`orchestrate` holds the `control_any_space`
+[permission](modes.md#permitted-actions) at `"direct"`, so its scope reaches
+every space on the machine, under the [scoped workspace
+commands](modes.md#scoped-workspace-commands) rules. It lists and reads them,
+sends their agents alerts, opens threads with them and answers theirs, stops,
+queues and removes them, and resumes the agents it or the spaces below it
+stopped. It decides only the requests routed to it, with a grant. Merging, PR
+verdicts, CI approval and your alerts stay with you.
+
+`--repo`, or an issue or PR URL, names the registered repository a command
+acts in. There the space:
+
+- reads, opens, comments on, labels and edits issues,
+- comments on PRs,
+- lists CI runs, and reruns or cancels a PR's checks,
+- watches issues, PRs and runs,
+- sends forge API requests.
+
+It does these under its [permissions](modes.md#mode-permissions) as that
+repository's config resolves them. Its proposals go to you as that
+repository's. Through `--space` it acts on a space's items as a coordinator
+does. It opens no PRs and links nothing.
+
+In a repository that is not registered, it only opens an issue, named by its
+URL. Its `issue_other_repositories` permission, resolved in the global config,
+must be `"direct"`. It reads such a repository only through a space whose own
+repository reads it.
+
+Its attached files stay in the `.attachments` of the `root_dir` it started
+in, also when `root_dir` changes later. The daemon marks that directory with
+its state directory, as it marks `.tmp`. [`shoal repo
+move`](repo.md#move-repositories-to-a-new-root) moves both with the
+repositories. [`shoal move`](move.md) refuses such a space.
+
 ## Space names
 
 A space's name is the label that lists, tabs and notices show. It is one line
@@ -206,16 +280,16 @@ A new space takes the first of these names:
 - The title of the issue or PR it is started on or linked to.
 - For a workspace, its branch as given, or without one the base and the short
   commit, such as `main at 84d4405`.
-- For a chat, `<repo> <mode>`; for a master session, its mode, such as
-  `orchestrate`.
+- For a space without a worktree, `<repo> <mode>`; for a master session, its
+  mode, such as `orchestrate`.
 
 Only `shoal set --name` changes it later. A branch rename leaves it as it is, and
 `shoal restore` gives a workspace back the name it had.
 
 ### Labels
 
-Give a workspace or chat labels when you create it. Repeat each flag to
-add or remove several labels in one edit.
+Give a space labels when you create it. Repeat each flag to add or remove
+several labels in one edit.
 
 ```sh
 shoal start --label ios --label gpu=amd
@@ -276,9 +350,10 @@ and are read-only on their own kind.
 
 `shoal set [SPACE]` changes the display name, [queue priority](queue.md#priority),
 [labels](#labels), [blockers](progress.md#edit-space-blockers) and
-[agent tiers and avoided families](agents.md#agent-tiers) for a workspace or chat you
-control. The space can have an agent in any state or no agent at all. Without a target, Shoal uses the current space
-or opens a picker on a terminal. Without an edit, Shoal prompts for a name.
+[agent tiers and avoided families](agents.md#agent-tiers) for a space you
+control. The space can have an agent in any state or no agent at all. Without
+a target, Shoal uses the current space or opens a picker on a terminal.
+Without an edit, Shoal prompts for a name.
 
 ```sh
 shoal set --name "Fix admission"
@@ -320,7 +395,7 @@ from your terminal, space 0. What happens depends on that space.
 | Space | Result |
 | --- | --- |
 | Workspace | Holds the extra worktree with write access. The agent stays where it is. |
-| Repository chat | [Becomes a workspace](chats.md#give-a-chat-a-worktree) after preparation. |
+| Space without a worktree | [Becomes a workspace](#a-space-without-a-worktree-gets-one) after preparation. |
 | Space 0 or a master session | Holds the worktree in the repository selected by `--repo` or the current directory. |
 
 A space with a repository stays in that repository. The command normally
@@ -338,6 +413,36 @@ waits for [setup](setup.md). Use `--skip-setup` to defer it and
 * Use [`--copy`](create.md#copies) for current files or add `--checkpoint`
   for a saved state. A path such as `../old` copies a linked worktree.
   [`--adopt`](#adopting-a-worktree) takes ownership in place.
+
+### A space without a worktree gets one
+
+In a space with a repository and no worktree, the new worktree becomes the
+place the space works in, on its branch. A [master
+session](#spaces-without-a-repository) holds the worktree and continues in
+`root_dir`.
+
+The space keeps its number, place in the tree, links, threads, files,
+progress, `TMPDIR`, permissions and agent tool. The command waits for setup.
+If creation fails, Shoal tries to put the space back as it was. If setup
+fails, the agent stays in the checkout until [setup](setup.md#failed-setup)
+succeeds.
+
+### The agent in the new place
+
+After the current turn, Shoal forks the session into the new worktree.
+[Removing that worktree](removal.md#remove-a-worktree) moves the agent back
+to the checkout. Shoal reuses the terminal place when available and otherwise
+opens a background place. A restart failure raises a `recovery_blocked`
+alert. Use `shoal resume` to retry.
+
+A stop of the agent before then, such as `shoal stop`, keeps it down until it
+is resumed. The space still gains or loses its worktree. An agent stopped
+before it moves into a new worktree keeps its session as the space's last
+session.
+
+No new agent starts in the space until its agent has moved. `shoal resume` is
+refused while a worktree is being removed, and continues the agent in the
+checkout afterwards.
 
 ## Give a space access to a worktree
 
@@ -474,12 +579,11 @@ Explicit PR and thread operations keep their own targets.
 A scoped caller reads every space its
 [`read_any_space`](../design/permissions.md#reaching-any-space) permission
 allows. It controls its own space and the spaces below it, such as
-[child workspaces](create.md) and those a chat below opened, and beyond them
-what `control_any_space` allows. For a scoped caller, `.` and `s.` name the caller's
-own space even inside a child worktree.
-Agent hooks always report for the caller's own space. `--all`, the
-inbox and the lease listings of every workspace keep to the spaces it
-controls.
+[child workspaces](create.md) and those a space without a worktree below
+opened, and beyond them what `control_any_space` allows. For a scoped caller,
+`.` and `s.` name the caller's own space even inside a child worktree. Agent
+hooks always report for the caller's own space. `--all`, the inbox and the
+lease listings of every workspace keep to the spaces it controls.
 
 ### By its issue or PR
 
@@ -534,12 +638,12 @@ and no message.
 ### The last space
 
 `cd`, `attach` and the commands that open, show or run something in one space
-remember the spaces each acted on, across terminals, workspaces and chats
-alike. They take `-` for the latest one other than the current workspace and
-the space the command runs in. `cd` also remembers the space it leaves.
-`attach` remembers the space of each agent session that it, or a launch such
-as `start` or `claude`, showed here and left running, also on another joined
-machine, and of each place a focused `start` opened.
+remember the spaces each acted on, across terminals. They take `-` for the
+latest one other than the current workspace and the space the command runs in.
+`cd` also remembers the space it leaves. `attach` remembers the space of each
+agent session that it, or a launch such as `start` or `claude`, showed here
+and left running, also on another joined machine, and of each place a focused
+`start` opened.
 
 `-` passes over removed spaces, and `attach -` over spaces without a worktree
 whose agent no longer runs. A command that needs a worktree keeps a space
@@ -918,7 +1022,7 @@ session zmx cannot reach, and the places their terminals opened in `places`.
 - `files`, all its files, the transcript included, which Shoal finds where the
   agent's tool keeps them and never reads;
 - `continued_from`, for a session a
-  [handoff](chats.md#hand-the-work-to-another-tool) started, the `agent`,
+  [handoff](modes.md#hand-the-work-to-another-tool) started, the `agent`,
   `session` and `integration` it took over from.
 
 A session whose files are not on this machine, or of an agent whose tool Shoal
@@ -1114,16 +1218,17 @@ the fork's. The fork's PR then becomes `related`, as above.
 place, for your space, which holds it. The path is relative to the current
 directory, with `~/` allowed, and names the worktree's root. A space with a
 repository adopts only a worktree of that repository. A space without one,
-such as space 0 from your terminal or an orchestrator's chat, adopts it in
+such as space 0 from your terminal or an orchestrator's space, adopts it in
 the repository `--repo` names, else the one whose checkout owns the worktree,
 else the only one that shares its `origin` remote, else the one the current
 directory is in. The worktree is named after its local branch. Adopting takes
 the [`admin` permission](modes.md#permitted-actions) in the repository the
 worktree goes in.
 
-A chat with a repository adopts no worktree: a chat that cannot move into
-its new worktree has that worktree removed, which must never be yours. `--copy <path>` gives it a
-copy instead, or adopt the worktree from your terminal or a workspace.
+A space without a worktree with a repository adopts no worktree: a space
+without a worktree that cannot move into its new worktree has that worktree
+removed, which must never be yours. `--copy <path>` gives it a copy instead,
+or adopt the worktree from your terminal or a workspace.
 
 Adoption refuses a worktree a workspace records, an ownership conflict, a
 main checkout, a detached or locked worktree, and a path that overlaps a

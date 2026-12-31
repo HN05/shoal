@@ -92,7 +92,7 @@ can discard a trigger. Unreadable trigger declarations withhold the affected
 scope's secrets. Global failures withhold all agent secrets; repository failures
 withhold local secrets. Webhook signing-secret discovery also checks the
 checkout file strictly, including for workspaces whose file lacks that trigger.
-These exclusions apply to workspaces and chats until the files are repaired.
+These exclusions apply to spaces until the files are repaired.
 
 ## Sharing across a hub
 
@@ -151,6 +151,6 @@ table renders a space's identity and reserved ports into variables the user
 names. Shoal does not manage the tool that reads them.
 
 `[env]` layers by variable name. Shoal renders it once, when an execution or
-hook starts. A chat leaves unset a variable that names a field the chat lacks,
-such as `{workspace}`, instead of keeping the placeholder, which would give
-every chat the same value.
+hook starts. A space without a worktree leaves unset a variable that names a
+field the space lacks, such as `{workspace}`, instead of keeping the
+placeholder, which would give every space the same value.

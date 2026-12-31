@@ -122,14 +122,16 @@ a new launch.
 
 Use `shoal start --add-blocker s91` with a start target. Repeat the flag
 for spaces, queued agent IDs or forge items such as `i41`, `pr7` and `ci3`.
-A repository-free chat needs forge URLs. Use `--base` separately to build
-on a dependency's branch. Neither `--now` nor `--focus` can wait for blockers.
+A space without a repository needs forge URLs. Use `--base` separately to
+build on a dependency's branch. Neither `--now` nor `--focus` can wait for
+blockers.
 
 A workspace must be done at its current HEAD. Another commit can block
-dependents again. A chat must be done. Removing unfinished work can leave
-the wait in place. Find the permanent ID with `shoal progress --space s3`
-and use [shoal set](progress.md#edit-space-blockers) to remove or replace
-it, even if another space has reused the number.
+dependents again. A space without a worktree must be done. Removing unfinished
+work can leave the wait in place. Find the permanent ID with
+`shoal progress --space s3` and use
+[shoal set](progress.md#edit-space-blockers) to remove or replace it, even if
+another space has reused the number.
 
 Implementing modes also check forge dependencies and the issue's
 “Blocked by” section. The agent waits while every assigned issue is
@@ -147,9 +149,9 @@ still runs its setup first, without waiting for a [seed build](setup.md#new-work
 
 ### Who holds a slot
 
-A heavy agent in a workspace or chat holds a slot while starting, running
-or awaiting reattachment. Saved recovery work can also hold one. Done
-spaces, last sessions and restores waiting for an update hold none.
+A heavy agent holds a slot while starting, running or awaiting reattachment.
+Saved recovery work can also hold one. Done spaces, last sessions and restores
+waiting for an update hold none.
 
 A machine reserves a slot for a pooled heavy launch from bid through setup.
 It releases the slot if it loses the bid or a dependency blocks the assigned
@@ -311,14 +313,15 @@ Shoal breaks ties in the following order.
 An area is a label with the
 [`[issue] area_prefix`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#issues).
 A workspace holds the areas of its assigned issues and PRs until it is
-removed. A chat holds none.
+removed. A space without a worktree holds none.
 
 ### Rank taken from other work
 
 Priority and tier can rise independently through chains of dependencies.
 Check the source shown beside each in `shoal queue`. A blocker, child,
 thread holder, base workspace or lease holder can inherit rank from the
-work it delays. Chats pass children only an applicable priority.
+work it delays. Spaces without a worktree pass children only an applicable
+priority.
 
 A command takes the rank of each command blocked on a file lock it holds,
 shown as `blocked on a lock it holds`, and of the work waiting for an

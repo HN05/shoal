@@ -159,7 +159,7 @@ shared settings and setup with an agent.
 ## More workflows
 
 - [Start an agent](docs/reference/agents.md) on an issue or use a
-  [chat](docs/reference/chats.md) without a new worktree.
+  [space without a worktree](docs/reference/workspaces.md#spaces-without-a-worktree).
 - [Review changes](docs/reference/reviews.md), [follow a PR](docs/reference/issues.md),
   [inspect CI](docs/reference/ci.md) or [merge locally](docs/reference/branches.md).
 - [Share resources](docs/reference/resources.md). Use the port or simulator

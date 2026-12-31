@@ -162,7 +162,7 @@ autosquash rebase, so the series stays reviewable commit by commit. The next
 request lists each earlier finding with its commit, and the reviewer checks a
 `fixed` finding against that commit's new version.
 
-## Reviews of PRs and chats
+## Reviews of PRs
 
 ### A PR is reviewed in its workspace
 
@@ -183,14 +183,14 @@ A scoped caller's reviewer of such a PR goes below the caller's space
 instead, since a scoped caller creates nothing outside its scope. A request
 of a PR whose workspace the caller's scope does not reach is refused.
 
-### A chat reviews its linked PR
+### A space reviews its linked PR
 
-A chat has no worktree or branch, so it has no changes of its own to review. A
-request from a chat reviews its one linked PR. A chat's reviews are those of
-its linked PRs. The daemon finds them in the workspaces of the chat's
-repository, and answers within the caller's scope: a listing holds those in
-workspaces the caller reads, and a cancellation or publication takes one in a
-workspace the caller controls.
+A space without a worktree has no changes of its own to review. A request from
+it reviews its one linked PR, and its reviews are those of its linked PRs. The
+daemon finds them in the workspaces of the space's repository, and answers
+within the caller's scope: a listing holds those in workspaces the caller
+reads, and a cancellation or publication takes one in a workspace the caller
+controls.
 
 ## Reviews a space writes
 
@@ -347,9 +347,9 @@ so a replayed series can show success without waiting for the poll.
 A PR's reviews are those of the workspace a review request of it finds: the
 one that owns its head branch, or for a fork's PR the one at a commit made
 for it, else the PR's top-level reviewer. So a space that links a PR it does
-not own, such as a chat, posts the statuses of the reviews that owner keeps.
-The machine that keeps those reviews and polls the PR posts, as the agent
-account.
+not own, such as a space without a worktree, posts the statuses of the reviews
+that owner keeps. The machine that keeps those reviews and polls the PR posts,
+as the agent account.
 
 ## Publishing
 
@@ -493,13 +493,13 @@ comment in a thread linked to a finding or one that opens a thread in such
 a review. Every forge's poll marks those parts of its reviews, each line
 comment with the thread it is in.
 
-The poll still reports edits, replies in threads no finding links, PR
-comments and the activity of a chat's PRs. It also reports GitLab's and
-Bitbucket's verdicts, since they carry no time and the import skips one a
-person gives again. It leaves out nothing until this daemon's sync has read
-the PR, which names the agent account, and recorded its baseline, since the
-import delivers nothing before. A review the poll leaves out arrives with
-the sync's next read, at most two minutes later.
+The poll still reports edits, replies in threads no finding links, PR comments
+and the activity of PRs that a space without a worktree watches. It also reports
+GitLab's and Bitbucket's verdicts, since they carry no time and the import skips
+one a person gives again. It leaves out nothing until this daemon's sync has
+read the PR, which names the agent account, and recorded its baseline, since the
+import delivers nothing before. A review the poll leaves out arrives with the
+sync's next read, at most two minutes later.
 
 ## Reviews across machines
 

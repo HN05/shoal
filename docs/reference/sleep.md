@@ -93,8 +93,8 @@ queue, which restores the agent elsewhere.
 
 ## Idle sleep
 
-An [idle](agents.md#agent-state) heavy agent, a workspace's or a chat's,
-sleeps once it has waited for you:
+An [idle](agents.md#agent-state) heavy agent sleeps once it has waited for
+you:
 
 - When you are not [engaged](#engagement) with it, it waits a few seconds
   after its turn ends.

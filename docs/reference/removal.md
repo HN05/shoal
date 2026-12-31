@@ -95,11 +95,11 @@ reopens it without a branch at the checkpoint's HEAD.
 ### Disposable spaces
 
 `--disposable` on `shoal start` creates a space that holds
-nothing worth keeping, such as the workspace a CI job runs in. A chat started
-with it is disposable too. A disposable workspace takes only a new branch: an
-existing one is refused, since removal would then delete it. A conversion
-keeps the flag, so a disposable chat becomes a disposable workspace on a new
-branch.
+nothing worth keeping, such as the workspace a CI job runs in. A space without
+a worktree started with it is disposable too. A disposable workspace takes
+only a new branch: an existing one is refused, since removal would then delete
+it. A conversion keeps the flag, so a disposable space becomes a disposable
+workspace on a new branch.
 
 Every removal deletes a disposable space without asking or inspecting its
 unsaved work: `shoal rm`, its parent's removal, and idle or other cleanup. The
@@ -170,9 +170,9 @@ worktree space 0 holds, only you do, or a space whose
 [`control_any_space` permission](modes.md#permitted-actions) allows it. A
 workspace stacked on its branch blocks removal.
 
-The workspace becomes a chat. A running agent moves to the checkout after
-its turn. A stopped agent stays stopped. Shoal releases the worker's demos,
-ports, resources, simulators and secrets. Other spaces lose access and
+The space goes on without a worktree. A running agent moves to the checkout
+after its turn. A stopped agent stays stopped. Shoal releases the worker's
+demos, ports, resources, simulators and secrets. Other spaces lose access and
 receive a `read_ended` alert, also those with access to a
 [replica](workspaces.md#give-a-space-access-to-a-worktree) on another machine.
 
@@ -271,15 +271,16 @@ A scoped caller lists the checkpoints of any workspace it
 Ordinary removal saves the parent, links, priority, mode,
 [saved watches](links.md#saved-watches) and agent recovery data. Commands
 cannot resume. A pending launch retains its blockers.
-Workspace records expire with the checkpoint. Chat records last
-`retention_days`. Disposable spaces and already deleted worktrees lack
+Workspace records expire with the checkpoint. Records of spaces without a
+worktree last `retention_days`. Disposable spaces and already deleted worktrees lack
 the usual recovery data.
 
 ### Restore a removed space
 
 `shoal restore` without a space offers the removal records this machine
-keeps, workspaces then chats. Without a terminal, or with `--json`, it lists
-them instead. To [reopen a space on another machine](network.md#commands-for-another-machines-space),
+keeps, workspaces then spaces without a worktree. Without a terminal, or with
+`--json`, it lists them instead. To
+[reopen a space on another machine](network.md#commands-for-another-machines-space),
 give its ID.
 
 A workspace's entry gives the number of its removal's checkpoint. Only the JSON
@@ -342,33 +343,35 @@ hand:
 - when the branch moved past HEAD while unsaved files would have to be applied
   to it.
 
-For a workspace converted to a chat by removing its worktree, use
-[worktree restore](#restore-a-removed-worktree). The chat still owns the
+For a space whose worktree was removed, use
+[worktree restore](#restore-a-removed-worktree). The space still owns the
 space ID.
 
-### Restore a removed chat
+### Restore a space without a worktree
 
-`shoal restore <id>` of a removed chat records it again in the place it ran:
+`shoal restore <id>` of a removed space without a worktree records it again in
+the place it ran:
 
 - the checkout,
 - the `root_dir` it ran in, which must still exist,
 - or the worktree of its workspace, which must exist and be ready.
 
 While that workspace is removed, the restore refuses and names
-`shoal restore <workspace id> <chat id>`, which opens the workspace first.
+`shoal restore <workspace id> <space id>`, which opens the workspace first.
 
-The restore links the chat's items and PRs again and gives back its attached
-files. It restores its agent as a stopped chat's, under the same flags. A chat
+The restore links the space's items and PRs again and gives back its attached
+files. It restores its agent under the same flags. A space without a worktree
 that saved nothing of its agent starts a new one, with a warning.
 
 ### Who restores
 
 A scoped process must control the recorded parent and any parent it
 chooses with `--parent`, including space 0. Without `--parent`, the restore
-fails if the recorded parent cannot take the space. A chat also needs a
-worktree the process can reach and permissions its own space holds.
-Any other removed space is the user's to restore, and the refusal says why. A
-scoped process's restore list and picker offer only the spaces it may restore.
+fails if the recorded parent cannot take the space. A space without a worktree
+also needs a worktree the process can reach and permissions its own space
+holds. Any other removed space is the user's to restore, and the refusal says
+why. A scoped process's restore list and picker offer only the spaces it may
+restore.
 
 ## Absorb a space
 
@@ -410,12 +413,12 @@ The other space takes the absorbed space's:
 Where both spaces have access to a worktree, the other space keeps the wider
 access. It holds the worktree when either space held it.
 
-Any space can take the accesses, such as a chat, a workspace of another
-repository or one without a worktree. It goes on working where it worked. The
-worktree the absorbed space worked in stays with its branch and its
-uncommitted files, and other spaces keep their access to it. A workspace
-stacked on its branch stays stacked there, and moves on
-[as before](workspaces.md#stacked-workspaces) once the branch's PR merges.
+Any space can take the accesses, also one of another repository or without a
+worktree. It goes on working where it worked. The worktree the absorbed space
+worked in stays with its branch and its uncommitted files, and other spaces
+keep their access to it. A workspace stacked on its branch stays stacked
+there, and moves on [as before](workspaces.md#stacked-workspaces) once the
+branch's PR merges.
 
 Absorb withdraws the absorbed space's pending PR proposals and push requests.
 Its issue proposals stay with the repository.
@@ -511,7 +514,7 @@ starts once its last child is gone.
 The running agent of the nearest space above with one also keeps it, in any
 turn state, while no agent of the space's own works there. That holds when no
 agent has ever started in the workspace, as in a child an agent created for its
-subagents, or when the chat's agent stopped. Once that agent above stops, the
+subagents, or when the space's agent stopped. Once that agent above stops, the
 timer starts over.
 
 Pushed means one of these:
@@ -528,11 +531,11 @@ A waiting restore of an idle agent keeps nothing when no
 Removal cancels it and keeps the agent stopped, so `shoal restore` brings the
 agent back with its space.
 
-### Chats
+### Spaces without a worktree
 
-Chats use repository settings when available. A running agent normally
-keeps the chat. A queued restore, hold or waiting thread can keep a stopped
-chat too.
+Spaces without a worktree use repository settings when available. A running
+agent normally keeps the space. A queued restore, hold or waiting thread can
+keep a stopped space too.
 
 These also keep it from idle cleanup:
 
@@ -542,18 +545,18 @@ These also keep it from idle cleanup:
 - a watched PR,
 - a space below it.
 
-Merged cleanup removes a chat whose agent has been stopped for its
-`idle_minutes` and that has no space below it. Cleanup after `shoal done`
-removes a done chat and stops its agent.
+Merged cleanup removes a space without a worktree whose agent has been stopped
+for its `idle_minutes` and that has no space below it. Cleanup after
+`shoal done` removes a done space without a worktree and stops its agent.
 
 ### Bases a space holds
 
 A space can write a worktree while it works elsewhere, such as one it
 [absorbed](#absorb-a-space). Automatic cleanup keeps a space that watches PRs
 while its removal would take such a worktree and others are stacked on it. That
-covers cleanup after `shoal done`, of chats too. The merge of the worktree's PR
-[moves them](workspaces.md#stacked-workspaces), and the space can then go. While
-they cannot move, the space's `cleanup` section shows why.
+covers cleanup after `shoal done` too. The merge of the worktree's PR
+[moves them](workspaces.md#stacked-workspaces), and the space can then go.
+While they cannot move, the space's `cleanup` section shows why.
 
 The space stays even when none of the PRs it watches comes from that worktree's
 branch. Move the stacked workspaces with `shoal branch base set`, or unlink the
@@ -599,7 +602,7 @@ These also keep it:
 - a merge, rebase or other Git operation under way,
 - open [threads](threads.md),
 - running or unknown commands,
-- a running chat in it,
+- a running space without a worktree in it,
 - directory users,
 - leases and permits,
 - where Shoal follows [merge runs](links.md#merge-runs), a merge of its PR
@@ -679,7 +682,7 @@ shoal cleanup caches --machine m2 --repo project --yes
 
 Select a [joined machine](network.md) by number, name or ID. A bare
 `--machine` selects this machine. The destination resolves `--repo`.
-You can run these commands from a chat without a repository. Space removal,
+You can run these commands from a space without a repository. Space removal,
 kept branches and the combined picker stay local.
 
 The destination previews eligible worktrees or cache directories, estimates
@@ -713,12 +716,12 @@ that would return at least 1 GiB, largest first. Name a space to reset it
 even with less to gain or a missing output.
 
 `--dry-run` shows the estimated bytes and each skip reason. Shoal skips
-chats, workspaces without a compatible snapshot, outputs with tracked files
-or on another filesystem, and worktrees with changed symbolic
-links, changed submodules or untracked nested repositories. If the outputs
-include `node_modules`, any tracked change since the snapshot's commit or unignored
-new file outside the outputs blocks the reset. Install scripts may use those
-files to generate code.
+spaces without a worktree, workspaces without a compatible snapshot, outputs
+with tracked files or on another filesystem, and worktrees with changed
+symbolic links, changed submodules or untracked nested repositories. If the
+outputs include `node_modules`, any tracked change since the snapshot's commit
+or unignored new file outside the outputs blocks the reset. Install scripts
+may use those files to generate code.
 
 Only a running `shoal run` or CI job blocks a reset for activity, including
 one in another space sharing the worktree. Queued runs, agents and terminals

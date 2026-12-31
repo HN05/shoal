@@ -82,7 +82,8 @@ A [move](../reference/repo.md#move-repositories-to-a-new-root) reserves
 the worktrees and records the destination. After interruption, finish
 updating paths and repairing Git links if the directory arrived. Otherwise
 roll back, deleting only directories with the recorded identity. Account
-for agents' trust entries and for chats that use the root directly.
+for agents' trust entries and for spaces without a worktree that use the root
+directly.
 
 Bind [deletion](../reference/repo.md#delete-a-repository) to the confirmed
 registration on each machine. Verify checkout identity and boundaries,

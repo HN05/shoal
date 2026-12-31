@@ -60,8 +60,8 @@ queued start or demo with nowhere to run.
 Inside an enabled host's pane or session, Shoal can run the agent in
 place. Use `--here` on `start` or `contribute` to keep the launch on this
 machine in this terminal. A workspace launch may still attach a zmx
-session here. A chat runs in place. Without `--here`, the hub may
-[place](network.md#placement) work elsewhere and attach you remotely.
+session here. A space without a worktree runs in place. Without `--here`, the
+hub may [place](network.md#placement) work elsewhere and attach you remotely.
 
 An in-place run returns the agent's exit code and restores terminal
 settings. With [shell integration](install.md#shell-integration), your
@@ -110,15 +110,15 @@ modes on your terminal.
 
 ### Session names and labels
 
-A workspace's session is named after the workspace's directory. A chat's
-session takes an opaque name, such as `chat-0b9c3a52`, since nothing is built
-from its name. A name in use gets `-2`, `-3` and so on. `zmx ls` and
-`zmx attach` work with these names.
+A workspace's session is named after the workspace's directory. Without a
+worktree, a space's session takes an opaque name, such as `chat-0b9c3a52`,
+since nothing is built from its name. A name in use gets `-2`, `-3` and so on.
+`zmx ls` and `zmx attach` work with these names.
 
 Each session is labelled with its owner: `shoal.workspace=<id>`, or
-`shoal.chat=<id>` once the chat is recorded. Sessions Shoal creates are also
-labelled `shoal.created=1`. An agent or chat launched in place refuses to start
-when Shoal cannot relabel its session.
+`shoal.chat=<id>` once the space is recorded. Sessions Shoal creates are also
+labelled `shoal.created=1`. An agent launched in place refuses to start when
+Shoal cannot relabel its session.
 
 ### End sessions
 
@@ -151,9 +151,9 @@ ends an agent's.
 
 [`[terminal] nested_zmx`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#terminal),
 or a host's own `nested_zmx`, runs zmx sessions inside a host's places. An
-agent or chat that would run in place in a Herdr pane, Rex block, tmux pane or
-Zellij pane then runs in a zmx session attached there. So does a demo a host
-runs in its places. The session is named and labelled as
+agent that would run in place in a Herdr pane, Rex block, tmux pane or Zellij
+pane then runs in a zmx session attached there. So does a demo a host runs in
+its places. The session is named and labelled as
 [for any launch](#session-names-and-labels).
 
 The agent looks and works as before in its place. From a terminal that host
@@ -224,14 +224,14 @@ ignores clipboard write requests from every program it displays.
 
 ### Places without a zmx session
 
-An agent or chat running in a Herdr pane counts as a session named after its
-tab. Attaching focuses the tab. From a terminal outside Herdr, it attaches a
-Herdr client to the tab's Herdr session. Inside another Herdr session, it is
+An agent running in a Herdr pane counts as a session named after its tab.
+Attaching focuses the tab. From a terminal outside Herdr, it attaches a Herdr
+client to the tab's Herdr session. Inside another Herdr session, it is
 refused.
 
-A chat running in the Happy app, or in a terminal no host serves, has no
-session. Attaching says where it runs instead. An agent launched over ACP has
-no session either; attaching shows its
+A space without a worktree running in the Happy app, or in a terminal no host
+serves, has no session. Attaching says where it runs instead. An agent
+launched over ACP has no session either; attaching shows its
 [conversation](#attach-to-an-acp-agent).
 
 ### Wake and restore on attach
@@ -245,7 +245,7 @@ For a workspace without an agent, use [`--in`](#start-a-workspaces-own-agent).
 For Happy, open the app. [ACP attach](#attach-to-an-acp-agent) shows
 the conversation and leaves a stopped agent stopped.
 
-If a [worktree change](chats.md#the-agent-in-the-new-place) moves the
+If a [worktree change](workspaces.md#the-agent-in-the-new-place) moves the
 agent, attach waits for the next session and follows it.
 
 ### Attach on another machine
@@ -280,6 +280,15 @@ start fails the attach at once, naming the machine.
 The attach exits as the one on that machine does. A space's process is refused
 it, as on this machine. An app attaches the same way through `shoal-client`,
 without a Rex app of its own.
+
+## Stop and resume
+
+Use `shoal resume 3` after an exit or explicit stop. An agent stopped for a
+daemon shutdown returns automatically. Use `shoal attach 3` or
+`shoal queue start 3` to wake a restore waiting for activity.
+
+A stopped agent's space keeps its links, files, alerts, threads, children and
+`TMPDIR`. Its undecided approvals pass up the tree.
 
 ## AI tools
 
@@ -469,13 +478,14 @@ out.
 A profile of the same harness resumes the session: Shoal copies the session's
 files where the other profile keeps its sessions, such as another
 `CLAUDE_CONFIG_DIR`, and restores the agent there. Another harness takes the
-work over as [`shoal convert --agent`](chats.md#hand-the-work-to-another-tool) hands it, told
-why. Either way the switch passes the agent queue as a restore does, and
-counts as no influence on a reviewer. Its coordinator gets one alert, such as
-`s12 switched claude-work → claude-personal: usage limit until 2026-12-22
-09:00`, and the space's log records the conversion. `shoal status` shows the
-profile each space's agent runs, or ran last; a space of another machine
-shows it while its agent runs.
+work over as [`shoal convert --agent`](modes.md#hand-the-work-to-another-tool)
+hands it, told why. Either way the switch passes the agent queue as a restore
+does, and counts as no influence on a reviewer. Its coordinator gets one
+alert, such as
+`s12 switched claude-work → claude-personal: usage limit until 2026-12-22 09:00`,
+and the space's log records the conversion. `shoal status` shows the profile
+each space's agent runs, or ran last; a space of another machine shows it
+while its agent runs.
 
 When no candidate may take the agent, a message from the user waits with the
 turn retry. You are told which limit the agent waits for and until when, and
@@ -540,8 +550,8 @@ of another tool that names one is refused. A launch profile inherits its
 base's `proxy`, and its own replaces it. A profile that takes its own login
 off its base's gateway thus sets `proxy = "retry"` or `proxy = "none"`.
 
-A chat's agent goes through the proxy as a workspace's agent does. A desktop
-app that `shoal open` hands a space to runs without it.
+Every space's agent goes through the proxy. A desktop app that `shoal open`
+hands a space to runs without it.
 
 ### Upstreams
 
@@ -697,16 +707,15 @@ gives an agent, fresh or restored, other working directories. A sandbox, or a
 setting such as Claude Code's `blockReadsOutsideWorkingDirectories`, then lets
 it work there:
 
-- every agent and chat gets each `agents.dirs` entry;
-- a workspace's agent, and a chat's of a repository, gets the repository's
-  workspaces directory, which holds the worktrees Shoal makes, a
-  workspace's [temporary directory](setup.md#temporary-directories) and the
-  local config;
-- a chat without a repository gets the workspaces directory of every
+- every agent gets each `agents.dirs` entry;
+- the agent of a space with a repository gets the repository's workspaces
+  directory, which holds the worktrees Shoal makes, a workspace's
+  [temporary directory](setup.md#temporary-directories) and the local config;
+- a space without a repository gets the workspaces directory of every
   repository registered on its machine, as of its latest launch;
-- a chat gets its temporary directory;
-- a chat without a repository whose mode, with its `--permission`, does not
-  deny `admin`, such as a [configure](config.md#set-up-config) chat, also
+- a space without a worktree gets its temporary directory;
+- a space without a repository whose mode, with its `--permission`, does not
+  deny `admin`, such as a [configure](config.md#set-up-config) space, also
   gets the global config's directory.
 
 ## Gate runs
@@ -735,13 +744,12 @@ entries. Other tools do without.
 ### Sandbox and permissions
 
 Claude and Codex run with their own sandbox and approval settings. Every Codex
-launch, chats included, adds `-c sandbox_workspace_write.network_access=true`,
-so its commands reach the daemon's socket.
+launch adds `-c sandbox_workspace_write.network_access=true`, so its commands
+reach the daemon's socket.
 
-A Claude Code agent, in a workspace or a chat, may run the `shoal` commands
-that report on and finish its assignment. It may also run
-`shoal stop --processes` and `--leftovers`, with or without `--json`. The
-daemon still limits these commands to its scope.
+A Claude Code agent may run the `shoal` commands that report on and finish its
+assignment. It may also run `shoal stop --processes` and `--leftovers`, with
+or without `--json`. The daemon still limits these commands to its scope.
 
 A workspace agent's Claude settings add an `autoMode.environment` entry, after
 Claude Code's own (`"$defaults"`). The entry names the workspace's branch, its
@@ -750,8 +758,8 @@ the rebased branch with `git push --force-with-lease`. Auto mode still judges
 every command, other pushes included.
 
 A workspace at a commit has no branch and gets no entry, and neither does a
-chat. A branch renamed or created while the agent runs reaches the entry at
-the agent's next launch.
+space without a worktree. A branch renamed or created while the agent runs
+reaches the entry at the agent's next launch.
 
 ### Trusted directories
 
@@ -764,7 +772,7 @@ directories in the tool's user config:
 - a workspace placed outside that directory;
 - for Claude, which asks about each, every other directory the launch passes
   with `--add-dir` that none of those covers, such as an `agents.dirs` entry;
-- for a chat without a repository, `root_dir`.
+- for a space without a repository, `root_dir`.
 
 Shoal creates the user config when it is missing, and keeps its other settings.
 When the update fails, Shoal warns and still launches the agent.
@@ -790,7 +798,7 @@ avoids that.
 Removing a repository removes its trust entries, whichever client removes it
 and also for a [contribution](repo.md#contributions). Shoal removes them from
 the default files. It also removes them from each file that the repository's
-agents, chats and app handoffs ran with, including one that an inherited
+agents and app handoffs ran with, including one that an inherited
 `CLAUDE_CONFIG_DIR` or `CODEX_HOME` names. Other project settings stay, and so
 do the entries for `root_dir` and for directories outside the repository.
 
@@ -804,8 +812,8 @@ An entry Shoal cannot change, on removal or a
 in:
 
 - a workspace's worktree;
-- the checkout a chat runs in;
-- `root_dir` for a chat without a repository.
+- the checkout a space without a worktree runs in;
+- `root_dir` for a space without a repository.
 
 Without `--app`, it opens the space's
 [`app.default`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#desktop-apps),
@@ -853,11 +861,11 @@ Use [attach](#attach-to-an-acp-agent) to read and send messages.
 
 ### The session
 
-The session starts in the worktree or chat directory with enabled
-[MCP servers](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#mcp-servers)
-and [extra directories](#working-directories) if supported. System text
-uses the agent's system prompt when available and otherwise precedes
-the [first message](modes.md#how-each-tool-receives-it).
+The session starts in the space's directory with enabled [MCP
+servers](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#mcp-servers)
+and [extra directories](#working-directories) if supported. System text uses the
+agent's system prompt when available and otherwise precedes the [first
+message](modes.md#how-each-tool-receives-it).
 
 ### Updates
 
@@ -964,8 +972,8 @@ commands.
 
 ### Forge requests
 
-Issue and PR changes, and other forge writes Shoal makes for a workspace or a
-chat, use the agent account. The agent account is the host's
+Issue and PR changes, and other forge writes Shoal makes for a space, use the
+agent account. The agent account is the host's
 [`agent_token`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#forges),
 with `agent_email` for a Bitbucket API token. Without an `agent_token`, Shoal
 refuses the change and names `agent_token`. Set
@@ -974,17 +982,17 @@ login.
 
 Changes you make from a registered checkout use your `user_token`.
 
-Processes inside a workspace, and a chat's agent, read issues, PRs, reviewers,
-labels, reactions and the forge's capabilities as the agent account. On a host
-without an `agent_token`, they read with your `user_token`. Anyone else reads
-with your own logins.
+Processes inside a space read issues, PRs, reviewers, labels, reactions and
+the forge's capabilities as the agent account. On a host without an
+`agent_token`, they read with your `user_token`. Anyone else reads with your
+own logins.
 
 ### Git over HTTPS
 
 Git over HTTPS to a host with an `agent_token` also uses that token, as the
-agent account. It does so for tracked agents in workspaces and chats, and for
-the pushes Shoal runs for them: `shoal pr open` and approved pushes. It covers
-fetches, pulls and pushes to every repository of that host.
+agent account. It does so for tracked agents in spaces, and for the pushes
+Shoal runs for them: `shoal pr open` and approved pushes. It covers fetches,
+pulls and pushes to every repository of that host.
 
 Their Git settings clear your credential helpers for that host only, and add
 Shoal's own. Shoal's helper asks the daemon for the token each time, so a
@@ -1125,8 +1133,8 @@ An agent whose process died, such as in a reboot, shows none, and the state ends
 with the execution's record. A state reported from outside lasts until the next
 report or the space's removal.
 
-A chat's state ends when the chat stops or is restored. A report that arrives
-while the chat is stopped is not recorded.
+Without a worktree, a space's state ends when the space stops or is restored. A
+report that arrives while the space is stopped is not recorded.
 
 Each change and each end of a workspace's state is a
 [space event](log.md#space-events). Repeating the current state is no change.

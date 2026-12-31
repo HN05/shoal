@@ -23,9 +23,9 @@ about that target. The daemon still needs the tree, permissions and grants.
 
 ### The scope token
 
-The daemon validates a token from workspace processes and chat agents.
-A chat's token lasts for the chat's lifetime. The user's terminal sends
-no token and acts as space 0. [Scope is cooperative](overview.md#scope-is-cooperative).
+The daemon validates a token from a space's processes. The token lasts for the
+space's lifetime. The user's terminal sends no token and acts as space 0.
+[Scope is cooperative](overview.md#scope-is-cooperative).
 
 Keep the token in [`ScopeToken`](../../crates/shoal-protocol/src/scope_tokens.rs)
 until transmission. Its `Debug` output is redacted, but serialization
@@ -81,9 +81,9 @@ and resumes their agents, converts and renames them, and prioritizes or cancels
 their queue entries. It talks with them through alerts and threads.
 [Spaces](spaces.md) says what a coordinator does and receives.
 
-The daemon starts the agents such a caller queues or resumes detached, a
-chat's in the place it ran in. `start --here` instead runs an agent in the
-caller's terminal, under the scope of the agent's own space.
+The daemon starts the agents such a caller queues or resumes detached, one
+without a worktree in the place it ran in. `start --here` instead runs an agent
+in the caller's terminal, under the scope of the agent's own space.
 
 ### Its own space
 
@@ -102,7 +102,7 @@ space it reads.
 A scoped caller reads the issues, PRs and CI runs of any repository. It writes
 to its own repository's: it opens and changes issues and PRs, and runs,
 reruns and cancels CI. Its CI covers the default branch and the branches of
-the workspaces its scope reaches. A chat without a repository counts every
+the workspaces its scope reaches. A space without a repository counts every
 registered repository as its own.
 
 Writes that reach further follow a permission key: issues in other
@@ -238,7 +238,7 @@ what the caller holds, for every key. It refuses a conversion that raises one
 above both. Narrowing the mode instead would leave an agent told it can do
 what its permissions deny.
 
-The parent caps the mode first, so a value it withholds is no raise. A chat
+The parent caps the mode first, so a value it withholds is no raise. A space
 without a repository resolves each action in that action's repository. The
 check covers the global config and every registered repository, since any may
 widen the mode.
@@ -296,7 +296,7 @@ Deciding is a key of its own, `decide`. A space that holds it decides any
 request of a space below as the user would, with or without a grant, even one
 routed to a space between them. It never decides its own requests. It approves
 an action only where it holds that action's key at `"direct"`. A key an
-`orchestrate` chat proposes thus never passes through a child it starts.
+`orchestrate` space proposes thus never passes through a child it starts.
 
 ### Reaching any space
 

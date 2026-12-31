@@ -20,6 +20,11 @@ effects. Only an operation that takes that plan may act on it.
 Give each module one responsibility. Split unrelated responsibilities
 before extending a module.
 
+Fold a special case into the one model as data, such as an optional property,
+a permission or a relation between records. Don't add a kind that code
+branches on. The user is space 0 with the `root` mode, and a space has an
+optional repository and worktree.
+
 Keep each function at one level of abstraction. Orchestration calls named
 domain operations. Extract lower-level details into helpers before adding
 behavior. Misplaced responsibilities block review even when tests pass.
@@ -55,8 +60,9 @@ interface method offers one provider operation. Compose them in the consumer.
 
 Use `Requester` on `&Caller` for access and account choice. Follow the
 [refusal rules](docs/design/overview.md#when-shoal-refuses-a-request).
-Support chats and workspaces through the same path for coordination and
-communication. Keep production Git access in [shoal-git](docs/design/git.md).
+Read what a space has, such as a repository or worktree, never what kind it
+is. A feature that needs a worktree refuses a space without one. Keep
+production Git access in [shoal-git](docs/design/git.md).
 
 ### Command line
 

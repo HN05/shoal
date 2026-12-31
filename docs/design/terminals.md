@@ -8,7 +8,7 @@ runs. A *place* is the pane, block or session that holds the work. See
 ## Adding a host
 
 Implement the relevant [host capabilities](../../crates/shoal-terminal/src/host.rs).
-Keep the boundary the same for agents, chats and demos.
+Keep the boundary the same for agents and demos.
 
 | Shared code decides | Host callbacks supply |
 |---|---|
@@ -58,9 +58,10 @@ The existing host integration still accepts newer personal servers.
 ## Places
 
 Keep one origin format for queue entries, saved agents, executions,
-chats and demos. It identifies the host, server, group and place, carries
-opaque host data and records whether Shoal created the place. Only the
-host interprets its data. A display label can change and is never an ID.
+spaces without a worktree and demos. It identifies the host, server, group and
+place, carries opaque host data and records whether Shoal created the place.
+Only the host interprets its data. A display label can change and is never an
+ID.
 
 ### IDs a host reuses
 
@@ -203,9 +204,10 @@ even after an agent ran in it. A record names its owner, a space of either kind.
 Every removal of a space closes its places through one operation, so no kind of
 space keeps a place it cannot close.
 
-An agent of another workspace or a chat that starts in a recorded place takes it
-over. A nested command takes nothing. A place Shoal opens for a chat is the
-chat's from its start, which the chat learns from the place's environment.
+An agent of another space that starts in a recorded place takes it over. A
+nested command takes nothing. A place Shoal opens for a space without a
+worktree is the space's from its start, which the space learns from the
+place's environment.
 
 ### Labels prove ownership of zmx sessions
 
@@ -217,8 +219,8 @@ and a close from a record checks the label.
   state directory. Daemons that share zmx thus tell their sessions apart.
 - Creation sets `shoal.created=1`, which relabelling never adds.
 - A detached session that Shoal starts labels itself once its workspace exists.
-- Relabelling replaces obsolete ownership before any agent or chat launches in
-  place. So removal keeps a session another owner reused.
+- Relabelling replaces obsolete ownership before any agent launches in place.
+  So removal keeps a session another owner reused.
 - A session from before the labels has no known origin, and Shoal leaves it
   alone.
 
@@ -286,9 +288,9 @@ directory.
 ## Nested zmx sessions
 
 `nested_zmx` runs what the user attaches to in a host's place in a zmx session
-attached there: agents, chats and demos. So any terminal reaches it, such as one
-over ssh. A block of a personal Rex server, which has no terminal client,
-becomes reachable from one.
+attached there: agents and demos. So any terminal reaches it, such as one over
+ssh. A block of a personal Rex server, which has no terminal client, becomes
+reachable from one.
 
 The option is off by default. A host that reads an agent's turn from its pane
 sees only zmx there.

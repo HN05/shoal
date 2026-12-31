@@ -28,7 +28,7 @@ another review after changing commits.
 | --- | --- |
 | Current workspace or `shoal review request s3` | Committed HEAD against the [diff base](branches.md#diff) |
 | `shoal review request --pr 42` or a PR URL | Pushed head against the PR base |
-| [Chat](#chat-reviews) | Its one linked PR |
+| [Space without a worktree](#reviews-of-a-linked-pr) | Its one linked PR |
 
 Later commits and uncommitted changes stay outside the request.
 Repeating a pending request for the same commit returns that review.
@@ -153,7 +153,7 @@ announce nothing more. You receive the review of a top-level reviewer, whose
 findings you hold, as a notification.
 
 A workspace whose own process cancelled the review is not told. The agent or
-chat that coordinates the workspace hears one line, such as
+space that coordinates the workspace hears one line, such as
 `fix-login: review 17 finished: 1 blocker, 2 should-fix`.
 
 ### Follow reviews
@@ -318,13 +318,14 @@ findings.
 
 [`shoal review publish`](#publish-a-review) posts a finished review on the PR.
 
-### Chat reviews
+### Reviews of a linked PR
 
-A [chat](chats.md) has no changes of its own. `review request` from a chat, or
-naming one, reviews the chat's one linked PR as `--pr` would. A chat's reviews
-are those of its linked PRs: `review ls` lists those in workspaces you read,
-and `review cancel` cancels the pending one in a workspace you control. The
-workspace that owns the PR's branch holds their threads.
+A [space without a worktree](workspaces.md#spaces-without-a-worktree) has no
+changes of its own. `review request` from it, or naming it, reviews its one
+linked PR as `--pr` would. Its reviews are those of its linked PRs:
+`review ls` lists those in workspaces you read, and `review cancel` cancels
+the pending one in a workspace you control. The workspace that owns the PR's
+branch holds their threads.
 
 ## Your own reviews
 
@@ -410,8 +411,8 @@ shoal review publish --no-sync    # Publish without syncing the findings
 
 You need control of the reviewed workspace. By default Shoal selects
 its newest review. Use `-s` to select another space or give a specific
-review number. A chat lists reviews of its linked PRs. A workspace
-converted to a chat can still publish its earlier reviews.
+review number. A space without a worktree lists reviews of its linked PRs. A
+space whose worktree was removed can still publish its earlier reviews.
 
 A PR review publishes to its own PR. For a workspace review, exactly
 one PR must be linked as assigned or opened. Check `shoal view review`

@@ -9,7 +9,8 @@ The [mode reference](../reference/modes.md) lists built-ins and overrides.
 Settle the mode in the daemon so terminals, triggers and apps agree.
 Validate supplied arguments before asking the user to choose. Filter
 modes by repository and worktree requirements, then ask for any missing
-workspace source. Asking for a branch first would rule out chat modes.
+workspace source. Asking for a branch first would rule out modes without a
+worktree.
 
 Read configured labels when [settling a start](spaces.md#settling-a-start).
 Several matching labels require a choice. Refuse an ambiguous unattended
@@ -26,8 +27,8 @@ the start, for a repository that wants setup done before its agent runs.
 `false` gives none.
 
 A mode that sets no `worktree` gets `"agent"` when it has a repository.
-`false` would turn a custom mode that omits the key into a chat that refuses
-`--branch`.
+`false` would turn a custom mode that omits the key into a space without a
+worktree that refuses `--branch`.
 
 Both `true` and `"agent"` say the mode works in a worktree. Placement reads
 that and never who opens it, since a worker needs a machine that keeps the
@@ -103,7 +104,7 @@ receives it. A split plan hands the parent to a coordinator.
 ## The coordinate mode
 
 Coordination is a set of [instructions](../../crates/shoal-core/src/config/modes/coordinate.md)
-for an assigned chat. It uses ordinary child starts, threads and approvals.
+for an assigned space. It uses ordinary child starts, threads and approvals.
 Repositories can change the workflow without changing daemon scheduling.
 
 Keep ordering separate from ancestry. A blocker delays worktree creation.
@@ -125,8 +126,7 @@ be tested in a disposable child.
 ### Facts, not practices
 
 One skill, `shoal`, says what Shoal's commands do, what they refuse and what
-follows from them. Workspaces, chats and sessions outside Shoal read the same
-skill.
+follows from them. Spaces and sessions outside Shoal read the same skill.
 
 The skill states no practices. Those are user rules, which a user can replace,
 while an installed skill stays in step with the binary.

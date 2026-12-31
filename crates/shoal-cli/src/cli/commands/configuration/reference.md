@@ -766,11 +766,10 @@ Shoal substitutes placeholders once and keeps user arguments literal.
   options. Bases can have bases. Shoal rejects cycles and skips a shared
   `base` on its own target.
 - `env` sets and `env_remove` removes variables for the tool's tracked agents
-  and chats, after `[env]`, the agent account and secrets. Shoal merges
-  `env` by variable. Each profile can remove a variable its base set or set
-  one its base removed. A
-  `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set there is absolute or starts with
-  `~/`, and cannot be removed.
+  and spaces without a worktree, after `[env]`, the agent account and secrets.
+  Shoal merges `env` by variable. Each profile can remove a variable its base
+  set or set one its base removed. A `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set
+  there is absolute or starts with `~/`, and cannot be removed.
 - `enabled = false` turns a tool's agents off, as
   [AI tools](../../../../../../docs/reference/agents.md#ai-tools) describes.
   Happy is off until `agents.profiles.happy.enabled = true`.
@@ -811,13 +810,13 @@ default = "codex"   # "claude" (macOS), "codex" or "t3"; no default
 implements = true
 worktree = "agent"       # Or true or false; "agent" when unset, false without a repository
 branch = true            # false: a workspace at a commit, without a branch or setup
-repository = true        # false: a chat without a repository
+repository = true        # false: a space without a repository
 builds = true            # false: its agents only read, so new worktrees take no warmed outputs
 rules = ["work", "worker"]
 instructions = "Fix the findings of the latest review."
 focus = true             # Over terminal.focus for its launches; unset follows it
 idle_wake_minutes = 60   # Unset or 0 never wakes its agent
-weight = "heavy"         # "light": no heavy slot; default "heavy", "light" for the built-in chat modes
+weight = "heavy"         # "light": no heavy slot; default "heavy", "light" for the built-in modes without a worktree
 label = "needs-fixes"    # Default: unset
 
 [modes.review-fixer.permissions]
@@ -846,10 +845,10 @@ and `system` modes cannot be configured, and of `review` only
     worktree.
   - `"agent"`: a start on an issue or a task opens none. The agent reads its
     assignment, then
-    [adds its worktree](../../../../../../docs/reference/chats.md#give-a-chat-a-worktree).
+    [adds its worktree](../../../../../../docs/reference/workspaces.md#a-space-without-a-worktree-gets-one).
     A start that says where the worktree goes, such as `--branch`, `--pr` or
     `--copy`, still opens it.
-  - `false`: the agent has none, and works in a chat.
+  - `false`: the agent has none, and works in a space without a worktree.
 
   When no layer sets it, it is `"agent"` for a mode with a repository, and
   `false` for one without. `worker` takes `true` or `"agent"`, its default.
@@ -859,7 +858,7 @@ and `system` modes cannot be configured, and of `review` only
   A start in such a mode refuses what names or places a branch, such as
   `--branch`, an issue, `--pr` or `--copy`. The start opens the worktree, also
   with `worktree = "agent"`. `worker` always works on a branch.
-- `repository = false` starts a chat without a repository. Only the global
+- `repository = false` starts a space without a repository. Only the global
   config sets it. A `worktree` of `true` or `"agent"` beside it is refused.
 - `builds = false` says the mode's agents neither build nor run tests. Its new
   worktrees start without warmed caches' outputs and never wait for a warming,
@@ -875,11 +874,13 @@ and `system` modes cannot be configured, and of `review` only
 - `idle_wake_minutes` is how long the agent may stay idle before Shoal wakes
   it.
 - `weight` decides how the mode's agents take the machine's capacity, in a
-  workspace or a chat. A `light` agent starts at once, holds no
-  [heavy slot](../../../../../../docs/reference/queue.md#heavy-slots), and is never
-  stopped for load or on idle. A `heavy` agent waits for a heavy slot. The
-  built-in chat modes are light, also when set to `worktree = true`. A chat
-  without a repository takes its mode's weight from the global config.
+  workspace or a space without a worktree. A `light` agent starts at once,
+  holds no
+  [heavy slot](../../../../../../docs/reference/queue.md#heavy-slots), and is
+  never stopped for load or on idle. A `heavy` agent waits for a heavy slot.
+  The built-in modes without a worktree are light, also when set to
+  `worktree = true`. A space without a repository takes its mode's weight from
+  the global config.
 - `label` is a forge label. An issue or PR that carries it starts in this mode
   when its launch names none. No two modes may have the same label, and the
   built-in modes have none.
@@ -921,7 +922,7 @@ Rules and instructions may use these placeholders. Unknown ones stay literal.
 - `{pull}`: the number of the fork PR a workspace at a commit was made at;
   empty for any other.
 - `{pr}`: that PR's selector, such as `pr8`; empty for any other.
-- `{repo}`, for a chat.
+- `{repo}`, for a space without a worktree.
 - `{updates}`: how the agent receives issue and PR activity.
 - `{issue.number}`, `{issue.title}` and `{issue.url}` of the subject's issue.
 - `{relabel}`: a sentence that has the agent swap its own mode's `label` for
@@ -1169,7 +1170,7 @@ A repository's trigger starts in that repository. A
 [contribution](../../../../../../docs/reference/repo.md#contributions)'s
 triggers come from its local config alone. A global trigger starts in the
 registered repository its `repository` names. Without `repository`, it starts
-in a chat without a repository. Only the global file sets `repository`, and a
+in a space without a repository. Only the global file sets `repository`, and a
 global `unowned_issue` or `pull_request` trigger needs one without lookups.
 
 A higher layer's trigger replaces a lower layer's of the same name. The
@@ -1496,8 +1497,8 @@ GOCACHE = "{cache.go}"
 ```
 
 `[env]` adds variables to tracked executions, lifecycle hooks and exported
-environments, of a chat as of a workspace. A chat without a repository takes
-the global config's.
+environments, of every space. A space without a repository takes the global
+config's.
 
 Values may use these placeholders, substituted once:
 
@@ -1510,11 +1511,11 @@ Values may use these placeholders, substituted once:
   private copy of a copy cache.
 
 Unknown placeholders stay literal. Shoal never expands inserted values,
-inherited variables or shell expressions. A chat leaves a variable unset when
-its value uses a placeholder only a workspace has: `{workspace}`,
-`{workspace_path}`, `{branch}` or a port. A chat leaves one unset that uses a copy
-cache, which only a worktree has, and a chat without a repository also one
-that uses `{repo}` or any cache.
+inherited variables or shell expressions. A space without a worktree leaves a
+variable unset when its value uses a placeholder only a workspace has:
+`{workspace}`, `{workspace_path}`, `{branch}` or a port. A space without a
+worktree leaves one unset that uses a copy cache, which only a worktree has,
+and a space without a repository also one that uses `{repo}` or any cache.
 
 Names are ASCII identifiers, and `SHOAL_*` names are reserved. Values are
 strings without NUL; an empty string sets an empty value. Reserved port
@@ -1587,8 +1588,8 @@ enabled = false              # Keeps the xcode preset's caches without its serve
 ```
 
 Each `[mcp.NAME]` is a stdio MCP server that the agents of the repository's
-workspaces and chats start, beside their own. A chat without a repository
-reads the global config.
+spaces start, beside their own. A space without a repository reads the global
+config.
 
 [Presets](#setup) bring servers of their own; `xcode` brings `xcode`, which
 runs `xcrun mcpbridge`. A table with `command` defines its server whole and
@@ -1934,7 +1935,7 @@ archive_max_mb = 50  # Unsaved files an agent's exit or stop checkpoint keeps
   its log and files. It is also how long Shoal keeps checkpoints, copies that
   `shoal files` fetched from another machine, and your alerts, read or not.
   The repository of the space each is about sets it; an alert about no space,
-  or about a chat without a repository, takes the global setting.
+  or about a space without a repository, takes the global setting.
 
 Global changes apply on reload, and repository ones on the next sweep. See
 [automatic cleanup](../../../../../../docs/reference/removal.md#automatic-cleanup),

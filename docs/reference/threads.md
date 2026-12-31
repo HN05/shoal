@@ -235,7 +235,7 @@ See pr42 (Fix login, open) and s3/s (s5 (Pack old history, working); s6 (Fix CI,
 
 `--code` points a post at a file or a directory. It repeats for several.
 `:FIRST-LAST` or `:LINE` points at lines of a file. The file is in the worktree
-of a space the caller's scope reaches, or of the workspace the caller's chat
+of a space the caller's scope reaches, or of the workspace the caller's space
 runs in. A relative path is read from the current directory.
 
 A reference points at the worktree's file and does not copy it. `--attach`
@@ -290,10 +290,9 @@ now, cut at 2 KiB.
 
 ### Post from the chat
 
-`--in-chat` makes the agent's post in its own conversation, where the user
-reads it as the agent wrote it. It works for an agent with Shoal's hooks,
-Claude Code or Codex, that Shoal tracks in a workspace or runs as a chat's
-agent. Shoal refuses it for other agents.
+`--in-chat` makes the agent's post in its own conversation, where the user reads
+it as the agent wrote it. It works for an agent with Shoal's hooks, Claude Code
+or Codex, that Shoal launched in a space. Shoal refuses it for other agents.
 
 The command marks the agent's current turn, and a daemon restart keeps the
 mark. When the turn ends, the `Stop` hook passes the turn's final message,
@@ -480,7 +479,8 @@ shoal diff --thread <thread> [--since <post>]
 ### Recording
 
 Claude Code and Codex workspace hooks record edits outside ignored
-files. Chats and agents without hooks have no edit history.
+files. Spaces without a worktree and agents without hooks have no edit
+history.
 
 For a structured Claude Code patch, a hunk is mixed if the file no
 longer contains it where the tool wrote it. For shell commands,
@@ -548,9 +548,9 @@ Your own edits and mixed ones go to the thread, and someone else's to none.
   terminal picks an open one.
 
 A thread post reminds workspace agents to switch before working on it.
-In a chat, reply directly with `shoal send`. Chats have no edits to assign.
-Editors show a thread as `working` when its holder switches to it on the
-machine that keeps the thread.
+In a space without a worktree, reply directly with `shoal send`. Spaces
+without a worktree have no edits to assign. Editors show a thread as `working`
+when its holder switches to it on the machine that keeps the thread.
 
 An edit belongs to at most one thread. `thread add` puts edits into a
 thread and out of any other. `thread remove` takes them out.

@@ -26,8 +26,8 @@ From outside a space, starts are top-level. Use `--parent` to choose another
 parent you control or `--parent 0` for the top level.
 
 A workspace parent must be ready. Children stay in the parent's repository.
-From a [master session](chats.md#master-session), name the repository or
-let the copy source or current checkout supply it.
+From a [master session](workspaces.md#spaces-without-a-repository), name the
+repository or let the copy source or current checkout supply it.
 
 `--issue` reopens the workspace that already links the issue, as
 [issues](workspaces.md#issues) says. When that workspace is the parent or a
@@ -39,18 +39,19 @@ workspace for the issue instead.
 
 Use `--agent` to choose the tool and `--prompt` to assign the task.
 The [queue](queue.md) starts the agent with the child's own scope once
-preparation finishes. A child chat opens in the [background](chats.md#place).
+preparation finishes. A child without a worktree opens in the
+[background](agents.md#where-an-agent-runs).
 
 ### Fork the parent's agent
 
-`shoal start --fork` starts the parent's agent in the new space, a workspace or a
-chat, from a fork of its session. The child's agent begins with the parent's conversation, then
-the task you give it with `--prompt`. The parent's session stays unchanged.
+`shoal start --fork` starts the parent's agent in the new space from a fork of
+its session. The child's agent begins with the parent's conversation, then the
+task you give it with `--prompt`. The parent's session stays unchanged.
 
-The parent is the space, a workspace or a chat, that `--parent` names, else the
-current one. Run from an agent, `--fork` forks that agent's session. Otherwise
-it forks the session of the parent's only running agent, which must have
-reported its session through its hooks.
+The parent is the space that `--parent` names, else the current one. Run from
+an agent, `--fork` forks that agent's session. Otherwise it forks the session
+of the parent's only running agent, which must have reported its session
+through its hooks.
 
 The agent copies the session when it starts, so a queued fork includes what the
 parent did meanwhile.
@@ -133,8 +134,8 @@ to the parent.
 ## Coordinators
 
 A space's coordinator is the nearest party above it with an agent: a
-workspace's or a [chat](chats.md)'s agent, or else the user, whom space 0, the
-root of the tree, stands for.
+space's agent, or else the user, whom space 0, the root of the tree, stands
+for.
 
 The coordinator receives, as alerts naming the space:
 
@@ -160,7 +161,7 @@ A coordinator answers a thread opened below it with
 
 `shoal list` lists children indented below their parent. A space's overview
 names its parent and counts its children, which `shoal status <space>/s`
-lists. `list --json` gives, for workspaces and chats alike:
+lists. `list --json` gives, for every space:
 
 - `parent`: its `id`, `name` and, for a space with a worktree, `worktree` with
   its `branch`, or null;
@@ -173,12 +174,12 @@ shoal reparent 7 3    # 7 and the spaces below it go below 3
 shoal reparent 7 0    # 7 becomes top-level
 ```
 
-`shoal reparent <SPACE> <PARENT>` moves a workspace or chat, with the spaces
-below it, below another space. `0` as the parent makes it top-level. The
-parent takes it as it takes a new child: a ready workspace or a chat of the
-same repository, or a chat without a repository, on this machine or another
-of the hub. It is never the space itself or one below it. A space already
-below the parent stays as it is.
+`shoal reparent <SPACE> <PARENT>` moves a space, with the spaces below it,
+below another space. `0` as the parent makes it top-level. The parent takes it
+as it takes a new child: a ready workspace or a space without a worktree of
+the same repository, or a space without a repository, on this machine or
+another of the hub. It is never the space itself or one below it. A space
+already below the parent stays as it is.
 
 Only its parent changes, as [Reparenting](../design/spaces.md#reparenting)
 says; [`shoal branch base set`](workspaces.md#base-branch) changes the base.
@@ -207,10 +208,10 @@ space separately. Disposable spaces have no restore record.
 
 ### A parent's completion
 
-While a parent's `done` with cleanup stands at its HEAD, each workspace and
-chat below it goes after the [grace period](removal.md#grace-period), whatever
-its own work. Its `cleanup_reason` is `ancestor_completed`, and its removal
-records the cause `parent_completion`. A chat goes with its agent stopped.
+While a parent's `done` with cleanup stands at its HEAD, each space below it
+goes after the [grace period](removal.md#grace-period), whatever its own work.
+Its `cleanup_reason` is `ancestor_completed`, and its removal records the cause
+`parent_completion`. A space without a worktree goes with its agent stopped.
 
 These of its own keep it:
 

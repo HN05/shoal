@@ -204,8 +204,9 @@ those scopes, stopping the service can kill the workers too.
 ### Stop
 
 `shoal daemon stop` stops agents and commands as `shoal stop --all` does,
-[chats'](chats.md) agents included, so they stay down until `shoal resume`.
-Then it stops the daemon and names the `shoal resume` of the spaces it stopped.
+agents [without a worktree](workspaces.md#spaces-without-a-worktree) included,
+so they stay down until `shoal resume`. Then it stops the daemon and names the
+`shoal resume` of the spaces it stopped.
 
 Unlike `shoal stop`, it keeps the agents waiting in the
 [agent queue](queue.md) to start in existing workspaces. The next daemon starts
@@ -290,8 +291,8 @@ the worktree, is no leftover.
 
 These are never untracked processes:
 
-- the processes of tracked executions and chat agents, and those that started
-  them;
+- the processes of tracked executions and of spaces' agents, and those that
+  started them;
 - terminal session servers, such as zmx, tmux or Zellij;
 - the process that asks.
 

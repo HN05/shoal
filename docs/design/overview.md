@@ -6,8 +6,9 @@ when the work ends.
 
 ## Spaces and authority
 
-A [space](spaces.md) tracks a unit of work. A workspace has a Git worktree,
-a [chat](chats.md) runs without one of its own, and a
+A [space](spaces.md) tracks a unit of work. It
+[may have](spaces.md#what-a-space-has) a repository, a Git worktree and an
+agent. A workspace is a space with a worktree. A
 [task space](spaces.md#task-spaces) identifies work the daemon runs.
 
 Spaces form a tree rooted at [space 0](spaces.md#space-0), the user.

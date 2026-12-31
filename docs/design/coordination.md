@@ -298,8 +298,8 @@ an alert with files is refused for members there.
 A workspace being removed takes no alert. Removal decides from the alerts the
 workspace has and deletes them with it.
 
-An alert to a chat goes the way the user's own messages to it go. Its files stay
-among the chat's.
+An alert to a space without a worktree goes the way the user's own messages to
+it go. Its files are the space's.
 
 ### Files sent with an alert
 
@@ -444,7 +444,7 @@ than by separate detection.
 An agent that legitimately waits says so with
 [`shoal sleep`](agent-lifecycle.md#timers-and-shoal-sleep). A done space is
 never woken. Of the built-in modes, only `worker` sets `idle_wake_minutes`,
-since the chat modes wait for the user by design.
+since the modes without a worktree wait for the user by design.
 
 ### What Shoal types into a terminal
 
@@ -712,13 +712,13 @@ written in plain text, so that machine parses no reference in it, even one an
 entity's name holds.
 
 Joining and quoting keep each text's code where its writer put it. A text
-joined into one line, such as the user's notice of a post or a chat's final
+joined into one line, such as the user's notice of a post or a space's final
 message sent up, has its references rendered first, since joining its lines
 can change what Markdown reads as code. A quoted post of several lines starts
 a block of its own after its author, and one whose backtick pairs with none
 ends its paragraph, so the alert's own text cannot make its references code.
 
-A chat's final message sent down, or posted in a thread, keeps its first
+A space's final message sent down, or posted in a thread, keeps its first
 line's indentation, which can make that line code. A post made from a turn's
 final message resolves its references as the turn, when the turn ends. One
 that names nothing leaves the post unsent, which Shoal tells the agent.
@@ -849,10 +849,10 @@ The agent says which thread its work is for with `thread switch`. A request can
 take several turns, and Shoal cannot infer the thread from the posts it
 delivered. A switch lasts until the next one or until the thread is resolved.
 
-Thread alerts remind workspace agents to switch. Chats have no worktree,
-so they receive the reply instructions without the reminder. For a remote
-recipient, Shoal checks the hub directory after commit. If the directory
-is unavailable, Shoal still sends the alert without the reminder.
+Thread alerts remind an agent with a worktree to switch. Without one, it
+receives the reply instructions without the reminder. For a remote recipient,
+Shoal checks the hub directory after commit. If the directory is unavailable,
+Shoal still sends the alert without the reminder.
 
 The daemon of the space whose edits change owns the switch. It asks the
 thread's machine to read the thread as the caller. It checks that the thread
@@ -957,7 +957,7 @@ and says so, rather than sending both.
 
 A prompt the user submits during the turn drops an alert mark, since the final
 message then answers the user. Shoal tells the agent, which may send it again.
-A prompt in the chat marks the chat's in-chat alerts to the user read. It
+A prompt in the chat marks the space's in-chat alerts to the user read. It
 records no reply, since alerts are one-way.
 
 ## Numbers
@@ -1026,8 +1026,8 @@ does.
 ### Retention
 
 [Attachments](../reference/files.md) belong to the space, including
-chats. Withdrawing an alert or resolving a thread leaves its files
-available. A restored session can refer to any of them, so keep them
+spaces without a worktree. Withdrawing an alert or resolving a thread leaves
+its files available. A restored session can refer to any of them, so keep them
 under the same retention policy as checkpoints after removal.
 
 Reference files by record. This survives a repository move, avoids
@@ -1068,10 +1068,9 @@ is still writing.
 
 ### Owners
 
-Files are keyed by their owner's ID, which a workspace and a chat never share.
-No kind tells owners apart: an owner is gone when neither kind has the ID. A
-record of its own says how long its files stay. It is apart from a workspace's
-removal record, which a disposable workspace lacks.
+Files are keyed by the ID of the space that owns them. The owner is gone when
+no space has the ID. A record of its own says how long its files stay. It is
+apart from a workspace's removal record, which a disposable workspace lacks.
 
 ### Who attached a file
 
@@ -1082,10 +1081,9 @@ process tree sent the request. It names the agent by two things:
 - the session it reported, which outlives a restart or resume and names the
   conversation a client shows the file in.
 
-A chat's agent is recorded as a workspace's is, since it runs as an execution
-of its chat. A request forwarded from another machine names the agent its
-machine vouches for, since its execution runs there. Like scope, this is
-cooperative.
+An agent runs as an execution of its space, with a worktree or without one. A
+request forwarded from another machine names the agent its machine vouches
+for, since its execution runs there. Like scope, this is cooperative.
 
 ### The journal
 

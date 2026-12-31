@@ -299,7 +299,7 @@ default branch's tip.
 ### MCP servers
 
 A preset's MCP server reaches every Claude Code and Codex agent of the
-repository's workspaces and chats, as
+repository's spaces, as
 [`[mcp.NAME]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#mcp-servers)
 says. Claude Code receives the servers as one `--mcp-config`. Codex receives
 one `-c mcp_servers.NAME` table per server, which replaces a server of the
@@ -644,8 +644,8 @@ copy starts as a clone of the cache's snapshot; without it, it starts empty.
 A [copy](create.md#copies) of a live workspace clones that workspace's copies
 instead, and clones them again when `shoal refresh` copies its files again.
 What the worktree's commands write stays in its copy, which they keep until
-the worktree goes. A chat has no worktree, so it leaves a variable that names
-a copy cache unset.
+the worktree goes. A space without a worktree has no worktree, so it leaves a
+variable that names a copy cache unset.
 
 Removing a worktree deletes its copies. Cleanup deletes the copies that
 belong to no worktree of the repository.
@@ -658,32 +658,31 @@ Removing the repository deletes `.caches`.
 
 ## Temporary directories
 
-Every workspace and chat has its own directory for temporary files, in the
-repository directory's `.tmp`, named by the workspace's or chat's ID. Each of
-these gets it as `TMPDIR`, so their scratch files stay out of the shared
-`/tmp`:
+Every space has its own directory for temporary files, in the repository
+directory's `.tmp`, named by the space's ID. Each of these gets it as
+`TMPDIR`, so their scratch files stay out of the shared `/tmp`:
 
 - every process Shoal starts in a workspace;
 - its hooks, other than `hooks.post_remove`;
 - `shoal internal env`;
-- a chat's agent.
+- a space's agent.
 
 A `TMPDIR` in `[env]` replaces it.
 
 The daemon creates the directory when it starts a process in the workspace,
-exports its environment or records the chat. Only you can read it. For a
+exports its environment or records the space. Only you can read it. For a
 registration without a repository directory, the daemon reserves one. It marks
-`.tmp` with the repository, and refuses to start the process or chat while an
+`.tmp` with the repository, and refuses to start the process or space while an
 unmarked `.tmp` is in the way.
 
-A chat without a repository has its directory in the `.tmp` of the `root_dir`
+A space without a repository has its directory in the `.tmp` of the `root_dir`
 it started in. It stays there when `root_dir` changes, until
 [`repo move`](repo.md#move-repositories-to-a-new-root) takes it along. The
 daemon marks that `.tmp` with its state directory. A daemon with another state
 directory that shares `root_dir` neither uses nor deletes it, and starts no
-chat without a repository there.
+space without a repository there.
 
-Shoal keeps nothing in it. Removing the workspace or chat deletes the directory
-without a checkpoint. Cleanup deletes the directories that belong to no
-workspace or chat of the repository, or to no chat without a repository.
-Removing the repository deletes `.tmp`.
+Shoal keeps nothing in it. Removing the space deletes the directory without a
+checkpoint. Cleanup deletes the directories that belong to no space of the
+repository, or to no space without a repository. Removing the repository
+deletes `.tmp`.

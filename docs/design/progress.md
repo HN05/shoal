@@ -16,8 +16,9 @@ when work stops. `needs input` also takes precedence over `ready`.
 
 Check PR eligibility **when marking**. A workspace can retain links to
 old PRs and reviewers can only see commits on the forge. Skip closed
-PRs and heads that differ from HEAD, giving a reason for each. A chat
-can mark any linked open PR because its checkout need not track the PR.
+PRs and heads that differ from HEAD, giving a reason for each. A space without
+a worktree can mark any linked open PR because its checkout need not track the
+PR.
 
 Marking normally takes a PR out of draft so review bots see it.
 Withdrawing normally leaves it open for review while more changes go
@@ -80,7 +81,7 @@ wait in one edit, even after Shoal reuses the removed space's number.
 The owner combines progress blockers with the non-setup waits of the
 queued or failed launch. Each target appears once by kind and stable ID
 or URL. A queued agent names the space it opens as soon as the queue
-knows that space. The same rule applies to a chat that opens later.
+knows that space. This includes a space that opens later.
 
 `shoal set` resolves items in the target space's repository. The owner
 checks each removal against the original set, removes every matching

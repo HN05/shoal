@@ -170,7 +170,7 @@ fn repository_on(request: &Request, machine: &Machine) -> Result<(), SkippedBy> 
 
 /// The mode `chosen` among `launches` and what its start launches under: a
 /// mode without a repository starts under the global config of `capacity`
-/// alone, as `docs/design/chats.md` says, so its definition there decides;
+/// alone, as `docs/design/spaces.md` says, so its definition there decides;
 /// none where that config lacks it.
 fn launched_under<'a>(
     chosen: Option<Chosen<'a>>,

@@ -191,9 +191,9 @@ it runs the full sequence in order.
 5. It deletes the [CI cache](ci.md#cache) entries that jobs restored least
    recently, across repositories, until enough space is available.
 6. It empties the [shared caches](setup.md#shared-caches) that nothing uses.
-7. It deletes the [files](files.md) kept for removed workspaces and chats,
-   oldest first, until enough space is available. Each deletion records a
-   `results_deleted` alert.
+7. It deletes the [files](files.md) kept for removed spaces, oldest first,
+   until enough space is available. Each deletion records a `results_deleted`
+   alert.
 
 Steps 4 to 6 stop at `disk.cleanup_free_gib`. Each reset records the
 `disk_space` cause in the space log and alerts the agent without waking it.
@@ -336,8 +336,8 @@ A newer request replaces timing and merges permission changes.
 ### Select agents
 
 - A named space is restarted on whichever [joined machine](network.md) runs it.
-- `--all` selects every workspace and chat of this machine that the caller's
-  scope reaches, but its own. A space it only reads is left out.
+- `--all` selects every space of this machine that the caller's scope reaches,
+  but its own. A space it only reads is left out.
 - `--machine <number, name or ID>`, repeatable, selects every space of that machine
   instead. It skips an offline machine and names it.
 - `--agent <name>` selects only the agents of that name, on any machine.

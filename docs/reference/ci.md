@@ -15,13 +15,13 @@ shoal ci run deps.yml --branch main
 
 ## Where the commands act
 
-Select a space with `--space`. Otherwise Shoal uses the current workspace,
-chat or registered checkout, then offers a picker.
+Select a space with `--space`. Otherwise Shoal uses the current space or
+registered checkout, then offers a picker.
 
 | Context | Default for run | Default for ls | Rerun, cancel or approve |
 | --- | --- | --- | --- |
 | Workspace | Workspace branch | Workspace branch | Linked PR |
-| Chat | Default branch | Sole linked PR's head or default branch | Linked PR |
+| Space without a worktree | Default branch | Sole linked PR's head or default branch | Linked PR |
 | Registered checkout outside a space | Default branch | Default branch | Supply a run or `--pr` |
 
 ### What an agent acts on
@@ -55,9 +55,9 @@ file URLs (`…/blob/<branch>/.github/workflows/<file>` or
 `…/src/branch/<branch>/.forgejo/workflows/<file>`). File URLs select their
 branch unless overridden.
 
-Check `linked` in JSON before relying on completion alerts. A workspace
-or chat [links](links.md#ci-runs) a readable run when dispatch returns
-its URL. GitHub and Gitea omit the URL. Bitbucket lacks run reads.
+Check `linked` in JSON before relying on completion alerts. A space
+[links](links.md#ci-runs) a readable run when dispatch returns its URL. GitHub
+and Gitea omit the URL. Bitbucket lacks run reads.
 
 ## Rerun or cancel
 

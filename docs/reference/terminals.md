@@ -38,9 +38,9 @@ For launches without a terminal, see [detached agents](agents.md#detached-agents
 
 [`[terminal] default_host`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#terminal)
 names the host for launches from a terminal no host serves. Each host's section
-says where its places open. A focused start, a chat or an agent launch then
-shows its place in your terminal, as `shoal attach` does, until you
-detach. Rex shows a block of a personal server in its app instead.
+says where its places open. A focused start or an agent launch then shows its
+place in your terminal, as `shoal attach` does, until you detach. Rex shows a
+block of a personal server in its app instead.
 
 ## Queued starts
 
@@ -111,10 +111,11 @@ listener runs. The managed server ignores your personal Rex address
 and installation.
 
 On that server, each space gets a session of its own, named after the
-space, once something of it opens there: its agent, a restore, its chat
-or a demo. A start opens a window in that session, or beside your block
-when you start it from the same session. Shoal remembers each session's
-ID, so a session you create with the same label stays yours. Home is your session, which Shoal creates on demand.
+space, once something of it opens there: its agent, a restore or a demo. A
+start opens a window in that session, or beside your block when you start it
+from the same session. Shoal remembers each session's ID, so a session you
+create with the same label stays yours. Home is your session, which Shoal
+creates on demand.
 
 Renaming a space also renames its session. Renaming the session in Rex
 changes the space name too. If the new label is invalid for a space,

@@ -18,8 +18,8 @@ replacing a plan.
 
 ## Status line and steps
 
-Each workspace and chat keeps its agent's progress. Progress is a status line
-in the agent's own words and the steps of its plan, each done or not.
+Each space keeps its agent's progress. Progress is a status line in the
+agent's own words and the steps of its plan, each done or not.
 
 - The status line and each step name are one line of at most 512 bytes,
   without control characters, as an alert's text.
@@ -57,7 +57,7 @@ updates the reason. Use the same target with `--remove-blocker`.
 | Issue | `i42` | Issue URL or bare number |
 | Pull request | `pr42` | PR URL |
 | CI run | `ci42` | Run URL |
-| Workspace or chat | `s42` | Permanent space ID |
+| Space | `s42` | Permanent space ID |
 
 A space-wide blocker stops work on the whole plan. Use `--step N` on
 both commands to limit the wait to one numbered step. If all remaining
@@ -76,9 +76,9 @@ and again only if it clears and becomes blocked again.
 
 ### Edit space blockers
 
-Use `shoal set [SPACE]` for a workspace or chat you control. Repeat
-`--add-blocker` and `--remove-blocker` to change several waits at once.
-An optional one-line `--reason` applies to all additions. For example,
+Use `shoal set [SPACE]` for a space you control. Repeat `--add-blocker` and
+`--remove-blocker` to change several waits at once. An optional one-line
+`--reason` applies to all additions. For example,
 
 ```sh
 shoal set s119 --remove-blocker i4626 --add-blocker i4630
@@ -119,8 +119,8 @@ Shoal checks blockers every 30 seconds. A blocker clears once:
 - an issue closes, or a workspace of the space's repository that links it is
   done.
 - a PR merges or closes.
-- a workspace is done at its current HEAD or a chat is done, even if Shoal
-  removes the space before the next check.
+- a workspace is done at its current HEAD, or a space without a worktree is
+  done, even if Shoal removes the space before the next check.
 - a CI run passes, as after a rerun. It also clears once the newest finished
   run of its workflow on the default branch passes and started after it,
   whatever branch the blocking run was on.
@@ -179,13 +179,13 @@ space. `shoal stop` cancels the waiting restore, as it cancels other queued
 restores, and keeps the blockers. `shoal done` removes the space's blockers and
 cancels the restore.
 
-A chat's agent stops the same way. Shoal restores the chat in a background
-place once nothing blocks it or an alert wakes it, as `shoal restart` does.
-That needs a session that can be resumed, and no work the chat started still
-running outside its agent's process group. A restored chat with alerts
-waiting starts its first turn with the prompt that delivers them, as a
-workspace agent's wrapper does.
-`shoal done` on a blocked chat records its completion and keeps it stopped for
+An agent without a worktree stops the same way. Shoal restores its space in a
+background place once nothing blocks it or an alert wakes it, as `shoal restart`
+does. That needs a session that can be resumed, and no work the space started
+still running outside its agent's process group. A restored space without a
+worktree with alerts waiting starts its first turn with the prompt that delivers
+them, as a workspace agent's wrapper does. `shoal done` on a blocked space
+without a worktree records its completion and keeps it stopped for
 `shoal resume`.
 
 ## Show progress

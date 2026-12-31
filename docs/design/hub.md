@@ -774,7 +774,7 @@ never forwards a forwarded request again.
 When the owning machine finds that an action needs approval, it sends the
 permission key and the full action specification through the hub to the
 requesting space's machine. That machine matches the action's repository by
-origin so a chat without a repository checks permissions in the local
+origin so a space without a repository checks permissions in the local
 checkout. Without a match, the remote registration stays in the action's
 details and the usual permissions for an action without a local repository
 apply.
@@ -1474,9 +1474,10 @@ went away rather than handed the space over. A workspace's agent also hears
 which copy its worktree continues from, with the checkpoint kept of the
 package, and that a rebase or merge in progress there was cut off, since a
 package holds a worktree's commits and files rather than a Git operation.
-The agents of the chats the package carries hear the same of the package.
-Each alert is queued as its space opens, before the import queues the agent's
-restore, so [the first prompt carries it](moves.md#to-a-joined-machine).
+The agents of the spaces without a worktree the package carries hear the same
+of the package. Each alert is queued as its space opens, before the import
+queues the agent's restore, so
+[the first prompt carries it](moves.md#to-a-joined-machine).
 
 A machine that last reported the space moved away runs it no longer, though
 the hub lists the space there until that machine reports its end. So no
@@ -1621,10 +1622,11 @@ final packages, as a sleep sends them. It leaves out the spaces a walk-away's
 hand-over sent or sends. Its notice names the spaces with something to do as it
 read them before the stop, and those whose agent the stop saved mid-turn, as
 its record says, which the hub keeps with the record that it went dark, since
-the stop leaves no agent working and a stopped chat never reads as queued. Only
-the sending has to fit in the shutdown's window. Under logind that is its delay
-limit. For a signal it is a budget of its own, which the service's stop timeout
-adds to the drain's, so a slow hub never cuts the daemon's drain short.
+the stop leaves no agent working and a stopped space without a worktree never
+reads as queued. Only the sending has to fit in the shutdown's window. Under
+logind that is its delay limit. For a signal it is a budget of its own, which
+the service's stop timeout adds to the drain's, so a slow hub never cuts the
+daemon's drain short.
 
 The machine restores its spaces at boot. One that comes back after the hub
 took some of them over retires its copies once its link opens.
@@ -1848,11 +1850,10 @@ machine prepared it. Rebalancing running work is a [move](moves.md).
 A start that `--machine` sends elsewhere keeps the caller's
 [focus](terminals.md#focus) decision. When the start would open focused here,
 the user waits for its agent, which skips the queue there, and the caller
-attaches to it. So a chat the user talks with, or a mode with `focus = true`,
-opens in front of them on any machine. That
-machine picks the agent of a start that names none, so the caller learns it
-only from the answer, and reports a start whose agent runs in an app as a
-background start.
+attaches to it. So a space without a worktree the user talks with, or a mode
+with `focus = true`, opens in front of them on any machine. That machine picks
+the agent of a start that names none, so the caller learns it only from the
+answer, and reports a start whose agent runs in an app as a background start.
 
 A start whose agent would run in the caller's terminal is placed too, since
 the terminal attaches to an agent on any machine of the network. The machine it
@@ -2015,22 +2016,21 @@ or granted a stopped start, and `queue start` refuses it. Lists show it as
 stopped, and `shoal resume` offers it to the machines again. A stopped start
 keeps its number, name, issue and the spaces below it.
 
-The pool records an implementing start's assignments and a plan chat's
+The pool records an implementing start's assignments and a plan space's
 planning reservation separately. Each counts against a second start of the
-same kind and both count for `unowned_issue` triggers. Only assignments
-affect the forge. The hub assigns the issue while the start waits,
-under its own `[issue] assign` for the start's repository, as for a
-space of that repository started there with its agent queued. It owns that
-assignment until a claim hands it over, as a [move](moves.md) hands a space's
-assignees to the machine it went to: the grant carries the user's logins the
-hub added, the claimer takes them on as it records the space, and the hub
-forgets them once it confirms. A grant holds the issue's assignee changes, so
-the hub adds no login that the grant misses. The claimer then settles the
-assignees under its own config, as it resolves the mode and agent the caller
-left open. A removal or `queue cancel`, and a claimer that refuses the start,
-take the assignees off as a removed space's go, unless another space on the
-hub's machine works the issue.
-[Assignees on the forge](links.md#assignees-on-the-forge) says how.
+same kind and both count for `unowned_issue` triggers. Only assignments affect
+the forge. The hub assigns the issue while the start waits, under its own
+`[issue] assign` for the start's repository, as for a space of that repository
+started there with its agent queued. It owns that assignment until a claim
+hands it over, as a [move](moves.md) hands a space's assignees to the machine
+it went to: the grant carries the user's logins the hub added, the claimer
+takes them on as it records the space, and the hub forgets them once it
+confirms. A grant holds the issue's assignee changes, so the hub adds no login
+that the grant misses. The claimer then settles the assignees under its own
+config, as it resolves the mode and agent the caller left open. A removal or
+`queue cancel`, and a claimer that refuses the start, take the assignees off
+as a removed space's go, unless another space on the hub's machine works the
+issue. [Assignees on the forge](links.md#assignees-on-the-forge) says how.
 
 A child of a pooled space starts as any child does, since it needs neither
 the parent's machine nor its worktree. Removing a space takes the pooled

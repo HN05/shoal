@@ -64,7 +64,7 @@ with or without a grant. It still approves a request that a permission
 governs only where it holds that permission at `"direct"`.
 
 The request records the deciding space as its `decider`. You may still decide
-it yourself. When a chat's agent stops, or a deciding space is removed, the
+it yourself. When a space's agent stops, or a deciding space is removed, the
 requests it had not decided pass on to the next party above.
 
 ### List and decide
@@ -216,8 +216,8 @@ or `--body-file` replace what was proposed.
 
 - An issue is recorded as opened by its space, or as assigned to it when it
   was proposed with `--link`.
-- A chat's issue opens through the repository's checkout, as does an issue
-  whose space is removed.
+- The issue of a space without a worktree opens through the repository's
+  checkout, as does an issue whose space is removed.
 - A PR is linked as one that `pr open` opened.
 
 Approving returns the [convention](issues.md#repository-conventions) warnings

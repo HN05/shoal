@@ -6,7 +6,7 @@ own sub-issues on GitHub, and elsewhere the list items of a `## Sub-issues`
 section in the issue's body. If the issue names sub-issues another way, such
 as in its comments, record them first with
 `shoal issue edit <number> --add-sub-issue i<n>`. Tell the user which
-sub-issues still need a plan. Leave planning to the user. Do not start plan chats.
+sub-issues still need a plan. Leave planning to the user. Do not start plan spaces.
 
 Start an agent only for a sub-issue whose plan is settled. Use
 `shoal start --issue <number>` so the agent reports to you and the issue's

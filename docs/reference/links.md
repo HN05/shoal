@@ -18,8 +18,8 @@ shoal link i42 assigned --space 5       # link to another space
 ### Select items
 
 Use a selector or URL. A bare number could name an issue, PR or run.
-Use `--space` to pick a different workspace or chat. You may view items
-in spaces you can read and change links in spaces you control.
+Use `--space` to pick a different space. You may view items in spaces you can
+read and change links in spaces you control.
 
 By default numbers refer to the space's origin. Prefix a selector with a
 registered repository as in `r12/pr7`. Use a matching repository URL for
@@ -90,20 +90,21 @@ replace a cancelled run. Discovery continues while linked runs remain
 unfinished and can wait up to an hour for missing commits. Discovery and
 unfinished merge runs block unattended removal even after `done`.
 
-### Chats
+### Links without a worktree
 
-A chat links items in its repository's registered checkout. Modes with
-`implements = true` assign their issue. Other modes link it as related.
-A plan chat reserves the issue for planning until the chat finishes. Use
-`--yes` to start a second plan chat while the first is open.
+A space without a worktree links items in its repository's registered
+checkout. Modes with `implements = true` assign their issue. Other modes link
+it as related. A plan space reserves the issue for planning until the space
+finishes. Use `--yes` to start a second plan space while the first is open.
 
-A chat's assigned items neither complete nor remove it. Only its own
-[`done`](completion.md#done-chats) records completion.
-[Removal](removal.md#chats) says which of its links keep it from idle cleanup.
+A space's assigned items neither complete nor remove it. Only its own
+[`done`](completion.md#done-without-a-worktree) records completion.
+[Removal](removal.md#spaces-without-a-worktree) says which of its links keep
+it from idle cleanup.
 
-The activity Shoal polls for a chat's items reaches its agent with its alerts,
-through the chat's hooks, and wakes it as they do. A chat's links go with it
-when it is removed.
+The activity Shoal polls for a space's items reaches its agent with its
+alerts, through the space's hooks, and wakes it as they do. A space's links go
+with it when it is removed.
 
 ## View items
 
@@ -181,10 +182,10 @@ kind.
 without linking it or changing completion. A PR named this way may have its
 head branch in a fork.
 
-A [chat without a repository](chats.md#master-session) watches what is queued
-for it and the spaces below it, of every kind or the one given. It also watches
-an item named by its URL in that registered repository, or for a number in the
-one `--repo` names.
+A [space without a repository](workspaces.md#spaces-without-a-repository)
+watches what is queued for it and the spaces below it, of every kind or the
+one given. It also watches an item named by its URL in that registered
+repository, or for a number in the one `--repo` names.
 
 ### Polling
 
@@ -258,10 +259,10 @@ returns an `updates` array, and an `alerts` array when alerts arrived.
 
 Watches share a cursor per workspace and item, which survives restarts.
 
-When a workspace or chat gets a new assignment after its agent starts,
-the agent receives the issue or PR in one `assigned` update. This includes
-an existing PR that `pr open` finds. Shoal skips the update for items the
-same command creates and for repeated assignments.
+When a space gets a new assignment after its agent starts, the agent receives
+the issue or PR in one `assigned` update. This includes an existing PR that
+`pr open` finds. Shoal skips the update for items the same command creates and
+for repeated assignments.
 
 Linking an item or starting a new agent session marks past comments and
 edits as seen. The watch still reports failed checks, conflicts and the

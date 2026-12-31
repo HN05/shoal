@@ -35,9 +35,9 @@ workspaces from their state instead. Agent instructions make `done` the last
 step of every assignment.
 
 Record completion separately from lifecycle state and bind it to HEAD where
-there is a worktree. A new commit invalidates that evidence. Chats need
-no Git check. Reject redundant completion or undo requests so a misplaced
-signal is visible.
+there is a worktree. A new commit invalidates that evidence. Spaces without a
+worktree need no Git check. Reject redundant completion or undo requests so a
+misplaced signal is visible.
 
 Commit everything a completion changes in other subsystems in its
 transaction: the cleared blockers, the closed threads and their closing on
@@ -60,8 +60,8 @@ Keep [result files](coordination.md#retention) available after removal.
 The daemon runs `hooks.post_done` after it persists the completion and before
 cleanup. The hook comes from the normal config layers and receives the space's
 hook identity and the keep or cleanup choice. It runs where the space's agent
-works: a workspace's worktree, or the checkout a chat runs in. A
-chat without a repository runs the global config's hook in `root_dir`.
+works: a workspace's worktree, or the checkout a space without a worktree runs
+in. A space without a repository runs the global config's hook in `root_dir`.
 
 The hook is bounded in time and excludes lifecycle and permit changes. A hook
 that fails to start, fails or runs out of time fails `done` and sends an
@@ -142,14 +142,14 @@ withdrawn, since they belong to the space that goes.
 ### The removal path
 
 After stopping the agent and before deleting the worktree, Shoal checks
-completion against the current HEAD. A chat needs only its completion.
-A move or conversion keeps the work alive. Shoal saves a verified ID in
-`completed_removals` before deleting files. A retry rechecks a remaining
-worktree. If Git has removed the worktree or left its directory without
-its registration, Shoal keeps the verified result. The hub report
-only includes IDs after the live space record goes. That evidence
-survives expiry of the restore record so a late blocker check can release
-the wait. Creating a space under the same ID clears the evidence.
+completion against the current HEAD. A space without a worktree needs only its
+completion. A move or conversion keeps the work alive. Shoal saves a verified
+ID in `completed_removals` before deleting files. A retry rechecks a remaining
+worktree. If Git has removed the worktree or left its directory without its
+registration, Shoal keeps the verified result. The hub report only includes
+IDs after the live space record goes. That evidence survives expiry of the
+restore record so a late blocker check can release the wait. Creating a space
+under the same ID clears the evidence.
 
 Manual and automatic cleanup share one removal path for every space. It runs
 the space's steps, and the worktree's steps where the space has one:

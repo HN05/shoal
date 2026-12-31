@@ -1849,7 +1849,7 @@ fn chat_instructions_append_the_chat_rules_to_shoals_description() {
     let args = chat();
     assert_eq!(args[0], "--append-system-prompt");
     let description = format!(
-        "You are chatting with the user about the {name} repository in its registered\n\
+        "You are working with the user on the {name} repository in its registered\n\
          checkout at {}.",
         checkout.display()
     );

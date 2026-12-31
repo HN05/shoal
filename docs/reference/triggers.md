@@ -80,9 +80,9 @@ Use `unowned_issue` to watch open issues with a `label`, issues listed
 as space blockers (`blocking = true`), or their intersection. Global
 triggers specify a `repository`. None ship enabled.
 
-An unfinished space owns its assigned issues. A planning chat also owns
-its starting issue. Queued work counts. A discussion chat
-does not own its starting issue.
+An unfinished space owns its assigned issues. A plan space also owns its
+starting issue. Queued work counts. A discussion space does not own its
+starting issue.
 
 Shoal checks about once a minute. The issue must stay unowned and match
 for the entire `delay`. Restarts preserve elapsed time. Gaining an owner,

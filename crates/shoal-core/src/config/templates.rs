@@ -14,9 +14,10 @@ use crate::placeholders::render;
 const WORKSPACE_FACTS: &str = include_str!("templates/facts/workspace.md");
 const COMMIT_WORKSPACE_FACTS: &str = include_str!("templates/facts/commit_workspace.md");
 const FORK_PULL_WORKSPACE_FACTS: &str = include_str!("templates/facts/fork_pull_workspace.md");
-const CHECKOUT_CHAT_FACTS: &str = include_str!("templates/facts/checkout_chat.md");
-const CHECKOUT_WORK_FACTS: &str = include_str!("templates/facts/checkout_work.md");
-const ROOT_CHAT_FACTS: &str = include_str!("templates/facts/root_chat.md");
+const CHECKOUT_FACTS: &str = include_str!("templates/facts/checkout.md");
+const CHECKOUT_BEFORE_WORKTREE_FACTS: &str =
+    include_str!("templates/facts/checkout_before_worktree.md");
+const ROOT_FACTS: &str = include_str!("templates/facts/root.md");
 const SPACE_RULES: &str = include_str!("templates/space_rules.md");
 /// What the agent of a space in a repository's checkout whose mode works in a
 /// worktree is told after the space rules, until it adds that worktree.
@@ -31,9 +32,9 @@ pub(crate) fn repeats_guidance(template: &str) -> bool {
         WORKSPACE_FACTS,
         COMMIT_WORKSPACE_FACTS,
         FORK_PULL_WORKSPACE_FACTS,
-        CHECKOUT_CHAT_FACTS,
-        CHECKOUT_WORK_FACTS,
-        ROOT_CHAT_FACTS,
+        CHECKOUT_FACTS,
+        CHECKOUT_BEFORE_WORKTREE_FACTS,
+        ROOT_FACTS,
     ]
     .map(|facts| facts.lines().next().unwrap_or_default());
     template.lines().any(|line| openings.contains(&line.trim()))
@@ -222,7 +223,7 @@ fn adds_its_worktree(place: Place<'_>, mode: &modes::Mode) -> bool {
 
 fn facts(place: Place<'_>, mode: &modes::Mode) -> &'static str {
     if adds_its_worktree(place, mode) {
-        return CHECKOUT_WORK_FACTS;
+        return CHECKOUT_BEFORE_WORKTREE_FACTS;
     }
     match place {
         Place::Workspace { workspace, .. } => match fork_pull(workspace) {
@@ -231,8 +232,8 @@ fn facts(place: Place<'_>, mode: &modes::Mode) -> &'static str {
             None => COMMIT_WORKSPACE_FACTS,
         },
         Place::Chat { home, .. } => match home {
-            ChatHome::Checkout(_) => CHECKOUT_CHAT_FACTS,
-            ChatHome::Root(_) => ROOT_CHAT_FACTS,
+            ChatHome::Checkout(_) => CHECKOUT_FACTS,
+            ChatHome::Root(_) => ROOT_FACTS,
         },
     }
 }

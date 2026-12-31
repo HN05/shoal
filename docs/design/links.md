@@ -59,19 +59,19 @@ linked without its follow-up edit. Check the result after recovery.
 The [opening model](../../crates/shoal-links/specs/pull_openings.qnt)
 covers cancellation, restart and worker replacement.
 
-## Chats' links
+## Links without a worktree
 
-Key links and deliveries by space ID so chats share the workspace path.
-A chat owns no branch. Its checkout's current branch cannot select CI
-runs or justify keeping a completed chat for an unmerged PR. Assignment
-still prevents idle cleanup of the chat.
+Key links and deliveries by space ID so spaces without a worktree share the
+workspace path. A space without a worktree owns no branch. Its checkout's
+current branch cannot select CI runs or justify keeping a completed space for
+an unmerged PR. Assignment still prevents idle cleanup of the space.
 
 ## Workers of an issue
 
 Count unfinished spaces with assigned links. Forge assignees can represent
 many agents. Ignore ancestors and descendants of the claimant because
 they can coordinate one effort. Reserve planning separately through a
-plan chat's starting issue so planning and implementation can overlap.
+plan space's starting issue so planning and implementation can overlap.
 
 Check a claim before creating a space and again when recording the link
 to settle local races. Include workers from the

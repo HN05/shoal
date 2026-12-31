@@ -22,7 +22,7 @@ shoal alert list --machine m2
 ```
 
 Use the number, name or ID from `shoal network ls`. Give `--machine` alone
-for this machine. These commands work from a chat without a repository.
+for this machine. These commands work from a space without a repository.
 Choose either a machine or a space, including a space selected by issue or PR.
 Each command checks the same permissions as a local read.
 
@@ -660,22 +660,22 @@ session included. The error names the machine and when the hub last saw it.
 Where the hub keeps a package of the space, it also names `shoal restore <id>`,
 which [takes the space over](#take-over-a-space-from-an-offline-machine) here.
 
-`shoal restore <id>` [reopens a removed workspace or chat](removal.md#restore-a-removed-space)
-on the machine that keeps its record. That machine runs workspace setup and
-the post-setup hook, then resumes the saved agents unless you pass
-`--no-resume`. With `--focus`, Shoal starts one agent there at once and
-attaches your terminal here. If several stopped agents are available, you
-pick one here. If none stopped, you can pick from the saved sessions.
-The report names the machine.
+`shoal restore <id>`
+[reopens a removed space](removal.md#restore-a-removed-space) on the machine
+that keeps its record. That machine runs workspace setup and the post-setup
+hook, then resumes the saved agents unless you pass `--no-resume`. With
+`--focus`, Shoal starts one agent there at once and attaches your terminal
+here. If several stopped agents are available, you pick one here. If none
+stopped, you can pick from the saved sessions. The report names the machine.
 
 To open the space here instead, use `shoal move <id> -o FILE` followed by
 `shoal restore --from FILE` while the other machine is online.
 
 ## Start on another machine
 
-`shoal start --machine <number, name or ID>` starts a workspace or a chat on another
-joined machine. The space goes below the space `--parent` names, else below
-the caller's own, as
+`shoal start --machine <number, name or ID>` starts a space on another joined
+machine. The space goes below the space `--parent` names, else below the
+caller's own, as
 [a start on this machine](../design/spaces.md#where-a-new-space-goes) does. A
 `--machine` without a value, or one that names your own machine, starts the
 space on it, as a start the hub never [places](#placement) elsewhere.
@@ -685,7 +685,8 @@ daemon starts it as its own `shoal start` does, so the space's queue, limits,
 cleanup, ports and leases are that machine's. Its queue starts the agent in
 the background there, with that machine's agent tools and modes. `--mode`
 names one of that machine's modes, which decides whether the start makes a
-workspace or a chat. A terminal's picker lists those modes.
+workspace or a space without a worktree. A terminal's picker lists those
+modes.
 
 Your machine refuses the start before anything goes there when the hub lists
 that machine without the `--agent` it names, for the start's repository or
@@ -710,11 +711,10 @@ leave it running there.
 
 From your own terminal, a start that would open focused here starts and
 attaches the same way: one whose mode or `[terminal]` sets `focus = true`, or,
-with the setting unset, one whose agent waits for your input. So a plan chat,
-or an orchestrate chat on no task, opens in your terminal on another machine,
-as it opens focused here. An agent that runs in
-an app there, such as Happy, has no session to attach to, so the start
-returns as a background start does.
+with the setting unset, one whose agent waits for your input. So a plan space,
+or an orchestrate space on no task, opens in your terminal on another machine,
+as it opens focused here. An agent that runs in an app there, such as Happy,
+has no session to attach to, so the start returns as a background start does.
 
 `--fork` first carries the forked session's files there. That machine's agent
 tool looks for them under the repository's settings, so its agent starts from
@@ -856,11 +856,11 @@ online, and its time offline counts from the window's end.
 ## Packages on the hub
 
 An `intermittent` machine keeps the latest package of each of its workspaces
-and chats on the hub, so their work outlives the machine going away. A package
-is what [`shoal move --keep -o`](move.md) writes: a new checkpoint of a
-workspace with a bundle of its commits, its agents' session files and its
-records. The hub's package keeps the space's own ID, and the machine builds it
-without stopping its agents.
+and spaces without a worktree on the hub, so their work outlives the machine
+going away. A package is what [`shoal move --keep -o`](move.md) writes: a new
+checkpoint of a workspace with a bundle of its commits, its agents' session
+files and its records. The hub's package keeps the space's own ID, and the
+machine builds it without stopping its agents.
 
 **Check freshness before takeover.** The package may lack recent work.
 An intermittent machine checks at turn end and every ten minutes. It
@@ -906,7 +906,7 @@ that came back to the machine meanwhile stays.
 A copy that changed after the hub's package also raises a `space_diverged`
 alert, naming what opens that work. For a workspace, that is
 `shoal start --copy <id> --checkpoint <number>` with the checkpoint its
-removal kept. For a chat, it is its agents' sessions.
+removal kept. For a space without a worktree, it is its agents' sessions.
 
 A copy the machine cannot remove raises a `space_conflict` alert, naming the
 error and `shoal rm <id>`. The hub asks the machine again the next time it
@@ -1028,8 +1028,8 @@ the package lacks continues from the pushed commit, and a checkpoint named
 continues the space under its ID and queues its agents' restores, the
 launch of an agent that had yet to start and its `shoal run` commands. A
 workspace whose package carried its preparation prepares there as a new
-start. A chat in a
-workspace's worktree goes with that workspace, and only together.
+start. A space without a worktree in a workspace's worktree goes with that
+workspace, and only together.
 
 A `spaces_taken_over` alert names where each space went, and how much of the
 dark machine's work its package lacks. The events the hub held for them follow

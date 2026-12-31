@@ -37,9 +37,9 @@ on changes.
 
 ## Accounts
 
-Use the caller's scope even in a registered checkout. A chat there acts
-as an agent. An unscoped user acts with their own login. Without an
-agent token, agents can read with the user's login. Writes need an
+Use the caller's scope even in a registered checkout. A space without a
+worktree there acts as an agent. An unscoped user acts with their own login.
+Without an agent token, agents can read with the user's login. Writes need an
 explicit token or explicit reuse of the user's token.
 
 A scoped merge uses the agent account except when

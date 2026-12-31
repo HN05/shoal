@@ -1,8 +1,8 @@
 # Attached files
 
-Use `shoal files` for attachments in a workspace or [chat](chats.md).
-For a permanent copy, use `cp`. Paths printed by `--path` point to
-Shoal-managed files subject to [cleanup](#retention).
+Use `shoal files` for a space's attachments. For a permanent copy, use `cp`.
+Paths printed by `--path` point to Shoal-managed files subject to
+[cleanup](#retention).
 
 ```sh
 shoal files add 'report.md#Test results'
@@ -19,11 +19,11 @@ Replace `s12` with the source space and `37` with a record ID from
 ## Spaces and copies
 
 Use a space number or ID for a live space and the permanent ID after
-removal. From a chat agent outside a workspace, listing, adding and
-deleting default to that chat.
+removal. From an agent without a worktree, listing, adding and deleting
+default to that space.
 
 The space's machine keeps the attachment in the repository directory's
-`.attachments`. A chat without a repository uses its original `root_dir`.
+`.attachments`. A space without a repository uses its original `root_dir`.
 
 ## Pick a file
 
@@ -60,7 +60,7 @@ The source says how the file came:
 - `added`: attached with `shoal files add`.
 - `result`: handed back with [`shoal done --attach`](completion.md).
 - `handoff`: a copy of an agent's session that a
-  [handoff to another tool](chats.md#hand-the-work-to-another-tool) made.
+  [handoff to another tool](modes.md#hand-the-work-to-another-tool) made.
 - `pasted`: an image pasted into an agent through an
   [attach from another machine](network.md#paste-images-through-an-attach).
 
@@ -80,7 +80,7 @@ record with the `path` it lists.
 - `attached_by` is `{"kind": "user"}` for a file attached from outside any
   agent. A file an agent attached gives `{"kind": "agent"}` with its name as
   `agent`, its `execution` and, once the agent has reported it, its `session`,
-  a workspace's agent or a chat's.
+  a space's agent.
 - `session` describes a handoff's copy: the `agent`, `session` and
   `integration` it copies, the `file`'s path in that tool's session
   directory, and in `transcript` whether that file is the conversation itself.
@@ -120,12 +120,11 @@ control of the destination.
 **Omitting filenames deletes all attachments in the selected space.**
 Check `shoal files s12 --print` first. To delete just the copies named
 `report.md`, use `shoal files rm --space s12 report.md`. Shoal asks
-for confirmation while a workspace agent or command runs or a chat is
-running. Sending a deleted file again creates a new copy.
+for confirmation while the space's agent or a command runs. Sending a deleted
+file again creates a new copy.
 
-`shoal files rm --all` reaches every idle workspace and chat and every
-removed space. It asks first. Noninteractive and JSON calls require
-`--yes`.
+`shoal files rm --all` reaches every idle space and every removed space. It
+asks first. Noninteractive and JSON calls require `--yes`.
 
 ## Retention
 
@@ -143,11 +142,10 @@ their retention ends.
 
 ## Scope
 
-Scoped agents list and copy the files of every space they read, workspace or
-chat, as their
-[`read_any_space`](modes.md#permitted-actions) permission allows, and a
-removed space's files where they read the space it was below. They read a file
-posted in a thread they read, wherever it is kept.
+Scoped agents list and copy the files of every space they read, as their
+[`read_any_space`](modes.md#permitted-actions) permission allows, and a removed
+space's files where they read the space it was below. They read a file posted in
+a thread they read, wherever it is kept.
 
 They add and delete the files of their own space, of the spaces below it and of
 the removed spaces that were below one of those. `files add --from` reads its

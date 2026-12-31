@@ -14,6 +14,49 @@ The [command reference](../reference/workspaces.md) covers selection and
 branches. See [children and copies](../reference/create.md) for launch options
 and [cleanup](cleanup.md) for deletion and recovery.
 
+## What a space has
+
+There is one kind of space. A repository, a worktree, a branch and an agent
+are things it may have, and `chat` is only the name of a [mode](modes.md).
+An operation checks for the thing it needs and refuses a space without it:
+opening a PR needs a branch, while discussing an issue needs only the
+repository. Messages, threads, approvals and child launches need neither, so
+every space takes them through the same paths. This keeps
+[scope](permissions.md#scope) intact when a space gains or loses a worktree.
+
+A space without a worktree works in its repository's registered checkout, or
+in `root_dir` without a repository. Several can share a checkout. Starting one
+needs no new branch, worktree setup or successful sync, so the checkout may be
+offline or diverged. It can read another space's worktree without moving its
+agent. [Conversion](#conversion) changes the agent's working directory.
+
+Record a space before opening a terminal so detach instructions can name its
+number. Use the recorded place for attachment and the
+[ownership label](terminals.md#labels-prove-ownership-of-zmx-sessions) for
+removal. Names can repeat or change.
+
+A clean exit of an agent without a worktree needs no alert because the user is
+in the conversation. Its stopped session stays for
+[resume](../reference/agents.md#stop-and-resume). While it awaits an automatic
+restore it still receives its children's events. Otherwise they pass it, and
+undecided approvals go up the tree.
+
+Removing a space without a worktree has no Git state to protect. Cleanup still
+checks agent activity, saved work and other
+[retention rules](../reference/removal.md).
+
+### Spaces without a repository
+
+A mode with `repository = false` starts in `root_dir` with global settings.
+This lets one tracked agent coordinate children across repositories, as a
+master session does. The built-in `orchestrate` mode also grants
+[`control_any_space`](permissions.md#reaching-any-space) directly, which
+extends its reach beyond its subtree.
+
+Such a space has no repository for links. Resolve forge permissions in the
+target repository and keep proposals there. An unregistered repository cannot
+store a proposal, so opening an issue there requires direct permission.
+
 ## Numbers
 
 Use IDs for durable references. Names can repeat. The hub allocates short
@@ -68,8 +111,9 @@ frees its number. Ordinary cleanup must leave it alone.
 
 Use the caller's space unless it chooses a parent it controls. A repository
 parent takes children only in that repository. A workspace must be ready.
-Space 0 and [master sessions](chats.md#master-session) can coordinate across
-repositories. Reopening an existing agent in place preserves its parent.
+Space 0 and [master sessions](#spaces-without-a-repository) can coordinate
+across repositories. Reopening an existing agent in place preserves its
+parent.
 
 ### Restoring a space
 
@@ -179,7 +223,7 @@ permission at `direct`. Even `decide` cannot supply a missing permission.
 For other requests, start with the coordinator. The requester's machine
 records the decision. If it cannot verify a remote grant, the parent can
 still deny or forward the request. Reroute outstanding decisions when a
-chat stops or a decider disappears.
+space stops or a decider disappears.
 
 A request records the coordinator that acted for a requester without an
 agent of its own when it was first routed, and every later walk skips that
@@ -358,7 +402,8 @@ branch with the derived name. Repeating an association is safe. Never
 replace one silently or hide a conflict behind a branch suffix.
 
 A [CI run](../reference/workspaces.md#ci-runs) on the default branch, a tag
-or no branch identifies no working branch. Start a chat for that run.
+or no branch identifies no working branch. Start a space without a worktree
+for that run.
 
 ## Stacks
 
@@ -386,9 +431,9 @@ that would guess between branches the user chose apart.
 ## Adoption
 
 Adoption takes ownership in place and skips setup. Refuse a managed worktree
-or its marker. A repository chat cannot adopt because rollback of a failed
-conversion could delete the user's existing files. Use [reclaim](cleanup.md#lost-worktrees)
-to repair ownership at a recorded path.
+or its marker. A space with a repository and no worktree cannot adopt because
+rollback of a failed conversion could delete the user's existing files. Use
+[reclaim](cleanup.md#lost-worktrees) to repair ownership at a recorded path.
 
 ## Workspaces at a commit
 
@@ -433,19 +478,19 @@ directory, mode or agent tool. Persist the handoff so a restart can finish it.
 ### The agent moves after its turn
 
 Wait for the requesting turn to finish before stopping the agent. If creation
-fails, try once to undo the new worktree and restore the chat. A failed undo
+fails, try once to undo the new worktree and restore the space. A failed undo
 leaves a failed workspace. Once a retry takes over, never run the old undo
 against the retry's files. After creation, a setup failure waits for repair.
 
 A conversion's record is its place in line. The request returns once the
 transaction checked and recorded it, and later events carry it on: the
 turn's end, a set up worktree, a failed setup or a stop. While it waits for
-one it holds no claim, so [`shoal view`](../reference/chats.md#follow-a-conversion)
-names the event instead of a request hanging on it. A worktree that needs no
-setup is ready before its post-setup hook runs, so the agent also stays where
-it is until the request recorded that preparation. Each conversion runs in
-a task of its own, since one that waits for a worktree or a claim must not
-hold back the others.
+one it holds no claim, so
+[`shoal view`](../reference/modes.md#follow-a-conversion) names the event
+instead of a request hanging on it. A worktree that needs no setup is ready
+before its post-setup hook runs, so the agent also stays where it is until the
+request recorded that preparation. Each conversion runs in a task of its own,
+since one that waits for a worktree or a claim must not hold back the others.
 
 Replacing an agent claims the hand-over of that space alone. A repository's
 removal or repair takes several spaces, so it claims all their hand-overs in
@@ -545,7 +590,8 @@ Require read access and control of every holder. A holder outside the
 caller's subtree, such as space 0, thus needs `control_any_space`. Refuse
 deletion under a dependent stack and keep the branch.
 
-* With a worker, convert it to a chat after its turn. Preserve a stop.
+* With a worker, take the space out of the worktree after its turn. Preserve a
+  stop.
 * Without a worker, reserve removal and check again that no restore has
   supplied a worker. Run teardown as a space with access. That space
   survives, so stop only processes tied to this directory or program.
@@ -562,11 +608,11 @@ is gone, retain the record for retry.
 Require control of a surviving accessor. Restore grants and holds to
 surviving spaces. Refuse a plan without a worker or holder.
 
-A former worker can return in its previous mode if it is still a chat and
-its agent never ran. Otherwise a holder opens the worktree, and a worker
-that still works in its checkout then moves back through a
-[directory change](#the-agent-moves-after-its-turn) in its previous mode.
-A running agent follows once its turn ends. A stopped agent's saved session
+A former worker can return in its previous mode if it is still a space without
+a worktree and its agent never ran. Otherwise a holder opens the worktree, and
+a worker that still works in its checkout then moves back through a
+[directory change](#the-agent-moves-after-its-turn) in its previous mode. A
+running agent follows once its turn ends. A stopped agent's saved session
 forks into the worktree at once, and the agent stays stopped. A failed move
 leaves the worktree restored and warns.
 
@@ -641,8 +687,8 @@ that, and its cleanup removes the replica as a removal for every space does,
 which ends the accesses and alerts their spaces. A replica with work of its
 own stays with its accesses. Its spaces hear once why, and cleanup removes the
 replica when that work is gone. A space that works in one without such work
-becomes a chat. Cleanup asks it only once, since each attempt stops its agent,
-so after a failure the replica stays while a space works there.
+loses its worktree. Cleanup asks it only once, since each attempt stops its
+agent, so after a failure the replica stays while a space works there.
 
 ## The crate's boundary
 

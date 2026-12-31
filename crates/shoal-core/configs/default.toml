@@ -155,7 +155,7 @@
 # template skip a shared model or effort.
 # effort = "high"
 # retry = true
-# Directories every agent and chat may read without a permission prompt, as
+# Directories every agent may read without a permission prompt, as
 # other working directories. Entries are absolute or start with ~/.
 # dirs = ["/tmp"]
 # Agents of heavy modes of one repository that run at once, as a positive

@@ -10,14 +10,14 @@ These are the built-in defaults. Only `worker` is heavy. A worker or
 coordinator takes assignment of its issue. Other modes link it as related.
 Idle wake intervals are in minutes.
 
-| Mode | Kind | Rules | Instructions | Focus | Idle wake |
+| Mode | Works in | Rules | Instructions | Focus | Idle wake |
 |---|---|---|---|---|---|
-| `worker` | chat until its agent adds a worktree | `work`, `worker` | [implement the subject](../../crates/shoal-core/src/config/modes/worker.md) | unset | 60 |
-| `chat` | chat | `work`, `chat` | none | `true` | unset |
-| `plan` | chat | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
-| `coordinate` | chat | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
-| `orchestrate` | chat without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
-| `configure` | chat without a repository | `work`, `chat`, [`configure`](../../crates/shoal-core/src/config/rules/configure.md) | none | `true` | unset |
+| `worker` | checkout, until its agent adds a worktree | `work`, `worker` | [implement the subject](../../crates/shoal-core/src/config/modes/worker.md) | unset | 60 |
+| `chat` | checkout | `work`, `chat` | none | `true` | unset |
+| `plan` | checkout | `work`, `chat`, `plan` | [settle the issue's plan](../../crates/shoal-core/src/config/modes/plan.md) | `true` | unset |
+| `coordinate` | checkout | `work`, `chat`, `coordinate` | [carry out the issue through its sub-issues](../../crates/shoal-core/src/config/modes/coordinate.md) | unset | unset |
+| `orchestrate` | `root_dir`, without a repository | `work`, `chat`, [`orchestrate`](../../crates/shoal-core/src/config/rules/orchestrate.md) | none | `true` | unset |
+| `configure` | `root_dir`, without a repository | `work`, `chat`, [`configure`](../../crates/shoal-core/src/config/rules/configure.md) | none | `true` | unset |
 | `review` | workspace at a commit | [`review`](../../crates/shoal-core/src/config/rules/review.md) | [write a review](../../crates/shoal-core/src/config/modes/review.md) | unset | unset |
 | `audit` | workspace at a commit | `work`, [`audit`](../../crates/shoal-core/src/config/rules/audit.md) | none | unset | unset |
 
@@ -36,12 +36,12 @@ describes. Its task names this machine's global config or a repository; without
 one, the agent asks. `--machine` starts it on the machine it configures.
 
 Config may change the mode as any other. Its permissions are those of the
-chat modes, with `admin` at `direct`, so the agent writes config without
-asking. Starting it takes no permission of its own, and grants nothing its
-starter lacks: the permissions of a space are
-[no wider than those above it](#mode-permissions). A plain chat without a
+modes without a worktree, with `admin` at `direct`, so the agent writes config
+without asking. Starting it takes no permission of its own, and grants nothing
+its starter lacks: the permissions of a space are
+[no wider than those above it](#mode-permissions). A plain space without a
 repository thus starts it with `admin` at `propose`, and each write becomes an
-approval request. A space in a repository cannot start it, since only a chat
+approval request. A space in a repository cannot start it, since only a space
 without a repository takes children without one.
 
 ## The review mode
@@ -110,7 +110,7 @@ shoal start --mode worker --in s12
 Use `--read` for a separate space with access to a workspace, and
 `--write w12` for a new space that works in a worktree. Use
 `--in` to start [that workspace's own agent](agents.md#start-a-workspaces-own-agent).
-Chat modes cannot use `--in`.
+Modes without a worktree cannot use `--in`.
 
 The mode's [`worktree`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#modes-and-rules)
 key says who opens the space's worktree on a start from an issue or a task:
@@ -122,9 +122,10 @@ key says who opens the space's worktree on a start from an issue or a task:
 | `false` | None | None |
 
 An agent that adds its worktree starts in the repository's checkout, where
-[Shoal refuses its edits](chats.md#start-a-chat). It reads its assignment, runs
-`shoal worktree add` with the branch it picks and goes on there once its turn
-ends. Its worktree starts from the start's `--base`, if any.
+[Shoal refuses its edits](workspaces.md#spaces-without-a-worktree). It reads
+its assignment, runs `shoal worktree add` with the branch it picks and goes on
+there once its turn ends. Its worktree starts from the start's `--base`, if
+any.
 
 An existing branch, a PR, a CI run with a branch, `--branch` and `--copy` open
 the worktree at once in either mode. So do `--path`, `--git-profile` and
@@ -150,9 +151,97 @@ use mode labels. Specify a mode explicitly for a fixed workflow.
 ### The recorded mode
 
 Restores and restarts keep the mode. A new agent in the same workspace
-can use another, and [`shoal convert`](chats.md#convert-a-space) changes the
-space's. Check `shoal view s12/sessions` or the `mode` field in
-`shoal list --json`.
+can use another, and [`shoal convert`](#convert-a-space) changes the space's.
+Check `shoal view s12/sessions` or the `mode` field in `shoal list --json`.
+
+## Convert a space
+
+```sh
+shoal convert worker                     # The agent goes on as a worker
+shoal convert plan s12                   # Space 12's agent goes on in the plan mode
+shoal convert --agent codex              # Codex takes this space's work over
+shoal convert worker --agent codex -- "Focus on the failing test"
+```
+
+`shoal convert [MODE] [SPACE] [--agent AGENT] [--model M] [--effort E] [--permission KEY=VALUE]... [-- NOTE]`
+changes a space's [mode](#modes), its agent tool, or both. Pass a mode, an
+agent or both. `--pr` or `--issue` can name the space instead. Every kind of
+space takes it, including one without a repository.
+
+The space keeps its worktree, or stays without one. A mode's
+[`worktree` setting](#start-in-a-mode) only decides what a start
+opens. A workspace converted to `chat` thus keeps its worktree, and the agent
+of a space without a worktree converted to `worker`
+[adds one](workspaces.md#a-space-without-a-worktree-gets-one) itself.
+
+Shoal checks the mode and the tool as `shoal start` checks them, before
+anything changes. It refuses a conversion to the mode and tool the space
+already has.
+
+The command returns once Shoal recorded the conversion. A running agent
+changes once its turn ends, as an agent moves into a new worktree. A
+stopped or asleep agent restarts without waiting for a turn.
+
+### Change the mode
+
+The agent restarts in the new mode from a fork of its session, so it keeps
+its conversation, its model and its effort. It gets the mode's rules, and its
+first message says which mode it left, then gives the mode's instructions and
+`NOTE`. A space without an agent needs `--agent`.
+
+The mode's [permissions](#mode-permissions) apply, no wider than
+those of the space above. An agent cannot
+[raise a permission by converting](#convert-to-a-wider-mode).
+
+### Follow a conversion
+
+`shoal view` of a space that converts shows a `converts` row: what it turns
+into and what it waits for, which is its worktree, its setup, a repair of a
+failed setup, or the agent's turn. A `runs` row names each request and
+background pass that acts on the space now, and what holds up one that waits.
+`--json` gives them as `conversion` and `running_units`.
+
+A request to a space on another machine can go unanswered and still act
+there. Do not repeat it at once. Its conversion is recorded when there is a
+`converts` row, and it can still record one while a `runs` row shows
+`convert`. With neither, the request ended or its conversion finished.
+Repeat it only if the space does not have the new agent or mode yet.
+
+### Hand the work to another tool
+
+`--agent` hands the space's work over to another agent tool, such as from
+Claude Code to Codex when a usage limit hits.
+
+Shoal never converts one tool's session into another's. It copies every
+session the space's agents reported into the space's
+[attached files](files.md) as `handoff` copies, whatever their size: every
+file `transcripts` lists for it. A session an earlier handoff copied is copied
+again only once its files changed.
+
+The new tool starts a new session, even when the space used that tool before. Its first
+message says:
+
+- what the space is, with its path, its branch and its issue,
+- that it continues work another tool started,
+- each copied session, oldest first, with its tool, its session ID and the
+  path of its copy.
+
+The list marks the session just stopped to read first. It marks as not copied
+a session whose files are not on this machine, or whose tool Shoal does not
+know. The mode's instructions follow, then `NOTE`.
+
+### Options
+
+The new tool runs in `MODE`, else the space's mode. `--model` and
+`--effort` apply over the configured ones. `--permission` changes what the
+earlier agent was given, as `shoal resume --permission` does.
+
+A stop before the turn ends keeps the converted agent stopped for
+`shoal resume`, as it keeps a moving agent down.
+
+The [journal](log.md#space-events) records the conversion. The space's `sessions`
+section lists the session a handoff to another tool started in `transcripts`, with the session it
+`continued_from`.
 
 ## What an agent is told
 
@@ -241,7 +330,7 @@ Each space has its own permissions:
   [queue](queue.md), has
   `[permissions]` and the keys' defaults. Its parent caps them the same way.
 
-A chat without a repository resolves its mode's keys in the config of the
+A space without a repository resolves its mode's keys in the config of the
 repository the action is in. Outside a repository it resolves them in the
 global config.
 
@@ -259,13 +348,13 @@ value comes from: `mode`, `given` or `parent`. `--json` gives them as
 
 ### Convert to a wider mode
 
-A [conversion](chats.md#convert-a-space) gives a space no permission wider
-than its caller holds. Shoal refuses it otherwise, with or without `--agent`,
-and names each key it would raise. An agent that converts its own space thus
-raises nothing. Its coordinator can raise it up to its own permissions, and
-you can convert it to any mode. A permission the space holds already may stay.
+A [conversion](#convert-a-space) gives a space no permission wider than its
+caller holds. Shoal refuses it otherwise, with or without `--agent`, and names
+each key it would raise. An agent that converts its own space thus raises
+nothing. Its coordinator can raise it up to its own permissions, and you can
+convert it to any mode. A permission the space holds already may stay.
 
-For a chat without a repository, Shoal checks the global config and that of
+For a space without a repository, Shoal checks the global config and that of
 every registered repository.
 
 ### Give an agent permissions
@@ -285,10 +374,10 @@ space's effective value. A value above that is refused before anything is
 created.
 
 Shoal records the given permissions with the agent's mode: on its execution,
-queue entry, workspace or chat. Restores and restarts keep them, and nothing
-changes them while the agent runs. `list --json` gives them as `narrowing`,
-and the `permissions` section's effective `permissions` give a given key's
-`from` as `given`.
+queue entry and space. Restores and restarts keep them, and nothing changes
+them while the agent runs. `list --json` gives them as `narrowing`, and the
+`permissions` section's effective `permissions` give a given key's `from` as
+`given`.
 
 `shoal resume` and `shoal restart` take `--permission` too. It sets the keys
 it names and keeps the rest. `KEY=mode` drops a given key, which then takes the
@@ -339,9 +428,9 @@ below its own space.
 
 ## Planning issues
 
-`shoal start --mode plan --issue 42` opens a chat to settle the approach
-with you. Omit the number after `--issue` to pick an open issue carrying
-the configured plan label.
+`shoal start --mode plan --issue 42` opens a space without a worktree to
+settle the approach with you. Omit the number after `--issue` to pick an open
+issue carrying the configured plan label.
 
 The planner checks existing work, discusses tradeoffs and records the
 agreed plan in the issue body. It opens any sub-issues and updates mode
@@ -350,9 +439,9 @@ labels where configured. Start implementation when you're ready.
 ## Coordinating issues
 
 `shoal start --mode coordinate --issue 42` assigns the parent issue to
-a chat. The coordinator checks [sub-issues](issues.md#sub-issues-of-an-issue)
-with `shoal status i42/i` and tells you which need planning. You start
-those plan chats.
+a space without a worktree. The coordinator checks
+[sub-issues](issues.md#sub-issues-of-an-issue) with `shoal status i42/i` and
+tells you which need planning. You start those plan spaces.
 
 For settled work, the coordinator starts child agents and orders work
 with [blockers](queue.md#blockers). Children start from the default
@@ -376,8 +465,8 @@ direct filesystem or Git operations.
 ## Export a space's environment
 
 `shoal internal env [space] --json` returns the environment for a process your
-app starts in a workspace or a chat. It is an object that maps each variable's
-name to a string:
+app starts in a space. It is an object that maps each variable's name to a
+string:
 
 - the same space identity as a tracked execution, without
   `SHOAL_EXECUTION_ID`;

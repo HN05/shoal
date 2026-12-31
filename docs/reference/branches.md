@@ -21,10 +21,10 @@ With the [merge queue](issues.md#through-the-merge-queue) enabled, Shoal
 queues the PR and refuses local merges. Use `shoal pr open` first if
 you have no PR.
 
-Otherwise, without such a PR, a workspace merges locally and a chat cannot merge.
-Close an open PR first to merge locally. Only local merges accept
-`--push` or `--no-push`. Only PR merges accept `--auto`, `--cancel-auto`
-or `--delete-branch`.
+Otherwise, without such a PR, a workspace merges locally and a space without a
+worktree cannot merge. Close an open PR first to merge locally. Only local
+merges accept `--push` or `--no-push`. Only PR merges accept `--auto`,
+`--cancel-auto` or `--delete-branch`.
 
 Use `-s SPACE` to select the space. Your permissions apply. Local merges
 and unmerges use the workspace machine's checkout and settings.
@@ -265,7 +265,8 @@ session stay in place.
 
 Use a ready workspace with no Git operation or other agent or command
 running there. An agent can refresh its own workspace. A coordinator must
-first stop a running child agent. Chats have no worktree to refresh.
+first stop a running child agent. Spaces without a worktree have no worktree
+to refresh.
 
 Queue admission can also fast-forward a clean branch without independent
 work before an agent starts.
@@ -396,8 +397,8 @@ unknown ones.
 ### Delete branches
 
 `shoal branch delete` acts in the current space's repository. Use `-s SPACE`
-to select a workspace or chat, or `-r REPO` (`--repo`) to name a registered
-repository. A chat without a repository can select any registered one.
+to select a space, or `-r REPO` (`--repo`) to name a registered repository. A
+space without a repository can select any registered one.
 
 `shoal branch delete --merged` selects branches whose changes the default
 branch has, as [branch ls](#list-branches) checks. It skips branches with

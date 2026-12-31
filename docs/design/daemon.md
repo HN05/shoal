@@ -419,12 +419,12 @@ covers it. Otherwise a crash could erase the only copy of a committed change.
 
 ## Journal
 
-Journal a change in its transaction, using the same event shape for chats
-and workspaces. Keep context that can disappear, such as the parent at
-removal. If a change requires context from the tree, the writer records
-it. When the before and after records suffice, derive it in the kind's
-`change_event` or `removal_event` so cascades are covered too. Migrations
-rewrite history without emitting new events.
+Journal a change in its transaction, using one event shape for every space.
+Keep context that can disappear, such as the parent at removal. If a change
+requires context from the tree, the writer records it. When the before and
+after records suffice, derive it in the kind's `change_event` or
+`removal_event` so cascades are covered too. Migrations rewrite history
+without emitting new events.
 
 [Space logs](../reference/log.md) filter this journal. Keep facts needed
 on every pass in live state, such as whether an agent ever started.

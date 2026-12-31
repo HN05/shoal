@@ -151,7 +151,8 @@ It also refuses, listing each failing space, when a space it takes:
 - is a workspace whose uncommitted files a checkpoint cannot keep,
 - is held by another lifecycle operation,
 - holds the file,
-- is, for `-o -`, one the terminal closes with or the chat the command runs in.
+- is, for `-o -`, one the terminal closes with or the space the command runs
+  in.
 
 A workspace whose HEAD or unsaved files changed after its file was written
 stays here too. The report says so and names the `shoal rm` that removes it
@@ -163,8 +164,8 @@ here.
 
 - `shoal move <space>... -o <directory>`, or the spaces a picker selects when
   `-o` names an existing directory;
-- `shoal move --repo <repository> --all -o <directory>`, for every workspace
-  and running chat of the repository.
+- `shoal move --repo <repository> --all -o <directory>`, for every workspace of
+  the repository, and every running space without a worktree.
 
 The move writes each space to `<id>.shoal` in the directory, which it creates
 when missing. A file is named after the space's ID, since names repeat. A space
@@ -209,7 +210,7 @@ of them instead. A copy is:
 - for a workspace, a new checkpoint, as `shoal checkpoint` takes one;
 - for the named workspace with `--checkpoint N`, an earlier checkpoint, as
   `shoal restore <workspace> --checkpoint` lists them;
-- for a chat, a copy with its session.
+- for a space without a worktree, a copy with its session.
 
 `--keep` refuses a removed space. `--checkpoint` takes one space only.
 
@@ -226,7 +227,7 @@ variant of its branch. It links to the original's issues, but not its PRs or CI
 runs. A workspace copy that builds on its parent's branch builds on the copy's
 branch.
 
-A chat copy opens as a new chat.
+A copy of a space without a worktree opens as a new space.
 
 `shoal resume` starts a copy's agents from forks of their sessions, as
 [`shoal start --fork`](create.md#fork-the-parents-agent) does. An agent without
@@ -288,9 +289,9 @@ hub first, and opens the space only once the hub says it stayed here.
 ### Agents moving spaces
 
 A space's agent moves every space its scope reaches to a joined machine,
-chats included, with no permission key. It does so from another joined machine
-too. It moves the record of a removed space it may restore. A copy of its own
-space, which opens beside it, takes its `admin` permission.
+with no permission key. It does so from another joined machine too. It moves
+the record of a removed space it may restore. A copy of its own space, which
+opens beside it, takes its `admin` permission.
 
 A move that would stop the agent asking for it, as of its own space or a space
 above it, starts once that agent's turn ends. The agent then
@@ -360,7 +361,7 @@ The import continues the package's space:
 
 - in the registered repository with the exported repository's origin,
 - or in the repository `--repo` names,
-- or, for a chat without a repository, in `root_dir`.
+- or, for a space without a repository, in `root_dir`.
 
 A space the package carries goes to the repository with its own origin. When it
 is of the package's repository, it goes where the package's space goes.
@@ -389,9 +390,9 @@ space that cannot open fails the import, which goes on with the rest and names
 each failure. So `shoal move --ssh` keeps such a space here. Its record there,
 where the import made one, stays for `shoal restore <id>`.
 
-An imported chat opens as `shoal restore` reopens a
-[removed chat](removal.md#restore-a-removed-chat): in its repository's
-checkout, or in `root_dir` without a repository.
+An imported space opens as `shoal restore` reopens a
+[removed space](removal.md#restore-a-space-without-a-worktree): in its
+repository's checkout, or in `root_dir` without a repository.
 
 The import queues the restores of the agents the export stopped, as
 `shoal restore` does, under the importing machine's agent limits. With
@@ -413,7 +414,7 @@ keeps every session, such as one whose files were copied by hand.
 The session files stay with the removal record until the restore that opens the
 space puts them in place, as the space's own configuration describes its
 agents. They wait in the repository directory's `.sessions`, or in `root_dir`'s
-for a chat without a repository. An export of that record carries them again.
+for a space without a repository. An export of that record carries them again.
 Files the restore cannot put in place, as in a development build without
 `SHOAL_DEV_USER_FILES`, stay for the space's next removal record.
 
@@ -439,4 +440,4 @@ its space's `admin` [permission](modes.md#permitted-actions) allows. It moves on
 spaces its scope reaches. It imports only into its own repository, so its import
 clones none. A move to a joined machine follows
 [its own rule](#agents-moving-spaces). `shoal move` refuses a
-[master session](chats.md#master-session).
+[master session](workspaces.md#spaces-without-a-repository).

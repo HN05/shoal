@@ -17,9 +17,9 @@ preserve those bytes in either format.
 ## Agents
 
 Shoal defaults agents it launches to `SHOAL_OUTPUT=json`, including
-queued starts, chats and resumes. A nonempty inherited value wins.
-Ordinary commands and shells inherit their environment. Set the variable
-yourself for agents launched outside Shoal.
+queued starts and resumes. A nonempty inherited value wins. Ordinary commands
+and shells inherit their environment. Set the variable yourself for agents
+launched outside Shoal.
 
 ## Errors
 

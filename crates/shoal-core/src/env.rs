@@ -37,7 +37,7 @@ const WORKTREE_FIELDS: [&str; 4] = ["{workspace}", "{workspace_path}", "{branch}
 const REPOSITORY_FIELDS: [&str; 2] = ["{repo}", "{cache."];
 
 /// A variable naming a placeholder the space lacks stays unset, so no value
-/// keeps one, such as a session every chat would share.
+/// keeps one, such as a session every space without a worktree would share.
 pub fn render_configured_environment<P: RepositoryPart>(
     values: &BTreeMap<String, String>,
     space: &Space<P>,
