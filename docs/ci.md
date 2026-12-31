@@ -50,6 +50,28 @@ The root depends on every crate. Update
 crate needs another integration module. A missing comparison base forces
 full checks.
 
+#### Overlapping test runs
+
+`test-affected`, [repeat_tests.py](../scripts/repeat_tests.py) and
+`flaky_rounds.py` can run at the same time in one workspace, and beside other
+Cargo builds. Do not remove the target directory under them, as `cargo clean`
+does. Each run gets a private target directory in
+`target/private-outputs`, through
+[private_outputs.py](../scripts/private_outputs.py). It holds hard links to the
+final files. The usual build directory keeps the compiled units, which all runs
+share. A forwarded `--target-dir` gets the private directory below it.
+
+A bare `cargo` command and `shoal run test` use `target/debug/shoal`. Do not
+overlap two of those. A build of other packages, such as with `-p shoal`, can
+resolve other features. Cargo then points that path at another binary, even
+when nothing needs compiling. Tests still running fail with "the shoal
+executable this process runs … is gone". `test` stays a bare `cargo nextest`
+command because `shoal run` limits the threads only of
+[a command that runs nextest itself](reference/setup.md#cargo).
+
+A killed run's directory stays, with the old binaries in it, until the next
+run starts.
+
 For offline Rex tests, point `SHOAL_TEST_REX_ARCHIVE` at the pinned Linux
 archive or macOS disk image. CI sets it to `download`. Without a value,
 tests can use a local installation and skip incompatible clients.

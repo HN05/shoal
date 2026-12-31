@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import repeat_tests
+from private_outputs import NoOutputs, private_outputs
 from repeat_tests import BrokenRound, Nextest
 from stall_tests import KeeperEnded, KeeperProcess
 
@@ -28,6 +29,7 @@ TIMED_OUT = "test timeout"
 # The section passes between jobs in an environment variable, which Linux
 # limits to 128 KiB.
 LISTED_TESTS = 100
+NEXTEST_ARGUMENTS = ["--locked"]
 NAME_LENGTH = 300
 FAILURE_LENGTH = 200
 LOGGED_LINES = 200
@@ -56,7 +58,7 @@ def load_arguments(cpus, limits_cpus):
 def conditions(cpus):
     """The options of a plain and of a loaded round."""
     load = load_arguments(len(cpus), hasattr(os, "sched_setaffinity"))
-    return [repeat_tests.parse(["all()", *arguments, "--", "--locked"], cpus)
+    return [repeat_tests.parse(["all()", *arguments, "--", *NEXTEST_ARGUMENTS], cpus)
             for arguments in ([], load)]
 
 
@@ -143,14 +145,15 @@ def exit_status(hunts):
 
 def run(rounds, directory):
     options = conditions(repeat_tests.usable_cpus())
-    with KeeperProcess(directory, None) as keeper:
-        runs = [Nextest(condition, Path(directory), keeper) for condition in options]
-        try:
+    try:
+        with private_outputs(NEXTEST_ARGUMENTS, repeat_tests.ROOT) as outputs, \
+                KeeperProcess(directory, None) as keeper:
+            runs = [Nextest(condition, outputs, Path(directory), keeper) for condition in options]
             runs[0].build()
-        except BrokenRound as reason:
-            print(reason, flush=True)
-            return [Hunt([{}] * rounds, rounds) for _ in runs]
-        return [hunt(nextest, rounds) for nextest in runs]
+            return [hunt(nextest, rounds) for nextest in runs]
+    except (BrokenRound, NoOutputs) as reason:
+        print(reason, flush=True)
+        return [Hunt([{}] * rounds, rounds) for _ in options]
 
 
 def main(argv):

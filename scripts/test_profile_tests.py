@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -35,6 +36,12 @@ class BuiltBinariesTests(unittest.TestCase):
             ("workspaces", "/t/workspaces-2", "/repo/workspaces"),
         ])
 
+    def test_names_the_built_programs_as_cargo_does(self):
+        lines = [artifact("shoal", "lib", "/t/shoal-1"), artifact("shoal", "bin", "/t/shoal-2"),
+                 artifact("shoal", "bin", "/t/shoal", test=False),
+                 json.dumps({"reason": "build-finished", "success": True})]
+        self.assertEqual(cargo_test_binaries.program_env(lines), {"CARGO_BIN_EXE_shoal": "/t/shoal"})
+
 
 
 class ReportTests(unittest.TestCase):
@@ -47,6 +54,19 @@ class ReportTests(unittest.TestCase):
                 ("lib", "c", 101, 1.0, 0.5, 0.25, 6, 2)]
         self.assertEqual(profile_tests.binary_totals(rows), [
             ("lib", 2, 2.5, 3.25, 10, 3), ("workspaces", 1, 1.0, 1.0, 0, 0)])
+
+
+class ProgramVariableTests(unittest.TestCase):
+    def test_both_modes_tell_a_test_process_where_the_programs_are(self):
+        programs, before = {"CARGO_BIN_EXE_shoal": "/t/shoal"}, dict(os.environ)
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "binary"
+            binary.write_text('#!/bin/sh\n[ "$CARGO_BIN_EXE_shoal" = /t/shoal ]\n')
+            binary.chmod(0o755)
+            status, *_ = profile_tests.measure_binary(str(binary), directory, programs, None)
+            row, _ = profile_tests.measure_test(("a", str(binary), directory, "b"), programs, None)
+        self.assertEqual((status, row[2]), (0, 0))
+        self.assertEqual(dict(os.environ), before)
 
 
 class GitCountTests(unittest.TestCase):

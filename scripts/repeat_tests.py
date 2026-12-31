@@ -17,6 +17,9 @@ moment of --stall-after, so keep that span within the test's usual duration:
 
   ... --stall 35 --stall-after 0-0.2
 
+The rounds share programs of their own, which other builds leave alone
+(scripts/private_outputs.py).
+
 Only processes of the tests are stopped, apart from any that left both the
 test's process group and its parent. However the script ends, the busy loops
 end and the stopped processes continue.
@@ -36,6 +39,7 @@ import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 
+from private_outputs import NoOutputs, private_outputs
 from stall_tests import KeeperEnded, KeeperProcess, Pause
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -175,10 +179,12 @@ def check_running(loops):
 
 
 class Nextest:
-    """Runs the filter's tests with `options`, writing in `directory`."""
+    """Runs the filter's tests with `options` in `outputs`, writing its report
+    in `directory`."""
 
-    def __init__(self, options, directory, keeper):
+    def __init__(self, options, outputs, directory, keeper):
         self.options = options
+        self.outputs = outputs
         self.keeper = keeper
         self.report = directory / "junit.xml"
         self.config = directory / "nextest.toml"
@@ -190,7 +196,7 @@ class Nextest:
 
     def build(self):
         """Build the tests, so that no round spends its load on it."""
-        status = self.finish(["cargo", "nextest", "run", "--no-run", *self.options.build],
+        status = self.finish(["cargo", "nextest", "run", "--no-run", *self.outputs.arguments],
                              None, None)
         if status != 0:
             raise BrokenRound(f"the build exited with status {status}")
@@ -209,7 +215,7 @@ class Nextest:
 
     def command(self):
         command = ["cargo", "nextest", "run", "--tool-config-file", f"repeat-tests:{self.config}",
-                   "--profile", PROFILE, "-E", self.options.filter, *self.options.build]
+                   "--profile", PROFILE, "-E", self.options.filter, *self.outputs.arguments]
         if self.options.jobs:
             command += ["--test-threads", str(self.options.jobs)]
         if self.options.pause:
@@ -221,7 +227,8 @@ class Nextest:
         """The exit status of `command`, which ends when this script does."""
         limit = None if cpus is None else lambda: os.sched_setaffinity(0, cpus)
         process = subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=output,
-                                   stderr=output and subprocess.STDOUT, preexec_fn=limit)
+                                   stderr=output and subprocess.STDOUT, preexec_fn=limit,
+                                   pass_fds=[self.outputs.lock])
         try:
             self.keeper.watch(process.pid)
             return process.wait()
@@ -320,11 +327,12 @@ def main(argv):
     stop_on_signals()
     try:
         with tempfile.TemporaryDirectory(prefix="repeat-tests-") as directory, \
+                private_outputs(options.build, ROOT) as outputs, \
                 KeeperProcess(directory, options.pause) as keeper:
-            nextest = Nextest(options, Path(directory), keeper)
+            nextest = Nextest(options, outputs, Path(directory), keeper)
             nextest.build()
             rounds = run_rounds(nextest, options)
-    except (BrokenRound, KeeperEnded) as broken:
+    except (BrokenRound, KeeperEnded, NoOutputs) as broken:
         print(broken, file=sys.stderr)
         return ROUND_BROKE
     status = exit_status(rounds, options.stall)

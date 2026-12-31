@@ -20,7 +20,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from cargo_test_binaries import built_binaries, cargo_env
+from cargo_test_binaries import built_binaries, cargo_env, program_env
 
 ROOT = Path(__file__).resolve().parent.parent
 TOP_ROWS = 40
@@ -35,19 +35,22 @@ GIT_GROUPS = {"worktree", "remote", "stash", "submodule", "notes", "bundle", "re
 
 
 def binaries():
-    """(name, executable, package directory) of each test binary."""
+    """(name, executable, package directory) of each test binary, and the
+    variables that tell them where the built programs are."""
     output = subprocess.run(
         ["cargo", "test", "--locked", "--no-run", "--message-format=json"],
         cwd=ROOT, check=True,
         stdout=subprocess.PIPE, text=True).stdout
-    return built_binaries(output.splitlines())
+    lines = output.splitlines()
+    return built_binaries(lines), program_env(lines)
 
 
-def run(args, cwd, log, git=None):
-    """Run a test process; return (exit status, wall s, user s, system s).
+def run(args, cwd, log, programs, git=None):
+    """Run a test process with the variables `programs`; return (exit status,
+    wall s, user s, system s).
     With `git`, a (wrapper directory, log file) pair, its Git processes are
     logged there."""
-    env = {**cargo_env(), "CARGO_MANIFEST_DIR": cwd}
+    env = {**cargo_env(), **programs, "CARGO_MANIFEST_DIR": cwd}
     if git:
         wrapper, git_log = git
         env.update(PATH=f"{wrapper}{os.pathsep}{env.get('PATH', '')}", **{GIT_LOG: str(git_log)})
@@ -60,12 +63,12 @@ def run(args, cwd, log, git=None):
     return process.returncode, wall, usage.ru_utime, usage.ru_stime
 
 
-def suite(found, wrapper):
+def suite(found, programs, wrapper):
     print(f"{'binary':<28} {'wall s':>8} {'user s':>8} {'sys s':>8}"
           + (f" {'git prod':>9} {'git fix':>8}" if wrapper else "") + "  status")
     rows, commands = [], collections.Counter()
     for name, executable, cwd in found:
-        status, times, git = measure_binary(executable, cwd, wrapper)
+        status, times, git = measure_binary(executable, cwd, programs, wrapper)
         rows.append((name, status, *times, *git[:2]))
         commands += git[2]
         print_binary(rows[-1], wrapper)
@@ -74,12 +77,12 @@ def suite(found, wrapper):
         print_git_commands(commands)
 
 
-def measure_binary(executable, cwd, wrapper):
+def measure_binary(executable, cwd, programs, wrapper):
     """(exit status, (wall s, user s, system s), Git counts) of a whole test
     binary; a failing one's output ends up on stdout."""
     with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory() as logs:
         git_log = Path(logs) / "git"
-        status, *times = run([executable], cwd, log, wrapper and (wrapper, git_log))
+        status, *times = run([executable], cwd, log, programs, wrapper and (wrapper, git_log))
         if status != 0:
             log.seek(0)
             sys.stdout.write(log.read().decode(errors="replace")[-4000:])
@@ -193,10 +196,10 @@ def option_without_path(option):
     return f"{name}=<path>" if equals and os.sep in value else option
 
 
-def tests(found, jobs, csv_path, wrapper):
+def tests(found, programs, jobs, csv_path, wrapper):
     work = listed_tests(found)
     print(f"{len(work)} tests, {jobs} at a time", file=sys.stderr)
-    rows, commands = measure_tests(work, jobs, wrapper)
+    rows, commands = measure_tests(work, programs, jobs, wrapper)
     if csv_path:
         write_csv(rows, csv_path)
     print_binary_totals(rows, wrapper)
@@ -222,14 +225,14 @@ def names_in_listing(listing):
             if line.endswith(": test")]
 
 
-def measure_tests(work, jobs, wrapper):
+def measure_tests(work, programs, jobs, wrapper):
     """(rows, a Counter of production Git commands): a row is (binary name,
     test, exit status, wall s, user s, system s, production Git processes,
     fixture Git processes) of each test in `work`, in its order; the counts
     are zero unless `wrapper` counts them."""
     rows, commands = [], collections.Counter()
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        measured = pool.map(lambda item: measure_test(item, wrapper), work)
+        measured = pool.map(lambda item: measure_test(item, programs, wrapper), work)
         for done, (row, test_commands) in enumerate(measured, 1):
             rows.append(row)
             commands += test_commands
@@ -238,13 +241,13 @@ def measure_tests(work, jobs, wrapper):
     return rows, commands
 
 
-def measure_test(item, wrapper):
+def measure_test(item, programs, wrapper):
     name, executable, cwd, test = item
     with tempfile.TemporaryFile() as log, tempfile.TemporaryDirectory() as logs:
         git_log = Path(logs) / "git"
         status, wall, user, system = run(
             [executable, "--exact", test, "--test-threads=1", "-q"], cwd, log,
-            wrapper and (wrapper, git_log))
+            programs, wrapper and (wrapper, git_log))
         production, fixture, commands = git_counts(git_log)
     return (name, test, status, wall, user, system, production, fixture), commands
 
@@ -302,13 +305,14 @@ def main():
     parser.add_argument("--git", action="store_true",
                         help="count Git processes, production code's and the fixtures'")
     args = parser.parse_args()
-    found = [b for b in binaries() if not args.binary or b[0] in args.binary]
+    built, programs = binaries()
+    found = [b for b in built if not args.binary or b[0] in args.binary]
     with tempfile.TemporaryDirectory() as directory:
         wrapper = args.git and git_wrapper(directory, developer_directory())
         if args.mode == "suite":
-            suite(found, wrapper)
+            suite(found, programs, wrapper)
         else:
-            tests(found, args.jobs, args.csv, wrapper)
+            tests(found, programs, args.jobs, args.csv, wrapper)
 
 
 if __name__ == "__main__":

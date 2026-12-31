@@ -38,13 +38,16 @@ REPORT = """<?xml version="1.0" encoding="UTF-8"?>
 CARGO = """#!{python}
 import json, os, subprocess, sys
 args = sys.argv[1:]
+if args[0] == "metadata":
+    print(json.dumps(dict.fromkeys(["target_directory", "build_directory"], os.environ["TMPDIR"])))
+    sys.exit()
 if "--no-run" in args:
     sys.exit(int(os.environ.get("BUILD", 0)))
 def value(flag):
     return args[args.index(flag) + 1] if flag in args else None
 config = value("--tool-config-file").split(":", 1)[1]
 report = json.loads(open(config).read().split("path = ")[1])
-runner = json.loads(value("--config").split("=", 1)[1]) if "--config" in args else []
+runner = next((json.loads(arg.rsplit("runner=", 1)[1]) for arg in args if "runner=" in arg), [])
 test = subprocess.run([*runner, "/bin/sh", "-c", os.environ["TEST"], "--exact", "a"],
                       env={{**os.environ, "NEXTEST_BINARY_ID": "core"}}, start_new_session=True)
 if test.returncode == 9:

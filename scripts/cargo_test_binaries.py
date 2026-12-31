@@ -25,6 +25,16 @@ def config_env(config, environ):
     return {**env, **environ}
 
 
+def program_env(lines):
+    """The variables that name the built programs, as Cargo sets them for
+    integration tests. A test binary can carry a path from an earlier build."""
+    messages = map(json.loads, lines)
+    return {f"CARGO_BIN_EXE_{message['target']['name']}": message["executable"]
+            for message in messages
+            if message.get("reason") == "compiler-artifact" and message.get("executable")
+            and message["target"]["kind"] == ["bin"] and not message["profile"]["test"]}
+
+
 def built_binaries(lines):
     found = []
     for line in lines:

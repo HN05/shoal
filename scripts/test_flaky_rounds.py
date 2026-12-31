@@ -24,6 +24,9 @@ later""")
 CARGO = """#!{python}
 import json, os, subprocess, sys
 args = sys.argv[1:]
+if args[0] == "metadata":
+    print(json.dumps(dict.fromkeys(["target_directory", "build_directory"], os.environ["TMPDIR"])))
+    sys.exit()
 if "--no-run" in args:
     sys.exit(int(os.environ["BUILD"]))
 config = open(args[args.index("--tool-config-file") + 1].split(":", 1)[1]).read()

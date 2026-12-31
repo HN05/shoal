@@ -1,5 +1,9 @@
+import contextlib
+import io
 import unittest
+from unittest import mock
 
+import test_affected
 from test_affected import DEFAULT_BASE, nextest_command, split_arguments
 
 
@@ -21,8 +25,17 @@ class NextestCommandTests(unittest.TestCase):
     def test_all_runs_every_test(self):
         self.assertEqual(nextest_command("all", ["x"]), ["cargo", "nextest", "run", "x"])
 
+
+class MainTests(unittest.TestCase):
     def test_an_empty_filterset_runs_nothing(self):
-        self.assertIsNone(nextest_command("", []))
+        output = io.StringIO()
+        with mock.patch.object(test_affected, "affected_tests", lambda base: ""), \
+                mock.patch.object(test_affected.sys, "argv", ["test_affected.py", "main"]), \
+                mock.patch.object(test_affected.subprocess, "run") as run, \
+                contextlib.redirect_stdout(output):
+            self.assertEqual(test_affected.main(), 0)
+        run.assert_not_called()
+        self.assertEqual(output.getvalue(), "no test is affected by the commits since main\n")
 
 
 if __name__ == "__main__":
