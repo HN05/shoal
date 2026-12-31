@@ -27,7 +27,7 @@ pub(crate) const FORGEJO_HOST: &str = "machine.forges.\"forge.example\".type = \
 
 /// Whether `message` says that another removal of the space, such as the
 /// daemon's deleted-worktree cleanup, is under way or has finished.
-pub(crate) fn names_a_removal(message: &str) -> bool {
+fn names_a_removal(message: &str) -> bool {
     ["being removed", "was removed", "no longer exists"]
         .iter()
         .any(|removal| message.contains(removal))
@@ -219,14 +219,25 @@ impl Fixture {
     pub(crate) fn remove_deleted(&self, workspace: &Value) {
         let id = workspace["id"].as_str().unwrap();
         let output = self.run(&["rm", "--wait", id, "--yes"]);
-        if output.status.success() {
-            return;
+        if !output.status.success() {
+            let refusal = String::from_utf8_lossy(&output.stderr);
+            assert!(names_a_removal(&refusal), "{}", printed(&output));
         }
-        let refusal = String::from_utf8_lossy(&output.stderr);
-        assert!(names_a_removal(&refusal), "{}", printed(&output));
-        wait_until("the daemon's removal", || {
-            !self.run(&["status", id]).status.success()
+        let removed = self.wait_space_removed(id);
+        assert_eq!(removed["cause"], "missing_directory", "{removed}");
+    }
+
+    /// The event that records the removal of the space `id`, whoever removed
+    /// it, once `shoal list` no longer has the space.
+    pub(crate) fn wait_space_removed(&self, id: &str) -> Value {
+        let removed = wait_for("the space's removal", || {
+            (super::chats::journal(self).into_iter())
+                .find(|event| event["kind"] == "removed" && event["space_id"] == id)
         });
+        let listed = self.ok(&["list", "--hidden"]);
+        let mut spaces = listed.as_array().unwrap().iter();
+        assert!(spaces.all(|space| space["id"] != id), "{listed}");
+        removed
     }
 
     pub(crate) fn assert_refused_before_prompting(&self, args: &[&str], refusal: &str) {

@@ -3792,7 +3792,7 @@ const NO_BACKGROUND_HOST: &str =
 #[test]
 fn resume_queues_restores_that_start_as_agent_slots_free() {
     let mut fixture = Fixture::with_config(Some(
-        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n",
+        "machine.max_heavy_agents = 1\n[agents.profiles.waiter]\ncommand = ['sh', '-c', 'exit 0']\nresume_command = ['sh', '-c', 'trap \"exit 0\" TERM; touch restored; while :; do sleep 1; done']\n[cleanup.done]\nenabled = false\n",
     ));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     // Every workspace is added before a saved agent can take the one
@@ -3839,7 +3839,9 @@ fn resume_queues_restores_that_start_as_agent_slots_free() {
     fixture.ok(&["stop", &fixture.id("first")]);
     fixture.ok(&["rm", "--wait", &fixture.id("first"), "--yes"]);
     wait_until("the second restore", || paths[1].join("restored").exists());
-    assert!(!paths[3].join("restored").exists());
+    let finished = fixture.space(&fixture.id("finished"));
+    assert!(finished["completion"].is_object(), "{finished}");
+    assert!(paths[3].is_dir() && !paths[3].join("restored").exists());
     fixture.ok(&["stop", "--all"]);
     assert_eq!(
         support::queued_entries(fixture.ok(&["queue"])),

@@ -279,7 +279,7 @@ fn stop_stops_named_or_all_running_workspaces_and_marks_them_stopped() {
 
 #[test]
 fn resume_all_skips_the_agents_of_done_workspaces() {
-    let mut fixture = Fixture::new();
+    let mut fixture = Fixture::with_config(Some("[cleanup.done]\nenabled = false\n"));
     install_test_script(fixture.root.path().join("bin/zmx"), PASSTHROUGH_ZMX);
     for name in ["active", "finished"] {
         let workspace = fixture.add(name);
@@ -295,6 +295,8 @@ fn resume_all_skips_the_agents_of_done_workspaces() {
     assert_eq!(queued.len(), 1, "{all}");
     assert_eq!(queued[0]["name"], "active", "{all}");
     assert_eq!(queued[0]["state"], "starting", "{all}");
+    let finished = fixture.space(&fixture.id("finished"));
+    assert!(finished["completion"].is_object(), "{finished}");
     let discarded = fixture.ok(&["restore", "--all", "--discard-agent"]);
     assert_eq!(
         discarded["discarded"],

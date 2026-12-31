@@ -398,19 +398,7 @@ fn deleted_worktree_with_interrupted_rename_can_be_removed() {
     fixture.edit_database(|db| interrupted_rename(&db, workspace["worktree_id"].as_str().unwrap()));
     fixture.put_workspace(id, shoal_protocol::state::WorkspaceState::Failed);
     fs::remove_dir_all(workspace["path"].as_str().unwrap()).unwrap();
-    let removal = fixture.run(&["rm", "--wait", id]);
-    if !removal.status.success() {
-        let refused = printed(&removal).to_string();
-        assert!(names_a_removal(&refused), "{refused}");
-    }
-    crate::support::wait::wait_until("the workspace's removal", || {
-        !fixture
-            .ok(&["list"])
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|space| space["id"] == id)
-    });
+    fixture.remove_deleted(&workspace);
     assert!(
         fixture
             .ok(&["leases", "port", "--all"])

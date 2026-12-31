@@ -2046,7 +2046,18 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
     let first = fixture.add("first");
     let second = fixture.add("second");
     // Its directory gone, the failed workspace is one `cd` cannot enter.
-    fs::remove_dir_all(fixture.start_failing("missing")).unwrap();
+    // Cleanup forgets a deleted worktree, and keeps one Git moved elsewhere.
+    let missing = fixture.start_failing("missing");
+    let elsewhere = fixture.root.path().join("elsewhere");
+    git(
+        &fixture.repo,
+        &[
+            "worktree",
+            "move",
+            missing.to_str().unwrap(),
+            elsewhere.to_str().unwrap(),
+        ],
+    );
     let bin = fixture.root.path().join("bin");
     let fzf = bin.join("fzf");
     install_test_script(
@@ -2075,6 +2086,8 @@ fn cd_always_picks_even_inside_a_workspace_and_cancel_does_not_navigate() {
             "{choices}"
         );
         assert!(!choices.contains("missing"), "{choices}");
+        assert_eq!(fixture.space(&fixture.id("missing"))["state"], "failed");
+        assert!(!missing.exists());
         if choice == "cancel" {
             assert!(!output.status.success());
             assert_eq!(fs::read_to_string(&directive).unwrap(), "");
