@@ -77,7 +77,7 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
         .write(move |tx| records::started(tx, &space, Some((&order(&[&space], false), "op"))))
         .await
         .unwrap();
-    let question = "Move chat planner to machine desk".to_owned();
+    let question = "Move space planner to machine desk".to_owned();
     let ended = Ended::Failed(Failure::Unconfirmed { question });
 
     manager

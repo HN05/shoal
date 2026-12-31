@@ -48,7 +48,7 @@ impl Links {
         if space.repository_id().is_some() {
             ensure!(
                 named.is_none(),
-                "only a chat without a repository names the repository of an item it watches"
+                "only a space without a repository names the repository of an item it watches"
             );
             return Ok(None);
         }
@@ -62,7 +62,7 @@ impl Links {
         let ItemInput::Url(item) = input else {
             let named = named.with_context(|| {
                 format!(
-                    "chat {} has no repository of its own; name the item's repository with \
+                    "space {} has no repository of its own; name the item's repository with \
                      --repo or select the item by its URL",
                     space.name
                 )
@@ -81,7 +81,7 @@ impl Links {
         let repository = self.forges.item_forge(item).await?.repository_url();
         let registered = self.registered_named(daemon, Some(&repository)).await?;
         let registered = registered.with_context(|| {
-            format!("{item} is in no registered repository; only those are read from a chat")
+            format!("{item} is in no registered repository; only those are read from a space without a repository")
         })?;
         Ok(registered.id)
     }

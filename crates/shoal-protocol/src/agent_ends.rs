@@ -195,7 +195,7 @@ impl fmt::Display for EndCause {
             Self::Moving => f.write_str("its space moves to another machine"),
             Self::TakenOver => f.write_str("another machine took its space over"),
             Self::Repair => f.write_str("stopped to repair the workspace"),
-            Self::Conversion => f.write_str("its chat became a workspace"),
+            Self::Conversion => f.write_str("its space moved to a worktree"),
             Self::Handoff => f.write_str("another agent tool takes its space's work over"),
             Self::Removal => f.write_str("the workspace is being removed"),
             Self::Shutdown => f.write_str("the system is shutting down"),

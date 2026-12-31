@@ -181,7 +181,7 @@ fn a_workspace_names_the_spaces_and_worktrees_around_it() {
         Some("5 on ui-part, written by s14 ui; 6")
     );
     assert_eq!(field(&fields, "readers").as_deref(), Some("Ask, Read"));
-    assert_eq!(field(&fields, "parent").as_deref(), Some("Plan (chat)"));
+    assert_eq!(field(&fields, "parent").as_deref(), Some("Plan"));
     assert_eq!(field(&fields, "reads").as_deref(), Some("docs"));
 }
 
@@ -215,11 +215,11 @@ fn a_conversion_shows_what_it_waits_for_and_whether_its_agent_stays_stopped() {
         converts(
             json!({"operation": 4, "kind": "to_workspace", "step": "preparing", "waits": "repair", "held": true})
         ),
-        "into a workspace, waits for shoal setup to repair its setup, and its agent stays stopped"
+        "to a worktree, waits for shoal setup to repair its setup, and its agent stays stopped"
     );
     assert_eq!(
         converts(json!({"operation": 4, "kind": "to_chat", "step": "handing_over"})),
-        "into a chat, under way"
+        "out of its worktree, under way"
     );
 }
 

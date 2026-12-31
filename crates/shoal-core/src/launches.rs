@@ -151,7 +151,7 @@ pub fn ensure_begins_as_chat(launch: &Launch) -> Result<()> {
     let taken = |flag: &&&str| **flag != "--base";
     if let Some(flag) = worktree_flags(launch).iter().find(taken) {
         anyhow::bail!(
-            "{flag} applies to a new workspace's branch; name the branch with --branch, since a start without one begins as a chat"
+            "{flag} applies to a new workspace's branch; name the branch with --branch, since a start without one gets no worktree"
         );
     }
     Ok(())
@@ -337,7 +337,7 @@ pub fn ensure_no_repository(launch: &Launch, mode: &ModeName) -> Result<()> {
     ];
     if let Some((flag, _)) = names.iter().find(|(_, set)| *set) {
         anyhow::bail!(
-            "{flag} does not apply to mode {mode}, which starts a chat without a repository"
+            "{flag} does not apply to mode {mode}, which starts a space without a repository"
         );
     }
     Ok(())
@@ -346,7 +346,7 @@ pub fn ensure_no_repository(launch: &Launch, mode: &ModeName) -> Result<()> {
 pub fn chat_target(launch: &Launch) -> Result<(Option<String>, Option<ItemChoice>)> {
     match &launch.target {
         Some(StartTarget::Pull(_) | StartTarget::Branch { .. }) => anyhow::bail!(
-            "a chat starts on an issue, not a PR or branch link; start it in a mode that starts in a workspace, such as -m worker"
+            "a mode without a worktree starts on an issue, not a PR or branch link; use one that starts in a worktree, such as -m worker"
         ),
         Some(StartTarget::Run(_)) => anyhow::bail!("a CI run is read before its start is placed"),
         Some(StartTarget::Issue(issue)) => Ok((

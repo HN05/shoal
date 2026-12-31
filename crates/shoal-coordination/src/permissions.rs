@@ -99,14 +99,14 @@ impl Coordination {
         let mut effective: Option<Permissions> = None;
         for link in chain {
             let permissions = permissions::resolve(&settings, link.mode.as_ref())
-                .context("the permissions of a chat on another machine")?;
+                .context("the permissions of a space on another machine")?;
             let permissions = match effective {
                 Some(above) => permissions.below(&above),
                 None => permissions,
             };
             effective = Some(permissions.given(&link.given));
         }
-        effective.context("a chat's tree has at least its own mode")
+        effective.context("a space's tree has at least its own mode")
     }
 
     pub async fn chat_modes(&self, daemon: &dyn Daemon, space: &Space) -> Result<Vec<ChainedMode>> {

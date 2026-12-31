@@ -116,7 +116,7 @@ async fn chat(
 
 /// A repository's removal or move cleans the entries for its paths, as that of
 /// each repository whose workspaces directory is among them does. Other paths
-/// stay trusted, such as the `root_dir` of a chat without a repository.
+/// stay trusted, such as the `root_dir` of a space without a repository.
 pub(super) async fn directory(
     file: &TrustFile,
     paths: &CommandPaths,

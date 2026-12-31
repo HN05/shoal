@@ -24,7 +24,7 @@ use crate::{
 pub enum TargetCheck {
     /// Any space, a task's too, for a request that only reads it.
     AnySpace,
-    /// Any workspace or chat, running or stopped.
+    /// Any space, running or stopped.
     Space,
     Workspace,
     ReadyWorkspace,

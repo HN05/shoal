@@ -131,7 +131,7 @@ impl Scoped for CiMethod {
                 Some(super::items::target_selector(target)?)
             }
             // A scoped caller acts from its own space unless it names one
-            // below, and a chat without a repository acts in a registered
+            // below, and a space without a repository acts in a registered
             // checkout as its own space, with its agent account.
             CiMethod::CheckLog { target, .. }
             | CiMethod::CiAction { target, .. }

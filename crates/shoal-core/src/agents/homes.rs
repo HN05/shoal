@@ -103,7 +103,7 @@ impl<'a> AgentHome<'a> {
 
     /// The directories, among those of the repositories `registered` on
     /// this machine, in which the agent here works in workspaces: its
-    /// repository's, or every one's for a chat without a repository, which
+    /// repository's, or every one's for a space without a repository, which
     /// coordinates across them. Each is resolved as agents compare paths.
     pub fn workspaces_dirs(self, registered: &[Repository]) -> Result<Vec<PathBuf>> {
         let repositories: Vec<&Repository> = match self.repository_id() {
@@ -212,7 +212,7 @@ impl HomeRecords {
                 let home = match (repository, chat.workdir.root_dir()) {
                     (Some(repository), _) => ChatHome::Checkout(repository),
                     (None, Some(root)) => ChatHome::Root(root),
-                    (None, None) => anyhow::bail!("chat {} has no home", chat.name),
+                    (None, None) => anyhow::bail!("space {} has no home", chat.name),
                 };
                 AgentHome::Chat {
                     chat,

@@ -76,7 +76,7 @@ fn choose(workspace: bool, name: &str, open: Vec<ItemRef>) -> Result<MergePath> 
     match open.as_slice() {
         [pr] => Ok(MergePath::Pr { pr: pr.clone() }),
         [] if workspace => Ok(MergePath::Local),
-        [] => bail!("chat {name} has no open PR to merge; pass a PR's number or URL"),
+        [] => bail!("space {name} has no open PR to merge; pass a PR's number or URL"),
         several => {
             let urls: Vec<String> = several.iter().map(ToString::to_string).collect();
             bail!(

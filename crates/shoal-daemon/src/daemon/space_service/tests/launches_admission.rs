@@ -52,7 +52,7 @@ async fn a_machine_without_heavy_agents_refuses_only_a_heavy_start() {
         .unwrap();
 }
 
-/// A mode that starts a chat without a repository is weighed in the global
+/// A mode that starts a space without a repository is weighed in the global
 /// config, as the queue weighs it, even when it starts from a repository
 /// whose config makes it heavy.
 #[tokio::test]

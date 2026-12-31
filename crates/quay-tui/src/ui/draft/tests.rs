@@ -90,7 +90,7 @@ fn the_mode_and_agent_show_under_the_branch_once_the_daemon_offers_them() {
     let unread = drafted(&shown(&model), &typing_into(DraftField::Task, 0), 5);
     assert_eq!(
         written(&unread),
-        ["Fix it", "", "branch empty starts a chat"]
+        ["Fix it", "", "branch empty starts without a worktree"]
     );
     model.update(Msg::StartChoicesRead {
         of: quay_core::starts::StartOf::repository(REPOSITORY.into()),

@@ -20,7 +20,7 @@ use crate::{
 /// under it, the block's edges and the keys.
 const ROWS_AROUND_BLOCK: usize = 5;
 const BRANCH_LABEL: &str = "branch ";
-const NO_BRANCH: &str = "empty starts a chat";
+const NO_BRANCH: &str = "empty starts without a worktree";
 const TYPING_KEYS: &[(&str, &str)] = &[
     ("enter", "start"),
     ("tab", "switch field"),

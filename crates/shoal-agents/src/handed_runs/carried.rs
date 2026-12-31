@@ -275,7 +275,7 @@ impl Agents {
             .repository(
                 workspace
                     .repository_id()
-                    .context("a chat runs no commands")?,
+                    .context("a space without a worktree runs no commands")?,
             )
             .await?;
         let mut kept = Vec::new();

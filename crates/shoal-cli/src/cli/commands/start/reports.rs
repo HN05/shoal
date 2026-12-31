@@ -21,12 +21,12 @@ pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
     let text: String = match &launched.start {
         launches::Started::Queued { waiting } => {
             let entry = (launched.entry.as_ref())
-                .context("the daemon queued the chat's agent without an entry")?;
+                .context("the daemon queued the space's agent without an entry")?;
             match entry.state {
                 QueueState::Queued => queued(space, entry, *waiting),
                 QueueState::Starting | QueueState::Failed => {
                     format!(
-                        "Starting chat {}, {}",
+                        "Starting space {}, {}",
                         Selector::from(space.number),
                         space.name
                     )
@@ -34,12 +34,12 @@ pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
             }
         }
         launches::Started::Detached(run) => format!(
-            "Started chat {}; its output goes to {}",
+            "Started space {}; its output goes to {}",
             space.name,
             run.log.display()
         ),
         launches::Started::Preparing { .. } | launches::Started::Worker => {
-            bail!("the daemon started the chat's agent in no chat")
+            bail!("the daemon started the agent in no space of its own")
         }
     };
     ctx.emit(&text, Started::Launched(launched))?;
@@ -48,7 +48,7 @@ pub(in crate::cli::commands) fn report_started<C: Prints<Started>>(
 
 fn queued(space: &Space, entry: &QueueEntry, waiting: usize) -> String {
     format!(
-        "Queued chat {}, {} at position {} of {waiting}{}",
+        "Queued space {}, {} at position {} of {waiting}{}",
         Selector::from(space.number),
         space.name,
         entry.position.unwrap_or(waiting),

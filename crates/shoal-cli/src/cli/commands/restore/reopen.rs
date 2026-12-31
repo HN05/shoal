@@ -144,7 +144,7 @@ impl ReopenedExt for Reopened {
         };
         let location = match space.to_workspace() {
             Some(workspace) => super::super::preparation::location_phrase(&workspace),
-            None => format!("as chat {}", Selector::from(space.number)),
+            None => format!("as {}", Selector::from(space.number)),
         };
         let location = on_machine(&location, self.machine.as_deref());
         format!(

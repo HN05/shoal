@@ -638,12 +638,12 @@ impl Spaces {
             ),
             Pending::Chat(_) if became_chat => {
                 format!(
-                    "{name} became a chat, whose agent did not restart: {error:#}; continue it with shoal resume {number}",
+                    "{name} left its worktree, but its agent did not restart: {error:#}; continue it with shoal resume {number}",
                     number = Selector::from(number)
                 )
             }
             Pending::Chat(_) => format!(
-                "{name} did not become a chat: {error:#}; it stays a workspace, whose stopped agent shoal resume {number} continues",
+                "{name} did not leave its worktree: {error:#}; it stays there, and its stopped agent shoal resume {number} continues",
                 number = Selector::from(number)
             ),
             Pending::Agent(ToAgent { taking, .. })

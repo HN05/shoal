@@ -28,7 +28,6 @@ fn attached_files_follow_the_message_text() {
     };
     let context = Inbox {
         space: "worker".into(),
-        kind: "workspace",
     }
     .hook_context(&updates);
     let entries: Vec<_> = context.lines().skip(1).collect();
@@ -61,7 +60,6 @@ fn hook_context_lists_alerts_and_item_activity() {
     };
     let context = Inbox {
         space: "worker".into(),
-        kind: "workspace",
     }
     .hook_context(&updates);
     for part in [
@@ -153,7 +151,6 @@ fn hook_context_tells_an_agent_that_built_directly_how_far_its_memory_rose() {
     };
     let inbox = Inbox {
         space: "worker".into(),
-        kind: "workspace",
     };
     let context = inbox.hook_context(&updates);
     assert!(context.contains("3.0 GiB more memory"), "{context}");
@@ -163,7 +160,6 @@ fn hook_context_tells_an_agent_that_built_directly_how_far_its_memory_rose() {
 fn inbox() -> Inbox {
     Inbox {
         space: "talk".into(),
-        kind: "chat",
     }
 }
 

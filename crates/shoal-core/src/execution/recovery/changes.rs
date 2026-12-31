@@ -88,27 +88,19 @@ fn place(space: &Space) -> String {
 
 fn converted_prompt(space: &Space, forked: bool) -> String {
     let path = space.workdir.path().display();
-    let (mut prompt, before) = match space.worktree() {
-        Some(worktree) => (
-            format!(
-                "Shoal converted this chat into a workspace. You now work in its worktree at {path} on branch {}.",
-                worktree.branch().map(BranchName::as_str).unwrap_or("-"),
-            ),
-            "chat",
+    let mut prompt = match space.worktree() {
+        Some(worktree) => format!(
+            "Shoal gave this space a worktree. You now work in it, at {path} on branch {}.",
+            worktree.branch().map(BranchName::as_str).unwrap_or("-"),
         ),
-        None => (
-            format!(
-                "Shoal converted this workspace into a chat. You now work in the repository's checkout at {path}. The workspace's worktree is gone; its branch stays, and shoal restore brings its files back from the checkpoint Shoal kept."
-            ),
-            "workspace",
+        None => format!(
+            "Shoal took this space out of its worktree. You now work in the repository's checkout at {path}. The worktree is gone; its branch stays, and shoal restore brings its files back from the checkpoint Shoal kept."
         ),
     };
-    prompt.push_str(&if forked {
-        format!(" This conversation continues the {before}'s.")
+    prompt.push_str(if forked {
+        " This conversation continues the one before the move."
     } else {
-        format!(
-            " The {before}'s session is not available here: read the space's linked issue to see where the work stands."
-        )
+        " The session before the move is not available here: read the space's linked issue to see where the work stands."
     });
     prompt
 }
@@ -118,9 +110,9 @@ fn copied_prompt(space: &Space, copied: Copied, forked: bool, mid_turn: bool) ->
         (true, _) => {
             "Shoal restored this space while another space holds its agent's session.".to_owned()
         }
-        (false, Some(_)) => "Shoal copied this workspace from another onto a branch of its own; the original keeps running with its branch and PRs.".to_owned(),
+        (false, Some(_)) => "Shoal copied this space from another onto a branch of its own; the original keeps running with its branch and PRs.".to_owned(),
         (false, None) => {
-            "Shoal copied this chat from another; the original keeps running.".to_owned()
+            "Shoal copied this space from another; the original keeps running.".to_owned()
         }
     };
     prompt.push_str(if forked {

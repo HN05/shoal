@@ -109,7 +109,7 @@ impl Spaces {
     ) -> Result<Space> {
         ensure!(
             !daemon.queue().agents_suspended(),
-            "Shoal is stopping work for a shutdown or a daemon stop; start the chat once it is over"
+            "Shoal is stopping work for a shutdown or a daemon stop; start the space once it is over"
         );
         let below = (
             self.parent_link(daemon, parent).await?,
@@ -269,7 +269,7 @@ impl Spaces {
     ) -> Result<shoal_protocol::scope_tokens::ScopeToken> {
         use anyhow::Context as _;
         let token = shoal_coordination::scope::tokens::agent_token(&self.store.state(), id);
-        token.context("no such chat")
+        token.context("no such space")
     }
 }
 
@@ -321,7 +321,7 @@ impl Workplace {
             (None, Some(root_dir)) => Workdir::RootDir {
                 path: root_dir.clone(),
             },
-            (None, None) => bail!("a chat without a repository needs a root_dir"),
+            (None, None) => bail!("a space without a repository needs a root_dir"),
         })
     }
 }
@@ -556,7 +556,7 @@ fn workdir(
         });
     }
     let path = root_dir.ok_or_else(|| {
-        let error = anyhow::anyhow!("a chat without a repository records no root_dir");
+        let error = anyhow::anyhow!("a space without a repository records no root_dir");
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Null, error.into())
     })?;
     Ok(Workdir::RootDir { path })

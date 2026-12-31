@@ -33,7 +33,7 @@ impl Conversion {
             Self::Workspace if space.repository_id().is_none() => Verdict::Refused(
                 super::StateReason::NoRepository,
                 anyhow::anyhow!(
-                    "chat {} has no repository to make a workspace in",
+                    "space {} has no repository to make a worktree in",
                     space.name
                 ),
             ),

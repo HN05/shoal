@@ -24,11 +24,10 @@ fn start_target(input: &str) -> Result<StartTarget, String> {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum CreateCommand {
-    /// Start an agent in a new or existing workspace or chat.
+    /// Start an agent in a new or existing space.
     ///
-    /// The mode decides what the agent is told and the kind of space it
-    /// starts in; with --in, whether it is the workspace's worker or a chat
-    /// in its worktree. Run inside a space, a new space goes below it.
+    /// The mode decides what the agent is told and whether its space gets a
+    /// worktree. Run inside a space, a new space goes below it.
     Start(Box<StartArgs>),
     /// Create a workspace in someone else's repository for a PR.
     ///
@@ -234,9 +233,9 @@ pub struct StartArgs {
     #[arg(long, num_args = 0..=1, value_parser = pull_input)]
     pub pr: Option<Option<super::ItemArg>>,
     /// The CI run the agent starts on, by the number in its URL or the URL,
-    /// as a run link does: in its PR's or branch's workspace, or a chat for a
-    /// run on the default branch or a tag. Without a value, offers the runs
-    /// that fail now.
+    /// as a run link does: in its PR's or branch's space, or one without a
+    /// worktree for a run on the default branch or a tag. Without a value,
+    /// offers the runs that fail now.
     #[arg(long, num_args = 0..=1, value_parser = run_input)]
     pub ci: Option<Option<crate::forge::items::reference::ItemInput>>,
     /// Create this worktree at an exact new directory instead of the repository default.
@@ -277,8 +276,8 @@ pub struct StartArgs {
     #[arg(short = 'y', long)]
     pub yes: bool,
     /// The new space's name, free text at most 40 columns wide; defaults
-    /// to the linked issue's or PR's title, else a workspace's branch, or
-    /// for a chat "<repo> <mode>", or "<workspace name> chat" with --in.
+    /// to the linked issue's or PR's title, else its branch, or without
+    /// one "<repo> <mode>".
     #[arg(long)]
     pub name: Option<shoal_protocol::space_names::SpaceName>,
     #[command(flatten)]

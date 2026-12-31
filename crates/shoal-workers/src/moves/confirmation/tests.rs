@@ -78,14 +78,7 @@ fn the_confirmation_lists_every_space_that_ends_with_the_named_one() {
     let action = ending_action("Export worker".into(), &[&check]).unwrap();
 
     let listed: Vec<&str> = action.lines().skip(2).collect();
-    assert_eq!(
-        listed,
-        [
-            "  split (workspace)",
-            "  nested (workspace)",
-            "  talk (chat, claude)"
-        ]
-    );
+    assert_eq!(listed, ["  split", "  nested", "  talk (claude)"]);
 }
 
 #[test]
@@ -98,10 +91,10 @@ fn a_listed_space_names_its_agent_and_whether_it_runs() {
     let mut named = running(workspace("w", None));
     named.agent = Some(serde_json::from_value(serde_json::json!("codex")).unwrap());
 
-    assert_eq!(described(&named), "workspace, codex running");
+    assert_eq!(described(&named), "w (codex running)");
     assert_eq!(
         described(&running(workspace("w", None))),
-        "workspace, agent running"
+        "w (agent running)"
     );
-    assert_eq!(described(&chat("talk", None)), "chat, claude");
+    assert_eq!(described(&chat("talk", None)), "talk (claude)");
 }

@@ -294,7 +294,7 @@ pub(super) fn print_warnings(warnings: &[String]) {
 }
 
 /// Wait for the activity of the items selected in a space, an item of the
-/// registered repository `repo` names for a chat without a repository.
+/// registered repository `repo` names for a space without a repository.
 pub(super) async fn watch(
     ctx: &CommandContext<WatchArgs>,
     items: ItemArgs,

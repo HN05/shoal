@@ -54,7 +54,7 @@ pub fn Draft() -> impl IntoView {
                             {icons::branch()}
                             <input
                                 type="text"
-                                placeholder="Branch, or empty for a chat"
+                                placeholder="Branch, or empty to start without a worktree"
                                 aria-label="Branch"
                                 autocapitalize="off"
                                 spellcheck="false"

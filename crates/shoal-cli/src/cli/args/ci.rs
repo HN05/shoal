@@ -6,8 +6,8 @@ use crate::cli::args::{pull_input, run_input};
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum CiCommand {
-    /// List the newest CI runs, on the workspace's branch or a chat's linked
-    /// PR by default.
+    /// List the newest CI runs, on the space's branch, or its linked PR
+    /// without one, by default.
     Ls(ListArgs),
     /// Start a workflow run on a branch, also in another repository by the
     /// workflow's URL.
@@ -70,8 +70,7 @@ pub struct Subject {
     /// linked PR.
     #[arg(long, value_name = "NUMBER_OR_URL", conflicts_with = "run", value_parser = pull_input)]
     pub pr: Option<super::ItemArg>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -80,12 +79,11 @@ pub struct Subject {
 
 #[derive(Debug, Args)]
 pub struct ListArgs {
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
     pub space: Option<SpaceArg>,
-    /// Branch whose runs to list; defaults to the workspace's branch, in a
-    /// chat its linked PR's head, or else the repository's default branch.
+    /// Branch whose runs to list; defaults to the space's branch, without
+    /// one its linked PR's head, or else the repository's default branch.
     #[arg(long)]
     pub branch: Option<String>,
     /// List the runs on this PR's head commit, by number or URL.
@@ -109,16 +107,16 @@ pub struct RunArgs {
     /// which workspace processes cannot start; GitLab runs the branch's
     /// pipeline and takes none.
     pub workflow: Option<String>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or else the picker unless a URL names the workflow.
+    /// Space to use; defaults to the current space, or else the picker unless a
+    /// URL names the workflow.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Branch to run on; defaults to the branch a workflow file's URL names,
-    /// then the workspace's, the only one workspace processes may run on, or
-    /// else, as in a chat, the repository's default branch; a chat's agent
-    /// runs only on the branch of a workspace below it that --space names.
+    /// then the space's, the only one its processes may run on, or else the
+    /// repository's default branch; the agent of a space without a branch
+    /// runs only on the branch of a space below it that --space names.
     #[arg(long)]
     pub branch: Option<String>,
     #[command(flatten)]

@@ -106,13 +106,13 @@ impl Spaces {
     ) -> Result<StartedWorkspace> {
         if let WorktreeStart::Adopt(path) = &added.start {
             bail!(
-                "chat {} works only in a worktree Shoal makes, which it takes down again if the chat cannot move there; pass --copy {} to work in a copy, or adopt it from your terminal or a workspace",
+                "space {} works only in a worktree Shoal makes, which it takes down again if its agent cannot move there; pass --copy {} to work in a copy, or adopt it from your terminal or a workspace",
                 space.name,
                 path.display()
             );
         }
         let repo = (self.chat_repository(&**daemon, space).await?)
-            .context("a chat without a repository holds its worktrees")?;
+            .context("a space without a repository holds its worktrees")?;
         let mut added = added;
         if let WorktreeStart::Branch { base, .. } = &mut added.start
             && base.is_none()

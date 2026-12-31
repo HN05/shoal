@@ -392,7 +392,7 @@ fn movable_records(
     );
     ensure!(
         !activity.chats,
-        "a chat is running in the repository; wait for it to finish"
+        "a space without a worktree is running in the repository; wait for it to finish"
     );
     ensure!(
         !activity.launches,

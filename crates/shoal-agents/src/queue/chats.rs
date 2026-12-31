@@ -30,7 +30,7 @@ impl Agents {
             .write(move |tx| {
                 ensure!(
                     !store::queues_launch_in(&tx.state(), &chat),
-                    "chat {chat} has an agent waiting in the agent queue"
+                    "space {chat} has an agent waiting in the agent queue"
                 );
                 let attached =
                     shoal_store::agent_queue::get(&tx.state(), &id).is_some_and(|entry| {

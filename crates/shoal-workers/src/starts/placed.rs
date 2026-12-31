@@ -105,7 +105,8 @@ async fn run_named(
     match entry {
         Some(entry) => start_held(starting, &space, &entry, place_name).await,
         None => {
-            let workspace = (space.to_workspace()).context("a chat starts with its agent")?;
+            let workspace = (space.to_workspace())
+                .context("a space without a worktree starts with its agent")?;
             shell_in(starting, &workspace).await
         }
     }
@@ -182,7 +183,7 @@ async fn shell_in_place(
 ) -> Result<i32> {
     let records = crate::homes::records(starting.caller().paths, &SpaceSelector::id(space)).await?;
     let HomeRecords::Workspace(workspace) = &records else {
-        anyhow::bail!("a chat starts with its agent");
+        anyhow::bail!("a space without a worktree starts with its agent");
     };
     super::run::host(starting, &records, place_name, None).await?;
     hosting::open_shell(starting.caller(), &workspace.path).await

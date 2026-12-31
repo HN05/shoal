@@ -692,7 +692,7 @@ async fn pr_updates(
 }
 
 /// The workspace's next updates of the selected items, in the registered
-/// `repository` for a chat without a repository.
+/// `repository` for a space without a repository.
 async fn item_updates(
     manager: Arc<Manager>,
     workspace: SpaceSelector,

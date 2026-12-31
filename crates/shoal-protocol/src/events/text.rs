@@ -83,8 +83,12 @@ pub fn line(details: &EventDetails) -> (String, String) {
             format!("estimated savings of {bytes} bytes"),
         ),
         SpaceEvent::ProgressChanged { progress: changed } => fixed("Progress", progress(changed)),
-        SpaceEvent::ChildCreated { child: created } => fixed("Child created", child(created)),
-        SpaceEvent::ChildRemoved { child: removed } => fixed("Child removed", child(removed)),
+        SpaceEvent::ChildCreated { child: created } => {
+            fixed("Child created", created.name.to_string())
+        }
+        SpaceEvent::ChildRemoved { child: removed } => {
+            fixed("Child removed", removed.name.to_string())
+        }
         SpaceEvent::JobEnded { job: ended } => fixed("CI job ended", job(ended)),
         SpaceEvent::CommandRan { command: ran } => fixed("Command ran", ran.command.to_string()),
         SpaceEvent::NoMergeRuns { merge: merged } => fixed("No CI run of the merge", merge(merged)),
@@ -197,11 +201,11 @@ fn converted(
         Some(EventWorktree {
             path,
             branch: Some(branch),
-        }) => format!("to workspace on {branch} at {}", path.display()),
+        }) => format!("to a worktree on {branch} at {}", path.display()),
         Some(EventWorktree { path, branch: None }) => {
-            format!("to workspace at {}", path.display())
+            format!("to a worktree at {}", path.display())
         }
-        None => "to chat".to_owned(),
+        None => "out of its worktree".to_owned(),
     }
 }
 
@@ -404,13 +408,6 @@ fn alert(alert: &AlertEvent) -> String {
     }
     let numbers: Vec<String> = alert.alerts.iter().map(i64::to_string).collect();
     format!("{} {message}", numbers.join(", "))
-}
-
-fn child(child: &SpaceRef) -> String {
-    match child.worktree {
-        None => format!("{} (chat)", child.name),
-        Some(_) => child.name.to_string(),
-    }
 }
 
 fn job(job: &JobEndedEvent) -> String {

@@ -94,7 +94,7 @@ impl Agents {
             || self.recorded_agent_spaces().await?.contains(&space.id)
         {
             bail!(HasAgent(format!(
-                "space {number} already has a running agent; attach to it with `shoal attach {number}`, restart it with `shoal restart {number}`, stop it with `shoal stop {number}` to replace it, or start a chat beside it with `-m chat`",
+                "space {number} already has a running agent; attach to it with `shoal attach {number}`, restart it with `shoal restart {number}`, stop it with `shoal stop {number}` to replace it, or start a space beside it with `-m chat`",
                 number = Selector::from(number)
             )));
         }

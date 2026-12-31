@@ -114,7 +114,7 @@ impl Agents {
             self.file_access
                 .checked(&self.notifications, &path, off_runtime::is_dir(&path))
                 .await?,
-            "the directory of chat {} is missing at {}",
+            "the directory of space {} is missing at {}",
             chat.name,
             path.display()
         );
@@ -243,19 +243,19 @@ impl Home {
             Self::Chat { chat, removals, .. } => {
                 ensure!(
                     kind == ExecutionKind::Command && agent,
-                    "a chat runs only its agent; run commands in a workspace"
+                    "a space without a worktree runs only its agent; run commands in one with a worktree"
                 );
                 ensure!(
                     shoal_store::spaces::is_chat(&tx.state(), &chat.id),
-                    "the chat was removed"
+                    "the space was removed"
                 );
                 ensure!(
                     !removals.being_removed(&chat.id),
-                    "the chat is being removed"
+                    "the space is being removed"
                 );
                 ensure!(
                     shoal_store::executions::of_space(&tx.state(), &chat.id).is_empty(),
-                    "chat {} already runs its agent",
+                    "space {} already runs its agent",
                     chat.name
                 );
                 Ok(())
@@ -296,7 +296,7 @@ impl Home {
             Self::Chat { chat, records, .. } => records
                 .scope()
                 .agent_token(state, &chat.id)
-                .context("no such chat"),
+                .context("no such space"),
         }
     }
 

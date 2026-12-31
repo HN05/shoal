@@ -34,9 +34,9 @@ use super::{IssueOptions, OpenOutcomeExt, Proposer, proposer};
 use crate::{Links, daemon::Daemon, forges, space::LinkSpace};
 
 const LINK_NEEDS_SPACE: &str =
-    "--link needs a workspace or chat to assign the issue to; run this in one or pass --space";
+    "--link needs a space to assign the issue to; run this in one or pass --space";
 const LINK_NEEDS_REPOSITORY: &str =
-    "a chat without a repository links no issues; open the issue without --link";
+    "a space without a repository links no issues; open the issue without --link";
 
 impl Links {
     pub async fn open_issue(
@@ -130,7 +130,7 @@ impl Links {
             .await?;
         anyhow::ensure!(
             destination.opening(&permissions)? == Opening::Direct,
-            "agents propose issues only in registered repositories from a chat without a \
+            "agents propose issues only in registered repositories from a space without a \
              repository, and {}; ask the user to open it",
             permissions
                 .issue_other_repositories

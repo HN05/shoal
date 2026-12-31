@@ -50,7 +50,7 @@ pub struct ThreadOpenArgs {
     /// question.
     #[arg(long)]
     pub kind: Option<ThreadKind>,
-    /// Space, a workspace or chat, that holds the thread.
+    /// Space that holds the thread.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -73,7 +73,7 @@ pub struct ThreadOpenArgs {
 pub struct ThreadForwardArgs {
     /// Thread, such as s3/t2, or t2 for one of your own space.
     pub thread: ThreadNumber,
-    /// Space, a workspace or chat, to give it to; omit to pass it up.
+    /// Space to give it to; omit to pass it up.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -110,8 +110,7 @@ pub struct ThreadSwitchArgs {
     /// Your edits from now on are for no thread.
     #[arg(long)]
     pub none: bool,
-    /// Space, a workspace or chat, whose agent's edits to switch;
-    /// defaults to your own.
+    /// Space whose agent's edits to switch; defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -149,9 +148,9 @@ pub struct ThreadRemoveArgs {
 
 #[derive(Debug, Args)]
 pub struct ThreadListArgs {
-    /// Space, a workspace or chat, whose threads to list: those it opened,
-    /// holds, held or linked. Defaults to your own space, or every thread
-    /// from the user's terminal.
+    /// Space whose threads to list: those it opened, holds, held or
+    /// linked. Defaults to your own space, or every thread from the user's
+    /// terminal.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]

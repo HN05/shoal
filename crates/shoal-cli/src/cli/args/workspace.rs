@@ -60,9 +60,9 @@ pub enum WorktreeCommand {
     ///
     /// The worktree's setup runs before the command returns. A space that
     /// works in a worktree writes and holds the new one, and its agent goes
-    /// on working where it does, as space 0 does from your terminal. A chat
-    /// works in the new worktree, and its agent restarts there after its
-    /// turn.
+    /// on working where it does, as space 0 does from your terminal. The
+    /// agent of a space without a worktree restarts in the new one after
+    /// its turn, and works there.
     Add(Box<WorktreeAddArgs>),
     /// Remove a worktree for every space with access to it.
     ///

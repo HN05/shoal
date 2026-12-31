@@ -65,7 +65,7 @@ impl Scoped for BranchMethod {
                 read_context_space(manager, caller, own_context(caller, target)).await
             }
             // A deletion is made from the caller's own space, or a space below
-            // it, and a chat without a repository makes it in a registered
+            // it, and a space without a repository makes it in a registered
             // checkout as its own space; its `push` permission decides it
             // once it knows the commits it deletes.
             BranchMethod::PlanMergedBranchDeletion { target }

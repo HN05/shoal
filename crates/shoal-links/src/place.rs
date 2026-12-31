@@ -83,7 +83,7 @@ impl Links {
                 daemon.spaces().verify_space(&space).await?;
                 anyhow::ensure!(
                     access == Access::Read || space.keeps_links() || space.space_state.live(),
-                    "no running chat {}",
+                    "no running space {}",
                     space.name
                 );
                 Ok(Place::Space(Box::new(space)))

@@ -133,7 +133,7 @@ pub(super) async fn handle(
             // Names and records belong to one space's files.
             ensure!(
                 names.is_empty() && ids.is_empty(),
-                "name the workspace or chat whose files to delete by name"
+                "name the space whose files to delete by name"
             );
             manager.spaces.remove_idle_files(&**manager).await
         }

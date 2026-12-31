@@ -37,7 +37,7 @@ impl Spaces {
         caller: &Caller,
     ) -> Result<StartedWorkspace> {
         let chat = self.convertible_chat(selector).await?;
-        let repository = (chat.repository_id().cloned()).context("the chat has no repository")?;
+        let repository = (chat.repository_id().cloned()).context("the space has no repository")?;
         let settings = daemon
             .settings()
             .repository_settings_with_templates(&repository)
@@ -46,7 +46,7 @@ impl Spaces {
         self.ensure_local_mode(&settings, &mode)?;
         ensure!(
             chat.space_state.live(),
-            "chat {} is stopped; resume it before giving it a worktree",
+            "space {} is stopped; resume it before giving it a worktree",
             chat.name
         );
         let converting = Converting { chat, mode };
@@ -127,7 +127,7 @@ impl Spaces {
             .require()?;
         ensure!(
             !self.space_removals.reserved(&chat.id),
-            "chat {} is being removed",
+            "space {} is being removed",
             chat.name
         );
         Ok(chat)

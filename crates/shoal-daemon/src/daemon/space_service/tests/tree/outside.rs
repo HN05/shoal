@@ -1,4 +1,4 @@
-//! Trees below a chat without a repository, which takes children in every
+//! Trees below a space without a repository, which takes children in every
 //! repository and whose scope reaches every space.
 use crate::daemon::approvals::ApprovalRequestExt;
 use crate::daemon::scope::{Access, Caller};
@@ -39,7 +39,7 @@ async fn repositories(
     repos
 }
 
-/// Start the master session `name`, a chat without a repository.
+/// Start the master session `name`, a space without a repository.
 async fn outside(manager: &std::sync::Arc<Manager>, name: &str) -> Space {
     chat(manager, name, "orchestrate", None, None).await
 }

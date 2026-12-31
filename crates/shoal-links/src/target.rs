@@ -181,8 +181,7 @@ impl Links {
     }
 }
 
-pub const NOTHING_LINKED: &str =
-    "outside a workspace or chat, nothing is linked; pass a number or URL";
+pub const NOTHING_LINKED: &str = "outside a space, nothing is linked; pass a number or URL";
 
 fn only_assigned(kind: ItemKind, assigned: Vec<ItemRef>) -> Result<ItemRef> {
     let noun = kind.noun();

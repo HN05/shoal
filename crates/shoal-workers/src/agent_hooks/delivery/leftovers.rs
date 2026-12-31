@@ -4,7 +4,7 @@ use shoal_protocol::{processes::Leftover, time::UnixTime};
 
 const COMMAND_LIMIT: usize = 80;
 
-pub(super) fn notice(space: &str, leftovers: &[Leftover], now: UnixTime) -> String {
+pub(super) fn notice(leftovers: &[Leftover], now: UnixTime) -> String {
     let listed = leftovers
         .iter()
         .map(|leftover| {
@@ -19,10 +19,10 @@ pub(super) fn notice(space: &str, leftovers: &[Leftover], now: UnixTime) -> Stri
         .join(", ");
     match leftovers {
         [_] => format!(
-            "1 process from this {space} is still running after its parent exited: {listed}. Stop it with shoal stop --leftovers."
+            "1 process from this space is still running after its parent exited: {listed}. Stop it with shoal stop --leftovers."
         ),
         _ => format!(
-            "{} processes from this {space} are still running after their parent exited: {listed}. Stop them with shoal stop --leftovers.",
+            "{} processes from this space are still running after their parent exited: {listed}. Stop them with shoal stop --leftovers.",
             leftovers.len()
         ),
     }

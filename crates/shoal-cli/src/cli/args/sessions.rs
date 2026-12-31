@@ -17,7 +17,7 @@ use shoal_protocol::space_names::SpaceSelector;
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum SessionsCommand {
-    /// Resume agents in workspaces and chats.
+    /// Resume the agents of spaces.
     ///
     /// Queues the restore of a stopped agent, which the daemon starts as `max_heavy_agents`
     /// allows: where the agent stopped, otherwise in a background place of the terminal host it
@@ -34,10 +34,10 @@ pub enum SessionsCommand {
     /// Reopen removed spaces or worktrees, return a workspace to a checkpoint, or discard a
     /// space's agent.
     ///
-    /// A removed workspace or chat, named by its ID, opens again with its unsaved files and
-    /// links, and its agents resume as `shoal resume` resumes them. A space that is not removed
-    /// is refused, naming `shoal resume`. Without a space, picks among the removed spaces, or
-    /// lists them without a terminal.
+    /// A removed space, named by its ID, opens again with its unsaved files and links, and its
+    /// agents resume as `shoal resume` resumes them. A space that is not removed is refused,
+    /// naming `shoal resume`. Without a space, picks among the removed spaces, or lists them
+    /// without a terminal.
     ///
     /// A worktree `shoal worktree rm` removed, named as w12, opens again with its unsaved files
     /// and number, and each space left that had access to it gets that access back with its
@@ -45,31 +45,31 @@ pub enum SessionsCommand {
     /// gets write access and stays in the repository checkout. The caller must control one of
     /// those spaces.
     ///
-    /// `--from` continues the workspaces and chats shoal move wrote to a file, in the repository
-    /// with the same origin, cloned from it when none is registered: each space is recorded as removed and opens again under its ID, a
-    /// workspace fetching the default branch when the file builds on commits the repository
-    /// lacks, a chat in the worktree it ran in when that workspace is here, else in the
-    /// repository's checkout, or in root_dir without a repository, and their agents resume. The
-    /// spaces a file carries open after it, parents first, each below its parent. The agents'
-    /// session files go where the agents look for them; a session the file lacks continues only
-    /// on the machine that wrote it, which --keep-sessions and --new-sessions override. `-`
-    /// reads standard input, and a directory each .shoal file in it.
+    /// `--from` continues the spaces shoal move wrote to a file, in the repository with the
+    /// same origin, cloned from it when none is registered: each space is recorded as removed
+    /// and opens again under its ID, one with a worktree fetching the default branch when the
+    /// file builds on commits the repository lacks, any other in the repository's checkout, or
+    /// in root_dir without a repository, and their agents resume. The spaces a file carries
+    /// open after it, parents first, each below its parent. The agents' session files go where
+    /// the agents look for them; a session the file lacks continues only on the machine that
+    /// wrote it, which --keep-sessions and --new-sessions override. `-` reads standard input,
+    /// and a directory each .shoal file in it.
     Restore(RestoreArgs),
     /// Restart running agents in new terminals, resuming their sessions.
     ///
     /// Agents restart together and run the agent's current binary; commands
-    /// keep running. A chat restarts in a background place, as shoal resume
-    /// resumes it. A newer restart of a space supersedes the earlier one,
-    /// keeping the permissions that one set unless it sets them again.
+    /// keep running. A space without a worktree restarts in a background
+    /// place, as shoal resume resumes it. A newer restart of a space
+    /// supersedes the earlier one, keeping the permissions that one set
+    /// unless it sets them again.
     Restart(RestartArgs),
     /// Stop all work on this machine and send it to other machines, admitting nothing new.
     ///
     /// The pause lasts through daemon restarts until shoal unpause. Every agent stops as shoal
-    /// stop stops it, saving its session, and the spaces with something to do, an agent working
-    /// or waiting to be restored, go to the network's other connected machines, a chat in a
-    /// workspace's worktree with that workspace; the CI jobs this machine runs end to run again
-    /// elsewhere, reviews wait in the queue, and demos stop. An alert names where each space went,
-    /// or why it stays.
+    /// stop stops it, saving its session, and the spaces with something to do, an agent working or
+    /// waiting to be restored, go to the network's other connected machines; the CI jobs this
+    /// machine runs end to run again elsewhere, reviews wait in the queue, and demos stop. An
+    /// alert names where each space went, or why it stays.
     Pause(PauseArgs),
     /// Admit work on this machine again after shoal pause.
     ///
@@ -91,14 +91,14 @@ pub enum SessionsCommand {
     /// command or filter on a terminal, choose an entry, then an action.
     #[command(args_conflicts_with_subcommands = true)]
     Queue(QueueArgs),
-    /// Attach this terminal to a workspace's or chat's agent session; Ctrl-\ detaches zmx.
+    /// Attach this terminal to a space's agent session; Ctrl-\ detaches zmx.
     ///
-    /// Terminal agents and chats run in sessions of a terminal host, such as
-    /// zmx sessions, that keep running after their terminal closes or
-    /// detaches. Without a target, attaches the
-    /// session of the space the command runs for, else offers a picker; `.`
-    /// names the workspace you are in. An agent that sleeps or is stopped wakes
-    /// at once, whatever the agent limits, and attaches once it runs.
+    /// Terminal agents run in sessions of a terminal host, such as zmx
+    /// sessions, that keep running after their terminal closes or detaches.
+    /// Without a target, attaches the session of the space the command runs
+    /// for, else offers a picker; `.` names the workspace you are in. An agent
+    /// that sleeps or is stopped wakes at once, whatever the agent limits, and
+    /// attaches once it runs.
     Attach(AttachArgs),
     /// Start, open, list and stop demos.
     ///
@@ -333,8 +333,8 @@ pub struct QueueArgs {
 
 #[derive(Debug, Args)]
 pub struct AttachArgs {
-    /// Workspace or chat, by number, ID or issue or PR URL; `-` for the one
-    /// whose session this terminal last detached from.
+    /// Space, by number, ID or issue or PR URL; `-` for the one whose
+    /// session this terminal last detached from.
     #[arg(id = "workspace", value_name = "TARGET")]
     pub target: Option<SpaceArg>,
     #[command(flatten)]

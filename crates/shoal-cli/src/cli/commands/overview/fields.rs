@@ -88,8 +88,8 @@ fn worktree_rows(
 
 fn conversion_label(conversion: &ConversionStatus) -> String {
     let into = match conversion.kind {
-        ConversionKind::ToWorkspace => "into a workspace",
-        ConversionKind::ToChat => "into a chat",
+        ConversionKind::ToWorkspace => "to a worktree",
+        ConversionKind::ToChat => "out of its worktree",
         ConversionKind::ToAgent => "to another agent",
         ConversionKind::ToMode => "to another mode",
         ConversionKind::ToDirectory => "to another directory",

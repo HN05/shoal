@@ -295,7 +295,7 @@ impl Command {
     }
 
     /// The registered repository the command names. Its config resolves the
-    /// permission of a chat without a repository.
+    /// permission of a space without a repository.
     pub fn repository(&self) -> Option<&str> {
         match self {
             Command::Repository(RepositoryCommand::Repo {

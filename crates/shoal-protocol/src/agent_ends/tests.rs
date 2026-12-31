@@ -106,7 +106,7 @@ fn each_cause_shows_its_text() {
         (EndCause::Moving, "its space moves to another machine"),
         (EndCause::TakenOver, "another machine took its space over"),
         (EndCause::Repair, "stopped to repair the workspace"),
-        (EndCause::Conversion, "its chat became a workspace"),
+        (EndCause::Conversion, "its space moved to a worktree"),
         (
             EndCause::Handoff,
             "another agent tool takes its space's work over",

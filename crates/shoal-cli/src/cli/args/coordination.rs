@@ -67,7 +67,7 @@ pub enum CoordinationCommand {
     Sleep(SleepArgs),
     /// Mark the assignment finished; by default stop tracked commands and clean up safely.
     ///
-    /// A chat records that its work is finished and keeps running.
+    /// A space without a worktree records that its work is finished and keeps running.
     Done(DoneArgs),
 }
 
@@ -125,8 +125,7 @@ pub struct EditsArgs {
 pub struct FilesArgs {
     #[command(subcommand)]
     pub command: Option<FilesCommand>,
-    /// Space, a workspace or chat; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -167,16 +166,14 @@ pub struct ProgressArgs {
     /// The step a blocker blocks, numbered as shoal progress shows them.
     #[arg(long, value_name = "NUMBER")]
     pub step: Option<shoal_protocol::progress::StepNumber>,
-    /// Space, a workspace or chat; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }
 
 #[derive(Debug, Args)]
 pub struct SleepArgs {
-    /// Space, a workspace or chat; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -203,8 +200,8 @@ pub struct SleepArgs {
 
 #[derive(Debug, Args)]
 pub struct DoneArgs {
-    /// Space, a workspace or chat, whose work is finished; defaults to
-    /// the current workspace or chat, or a picker.
+    /// Space whose work is finished; defaults to the current space, or
+    /// a picker.
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -253,16 +250,15 @@ pub struct FilesAddArgs {
     /// that space's files to add.
     #[arg(required_unless_present = "from", value_name = "FILE", value_hint = clap::ValueHint::FilePath)]
     pub files: Vec<String>,
-    /// Space, a workspace or chat, whose files to add, wherever they are
-    /// kept; a removed space by its ID. Without FILE or --id, adds them all.
+    /// Space whose files to add, wherever they are kept; a removed space by
+    /// its ID. Without FILE or --id, adds them all.
     #[arg(long, value_name = "SPACE")]
     pub from: Option<SpaceArg>,
     /// With --from, also add the file of this record number, as --json
     /// lists it as `id`.
     #[arg(long = "id", value_name = "ID", requires = "from")]
     pub ids: Vec<i64>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace
-    /// or chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -271,8 +267,7 @@ pub struct FilesAddArgs {
 
 #[derive(Debug, Args)]
 pub struct FilesCpArgs {
-    /// Space, a workspace or chat, whose files to copy; a removed space by
-    /// its ID.
+    /// Space whose files to copy; a removed space by its ID.
     pub space: SpaceArg,
     /// Copy only the files of these names; omit them and --id to copy them
     /// all.
@@ -294,8 +289,7 @@ pub struct FilesRmArgs {
     /// Delete only the files with these names; omit to delete them all.
     #[arg(value_name = "FILE")]
     pub files: Vec<String>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace
-    /// or chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -325,8 +319,8 @@ pub struct AlertWithdrawArgs {
     /// Alert, such as a7, as shoal send printed it.
     #[arg(value_parser = shoal_protocol::alerts::parse_number)]
     pub id: i64,
-    /// Space, a workspace or chat, the alert went to; finds it on the
-    /// machine that has that space.
+    /// Space the alert went to; finds it on the machine that has that
+    /// space.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -342,8 +336,8 @@ pub struct AlertListArgs {
     /// Give its number, name or ID. Omit the value for this machine.
     #[arg(long, value_name = "MACHINE", num_args = 0..=1, default_missing_value = "", conflicts_with_all = ["space", "ItemSpace"])]
     pub machine: Option<shoal_protocol::hub::MachineSelector>,
-    /// Space, a workspace or chat, whose agent's alerts to show; defaults
-    /// to your own space, or the user's alerts from the user's terminal.
+    /// Space whose agent's alerts to show; defaults to your own space, or
+    /// the user's alerts from the user's terminal.
     #[arg(short = 's', long, conflicts_with = "all")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]

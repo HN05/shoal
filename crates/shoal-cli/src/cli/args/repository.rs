@@ -240,8 +240,8 @@ pub enum RepoCommand {
     ///
     /// Uncommitted and unpushed work is permanently lost.
     Rm(RepoRmArgs),
-    /// Move every repository directory, with its workspaces and clone, and the files of the chats
-    /// without a repository into root_dir.
+    /// Move every repository directory, with its workspaces and clone, and the files of the
+    /// spaces without a repository into root_dir.
     Move(RepoMoveArgs),
     Ls(RepoLsArgs),
 }

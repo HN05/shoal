@@ -285,7 +285,7 @@ pub fn parent_in_repository(
     let repository = space.repository_id.as_ref();
     ensure!(
         repository.is_none() || repository == repository_id,
-        "{name} is in another repository, and only a chat without a repository takes \
+        "{name} is in another repository, and only a space without a repository takes \
          children in other repositories"
     );
     Ok((name, shoal_store::spaces::workspace_state(state, parent)))

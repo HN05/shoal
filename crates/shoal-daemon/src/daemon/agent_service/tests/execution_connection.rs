@@ -566,7 +566,7 @@ async fn no_agent_starts_in_a_workspace_that_becomes_a_chat() {
 
     let refused = refused_agent(&manager, &workspace).await;
 
-    assert!(refused.contains("becomes a chat"), "{refused}");
+    assert!(refused.contains("leaves its worktree"), "{refused}");
 }
 
 #[tokio::test]
@@ -599,7 +599,7 @@ async fn no_agent_starts_in_a_workspace_a_chats_agent_moves_to() {
 
     let refused = refused_agent(&manager, &workspace).await;
 
-    assert!(refused.contains("moves there"), "{refused}");
+    assert!(refused.contains("moves to its worktree"), "{refused}");
 }
 
 /// The daemon's first answer to a command in `workspace` whose wrapper

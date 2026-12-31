@@ -64,7 +64,7 @@ impl Spaces {
         }
         let outside = self.outside_tmp_layout();
         if let Err(error) = self.sweep_layout_tmp_dirs(outside, None).await {
-            failed.push(format!("chats without a repository: {error:#}"));
+            failed.push(format!("spaces without a repository: {error:#}"));
         }
         ensure!(failed.is_empty(), "{}", failed.join("; "));
         Ok(())

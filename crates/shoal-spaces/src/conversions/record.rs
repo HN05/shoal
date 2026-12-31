@@ -74,7 +74,7 @@ pub fn replace_chat(
     let chat = shoal_store::spaces::exists(&tx.state(), id);
     let execution = (crate::executions::newest_execution(&tx.state(), id))
         .filter(|_| chat)
-        .context("the chat was stopped meanwhile; it stays a chat")?;
+        .context("the space was stopped meanwhile; it gets no worktree")?;
     let row = chat_row(&tx.state(), id)?;
     forget_completion(tx, id)?;
     spaces::convert(tx, id, None, mode, narrowing)?;
@@ -258,8 +258,8 @@ fn chat_row(state: &State, id: &SpaceId) -> Result<ChatRow> {
 }
 
 fn chat_columns(state: &State, id: &SpaceId) -> Result<ChatColumns> {
-    let space = shoal_store::spaces::space(state, id).with_context(|| format!("no chat {id}"))?;
-    let mode = (space.record.mode.clone()).with_context(|| format!("chat {id} has no mode"))?;
+    let space = shoal_store::spaces::space(state, id).with_context(|| format!("no space {id}"))?;
+    let mode = (space.record.mode.clone()).with_context(|| format!("space {id} has no mode"))?;
     Ok(ChatColumns {
         id: space.id.clone(),
         root_dir: space.root_dir.clone(),

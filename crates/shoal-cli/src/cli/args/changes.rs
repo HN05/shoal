@@ -107,8 +107,8 @@ pub struct BranchBaseArgs {
 #[derive(Debug, Args)]
 #[command(group(clap::ArgGroup::new("space_or_repo").args(["space", "pr", "issue", "repo"])))]
 pub struct BranchLsArgs {
-    /// Space, a workspace or chat, whose repository to list; defaults to
-    /// the current workspace or chat, or a picker.
+    /// Space whose repository to list; defaults to the current space, or
+    /// a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -129,8 +129,8 @@ pub struct BranchDeleteArgs {
     /// Branches to delete, as `shoal branch ls` names them.
     #[arg(required_unless_present = "merged", value_name = "BRANCH")]
     pub branches: Vec<BranchName>,
-    /// Space, a workspace or chat, whose repository to delete them in;
-    /// defaults to the current workspace or chat, or a picker.
+    /// Space whose repository to delete them in; defaults to the
+    /// current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -337,8 +337,8 @@ impl ToReview {
 
 #[derive(Debug, Args)]
 pub struct ReviewRequestArgs {
-    /// Space whose work to review, a workspace or a chat with one linked
-    /// PR, by number or ID, or a PR URL; defaults to the current space or a
+    /// Space whose work to review, with a worktree or one linked PR, by
+    /// number or ID, or a PR URL; defaults to the current space or a
     /// picker.
     #[arg(value_parser = ToReview::parse)]
     pub target: Option<ToReview>,
@@ -377,9 +377,8 @@ pub struct ReviewSubmitArgs {
 
 #[derive(Debug, Args)]
 pub struct ReviewLsArgs {
-    /// Space whose reviews to list, a workspace or a chat, whose reviews
-    /// are those of its linked PRs; defaults to the current workspace or
-    /// chat, else every review.
+    /// Space whose reviews to list, or without a worktree, those of its
+    /// linked PRs; defaults to the current space, else every review.
     pub space: Option<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
@@ -409,8 +408,8 @@ pub struct ReviewCancelArgs {
     /// Review: its selector, such as s3/review2, or review2 or 2 in this space.
     #[arg(conflicts_with = "ItemSpace", value_parser = review_selector)]
     pub review: Option<Selector>,
-    /// Space, a workspace or chat, whose review to cancel; defaults to
-    /// the current workspace or chat, or a picker.
+    /// Space whose review to cancel; defaults to the current space, or
+    /// a picker.
     #[arg(short = 's', long, conflicts_with = "review")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -423,8 +422,8 @@ pub struct ReviewPublishArgs {
     /// space; defaults to the space's newest.
     #[arg(conflicts_with = "ItemSpace", value_parser = review_selector)]
     pub review: Option<Selector>,
-    /// Space, a workspace or chat, whose newest review to publish;
-    /// defaults to the current workspace or chat, or a picker.
+    /// Space whose newest review to publish; defaults to the
+    /// current space, or a picker.
     #[arg(short = 's', long, conflicts_with = "review")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -550,8 +549,7 @@ pub enum IssueCommand {
 
 #[derive(Debug, Args)]
 pub struct IssueOpenArgs {
-    /// Space, a workspace or chat, that opens it; defaults to the current
-    /// workspace or chat, or a picker.
+    /// Space that opens it; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     /// Open it in another repository: OWNER/NAME on the space's forge, or
@@ -657,8 +655,7 @@ pub struct ItemSelector {
     /// defaults to the linked one.
     #[arg(value_parser = item_input)]
     pub item: Option<ItemArg>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long, conflicts_with = "repo")]
     pub space: Option<SpaceArg>,
     #[command(flatten)]
@@ -681,8 +678,7 @@ pub struct RevertedPr {
     /// Number or URL; defaults to the linked one.
     #[arg(value_parser = pull_input)]
     pub item: Option<ItemArg>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }

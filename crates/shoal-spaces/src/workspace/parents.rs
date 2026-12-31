@@ -274,7 +274,7 @@ fn assign(
     }
     ensure!(
         !removing.reserved(&current) && !owners.reserved(&current),
-        "a removal of the chat that opened the workspace, or of its workspaces, holds it"
+        "a removal of the space that opened the workspace, or of its workspaces, holds it"
     );
     let available = !removing.reserved(&parent.id)
         && (parent.elsewhere.is_some() || spaces::records::exists(&tx.state(), &parent.id));

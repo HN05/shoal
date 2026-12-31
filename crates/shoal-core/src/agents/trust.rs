@@ -273,7 +273,7 @@ fn launch_trust_paths(
 
 /// The repositories among `registered` whose removal or move drops one of
 /// `trusted`, the entries a launch adds: those whose workspaces directory
-/// is one of them, as a chat without a repository trusts the directories of
+/// is one of them, as a space without a repository trusts the directories of
 /// the repositories it reaches outside its own directory.
 pub fn repositories_trusted<'r>(
     registered: &'r [Repository],

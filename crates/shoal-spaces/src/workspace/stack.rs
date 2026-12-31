@@ -313,7 +313,7 @@ pub(super) fn ensure_base(
     );
     ensure!(
         !converting_to_chat(state, id),
-        "base workspace {shown} becomes a chat, whose worktree goes; build on its branch without it"
+        "base workspace {shown} is leaving its worktree; build on its branch without it"
     );
     Ok(())
 }

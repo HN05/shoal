@@ -72,8 +72,9 @@ pub struct UnlinkArgs {
 pub struct WatchArgs {
     #[command(flatten)]
     pub items: ItemArgs,
-    /// The registered repository of the item number a chat without a
-    /// repository watches, by number, name, ID, path or remote URL.
+    /// The registered repository of the item number a space without
+    /// a repository watches, by number, name, ID, path or remote
+    /// URL.
     #[arg(short = 'r', long, value_name = "REPOSITORY")]
     pub repo: Option<String>,
     /// Return no updates when the wait expires (1–3600 seconds); omitted means unbounded.
@@ -229,8 +230,7 @@ pub struct RelationArgs {
     /// thread is linked as related.
     #[arg(required = true, num_args = 1..=2, value_name = "[ITEM] RELATION")]
     pub args: Vec<String>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }
@@ -331,8 +331,7 @@ pub struct ItemArgs {
     // the index keeps it first.
     #[arg(index = 1, value_parser = ItemWords::items())]
     pub item: Option<ItemWord>,
-    /// Space, a workspace or chat, to use; defaults to the current workspace or
-    /// chat, or a picker.
+    /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }

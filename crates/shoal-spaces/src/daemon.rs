@@ -103,7 +103,7 @@ pub trait Operations: Send + Sync {
 pub trait Items: Send + Sync {
     fn acting_repository<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<RepositoryId>>;
 
-    /// For a chat without a repository the checkout it acts in, for a workspace
+    /// For a space without a repository the checkout it acts in, for a workspace
     /// without its worktree yet its checkout, and else where the space works.
     fn origin_path<'a>(&'a self, space: &'a Space) -> BoxFuture<'a, Result<PathBuf>>;
 

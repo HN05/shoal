@@ -168,13 +168,16 @@ fn a_conversion_names_what_the_space_became() {
     };
     assert_eq!(
         converted(serde_json::json!({})),
-        "to workspace on fix at /fix"
+        "to a worktree on fix at /fix"
     );
     assert_eq!(
         converted(serde_json::json!({"worktree": {"path": "/fix", "branch": null}})),
-        "to workspace at /fix"
+        "to a worktree at /fix"
     );
-    assert_eq!(converted(serde_json::json!({"worktree": null})), "to chat");
+    assert_eq!(
+        converted(serde_json::json!({"worktree": null})),
+        "out of its worktree"
+    );
     assert_eq!(
         converted(serde_json::json!({"handoff": {
             "from": {"agent": "claude", "session": "c1", "integration": "claude"},

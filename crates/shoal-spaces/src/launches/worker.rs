@@ -226,7 +226,7 @@ fn unprepared(workspace: &Workspace) -> bool {
 fn worker_selector(launch: &Launch) -> Result<SpaceSelector> {
     anyhow::ensure!(
         !launch.disposable,
-        "--disposable applies to a new space, and --in starts the workspace's own agent; start a chat there with --mode chat"
+        "--disposable applies to a new space, and --in starts the workspace's own agent; start a new space with --read instead"
     );
     (launch.in_workspace.as_ref())
         .and_then(SpaceChoice::named)

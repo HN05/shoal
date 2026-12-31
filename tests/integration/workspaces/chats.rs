@@ -681,7 +681,7 @@ fn a_waiting_chat_from_a_terminal_is_recorded_at_once() {
         .find(|space| space.get("path").is_none());
     let chat = chat.unwrap_or_else(|| panic!("{chats}"));
     assert!(
-        transcript.contains(&format!("Queued chat s{},", chat["number"])),
+        transcript.contains(&format!("Queued space s{},", chat["number"])),
         "{transcript}"
     );
     let entries = support::queued_entries(fixture.ok(&["queue"]));

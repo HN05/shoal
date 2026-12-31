@@ -38,7 +38,7 @@ impl Spaces {
             }
             ensure!(
                 running == Running::StoppedFirst || chat.running.is_empty(),
-                "chat {} is running in root_dir; stop it first",
+                "space {} is running in root_dir; stop it first",
                 chat.name
             );
             moving.push(chat);
@@ -72,7 +72,7 @@ impl Spaces {
             let sessions = self.outside_sessions_layout(&root_dir).existing(&id);
             let resolved = |path: Option<PathBuf>| {
                 (path.map(std::fs::canonicalize).transpose())
-                    .with_context(|| format!("find the files of chat {name}"))
+                    .with_context(|| format!("find the files of space {name}"))
             };
             chats.push(OutsideChat {
                 tmp: resolved(tmp)?,
@@ -149,19 +149,19 @@ impl Spaces {
                 let moved = move_into(source, tmp.prepare(&chat.id)?);
                 moved
                     .await
-                    .with_context(|| format!("move the files of chat {name}"))?;
+                    .with_context(|| format!("move the files of space {name}"))?;
             }
             if let Some(source) = elsewhere(&chat.files, destination) {
                 let moved = move_into(source, files.prepare(&chat.id)?);
                 moved
                     .await
-                    .with_context(|| format!("move the files of chat {name}"))?;
+                    .with_context(|| format!("move the files of space {name}"))?;
             }
             if let Some(source) = elsewhere(&chat.sessions, destination) {
                 let moved = move_into(source, sessions.prepare(&chat.id)?);
                 moved
                     .await
-                    .with_context(|| format!("move the session files of chat {name}"))?;
+                    .with_context(|| format!("move the session files of space {name}"))?;
             }
             let (id, root_dir) = (chat.id.clone(), root_dir.to_owned());
             (self.store)

@@ -166,7 +166,7 @@ pub(super) fn chat_dirs(
 }
 
 /// The directory of the global config under `config_home`, created when
-/// missing, for the agent of `chat` when the chat has no repository and its
+/// missing, for the agent of `chat` when the space has no repository and its
 /// mode, with the permissions given to it, does not deny `admin`. Such a
 /// chat works on its machine as a whole, and `config set` writes the file
 /// from the agent's own process, at once or once its request is approved,

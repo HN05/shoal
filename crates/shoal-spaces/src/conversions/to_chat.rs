@@ -97,10 +97,10 @@ impl Spaces {
         let name = &space.name;
         match pending {
             Some(super::Pending::Chat(_)) => bail!(
-                "workspace {name} becomes a chat once its agent's turn ends; restore the agent in the chat then"
+                "space {name} leaves its worktree once its agent's turn ends; restore the agent then"
             ),
             Some(super::Pending::Workspace(_)) => bail!(
-                "the agent of the chat that became workspace {name} moves there once its turn ends; start another agent there then"
+                "the agent of space {name} moves to its worktree once its turn ends; start another agent there then"
             ),
             Some(super::Pending::Agent(super::pending::ToAgent { taking, .. })) => {
                 match taking.continues {

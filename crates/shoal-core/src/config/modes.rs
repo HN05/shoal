@@ -304,7 +304,7 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
             .is_none_or(ModeWorktree::works_in_one),
         format_args!(
             "modes.{default}.worktree must be true or \"agent\": the agents shoal start \
-         launches without --mode work in a worktree; define another mode for chats"
+         launches without --mode work in a worktree; define another mode for spaces without one"
         ),
     )?;
     crate::config_error::ensure(

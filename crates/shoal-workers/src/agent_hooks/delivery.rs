@@ -196,27 +196,18 @@ async fn hook_updates(caller: Caller<'_>) -> Result<(Inbox, Updates)> {
 #[derive(Clone)]
 pub(crate) struct Inbox {
     space: SpaceSelector,
-    kind: &'static str,
 }
 
 impl Inbox {
     pub(crate) fn of(space: &crate::model::ExecutionSpace) -> Self {
         Self {
             space: SpaceSelector::id(&space.id),
-            kind: match space.worktree {
-                Some(_) => "workspace",
-                None => "chat",
-            },
         }
     }
 
     pub(crate) fn of_home(home: AgentHome<'_>) -> Self {
         Self {
             space: SpaceSelector::id(home.id()),
-            kind: match home {
-                AgentHome::Workspace(_) => "workspace",
-                AgentHome::Chat { .. } => "chat",
-            },
         }
     }
 
@@ -244,10 +235,6 @@ impl Inbox {
     async fn named(paths: &CommandPaths, space: &SpaceSelector) -> Result<Self> {
         match crate::client::spaces::present_space(paths, space, Question::Control).await? {
             Some(space) => Ok(Self {
-                kind: match space.worktree() {
-                    Some(_) => "workspace",
-                    None => "chat",
-                },
                 space: SpaceSelector::id(&space.id),
             }),
             None => bail!("no workspace or running chat {space}"),
@@ -258,12 +245,10 @@ impl Inbox {
         if let Some(chat) = crate::env::own_chat(caller.env) {
             return Ok(Self {
                 space: SpaceSelector::Id(chat),
-                kind: "chat",
             });
         }
         Ok(Self {
             space: super::own_workspace(caller).await?,
-            kind: "workspace",
         })
     }
 
@@ -281,10 +266,10 @@ impl Inbox {
     }
 
     pub(crate) fn hook_context(&self, updates: &Updates) -> String {
-        let mut parts = vec![hook_context(&self.alerts_heading(), self.kind, updates)];
+        let mut parts = vec![hook_context(updates)];
         if !updates.leftovers.is_empty() {
             let now = crate::time::UnixTime::now();
-            parts.push(leftovers::notice(self.kind, &updates.leftovers, now));
+            parts.push(leftovers::notice(&updates.leftovers, now));
         }
         parts.extend(updates.own_memory_rise.map(memory_rise_notice));
         parts.retain(|part| !part.is_empty());
@@ -325,7 +310,7 @@ impl Inbox {
             superseded: false,
         };
         let heading = crate::terminal::WAKE_HEADING;
-        let listed = hook_context(&self.alerts_heading(), self.kind, &carried);
+        let listed = hook_context(&carried);
         let mut prompt = format!("{heading}\n{}", crate::terminal::typable(&listed));
         // Reading the updates told the memory rise, so the hook gets none.
         if let Some(rise) = updates.own_memory_rise {
@@ -357,10 +342,6 @@ impl Inbox {
         self.wake_prompt(&alerts)
     }
 
-    fn alerts_heading(&self) -> String {
-        format!("New Shoal alerts for this {}:", self.kind)
-    }
-
     /// Shown once: the alerts, updates and leftovers a hook printed do not
     /// come back.
     pub(crate) async fn acknowledge(&self, paths: &CommandPaths, updates: &Updates) -> Result<()> {
@@ -370,14 +351,14 @@ impl Inbox {
     }
 }
 
-fn hook_context(heading: &str, space: &str, updates: &Updates) -> String {
+fn hook_context(updates: &Updates) -> String {
     let mut lines = Vec::new();
     if !updates.alerts.is_empty() {
-        lines.push(heading.to_owned());
+        lines.push("New Shoal alerts for this space:".to_owned());
         lines.extend(updates.alerts.iter().map(alert_entry));
     }
     if !updates.updates.is_empty() {
-        lines.push(format!("New activity on this {space}'s issues and PRs:"));
+        lines.push("New activity on this space's issues and PRs:".to_owned());
         lines.extend(updates.updates.iter().map(update_entry));
     }
     lines.join("\n")

@@ -551,7 +551,7 @@ async fn nothing_builds_on_a_workspace_that_becomes_a_chat() {
         .unwrap();
 
     assert!(
-        format!("{refused:#}").contains("becomes a chat"),
+        format!("{refused:#}").contains("is leaving its worktree"),
         "{refused:#}"
     );
     assert!(created.base_worktree.is_none());

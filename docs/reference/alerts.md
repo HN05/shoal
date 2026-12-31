@@ -443,9 +443,9 @@ a prompt that carries them into the session and submits it:
 
 ```text
 Shoal started this turn with these updates:
-New Shoal alerts for this workspace:
+New Shoal alerts for this space:
 - message from the user: Rebase onto main before you push.
-New activity on this workspace's issues and PRs:
+New activity on this space's issues and PRs:
 - https://forge.example/team/repo/pulls/7 [comment]: Comments or reviews changed
 ```
 

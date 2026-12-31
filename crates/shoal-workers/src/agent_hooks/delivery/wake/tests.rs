@@ -16,7 +16,6 @@ fn a_resumed_wake_continues_in_the_inbox_it_found() {
     assert_eq!(
         resumed(Some(Inbox {
             space: "worker".into(),
-            kind: "workspace"
         })),
         [
             "internal", "wake", "--agent", "7", "--space", "worker", "--resume"
@@ -25,7 +24,6 @@ fn a_resumed_wake_continues_in_the_inbox_it_found() {
     assert_eq!(
         resumed(Some(Inbox {
             space: "chat".into(),
-            kind: "chat"
         })),
         [
             "internal", "wake", "--agent", "7", "--space", "chat", "--resume"
@@ -47,13 +45,7 @@ fn a_resumed_wake_continues_in_the_inbox_it_found() {
         "w1",
         "--resume",
     ];
-    for inbox in [
-        Some(Inbox {
-            space: "w1".into(),
-            kind: "workspace",
-        }),
-        None,
-    ] {
+    for inbox in [Some(Inbox { space: "w1".into() }), None] {
         let wait = WakeWait {
             space: Some("w1".into()),
             inbox,

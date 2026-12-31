@@ -291,7 +291,7 @@ enum ItemReads {
     /// The space whose links and workers they show.
     Space(SpaceSelector),
     /// The registered checkout of each one's repository, for a caller
-    /// without a space or a chat without a repository.
+    /// without a space or a space without a repository.
     Checkouts,
 }
 

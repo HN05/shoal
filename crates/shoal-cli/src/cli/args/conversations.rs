@@ -103,8 +103,8 @@ pub struct ResolveArgs {
     /// resolve.
     #[arg(value_parser = conversation_arg)]
     pub conversation: ConversationArg,
-    /// Space, a workspace or chat, whose repository an issue's or PR's
-    /// selector names; defaults to your own.
+    /// Space whose repository an issue's or PR's selector names;
+    /// defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
     /// A thread's outcome: answered (a question), done (a request),
@@ -134,8 +134,8 @@ pub struct AmendArgs {
     pub body_file: Option<PathBuf>,
     #[command(flatten)]
     pub files: AttachArgs,
-    /// Space, a workspace or chat, whose repository an issue's or PR's
-    /// selector names; defaults to your own.
+    /// Space whose repository an issue's or PR's selector names;
+    /// defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }
@@ -154,8 +154,8 @@ pub struct ReactArgs {
     /// Remove your reaction.
     #[arg(long)]
     pub remove: bool,
-    /// Space, a workspace or chat, whose repository an issue's or PR's
-    /// selector names; defaults to your own.
+    /// Space whose repository an issue's or PR's selector names;
+    /// defaults to your own.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
 }

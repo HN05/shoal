@@ -51,7 +51,7 @@ impl Spaces {
         options: CreationOptions,
     ) -> Result<Workspace> {
         let Some(repository) = converting.chat.repository_id().cloned() else {
-            bail!("a chat without a repository cannot become a workspace");
+            bail!("a space without a repository cannot get a worktree");
         };
         let (repo, git) = daemon
             .repositories()
@@ -92,7 +92,7 @@ impl Spaces {
             }
             // A failed conversion takes its worktree down, which must
             // never be one the user made.
-            AddedHead::Adopt(_) => Err(anyhow::anyhow!("a chat adopts no worktree")),
+            AddedHead::Adopt(_) => Err(anyhow::anyhow!("a space without a worktree adopts none")),
         };
         if created.is_err() {
             self.undo_failed_worktree(daemon, &chat).await;
@@ -196,7 +196,7 @@ impl Spaces {
             handover.release().await
         };
         if let Err(error) = undone.await {
-            crate::log!("chat {chat} not given back: {error:#}");
+            crate::log!("space {chat} not taken out of its worktree: {error:#}");
         }
     }
 
@@ -218,7 +218,7 @@ impl Spaces {
         id: &SpaceId,
         error: &anyhow::Error,
     ) {
-        crate::log!("chat {id} not given back: {error:#}");
+        crate::log!("space {id} not taken out of its worktree: {error:#}");
         let space = id.clone();
         let failed = (self.store).write(move |tx| {
             let failed = Event::UndoFailed;
@@ -232,7 +232,7 @@ impl Spaces {
         };
         let (name, number) = (space.name.clone(), space.number);
         let message = format!(
-            "{name} did not become a chat again after its worktree failed: {error:#}; it stays a workspace, whose setup shoal setup {number} retries",
+            "{name} did not leave its worktree after its setup failed: {error:#}; shoal setup {number} retries the setup",
             number = shoal_selectors::Selector::from(number)
         );
         let about = crate::notifications::About::space(&name, id);
@@ -305,7 +305,7 @@ impl Spaces {
                     GiveBack::Hold => {}
                     GiveBack::TakenOver => return Ok(GivingBack::TakenOver),
                     GiveBack::Busy(others) => bail!(
-                        "executions of the workspace still run: {}; the chat is given back once they end",
+                        "executions of the space still run: {}; it leaves its worktree once they end",
                         others.join(", ")
                     ),
                 }
@@ -314,7 +314,7 @@ impl Spaces {
                     Hold::Held(reservation) => Ok(GivingBack::Held(reservation)),
                     Hold::Gone => Ok(GivingBack::WorkspaceGone),
                     Hold::Stale(state) => {
-                        bail!("the workspace is {state}; its chat is given back once it ends that")
+                        bail!("the space is {state}; it leaves its worktree once it ends that")
                     }
                 }
             })

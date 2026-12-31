@@ -52,7 +52,7 @@ pub enum LifecycleCommand {
         #[command(flatten)]
         args: CleanupArgs,
     },
-    /// Move workspaces and chats to another machine, over SSH or through a file.
+    /// Move spaces to another machine, over SSH or through a file.
     ///
     /// Shoal transfers the space and its agent sessions under the same space ID.
     /// Use --keep to copy the space and leave the original running. On a terminal,
@@ -77,12 +77,12 @@ pub enum LifecycleCommand {
 #[derive(Debug, Subcommand)]
 #[command(defer = true)]
 pub enum CleanupKind {
-    /// Remove the spaces, workspaces and chats, idle or merged cleanup would remove, without
-    /// waiting for their idle periods.
+    /// Remove the spaces idle or merged cleanup would remove, without waiting for their idle
+    /// periods.
     ///
-    /// Applies where those rules are disabled; held, busy, unpushed or unmerged dirty workspaces and
-    /// running chats are kept, and the unsaved files of merged ones go into their checkpoints.
-    /// Spaces, by number, ID or issue or PR URL, limit it to those.
+    /// Applies where those rules are disabled; held, busy, unpushed or unmerged dirty spaces, and
+    /// those without a worktree whose agent runs, are kept, and the unsaved files of merged ones go
+    /// into their checkpoints. Spaces, by number, ID or issue or PR URL, limit it to those.
     Spaces(CleanupSpacesArgs),
     /// Delete branches Shoal kept when it removed their workspaces, with the commits only they have.
     ///

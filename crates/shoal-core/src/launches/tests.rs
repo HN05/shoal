@@ -163,7 +163,9 @@ fn a_chat_takes_a_positional_issue_as_its_issue() {
     );
     let error = target("https://forge.example/team/repo/pulls/4", None, None).unwrap_err();
     assert!(
-        error.to_string().contains("a chat starts on an issue"),
+        error
+            .to_string()
+            .contains("a mode without a worktree starts on an issue"),
         "{error}"
     );
 }

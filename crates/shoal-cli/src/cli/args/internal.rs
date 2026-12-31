@@ -75,10 +75,9 @@ pub enum InternalCommand {
     /// agent; Shoal's agent hooks run it after tool calls and when a prompt
     /// is submitted.
     Deliver(DeliverArgs),
-    /// Wait for the next alerts or item activity of the workspace or
-    /// chat, print them and exit 2; Shoal's Claude Code `Stop` and `StopFailure`
-    /// hooks run it in the background so the update starts the idle agent's
-    /// next turn.
+    /// Wait for the next alerts or item activity of the space, print them and
+    /// exit 2; Shoal's Claude Code `Stop` and `StopFailure` hooks run it in the
+    /// background so the update starts the idle agent's next turn.
     Wake(WakeArgs),
     /// Print which workspace a starting subagent works in as hook context;
     /// Shoal's Claude Code and Codex `SubagentStart` hooks run it.
@@ -251,8 +250,8 @@ pub struct AgentStateArgs {
     /// which reads how long the agent's prompt cache lives.
     #[arg(long, value_name = "INTEGRATION")]
     pub ends_turn: Option<crate::ai::IntegrationKind>,
-    /// Workspace or chat to report for; defaults to the chat this runs
-    /// in, else the caller's own or the current workspace.
+    /// Space to report for; defaults to the caller's own, or the
+    /// current space.
     #[arg(long)]
     pub space: Option<SpaceSelector>,
 }
@@ -262,8 +261,8 @@ pub struct TurnFailedArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
-    /// Workspace or chat to report for; defaults to the chat this runs
-    /// in, else the caller's own or the current workspace.
+    /// Space to report for; defaults to the caller's own, or the
+    /// current space.
     #[arg(long)]
     pub space: Option<SpaceSelector>,
 }
@@ -273,8 +272,8 @@ pub struct TurnInterruptedArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
-    /// Workspace or chat to report for; defaults to the chat this runs
-    /// in, else the caller's own or the current workspace.
+    /// Space to report for; defaults to the caller's own, or the
+    /// current space.
     #[arg(long)]
     pub space: Option<SpaceSelector>,
 }
@@ -284,8 +283,8 @@ pub struct PlanArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
-    /// Workspace or chat to report for; defaults to the chat this runs
-    /// in, else the caller's own or the current workspace.
+    /// Space to report for; defaults to the caller's own, or the
+    /// current space.
     #[arg(long)]
     pub space: Option<SpaceSelector>,
 }
@@ -323,8 +322,8 @@ pub struct WakeArgs {
     /// The agent's process ID; the hook ends when that process exits.
     #[arg(long)]
     pub agent: u32,
-    /// Workspace or chat whose updates to wait for; defaults to the
-    /// agent's own.
+    /// Space whose updates to wait for; defaults to the agent's
+    /// own.
     #[arg(long, hide = true)]
     pub space: Option<SpaceSelector>,
     /// The workspace the wake hook of an earlier release names when an
@@ -350,8 +349,8 @@ pub struct SubagentArgs {
     /// The integration whose hook event stdin carries.
     #[arg(long)]
     pub integration: crate::ai::IntegrationKind,
-    /// Workspace or chat to report for; defaults to the chat this runs
-    /// in, else the caller's own or the current workspace.
+    /// Space to report for; defaults to the caller's own, or the
+    /// current space.
     #[arg(long)]
     pub space: Option<SpaceSelector>,
 }

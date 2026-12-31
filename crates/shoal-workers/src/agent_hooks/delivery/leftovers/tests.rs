@@ -17,7 +17,6 @@ fn a_notice_names_each_leftover_and_how_to_stop_them() {
     );
     let now = UnixTime::from_seconds(1_000_000);
     let several = notice(
-        "workspace",
         &[
             leftover(4121, &long, now - Duration::from_secs(41 * 60)),
             leftover(4125, "sh", now - Duration::from_secs(30)),
@@ -25,13 +24,12 @@ fn a_notice_names_each_leftover_and_how_to_stop_them() {
         now,
     );
     for part in [
-        "2 processes from this workspace",
+        "2 processes from this space",
         "sh -c xxxxxxxxxxxxxxxxxxxxxxxxx… (PID 4121, 41 min), sh (PID 4125, under 1 min).",
     ] {
         assert!(several.contains(part), "{part:?} in {several}");
     }
     let one = notice(
-        "chat",
         &[leftover(
             7,
             "sleep 300",
@@ -39,7 +37,7 @@ fn a_notice_names_each_leftover_and_how_to_stop_them() {
         )],
         now,
     );
-    for part in ["1 process from this chat", "sleep 300 (PID 7, 3 days)."] {
+    for part in ["1 process from this space", "sleep 300 (PID 7, 3 days)."] {
         assert!(one.contains(part), "{part:?} in {one}");
     }
 }

@@ -607,7 +607,7 @@ pub fn ensure_recordable(tx: &Read<'_>, removals: &dyn Removals, launch: &Launch
     if let Some(chat) = launch.space.as_ref().filter(|_| workspace.is_none()) {
         ensure!(
             !queues_launch_in(tx.state(), chat),
-            "chat {chat} has an agent waiting in the agent queue"
+            "space {chat} has an agent waiting in the agent queue"
         );
     }
     // The starts whose setup failed give way to a launch that waits there.

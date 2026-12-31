@@ -66,7 +66,7 @@ impl HomeKey {
     pub fn describe(&self) -> String {
         match self {
             Self::Repository(repo) => repo.path.display().to_string(),
-            Self::Root(root) => format!("the chats without a repository in {}", root.display()),
+            Self::Root(root) => format!("the spaces without a repository in {}", root.display()),
         }
     }
 }

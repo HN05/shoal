@@ -129,6 +129,6 @@ impl Manager {
         self.spaces
             .find_space(&chat.id)
             .await?
-            .context("the chat was removed")
+            .context("the space was removed")
     }
 }

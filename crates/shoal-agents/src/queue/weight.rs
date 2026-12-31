@@ -14,7 +14,7 @@ use crate::execution::recovery::{SavedEntry, SavedValue};
 use crate::state::QueueKind;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};
 
-/// `None` stands for the global config, where a chat without a repository
+/// `None` stands for the global config, where a space without a repository
 /// resolves its mode.
 #[derive(Debug, Default)]
 pub struct Light {

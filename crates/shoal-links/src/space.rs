@@ -92,7 +92,7 @@ impl LinkSpace {
 
 fn no_own_repository(name: &shoal_protocol::space_names::SpaceName) -> String {
     format!(
-        "chat {name} has no repository of its own; name the repository with --repo or an issue \
+        "space {name} has no repository of its own; name the repository with --repo or an issue \
          or PR URL"
     )
 }

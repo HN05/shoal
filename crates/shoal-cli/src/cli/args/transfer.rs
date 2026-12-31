@@ -12,7 +12,7 @@ pub struct MoveArgs {
     pub space: Vec<SpaceArg>,
     #[command(flatten)]
     pub by_item: crate::cli::args::space_arg::ItemSpace,
-    /// Move all workspaces and chats in the repository selected by --repo.
+    /// Move all spaces in the repository selected by --repo.
     #[arg(
         short = 'A',
         long,
@@ -40,8 +40,9 @@ pub struct MoveArgs {
     /// or --all, specify a directory so Shoal can write separate archives.
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
-    /// Copy spaces and leave the originals running. Each workspace copy gets its own
-    /// branch. Each chat copy starts with a fork of the original session.
+    /// Copy spaces and leave the originals running. The copy of a space with a
+    /// worktree gets its own branch. Any other copy starts with a fork of the
+    /// original session.
     #[arg(long)]
     pub keep: bool,
     /// Copy an earlier checkpoint. Run shoal restore --checkpoint to list checkpoint numbers.

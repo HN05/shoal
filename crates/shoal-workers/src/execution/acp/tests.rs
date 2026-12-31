@@ -309,7 +309,7 @@ async fn end_turn(agent: &mut FakeAgent, prompt: &Value) {
 #[tokio::test]
 async fn updates_that_wait_during_a_turn_go_as_the_next_prompt_once_it_ends() {
     let directory = tempfile::tempdir().unwrap();
-    let comment = "New activity on this workspace's issues and PRs: a comment";
+    let comment = "New activity on this space's issues and PRs: a comment";
     let (client, mut agent, mut reports, mut asked) = client(&directory, vec![Some(comment)]);
     let first = agent.take_first_prompt().await;
     end_turn(&mut agent, &first).await;
