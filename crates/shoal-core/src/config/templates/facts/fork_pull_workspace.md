@@ -1,4 +1,4 @@
-You are working in Shoal workspace {workspace} {head} at {path}.
+You are working in Shoal workspace {worktree} {head} at {path}.
 The workspace has no branch, so your commits stay in its worktree. It is at the
 head of the fork's {pr}, which keeps the contributor's commits and
 discussion. Where that PR lets maintainers push to its head,

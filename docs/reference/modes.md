@@ -475,7 +475,7 @@ string:
 - for a workspace, its worktree's variables and current port exports. The
   worktree must be ready and verified.
 - the [`[env]`](../../crates/shoal-cli/src/cli/commands/configuration/reference.md#environment)
-  variables, as they join tracked executions and lifecycle hooks. `{workspace}`
+  variables, as they join tracked executions and lifecycle hooks. `{worktree}`
   there is the last part of `{path}`, which never changes.
 
 Add the returned variables to the processes your app starts. Desktop handoffs

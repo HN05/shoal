@@ -1137,7 +1137,7 @@ space's whole status. Scoped callers find only the spaces their scope reaches.
 ## Rename a branch
 
 `shoal branch rename [WORKSPACE] BRANCH` renames the branch a ready workspace
-has checked out. The workspace keeps its name, worktree path, `{workspace}`,
+has checked out. The workspace keeps its name, worktree path, `{worktree}`,
 and the resources and settings it owns. Its uncommitted files stay. Git keeps
 the branch's upstream and reflog. A remote's push refspec that maps the branch,
 as one that [pushes to a fork PR's head](#push-to-a-fork-prs-head) does, maps
@@ -1163,7 +1163,7 @@ confirmed deleted.
 [workspace at a commit](create.md#workspaces-at-a-commit) a new branch of the
 repository at its HEAD, and checks it out there. The workspace becomes a branch
 workspace that pushes and opens PRs like any other. It keeps its name, worktree
-path, `{workspace}`, links, agent, resources and uncommitted files. Its diff
+path, `{worktree}`, links, agent, resources and uncommitted files. Its diff
 still compares with where it started.
 
 The branch must be a name no local branch, remote's branch or other workspace

@@ -647,7 +647,7 @@ fn ignored_files_are_copied_whatever_git_location_setup_inherits() {
     fs::write(fixture.repo.join(".gitignore"), ".env\n").unwrap();
     commit_resource_config(
         &fixture.repo,
-        "[env]\nGIT_WORK_TREE = '{workspace_path}'\nGIT_DIR = '{workspace_path}/.git'\n",
+        "[env]\nGIT_WORK_TREE = '{worktree_path}'\nGIT_DIR = '{worktree_path}/.git'\n",
     );
     fs::write(fixture.repo.join(".env"), "TOKEN=1\n").unwrap();
     let workspace = fixture.started(&[fixture.repo.to_str().unwrap(), "--branch", "copied"]);

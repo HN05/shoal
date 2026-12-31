@@ -122,7 +122,7 @@ fn the_daemon_alerts_about_global_config_problems_on_start_and_reload() {
             .any(|message| message.contains(setting))
     };
     let fixture = Fixture::with_config(Some(
-        "rules.worker.text = 'You are working in Shoal workspace {workspace} on branch {branch} at {path}.'\n",
+        "rules.worker.text = 'You are working in Shoal workspace {worktree} on branch {branch} at {path}.'\n",
     ));
     // The startup check reads the config before it records its alerts, so
     // this one shows it is past reading by the time the config changes.

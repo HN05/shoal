@@ -31,7 +31,7 @@ mod launch;
 pub(crate) const DAEMON_HANDOFF: &str = "SHOAL_DAEMON_HANDOFF";
 
 /// `{port.` stands for every port's.
-const WORKTREE_FIELDS: [&str; 4] = ["{workspace}", "{workspace_path}", "{branch}", "{port."];
+const WORKTREE_FIELDS: [&str; 4] = ["{worktree}", "{worktree_path}", "{branch}", "{port."];
 
 /// `{cache.` stands for every cache's.
 const REPOSITORY_FIELDS: [&str; 2] = ["{repo}", "{cache."];
@@ -92,7 +92,7 @@ fn without(values: &BTreeMap<String, String>, fields: &[&str]) -> BTreeMap<Strin
         .collect()
 }
 
-/// `{workspace}` is `.seed`, a name no workspace's directory has, so what
+/// `{worktree}` is `.seed`, a name no workspace's directory has, so what
 /// `[env]` derives from it never clashes with a workspace's.
 pub fn render_seed_environment(
     values: &BTreeMap<String, String>,
@@ -121,8 +121,8 @@ fn workspace_fields<'a>(
     repository_name: &'a str,
 ) -> Vec<(&'a str, &'a OsStr)> {
     vec![
-        ("{workspace}", OsStr::new(directory)),
-        ("{workspace_path}", path.as_os_str()),
+        ("{worktree}", OsStr::new(directory)),
+        ("{worktree_path}", path.as_os_str()),
         ("{path}", path.as_os_str()),
         ("{repo}", OsStr::new(repository_name)),
         ("{branch}", OsStr::new(branch.unwrap_or_default())),

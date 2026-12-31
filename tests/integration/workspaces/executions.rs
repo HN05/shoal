@@ -243,7 +243,7 @@ fn execution_preserves_pipes_exit_code_environment_and_current_workspace() {
 #[test]
 fn configured_environment_renders_for_tracked_commands() {
     let fixture = Fixture::with_config(Some(
-        "[env]\nSESSION = '{workspace}'\nPROFILE = '{workspace_path}/.profile'\nREPO = '{repo}'\nBRANCH = '{branch}'\nLITERAL = '{workspace}'\nAPI_PORT = 'wrong'\nURL = 'http://localhost:{port.api}'\nGOCACHE = '{cache.go}'\n[caches.go]\nscope = 'shared'\n",
+        "[env]\nSESSION = '{worktree}'\nPROFILE = '{worktree_path}/.profile'\nREPO = '{repo}'\nBRANCH = '{branch}'\nLITERAL = '{worktree}'\nAPI_PORT = 'wrong'\nURL = 'http://localhost:{port.api}'\nGOCACHE = '{cache.go}'\n[caches.go]\nscope = 'shared'\n",
     ));
     fixture.add("env-values");
     let port = fixture.ok(&[

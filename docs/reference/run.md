@@ -153,7 +153,7 @@ Use `shoal start --in 3 -a codex` to launch an agent in workspace 3.
 Outside a worktree and without a workspace, `shoal edit` picks a worktree on
 a terminal from the list `shoal cd` offers, by the spaces with access to it.
 It opens that worktree as the picked space, whose `edit` command gets the
-worktree's directory name, branch and path for `{workspace}`, `{branch}` and
+worktree's directory name, branch and path for `{worktree}`, `{branch}` and
 `{path}`. A command with `{diff_base}` works only in a space's own worktree.
 
 A worktree opened through a chat, or through your own access as `s0 user` in

@@ -2305,7 +2305,7 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
     assert_eq!(chats[0]["agent"], "claude", "{chats}");
     fs::write(
         fixture.repo.join(".shoal.toml"),
-        "[agents.profiles.claude]\ncommand = ['claude', '--name', '{workspace}']\n",
+        "[agents.profiles.claude]\ncommand = ['claude', '--name', '{worktree}']\n",
     )
     .unwrap();
     let (output, transcript) = fixture.interactive_command(
@@ -2315,7 +2315,7 @@ fn chat_picks_chat_agents_and_refuses_unsupported_launches() {
         "\n",
     );
     assert!(!output.status.success());
-    assert!(transcript.contains("{workspace}"), "{transcript}");
+    assert!(transcript.contains("{worktree}"), "{transcript}");
 }
 
 #[test]

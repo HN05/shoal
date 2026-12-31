@@ -70,8 +70,8 @@ fn outside_a_workspace_only_the_directory_placeholder_has_a_value() {
     let placeholder = |args: &[&str]| super::workspace_only_placeholder(&argv(args));
     assert_eq!(placeholder(&["tool", "{path}", "{prompt}", "{args}"]), None);
     assert_eq!(
-        placeholder(&["tool", "--name={workspace}"]),
-        Some("{workspace}")
+        placeholder(&["tool", "--name={worktree}"]),
+        Some("{worktree}")
     );
     assert_eq!(placeholder(&["tool", "{branch}"]), Some("{branch}"));
     assert_eq!(
@@ -104,7 +104,7 @@ fn a_worktree_fills_the_placeholders_its_space_would_and_refuses_the_diff_base()
         {"id": "w", "number": 7, "path": "/work/fix-login", "branch": "fix"}
     ))
     .unwrap();
-    let argv = ["code", "--name={workspace}", "{branch}", "{path}", "{args}"].map(String::from);
+    let argv = ["code", "--name={worktree}", "{branch}", "{path}", "{args}"].map(String::from);
 
     let expanded = super::expand_in_worktree("edit", &argv, &worktree, vec!["-n".into()]);
 

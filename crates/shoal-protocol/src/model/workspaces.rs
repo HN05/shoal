@@ -70,7 +70,7 @@ impl Worktree {
     }
 
     /// Its worktree directory's name, the last part of its path, which
-    /// `{workspace}` and its terminal session take since it never changes.
+    /// `{worktree}` and its terminal session take since it never changes.
     pub fn directory_name(&self) -> &str {
         directory_name(&self.path)
     }

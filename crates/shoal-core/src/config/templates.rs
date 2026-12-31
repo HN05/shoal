@@ -260,7 +260,7 @@ impl Fields {
                 workspace,
                 delivery,
             } => vec![
-                ("{workspace}", workspace.directory_name().to_owned()),
+                ("{worktree}", workspace.directory_name().to_owned()),
                 (
                     "{branch}",
                     workspace

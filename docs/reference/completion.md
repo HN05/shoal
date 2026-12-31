@@ -270,5 +270,5 @@ The [review gate](reviews.md#review-gates) does not apply to these marks.
 
 `hooks.post_ready` runs where the space works: its repository's checkout. It
 gets the repository's `[env]`, whose `{path}` is that directory and `{repo}`
-the repository. A space without a worktree has no `{workspace}`, `{branch}` or
+the repository. A space without a worktree has no `{worktree}`, `{branch}` or
 ports.

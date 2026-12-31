@@ -1,4 +1,24 @@
-use std::ffi::{OsStr, OsString};
+use std::{
+    ffi::{OsStr, OsString},
+    fmt::Display,
+};
+
+use anyhow::{Result, ensure};
+
+const RENAMED: [(&str, &str); 2] = [
+    ("{workspace}", "{worktree}"),
+    ("{workspace_path}", "{worktree_path}"),
+];
+
+pub(crate) fn refuse_renamed(setting: impl Display, template: &str) -> Result<()> {
+    for (old, new) in RENAMED {
+        ensure!(
+            !template.contains(old),
+            "{setting} uses {old}, which is now {new}"
+        );
+    }
+    Ok(())
+}
 
 pub fn render(template: &str, fields: &[(&str, &str)]) -> String {
     let mut output = String::new();

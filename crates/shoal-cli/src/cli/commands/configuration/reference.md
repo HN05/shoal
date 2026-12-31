@@ -827,7 +827,7 @@ ranking = ["codex"]      # Over [agents] ranking for the mode's spaces
 avoid_parent_family = true # Prefer another family than the parent's agent; default false
 
 [rules.worker]
-text = "Follow repository instructions in {workspace} at {path}."
+text = "Follow repository instructions in {worktree} at {path}."
 ```
 
 A mode decides what an agent is told and what the space it starts has.
@@ -916,7 +916,7 @@ Shoal reads the texts at launch.
 
 Rules and instructions may use these placeholders. Unknown ones stay literal.
 
-- `{workspace}`, `{branch}` and `{path}` of the space.
+- `{worktree}`, `{branch}` and `{path}` of the space.
 - `{head}`: what a workspace has checked out, such as `on branch fix` or
   `at commit 3f2a9c1 (pr8)`.
 - `{pull}`: the number of the fork PR a workspace at a commit was made at;
@@ -1491,8 +1491,8 @@ See [setup and hooks](../../../../../../docs/reference/setup.md) and
 
 ```toml
 [env]
-AGENT_BROWSER_SESSION = "{workspace}"
-AGENT_BROWSER_PROFILE = "{workspace_path}/.agent-browser"
+AGENT_BROWSER_SESSION = "{worktree}"
+AGENT_BROWSER_PROFILE = "{worktree_path}/.agent-browser"
 GOCACHE = "{cache.go}"
 ```
 
@@ -1502,8 +1502,8 @@ config's.
 
 Values may use these placeholders, substituted once:
 
-- `{workspace}`: the name of the workspace's directory;
-- `{workspace_path}`;
+- `{worktree}`: the name of the workspace's directory;
+- `{worktree_path}`;
 - `{path}`: the directory the space works in;
 - `{repo}` and `{branch}`;
 - `{port.NAME}`: a reserved port;
@@ -1513,7 +1513,7 @@ Values may use these placeholders, substituted once:
 Unknown placeholders stay literal. Shoal never expands inserted values,
 inherited variables or shell expressions. A space without a worktree leaves a
 variable unset when its value uses a placeholder only a workspace has:
-`{workspace}`, `{workspace_path}`, `{branch}` or a port. A space without a
+`{worktree}`, `{worktree_path}`, `{branch}` or a port. A space without a
 worktree leaves one unset that uses a copy cache, which only a worktree has,
 and a space without a repository also one that uses `{repo}` or any cache.
 
@@ -1627,7 +1627,7 @@ once it fits. `caches` names the [caches](#caches) its runs need. Before a run
 starts, its worktree takes the warmed outputs of each copy cache it has none
 of.
 
-These placeholders expand once: `{workspace}`, `{branch}`, `{path}`, and
+These placeholders expand once: `{worktree}`, `{branch}`, `{path}`, and
 `{diff_base}`, the fork point `shoal diff` compares against. A standalone
 `{args}` inserts the forwarded arguments there; otherwise they are appended.
 

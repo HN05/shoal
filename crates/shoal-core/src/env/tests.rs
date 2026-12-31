@@ -51,8 +51,8 @@ fn configured_values_render_identity_and_only_reserved_ports_once() {
         reason: None,
     }];
     let values = BTreeMap::from([
-        ("SESSION".into(), "{repo}:{workspace}:{branch}".into()),
-        ("PROFILE".into(), "{workspace_path}/profile:{path}".into()),
+        ("SESSION".into(), "{repo}:{worktree}:{branch}".into()),
+        ("PROFILE".into(), "{worktree_path}/profile:{path}".into()),
         (
             "URL".into(),
             "http://localhost:{port.web}/{port.missing}".into(),
@@ -68,14 +68,14 @@ fn configured_values_render_identity_and_only_reserved_ports_once() {
     let rendered = render_configured_environment(
         &values,
         &workspace,
-        Some("project-{workspace}"),
+        Some("project-{worktree}"),
         &ports,
         &caches,
         None,
     );
     assert_eq!(
         rendered["SESSION"],
-        "project-{workspace}:$(false) 日本語:feature/session"
+        "project-{worktree}:$(false) 日本語:feature/session"
     );
     assert_eq!(
         rendered["PROFILE"],
@@ -111,7 +111,7 @@ fn the_temporary_directory_is_tmpdir_unless_env_sets_it() {
         )
     };
     assert_eq!(render(&BTreeMap::new())[TMPDIR], tmp_dir.as_os_str());
-    let configured = BTreeMap::from([(TMPDIR.into(), "{workspace_path}/tmp".into())]);
+    let configured = BTreeMap::from([(TMPDIR.into(), "{worktree_path}/tmp".into())]);
     assert_eq!(render(&configured)[TMPDIR], "/work/tmp");
 }
 
@@ -125,7 +125,7 @@ fn configured_paths_preserve_non_utf8_bytes() {
         crate::model::Head::Branch("worker".into()),
         crate::state::WorkspaceState::Ready,
     );
-    let values = BTreeMap::from([("PROFILE".into(), "{workspace_path}/profile".into())]);
+    let values = BTreeMap::from([("PROFILE".into(), "{worktree_path}/profile".into())]);
     let rendered = render_configured_environment(
         &values,
         &workspace,
@@ -175,8 +175,8 @@ fn chat(repository_id: Option<&str>) -> crate::model::Space {
 fn chat_values() -> BTreeMap<String, String> {
     BTreeMap::from([
         ("PROFILE".into(), "{path}/profile".into()),
-        ("SESSION".into(), "{workspace}".into()),
-        ("WORKTREE".into(), "{workspace_path}".into()),
+        ("SESSION".into(), "{worktree}".into()),
+        ("WORKTREE".into(), "{worktree_path}".into()),
         ("BRANCH".into(), "x-{branch}".into()),
         ("URL".into(), "http://localhost:{port.web}".into()),
         ("PROJECT".into(), "{repo}".into()),

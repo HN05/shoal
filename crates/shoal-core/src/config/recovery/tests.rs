@@ -205,6 +205,23 @@ fn an_invalid_template_file_does_not_block_startup_or_valid_templates() -> Resul
 }
 
 #[test]
+fn a_mode_or_rule_file_with_a_renamed_placeholder_is_refused() -> Result<()> {
+    for file in ["modes/worker.md", "rules/testing.md"] {
+        let root = tempfile::tempdir()?;
+        let paths = crate::paths::Paths::for_test(root.path());
+        crate::test_support::write_global_config(&paths, "");
+        crate::test_support::write_beside_global_config(&paths, file, "Work in {workspace}.");
+        let config = super::super::Config::load_with_templates(&paths)?;
+        let [diagnostic] = config.diagnostics.as_slice() else {
+            anyhow::bail!("{file}: {:?}", config.diagnostics);
+        };
+        assert!(diagnostic.file.ends_with(file), "{diagnostic:?}");
+        assert!(diagnostic.reason.contains("{worktree}"), "{diagnostic:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_repository_override_can_invalidate_a_reference_in_a_global_layer() -> Result<()> {
     let config = super::super::Config::from_toml(
         "[agents]\ncommand = ['custom', '{directory}']\nadd_dir = { same_as = 'command' }\n",

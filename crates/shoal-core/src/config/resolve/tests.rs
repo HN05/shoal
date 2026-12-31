@@ -29,7 +29,7 @@ retry = true\nprompt_cache_minutes = 15\ntransport = 'terminal'\nskill_dir = '~/
 [setup]\ncommand = 'setup'\ncopy_ignored = false\ncopy_ignored_exclude = ['build/']\npresets = ['cargo']\ncaches = ['build']\nimage = 'rust:1.85'\n\
 [hooks]\npre_setup = 'pre-setup'\npost_remove = 'post-remove'\npost_done = 'post-done'\npost_ready = 'post-ready'\npost_agent_exit = 'agent-exit'\n\
 post_resource_acquire = 'acquire'\npre_resource_release = 'release'\npost_setup = 'attach'\npre_remove = 'detach'\n\
-[env]\nSESSION = '{workspace}'\n[caches.go]\naccess = 'shared'\n[caches.build]\naccess = 'copy'\nwarm = ['scripts/warm']\npaths = ['out']\ntracks_env = true\n[mcp.docs]\ncommand = 'docs-mcp'\nargs = ['--stdio']\nenv = { TOKEN = 'a' }\nenabled = false\n[demos.web]\npreset = 'web'\ncmd = ['npm', 'run', 'dev']\n[secrets.TOKEN]\nvalue = { cmd = ['token'] }\n\
+[env]\nSESSION = '{worktree}'\n[caches.go]\naccess = 'shared'\n[caches.build]\naccess = 'copy'\nwarm = ['scripts/warm']\npaths = ['out']\ntracks_env = true\n[mcp.docs]\ncommand = 'docs-mcp'\nargs = ['--stdio']\nenv = { TOKEN = 'a' }\nenabled = false\n[demos.web]\npreset = 'web'\ncmd = ['npm', 'run', 'dev']\n[secrets.TOKEN]\nvalue = { cmd = ['token'] }\n\
 [commands]\ncheck = ['check']\n[ports]\non_conflict = 'auto'\nstart = 3000\nend = 3100\n[ports.web]\nport = 3000\n\
 [resources.lock]\ncapacity = 1\n[resource_pools.devices]\ncapacity = 2\n\
 [resource_pools.devices.resources.phone]\ncapacity = 1\n\
@@ -134,7 +134,7 @@ fn former_template_files_are_not_read() {
 #[test]
 fn a_rule_repeating_the_guidance_warns() {
     let stack = stack(
-        "rules.worker.text = 'You are working in Shoal workspace {workspace} on branch {branch} at {path}.'",
+        "rules.worker.text = 'You are working in Shoal workspace {worktree} on branch {branch} at {path}.'",
         "rules.worker.text = 'Babysit {branch}.'",
         "",
     );
@@ -803,7 +803,7 @@ fn environment_values_layer_and_report_each_name() {
     let layered = stack(
         "[env]\nGLOBAL = 'global'\nSESSION = 'global'\nEMPTY = 'global'",
         "[env]\nFILE = 'file'\nSESSION = 'file'",
-        "[env]\nSESSION = '{workspace}'\nEMPTY = ''",
+        "[env]\nSESSION = '{worktree}'\nEMPTY = ''",
     );
     let effective = layered.clone().resolve().unwrap();
     assert_eq!(
@@ -811,7 +811,7 @@ fn environment_values_layer_and_report_each_name() {
         BTreeMap::from([
             ("GLOBAL".into(), "global".into()),
             ("FILE".into(), "file".into()),
-            ("SESSION".into(), "{workspace}".into()),
+            ("SESSION".into(), "{worktree}".into()),
             ("EMPTY".into(), "".into()),
         ])
     );
@@ -819,7 +819,7 @@ fn environment_values_layer_and_report_each_name() {
     for (name, value, layer) in [
         ("GLOBAL", "global", Layer::GlobalConfig),
         ("FILE", "file", Layer::WorktreeFile),
-        ("SESSION", "{workspace}", Layer::LocalConfig),
+        ("SESSION", "{worktree}", Layer::LocalConfig),
         ("EMPTY", "", Layer::LocalConfig),
     ] {
         let entry = entries

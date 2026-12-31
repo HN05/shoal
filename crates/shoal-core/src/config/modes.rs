@@ -285,6 +285,13 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
             &["modes", name],
             ensure_configurable(&name.as_str().into(), changes),
         )?;
+        crate::config_error::at(
+            &["modes", name, "instructions"],
+            crate::placeholders::refuse_renamed(
+                format_args!("modes.{name}.instructions"),
+                mode.instructions.as_deref().unwrap_or_default(),
+            ),
+        )?;
         if let Some(ranking) = &mode.agents.ranking {
             crate::config_error::at(&["modes", name, "agents", "ranking"], ranking.validate())?;
         }
@@ -317,8 +324,15 @@ pub(crate) fn validate(config: &RepoConfig) -> Result<()> {
          workspace on a branch; define another mode for workspaces at a commit"
         ),
     )?;
-    for name in config.rules.keys() {
+    for (name, rule) in &config.rules {
         crate::config_error::at(&["rules", name], crate::validate::name("rule", name))?;
+        crate::config_error::at(
+            &["rules", name, "text"],
+            crate::placeholders::refuse_renamed(
+                format_args!("rules.{name}.text"),
+                rule.text.as_deref().unwrap_or_default(),
+            ),
+        )?;
     }
     Ok(())
 }

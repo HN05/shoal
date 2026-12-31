@@ -207,7 +207,7 @@ impl Preset {
             ],
             Self::Zig => &[("ZIG_LOCAL_CACHE_DIR", "{cache.preset.zig}")],
             Self::Ccache => &[
-                ("CCACHE_BASEDIR", "{workspace_path}"),
+                ("CCACHE_BASEDIR", "{worktree_path}"),
                 ("CCACHE_NOHASHDIR", "true"),
                 ("CMAKE_C_COMPILER_LAUNCHER", "ccache"),
                 ("CMAKE_CXX_COMPILER_LAUNCHER", "ccache"),

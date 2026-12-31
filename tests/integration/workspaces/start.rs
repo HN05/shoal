@@ -1077,7 +1077,7 @@ fn worker_rules_resolve_per_launch_and_reach_native_instruction_options() {
     fs::create_dir_all(config_dir.join("rules")).unwrap();
     fs::write(
         config_dir.join("rules/worker.md"),
-        "global {workspace} {branch}",
+        "global {worktree} {branch}",
     )
     .unwrap();
     let bin = fixture.root.path().join("template-bin");
@@ -1406,7 +1406,7 @@ fn trust_entries_follow_the_config_directories_env_gives_agents() {
     let config = home.join(".config/shoal/config.toml");
     let mut text = fs::read_to_string(&config).unwrap();
     text.push_str(&format!(
-        "[env]\nCODEX_HOME = '{}/codex-{{workspace}}'\n",
+        "[env]\nCODEX_HOME = '{}/codex-{{worktree}}'\n",
         home.display()
     ));
     fs::write(&config, text).unwrap();
@@ -1418,7 +1418,7 @@ fn trust_entries_follow_the_config_directories_env_gives_agents() {
     commit_resource_config(
         &fixture.repo,
         &format!(
-            "hooks.pre_remove = 'pre-remove.sh'\n[env]\nCLAUDE_CONFIG_DIR = '{}/claude-{{workspace}}'\n",
+            "hooks.pre_remove = 'pre-remove.sh'\n[env]\nCLAUDE_CONFIG_DIR = '{}/claude-{{worktree}}'\n",
             home.display()
         ),
     );
@@ -1505,7 +1505,7 @@ fn trust_entries_follow_the_config_directories_env_gives_agents() {
         &config,
         fs::read_to_string(&config)
             .unwrap()
-            .replace("/codex-{workspace}", "/codex-changed-{workspace}"),
+            .replace("/codex-{worktree}", "/codex-changed-{worktree}"),
     )
     .unwrap();
     assert!(fixture.run(&["config", "reload"]).status.success());
@@ -1673,7 +1673,7 @@ fn a_chat_runs_and_trusts_with_its_repositorys_env_without_a_worktrees() {
     commit_resource_config(
         &fixture.repo,
         &format!(
-            "[env]\nCLAUDE_CONFIG_DIR = '{}/claude-{{repo}}'\nSESSION = '{{workspace}}'\n",
+            "[env]\nCLAUDE_CONFIG_DIR = '{}/claude-{{repo}}'\nSESSION = '{{worktree}}'\n",
             home.display()
         ),
     );
@@ -2057,7 +2057,7 @@ fn cli_agent_command_defaults_can_be_replaced_at_launch() {
     ]);
     let path = Path::new(workspace["path"].as_str().unwrap());
     fs::write(path.join(".shoal.toml"),
-        "[agents.profiles.claude]\ncommand = ['printf', '%s\\n', '{workspace}', '{args}', '{branch}', '{path}', 'prompt={prompt}']\n[agents.profiles.codex]\ncommand = ['printf', '%s\\n', '{args}', 'custom default', 'prompt={prompt}']\n"
+        "[agents.profiles.claude]\ncommand = ['printf', '%s\\n', '{worktree}', '{args}', '{branch}', '{path}', 'prompt={prompt}']\n[agents.profiles.codex]\ncommand = ['printf', '%s\\n', '{args}', 'custom default', 'prompt={prompt}']\n"
     ).unwrap();
     let output = fixture.run(&[
         "start",

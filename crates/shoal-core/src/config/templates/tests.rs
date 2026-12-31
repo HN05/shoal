@@ -363,7 +363,7 @@ fn plan_instructions_swap_only_configured_labels() {
 
 #[test]
 fn a_copy_of_the_guidance_opening_repeats_it() {
-    let earlier_default = "You are working in Shoal workspace {workspace} on branch {branch} at {path}.\n\
+    let earlier_default = "You are working in Shoal workspace {worktree} on branch {branch} at {path}.\n\
              Follow the repository's instructions.";
     assert!(repeats_guidance(earlier_default));
     assert!(!repeats_guidance("Babysit {branch}."));

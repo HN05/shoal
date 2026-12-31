@@ -176,7 +176,7 @@ async fn a_chats_agent_runs_as_an_execution_of_its_chat_with_the_chats_scope() {
 
 /// `[env]` values for what a chat fills and what only a workspace does.
 const CHAT_ENV: &str = "[env]\nPROJECT = '{repo}'\nPROFILE = '{path}/profile'\n\
-                        SESSION = '{workspace}'\nBRANCH = '{branch}'\n";
+                        SESSION = '{worktree}'\nBRANCH = '{branch}'\n";
 
 #[tokio::test]
 async fn a_chats_agent_runs_with_its_repositorys_env_without_a_worktrees() {

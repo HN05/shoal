@@ -6,7 +6,7 @@ use std::{
 use anyhow::{Context, Result};
 
 use super::{MODES_DIR, ModeChange, RULES_DIR, ensure_configurable};
-use crate::config::repo::RepoConfig;
+use crate::{config::repo::RepoConfig, placeholders::refuse_renamed};
 
 pub type Files = BTreeMap<String, PathBuf>;
 
@@ -58,14 +58,24 @@ fn fill_with(
         }
         let mode = config.modes.entry(name.clone()).or_default();
         if mode.instructions.is_none() {
-            mode.instructions = Some(read(&path)?);
+            let text = read(&path)?;
+            if let Err(error) = refuse_renamed("the file", &text) {
+                reject(&path, FileError::Invalid(error))?;
+                continue;
+            }
+            mode.instructions = Some(text);
             files.insert(format!("{MODES_DIR}.{name}.instructions"), path);
         }
     }
     for (name, path) in markdown_files(directories, RULES_DIR, reject)? {
         let rule = config.rules.entry(name.clone()).or_default();
         if rule.text.is_none() {
-            rule.text = Some(read(&path)?);
+            let text = read(&path)?;
+            if let Err(error) = refuse_renamed("the file", &text) {
+                reject(&path, FileError::Invalid(error))?;
+                continue;
+            }
+            rule.text = Some(text);
             files.insert(format!("{RULES_DIR}.{name}.text"), path);
         }
     }

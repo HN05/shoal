@@ -152,5 +152,5 @@ names. Shoal does not manage the tool that reads them.
 
 `[env]` layers by variable name. Shoal renders it once, when an execution or
 hook starts. A space without a worktree leaves unset a variable that names a
-field the space lacks, such as `{workspace}`, instead of keeping the
+field the space lacks, such as `{worktree}`, instead of keeping the
 placeholder, which would give every space the same value.

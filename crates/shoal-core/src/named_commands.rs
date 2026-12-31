@@ -120,6 +120,9 @@ pub(crate) fn validate(commands: &Commands) -> Result<()> {
             argv[0] != "{args}" && argv.iter().filter(|arg| *arg == "{args}").count() <= 1,
             "command {name:?} may contain {{args}} once, after its executable"
         );
+        for arg in argv {
+            crate::placeholders::refuse_renamed(format_args!("command {name:?}"), arg)?;
+        }
     }
     Ok(())
 }
@@ -128,7 +131,7 @@ pub fn uses_diff_base(argv: &[String]) -> bool {
     argv.iter().any(|arg| arg.contains("{diff_base}"))
 }
 
-const WORKSPACE_ONLY: &[&str] = &["{workspace}", "{branch}", "{diff_base}"];
+const WORKSPACE_ONLY: &[&str] = &["{worktree}", "{branch}", "{diff_base}"];
 
 pub(crate) fn workspace_only_placeholder(argv: &[String]) -> Option<&'static str> {
     WORKSPACE_ONLY
@@ -142,7 +145,7 @@ pub(crate) fn workspace_fields<'a>(
     diff_base: Option<&'a CommitId>,
 ) -> Vec<(&'static str, &'a OsStr)> {
     let mut fields = vec![
-        ("{workspace}", OsStr::new(workspace.directory_name())),
+        ("{worktree}", OsStr::new(workspace.directory_name())),
         (
             "{branch}",
             OsStr::new(
@@ -191,7 +194,7 @@ pub(crate) fn substitute_outside_workspace(
 }
 
 /// `argv` of the command `name` for a worktree a space has access to,
-/// whose directory name, branch and path fill `{workspace}`, `{branch}` and
+/// whose directory name, branch and path fill `{worktree}`, `{branch}` and
 /// `{path}`.
 pub fn expand_in_worktree(
     name: &str,
@@ -205,7 +208,7 @@ pub fn expand_in_worktree(
     );
     let branch = (worktree.branch.as_ref()).map_or("", BranchName::as_str);
     let fields = [
-        ("{workspace}", worktree.path.file_name().unwrap_or_default()),
+        ("{worktree}", worktree.path.file_name().unwrap_or_default()),
         ("{branch}", OsStr::new(branch)),
         ("{path}", worktree.path.as_os_str()),
     ];

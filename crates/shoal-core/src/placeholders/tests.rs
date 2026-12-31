@@ -47,3 +47,18 @@ fn os_values_preserve_path_bytes_and_placeholder_syntax() {
         b"--path=/tmp/\xff/{path}/$(false); 'quoted'//tmp/\xff/{path}/$(false); 'quoted'"
     );
 }
+
+#[test]
+fn a_renamed_placeholder_is_refused_with_its_new_name() {
+    let refusal =
+        |template| refuse_renamed("env.NAME", template).map_err(|error| error.to_string());
+    assert_eq!(
+        refusal("run-{workspace}"),
+        Err("env.NAME uses {workspace}, which is now {worktree}".into())
+    );
+    assert_eq!(
+        refusal("{workspace_path}/bin"),
+        Err("env.NAME uses {workspace_path}, which is now {worktree_path}".into())
+    );
+    assert_eq!(refusal("{worktree} {worktree_path} $workspace"), Ok(()));
+}

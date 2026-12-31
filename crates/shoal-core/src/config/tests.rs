@@ -339,7 +339,7 @@ fn done_cleanup_can_be_overridden_per_repository() {
 fn environment_entries_validate_in_global_and_repository_config() {
     let paths = Paths::for_test("/home/test");
     for text in [
-        "[env]\nSESSION = '{workspace}'\nempty = ''\n_1 = '$HOME $(false)'",
+        "[env]\nSESSION = '{worktree}'\nempty = ''\n_1 = '$HOME $(false)'",
         "[env]\nPATH = '/custom/bin'",
     ] {
         assert!(Config::parse(text, &paths).is_ok(), "{text}");
@@ -694,4 +694,28 @@ fn machine_labels_keep_both_sources_and_reject_derived_names() -> Result<()> {
     let error = Config::parse("machine.labels = ['offline']", &paths).unwrap_err();
     assert!(format!("{error:#}").contains("offline"), "{error:#}");
     Ok(())
+}
+
+#[test]
+fn config_refuses_renamed_placeholders_wherever_it_fills_them_in() {
+    for (text, setting) in [
+        ("env.SESSION = '{workspace}'", "env.SESSION"),
+        (
+            "commands.show = ['echo', '{workspace_path}']",
+            "command \"show\"",
+        ),
+        ("rules.worker.text = 'In {workspace}'", "rules.worker.text"),
+        (
+            "modes.plan.instructions = 'In {workspace}'",
+            "modes.plan.instructions",
+        ),
+        (
+            "agents.profiles.claude.command = ['claude', '{workspace}']",
+            "agents.profiles.claude.command",
+        ),
+    ] {
+        let error = format!("{:#}", super::repo::parse(text).unwrap_err());
+        assert!(error.contains("which is now {worktree"), "{text}: {error}");
+        assert!(error.contains(setting), "{text}: {error}");
+    }
 }

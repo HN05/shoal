@@ -397,7 +397,7 @@ async fn a_preset_builds_and_keeps_its_tool_outputs() {
     // The runner's own target directory must not take the build.
     fs::write(
         checkout.join(".shoal.toml"),
-        "setup.presets = ['cargo']\n[env]\nCARGO_TARGET_DIR = '{workspace_path}/target'\n",
+        "setup.presets = ['cargo']\n[env]\nCARGO_TARGET_DIR = '{worktree_path}/target'\n",
     )
     .unwrap();
     for file in ["Cargo.toml", "src/lib.rs", ".shoal.toml"] {
@@ -451,9 +451,7 @@ async fn fake_tools(fixture: &Fixture, presets: &str, npm_exit: i32) -> (PathBuf
     }
     fs::write(
         checkout.join(".shoal.toml"),
-        format!(
-            "setup.presets = {presets}\n[env]\nPATH = '{{workspace_path}}/bin:/usr/bin:/bin'\n"
-        ),
+        format!("setup.presets = {presets}\n[env]\nPATH = '{{worktree_path}}/bin:/usr/bin:/bin'\n"),
     )
     .unwrap();
     commit(&checkout, ".shoal.toml");

@@ -122,7 +122,7 @@ hook gets:
 - `SHOAL_HOOK`: the hook's name, such as `post_setup`;
 - `SHOAL_SPACE`: the space's ID;
 - `SHOAL_STATE_DIR`;
-- for a space with a worktree, `SHOAL_WORKSPACE`, its `{workspace}`, and
+- for a space with a worktree, `SHOAL_WORKSPACE`, its `{worktree}`, and
   `SHOAL_WORKSPACE_PATH`.
 
 Hooks get no scope token, port variables or `SHOAL_OUTPUT`. On Linux they

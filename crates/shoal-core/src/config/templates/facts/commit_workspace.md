@@ -1,4 +1,4 @@
-You are working in Shoal workspace {workspace} {head} at {path}.
+You are working in Shoal workspace {worktree} {head} at {path}.
 The workspace has no branch, so your commits stay in its worktree. To push
 them or open a PR, first give it a branch with `shoal branch create <name>`.
 The `shoal` skill describes Shoal's commands.

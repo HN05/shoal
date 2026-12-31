@@ -402,7 +402,7 @@ fn workspace_hook_resolution_preserves_layers_and_directories() {
 #[test]
 fn global_post_setup_and_pre_remove_hooks_run_without_setup() {
     let fixture = Fixture::with_config(Some(
-        "hooks.post_setup = 'hook.sh'\nhooks.pre_remove = 'hook.sh'\n[env]\nSESSION = '{workspace}'\nPROFILE = '{workspace_path}/profile'\n",
+        "hooks.post_setup = 'hook.sh'\nhooks.pre_remove = 'hook.sh'\n[env]\nSESSION = '{worktree}'\nPROFILE = '{worktree_path}/profile'\n",
     ));
     install_hook_script(
         fixture.repo.join("hook.sh"),
@@ -496,7 +496,7 @@ test ! -f "$HOME/fail-before" || { echo 'prepare failed' >&2; exit 7; }
 #[test]
 fn post_remove_hook_uses_checkout_and_reports_failure_after_removal() {
     let fixture = Fixture::with_config(Some(
-        "hooks.post_remove = '/usr/bin/false'\n[env]\nPROFILE = '{workspace_path}/global-profile'\n",
+        "hooks.post_remove = '/usr/bin/false'\n[env]\nPROFILE = '{worktree_path}/global-profile'\n",
     ));
     install_hook_script(
         fixture.repo.join("after removal.sh"),
@@ -542,7 +542,7 @@ test ! -f "$HOME/fail-after" || { echo 'external cleanup failed' >&2; exit 8; }
     assert!(!fixture.root.path().join("removed").exists());
     fs::write(
         &config,
-        "hooks.post_remove = 'after removal.sh'\n[env]\nPROFILE = '{workspace_path}/saved-profile'\n",
+        "hooks.post_remove = 'after removal.sh'\n[env]\nPROFILE = '{worktree_path}/saved-profile'\n",
     )
     .unwrap();
     fs::write(fixture.root.path().join("fail-after"), "").unwrap();

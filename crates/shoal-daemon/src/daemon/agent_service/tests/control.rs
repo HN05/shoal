@@ -142,7 +142,7 @@ async fn a_chat_without_a_repository_runs_its_hooks_with_the_global_env() {
     );
     install_hook_script(&hook, &script);
     let config = format!(
-        "hooks.post_agent_exit = '{}'\n[env]\nGREETING = 'hello'\nSESSION = '{{workspace}}'\n",
+        "hooks.post_agent_exit = '{}'\n[env]\nGREETING = 'hello'\nSESSION = '{{worktree}}'\n",
         hook.display()
     );
     crate::daemon::test_support::configure(&manager, &config).await;

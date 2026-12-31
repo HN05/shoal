@@ -241,6 +241,12 @@ impl RepoConfig {
             &["env"],
             crate::env::validate_configured_environment(&self.env),
         )?;
+        for (name, value) in &self.env {
+            at(
+                &["env", name],
+                crate::placeholders::refuse_renamed(format_args!("env.{name}"), value),
+            )?;
+        }
         at(
             &["agents", "dirs"],
             crate::config::validate_agent_dirs(self.agents.dirs.as_deref().unwrap_or_default()),

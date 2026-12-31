@@ -174,7 +174,7 @@
 # instructions follow their subject. Rules and instructions normally live beside
 # this file as rules/<name>.md and modes/<name>.md; inline text takes precedence.
 # [rules.worker]
-# text = "Follow repository instructions in {workspace} at {path}."
+# text = "Follow repository instructions in {worktree} at {path}."
 # [modes.plan]
 # Who opens its agent's worktree: true at the start, "agent" the agent itself
 # with `shoal worktree add`, false none.
@@ -367,11 +367,11 @@
 # end = 65535
 
 # Example: variables exported to tracked executions and hooks. Values
-# substitute {workspace}, {workspace_path}, {repo}, {branch}, {port.NAME} and
+# substitute {worktree}, {worktree_path}, {repo}, {branch}, {port.NAME} and
 # {cache.NAME} once.
 # [env]
-# AGENT_BROWSER_SESSION = "{workspace}"
-# AGENT_BROWSER_PROFILE = "{workspace_path}/.agent-browser"
+# AGENT_BROWSER_SESSION = "{worktree}"
+# AGENT_BROWSER_PROFILE = "{worktree_path}/.agent-browser"
 # GOCACHE = "{cache.go}"
 
 # Example: a tool cache every workspace of a repository shares; only for tools
