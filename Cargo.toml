@@ -24,6 +24,7 @@ libc = "0.2"
 # Huge pages would give each idle process megabytes of arena it never uses.
 # `override` makes SQLite allocate through mimalloc too.
 mimalloc = { version = "0.1", features = ["no_thp", "override"] }
+notify = { version = "8.2", default-features = false, features = ["macos_fsevent"] }
 # Each framework header is a feature, which the crates using it enable.
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-io-kit = { version = "0.3.2", default-features = false }

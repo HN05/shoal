@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "Blob": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/FileMode"
+        }
+      },
+      "required": [
+        "id",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "properties": {
+        "based_on": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "content": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Blob"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "content",
+        "based_on"
+      ],
+      "type": "object"
+    },
+    "FileMode": {
+      "enum": [
+        "regular",
+        "executable",
+        "symlink"
+      ],
+      "type": "string"
+    },
+    "Taken": {
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/Change"
+        },
+        "version": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "change",
+        "version"
+      ],
+      "type": "object"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "seq": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "taken": {
+      "additionalProperties": {
+        "additionalProperties": {
+          "$ref": "#/$defs/Taken"
+        },
+        "type": "object"
+      },
+      "type": "object"
+    },
+    "tree": {
+      "type": "string"
+    },
+    "versions": {
+      "additionalProperties": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "worktree_id",
+    "seq",
+    "tree"
+  ],
+  "title": "StoredHome",
+  "type": "object"
+}

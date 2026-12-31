@@ -228,6 +228,42 @@ pub(super) async fn handle(
             let sent = (manager.spaces).send_replica(&**manager, &asked, (&to, &held), caller);
             Body::SentReplica(Box::new(sent.await?))
         }
+        SpaceMethod::SyncWorktree {
+            worktree,
+            from,
+            round,
+        } => {
+            let manager = manager.clone();
+            return Ok(Answer::connection(
+                move |stream, request_id, guard| async move {
+                    let round = (worktree, from, round);
+                    manager
+                        .spaces
+                        .receive_sync_round_file(&*manager, stream, request_id, round, guard)
+                        .await
+                },
+            ));
+        }
+        SpaceMethod::TakeSyncAnswer { worktree, round } => {
+            let manager = manager.clone();
+            return Ok(Answer::connection(
+                move |stream, request_id, guard| async move {
+                    let round = (worktree, round);
+                    manager
+                        .spaces
+                        .receive_sync_answer_file(&*manager, stream, request_id, round, guard)
+                        .await
+                },
+            ));
+        }
+        SpaceMethod::WorktreeChanged { worktree } => {
+            manager.spaces.home_changed(&worktree);
+            Body::Ok
+        }
+        SpaceMethod::AwaitSynced { worktree, seq } => {
+            let acked = (manager.spaces).acknowledge_synced(&**manager, &worktree, seq);
+            Body::SyncAcked(acked.await?)
+        }
         SpaceMethod::ChangeDirectory { to } => {
             let daemon: Arc<dyn shoal_spaces::daemon::Daemon> = manager.clone();
             let changed = (manager.spaces).change_directory_for(&daemon, caller, to);
@@ -431,6 +467,10 @@ impl Checked for SpaceMethod {
                 asked: AskedReplica::OfWorktree { .. },
                 ..
             }
+            | Self::SyncWorktree { .. }
+            | Self::TakeSyncAnswer { .. }
+            | Self::WorktreeChanged { .. }
+            | Self::AwaitSynced { .. }
             | Self::ChangeDirectory { .. }
             | Self::EnterWorktree { .. }
             | Self::WorktreeSetup { .. }
@@ -523,7 +563,12 @@ impl Scoped for SpaceMethod {
             SpaceMethod::IssueScope { space }
             | SpaceMethod::RevokeScope { space, .. }
             | SpaceMethod::SpaceEnvironment { space } => Some(space),
-            SpaceMethod::WatchSpaceEvents { .. } => return Err(denied()),
+            // Only another machine's daemon syncs a worktree's copies.
+            SpaceMethod::SyncWorktree { .. }
+            | SpaceMethod::TakeSyncAnswer { .. }
+            | SpaceMethod::WorktreeChanged { .. }
+            | SpaceMethod::AwaitSynced { .. }
+            | SpaceMethod::WatchSpaceEvents { .. } => return Err(denied()),
             // As `shoal attach` is in a scoped execution.
             SpaceMethod::AttachSession { .. } => {
                 anyhow::bail!("attach to sessions outside scoped executions")
@@ -575,6 +620,10 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::RevokeScope { .. }
             | SpaceMethod::SpaceEnvironment { .. }
             | SpaceMethod::AttachSession { .. }
+            | SpaceMethod::SyncWorktree { .. }
+            | SpaceMethod::TakeSyncAnswer { .. }
+            | SpaceMethod::WorktreeChanged { .. }
+            | SpaceMethod::AwaitSynced { .. }
             | SpaceMethod::WatchSpaceEvents { .. } => Need::Control,
             SpaceMethod::ReparentSpace { .. } => Need::Below,
         }

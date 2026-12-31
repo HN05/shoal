@@ -597,8 +597,10 @@ not recreate them.
 A replica is one machine's copy of a worktree whose home is another
 machine. It has the home's worktree ID and
 [number](hub.md#worktree-numbers).
-Its record names the home and the snapshot it was made from. The home
-lists the machines with a replica, which file sync (#5265) will update.
+Its record names the home and the snapshot it was made from, and file sync
+records the files it last took. The home
+lists the machines with a replica, which [file sync](#file-sync) keeps
+current.
 
 A machine makes a replica when a space there gains access to a worktree
 whose home is elsewhere: through `shoal worktree read` and `write`, through
@@ -628,12 +630,8 @@ opens without its home. The next space with access gets a new replica. So a
 removal refuses a replica with work its home lacks until that work is
 discarded there. Confirming a reader's removal does not confirm it, as the
 confirmation shows only the reader's own work. A removal that deletes all
-unsaved work takes it. The home's files in it are not its own work, so a
-replica that still holds them goes.
-
-A replica is a snapshot of its home from when it was made. File sync
-(#5265) will keep it current. Until then, a change in a replica never
-reaches its home.
+unsaved work takes it. The files it last took from its home are not its
+own work, so a replica that still holds them goes.
 
 When a worktree goes from its home, by a removal, conversion or move, the hub
 tells each machine with a replica that it lost its home. The machine records
@@ -643,6 +641,86 @@ own stays with its accesses. Its spaces hear once why, and cleanup removes the
 replica when that work is gone. A space that works in one without such work
 becomes a chat. Cleanup asks it only once, since each attempt stops its agent,
 so after a failure the replica stays while a space works there.
+
+## File sync
+
+A worktree's home and its replicas keep the same files. Tracked and
+untracked files sync, with their deletions, modes and symlinks, but never
+ignored files or the build output and large files
+[every snapshot](cleanup.md#what-a-checkpoint-holds) leaves out. A rename
+syncs as the deletion of one file and the creation of another.
+
+The home orders every change. Each replica syncs only with the home, over
+the hub link. A round's request and answer cross it as delivered files, so
+a round has no size limit beyond the files it carries. The home's own saves come first: at each round, it takes
+what changed since its last scan as one change set. A file's version is the
+sequence number of the change set that last wrote it. A replica's round
+sends each file it saved with the version it was based on. The home applies
+a change based on the file's current version, as one change set for the
+round, and answers with the outcome of each change and every file the
+replica lacks. A change based on a stale version loses. The home keeps its
+own file, and the replica keeps its save aside under
+`refs/shoal/kept/files/<worktree>/<n>` and takes the home's file. Each space
+with access to the replica receives a `saves_kept_aside` alert that names
+the files, up to ten, and the ref, from which
+`git restore --source=<ref> -- <file>` restores one. A save that deleted a
+file is missing from the ref, and deleting the file again restores it. The
+ref lasts the repository's restore retention, as a checkpoint does. Each
+copy keeps the tree its sync record names under
+`refs/shoal/sync/<worktree>/`, so Git's pruning leaves it while the record
+lasts. The home remembers the change it last applied of each file
+from each replica, so a round resent after a lost answer finds its
+changes applied.
+
+Sync decides from a scan, but files change after it. So each write, on
+either copy, reads the path on disk just before it replaces it, and goes
+ahead only where the disk holds content sync may replace: what the copy
+last recorded, what a replica sent or the content arriving. A save made
+since the scan, or a file or directory of the copy's own in the way, stays.
+At the home, a replica's change that fails this check loses, as a stale one
+does. At a replica, the file is held back: the save stays, and the replica
+asks for that file again in its next round, which sends the save. A save
+kept aside whose path stays blocked, as by a directory where the file goes,
+is kept and told once: the replica records it, and sends or keeps it again
+only once its content changes. Its file stays held back, and since the
+save is kept, the home's content may replace it once the path clears. The
+outcome of a replica's own applied change is recorded without a write, so a
+save made over it since stays and goes in the next round. A file that
+leaves the scan, because the copy now ignores it or a snapshot leaves it
+out, is not deleted on either copy.
+
+Each copy watches its files, so a save starts a round once a burst of saves
+settles. A change only to ignored files or build output starts none. The
+home tells each replica when it has changes the replica lacks. A replica
+also asks every 30 seconds, so one whose home was offline sends its saves
+once the home is back. Until then it keeps working on its own files.
+
+A replica that no space on its machine writes is read-only. It takes the
+home's changes, and keeps any save made in it aside as a lost change.
+
+A replica made before its copies synced names no version of the home's
+files, so none of its saves can be ordered. Its first round keeps each of
+them aside as a lost change, and the home answers with every file it holds,
+which the replica takes, deleting those the home lacks.
+
+`Spaces::await_saved` waits until the saves on this machine's copy before
+the call are at another copy. The source runs a round, so the home orders
+its saves, and takes the home's sequence number then as the target. The
+destination acknowledges once it took every change up to the target and
+names the files it held back from them, since its own saves of them have
+not reached the home. Later saves raise only later targets, so they never
+extend a wait. The wait reports the saves that lost to the home's, even
+when a round already running sent them. Both steps retry while a copy
+cannot reach the home.
+
+[worktree_sync.qnt](../../crates/shoal-spaces/specs/worktree_sync.qnt)
+models the rounds, acknowledgments, lost answers, an offline home and saves
+made between a scan and a write. It checks that no content is replaced
+without being applied or kept, that a lone writer never has a save kept
+aside, that a kept save was never applied, that a read-only replica writes
+nothing, that the copies converge once quiet and that a finished wait
+reports what its destination took. Its traces replay
+against `worktree_sync::decide`.
 
 ## The crate's boundary
 

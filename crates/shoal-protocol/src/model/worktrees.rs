@@ -324,4 +324,6 @@ pub struct ReplicaSnapshot {
     /// The commit over `head` with the home's uncommitted and untracked
     /// files, which came in the commits it sent.
     pub files: shoal_refs::CommitId,
+    /// The home's sequence number of the changes `files` holds.
+    pub synced: crate::file_sync::Version,
 }

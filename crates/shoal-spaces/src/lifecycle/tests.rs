@@ -2972,6 +2972,7 @@ async fn replica_kept_by(manager: &Fixture, workspace: &Workspace) -> Workspace 
         head: snapshot.head,
         branch: None,
         files: snapshot.commit,
+        synced: Some(0),
         home_gone: None,
     };
     (manager.store)
@@ -3036,6 +3037,34 @@ async fn a_replica_changed_since_it_was_made_keeps_its_change_from_a_release() {
 
     assert!(released.is_err(), "{released:?}");
     assert!(workspace.path.join("home.txt").exists());
+}
+
+#[tokio::test]
+async fn a_replica_holding_what_it_synced_from_its_home_goes_with_its_release() {
+    let (manager, workspace) = workspace_of_kind(false).await;
+    let keeper = replica_kept_by(&manager, &workspace).await;
+    let worktree = workspace.repository.worktree.id.clone();
+    std::fs::write(workspace.path.join("home.txt"), "synced from the home\n").unwrap();
+    std::fs::remove_file(workspace.path.join("tracked")).unwrap();
+    let scan = crate::git::synced_files::scan(&workspace.path)
+        .await
+        .unwrap();
+    let synced =
+        crate::worktree_sync::records::StoredReplicaSync::made_from(&worktree, 1, scan.tree);
+    (manager.store)
+        .write(move |tx| {
+            crate::worktree_sync::records::record_replica(tx, synced);
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    (manager.spaces)
+        .release_worktree(&*manager, &keeper.id, &worktree)
+        .await
+        .unwrap();
+
+    assert!(!workspace.path.exists());
 }
 
 #[tokio::test]

@@ -307,6 +307,9 @@ pub async fn run(
     );
     spawn_supervised(&mut background, &manager, "gateway", gateway_process::run);
     spawn_supervised(&mut background, &manager, "saved watches", watching::run);
+    spawn_supervised(&mut background, &manager, "worktree sync", |manager| {
+        shoal_spaces::worktree_sync::run(manager.daemon())
+    });
     spawn_supervised(&mut background, &manager, "command waits", |manager| {
         shoal_agents::command_waits::run(manager.agents.clone())
     });

@@ -92,6 +92,7 @@ mod worktree_merges;
 pub mod worktree_numbers;
 pub(crate) mod worktree_removals;
 mod worktree_selection;
+pub mod worktree_sync;
 
 #[cfg(test)]
 mod specs;
@@ -132,6 +133,7 @@ pub struct Spaces {
     /// once would come to one path.
     receiving: tokio::sync::Mutex<()>,
     making_replicas: replicas::making::Making,
+    syncing: worktree_sync::Syncing,
     move_steps: Arc<moves::WorkerSteps>,
     /// The move taking them restores none of their agents. A restart forgets
     /// them, and the hub asks again at the next link.
@@ -193,6 +195,7 @@ impl Spaces {
             pending_prunes: Default::default(),
             receiving: Default::default(),
             making_replicas: Default::default(),
+            syncing: Default::default(),
             move_steps: Default::default(),
             retiring_after_moves: Default::default(),
             arriving_moves: Default::default(),

@@ -285,6 +285,7 @@ response_bodies! {
     GivenAccess(Box<crate::model::GivenAccess>),
     ReleasedWorktree(crate::removal::WorktreeRelease),
     SentReplica(Box<crate::model::SentReplica>),
+    SyncAcked(crate::file_sync::SyncAcked),
     Worktrees(Vec<crate::model::ListedWorktree>),
     DirectoryChange(crate::model::DirectoryChange),
     EnteredWorktree(Box<crate::model::EnteredWorktree>),

@@ -475,6 +475,15 @@
     {
       "created_at": 1795900540,
       "id": 12,
+      "kind": "saves_kept_aside",
+      "message": "message 9",
+      "read": false,
+      "sender": "user",
+      "seq": 1012
+    },
+    {
+      "created_at": 1795900540,
+      "id": 12,
       "kind": "worktree_renumbered",
       "message": "message 9",
       "read": false,

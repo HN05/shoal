@@ -106,6 +106,7 @@ impl Spaces {
             head: snapshot.head.clone(),
             branch: snapshot.branch.clone(),
             files: snapshot.files.clone(),
+            synced: Some(snapshot.synced),
             home_gone: None,
         };
         let holder = Holder {
@@ -115,7 +116,9 @@ impl Spaces {
             builds_on: None,
             replica: Some(replica),
         };
-        (self.create_replica(daemon, holder, (worktree, snapshot))).await
+        (self.create_replica(daemon, holder, (worktree, snapshot))).await?;
+        self.syncing.want(worktree);
+        Ok(())
     }
 
     /// This machine's replica of the worktree `asked` names, whose home is

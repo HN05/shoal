@@ -1,0 +1,57 @@
+[
+  {
+    "seq": 0,
+    "tree": "cccccccccccccccccccccccccccccccccccccccc",
+    "worktree_id": "work"
+  },
+  {
+    "seq": 3,
+    "taken": {
+      "laptop": {
+        "latest": {
+          "change": {
+            "based_on": 1,
+            "content": {
+              "id": "ffffffffffffffffffffffffffffffffffffffff",
+              "mode": "symlink"
+            }
+          },
+          "version": 3
+        },
+        "old.txt": {
+          "change": {
+            "based_on": 0,
+            "content": null
+          },
+          "version": 2
+        },
+        "run.sh": {
+          "change": {
+            "based_on": 0,
+            "content": {
+              "id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "mode": "executable"
+            }
+          },
+          "version": 2
+        },
+        "src/lib.rs": {
+          "change": {
+            "based_on": 1,
+            "content": {
+              "id": "dddddddddddddddddddddddddddddddddddddddd",
+              "mode": "regular"
+            }
+          },
+          "version": 3
+        }
+      }
+    },
+    "tree": "cccccccccccccccccccccccccccccccccccccccc",
+    "versions": {
+      "README.md": 1,
+      "src/lib.rs": 3
+    },
+    "worktree_id": "synced"
+  }
+]

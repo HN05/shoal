@@ -27,6 +27,7 @@ impl AlertKind {
             | Self::ApprovalWithdrawn
             | Self::PushFailed
             | Self::ThreadPosted
+            | Self::SavesKeptAside
             | Self::ThreadForwarded
             | Self::ThreadResolved
             | Self::ThreadInvited

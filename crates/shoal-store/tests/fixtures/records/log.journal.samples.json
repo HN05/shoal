@@ -4568,5 +4568,12 @@
       "kind": "worktree_renumbered",
       "message": "Memory use is high on desk"
     }
+  },
+  {
+    "kind": "machine_news",
+    "news": {
+      "kind": "saves_kept_aside",
+      "message": "Memory use is high on desk"
+    }
   }
 ]

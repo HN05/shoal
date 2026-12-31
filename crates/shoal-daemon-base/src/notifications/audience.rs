@@ -71,6 +71,7 @@ fn of_kind(kind: AlertKind) -> Audience {
         AlertKind::OutputsReset
         | AlertKind::ConfigIgnored
         | AlertKind::ReadEnded
+        | AlertKind::SavesKeptAside
         | AlertKind::ChatMessageUnsent
         | AlertKind::BlockersChanged
         | AlertKind::SpaceReparented

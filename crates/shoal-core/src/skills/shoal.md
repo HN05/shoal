@@ -144,9 +144,12 @@ and `--space <space>` reads that space's diff, status, issue, PRs and CI runs.
 no other space may work in. Removing the worktree ends the access and tells
 the space.
 `w7` names the same worktree on every machine of a network. Access to a
-worktree of another machine makes a replica of it on yours: a snapshot that
-keeps its own changes. A start goes to the worktree's machine, unless
-`--machine` or `--in` sends it elsewhere, where it uses a replica.
+worktree of another machine makes a replica of it on yours, which keeps the
+home's files and sends your saves there. A save that loses to a change at the
+home is kept aside, and a `saves_kept_aside` alert names the ref to restore it
+from. A replica that no space on your machine writes keeps saves aside the
+same way. A start goes to the worktree's machine, unless `--machine` or
+`--in` sends it elsewhere, where it uses a replica.
 
 ## Start agents
 

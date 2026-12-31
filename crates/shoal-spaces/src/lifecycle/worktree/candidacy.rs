@@ -114,7 +114,7 @@ impl Spaces {
             self.verify_removed_worktree(&workspace, &baseline.common_dir)
                 .await?;
         }
-        let replica = crate::replicas::records::replica(
+        let replica = crate::inspection::ReplicaFiles::of(
             &self.store.state(),
             &workspace.repository.worktree.id,
         );

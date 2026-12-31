@@ -114,6 +114,7 @@ states!(AlertKind: Variants {
     WorkStopped => "work_stopped",
     JobCutOff => "job_cut_off",
     WorktreeRenumbered => "worktree_renumbered",
+    SavesKeptAside => "saves_kept_aside",
 });
 
 states!(Sender {

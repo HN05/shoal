@@ -216,6 +216,32 @@ pub enum SpaceMethod {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         held: Vec<shoal_ids::worktree_ids::WorktreeId>,
     },
+    /// Order the changes of round `round` of the replica of `worktree` on
+    /// the machine `from`, this machine's worktree. The request comes as a
+    /// delivered file, and the answer goes back to `from` as one with
+    /// [`Self::TakeSyncAnswer`] before this is answered.
+    SyncWorktree {
+        worktree: shoal_ids::worktree_ids::WorktreeId,
+        from: shoal_ids::member_ids::MemberId,
+        round: u64,
+    },
+    /// The home's answer to round `round` of this machine's replica of
+    /// `worktree`, as a delivered file.
+    TakeSyncAnswer {
+        worktree: shoal_ids::worktree_ids::WorktreeId,
+        round: u64,
+    },
+    /// The home of the replica `worktree` on this machine has changes the
+    /// replica lacks.
+    WorktreeChanged {
+        worktree: shoal_ids::worktree_ids::WorktreeId,
+    },
+    /// Answered with [`super::Body::SyncAcked`] once this machine's copy of
+    /// `worktree` took its home's changes up to `seq`.
+    AwaitSynced {
+        worktree: shoal_ids::worktree_ids::WorktreeId,
+        seq: crate::file_sync::Version,
+    },
     /// Move the caller's space into `to` once the turn of its agent, the
     /// caller, ends, or tell another caller the path of `to`, answered with
     /// [`super::Body::DirectoryChange`].
@@ -386,6 +412,10 @@ impl SpaceMethod {
             | Self::SetWorktreeAccess { .. }
             | Self::ReleaseWorktree { .. }
             | Self::SendReplica { .. }
+            | Self::SyncWorktree { .. }
+            | Self::TakeSyncAnswer { .. }
+            | Self::WorktreeChanged { .. }
+            | Self::AwaitSynced { .. }
             | Self::IssueScope { .. }
             | Self::RevokeScope { .. }
             | Self::SpaceEnvironment { .. }
@@ -428,6 +458,13 @@ impl SpaceMethod {
             // A repeat sends another snapshot, which the asking machine
             // takes as the first.
             Self::SendReplica { .. } => true,
+            // A resend of changes the home applied finds them taken, an
+            // answer goes to its round alone, and an acknowledgment only
+            // reads.
+            Self::SyncWorktree { .. }
+            | Self::TakeSyncAnswer { .. }
+            | Self::WorktreeChanged { .. }
+            | Self::AwaitSynced { .. } => true,
             // A repeat finds the space below the parent and changes nothing.
             Self::ReparentSpace { .. } => true,
             // A repeat refuses the access the first one ended, or the move
@@ -471,6 +508,10 @@ impl SpaceMethod {
             | Self::ReleaseWorktree { .. }
             | Self::ListWorktrees
             | Self::SendReplica { .. }
+            | Self::SyncWorktree { .. }
+            | Self::TakeSyncAnswer { .. }
+            | Self::WorktreeChanged { .. }
+            | Self::AwaitSynced { .. }
             | Self::ChangeDirectory { .. }
             | Self::EnterWorktree { .. }
             | Self::IssueScope { .. }
@@ -528,6 +569,10 @@ impl SpaceMethod {
             | Self::EnterSpace { .. }
             | Self::ChangeDirectory { .. }
             | Self::EnterWorktree { .. }
+            | Self::SyncWorktree { .. }
+            | Self::TakeSyncAnswer { .. }
+            | Self::WorktreeChanged { .. }
+            | Self::AwaitSynced { .. }
             | Self::WatchSpaceEvents { .. } => Forwarding::Never,
         }
     }
@@ -566,6 +611,10 @@ impl SpaceMethod {
             | Self::CheckWorktreeAccess { .. }
             | Self::ListWorktrees
             | Self::SendReplica { .. }
+            | Self::SyncWorktree { .. }
+            | Self::TakeSyncAnswer { .. }
+            | Self::WorktreeChanged { .. }
+            | Self::AwaitSynced { .. }
             | Self::ChangeDirectory { .. }
             | Self::EnterWorktree { .. }
             | Self::ResolveSet { .. }

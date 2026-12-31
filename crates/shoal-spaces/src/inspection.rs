@@ -12,8 +12,34 @@ use crate::{
     model::{Head, Workspace},
     process,
     removal::{IdleRestore, Inspection, InspectionPolicy, RemovalCheck, changed_files_preview},
-    replicas::records::StoredReplica,
 };
+
+/// The files a replica last took from its home: HEAD and a tree, or a
+/// commit, of everything else.
+#[derive(Debug, Clone)]
+pub struct ReplicaFiles {
+    pub head: CommitId,
+    pub files: String,
+}
+
+impl ReplicaFiles {
+    /// What the replica's sync record took, or before its first round, the
+    /// snapshot it was made from.
+    pub fn of(
+        state: &shoal_store::State,
+        worktree: &shoal_ids::worktree_ids::WorktreeId,
+    ) -> Option<Self> {
+        let made = crate::replicas::records::replica(state, worktree)?;
+        let files = match crate::worktree_sync::records::replica(state, worktree) {
+            Some(synced) => synced.tree,
+            None => made.files.to_string(),
+        };
+        Some(Self {
+            head: made.head,
+            files,
+        })
+    }
+}
 
 pub async fn load_changed_files(check: &mut RemovalCheck, repo: &Path) -> Result<()> {
     let status = match check.disowned {
@@ -24,10 +50,10 @@ pub async fn load_changed_files(check: &mut RemovalCheck, repo: &Path) -> Result
     Ok(())
 }
 
-/// `replica` is the record of a replica, whose files from its home are not
-/// its own work.
+/// `replica` holds the files a replica took from its home, which are not its
+/// own work.
 pub async fn inspect(
-    (workspace, replica): (Workspace, Option<&StoredReplica>),
+    (workspace, replica): (Workspace, Option<&ReplicaFiles>),
     running_commands: usize,
     idle_restores: Vec<IdleRestore>,
     policy: InspectionPolicy,
@@ -71,7 +97,7 @@ pub async fn inspect(
 /// disowned it.
 async fn inspect_git(
     check: &mut RemovalCheck,
-    replica: Option<&StoredReplica>,
+    replica: Option<&ReplicaFiles>,
     repo: &Path,
     default_branch: Option<&DefaultBranch>,
 ) -> Result<()> {
@@ -97,7 +123,7 @@ async fn inspect_left(check: &mut RemovalCheck, repo: &Path) -> Result<()> {
 
 async fn inspect_worktree(
     check: &mut RemovalCheck,
-    replica: Option<&StoredReplica>,
+    replica: Option<&ReplicaFiles>,
     default_branch: Option<&DefaultBranch>,
 ) -> Result<()> {
     let path = &check.workspace.path;
@@ -193,15 +219,14 @@ async fn holds_starting_files_with(workspace: &Workspace, unmerged: Option<bool>
     )
 }
 
-/// A replica's files are its home's while it holds the snapshot it was made
-/// from.
-async fn holds_replica_files(path: &Path, replica: &StoredReplica, unmerged: bool) -> Result<bool> {
+/// A replica's files are its home's while it holds what it last took.
+async fn holds_replica_files(path: &Path, replica: &ReplicaFiles, unmerged: bool) -> Result<bool> {
     if git::status::operation_in_progress_with(path, Some(unmerged)).await? {
         return Ok(false);
     }
     Ok(
         git::resolve_commit(path, "HEAD", git::run).await? == replica.head
-            && git::checkpoint::matches(path, replica.files.as_str()).await?,
+            && git::checkpoint::matches(path, &replica.files).await?,
     )
 }
 

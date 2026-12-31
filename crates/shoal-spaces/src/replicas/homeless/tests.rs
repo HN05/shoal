@@ -12,6 +12,7 @@ fn replica(home_gone: Option<HomeGone>) -> StoredReplica {
         head: "a".repeat(40).parse().unwrap(),
         branch: None,
         files: "b".repeat(40).parse().unwrap(),
+        synced: Some(0),
         home_gone,
     }
 }

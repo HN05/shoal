@@ -206,7 +206,8 @@
         "watch_changed",
         "work_stopped",
         "job_cut_off",
-        "worktree_renumbered"
+        "worktree_renumbered",
+        "saves_kept_aside"
       ],
       "type": "string"
     },

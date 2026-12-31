@@ -78,14 +78,14 @@ impl Spaces {
             .restore
             .retention();
         let _refs = self.gates.lock_checkpoints().await;
-        let kept = self
-            .expire_records(&repo.id, UnixTime::now() - retention)
-            .await?;
+        let before = UnixTime::now() - retention;
+        let kept = self.expire_records(&repo.id, before).await?;
+        let synced = self.expire_sync_refs(&repo.path, before).await?;
         // An unreadable session file keeps no ref.
         let sessions = (self.expire_imported_sessions(&HomeKey::Repository(repo.clone()))).await;
         let deleted = self.delete_unowned_refs(repo, &kept).await?;
         let changed = daemon.coordination().expire_code_versions(repo).await?;
-        Ok((deleted || changed, sessions))
+        Ok((deleted || changed || synced, sessions))
     }
 
     async fn expire_records(&self, id: &RepositoryId, before: UnixTime) -> Result<HashSet<String>> {

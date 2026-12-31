@@ -1,0 +1,85 @@
+{
+  "$defs": {
+    "Blob": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "mode": {
+          "$ref": "#/$defs/FileMode"
+        }
+      },
+      "required": [
+        "id",
+        "mode"
+      ],
+      "type": "object"
+    },
+    "FileMode": {
+      "enum": [
+        "regular",
+        "executable",
+        "symlink"
+      ],
+      "type": "string"
+    },
+    "WorktreeId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "base": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "held_back": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "seen": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "set_aside": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Blob"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "type": "object"
+    },
+    "tree": {
+      "type": "string"
+    },
+    "versions": {
+      "additionalProperties": {
+        "format": "uint64",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "type": "object"
+    },
+    "worktree_id": {
+      "$ref": "#/$defs/WorktreeId"
+    }
+  },
+  "required": [
+    "worktree_id",
+    "seen",
+    "base",
+    "tree"
+  ],
+  "title": "StoredReplicaSync",
+  "type": "object"
+}

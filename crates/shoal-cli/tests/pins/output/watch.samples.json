@@ -1673,6 +1673,15 @@
       {
         "created_at": 1795900840,
         "id": 17,
+        "kind": "saves_kept_aside",
+        "message": "message 14",
+        "read": true,
+        "sender": "shoal",
+        "seq": 1017
+      },
+      {
+        "created_at": 1795900840,
+        "id": 17,
         "kind": "worktree_renumbered",
         "message": "message 14",
         "read": true,

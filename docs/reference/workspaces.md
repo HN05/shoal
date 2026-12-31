@@ -378,8 +378,16 @@ worktree. A start with `--read` or `--write` goes to the worktree's home
 unless `--machine`, `--in` or another option sends it elsewhere, where it
 uses a replica.
 
-A replica is a snapshot from when it was made, and its changes stay on its
-machine. It goes with the last space there that has access to it. It also
+A replica keeps the home's files as they change, and its saves reach the
+home: tracked and untracked files, with deletions and renames, but never
+ignored files. A save that loses to a later change at the home is kept
+aside, and each space with access to the replica receives a
+`saves_kept_aside` alert that names the ref to restore it from. A replica
+that no space on its machine writes takes the home's changes and keeps its
+own saves aside the same way. While the home is offline, a replica keeps
+working and sends its saves once the home is back.
+
+A replica goes with the last space there that has access to it. It also
 goes when the worktree is removed at its home, or moves or converts away. Its
 spaces lose access and receive a `read_ended` alert, on a machine that was
 offline once it reconnects. A replica with changes stays until you discard

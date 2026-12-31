@@ -73,6 +73,8 @@ pub static SCHEMA: Schema = Schema {
         crate::tree::reparent::passing_on::PassingOnKind::INFO,
         crate::replicas::records::ReplicaKind::INFO,
         crate::replicas::records::ElsewhereKind::INFO,
+        crate::worktree_sync::records::HomeKind::INFO,
+        crate::worktree_sync::records::ReplicaSyncKind::INFO,
         crate::worktree_numbers::SpareKind::INFO,
     ],
 };

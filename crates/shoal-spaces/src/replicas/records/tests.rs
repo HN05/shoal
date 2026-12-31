@@ -11,6 +11,13 @@ pub(super) fn replicas() -> Vec<StoredReplica> {
         },
         {"worktree_id": "detached", "home": "desktop", "head": "a".repeat(40), "files": "a".repeat(40)},
         {
+            "worktree_id": "synced",
+            "home": "desktop",
+            "head": "a".repeat(40),
+            "files": "a".repeat(40),
+            "synced": 4,
+        },
+        {
             "worktree_id": "gone",
             "home": "desktop",
             "head": "a".repeat(40),

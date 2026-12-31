@@ -1,0 +1,35 @@
+[
+  {
+    "base": 2,
+    "seen": 2,
+    "tree": "cccccccccccccccccccccccccccccccccccccccc",
+    "worktree_id": "work"
+  },
+  {
+    "base": 2,
+    "held_back": [
+      "README.md"
+    ],
+    "seen": 5,
+    "set_aside": {
+      "README.md": {
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "mode": "regular"
+      },
+      "build.sh": {
+        "id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "mode": "executable"
+      },
+      "gone.txt": null,
+      "latest": {
+        "id": "dddddddddddddddddddddddddddddddddddddddd",
+        "mode": "symlink"
+      }
+    },
+    "tree": "cccccccccccccccccccccccccccccccccccccccc",
+    "versions": {
+      "src/lib.rs": 5
+    },
+    "worktree_id": "held"
+  }
+]

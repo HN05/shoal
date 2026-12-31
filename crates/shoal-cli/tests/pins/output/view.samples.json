@@ -20032,6 +20032,16 @@
                     "type": "shoal"
                   },
                   {
+                    "created_at": 1795900296,
+                    "id": 296,
+                    "kind": "machine_news",
+                    "news": {
+                      "kind": "saves_kept_aside",
+                      "message": "Memory use is high on desk"
+                    },
+                    "type": "shoal"
+                  },
+                  {
                     "created_at": 1795900297,
                     "id": 297,
                     "kind": "machine_news",

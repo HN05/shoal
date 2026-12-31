@@ -62,6 +62,14 @@
         }
       ]
     },
+    "synced": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
     "worktree_id": {
       "$ref": "#/$defs/WorktreeId"
     }

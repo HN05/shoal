@@ -67,6 +67,10 @@ pub struct StoredReplica {
     pub branch: Option<BranchName>,
     /// A commit on `head` of the home's uncommitted and untracked files.
     pub files: CommitId,
+    /// The home's sequence number of the changes `files` holds, from which
+    /// the replica syncs; none for a replica made before copies synced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced: Option<shoal_protocol::file_sync::Version>,
     /// Set once the home no longer has the worktree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_gone: Option<HomeGone>,

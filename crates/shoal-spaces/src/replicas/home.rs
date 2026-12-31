@@ -46,6 +46,8 @@ impl Spaces {
             }
         };
         self.list_replicas_on(to, held, &worktree).await?;
+        // So the home watches the worktree from now on.
+        self.syncing.want(&worktree);
         // The hub takes a replica whose home it does not list for one whose
         // home lost the worktree.
         ensure!(
@@ -104,6 +106,9 @@ impl Spaces {
                 machine.name
             )
         })?;
+        let worktree = &workspace.repository.worktree.id;
+        // Ordered first, so the snapshot holds every change up to `synced`.
+        let synced = self.order_for_replica(worktree, &workspace.path).await?.seq;
         let message = format!("Shoal replica of {} for {}", workspace.name, machine.name);
         let files = crate::git::checkpoint::Files::All;
         let snapshot = crate::git::checkpoint::snapshot(&workspace.path, &message, files).await?;
@@ -121,6 +126,7 @@ impl Spaces {
             head: snapshot.head,
             branch: snapshot.branch,
             files: snapshot.commit,
+            synced,
         })
     }
 

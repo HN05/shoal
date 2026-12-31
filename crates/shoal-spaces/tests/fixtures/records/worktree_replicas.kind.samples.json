@@ -16,6 +16,13 @@
     "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "home": "desktop",
+    "synced": 4,
+    "worktree_id": "synced"
+  },
+  {
+    "files": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "home": "desktop",
     "home_gone": "told_it_stays",
     "worktree_id": "gone"
   },
