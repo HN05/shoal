@@ -1001,6 +1001,30 @@
         {
           "properties": {
             "reason": {
+              "const": "worktree_home",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
+              "const": "worktree_replica",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "reason": {
               "const": "faster",
               "type": "string"
             },

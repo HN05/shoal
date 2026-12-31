@@ -44,8 +44,6 @@ fn a_start_uses_the_callers_machine_only_for_what_exists_there_alone() {
         reads: vec!["3".parse().unwrap()],
         ..Launch::default()
     };
-    assert_eq!(
-        caller_only(&stacked),
-        vec![CallerOnly::Base, CallerOnly::Reads]
-    );
+    // The worktrees it reads are on their home and its replicas.
+    assert_eq!(caller_only(&stacked), vec![CallerOnly::Base]);
 }

@@ -118,46 +118,10 @@ fn a_copy_goes_where_its_machine_is_named_or_needed_and_its_files_follow() {
 }
 
 #[test]
-fn a_start_goes_where_the_worktrees_it_reads_are() {
-    let facts = Facts {
-        reads: vec![on("7", desk())],
-        ..Facts::default()
-    };
-    assert_eq!(going(facts), "desk");
-    let refused = refused(Facts {
-        reads: vec![on("7", desk()), on("8", Machine::Here)],
-        ..Facts::default()
-    });
-    assert!(
-        refused.contains("workspace 7 that --read names runs on machine desk")
-            && refused.contains("workspace 8 that --read names runs on this machine"),
-        "{refused}"
-    );
-}
-
-#[test]
-fn a_start_that_runs_elsewhere_reads_replicas_of_the_worktrees_it_reads() {
-    let reads = || vec![on("5", desk()), on("6", Machine::Here)];
-    let named = Facts {
-        named: Some(machine("laptop", true)),
-        reads: reads(),
-        ..Facts::default()
-    };
-    assert_eq!(going(named), "laptop");
-    let in_workspace = Facts {
-        in_workspace: Some(on("7", machine("laptop", true))),
-        reads: reads(),
-        ..Facts::default()
-    };
-    assert_eq!(going(in_workspace), "laptop");
-}
-
-#[test]
 fn facts_that_agree_fix_their_machine() {
     let facts = Facts {
         named: Some(desk()),
         reopened: Some(on("4", desk())),
-        reads: vec![on("5", desk())],
         ..Facts::default()
     };
     assert_eq!(going(facts), "desk");
@@ -240,11 +204,9 @@ fn worktree(number: &str, machine: Machine) -> LocatedWorktree {
 }
 
 #[test]
-fn a_start_goes_where_the_worktree_it_writes_is_whatever_it_reads() {
+fn a_start_goes_where_the_worktree_it_writes_is() {
     let facts = Facts {
         written: Some(worktree("w12", desk())),
-        reads: vec![on("7", Machine::Here)],
-        read_worktrees: vec![worktree("w3", Machine::Here)],
         ..Facts::default()
     };
     assert_eq!(going(facts), "desk");
@@ -257,14 +219,55 @@ fn a_start_goes_where_the_worktree_it_writes_is_whatever_it_reads() {
 }
 
 #[test]
-fn a_start_that_reads_worktrees_of_two_machines_names_both() {
-    let refused = refused(Facts {
-        read_worktrees: vec![worktree("w12", desk()), worktree("w3", Machine::Here)],
+fn a_start_that_reads_from_an_offline_machine_stays_with_the_replica_here_or_is_refused() {
+    let offline = || machine("desk", false);
+    let replica_here = Facts {
+        offline_read_worktrees: vec![worktree("w3", Machine::Here)],
         ..Facts::default()
-    });
-    assert!(
-        refused.contains("worktree w12 that --read names is on machine desk")
-            && refused.contains("worktree w3 that --read names is on this machine"),
-        "{refused}"
-    );
+    };
+    assert_eq!(going(replica_here), "here");
+    let no_replica = Facts {
+        offline_read_worktrees: vec![worktree("w3", offline())],
+        ..Facts::default()
+    };
+    let space = Facts {
+        offline_reads: vec![on("7", offline())],
+        ..Facts::default()
+    };
+    for (facts, said) in [
+        (
+            no_replica,
+            "worktree w3 that --read names is on machine desk",
+        ),
+        (space, "workspace 7 that --read names runs on machine desk"),
+    ] {
+        let error = destination(&facts).expect_err("refused");
+        let refused = format!("{error:#}");
+        assert!(
+            refused.contains(&format!("{said}, which is not connected")),
+            "{refused}"
+        );
+        let reason = crate::refusal::Reason::of(&error);
+        assert_eq!(reason, Some(crate::refusal::Reason::DroppedOut));
+    }
+}
+
+#[test]
+fn what_a_start_reads_from_an_offline_machine_leaves_the_machine_other_facts_fix() {
+    let reads = || vec![on("7", machine("desk", false))];
+    let worktrees = || vec![worktree("w3", Machine::Here)];
+    let named = Facts {
+        named: Some(machine("laptop", true)),
+        offline_reads: reads(),
+        offline_read_worktrees: worktrees(),
+        ..Facts::default()
+    };
+    assert_eq!(going(named), "laptop");
+    let written = Facts {
+        written: Some(worktree("w12", machine("studio", true))),
+        offline_reads: reads(),
+        offline_read_worktrees: worktrees(),
+        ..Facts::default()
+    };
+    assert_eq!(going(written), "studio");
 }

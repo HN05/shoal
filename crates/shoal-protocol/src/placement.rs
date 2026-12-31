@@ -53,6 +53,10 @@ pub enum Reason {
     Local,
     Intermittent,
     CallerHasRoom,
+    /// The home of a worktree the start reads or writes.
+    WorktreeHome,
+    /// A machine with a replica of a worktree the start reads or writes.
+    WorktreeReplica,
     Faster {
         speed: speeds::Speed,
     },

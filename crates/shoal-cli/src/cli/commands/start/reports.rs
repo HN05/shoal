@@ -133,6 +133,8 @@ fn reason(reason: Reason) -> String {
         Reason::Local => "placement is local".into(),
         Reason::Intermittent => "intermittent, takes disposable work".into(),
         Reason::CallerHasRoom => "the machine it was made on has room".into(),
+        Reason::WorktreeHome => "home of a worktree the start uses".into(),
+        Reason::WorktreeReplica => "has a replica of a worktree the start uses".into(),
         Reason::Faster { speed } => {
             format!("faster than the others at its repository, {speed}% of their speed")
         }

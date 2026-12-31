@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::StartReads;
 use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::lifecycle::Removal;
@@ -6,10 +9,13 @@ use crate::notifications::AlertKind;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 use crate::scope::Caller;
 use crate::stand_in::Fixture;
+use crate::stand_in::machines::{Desk, DeskOnline};
+use crate::stand_in::relay::{Telling, Told};
 use shoal_core::test_support::repository;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::model::WorktreeSelector;
+use shoal_protocol::protocol::{Operation, SpaceMethod};
 use shoal_protocol::reach::Question;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
@@ -241,4 +247,72 @@ async fn a_start_that_reads_a_worktree_keeps_the_hold_its_space_has() {
     let accesses = crate::accesses::records::accessors(&manager.store.state(), &worktree);
     let own = accesses.iter().find(|access| access.space == chat.id);
     assert!(own.is_some_and(|own| own.hold), "{accesses:?}");
+}
+
+#[tokio::test]
+async fn a_start_that_reads_a_space_on_a_machine_not_connected_is_refused_before_it_starts() {
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, |daemon| {
+        daemon.alone();
+        let desk = shoal_protocol::hub::Member::unlisted("desk".to_owned().into());
+        daemon.hub = Box::new(crate::stand_in::hub::ListedOn(desk));
+    })
+    .await;
+    let elsewhere = SpaceSelector::id(&SpaceId::from("s9".to_owned()));
+
+    let refused = (manager.spaces)
+        .check_reads(&*manager, Caller::root(), &of_spaces([elsewhere]))
+        .await
+        .unwrap_err();
+
+    let message = format!("{refused:#}");
+    assert!(
+        message.contains("runs on machine desk, which is not connected"),
+        "{message}"
+    );
+    let reason = crate::refusal::Reason::of(&refused);
+    assert_eq!(reason, Some(crate::refusal::Reason::DroppedOut));
+}
+
+#[tokio::test]
+async fn a_start_reads_a_worktree_elsewhere_only_once_its_home_gives_read_access() {
+    let (told, refusing) = (Told::default(), Arc::new(AtomicBool::new(true)));
+    let relay = (told.clone(), refusing.clone());
+    let manager = Fixture::supplying(crate::stand_in::CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.machines = Box::new(DeskOnline);
+        daemon.relay = Box::new(Telling {
+            told: relay.0.clone(),
+            offline: relay.1.clone(),
+        });
+    })
+    .await;
+    let (fix, ..) = spaces(&manager).await;
+    Desk::replica(&manager, &fix.repository.worktree.id).await;
+    let repo = manager.find_repository("repo").await.unwrap();
+    // Only the home may give this caller access to the replica.
+    let given = PermissionsConfig {
+        read_any_space: Some(Acting::Deny),
+        control_any_space: Some(Acting::Deny),
+        ..Default::default()
+    };
+    let outsider = Caller::of_space(manager.given_chat("outsider", Some(&repo), given).await.id);
+    let reads = of_worktrees(&[&fix]);
+    let check = || (manager.spaces).check_reads(&*manager, &outsider, &reads);
+
+    let refused = check().await;
+    refusing.store(false, Ordering::SeqCst);
+    let given = check().await;
+
+    assert!(refused.is_err(), "{refused:?}");
+    given.unwrap();
+    let told = told.lock().unwrap();
+    let asked = |(machine, operation): &(String, Operation)| {
+        let access = match operation {
+            Operation::Space(SpaceMethod::CheckWorktreeAccess { access, .. }) => Some(*access),
+            _ => None,
+        };
+        (machine.clone(), access)
+    };
+    let asked: Vec<_> = told.iter().map(asked).collect();
+    assert_eq!(asked, [("desk".to_owned(), Some(Access::Read))]);
 }

@@ -1,4 +1,4 @@
-use proptest::{collection::vec, option, prelude::*, test_runner::TestRunner};
+use proptest::{option, prelude::*, test_runner::TestRunner};
 use shoal_core::test_support::properties::config;
 use shoal_protocol::hub::Member;
 
@@ -42,6 +42,16 @@ fn worktree() -> impl Strategy<Value = LocatedWorktree> {
     })
 }
 
+/// What a start reads from an offline machine, which this machine's replica
+/// of a worktree stands in for.
+fn offline_read_worktree() -> impl Strategy<Value = LocatedWorktree> {
+    let machine = prop_oneof![Just(Machine::Here), Just(elsewhere("away", false))];
+    (1..20u32, machine).prop_map(|(number, machine)| LocatedWorktree {
+        worktree: format!("w{number}"),
+        machine,
+    })
+}
+
 fn facts() -> impl Strategy<Value = Facts> {
     let needs = option::of(Just("--path"));
     (
@@ -50,29 +60,22 @@ fn facts() -> impl Strategy<Value = Facts> {
         option::of(located()),
         option::of(located()),
         option::of(copied()),
-        vec(located(), 0..3),
-        vec(worktree(), 0..3),
         option::of(worktree()),
+        prop::collection::vec(located_on(Just(elsewhere("away", false))), 0..3),
+        prop::collection::vec(offline_read_worktree(), 0..3),
     )
         .prop_map(
-            |(
-                named,
-                needs_here,
-                in_workspace,
-                reopened,
-                copied,
-                reads,
-                read_worktrees,
-                written,
-            )| Facts {
-                named,
-                needs_here,
-                in_workspace,
-                reopened,
-                copied,
-                reads,
-                read_worktrees,
-                written,
+            |(named, needs_here, in_workspace, reopened, copied, written, reads, worktrees)| {
+                Facts {
+                    named,
+                    needs_here,
+                    in_workspace,
+                    reopened,
+                    copied,
+                    written,
+                    offline_reads: reads,
+                    offline_read_worktrees: worktrees,
+                }
             },
         )
 }
@@ -95,9 +98,9 @@ fn reached_only(facts: &Facts) -> Facts {
         in_workspace: facts.in_workspace.as_ref().and_then(reached),
         reopened: facts.reopened.as_ref().and_then(reached),
         copied: facts.copied.as_ref().and_then(reached),
-        reads: facts.reads.iter().filter_map(reached).collect(),
-        read_worktrees: facts.read_worktrees.clone(),
         written: facts.written.clone(),
+        offline_reads: facts.offline_reads.iter().filter_map(reached).collect(),
+        offline_read_worktrees: facts.offline_read_worktrees.clone(),
     }
 }
 
@@ -122,14 +125,17 @@ fn pointed(facts: &Facts) -> Vec<String> {
         .chain(located)
         .map(|machine| name(&machine))
         .collect();
-    // A start that runs elsewhere works in and reads replicas.
+    // A start that runs elsewhere works in a replica.
     if names.is_empty() {
         names.extend(facts.written.iter().map(|written| name(&written.machine)));
     }
     if names.is_empty() {
-        let worktrees = facts.read_worktrees.iter().map(|read| &read.machine);
-        let spaces = facts.reads.iter().map(|read| &read.machine);
-        names = worktrees.chain(spaces).map(name).collect();
+        let worktrees = facts
+            .offline_read_worktrees
+            .iter()
+            .map(|read| &read.machine);
+        let reads = facts.offline_reads.iter().map(|read| &read.machine);
+        names.extend(worktrees.chain(reads).map(name));
     }
     names.dedup();
     names.sort();

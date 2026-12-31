@@ -604,8 +604,9 @@ current.
 
 A machine makes a replica when a space there gains access to a worktree
 whose home is elsewhere: through `shoal worktree read` and `write`, through
-`shoal cd` and `edit`, or from a start with `--read` or `--write` that another
-fact, such as `--machine` or `--in`, sends away from the home. That machine
+`shoal cd` and `edit`, from a start with `--read` that runs on another machine,
+or from a start with `--write` that another fact, such as `--machine` or
+`--in`, sends away from the home. That machine
 asks the home for it with the replicas it already has of the home's
 worktrees. The home checks that the caller may give that access. `cd` and
 `edit` ask for the widest access the caller may have. A caller that already

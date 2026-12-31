@@ -57,12 +57,13 @@ impl Spaces {
         if let Some(worktree) = &launch.write
             && decide::open(&facts)
         {
-            let written = self.located_worktree(daemon, (worktree, Access::Write), caller);
+            let written = self.located_written(daemon, worktree, caller);
             facts.written = Some(written.await?);
         }
         if decide::open(&facts) {
-            facts.reads = self.located_reads(daemon, launch, caller).await?;
-            facts.read_worktrees = self.located_read_worktrees(daemon, launch, caller).await?;
+            facts.offline_reads = self.offline_reads(daemon, launch, caller).await?;
+            let worktrees = self.offline_read_worktrees(daemon, launch, caller);
+            facts.offline_read_worktrees = worktrees.await?;
         }
         decide::destination(&facts)
     }
@@ -154,44 +155,70 @@ impl Spaces {
         }))
     }
 
-    async fn located_reads(
+    async fn offline_reads(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<Vec<Located>> {
-        let mut located = Vec::new();
+        let mut offline = Vec::new();
         for read in &launch.reads {
             let named = read.to_string();
-            if let Some(found) = self.space_located(daemon, read, &named, caller).await? {
-                located.push(found);
+            let located = self.space_located(daemon, read, &named, caller).await?;
+            if let Some(located) = located
+                && let Machine::Elsewhere(machine) = &located.machine
+                && !machine.connected
+            {
+                offline.push(located);
             }
         }
-        Ok(located)
+        Ok(offline)
     }
 
-    async fn located_read_worktrees(
+    /// This machine for a worktree whose home is offline while it has a
+    /// replica, and the home for one without. A worktree the caller may not
+    /// read is refused first, so no refusal tells where it is.
+    async fn offline_read_worktrees(
         &self,
         daemon: &dyn Daemon,
         launch: &Launch,
         caller: &Caller,
     ) -> Result<Vec<LocatedWorktree>> {
-        let mut located = Vec::new();
-        for read in &launch.read_worktrees {
-            located.push((self.located_worktree(daemon, (read, Access::Read), caller)).await?);
+        let mut offline = Vec::new();
+        for selector in &launch.read_worktrees {
+            // The machine the start goes to refuses one no machine knows.
+            let located = self.locate_worktree(daemon, selector).await;
+            let Ok(Whereabouts::Elsewhere(elsewhere)) = located else {
+                continue;
+            };
+            let home = crate::replicas::joined_machine(daemon, &elsewhere.home).await?;
+            if home.connected {
+                continue;
+            }
+            let from = (&elsewhere, &home);
+            (self.check_home_gives(daemon, caller, from, Access::Read)).await?;
+            let machine = match elsewhere.replica {
+                Some(_) => Machine::Here,
+                None => Machine::Elsewhere(Box::new(home)),
+            };
+            offline.push(LocatedWorktree {
+                worktree: selector.to_string(),
+                machine,
+            });
         }
-        Ok(located)
+        Ok(offline)
     }
 
     /// The machine of the worktree's home, or this one while the home is
-    /// offline and this machine has a replica. A worktree the caller has no
-    /// `access` to is refused first, so no refusal tells where it is.
-    async fn located_worktree(
+    /// offline and this machine has a replica. A worktree the caller may not
+    /// write is refused first, so no refusal tells where it is.
+    async fn located_written(
         &self,
         daemon: &dyn Daemon,
-        (selector, access): (&WorktreeSelector, Access),
+        selector: &WorktreeSelector,
         caller: &Caller,
     ) -> Result<LocatedWorktree> {
+        let access = Access::Write;
         let machine = match self.locate_worktree(daemon, selector).await? {
             Whereabouts::Here(_) => {
                 (self.check_home_access(daemon, caller, selector, access)).await?;
@@ -199,11 +226,8 @@ impl Spaces {
             }
             Whereabouts::Elsewhere(elsewhere) => {
                 let home = crate::replicas::joined_machine(daemon, &elsewhere.home).await?;
-                let known = caller.controls_every_space() && !home.connected;
-                if !known {
-                    let from = (&elsewhere, &home);
-                    (self.ensure_home_gives(daemon, caller, from, access)).await?;
-                }
+                let from = (&elsewhere, &home);
+                (self.check_home_gives(daemon, caller, from, access)).await?;
                 match home.connected || elsewhere.replica.is_none() {
                     true => Machine::Elsewhere(Box::new(home)),
                     false => Machine::Here,

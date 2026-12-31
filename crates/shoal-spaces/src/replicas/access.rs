@@ -17,7 +17,7 @@ use shoal_store::workspace_records::StoredCheckout;
 use super::locating::{Elsewhere, Whereabouts};
 use super::making::Taken;
 use crate::accesses::records as accesses;
-use crate::scope::Caller;
+use crate::scope::{Caller, Requester};
 use crate::state::WorkspaceState;
 use crate::{Spaces, daemon::Daemon, model::Access};
 
@@ -150,6 +150,21 @@ impl Spaces {
         (daemon.relay().ask_machine(home, asking, caller))
             .await
             .map(drop)
+    }
+
+    /// [`Self::ensure_home_gives`], which a caller that controls every space
+    /// skips while the home is offline and cannot answer.
+    pub(crate) async fn check_home_gives(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        (elsewhere, home): (&Elsewhere, &Member),
+        access: Access,
+    ) -> Result<()> {
+        if caller.controls_every_space() && !home.connected {
+            return Ok(());
+        }
+        (self.ensure_home_gives(daemon, caller, (elsewhere, home), access)).await
     }
 
     /// Whether the caller has the access `question` asks of this machine's

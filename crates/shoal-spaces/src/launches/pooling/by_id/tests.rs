@@ -1,4 +1,5 @@
 use shoal_protocol::launches::{Launch, SpaceChoice};
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
@@ -32,6 +33,36 @@ async fn a_pooled_start_names_the_spaces_it_copies_and_waits_for_by_id() {
     assert_eq!(kept.unwrap(), [by_id.to_string(), entry.to_owned()]);
     let gone = vec![Blocker::Space("s999".into())];
     let refused = manager.spaces.blockers_by_id(&*manager, gone).await;
+    assert!(refused.is_err(), "{refused:?}");
+    manager.store.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_pooled_start_names_the_spaces_and_worktrees_it_reads_by_id() {
+    let manager = stand_in::Fixture::new().await;
+    let repo = manager.repository("repo").await;
+    let api = (manager.create_workspace(&repo.id, "api".into(), None, None, None))
+        .await
+        .unwrap();
+    let worktree = &api.repository.worktree;
+    let mut launch = Launch {
+        reads: vec![SpaceSelector::Number(api.number)],
+        read_worktrees: vec![WorktreeSelector::Number(worktree.number)],
+        ..Launch::default()
+    };
+
+    (manager.spaces.reads_by_id(&*manager, &mut launch))
+        .await
+        .unwrap();
+
+    assert_eq!(launch.reads, [SpaceSelector::id(&api.id)]);
+    let by_id = WorktreeSelector::Id(worktree.id.clone());
+    assert_eq!(launch.read_worktrees, [by_id]);
+    let mut gone = Launch {
+        reads: vec![SpaceSelector::parse("s999").unwrap()],
+        ..Launch::default()
+    };
+    let refused = manager.spaces.reads_by_id(&*manager, &mut gone).await;
     assert!(refused.is_err(), "{refused:?}");
     manager.store.shutdown().await;
 }

@@ -9275,5 +9275,17 @@
         "path": "/home/user/repo-own"
       }
     }
-  ]
+  ],
+  {
+    "machine": "fix-login",
+    "name": "fix-login",
+    "policy": "local",
+    "reason": "worktree_home"
+  },
+  {
+    "machine": "fix-login",
+    "name": "fix-login",
+    "policy": "local",
+    "reason": "worktree_replica"
+  }
 ]

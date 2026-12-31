@@ -9625,5 +9625,17 @@
       "kind": "preparing",
       "reused": true
     }
+  },
+  {
+    "machine": "Plan",
+    "name": "Plan",
+    "policy": "external",
+    "reason": "worktree_home"
+  },
+  {
+    "machine": "Plan",
+    "name": "Plan",
+    "policy": "external",
+    "reason": "worktree_replica"
   }
 ]

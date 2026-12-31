@@ -13,9 +13,10 @@ use shoal_protocol::protocol::{Launched, PooledLaunch};
 
 use super::destination::{Destination, Machine};
 use super::pooling::{self, PoolPlan, Pooling};
+
+mod holding;
 use crate::{
     log,
-    reads::StartReads,
     refusal::{Reason, Refusal},
     scope::Caller,
 };
@@ -232,6 +233,7 @@ impl Spaces {
             skipped: Vec::new(),
             origin_elsewhere,
             caller_only: caller_only(launch),
+            holding: self.holding(daemon, launch, caller, this).await,
         }))
     }
 
@@ -382,7 +384,6 @@ pub(super) fn caller_only(launch: &Launch) -> Vec<CallerOnly> {
         (copies, CallerOnly::Worktree),
         (forks, CallerOnly::Fork),
         (launch.base.is_some(), CallerOnly::Base),
-        (!StartReads::of(launch).is_empty(), CallerOnly::Reads),
     ]
     .into_iter()
     .filter_map(|(uses, what)| uses.then_some(what))

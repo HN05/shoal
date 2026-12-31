@@ -1796,16 +1796,32 @@ rule that applies:
    its home when no rule above fixes a machine. A start those rules send
    elsewhere works in a [replica](spaces.md#replicas) there. While the home is
    offline, the start goes to the caller's machine if that has a replica.
-7. A start whose space reads other worktrees, with `--read`, goes to their
-   machine when no rule above fixes one. A start those rules send elsewhere
-   reads a replica of each instead.
-8. Otherwise the hub chooses, among the machines that register the start's
+7. Otherwise the hub chooses, among the machines that register the start's
    repository, or any machine for a start without one: a heavy start waits
    in its [pool](#the-pool) for their bids, and the placement policy places
    any other.
 
-Only spaces in the caller's scope count for rules 3 to 7, so neither the
-start nor its refusal reveals where any other space runs. Under rules 6 and 7,
+The worktrees and workspaces that `--read` names fix no machine while
+their machines are connected, so a start that reads one runs on any machine.
+It reads the worktree, or a [replica](spaces.md#replicas) of it on another
+machine, which keeps the home's files. Under rule 7, the placement policy
+prefers a machine that holds a worktree the start reads or writes: its home
+first, then a machine with a replica, since neither sets up a new copy
+before the agent starts. A machine with room still goes before one of them
+without. The caller's machine names the copies it knows of, of the worktrees
+the caller may read: each worktree's home, its own replica, and for a home
+of its own, the machines with a replica.
+
+A workspace read is located only through its machine, so when no rule above
+fixes the machine, a start that reads a workspace on a machine that is not
+connected is refused before it is placed. A start that reads a worktree
+whose home is not connected stays on the caller's machine if that has a
+replica, and is otherwise refused before it is placed. When a rule above
+fixes the machine, that machine refuses the start in the same cases, and
+its own replica stands in for an offline home.
+
+Only spaces in the caller's scope count for rules 3 to 6, so neither the
+start nor its refusal reveals where any other space runs. Under rule 6,
 a start that names a worktree the caller has no such access to is refused
 before its machine counts. The home checks that for a worktree elsewhere.
 Under an earlier rule, the machine the start goes to checks the access, which
@@ -2264,16 +2280,18 @@ Report the first decisive preference. Use the same ranking for
 3. Prefer intermittent machines for disposable work to leave always-on
    machines available.
 4. Prefer the caller for local inputs such as forks and checkpoints.
-5. Put light work where it interferes least with heavy work. Prefer
+5. Prefer the home of a worktree the start reads or writes, then a machine
+   with a replica of it.
+6. Put light work where it interferes least with heavy work. Prefer
    machines that run no heavy agents, then those without heavy waits
    and with spare memory, then those with the shortest heavy queue.
-6. Account for recent demand from repositories only this machine serves.
+7. Account for recent demand from repositories only this machine serves.
    Use ten-percent steps over a week so rare use has little effect.
-7. Prefer immediate heavy admission. A queue delay can erase a speed gain.
-8. Prefer shorter seed delays in minute steps. Unknown comes last.
-9. Favor faster machines for heavy work and save them on light work.
-   Treat unknown speed as average and use factors of 1.25 to damp noise.
-10. Break remaining heavy ties by spare memory and then fewer waiting
+8. Prefer immediate heavy admission. A queue delay can erase a speed gain.
+9. Prefer shorter seed delays in minute steps. Unknown comes last.
+10. Favor faster machines for heavy work and save them on light work.
+    Treat unknown speed as average and use factors of 1.25 to damp noise.
+11. Break remaining heavy ties by spare memory and then fewer waiting
     heavy agents.
 
 An [external placer](../reference/network.md#external-placement) gets a

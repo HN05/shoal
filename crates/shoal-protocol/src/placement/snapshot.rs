@@ -38,6 +38,25 @@ pub struct Request {
     /// alone ranks that machine first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caller_only: Vec<CallerOnly>,
+    /// The machines known to hold a worktree the start reads or writes,
+    /// which rank ahead of others: its home, then one with a replica.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holding: Vec<Holding>,
+}
+
+/// A machine with a copy of a worktree a start reads or writes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Holding {
+    pub machine: MemberId,
+    pub copy: HeldCopy,
+}
+
+states! {
+    /// Which copy of a worktree a machine holds.
+    HeldCopy {
+        Home => "home",
+        Replica => "replica",
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -95,8 +114,6 @@ states! {
         Fork => "fork",
         /// The `--base` it builds on, which may hold unpushed work.
         Base => "base",
-        /// The worktrees it reads.
-        Reads => "reads",
     }
 }
 

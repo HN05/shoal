@@ -48,13 +48,15 @@ pub(crate) struct Facts {
     /// needs the caller's machine sends the start elsewhere, which the copy's
     /// files go to.
     pub copied: Option<Located>,
-    /// The worktrees `--read` names fix the machine only when nothing else
-    /// does; a start that runs elsewhere reads replicas of them.
-    pub reads: Vec<Located>,
-    pub read_worktrees: Vec<LocatedWorktree>,
     /// The worktree `--write` names, which a start that something else sends
     /// elsewhere works in a replica of.
     pub written: Option<LocatedWorktree>,
+    /// What `--read` names on a machine that is not connected, where the
+    /// start can only go once it is back, or this machine, whose replica
+    /// stands in for a worktree's home. What `--read` names on connected
+    /// machines leaves the machine to placement.
+    pub offline_reads: Vec<Located>,
+    pub offline_read_worktrees: Vec<LocatedWorktree>,
 }
 
 #[derive(Debug, Clone)]
@@ -145,9 +147,9 @@ fn pointing(facts: &Facts) -> Vec<(String, Machine)> {
         pointing.push(placed(written, "--write"));
     }
     if pointing.is_empty() {
-        let worktrees = facts.read_worktrees.iter();
+        let worktrees = facts.offline_read_worktrees.iter();
         pointing.extend(worktrees.map(|read| placed(read, "--read")));
-        for read in facts.reads.iter().filter(reached) {
+        for read in facts.offline_reads.iter().filter(reached) {
             let said = format!("the workspace {} that --read names", read.space);
             pointing.push(located(read, said));
         }

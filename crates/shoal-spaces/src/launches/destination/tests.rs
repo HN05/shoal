@@ -5,7 +5,10 @@ use shoal_protocol::model::WorktreeSelector;
 
 use super::{Destination, Machine, needs_here, reopens};
 use crate::scope::Caller;
-use crate::stand_in::{CONFIG, Fixture, machines::Desk};
+use crate::stand_in::machines::{Desk, DeskOnline};
+use crate::stand_in::{CONFIG, Fixture, repository};
+use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::space_names::SpaceSelector;
 
 #[test]
 fn a_start_needs_the_caller_s_machine_for_what_only_it_has() {
@@ -113,26 +116,108 @@ async fn a_start_whose_machine_is_fixed_leaves_its_worktrees_to_that_machine() {
     .await;
     // No machine can be asked for it.
     let unknown = WorktreeSelector::Number(99.into());
-    let reads = Launch {
-        read_worktrees: vec![unknown.clone()],
-        ..Launch::default()
-    };
-    let writes = Launch {
+    let launch = Launch {
         write: Some(unknown),
         ..Launch::default()
     };
+    let open = (manager.spaces).launch_destination(&*manager, &launch, Caller::root());
+    assert!(open.await.is_err(), "{launch:?}");
+    let fixed = Launch {
+        needs_this_machine: true,
+        ..launch
+    };
+    let destination = (manager.spaces)
+        .launch_destination(&*manager, &fixed, Caller::root())
+        .await
+        .unwrap();
+    assert!(matches!(destination, Destination::Fixed(Machine::Here)));
+}
 
-    for launch in [reads, writes] {
-        let open = (manager.spaces).launch_destination(&*manager, &launch, Caller::root());
-        assert!(open.await.is_err(), "{launch:?}");
-        let fixed = Launch {
-            needs_this_machine: true,
-            ..launch
-        };
-        let destination = (manager.spaces)
-            .launch_destination(&*manager, &fixed, Caller::root())
-            .await
-            .unwrap();
-        assert!(matches!(destination, Destination::Fixed(Machine::Here)));
-    }
+#[tokio::test]
+async fn the_worktrees_a_start_reads_leave_its_machine_open() {
+    let manager = Fixture::supplying(CONFIG, |daemon| {
+        daemon.alone();
+        daemon.machines = Box::new(Desk);
+    })
+    .await;
+    // The machine the start goes to checks the access, through its replica.
+    let launch = Launch {
+        read_worktrees: vec![WorktreeSelector::Number(99.into())],
+        ..Launch::default()
+    };
+
+    let destination = (manager.spaces)
+        .launch_destination(&*manager, &launch, Caller::root())
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(destination, Destination::Placed),
+        "{destination:?}"
+    );
+}
+
+/// Where a start that reads the workspace `fix`, a replica of the machine
+/// `desk`, goes.
+async fn reading_a_replica(machines: fn() -> Box<dyn crate::daemon::Machines>) -> Destination {
+    let manager = Fixture::supplying(CONFIG, move |daemon| {
+        daemon.alone();
+        daemon.machines = machines();
+    })
+    .await;
+    let checkout = repository(manager.root.path(), "repo");
+    let repo = (manager.register_repository(checkout.to_str().unwrap().into(), None, None))
+        .await
+        .unwrap();
+    let fix = (manager.create_workspace(&repo.id, "fix".into(), None, None, None))
+        .await
+        .unwrap();
+    Desk::replica(&manager, &fix.repository.worktree.id).await;
+    let launch = Launch {
+        read_worktrees: vec![WorktreeSelector::Id(fix.repository.worktree.id.clone())],
+        ..Launch::default()
+    };
+    (manager.spaces)
+        .launch_destination(&*manager, &launch, Caller::root())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_start_that_reads_a_replica_stays_with_it_only_while_its_home_is_offline() {
+    let offline = reading_a_replica(|| Box::new(Desk)).await;
+    let connected = reading_a_replica(|| Box::new(DeskOnline)).await;
+
+    assert!(
+        matches!(offline, Destination::Fixed(Machine::Here)),
+        "{offline:?}"
+    );
+    assert!(matches!(connected, Destination::Placed), "{connected:?}");
+}
+
+#[tokio::test]
+async fn a_start_that_reads_a_space_on_a_machine_not_connected_is_refused_before_it_is_placed() {
+    let manager = Fixture::supplying(CONFIG, |daemon| {
+        daemon.alone();
+        daemon.machines = Box::new(Desk);
+        daemon.hub = Box::new(crate::stand_in::hub::ListedOn(Desk::member()));
+    })
+    .await;
+    let launch = Launch {
+        reads: vec![SpaceSelector::id(&SpaceId::from("s9".to_owned()))],
+        ..Launch::default()
+    };
+
+    let refused = (manager.spaces)
+        .launch_destination(&*manager, &launch, Caller::root())
+        .await
+        .unwrap_err();
+
+    let message = format!("{refused:#}");
+    assert!(
+        message.contains("that --read names runs on machine desk, which is not connected"),
+        "{message}"
+    );
+    let reason = crate::refusal::Reason::of(&refused);
+    assert_eq!(reason, Some(crate::refusal::Reason::DroppedOut));
 }

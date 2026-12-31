@@ -10,6 +10,8 @@ use shoal_protocol::launches::Launch;
 use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::space_names::SpaceSelector;
 
+use crate::refusal::{Reason, Refusal};
+use crate::replicas::Whereabouts;
 use crate::{
     accesses::records,
     fsutil::off_runtime,
@@ -82,10 +84,13 @@ impl Spaces {
         let mut checked = Vec::new();
         for target in &reads.spaces {
             let id = match self.home_elsewhere(daemon, target).await? {
-                Some((_, listed)) => {
+                Some((machine, listed)) => {
                     let id = listed.space.id;
                     let reached = (daemon.hub()).reaches_elsewhere(caller, &id, Question::Read);
                     ensure!(reached.await?, unreached_worktree(&listed.space.name));
+                    // Only its machine names the worktree a replica here holds.
+                    let read = format!("the space {} runs on", listed.space.name);
+                    ensure!(machine.connected, offline_home(&read, &machine));
                     id
                 }
                 None => self.check_read_here(daemon, caller, target).await?,
@@ -93,7 +98,7 @@ impl Spaces {
             checked.push(SpaceSelector::id(&id));
         }
         for worktree in &reads.worktrees {
-            (self.check_home_access(daemon, caller, worktree, Access::Read)).await?;
+            self.check_read_worktree(daemon, caller, worktree).await?;
         }
         Ok(StartReads {
             spaces: checked,
@@ -101,7 +106,31 @@ impl Spaces {
         })
     }
 
-    async fn check_read_here(
+    /// The home decides the access to a worktree elsewhere, which is read
+    /// through this machine's replica that only the home makes. The access is
+    /// checked first, so no refusal tells a caller without it where the home
+    /// is.
+    async fn check_read_worktree(
+        &self,
+        daemon: &dyn Daemon,
+        caller: &Caller,
+        worktree: &WorktreeSelector,
+    ) -> Result<()> {
+        let Whereabouts::Elsewhere(elsewhere) = self.locate_worktree(daemon, worktree).await?
+        else {
+            return (self.check_home_access(daemon, caller, worktree, Access::Read)).await;
+        };
+        let home = crate::replicas::joined_machine(daemon, &elsewhere.home).await?;
+        (self.check_home_gives(daemon, caller, (&elsewhere, &home), Access::Read)).await?;
+        if elsewhere.replica.is_some() {
+            return Ok(());
+        }
+        let read = format!("this machine has no replica of the worktree {worktree}, whose home is");
+        ensure!(home.connected, offline_home(&read, &home));
+        Ok(())
+    }
+
+    pub(crate) async fn check_read_here(
         &self,
         daemon: &dyn Daemon,
         caller: &Caller,
@@ -293,6 +322,16 @@ impl Spaces {
             )
             .await
     }
+}
+
+/// The start never reached that machine, so a caller whose placement
+/// chose this one places the start again.
+fn offline_home(read: &str, home: &Member) -> anyhow::Error {
+    let message = format!(
+        "{read} machine {}, which is not connected; run this once it is back",
+        home.name
+    );
+    Refusal::new(Reason::DroppedOut, message).into()
 }
 
 #[cfg(test)]

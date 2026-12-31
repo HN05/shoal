@@ -1,10 +1,12 @@
 use anyhow::Result;
 use shoal_protocol::launches::{Launch, SpaceChoice};
+use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
 use crate::Spaces;
 use crate::daemon::Daemon;
+use crate::replicas::Whereabouts;
 
 impl Spaces {
     /// The pool keeps the start while its number may pass to another space.
@@ -14,6 +16,24 @@ impl Spaces {
         };
         let id = self.space_id_anywhere(daemon, selector).await?;
         launch.copy = Some(SpaceChoice::Space(SpaceSelector::Id(id)));
+        Ok(())
+    }
+
+    /// The pool keeps the start while the numbers of the spaces and worktrees
+    /// it reads may pass to others.
+    pub(super) async fn reads_by_id(&self, daemon: &dyn Daemon, launch: &mut Launch) -> Result<()> {
+        for read in &mut launch.reads {
+            if read.given_id().is_none() {
+                *read = SpaceSelector::Id(self.space_id_anywhere(daemon, read).await?);
+            }
+        }
+        for read in &mut launch.read_worktrees {
+            let id = match self.locate_worktree(daemon, read).await? {
+                Whereabouts::Here(here) => here.id,
+                Whereabouts::Elsewhere(elsewhere) => elsewhere.worktree,
+            };
+            *read = WorktreeSelector::Id(id);
+        }
         Ok(())
     }
 

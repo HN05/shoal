@@ -374,9 +374,11 @@ machine then gets access to a replica: a copy of the worktree at its HEAD
 with its uncommitted and untracked files, but not its ignored ones, made once
 for this machine and set up as the repository says. `shoal worktree read`,
 `write` and `release`, `shoal cd` and `shoal edit` work on it as on any
-worktree. A start with `--read` or `--write` goes to the worktree's home
-unless `--machine`, `--in` or another option sends it elsewhere, where it
-uses a replica.
+worktree. A start with `--write` goes to the worktree's home unless
+`--machine`, `--in` or another option sends it elsewhere, where it uses a
+replica. A start with `--read` runs on any machine and reads the worktree,
+or a replica of it on another machine. The hub prefers the home, then a
+machine with a replica.
 
 A replica keeps the home's files as they change, and its saves reach the
 home: tracked and untracked files, with deletions and renames, but never

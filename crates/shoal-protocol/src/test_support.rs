@@ -252,6 +252,7 @@ pub fn pooled_task(
             skipped: Vec::new(),
             origin_elsewhere: false,
             caller_only: Vec::new(),
+            holding: Vec::new(),
         },
         priority,
         queued_at: crate::time::UnixTime::from_seconds(queued_at),

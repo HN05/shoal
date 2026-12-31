@@ -3,7 +3,9 @@ use std::cmp::Reverse;
 
 use shoal_protocol::placement::{
     Placed, Placement, Reason, Skipped,
-    snapshot::{Capacity, DEMAND_WINDOW, Lifetime, Machine, Request, SeedDelay, Snapshot, Weight},
+    snapshot::{
+        Capacity, DEMAND_WINDOW, HeldCopy, Lifetime, Machine, Request, SeedDelay, Snapshot, Weight,
+    },
 };
 
 use super::{
@@ -56,6 +58,7 @@ struct Rank<'a> {
     exclusive_waiting: bool,
     lifetime: bool,
     caller: bool,
+    holding: u8,
     light_room: RoomKey,
     exclusive_demand: u64,
     waits: bool,
@@ -77,6 +80,7 @@ fn rank<'a>(
     let exclusive_waiting = exclusive_waiting(fitting.origin, machine);
     let lifetime = lifetime(request, machine);
     let caller = caller(request, machine);
+    let holding = holding(request, machine);
     let exclusive_demand = exclusive_demand(fitting.origin, machine);
     let waits = waits(weight, machine);
     let seed = seed(fitting, machine);
@@ -87,6 +91,7 @@ fn rank<'a>(
         exclusive_waiting: exclusive_waiting.0,
         lifetime: lifetime.0,
         caller: caller.0,
+        holding: holding.0,
         light_room: light_room.0,
         exclusive_demand: exclusive_demand.0,
         waits: waits.0,
@@ -100,6 +105,7 @@ fn rank<'a>(
         exclusive_waiting.1,
         lifetime.1,
         caller.1,
+        holding.1,
         light_room.1,
         exclusive_demand.1,
         waits.1,
@@ -155,6 +161,21 @@ fn lifetime(request: &Request, machine: &Machine) -> Stage<bool> {
 fn caller(request: &Request, machine: &Machine) -> Stage<bool> {
     let caller = machine.id == request.caller && !request.caller_only.is_empty();
     (!caller, caller.then_some(Reason::CallerHasRoom))
+}
+
+/// A start that reads or writes a worktree goes first to its home, then to
+/// a machine with a replica, which need no new copy set up before the
+/// agent starts.
+fn holding(request: &Request, machine: &Machine) -> Stage<u8> {
+    let copies = (request.holding.iter()).filter(|holding| holding.machine == machine.id);
+    match copies
+        .map(|holding| holding.copy)
+        .min_by_key(|copy| *copy != HeldCopy::Home)
+    {
+        Some(HeldCopy::Home) => (0, Some(Reason::WorktreeHome)),
+        Some(HeldCopy::Replica) => (1, Some(Reason::WorktreeReplica)),
+        None => (2, None),
+    }
 }
 
 /// Work of another repository than that of `origin`, which it starts in

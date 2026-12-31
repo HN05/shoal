@@ -59,6 +59,7 @@ impl Spaces {
         let mut carried = launch.clone();
         self.forwarded_spaces(daemon, &mut carried, caller).await?;
         self.copy_by_id(daemon, &mut carried).await?;
+        self.reads_by_id(daemon, &mut carried).await?;
         let Some(repository) = self.found_repository(daemon, &carried, caller).await? else {
             return Ok(None);
         };

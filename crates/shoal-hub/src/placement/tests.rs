@@ -52,6 +52,7 @@ fn snapshot() -> Snapshot {
             skipped: Vec::new(),
             origin_elsewhere: false,
             caller_only: Vec::new(),
+            holding: Vec::new(),
         },
         machines: vec![machine("laptop"), machine("server")],
     }

@@ -8,6 +8,9 @@ use shoal_protocol::hub::{Machine, Member};
 use shoal_protocol::placement::snapshot::{Mode, Request};
 
 use crate::daemon::Machines;
+use crate::replicas::records::{StoredReplica, record_replica};
+use crate::stand_in::Fixture;
+use shoal_ids::worktree_ids::WorktreeId;
 
 pub(crate) struct Alone;
 
@@ -57,6 +60,21 @@ impl Desk {
     pub(crate) fn member() -> Member {
         Member::unlisted(shoal_ids::member_ids::MemberId::from("desk".to_owned()))
     }
+
+    /// Records the worktree as a replica whose home is `desk`.
+    pub(crate) async fn replica(manager: &Fixture, worktree: &WorktreeId) {
+        let replica: StoredReplica = serde_json::from_value(serde_json::json!({
+            "worktree_id": worktree, "home": "desk", "head": "a".repeat(40), "files": "b".repeat(40),
+        }))
+        .unwrap();
+        (manager.store)
+            .write(move |tx| {
+                record_replica(tx, replica);
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
 }
 
 impl Machines for Desk {
@@ -94,6 +112,55 @@ impl Machines for Desk {
 
     fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
         Alone.this_machine()
+    }
+}
+
+/// [`Desk`] while the machine `desk` is connected.
+pub(crate) struct DeskOnline;
+
+impl DeskOnline {
+    pub(crate) fn member() -> Member {
+        let mut desk = Desk::member();
+        desk.connected = true;
+        desk
+    }
+}
+
+impl Machines for DeskOnline {
+    fn machine_name(&self) -> BoxFuture<'_, String> {
+        Desk.machine_name()
+    }
+
+    fn other_machines(&self) -> BoxFuture<'_, Vec<Member>> {
+        Box::pin(async { vec![DeskOnline::member()] })
+    }
+
+    fn named_machine<'a>(&'a self, named: &'a str) -> BoxFuture<'a, Result<(Member, bool)>> {
+        Desk.named_machine(named)
+    }
+
+    fn joined_machines(&self) -> BoxFuture<'_, Result<Vec<Member>>> {
+        Desk.joined_machines()
+    }
+
+    fn place_start(
+        &self,
+        request: Request,
+        poolable: bool,
+    ) -> BoxFuture<'_, Result<Option<Placing>>> {
+        Desk.place_start(request, poolable)
+    }
+
+    fn open_modes(&self, request: Request) -> BoxFuture<'_, Result<Vec<Mode>>> {
+        Desk.open_modes(request)
+    }
+
+    fn pool_task(&self, task: PooledTask) -> BoxFuture<'_, Result<SpaceNumber>> {
+        Desk.pool_task(task)
+    }
+
+    fn this_machine(&self) -> BoxFuture<'_, Result<Option<Machine>>> {
+        Desk.this_machine()
     }
 }
 

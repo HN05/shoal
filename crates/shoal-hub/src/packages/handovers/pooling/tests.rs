@@ -41,6 +41,7 @@ fn start(origin: Option<&str>) -> PackageStart {
             skipped: Vec::new(),
             origin_elsewhere: false,
             caller_only: Vec::new(),
+            holding: Vec::new(),
         },
         rank: CarriedRank {
             priority: Some(Priority::URGENT),

@@ -314,10 +314,10 @@ impl Hub for ListedOn {
 
     fn reaches_elsewhere<'a>(
         &'a self,
-        caller: &'a Caller,
-        id: &'a SpaceId,
-        question: Question,
+        _: &'a Caller,
+        _: &'a SpaceId,
+        _: Question,
     ) -> BoxFuture<'a, Result<bool>> {
-        Alone.reaches_elsewhere(caller, id, question)
+        Box::pin(async { Ok(true) })
     }
 }

@@ -17,5 +17,6 @@ pub(crate) fn job_request(
         skipped: Vec::new(),
         origin_elsewhere: false,
         caller_only: Vec::new(),
+        holding: Vec::new(),
     }
 }

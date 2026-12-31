@@ -3,8 +3,8 @@ use crate::placement::Placer;
 use shoal_protocol::placement::{
     Reason, Skipped, SkippedBy,
     snapshot::{
-        AgentStart, CallerOnly, Capacity, DEMAND_WINDOW, Demand, Exclusive, Launches, Lifetime,
-        Machine, Mode, Registered, Request, SeedDelay, Snapshot, Weight,
+        AgentStart, CallerOnly, Capacity, DEMAND_WINDOW, Demand, Exclusive, HeldCopy, Holding,
+        Launches, Lifetime, Machine, Mode, Registered, Request, SeedDelay, Snapshot, Weight,
     },
 };
 use shoal_protocol::repository::OriginKey;
@@ -27,6 +27,7 @@ fn request(heavy: bool) -> Request {
         skipped: Vec::new(),
         origin_elsewhere: false,
         caller_only: Vec::new(),
+        holding: Vec::new(),
     }
 }
 
@@ -201,6 +202,41 @@ fn a_light_start_stays_on_the_callers_machine_for_a_parents_worktree_or_a_forked
             "a light start that uses its caller's {uses}"
         );
     }
+}
+
+#[test]
+fn a_start_that_uses_a_worktree_prefers_its_home_then_a_replica_while_they_have_room() {
+    let (request, machines) = without_heavy_agents_beside_a_slower_one();
+    let holding = |machine: &str, copy| Holding {
+        machine: machine.into(),
+        copy,
+    };
+    let request = Request {
+        holding: vec![
+            holding("devmini", HeldCopy::Replica),
+            holding("fedora", HeldCopy::Home),
+        ],
+        ..request
+    };
+
+    let ranked = ranked(request.clone(), machines.clone());
+
+    assert_eq!(ranked[0], ("fedora".into(), Reason::WorktreeHome));
+    assert_eq!(ranked[1], ("devmini".into(), Reason::WorktreeReplica));
+    // A home without room gives way to a machine that has it.
+    let full = (machines.into_iter())
+        .map(|machine| match machine.id.as_str() {
+            "fedora" | "devmini" => Machine {
+                capacity: Some(Capacity {
+                    light_free: false,
+                    ..capacity(0, 0, 0)
+                }),
+                ..machine
+            },
+            _ => machine,
+        })
+        .collect();
+    assert_eq!(self::ranked(request, full)[0].0, "shoal");
 }
 
 fn at_speed(id: &str, speed: Option<u32>) -> Machine {

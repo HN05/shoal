@@ -148,8 +148,10 @@ worktree of another machine makes a replica of it on yours, which keeps the
 home's files and sends your saves there. A save that loses to a change at the
 home is kept aside, and a `saves_kept_aside` alert names the ref to restore it
 from. A replica that no space on your machine writes keeps saves aside the
-same way. A start goes to the worktree's machine, unless `--machine` or
-`--in` sends it elsewhere, where it uses a replica.
+same way. A start with `--write` goes to the worktree's machine, unless
+`--machine` or `--in` sends it elsewhere, where it uses a replica. A start with
+`--read` runs on any machine and reads the worktree, or a replica of it on
+another machine.
 
 ## Start agents
 
