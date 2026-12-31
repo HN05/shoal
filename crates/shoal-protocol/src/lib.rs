@@ -33,6 +33,7 @@ pub mod entities;
 pub mod env;
 pub mod events;
 pub mod executions;
+pub mod file_sync;
 pub mod files;
 pub mod following;
 pub mod gateway;

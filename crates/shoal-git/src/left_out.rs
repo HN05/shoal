@@ -116,6 +116,26 @@ pub(crate) async fn split(
     .await
 }
 
+/// Whether `path`, relative to `root`, is or lies in a directory below
+/// `root` that a cache tag marks. `tagged` remembers each directory's
+/// answer across calls.
+pub(crate) fn in_cache_dir(
+    root: &Path,
+    path: &str,
+    tagged: &mut std::collections::HashMap<String, bool>,
+) -> bool {
+    let mut dir = path;
+    while !dir.is_empty() {
+        let holds =
+            (tagged.entry(dir.to_owned())).or_insert_with(|| holds_cache_tag(&root.join(dir)));
+        if *holds {
+            return true;
+        }
+        dir = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
+    }
+    false
+}
+
 fn holds_cache_tag(dir: &Path) -> bool {
     let mut header = [0; CACHE_TAG_SIGNATURE.len()];
     std::fs::File::open(dir.join(CACHE_TAG))

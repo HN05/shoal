@@ -261,7 +261,10 @@ async fn sizes(worktree: &Path, blobs: &[&str]) -> Result<HashMap<String, u64>> 
         .collect()
 }
 
-async fn read_blobs(worktree: &Path, blobs: &[&str]) -> Result<HashMap<String, Vec<u8>>> {
+pub(crate) async fn read_blobs(
+    worktree: &Path,
+    blobs: &[&str],
+) -> Result<HashMap<String, Vec<u8>>> {
     if blobs.is_empty() {
         return Ok(HashMap::new());
     }

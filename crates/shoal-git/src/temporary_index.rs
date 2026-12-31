@@ -48,6 +48,13 @@ impl<'a> TemporaryIndex<'a> {
         super::output(self.command(args)).await
     }
 
+    pub(super) async fn run_with_input(&self, args: &[&str], input: Vec<u8>) -> Result<String> {
+        super::bounded(self.command(args))
+            .input(input)
+            .output()
+            .await
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let mut command = isolated_command_without_submodules(self.worktree);
         command

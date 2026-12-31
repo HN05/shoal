@@ -65,6 +65,7 @@ pub mod seed;
 pub mod series;
 pub mod source_clone;
 pub mod status;
+pub mod synced_files;
 mod temporary_index;
 pub mod unmerge;
 pub mod upstream;
