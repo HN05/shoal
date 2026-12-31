@@ -1,8 +1,10 @@
 use anyhow::Result;
+use shoal_protocol::entities::Page;
 use shoal_protocol::protocol::OverviewMethod;
 use shoal_protocol::sections::{Content, Overview};
 use shoal_protocol::space_names::SpaceSelector;
-use shoal_selectors::{Section, Selector};
+use shoal_protocol::view_rows::{Layout, ViewRows};
+use shoal_selectors::{Path, Section, Selector};
 
 use crate::connection::{Daemon, request};
 
@@ -71,4 +73,26 @@ pub async fn labels(
         },
     )
     .await
+}
+
+/// What `paths` name of each entity on the page `page` of those they
+/// reach, an item without its owner in the repository `repository` names,
+/// else in that of the space `space`.
+pub async fn rows(
+    daemon: &impl Daemon,
+    paths: Vec<Path>,
+    space: Option<SpaceSelector>,
+    repository: Option<shoal_protocol::repository::Selector>,
+    layout: Layout,
+    page: Page,
+) -> Result<ViewRows> {
+    let method = OverviewMethod::ViewRows {
+        paths,
+        space,
+        repository,
+        layout,
+        page,
+    };
+    let rows: Box<ViewRows> = request(daemon, method).await?;
+    Ok(*rows)
 }

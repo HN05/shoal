@@ -16,7 +16,7 @@ use crate::{
         desktop,
         output::{self, Palette, Style},
     },
-    client::{overviews, views},
+    client::{overviews, view_paths, views},
     forge::{
         ci::{checks::CheckLog, run_view::JobRef},
         items::link::Selection,
@@ -70,14 +70,10 @@ pub(super) async fn show(ctx: &CommandContext<ViewArgs>, args: ViewArgs) -> Resu
             Some(space) => Some(crate::cli::ui::space_of(ctx, space).await?),
             None => crate::cli::ui::space_here(ctx).await?,
         };
-        let query = super::entity_labels::query(ctx, target).await?;
-        let report = overviews::labels(
-            &ctx.paths,
-            query,
-            context,
-            crate::cli::ui::current_directory()?,
-        )
-        .await?;
+        let directory = crate::cli::ui::current_directory()?;
+        let query =
+            view_paths::labels_query(&ctx.paths, target.as_deref(), directory.as_deref()).await?;
+        let report = overviews::labels(&ctx.paths, query, context, directory).await?;
         ctx.show(report, super::entity_labels::render)?;
         return Ok(0);
     }

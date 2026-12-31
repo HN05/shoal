@@ -68,6 +68,7 @@ pub mod threads;
 pub mod transcripts;
 pub mod transfer;
 pub mod triggers;
+pub mod view_paths;
 pub mod views;
 pub mod watches;
 pub mod workspaces;

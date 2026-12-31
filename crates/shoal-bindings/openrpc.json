@@ -804,6 +804,35 @@
         ],
         "type": "string"
       },
+      "AlertLine": {
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Party"
+          },
+          "message": {
+            "description": "The first line of its message.",
+            "type": "string"
+          },
+          "read": {
+            "description": "Whether each of them read it.",
+            "type": "boolean"
+          },
+          "to": {
+            "description": "Each recipient the caller reads it of.",
+            "items": {
+              "$ref": "#/components/schemas/Party"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "read",
+          "message"
+        ],
+        "type": "object"
+      },
       "AlertRecipient": {
         "description": "The space an alert is for: with its number and name while this machine\nkeeps the space's record, and by its ID alone once the space is removed.",
         "properties": {
@@ -943,6 +972,21 @@
           "number",
           "target",
           "subject",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ApprovalLine": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DecisionStatus"
+          }
+        },
+        "required": [
+          "name",
           "status"
         ],
         "type": "object"
@@ -1481,6 +1525,19 @@
           }
         ]
       },
+      "AutoMerge": {
+        "properties": {
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MergeMethod"
+              }
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
       "Availability": {
         "enum": [
           "always_on",
@@ -1582,6 +1639,43 @@
           "setup"
         ],
         "type": "string"
+      },
+      "Blocking": {
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "entity",
+                "type": "string"
+              },
+              "selector": {
+                "$ref": "#/components/schemas/Selector"
+              }
+            },
+            "required": [
+              "kind",
+              "selector"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "What has no selector, such as a launch or an item of a repository\nno machine registers.",
+            "properties": {
+              "kind": {
+                "const": "named",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "BranchName": {
         "type": "string"
@@ -2057,6 +2151,41 @@
         ],
         "type": "object"
       },
+      "CheckLog": {
+        "properties": {
+          "failure": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobFailure"
+              }
+            ],
+            "default": {}
+          },
+          "job_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "name",
+          "text",
+          "truncated",
+          "failure"
+        ],
+        "type": "object"
+      },
       "CheckResult": {
         "properties": {
           "description": {
@@ -2248,6 +2377,53 @@
         "format": "uint64",
         "pattern": "^-?[0-9]+$",
         "type": "string"
+      },
+      "Checks": {
+        "oneOf": [
+          {
+            "properties": {
+              "state": {
+                "const": "passed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "state": {
+                "const": "pending",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "names": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "state": {
+                "const": "failed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "names"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "CiActed": {
         "properties": {
@@ -2618,6 +2794,42 @@
           "interrupted"
         ],
         "type": "string"
+      },
+      "Cleanup": {
+        "properties": {
+          "at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "completion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Completion"
+              }
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "pr_watch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Registration2"
+              }
+            ],
+            "description": "The PRs whose merge cleanup waits for, or the head a PR's\nmerge was acknowledged at."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/CleanupReason"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
       },
       "CleanupReason": {
         "description": "The variants go in the order the daemon checks them.",
@@ -3300,6 +3512,43 @@
           }
         ]
       },
+      "Comment": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "post": {
+            "description": "Its number among the posts of its issue or PR, as `pr42/post3`\nselects it; none until the item's comments are numbered.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/Reaction"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "author",
+          "created_at",
+          "body"
+        ],
+        "type": "object"
+      },
       "CommitId": {
         "type": "string"
       },
@@ -3780,6 +4029,482 @@
           }
         ]
       },
+      "Content": {
+        "description": "What one section of an entity holds, as `view <entity>/<section>`\nshows it.",
+        "oneOf": [
+          {
+            "properties": {
+              "progress": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Progress"
+                  }
+                ]
+              },
+              "section": {
+                "const": "progress",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "blockers": {
+                "items": {
+                  "$ref": "#/components/schemas/StepBlocker"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "blockers",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "blockers"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "entries": {
+                "items": {
+                  "$ref": "#/components/schemas/LogEntry"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "log",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "entries"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "check": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/ConflictCheck"
+                  }
+                ]
+              },
+              "section": {
+                "const": "conflicts",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "edits": {
+                "items": {
+                  "$ref": "#/components/schemas/Edit2"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "edits",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "edits"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "checkpoints": {
+                "items": {
+                  "$ref": "#/components/schemas/Checkpoint"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "checkpoints",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "checkpoints"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "files": {
+                "items": {
+                  "$ref": "#/components/schemas/AttachedFile"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "files",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "files"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "files": {
+                "items": {
+                  "$ref": "#/components/schemas/SentFile"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "alert_files",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "files"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Leases"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "leases",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Sessions"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "sessions",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceUsage"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "usage",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "permissions": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Permissions"
+                  }
+                ]
+              },
+              "section": {
+                "const": "permissions",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Cleanup"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "cleanup",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiffPage"
+              }
+            ],
+            "description": "A space's changes against its base, or a PR's, a page of files at a\ntime.",
+            "properties": {
+              "section": {
+                "const": "diff",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The edits made for a thread, with their lines.",
+            "properties": {
+              "diffs": {
+                "items": {
+                  "$ref": "#/components/schemas/EditDiff"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "thread_diff",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "diffs"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The code a thread's posts point at.",
+            "properties": {
+              "references": {
+                "items": {
+                  "$ref": "#/components/schemas/CodeRef"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "code",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "references"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Where the config files of a space, a repository or the machine\nlie, which `shoal config` reads the values of; a section shows no\nvalue, since a written one is a secret.",
+            "properties": {
+              "global": {
+                "type": "string"
+              },
+              "repository": {
+                "type": "string"
+              },
+              "section": {
+                "const": "config",
+                "type": "string"
+              },
+              "worktree": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "global"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MachineUsage"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "machine_usage",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "entries": {
+                "items": {
+                  "$ref": "#/components/schemas/QueueEntry"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "queue",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "entries"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MachineLeases"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "machine_leases",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "branches": {
+                "items": {
+                  "$ref": "#/components/schemas/ListedBranch"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "branches",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "branches"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ListedCommits"
+              }
+            ],
+            "properties": {
+              "section": {
+                "const": "commits",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "jobs": {
+                "items": {
+                  "$ref": "#/components/schemas/RunJob"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "jobs",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "jobs"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The log tails of a CI run's failed jobs.",
+            "properties": {
+              "logs": {
+                "items": {
+                  "$ref": "#/components/schemas/CheckLog"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "run_log",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "logs"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "How long a CI run's jobs took, where the forge says.",
+            "properties": {
+              "jobs": {
+                "items": {
+                  "$ref": "#/components/schemas/RunJob"
+                },
+                "type": "array"
+              },
+              "section": {
+                "const": "run_usage",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "jobs"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "ContentKind": {
         "enum": [
           "skills",
@@ -4136,6 +4861,25 @@
         ],
         "type": "string"
       },
+      "DependentItem": {
+        "properties": {
+          "open": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url",
+          "title",
+          "open"
+        ],
+        "type": "object"
+      },
       "Details": {
         "oneOf": [
           {
@@ -4312,6 +5056,32 @@
           "commit",
           "path",
           "run"
+        ],
+        "type": "object"
+      },
+      "DiffPage": {
+        "description": "A page of a patch's files, in the order the patch lists them.",
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FilePatch"
+            },
+            "type": "array"
+          },
+          "next": {
+            "description": "The path after which the next page starts; none on the last.",
+            "type": "string"
+          },
+          "total": {
+            "description": "How many files the patch changes in all.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "files",
+          "total"
         ],
         "type": "object"
       },
@@ -6056,6 +6826,25 @@
         ],
         "type": "object"
       },
+      "FailedTests": {
+        "properties": {
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unlisted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "type": "object"
+      },
       "Failure": {
         "description": "A failure's `error.data`. Act on `code`, never on the message.",
         "properties": {
@@ -6150,6 +6939,25 @@
         ],
         "type": "object"
       },
+      "Field": {
+        "properties": {
+          "property": {
+            "$ref": "#/components/schemas/Property"
+          },
+          "value": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PropertyValue"
+              }
+            ],
+            "description": "None where the entity does not record it."
+          }
+        },
+        "required": [
+          "property"
+        ],
+        "type": "object"
+      },
       "FileEvent": {
         "description": "A file event as stored: its space may be gone, so its file carries the\nspace's identity in place of its record.",
         "properties": {
@@ -6193,6 +7001,21 @@
           "file_removed"
         ],
         "type": "string"
+      },
+      "FilePatch": {
+        "properties": {
+          "patch": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "patch"
+        ],
+        "type": "object"
       },
       "FileSource": {
         "enum": [
@@ -6448,6 +7271,31 @@
         "required": [
           "worktree",
           "accessor"
+        ],
+        "type": "object"
+      },
+      "Group": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "labels": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/Source"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "selector": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "selector",
+          "kind",
+          "labels"
         ],
         "type": "object"
       },
@@ -7483,6 +8331,49 @@
         ],
         "type": "object"
       },
+      "IssueDependencies": {
+        "properties": {
+          "blocked_by": {
+            "items": {
+              "$ref": "#/components/schemas/DependentItem"
+            },
+            "type": "array"
+          },
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/DependentItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "blocked_by",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "IssueLine": {
+        "properties": {
+          "spaces": {
+            "description": "The spaces whose own work it is.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ItemState"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "state",
+          "spaces"
+        ],
+        "type": "object"
+      },
       "IssueSpecification": {
         "additionalProperties": false,
         "properties": {
@@ -7553,6 +8444,24 @@
         },
         "required": [
           "url"
+        ],
+        "type": "object"
+      },
+      "IssueWorkers": {
+        "properties": {
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          },
+          "workers": {
+            "items": {
+              "$ref": "#/components/schemas/Worker"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "url",
+          "workers"
         ],
         "type": "object"
       },
@@ -7730,6 +8639,22 @@
         ],
         "type": "string"
       },
+      "ItemSelector": {
+        "description": "How the reader names the issue, PR or CI run at `url`.",
+        "properties": {
+          "selector": {
+            "$ref": "#/components/schemas/Selector"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url",
+          "selector"
+        ],
+        "type": "object"
+      },
       "ItemState": {
         "enum": [
           "open",
@@ -7737,6 +8662,102 @@
           "merged"
         ],
         "type": "string"
+      },
+      "ItemView": {
+        "properties": {
+          "assignees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "check_logs": {
+            "items": {
+              "$ref": "#/components/schemas/CheckLog"
+            },
+            "type": "array"
+          },
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/Comment"
+            },
+            "type": "array"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "dependencies": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueDependencies"
+              }
+            ]
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ItemKind"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "milestone": {
+            "default": null,
+            "type": "string"
+          },
+          "number": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "pr": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrDetails"
+              }
+            ]
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/Reaction"
+            },
+            "type": "array"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/ItemState"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url",
+          "kind"
+        ],
+        "type": "object"
       },
       "Items": {
         "description": "Which of a space's linked items a method acts on; all of them without\none.",
@@ -7809,6 +8830,62 @@
           "stopped"
         ],
         "type": "object"
+      },
+      "JobEnding": {
+        "enum": [
+          "reported",
+          "cancelled",
+          "cut_off"
+        ],
+        "type": "string"
+      },
+      "JobFailure": {
+        "properties": {
+          "ending": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobEnding"
+              }
+            ]
+          },
+          "failed_tests": {
+            "$ref": "#/components/schemas/FailedTests"
+          },
+          "step": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "JobRef": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uint64",
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "JobRun": {
         "properties": {
@@ -9603,6 +10680,64 @@
           }
         ]
       },
+      "Layout": {
+        "description": "How much `view` shows of each entity a path names whole, and of each\nsection.",
+        "oneOf": [
+          {
+            "const": "fitting",
+            "description": "The details of an entity that is the only one the paths reach, the\nstatus lines of several, and the content of sections.",
+            "type": "string"
+          },
+          {
+            "const": "summary",
+            "description": "A status line per entity, and a line per section.",
+            "type": "string"
+          },
+          {
+            "const": "full",
+            "description": "The details of every entity, and the content of sections.",
+            "type": "string"
+          }
+        ]
+      },
+      "Leases": {
+        "properties": {
+          "containers": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContainerProject"
+              }
+            ]
+          },
+          "ports": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PortReservation"
+            },
+            "type": "array"
+          },
+          "resources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ResourceLease"
+            },
+            "type": "array"
+          },
+          "simulators": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Simulator"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "ports",
+          "resources",
+          "simulators"
+        ],
+        "type": "object"
+      },
       "Left": {
         "properties": {
           "membership": {
@@ -9649,6 +10784,232 @@
           "workspace"
         ],
         "type": "string"
+      },
+      "Line": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "space",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskLine"
+              }
+            ],
+            "description": "A task's space, such as a waiting CI job's or a seed build's.",
+            "properties": {
+              "kind": {
+                "const": "task",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MachineLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "machine",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "repository",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/IssueLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "issue",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PrLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "pr",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "ci",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ThreadLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "thread",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PostLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "post",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlertLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "alert",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApprovalLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "approval",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewLine"
+              }
+            ],
+            "properties": {
+              "kind": {
+                "const": "review",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "An entity whose state could not be read, with why.",
+            "properties": {
+              "error": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "unread",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "error"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "LineComment": {
         "additionalProperties": false,
@@ -9818,6 +11179,21 @@
         "required": [
           "kind",
           "url"
+        ],
+        "type": "object"
+      },
+      "LinkedPr": {
+        "properties": {
+          "selector": {
+            "$ref": "#/components/schemas/Selector"
+          },
+          "state": {
+            "$ref": "#/components/schemas/PrState"
+          }
+        },
+        "required": [
+          "selector",
+          "state"
         ],
         "type": "object"
       },
@@ -10103,6 +11479,27 @@
         ],
         "type": "object"
       },
+      "ListedCommits": {
+        "description": "A PR's commits, oldest first.",
+        "properties": {
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/PrCommit"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "description": "The most commits the forge lists, set when it listed that many, so\nthe PR may have more.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "commits"
+        ],
+        "type": "object"
+      },
       "ListedWorktree": {
         "description": "A worktree with the spaces that have access to it, as `shoal worktree ls`\nlists it.",
         "properties": {
@@ -10311,6 +11708,49 @@
         ],
         "type": "object"
       },
+      "MachineLeases": {
+        "description": "What the machine lends out: its simulators, each with the space that\nleases it.",
+        "properties": {
+          "simulators": {
+            "items": {
+              "$ref": "#/components/schemas/Simulator"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "MachineLine": {
+        "properties": {
+          "agents": {
+            "description": "The spaces on it whose agents run.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "memory_free": {
+            "description": "The bytes of memory new work may use, where it reported them.",
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "online",
+          "agents"
+        ],
+        "type": "object"
+      },
       "MachineNews": {
         "description": "News of a machine, as its owner and the agents running on it hear it.",
         "properties": {
@@ -10349,6 +11789,24 @@
           "name",
           "hub",
           "stage"
+        ],
+        "type": "object"
+      },
+      "MachineUsage": {
+        "properties": {
+          "capacity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Capacity"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "online"
         ],
         "type": "object"
       },
@@ -10974,6 +12432,21 @@
           }
         ]
       },
+      "NamedSection": {
+        "description": "A section of an entity, or with `entry` only that entry of it.",
+        "properties": {
+          "entry": {
+            "type": "string"
+          },
+          "section": {
+            "$ref": "#/components/schemas/Section"
+          }
+        },
+        "required": [
+          "section"
+        ],
+        "type": "object"
+      },
       "NativePressure": {
         "description": "A memory pressure level past normal that macOS reports.",
         "enum": [
@@ -11547,6 +13020,51 @@
         ],
         "type": "object"
       },
+      "Overview3": {
+        "description": "An entity's status line, a line per relation that holds entities and a\nline per section that has content.",
+        "properties": {
+          "fields": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceFields"
+              }
+            ]
+          },
+          "line": {
+            "$ref": "#/components/schemas/StatusLine"
+          },
+          "partial": {
+            "description": "Each source that listed only part of what the counts and the line\nread, so they may be short.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/RelationSummary"
+            },
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionSummary"
+            },
+            "type": "array"
+          },
+          "unread": {
+            "description": "Each failure that kept several sections unread, which `sections`\nleaves out.",
+            "items": {
+              "$ref": "#/components/schemas/UnreadSections"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "line"
+        ],
+        "type": "object"
+      },
       "OwnedItem": {
         "properties": {
           "role": {
@@ -11560,6 +13078,40 @@
           "url",
           "role"
         ],
+        "type": "object"
+      },
+      "Owner": {
+        "enum": [
+          "space",
+          "worktree",
+          "repository",
+          "machine",
+          "profile",
+          "resource",
+          "pr",
+          "issue",
+          "ci",
+          "thread",
+          "alert"
+        ],
+        "type": "string"
+      },
+      "Page": {
+        "description": "The members of a page of a set: at most `limit`, those after the member\n`after` names, in the order [`Members`] lists them.",
+        "properties": {
+          "after": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Selector"
+              }
+            ]
+          },
+          "limit": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "Pairing": {
@@ -11579,6 +13131,67 @@
       },
       "PairingCode": {
         "type": "string"
+      },
+      "Party": {
+        "oneOf": [
+          {
+            "properties": {
+              "party": {
+                "const": "user",
+                "type": "string"
+              }
+            },
+            "required": [
+              "party"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "party": {
+                "const": "shoal",
+                "type": "string"
+              }
+            },
+            "required": [
+              "party"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "party": {
+                "const": "space",
+                "type": "string"
+              },
+              "selector": {
+                "$ref": "#/components/schemas/Selector"
+              }
+            },
+            "required": [
+              "party",
+              "selector"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A space without a number, such as a removed one.",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "party": {
+                "const": "unnumbered",
+                "type": "string"
+              }
+            },
+            "required": [
+              "party",
+              "name"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "PartyNumber": {
         "properties": {
@@ -11604,6 +13217,9 @@
           "selector"
         ],
         "type": "object"
+      },
+      "Path": {
+        "type": "string"
       },
       "Paused": {
         "properties": {
@@ -12529,6 +14145,22 @@
         ],
         "type": "object"
       },
+      "PostLine": {
+        "properties": {
+          "from": {
+            "$ref": "#/components/schemas/Party"
+          },
+          "text": {
+            "description": "The first line of its text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "text"
+        ],
+        "type": "object"
+      },
       "PostReaction": {
         "description": "The reaction `reaction` that the party `by` gave a post.",
         "properties": {
@@ -12543,6 +14175,155 @@
           "reaction",
           "by"
         ],
+        "type": "object"
+      },
+      "PrCommit": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "id": {
+            "$ref": "#/components/schemas/CommitId"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subject",
+          "author"
+        ],
+        "type": "object"
+      },
+      "PrDetails": {
+        "properties": {
+          "auto_merge": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AutoMerge"
+              }
+            ],
+            "default": null
+          },
+          "base": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "behind": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/CheckResult"
+            },
+            "type": "array"
+          },
+          "commit_limit": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "commits": {
+            "items": {
+              "$ref": "#/components/schemas/PrCommit"
+            },
+            "type": "array"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "head": {
+            "$ref": "#/components/schemas/BranchName"
+          },
+          "merge_conflicts": {
+            "type": "boolean"
+          },
+          "review": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewState2"
+              }
+            ]
+          },
+          "reviewers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "waiting_runs": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingRun"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "head",
+          "base",
+          "draft",
+          "checks"
+        ],
+        "type": "object"
+      },
+      "PrLine": {
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/PrState"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "state"
+        ],
+        "type": "object"
+      },
+      "PrState": {
+        "properties": {
+          "checks": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Checks"
+              }
+            ]
+          },
+          "conflicts": {
+            "type": "boolean"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "queue": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueuePlace"
+              }
+            ],
+            "description": "Where the repository's merge queue holds the PR, if it does."
+          },
+          "review": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewState2"
+              }
+            ]
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemState"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "PrStatus": {
@@ -13012,6 +14793,99 @@
           "updated_at"
         ],
         "type": "object"
+      },
+      "Property": {
+        "enum": [
+          "name",
+          "title",
+          "state",
+          "mode",
+          "chat",
+          "priority",
+          "paused",
+          "agents",
+          "memory/free",
+          "checks",
+          "decision",
+          "conflicted",
+          "workflow",
+          "message",
+          "text"
+        ],
+        "type": "string"
+      },
+      "PropertyValue": {
+        "description": "A property's value, or a literal a predicate compares one with. A size\ncounts bytes.",
+        "oneOf": [
+          {
+            "properties": {
+              "type": {
+                "const": "text",
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "number",
+                "type": "string"
+              },
+              "value": {
+                "format": "uint64",
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "bytes",
+                "type": "string"
+              },
+              "value": {
+                "format": "uint64",
+                "pattern": "^-?[0-9]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "bool",
+                "type": "string"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "ProposedAt": {
         "additionalProperties": false,
@@ -13483,6 +15357,13 @@
         ],
         "type": "string"
       },
+      "QueuePlace": {
+        "enum": [
+          "queued",
+          "in_batch"
+        ],
+        "type": "string"
+      },
       "QueueRank": {
         "properties": {
           "last": {
@@ -13725,6 +15606,28 @@
           "id",
           "name",
           "worktree"
+        ],
+        "type": "object"
+      },
+      "Reaction": {
+        "description": "`content` is GitHub's name for the reaction, or GitLab's for an emoji\nGitHub has no reaction for.",
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "count": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "reacted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "content",
+          "count",
+          "reacted"
         ],
         "type": "object"
       },
@@ -14192,6 +16095,29 @@
         ],
         "type": "string"
       },
+      "RelationSummary": {
+        "description": "How many entities of the kind `step` one step from the entity holds,\n`noted` of which need attention, such as blocked spaces or unread\nalerts.",
+        "properties": {
+          "noted": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "step": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "total": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "step",
+          "total"
+        ],
+        "type": "object"
+      },
       "ReloadReport": {
         "properties": {
           "diagnostics": {
@@ -14615,6 +16541,91 @@
         ],
         "type": "object"
       },
+      "Report": {
+        "additionalProperties": false,
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "additionalProperties": false,
+              "properties": {
+                "alert": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "ci": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "issue": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "machine": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pr": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "profile": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "repository": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "resource": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "space": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "thread": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "worktree": {
+                  "format": "uint",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            },
+            "type": "object"
+          },
+          "entities": {
+            "items": {
+              "$ref": "#/components/schemas/Group"
+            },
+            "type": "array"
+          },
+          "partial": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entities"
+        ],
+        "type": "object"
+      },
       "ReportedSession": {
         "description": "A session an agent of a space reported. Sessions its hooks never\nreported, such as those before a `/clear`, stay unknown.",
         "properties": {
@@ -14802,6 +16813,33 @@
         },
         "required": [
           "repository_id"
+        ],
+        "type": "object"
+      },
+      "RepositoryLine": {
+        "properties": {
+          "more_prs": {
+            "description": "Whether the forge listed only its newest open PRs, so more exist.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "open_prs": {
+            "description": "None where this machine does not read its forge.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "spaces": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "spaces"
         ],
         "type": "object"
       },
@@ -15595,6 +17633,42 @@
       "Review": {
         "properties": {
           "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "comments": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewComment"
+            },
+            "type": "array"
+          },
+          "commit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CommitId"
+              }
+            ]
+          },
+          "state": {
+            "$ref": "#/components/schemas/SubmittedReviewState"
+          },
+          "submitted_at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "author",
+          "state",
+          "submitted_at",
+          "body"
+        ],
+        "type": "object"
+      },
+      "Review2": {
+        "properties": {
+          "author": {
             "$ref": "#/components/schemas/Author"
           },
           "base": {
@@ -15713,6 +17787,65 @@
         ],
         "type": "object"
       },
+      "ReviewComment": {
+        "properties": {
+          "author": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "line": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "post": {
+            "description": "Its number among the posts of its PR, as for a [`Comment`].",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "reactions": {
+            "items": {
+              "$ref": "#/components/schemas/Reaction"
+            },
+            "type": "array"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "resolver": {
+            "description": "Who resolved its thread, where the forge says.",
+            "type": "string"
+          },
+          "thread": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "thread",
+          "author",
+          "created_at",
+          "path",
+          "body"
+        ],
+        "type": "object"
+      },
       "ReviewEvent": {
         "properties": {
           "kind": {
@@ -15727,6 +17860,22 @@
           }
         },
         "required": [],
+        "type": "object"
+      },
+      "ReviewLine": {
+        "properties": {
+          "status": {
+            "description": "Its state with what it found, as `shoal review ls` shows it.",
+            "type": "string"
+          },
+          "workspace": {
+            "$ref": "#/components/schemas/SpaceName"
+          }
+        },
+        "required": [
+          "workspace",
+          "status"
+        ],
         "type": "object"
       },
       "ReviewMark": {
@@ -16165,6 +18314,65 @@
         ],
         "type": "string"
       },
+      "RunJob": {
+        "properties": {
+          "finished_at": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "result": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckState"
+              }
+            ]
+          },
+          "started_at": {
+            "description": "When a runner started it and when it ended, as the forge writes\nthem, where it says.",
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/JobState"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
+      "RunLine": {
+        "properties": {
+          "failed_jobs": {
+            "description": "The jobs that failed, where the forge lists them.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/RunState"
+          },
+          "workflow": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
       "RunOrigin": {
         "enum": [
           "source",
@@ -16181,6 +18389,16 @@
           "skipped",
           "duplicate",
           "failed"
+        ],
+        "type": "string"
+      },
+      "RunState": {
+        "enum": [
+          "queued",
+          "running",
+          "passed",
+          "failed",
+          "cancelled"
         ],
         "type": "string"
       },
@@ -16362,6 +18580,32 @@
         ],
         "type": "object"
       },
+      "RunningJob": {
+        "description": "A CI job that runs in a workspace of its own, by that workspace's name.",
+        "properties": {
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueuedJob"
+              }
+            ]
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "usage": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceUsage"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "RunningUnit": {
         "properties": {
           "kind": {
@@ -16505,11 +18749,68 @@
         ],
         "type": "object"
       },
+      "Section": {
+        "description": "Content an entity holds that `view` only shows. One name means the\nsame on every kind that has it.",
+        "enum": [
+          "progress",
+          "blockers",
+          "log",
+          "diff",
+          "conflicts",
+          "edits",
+          "checkpoints",
+          "files",
+          "leases",
+          "sessions",
+          "usage",
+          "permissions",
+          "cleanup",
+          "config",
+          "queue",
+          "branches",
+          "commits",
+          "jobs",
+          "code"
+        ],
+        "type": "string"
+      },
+      "SectionSummary": {
+        "properties": {
+          "section": {
+            "$ref": "#/components/schemas/Section"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        },
+        "required": [
+          "section",
+          "summary"
+        ],
+        "type": "object"
+      },
       "SeedDelay": {
         "description": "How long until a machine's seed of a repository holds the default\nbranch's tip under the current settings, in whole seconds: zero for a\ncurrent seed.",
         "format": "uint64",
         "pattern": "^-?[0-9]+$",
         "type": "string"
+      },
+      "SelectedItem": {
+        "properties": {
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/Relation"
+            },
+            "type": "array"
+          },
+          "url": {
+            "$ref": "#/components/schemas/ItemRef"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
       },
       "Selection": {
         "enum": [
@@ -16704,6 +19005,94 @@
         ],
         "type": "object"
       },
+      "Sessions": {
+        "description": "A space's agent, how it runs now, and the sessions its agents\nreported.",
+        "properties": {
+          "agent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Agent"
+              }
+            ]
+          },
+          "asleep": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Asleep"
+              }
+            ],
+            "description": "Why its agent is asleep, while it is."
+          },
+          "mode": {
+            "type": "string"
+          },
+          "prompt_cache_expires_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          },
+          "proxy_retry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProxyRetry"
+              }
+            ]
+          },
+          "queued": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueueEntry"
+              }
+            ],
+            "description": "The launch or restore of its agent while it waits in the queue."
+          },
+          "restart": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRestart"
+              }
+            ]
+          },
+          "sessions": {
+            "$ref": "#/components/schemas/SpaceSessions"
+          },
+          "sleep": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Sleep"
+              }
+            ]
+          },
+          "turn": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentState"
+              }
+            ],
+            "description": "Its agent's turn, while the agent runs."
+          },
+          "turn_retry": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TurnRetry"
+              }
+            ]
+          },
+          "wake_at": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UnixTime"
+              }
+            ]
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
       "Settling": {
         "description": "An outcome a finding's holder proposed, and the post whose surface asks\nthe reviewer to agree to it.",
         "oneOf": [
@@ -16782,6 +19171,62 @@
           "post"
         ],
         "type": "object"
+      },
+      "Setup": {
+        "oneOf": [
+          {
+            "properties": {
+              "state": {
+                "const": "skipped",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "state": {
+                "const": "finished",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "state": {
+                "const": "waiting",
+                "type": "string"
+              },
+              "waits": {
+                "$ref": "#/components/schemas/PreparationWait"
+              }
+            },
+            "required": [
+              "state",
+              "waits"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "state": {
+                "const": "running",
+                "type": "string"
+              }
+            },
+            "required": [
+              "state"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "Severity": {
         "enum": [
@@ -18122,8 +20567,103 @@
         ],
         "type": "object"
       },
+      "SpaceFields": {
+        "description": "What a space records of itself that neither its status line, a relation\nnor a section shows, which its overview lists under its status line.",
+        "properties": {
+          "conversion": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConversionStatus"
+              }
+            ]
+          },
+          "disposable": {
+            "type": "boolean"
+          },
+          "parent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceRef"
+              }
+            ]
+          },
+          "reads": {
+            "description": "The worktrees it reads.",
+            "items": {
+              "$ref": "#/components/schemas/WorktreeAccess"
+            },
+            "type": "array"
+          },
+          "running_units": {
+            "description": "The daemon's work for it that runs now, the oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/RunningUnit"
+            },
+            "type": "array"
+          },
+          "worktree": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorktreeFields"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "SpaceId": {
         "type": "string"
+      },
+      "SpaceLine": {
+        "properties": {
+          "agent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Agent"
+              }
+            ],
+            "description": "The profile its agent runs, or ran last."
+          },
+          "blockers": {
+            "description": "What its progress records as blocking it or one of its steps.",
+            "items": {
+              "$ref": "#/components/schemas/Blocking"
+            },
+            "type": "array"
+          },
+          "chat": {
+            "type": "boolean"
+          },
+          "machine": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Selector"
+              }
+            ]
+          },
+          "mode": {
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "prs": {
+            "description": "The PRs it links as assigned or opened.",
+            "items": {
+              "$ref": "#/components/schemas/LinkedPr"
+            },
+            "type": "array"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ListStatus"
+          }
+        },
+        "required": [
+          "name",
+          "chat",
+          "status"
+        ],
+        "type": "object"
       },
       "SpaceLinks": {
         "properties": {
@@ -18254,6 +20794,37 @@
       },
       "SpaceSelector": {
         "type": "string"
+      },
+      "SpaceSessions": {
+        "properties": {
+          "environments": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "integrations": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IntegrationKind"
+            },
+            "type": "object"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/ReportedSession"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions",
+          "integrations",
+          "environments"
+        ],
+        "type": "object"
       },
       "SpaceState": {
         "description": "What only a live check shows, such as a worktree's files or the processes\nin its directory, stays outside the state.",
@@ -18482,6 +21053,60 @@
           "ci_job"
         ],
         "type": "string"
+      },
+      "SpaceUsage": {
+        "properties": {
+          "executions": {
+            "default": [],
+            "description": "The executions of its agents and commands.",
+            "items": {
+              "$ref": "#/components/schemas/Execution"
+            },
+            "type": "array"
+          },
+          "jobs": {
+            "description": "The CI jobs that run for its PRs and branch.",
+            "items": {
+              "$ref": "#/components/schemas/RunningJob"
+            },
+            "type": "array"
+          },
+          "leftover_count": {
+            "default": 0,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "leftovers": {
+            "default": [],
+            "description": "The processes its commands left running, of `leftover_count` in all.",
+            "items": {
+              "$ref": "#/components/schemas/Leftover"
+            },
+            "type": "array"
+          },
+          "tokens": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Turn"
+              }
+            ],
+            "description": "The latest turn whose usage its agents recorded."
+          },
+          "waiting_jobs": {
+            "description": "The CI jobs for its PRs and branch that wait to start.",
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "executions",
+          "leftovers",
+          "leftover_count"
+        ],
+        "type": "object"
       },
       "SpaceWork": {
         "enum": [
@@ -18778,6 +21403,21 @@
         ],
         "type": "string"
       },
+      "StatusLine": {
+        "properties": {
+          "line": {
+            "$ref": "#/components/schemas/Line"
+          },
+          "selector": {
+            "$ref": "#/components/schemas/Selector"
+          }
+        },
+        "required": [
+          "selector",
+          "line"
+        ],
+        "type": "object"
+      },
       "StatusReply": {
         "description": "A space's status, as its machine reports it now or last did.",
         "oneOf": [
@@ -18834,6 +21474,36 @@
         "required": [
           "name",
           "done"
+        ],
+        "type": "object"
+      },
+      "StepBlocker": {
+        "description": "A blocker of the space, or with its step's name, of one step.",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/BlockerKind"
+          },
+          "lookup_failed": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "step": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "target",
+          "name",
+          "reason"
         ],
         "type": "object"
       },
@@ -18996,6 +21666,15 @@
         ],
         "type": "object"
       },
+      "SubmittedReviewState": {
+        "enum": [
+          "approved",
+          "changes_requested",
+          "commented",
+          "dismissed"
+        ],
+        "type": "string"
+      },
       "Subscribed": {
         "properties": {
           "subscription": {
@@ -19024,6 +21703,90 @@
         ],
         "type": "object"
       },
+      "Summary": {
+        "description": "What a section holds in a count or a line, as an overview shows it.",
+        "oneOf": [
+          {
+            "description": "How many items it holds, `noted` of which need attention.",
+            "properties": {
+              "count": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "kind": {
+                "const": "count",
+                "type": "string"
+              },
+              "noted": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "kind",
+              "count"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "One line it holds, such as a status or a reason.",
+            "properties": {
+              "kind": {
+                "const": "text",
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "text"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "The latest entry of a log.",
+            "properties": {
+              "entry": {
+                "$ref": "#/components/schemas/LogEntry"
+              },
+              "kind": {
+                "const": "latest",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "entry"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A section that could not be read, with why.",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "error": {
+                "type": "string"
+              },
+              "kind": {
+                "const": "unread",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "code",
+              "error"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "Surface": {
         "description": "One surface: an A2UI `createSurface` message that carries its\ncomponents and initial data model, never updated after it is posted.\nIt is what [`Surface::checked`] accepted, or a post's stored surface."
       },
@@ -19047,6 +21810,115 @@
       },
       "Target": {
         "type": "string"
+      },
+      "Target2": {
+        "oneOf": [
+          {
+            "enum": [
+              "bitbucket"
+            ],
+            "type": "string"
+          },
+          {
+            "additionalProperties": false,
+            "description": "The GraphQL node its resolution mutations take.",
+            "properties": {
+              "git_hub": {
+                "properties": {
+                  "node": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "node"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "git_hub"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "git_lab": {
+                "properties": {
+                  "discussion": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "discussion"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "git_lab"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "A reply is a comment of the thread's review on the first comment's\nlines: `line` starts them, negative on the old side.",
+            "properties": {
+              "forgejo": {
+                "properties": {
+                  "extra_lines": {
+                    "format": "int64",
+                    "pattern": "^-?[0-9]+$",
+                    "type": "string"
+                  },
+                  "line": {
+                    "format": "int64",
+                    "pattern": "^-?[0-9]+$",
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "review": {
+                    "format": "uint64",
+                    "pattern": "^-?[0-9]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "review",
+                  "path",
+                  "line",
+                  "extra_lines"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "forgejo"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "TaskLine": {
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/SpaceName"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ListStatus"
+          },
+          "task": {
+            "$ref": "#/components/schemas/SpaceTask"
+          }
+        },
+        "required": [
+          "name",
+          "task",
+          "status"
+        ],
+        "type": "object"
       },
       "Thread": {
         "properties": {
@@ -19165,6 +22037,32 @@
         ],
         "type": "object"
       },
+      "Thread2": {
+        "properties": {
+          "first": {
+            "format": "uint64",
+            "pattern": "^-?[0-9]+$",
+            "type": "string"
+          },
+          "replies": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resolved": {
+            "type": "boolean"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target2"
+          }
+        },
+        "required": [
+          "first",
+          "replies",
+          "target"
+        ],
+        "type": "object"
+      },
       "ThreadEvent": {
         "properties": {
           "item": {
@@ -19280,6 +22178,36 @@
           "review"
         ],
         "type": "string"
+      },
+      "ThreadLine": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "resolved": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutcomeKind"
+              }
+            ]
+          },
+          "thread": {
+            "$ref": "#/components/schemas/ThreadKind"
+          },
+          "waiting_on": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Party"
+              }
+            ],
+            "description": "Whose post the open thread waits for."
+          }
+        },
+        "required": [
+          "name",
+          "thread"
+        ],
+        "type": "object"
       },
       "ThreadSelector": {
         "description": "A thread's selector, such as `s12/t3`, or `t3` for a thread of the caller's own space.",
@@ -19824,6 +22752,29 @@
         ],
         "type": "object"
       },
+      "UnreadSections": {
+        "description": "One failure that kept every section of `sections` unread.",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/Section"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections",
+          "code",
+          "error"
+        ],
+        "type": "object"
+      },
       "Unrecordable": {
         "oneOf": [
           {
@@ -20022,6 +22973,121 @@
           "request_changes"
         ],
         "type": "string"
+      },
+      "ViewRow": {
+        "description": "One entity with what every path that reaches it names, each once.",
+        "properties": {
+          "detailed": {
+            "description": "Whether it shows its details, which the client reads.",
+            "type": "boolean"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/Entity"
+          },
+          "error": {
+            "description": "Why the properties that `fields` lacks could not be read.",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/Field"
+            },
+            "type": "array"
+          },
+          "line": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Line"
+              }
+            ],
+            "description": "Its status line, where the view shows it."
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/NamedSection"
+            },
+            "type": "array"
+          },
+          "selector": {
+            "$ref": "#/components/schemas/Selector"
+          }
+        },
+        "required": [
+          "selector",
+          "entity"
+        ],
+        "type": "object"
+      },
+      "ViewRows": {
+        "description": "A page of what paths reach, one row per entity, in the order\n[`crate::entities::Members`] lists them.",
+        "properties": {
+          "next": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Selector"
+              }
+            ],
+            "description": "The entity after which the next page starts; none on the last."
+          },
+          "partial": {
+            "description": "Each source that listed only part of its members, so the paths may\nreach more entities than the rows hold.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ViewRow"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "How many entities the paths reach in all.",
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rows",
+          "total"
+        ],
+        "type": "object"
+      },
+      "Viewed": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SelectedItem"
+            },
+            "type": "array"
+          },
+          "selectors": {
+            "description": "The selector of each item of a repository that a machine registers.",
+            "items": {
+              "$ref": "#/components/schemas/ItemSelector"
+            },
+            "type": "array"
+          },
+          "views": {
+            "items": {
+              "$ref": "#/components/schemas/ItemView"
+            },
+            "type": "array"
+          },
+          "workers": {
+            "items": {
+              "$ref": "#/components/schemas/IssueWorkers"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "views"
+        ],
+        "type": "object"
       },
       "Viewer": {
         "properties": {
@@ -20548,6 +23614,92 @@
         ],
         "type": "object"
       },
+      "WorktreeFields": {
+        "oneOf": [
+          {
+            "properties": {
+              "branch": {
+                "$ref": "#/components/schemas/BranchName"
+              }
+            },
+            "required": [
+              "branch"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "at": {
+                "$ref": "#/components/schemas/StartingCommit"
+              }
+            },
+            "required": [
+              "at"
+            ],
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "base_worktree": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WrittenWorktree"
+              }
+            ],
+            "description": "The worktree whose branch this one builds on."
+          },
+          "copied_from": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CopiedFrom"
+              }
+            ]
+          },
+          "error": {
+            "type": "string"
+          },
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/QueuedJob"
+              }
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "readers": {
+            "description": "The spaces that read this worktree.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceRef"
+            },
+            "type": "array"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/Setup"
+          },
+          "stacked_worktrees": {
+            "description": "The worktrees that build on this one's branch.",
+            "items": {
+              "$ref": "#/components/schemas/WrittenWorktree"
+            },
+            "type": "array"
+          },
+          "sync": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckoutSync"
+              }
+            ],
+            "description": "When the repository's default branch last synced."
+          }
+        },
+        "required": [
+          "path",
+          "setup"
+        ],
+        "type": "object"
+      },
       "WorktreeGoes": {
         "description": "When a worktree `shoal worktree rm` removes for every space goes.",
         "oneOf": [
@@ -20863,7 +24015,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.45"
+    "version": "0.46"
   },
   "methods": [
     {
@@ -25490,6 +28642,75 @@
       "x-shoal-target": "kind"
     },
     {
+      "description": "The issues and PRs a selection names as the forge reports them now,\nwith their comments and reviews unless `comments` is false, the logs of\na PR's failed checks, and which space works on each issue. Omit\n`items` to read all linked items. Read CI runs listed in the result's\n`items` with `shoal/ci/run`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/items/view",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "comments",
+          "required": false,
+          "schema": {
+            "default": true,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "items",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Items"
+              }
+            ]
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Viewed"
+        }
+      },
+      "x-shoal-client": "shoal_client::views::items",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
       "description": "Close an issue or PR. The request acts through the space `space`, else\nthe one the client's working directory is in; `repository` names\nanother repository: a registered one by its selector, such as `r3`, or\nany by OWNER/NAME or a URL.",
       "errors": [
         {
@@ -26390,6 +29611,75 @@
       "x-shoal-target": "item"
     },
     {
+      "description": "The review thread of a PR's post numbered `post`, as `postN` names it:\nits first comment, how many replies it has and whether it is resolved.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/prs/review_thread",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The PR's URL, its selector such as `pr12`, or `pr.` for the PR of\nthe client's working directory.",
+          "name": "item",
+          "required": true,
+          "schema": {
+            "description": "The PR's URL, its selector such as `pr12`, or `pr.` for the PR of\nthe client's working directory.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "post",
+          "required": true,
+          "schema": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Thread2"
+        }
+      },
+      "x-shoal-client": "shoal_client::forge_reads::review_thread",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "item"
+    },
+    {
       "description": "Push the branch of the workspace `workspace`, else the caller's own, open\nits PR or find its open PR, and link it. `title` defaults to the linked\nissue's title, then the last commit's subject; `base` to the base\nworkspace's branch, then the default branch. `attachments` take paths\nfrom the client's working directory, where image references in `body`\nto them resolve too.",
       "errors": [
         {
@@ -27021,6 +30311,264 @@
       }
     },
     {
+      "description": "A CI run, without its jobs, which `shoal/ci/jobs` reads.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/run",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The run's URL or selector, such as `ci2765`.",
+          "name": "run",
+          "required": true,
+          "schema": {
+            "description": "The run's URL or selector, such as `ci2765`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Run"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::run",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "run"
+    },
+    {
+      "description": "The jobs of a CI run, with each one's state.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/jobs",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "description": "The run's URL or selector, such as `ci2765`.",
+          "name": "run",
+          "required": true,
+          "schema": {
+            "description": "The run's URL or selector, such as `ci2765`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "items": {
+            "$ref": "#/components/schemas/RunJob"
+          },
+          "type": "array"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::jobs",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "run"
+    },
+    {
+      "description": "The whole log of a CI run's job, by its `id` or `name`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/job_log",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "job",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/JobRef"
+          }
+        },
+        {
+          "description": "The run's URL or selector, such as `ci2765`.",
+          "name": "run",
+          "required": true,
+          "schema": {
+            "description": "The run's URL or selector, such as `ci2765`.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CheckLog"
+        }
+      },
+      "x-shoal-client": "shoal_client::views::job_log",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "run"
+    },
+    {
+      "description": "The log tail (at most 8 KiB) of the failed check `check` on the head\nof `pr`. Omit `pr` to use the space's sole assigned PR.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/ci/check_log",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "check",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "description": "The PR's URL or selector, such as `pr12`, or `pr.` for the PR of the\nclient's working directory.",
+          "name": "pr",
+          "required": false,
+          "schema": {
+            "default": null,
+            "description": "The PR's URL or selector, such as `pr12`, or `pr.` for the PR of the\nclient's working directory.",
+            "type": "string"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/CheckLog"
+        }
+      },
+      "x-shoal-client": "shoal_client::ci::check_log",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "check"
+    },
+    {
       "description": "Reviews, newest first: of the workspace `space` names, of the PRs a\nchat links in workspaces the caller reads, or of the workspaces of the\nregistered repository `repository` names, such as `r3`; without either,\nof the space the client's working directory is in, else of all.",
       "errors": [
         {
@@ -27056,7 +30604,7 @@
         "name": "result",
         "schema": {
           "items": {
-            "$ref": "#/components/schemas/Review"
+            "$ref": "#/components/schemas/Review2"
           },
           "type": "array"
         }
@@ -27108,7 +30656,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Review"
+          "$ref": "#/components/schemas/Review2"
         }
       },
       "x-shoal-client": "shoal_client::reviews::show",
@@ -27138,7 +30686,7 @@
         "name": "result",
         "schema": {
           "items": {
-            "$ref": "#/components/schemas/Review"
+            "$ref": "#/components/schemas/Review2"
           },
           "type": "array"
         }
@@ -27190,7 +30738,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Review"
+          "$ref": "#/components/schemas/Review2"
         }
       },
       "x-shoal-client": "shoal_client::reviews::await_ended",
@@ -27274,7 +30822,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Review"
+          "$ref": "#/components/schemas/Review2"
         }
       },
       "x-shoal-client": "shoal_client::reviews::request_review",
@@ -27332,7 +30880,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Review"
+          "$ref": "#/components/schemas/Review2"
         }
       },
       "x-shoal-client": "shoal_client::reviews::submit",
@@ -27382,7 +30930,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Review"
+          "$ref": "#/components/schemas/Review2"
         }
       },
       "x-shoal-client": "shoal_client::reviews::cancel",
@@ -27441,7 +30989,7 @@
         "name": "result",
         "schema": {
           "items": {
-            "$ref": "#/components/schemas/Review"
+            "$ref": "#/components/schemas/Review2"
           },
           "type": "array"
         }
@@ -27490,7 +31038,7 @@
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/Review"
+          "$ref": "#/components/schemas/Review2"
         }
       },
       "x-shoal-client": "shoal_client::reviews::vouch",
@@ -32429,6 +35977,289 @@
       },
       "x-shoal-client": "shoal_client::devices::revoke",
       "x-shoal-effect": "write",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "What `paths`, such as `s12/threads` or `s/progress`, name of each\nentity on the page `page` of those they reach, laid out as `layout`\nsays. For a detailed row, read issues and PRs with `shoal/items/view`,\nCI runs with `shoal/ci/run`, threads with `shoal/threads/show`, local\nreviews with `shoal/reviews/show` and other entities with\n`shoal/views/overview`. Read sections with `shoal/views/read_section`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/views/rows",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "paths",
+          "required": true,
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/Path"
+            },
+            "type": "array"
+          }
+        },
+        {
+          "name": "layout",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Layout"
+              }
+            ],
+            "default": "fitting"
+          }
+        },
+        {
+          "name": "page",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Page"
+              }
+            ],
+            "default": {}
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/ViewRows"
+        }
+      },
+      "x-shoal-client": "shoal_client::overviews::rows",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      }
+    },
+    {
+      "description": "The overview of the entity `selector` names: its fields and the\nsections it has.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/views/overview",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "selector",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Selector"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Overview3"
+        }
+      },
+      "x-shoal-client": "shoal_client::overviews::overview",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "selector"
+    },
+    {
+      "description": "The section `section` of the entity `selector` names: only its entry\n`entry`, or at most `limit` entries of a log or files of a diff, those\nof a diff after the path `after`.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/views/read_section",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "section",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Section"
+          }
+        },
+        {
+          "name": "selector",
+          "required": true,
+          "schema": {
+            "$ref": "#/components/schemas/Selector"
+          }
+        },
+        {
+          "name": "after",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "entry",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        {
+          "name": "repository",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        },
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Content"
+        }
+      },
+      "x-shoal-client": "shoal_client::overviews::section",
+      "x-shoal-effect": "read",
+      "x-shoal-errors": {
+        "codes": [
+          "not_found",
+          "scope_denied"
+        ],
+        "data": {
+          "$ref": "#/components/schemas/Failure"
+        }
+      },
+      "x-shoal-target": "selector"
+    },
+    {
+      "description": "The labels of the entities the labels path `target` names, such as\n`s12`, `s.` or `r:ios/s`, by the layer that sets each, else how many\nentities carry each label.",
+      "errors": [
+        {
+          "code": 1,
+          "message": "Shoal failure"
+        }
+      ],
+      "name": "shoal/views/labels",
+      "paramStructure": "by-name",
+      "params": [
+        {
+          "name": "space",
+          "required": false,
+          "schema": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SpaceSelector"
+              }
+            ],
+            "default": null
+          }
+        },
+        {
+          "name": "target",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
+          }
+        }
+      ],
+      "result": {
+        "name": "result",
+        "schema": {
+          "$ref": "#/components/schemas/Report"
+        }
+      },
+      "x-shoal-client": "shoal_client::overviews::labels",
+      "x-shoal-effect": "read",
       "x-shoal-errors": {
         "codes": [
           "not_found",

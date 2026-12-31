@@ -12,7 +12,7 @@ use crate::{
             checks::CheckLog,
             run::StartedRun,
             run_action::{Run, RunActed},
-            run_view::RunFilter,
+            run_view::{RunFilter, RunJob},
         },
         items::link::Selection,
     },
@@ -25,6 +25,12 @@ pub fn runs(target: RepoTarget, of: RunsOf, filter: RunFilter) -> PreparedPages<
 
 pub fn run(target: RepoTarget, run: ItemInput) -> Prepared<Run> {
     Prepared::new(CiMethod::ViewCiRun { target, run })
+}
+
+/// The jobs of the run `run` names, in the `target` repository or the one
+/// the run's URL names.
+pub fn jobs(target: RepoTarget, run: ItemInput) -> PreparedPages<RunJob> {
+    PreparedPages::new(CiMethod::CiRunJobs { target, run })
 }
 
 pub fn start(

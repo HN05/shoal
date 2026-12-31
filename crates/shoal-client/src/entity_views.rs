@@ -4,7 +4,7 @@
 use anyhow::{Context as _, Result, bail};
 use futures_util::{StreamExt as _, stream};
 use shoal_protocol::entities::{Entity, Page};
-use shoal_protocol::protocol::{ItemContext, OverviewMethod, RepoTarget};
+use shoal_protocol::protocol::{ItemContext, RepoTarget};
 use shoal_protocol::sections::Content;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::status_lines::Line;
@@ -12,7 +12,7 @@ use shoal_protocol::threads::ThreadNumber;
 use shoal_protocol::view_rows::{Layout, NamedSection, ViewRow, ViewRows};
 use shoal_selectors::{Entities, Path, Query, Selector};
 
-use crate::connection::{Daemon, request};
+use crate::connection::Daemon;
 use crate::forge::items::{
     link::Selection,
     reference::{ItemInput, ItemRef},
@@ -162,15 +162,9 @@ fn joined(mut read: ViewRows, page: ViewRows) -> ViewRows {
 }
 
 async fn rows(daemon: &impl Daemon, view: &ViewRequest) -> Result<ViewRows> {
-    let method = OverviewMethod::ViewRows {
-        paths: view.paths.clone(),
-        space: view.space.clone(),
-        repository: view.repository.clone(),
-        layout: view.layout,
-        page: view.page.clone(),
-    };
-    let rows: Box<ViewRows> = request(daemon, method).await?;
-    Ok(*rows)
+    let (paths, page) = (view.paths.clone(), view.page.clone());
+    let (space, repository) = (view.space.clone(), view.repository.clone());
+    overviews::rows(daemon, paths, space, repository, view.layout, page).await
 }
 
 struct Reading<'a, D> {

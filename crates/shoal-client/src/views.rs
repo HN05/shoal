@@ -10,7 +10,7 @@ use crate::{
         ci::{
             JobState,
             checks::CheckLog,
-            run_view::{JobRef, RunJob, RunView},
+            run_view::{JobRef, RunView},
         },
         items::link::{LinkKind, Selection},
     },
@@ -37,12 +37,15 @@ pub async fn read(
         repository: None,
         ..target.clone()
     };
-    let viewed = view_items(daemon, target, selection, comments).await?;
+    let viewed = items(daemon, target, selection, comments).await?;
     let runs = read_runs(daemon, &runs_target, &viewed.items).await;
     Ok(in_selection_order(viewed, runs))
 }
 
-async fn view_items(
+/// The issues and PRs `selection` names in the `target` repository as the
+/// forge reports them now, with their comments when `comments` is set, and
+/// the CI runs it names, which [`read_run`] reads.
+pub async fn items(
     daemon: &impl Daemon,
     target: RepoTarget,
     selection: Selection,
@@ -128,18 +131,13 @@ pub async fn run_with_jobs(
     target: &RepoTarget,
     run: &ItemInput,
 ) -> Result<RunView> {
-    let (target, input) = (target.clone(), run.clone());
-    let run = connection::request(
-        daemon,
-        CiMethod::ViewCiRun {
-            target: target.clone(),
-            run: input.clone(),
-        },
-    )
-    .await?;
-    let jobs =
-        connection::pages::<RunJob>(daemon, CiMethod::CiRunJobs { target, run: input }).await?;
-    Ok(RunView::new(run, jobs))
+    let run_read = crate::ci::run(target.clone(), run.clone())
+        .send(daemon)
+        .await?;
+    let jobs = crate::ci::jobs(target.clone(), run.clone())
+        .send(daemon)
+        .await?;
+    Ok(RunView::new(run_read, jobs))
 }
 
 async fn read_failed_job_logs(

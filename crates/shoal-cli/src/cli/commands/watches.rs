@@ -6,7 +6,7 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::watches::{SavedWatch, WatchState, WatchedChange, WatchedChanges};
 use shoal_selectors::Path;
 
-use super::{path_views, view::summarized};
+use super::view::summarized;
 use crate::cli::{
     args::{
         items::{ItemArgs, ItemWord, MorePaths, UnwatchArgs, ViewArgs, WatchArgs},
@@ -17,7 +17,7 @@ use crate::cli::{
     output::{Palette, Style},
     ui::{self, Cell},
 };
-use crate::client::watches;
+use crate::client::{view_paths::ViewPlace, watches};
 
 impl LeafCommand for UnwatchArgs {
     const PATH: &'static [&'static str] = &["unwatch"];
@@ -106,11 +106,13 @@ async fn named(
         }
     };
     paths.extend(more.into_iter().flat_map(|more| more.0));
-    let mut whole = Vec::with_capacity(paths.len());
-    for path in paths {
-        whole.push(path_views::without_current(ctx, path, space.is_none()).await?);
-    }
-    Ok((space, whole))
+    let place = ViewPlace {
+        space,
+        repository: None,
+        directory: ui::current_directory()?,
+    };
+    let whole = place.paths(&ctx.paths, paths).await?;
+    Ok((place.space, whole))
 }
 
 fn changes(on: &WatchedChanges) -> String {

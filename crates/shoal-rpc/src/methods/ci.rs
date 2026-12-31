@@ -21,6 +21,7 @@ use crate::{
 };
 
 pub mod acting;
+pub mod reading;
 
 const ERRORS: &[ErrorCode] = &[ErrorCode::NotFound, ErrorCode::ScopeDenied];
 

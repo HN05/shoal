@@ -2,15 +2,16 @@ use anyhow::Result;
 use shoal_protocol::entities::Page;
 use shoal_protocol::sections::Content;
 use shoal_protocol::view_rows::{Layout, names_one_section};
-use shoal_selectors::{Entities, Path, Query, Selector};
+use shoal_selectors::{Path, Selector};
 
 use crate::cli::{
     args::{PageArgs, items::ViewArgs, space_arg::SpaceArg},
-    context::{CommandContext, Context},
+    context::CommandContext,
     ui,
 };
 use crate::client::entity_views::{self, ViewRequest};
 use crate::client::output::view::{Details, EntityView, SectionShown};
+use crate::client::view_paths::ViewPlace;
 
 pub(super) mod live;
 pub(super) mod pick;
@@ -60,20 +61,19 @@ async fn request(
         Some(space) => Some(ui::space_of(ctx, space).await?),
         None => ui::space_here(ctx).await?,
     };
-    // The user's terminal has no space, so its directory names the
-    // repository of a bare item.
-    let in_directory = space.is_none() && asked.repository.is_none();
-    let mut resolved = Vec::with_capacity(paths.len());
-    for path in paths {
-        resolved.push(without_current(ctx, path, in_directory).await?);
-    }
     let repository = match asked.repository {
         Some(repository) => Some(ui::named_repository(ctx, repository).await?),
         None => None,
     };
-    let request = ViewRequest {
+    let place = ViewPlace {
         space,
         repository,
+        directory: ui::current_directory()?,
+    };
+    let resolved = place.paths(&ctx.paths, paths).await?;
+    let request = ViewRequest {
+        space: place.space,
+        repository: place.repository,
         layout: asked.layout,
         comments: asked.comments,
         ..ViewRequest::default()
@@ -93,34 +93,6 @@ async fn request(
             },
             ..request
         },
-    })
-}
-
-/// `path` with its current entity resolved where the command runs, and an
-/// item that names no repository in the directory's where `in_directory`.
-pub(super) async fn without_current(ctx: &Context, path: Path, in_directory: bool) -> Result<Path> {
-    let selector = match path.entities {
-        Entities::Current(current) => ui::current_selector(ctx, current).await?,
-        Entities::Query(Query::One(selector)) => selector,
-        Entities::Query(Query::Set(set)) => {
-            let set = match set.from().filter(|_| in_directory) {
-                Some(from) => set.starting(ui::in_current_repository(ctx, from).await?),
-                None => set,
-            };
-            return Ok(Path {
-                entities: Entities::Query(Query::Set(set)),
-                ..path
-            });
-        }
-    };
-    path.check(selector.kind())?;
-    let selector = match in_directory {
-        true => ui::in_current_repository(ctx, selector).await?,
-        false => selector,
-    };
-    Ok(Path {
-        entities: Entities::Query(Query::One(selector)),
-        ..path
     })
 }
 

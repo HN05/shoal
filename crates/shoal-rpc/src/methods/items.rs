@@ -18,6 +18,7 @@ use crate::{
 
 pub mod changes;
 pub mod listing;
+pub mod reading;
 
 /// An issue or PR a request acts on, and where it acts.
 pub(crate) struct Acted {

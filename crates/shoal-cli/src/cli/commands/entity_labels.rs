@@ -1,37 +1,4 @@
-use crate::cli::{context::Context, ui};
-use anyhow::Result;
-use shoal_protocol::labels::{Query, Report, Source};
-use shoal_selectors::Current;
-
-pub(super) async fn query(ctx: &Context, target: Option<String>) -> Result<Query> {
-    let Some(path) = target else {
-        return Ok(Query::Count);
-    };
-    let mut resolved = Vec::new();
-    for step in path.split('/') {
-        let name = step.split_once(':').map_or(step, |(name, _)| name);
-        let Some(current) = Current::parse(name) else {
-            resolved.push(step.to_owned());
-            continue;
-        };
-        let selector = current_name(ctx, current?).await?;
-        resolved.push(format!("{selector}{}", &step[name.len()..]));
-    }
-    Ok(Query::Target(resolved.join("/")))
-}
-
-async fn current_name(ctx: &Context, current: Current) -> Result<String> {
-    match ui::current_selector(ctx, current).await {
-        Ok(selector) => Ok(selector.to_string()),
-        Err(error)
-            if matches!(current, Current::Machine | Current::Innermost)
-                && crate::client::connection::not_found(&error) =>
-        {
-            Ok("m.".to_owned())
-        }
-        Err(error) => Err(error),
-    }
-}
+use shoal_protocol::labels::{Report, Source};
 
 pub(super) fn render(report: &Report) {
     for note in &report.partial {

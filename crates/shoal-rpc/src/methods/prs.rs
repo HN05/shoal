@@ -8,7 +8,7 @@ use shoal_protocol::{
         action::{Action, UpdateMethod},
         item::Item,
         link::ItemKind,
-        review::{LineComment, NewReview, ReviewVerdict, reviewers::Reviewer},
+        review::{LineComment, NewReview, ReviewVerdict, reviewers::Reviewer, thread::Thread},
     },
     protocol::ErrorCode,
     space_names::SpaceSelector,
@@ -161,6 +161,42 @@ impl Method for Reviewers {
     ) -> anyhow::Result<Vec<Reviewer>> {
         let acted = pull(context, &self.item, self.space, self.repository).await?;
         (forge_reads::reviewers(acted.target, Some(acted.item)))
+            .send(&context.daemon)
+            .await
+    }
+}
+
+/// The review thread of a PR's post numbered `post`, as `postN` names it:
+/// its first comment, how many replies it has and whether it is resolved.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ReviewThread {
+    /// The PR's URL, its selector such as `pr12`, or `pr.` for the PR of
+    /// the client's working directory.
+    pub item: String,
+    pub post: u32,
+    #[serde(default)]
+    pub space: Option<SpaceSelector>,
+    #[serde(default)]
+    pub repository: Option<String>,
+}
+
+impl Declaration for ReviewThread {
+    const NAME: &'static str = "shoal/prs/review_thread";
+    const CLIENT: Option<&'static str> = Some("shoal_client::forge_reads::review_thread");
+    const EFFECT: Effect = Effect::Read;
+    const TARGET: Option<&'static str> = Some("item");
+    const ERRORS: &'static [ErrorCode] = ERRORS;
+    type Result = Thread;
+}
+
+impl Method for ReviewThread {
+    async fn call<D: Daemon + Clone + Send + Sync + 'static>(
+        self,
+        context: &Context<D>,
+    ) -> anyhow::Result<Thread> {
+        let acted = pull(context, &self.item, self.space, self.repository).await?;
+        (forge_reads::review_thread(acted.target, Some(acted.item), self.post))
             .send(&context.daemon)
             .await
     }

@@ -18,6 +18,7 @@ mod demos;
 mod diffs;
 mod files;
 mod forge;
+mod items;
 mod labels;
 mod logs;
 mod machines;
@@ -32,6 +33,7 @@ mod space_edits;
 mod status;
 mod stopping;
 mod triggers;
+mod views;
 mod worktrees;
 
 struct Fixture {
@@ -721,9 +723,13 @@ async fn issue_forge(fixture: &Fixture, settings: &str) -> Server {
 /// Make `server` the Forgejo of the fixture's repository, with `settings`
 /// added to its forge's config.
 async fn serve_forge(fixture: &Fixture, server: Server, settings: &str) -> Server {
+    serve_forge_as(fixture, server, "forgejo", settings).await
+}
+
+async fn serve_forge_as(fixture: &Fixture, server: Server, kind: &str, settings: &str) -> Server {
     let host = &server.host;
     let forge = format!(
-        "[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\nagent_token = \"agent\"\n{settings}"
+        "[machine.forges.\"{host}\"]\ntype = \"{kind}\"\nuser_token = \"user\"\nagent_token = \"agent\"\n{settings}"
     );
     configure(&fixture.daemon.manager, &forge).await;
     let origin = format!("http://{host}/team/repo");

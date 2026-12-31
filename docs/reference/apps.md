@@ -91,6 +91,12 @@ For a PR you can also change the base, reviewers or draft state.
 - Bring a PR up to date with its base using `shoal/prs/update`.
   Find eligible reviewers with `shoal/prs/reviewers` and submit a
   review with `shoal/prs/review`.
+- Read issues and PRs with their comments using `shoal/items/view`.
+  Set `items` to `{"kind":"one","item":"i42"}` for one issue or
+  `{"kind":"every","of":"issue"}` for all linked issues. Omit `items` for
+  all linked items. A selector such as `i42` uses the repository named by
+  `repository` when given. Read the review thread of a PR's post with
+  `shoal/prs/review_thread`.
 
 See [Python migration examples](#moved-to-shoalrpc) for selectors,
 attachments and typed arguments.
@@ -101,6 +107,12 @@ Use `shoal/ci/list` for recent runs on a branch or PR head and
 `shoal/ci/start` to start a workflow on a branch. To rerun or cancel
 work, use `shoal/ci/act_on_run` for a run or `shoal/ci/act_on_checks`
 for checks on a PR head. Use `shoal/ci/approve` for runs awaiting approval.
+
+Read a run with `shoal/ci/run`, its jobs with `shoal/ci/jobs` and a job's
+log with `shoal/ci/job_log`, which takes the job's `id` or `name`.
+`shoal/ci/check_log` reads the last part of the log (at most 8 KiB) for
+the failed check `check` on the head of `pr`. Omit `pr` to use the space's
+sole assigned PR.
 
 ### Reviews
 
@@ -340,6 +352,25 @@ may restore, as `shoal restore` offers them, and
 the log of the space `space`, such as `s.` for the caller's own, else of
 Shoal's own log, oldest first. `filter` `all` shows every event rather
 than the entries `shoal log` shows. Following a log stays in the CLI.
+
+### Views
+
+`shoal/views/rows` reads what [paths](../design/cli.md#paths) such as `s3`,
+`s3/progress` or `s.` reach, a row per entity, as `shoal view` shows
+them. A current selector resolves where the client runs, and the row
+names the entity it resolved to. `page` limits the rows and `layout`
+decides which rows request details. For a `detailed` row, read
+[issues and PRs](#issues-and-pull-requests) with `shoal/items/view`,
+[CI runs](#ci-runs) with `shoal/ci/run`, threads with `shoal/threads/show`,
+local reviews with `shoal/reviews/show` and other entities with
+`shoal/views/overview`. Read each listed section with
+`shoal/views/read_section`. Both `overview` and `read_section` take the
+resolved selector the row gives.
+
+`shoal/views/labels` accepts current selectors in `target` and lists each
+entity's labels by the layer that sets them. Omit `target` to count how
+many entities carry each label. Following a view with `--live` stays in
+the CLI.
 
 ### Daemon
 

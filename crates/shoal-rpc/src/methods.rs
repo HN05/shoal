@@ -39,6 +39,7 @@ pub mod stopping;
 pub mod subscriptions;
 pub mod threads;
 pub mod triggers;
+pub mod views;
 pub mod worktrees;
 
 /// Walk every public method, `shoal/initialize` first.
@@ -123,6 +124,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<items::Link>();
     visit.method::<items::Unlink>();
     visit.method::<items::listing::List>();
+    visit.method::<items::reading::View>();
     visit.method::<items::changes::Close>();
     visit.method::<items::changes::Reopen>();
     visit.method::<items::changes::Edit>();
@@ -133,6 +135,7 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<prs::Update>();
     visit.method::<prs::Review>();
     visit.method::<prs::Reviewers>();
+    visit.method::<prs::ReviewThread>();
     visit.method::<prs::opening::Open>();
     visit.method::<prs::opening::Revert>();
     visit.method::<ci::List>();
@@ -140,6 +143,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<ci::acting::ActOnRun>();
     visit.method::<ci::acting::ActOnChecks>();
     visit.method::<ci::acting::Approve>();
+    visit.method::<ci::reading::ReadRun>();
+    visit.method::<ci::reading::Jobs>();
+    visit.method::<ci::reading::JobLog>();
+    visit.method::<ci::reading::CheckLogOf>();
     visit.method::<reviews::List>();
     visit.method::<reviews::Show>();
     visit.method::<reviews::Pending>();
@@ -242,6 +249,10 @@ pub fn each(visit: &mut impl Visit) {
     visit.method::<network::Revoke>();
     visit.method::<network::Devices>();
     visit.method::<network::RevokeAllDevices>();
+    visit.method::<views::Rows>();
+    visit.method::<views::ReadOverview>();
+    visit.method::<views::ReadSection>();
+    visit.method::<views::Labels>();
     visit.method::<subscriptions::Subscribe>();
     visit.method::<subscriptions::Unsubscribe>();
 }

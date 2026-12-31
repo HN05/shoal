@@ -182,27 +182,9 @@ pub async fn current_item(ctx: &Context, current: Current) -> Result<ItemRef> {
     crate::client::named_items::current(&ctx.paths, current, directory).await
 }
 
-/// The whole selector of the entity `current` names, as the daemon
-/// resolves it. The daemon names an item of the current repository without
-/// it, which a request sent without a space could not tell, so the
-/// repository resolves too.
 pub async fn current_selector(ctx: &Context, current: Current) -> Result<Selector> {
-    let selector = resolved(ctx, current).await?.selector;
-    in_current_repository(ctx, selector).await
-}
-
-/// `selector` with an issue, PR or CI run that names no repository in the
-/// one the current directory is in.
-pub async fn in_current_repository(ctx: &Context, mut selector: Selector) -> Result<Selector> {
-    if let Selector::Pr(item) | Selector::Issue(item) | Selector::Ci(item) = &mut selector
-        && item.repository.is_none()
-    {
-        item.repository = match resolved(ctx, Current::Repository).await?.selector {
-            Selector::Repository(number) => Some(number),
-            _ => None,
-        };
-    }
-    Ok(selector)
+    let directory = current_directory()?;
+    crate::client::view_paths::current_selector(&ctx.paths, current, directory.as_deref()).await
 }
 
 async fn resolved(ctx: &Context, current: Current) -> Result<Resolved> {

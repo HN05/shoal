@@ -223,6 +223,24 @@ fn params(method: &str) -> Value {
         "shoal/skills/list" => json!({}),
         "shoal/skills/add" => json!({"path": "/tmp/notes/SKILL.md", "source": "team"}),
         "shoal/skills/remove" => json!({"name": "notes", "source": "team"}),
+        "shoal/views/rows" => json!({"paths": ["s1/progress"], "space": "s1"}),
+        "shoal/views/overview" => json!({"selector": "s1", "space": "s1"}),
+        "shoal/views/read_section" => {
+            json!({"selector": "s1", "section": "progress", "space": "s1"})
+        }
+        "shoal/views/labels" => json!({"target": "s1", "space": "s1"}),
+        "shoal/items/view" => json!({
+            "items": {"kind": "one", "item": "https://example.com/o/r/issues/1"},
+            "space": "s1",
+        }),
+        "shoal/prs/review_thread" => {
+            json!({"item": "https://example.com/o/r/pull/1", "post": 1, "space": "s1"})
+        }
+        "shoal/ci/run" | "shoal/ci/jobs" => json!({"run": "ci7", "space": "s1"}),
+        "shoal/ci/job_log" => json!({"run": "ci7", "job": {"name": "build"}, "space": "s1"}),
+        "shoal/ci/check_log" => {
+            json!({"check": "build", "pr": "https://example.com/o/r/pull/1", "space": "s1"})
+        }
         "shoal/triggers/list" => json!({"space": "s1"}),
         "shoal/triggers/pause" | "shoal/triggers/resume" => {
             json!({"name": "nightly", "space": "s1"})
