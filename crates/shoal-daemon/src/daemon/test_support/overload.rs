@@ -2,7 +2,7 @@
 //! workspace, and on request a chat, whose agents restore through a
 //! configured command, and the tracked agents and commands the tests start
 //! in them.
-use shoal_core::test_support::stalls::guard;
+use shoal_core::test_support::{stalls::guard, steps::Steps};
 use std::{
     fs::{self, OpenOptions},
     future::Future,
@@ -74,14 +74,23 @@ pub type Fixture = (
 );
 
 pub async fn fixture() -> Fixture {
-    workspace_fixture(false).await
+    fixture_reporting(&Steps::unwatched()).await
+}
+
+/// [`fixture`], which tells `steps` each step it reaches.
+pub async fn fixture_reporting(steps: &Steps) -> Fixture {
+    workspace_fixture(false, steps).await
 }
 
 pub async fn seeded_fixture() -> Fixture {
-    workspace_fixture(true).await
+    workspace_fixture(true, &Steps::unwatched()).await
 }
 
-async fn workspace_fixture(seed: bool) -> Fixture {
+/// The file in the temporary directory whose lock the fixtures take turns
+/// through.
+pub const FIXTURE_LOCK: &str = "shoal-overload-tests.lock";
+
+async fn workspace_fixture(seed: bool, steps: &Steps) -> Fixture {
     // Native ownership scans cover the whole process table. Another fixture's
     // terminating process may have an unreadable environment before it
     // disappears, so fixtures take turns through a file lock, which tests in
@@ -91,8 +100,9 @@ async fn workspace_fixture(seed: bool) -> Fixture {
         .truncate(false)
         .read(true)
         .write(true)
-        .open(std::env::temp_dir().join("shoal-overload-tests.lock"))
+        .open(std::env::temp_dir().join(FIXTURE_LOCK))
         .unwrap();
+    steps.reach("waiting for the fixture lock");
     let process_file_guard = tokio::task::spawn_blocking({
         let process_file = process_file;
         move || {
@@ -102,7 +112,9 @@ async fn workspace_fixture(seed: bool) -> Fixture {
     })
     .await
     .unwrap();
+    steps.reach("opening the manager");
     let (root, manager) = manager().await;
+    steps.reach("registering the repository");
     let repo = if seed {
         super::seeds::output_seed(&manager, root.path()).await
     } else {
@@ -113,7 +125,9 @@ async fn workspace_fixture(seed: bool) -> Fixture {
             .await
             .unwrap()
     };
+    steps.reach("configuring the daemon");
     configure_fixture(&manager, "[cleanup]\ngrace_minutes = 0").await;
+    steps.reach("creating the workspace");
     let workspace = manager
         .create_workspace(&repo.id, "load".into(), None, None, None)
         .await

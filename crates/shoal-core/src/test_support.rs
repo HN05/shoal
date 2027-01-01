@@ -19,6 +19,7 @@ pub mod properties;
 pub mod replay;
 mod repositories;
 pub mod stalls;
+pub mod steps;
 pub mod subvolumes;
 #[cfg(test)]
 mod tests;

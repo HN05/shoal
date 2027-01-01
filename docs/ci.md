@@ -144,8 +144,9 @@ waits for and the future, `receive` a channel, `wait_while` a `Condvar`, and
 out, which a probe under `TMPDIR` measures, and a test that hangs while the
 machine keeps up fails after a minute with a panic that names the wait and
 its caller. A wait on a child process that runs guarded waits of its own
-takes a longer limit through `guard_within` or `receive_within`. The time
-limit of the daemon's [file access
+takes a longer limit through `guard_within` or `receive_within`. Such a child
+can name its own hang: `test_support::steps` prints the step it has reached,
+from a thread that a blocked runtime does not hold. The time limit of the daemon's [file access
 checks](design/repositories.md#stalled-directories) leaves stalls out the same
 way in test builds.
 

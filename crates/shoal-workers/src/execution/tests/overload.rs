@@ -7,12 +7,16 @@ use rustix::{
     process::{Pid, Signal},
 };
 use shoal_core::execution::recovery::LastSessionExt;
-use shoal_core::test_support::stalls::{HANG_LIMIT, guard, guard_within};
+use shoal_core::test_support::{
+    stalls::{HANG_LIMIT, guard, guard_within},
+    steps::Steps,
+};
 use shoal_daemon::test_daemon::{
     Manager, StopRequest,
     overload::{
-        Site, chat_fixture, configure_disk_fixture, configure_fixture, execution_agent, fixture,
-        record_group, report_session, serve_fixture, wait_launched, wait_paused, wait_started,
+        FIXTURE_LOCK, Site, chat_fixture, configure_disk_fixture, configure_fixture,
+        execution_agent, fixture, fixture_reporting, record_group, report_session, serve_fixture,
+        wait_launched, wait_paused, wait_started,
     },
 };
 use shoal_ids::{execution_ids::ExecutionId, queue_entry_ids::QueueEntryId};
@@ -212,6 +216,38 @@ async fn a_chat_restored_after_a_move_opens_with_where_it_moved() {
     );
 }
 
+const STEP_LIMIT_MS: &str = "SHOAL_TEST_STEP_LIMIT_MS";
+
+#[tokio::test]
+async fn a_moved_chat_restore_that_hangs_names_its_step() {
+    use tokio::io::AsyncBufReadExt as _;
+    let root = tempfile::tempdir().unwrap();
+    let held = fs::File::create(root.path().join(FIXTURE_LOCK)).unwrap();
+    held.lock().unwrap();
+    let mut command = crate::test_support::isolated_test(
+        root.path(),
+        "execution::tests::overload::moved_chat_restore_child",
+    );
+    command
+        .env("TMPDIR", root.path())
+        .env(STEP_LIMIT_MS, "1")
+        .stderr(std::process::Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let mut lines = tokio::io::BufReader::new(child.stderr.take().unwrap()).lines();
+    // The limit may pass before the child reaches the lock or after it.
+    guard("the child's report of the lock", async {
+        loop {
+            let line = lines.next_line().await.unwrap();
+            let line = line.expect("the child ended without naming the lock");
+            if line.ends_with(": waiting for the fixture lock") {
+                break;
+            }
+        }
+    })
+    .await;
+    child.kill().await.unwrap();
+}
+
 /// The restore that continues a chat on the machine a move took it to, as
 /// the agent queue runs it there once the move tells the chat where it is.
 #[tokio::test]
@@ -220,7 +256,12 @@ async fn moved_chat_restore_child() {
     if std::env::var_os("SHOAL_TEST_HELPER").is_none() {
         return;
     }
-    let (_root, manager, workspace, serving) = fixture().await;
+    let limit = std::env::var(STEP_LIMIT_MS).map_or(HANG_LIMIT, |limit| {
+        Duration::from_millis(limit.parse().unwrap())
+    });
+    let steps = Steps::watch(limit, "starting");
+    let (_root, manager, workspace, serving) = fixture_reporting(&steps).await;
+    steps.reach("reading the repository");
     let paths = CommandPaths::new(manager.paths.clone(), None);
     let checkout = manager
         .repositories
@@ -233,6 +274,7 @@ async fn moved_chat_restore_child() {
         "[agents.profiles.claude]\ncommand = ['claude-fixture', '{args}']\n",
     )
     .unwrap();
+    steps.reach("starting the chat");
     let chat = manager
         .start_chat(
             workspace.repository_id().clone().into(),
@@ -243,10 +285,12 @@ async fn moved_chat_restore_child() {
         .await
         .unwrap();
     let moved = "Your space moved here from machine shoal; your session continues on this machine.";
+    steps.reach("queueing the alert");
     (manager.agents)
         .queue_agent_message(&*manager, &chat.id, AlertKind::SpaceMoved, moved.into())
         .await
         .unwrap();
+    steps.reach("reading the chat's records");
     let records = crate::homes::records(&paths, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
@@ -260,6 +304,7 @@ async fn moved_chat_restore_child() {
         turn: Some(crate::state::AgentState::Idle),
     };
 
+    steps.reach("resolving the restore");
     let recovery = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),
         records.home().unwrap(),
@@ -270,6 +315,7 @@ async fn moved_chat_restore_child() {
     .await
     .unwrap();
 
+    steps.reach("shutting down");
     let prompt = recovery.command.last().unwrap().to_string_lossy();
     assert!(
         prompt.contains(&format!("- space_moved from Shoal: {moved}")),
