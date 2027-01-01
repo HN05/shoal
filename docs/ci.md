@@ -273,20 +273,18 @@ the tools the tests spawn.
 ## The flaky-test hunt
 
 Nightly [flaky.yml](../.forgejo/workflows/flaky.yml) repeats the whole suite
-on Linux and on macOS and updates the flaky test report, one issue with a
-section per platform. The run log holds each failure's output.
+on Linux and on macOS. Each platform's job opens a new issue when a test
+failed or a round broke. The run log holds each failure's output.
 [flaky_rounds.py](../scripts/flaky_rounds.py) runs half the rounds without
 load and half beside one busy loop per CPU, since many tests fail only when
 they get too little CPU time. On Linux, the tests and the loops of a loaded
 round share half the CPUs, so the runner's other work keeps the rest. macOS
 cannot limit a process to some CPUs.
 
-The macos job starts after the linux job and publishes both sections, so
-neither overwrites the other. Until a Mac has run its rounds, the report says
-that macOS has none. The next night cancels a job that still waits for a Mac.
+The next night cancels a job that still waits for a Mac.
 
 To hunt on a branch, dispatch it with `--input rounds=1`. Only a run on main
-updates the issue. To repeat single tests, use
+opens issues. To repeat single tests, use
 [repeat_tests.py](../scripts/repeat_tests.py).
 
 ## Other workflows
@@ -300,5 +298,6 @@ the workflow and branch you need.
 - Nightly `flaky.yml` [hunts flaky tests](#the-flaky-test-hunt).
 - Nightly `crates.yml` checks packages alone on musl, with and without tests,
   so feature unification cannot mask a missing dependency. It also checks
-  opted-in Wasm crates. Treat a nightly failure as an ordinary bug.
+  opted-in Wasm crates. Each failed run opens a new issue. Treat it as an
+  ordinary bug.
 - Nightly `specs.yml` checks [the specs](#the-specs).

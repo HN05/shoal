@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 """Repeat the whole test suite to find flaky tests, half the rounds under load,
-and write this platform's section of the flaky test report.
+and write what they found as Markdown.
 
-  python3 scripts/flaky_rounds.py --rounds 5 --section section.md
+  python3 scripts/flaky_rounds.py --rounds 5 --findings findings.md
 
 Each condition gets --rounds rounds. A loaded round runs one busy loop per CPU
 of the tests. On Linux the tests and the loops share half the CPUs, which
 leaves the rest of the machine alone.
 
 The log holds each failure's output. It exits with 1 when a test failed, and
-with 2 when a round broke. The section is written either way."""
+with 2 when a round broke. The findings are written either way."""
 import argparse
 import os
-import platform
 import re
 import sys
 import tempfile
@@ -24,10 +23,7 @@ from private_outputs import NoOutputs, private_outputs
 from repeat_tests import BrokenRound, Nextest
 from stall_tests import KeeperEnded, KeeperProcess
 
-PLATFORMS = {"Darwin": "macOS"}
 TIMED_OUT = "test timeout"
-# The section passes between jobs in an environment variable, which Linux
-# limits to 128 KiB.
 LISTED_TESTS = 100
 NEXTEST_ARGUMENTS = ["--locked"]
 NAME_LENGTH = 300
@@ -111,10 +107,10 @@ def code(text, length):
     return f"`{text}`"
 
 
-def section(name, plain, loaded):
-    """The report's section on the platform `name`."""
+def findings(plain, loaded):
+    """The hunts' failed tests and broken rounds, as Markdown."""
     rounds = len(plain.failures) + len(loaded.failures)
-    lines = [f"### {name}", ""]
+    lines = []
     if broken := plain.broken + loaded.broken:
         lines += ["> [!WARNING]",
                   f"> {broken} of {rounds} rounds failed without a failing test to account for it: "
@@ -126,7 +122,10 @@ def section(name, plain, loaded):
     if not first:
         return "\n".join([*lines, f"No test failed in {len(plain.failures)} rounds without load "
                                   f"and {len(loaded.failures)} under load.", ""])
-    lines += ["| Test | Failed without load | Failed under load | First failure |",
+    lines += ["A test listed here failed on unchanged code, so it is flaky. "
+              "The run log holds its output.",
+              "",
+              "| Test | Failed without load | Failed under load | First failure |",
               "| --- | --- | --- | --- |"]
     tests = sorted(first, key=lambda test: (-sum(test in failed for failed in
                                                  plain.failures + loaded.failures), test))
@@ -161,14 +160,13 @@ def main(argv):
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--rounds", type=repeat_tests.positive(int), required=True, metavar="N",
                         help="how many rounds to run without load, and how many under load")
-    parser.add_argument("--section", type=Path, required=True, metavar="FILE",
-                        help="where to write this platform's section of the report")
+    parser.add_argument("--findings", type=Path, required=True, metavar="FILE",
+                        help="where to write what the rounds found")
     options = parser.parse_args(argv)
     repeat_tests.stop_on_signals()
     with tempfile.TemporaryDirectory(prefix="flaky-rounds-") as directory:
         hunts = run(options.rounds, directory)
-    system = platform.system()
-    options.section.write_text(section(PLATFORMS.get(system, system), *hunts))
+    options.findings.write_text(findings(*hunts))
     return exit_status(hunts)
 
 

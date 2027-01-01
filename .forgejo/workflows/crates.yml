@@ -8,11 +8,6 @@ on:
     - cron: '23 3 * * *'
   workflow_dispatch:
 
-concurrency:
-  group: crates
-  # Two failed runs could each open an issue.
-  cancel-in-progress: false
-
 env:
   RUSTFLAGS: '-D warnings'
   # As in the other jobs that build in target directory slots (docs/ci.md#target-directory-slots).
@@ -57,7 +52,7 @@ jobs:
           }
           check_each_crate 2>&1 | tee crates.log
 
-      - name: Open or comment on the failure issue
+      - name: Open an issue for the failure
         if: failure()
         env:
           # Forgejo's run URL takes the run number, not the internal run id.
@@ -68,7 +63,7 @@ jobs:
           FORGE_TOKEN: ${{ github.token }}
           CHECK: The nightly crates check
           RERUN: shoal ci run crates.yml --branch main
-          ISSUE_MODE: failure
+          ISSUE_MODE: new
           ISSUE_TITLE: Nightly crates check failed
           ISSUE_LABELS: area/infra,type/bug,ready
         run: |

@@ -1,6 +1,4 @@
-# docs/ci.md describes this workflow. The macos job starts once the linux job
-# has ended and publishes both platforms' sections, so the two never write the
-# issue at once.
+# docs/ci.md describes this workflow.
 
 name: flaky
 
@@ -31,8 +29,8 @@ env:
   SOURCE: ${{ github.server_url }}/${{ github.repository }}/src/branch/main/.forgejo/workflows/flaky.yml
   FORGE_API: ${{ github.api_url }}
   FORGE_REPO: ${{ github.repository }}
-  ISSUE_TITLE: Flaky test report
-  ISSUE_LABELS: area/infra,tracking
+  ISSUE_MODE: new
+  ISSUE_LABELS: area/infra,type/test,ready
 
 jobs:
   linux:
@@ -40,8 +38,9 @@ jobs:
     runs-on: [shoal, linux]
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 240
-    outputs:
-      section: ${{ steps.rounds.outputs.section }}
+    env:
+      PLATFORM: Linux
+      ISSUE_TITLE: Nightly flaky-test hunt failed on Linux
     defaults:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
@@ -50,35 +49,30 @@ jobs:
         run: .forgejo/scripts/check-toolchain.sh
 
       - name: Run the suite repeatedly
-        id: rounds
-        run: .forgejo/scripts/flaky-rounds.sh
+        run: python3 scripts/flaky_rounds.py --rounds "$ROUNDS" --findings findings.md
 
       - name: Report
-        env:
-          LINUX: ${{ steps.rounds.outputs.section }}
+        if: failure()
         run: |
-          .forgejo/scripts/flaky-report.sh > report.md
+          .forgejo/scripts/flaky-report.sh findings.md > report.md
           cat report.md
 
-      - name: Publish into the evergreen issue
-        if: github.ref == 'refs/heads/main'
+      - name: Open an issue for the failure
+        if: failure() && github.ref == 'refs/heads/main'
         env:
           FORGE_TOKEN: ${{ github.token }}
         run: .forgejo/scripts/publish-report.sh report.md
 
-      - name: Fail if a test failed or a round broke
-        run: exit "$ROUNDS_STATUS"
-
   macos:
     name: flaky-test hunt (macos)
-    needs: linux
-    # What the linux job found must not keep the Mac from its rounds.
-    if: "!cancelled()"
     # The Mac's plain Forgejo runner also registers `macos`, and runs no
     # workspace.
     runs-on: [shoal, macos]
     # A Shoal runner never stops a running job on its own.
     timeout-minutes: 240
+    env:
+      PLATFORM: macOS
+      ISSUE_TITLE: Nightly flaky-test hunt failed on macOS
     defaults:
       run:
         working-directory: ${{ env.SHOAL_WORKSPACE_PATH }}
@@ -87,22 +81,16 @@ jobs:
         run: .forgejo/scripts/check-toolchain.sh
 
       - name: Run the suite repeatedly
-        id: rounds
-        run: .forgejo/scripts/flaky-rounds.sh
+        run: python3 scripts/flaky_rounds.py --rounds "$ROUNDS" --findings findings.md
 
       - name: Report
-        env:
-          LINUX: ${{ needs.linux.outputs.section }}
-          MACOS: ${{ steps.rounds.outputs.section }}
+        if: failure()
         run: |
-          .forgejo/scripts/flaky-report.sh > report.md
+          .forgejo/scripts/flaky-report.sh findings.md > report.md
           cat report.md
 
-      - name: Publish into the evergreen issue
-        if: github.ref == 'refs/heads/main'
+      - name: Open an issue for the failure
+        if: failure() && github.ref == 'refs/heads/main'
         env:
           FORGE_TOKEN: ${{ github.token }}
         run: .forgejo/scripts/publish-report.sh report.md
-
-      - name: Fail if a test failed or a round broke
-        run: exit "$ROUNDS_STATUS"

@@ -80,13 +80,13 @@ class DescribeTests(unittest.TestCase):
         self.assertEqual(flaky_rounds.describe(Failure("test abort", "")), "test abort")
 
 
-class SectionTests(unittest.TestCase):
+class FindingsTests(unittest.TestCase):
     def test_counts_each_tests_failures_by_condition_most_frequent_first(self):
         plain = Hunt([{}, {FOO: PANICKED}], 0)
         loaded = Hunt([{BAR: Failure("test timeout", "")},
                        {BAR: PANICKED, FOO: Failure("test abort", "")}, {BAR: PANICKED}], 0)
-        self.assertEqual(flaky_rounds.section("macOS", plain, loaded), """\
-### macOS
+        self.assertEqual(flaky_rounds.findings(plain, loaded), """\
+A test listed here failed on unchanged code, so it is flaky. The run log holds its output.
 
 | Test | Failed without load | Failed under load | First failure |
 | --- | --- | --- | --- |
@@ -95,18 +95,19 @@ class SectionTests(unittest.TestCase):
 """)
 
     def test_says_that_no_test_failed(self):
-        self.assertEqual(flaky_rounds.section("Linux", Hunt([{}] * 5, 0), Hunt([{}] * 3, 0)),
-                         "### Linux\n\nNo test failed in 5 rounds without load and 3 under load.\n")
+        self.assertEqual(flaky_rounds.findings(Hunt([{}] * 5, 0), Hunt([{}] * 3, 0)),
+                         "No test failed in 5 rounds without load and 3 under load.\n")
 
-    def test_warns_of_broken_rounds(self):
-        self.assertIn("> [!WARNING]\n> 3 of 4 rounds failed without a failing test",
-                      flaky_rounds.section("Linux", Hunt([{}, {}], 1), Hunt([{}, {}], 2)))
+    def test_warns_of_broken_rounds_without_calling_a_test_flaky(self):
+        found = flaky_rounds.findings(Hunt([{}, {}], 1), Hunt([{}, {}], 2))
+        self.assertIn("> [!WARNING]\n> 3 of 4 rounds failed without a failing test", found)
+        self.assertNotIn("flaky", found)
 
-    def test_a_suite_that_fails_whole_still_fits_the_environment(self):
+    def test_a_suite_that_fails_whole_lists_only_some_tests(self):
         long = Failure("test timeout", f"thread 'a' panicked at {'é' * 500}:\n{'|' * 500}")
         failed = {("core", f"tests::{number}::{'é' * 400}"): long for number in range(5000)}
-        found = flaky_rounds.section("Linux", Hunt([failed], 0), Hunt([failed], 0))
-        self.assertLess(len(found.encode()), 128 * 1024)
+        found = flaky_rounds.findings(Hunt([failed], 0), Hunt([failed], 0))
+        self.assertEqual(found.count("| `core tests::"), 100)
         self.assertIn("4900 more tests failed.", found)
 
 
@@ -114,7 +115,7 @@ class RunTests(unittest.TestCase):
     """The whole script, beside a stand-in for nextest."""
 
     def run_script(self, rounds, build=0):
-        """The status, log and section of a run of two rounds each, and whether
+        """The status, log and findings of a run of two rounds each, and whether
         each round ran beside busy loops."""
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -124,38 +125,38 @@ class RunTests(unittest.TestCase):
             (directory / "rounds").write_text("\n".join(rounds))
             loops = directory / "loops"
             loops.touch()
-            section = directory / "section.md"
+            findings = directory / "findings.md"
             script = subprocess.run(
-                [sys.executable, flaky_rounds.__file__, "--rounds", "2", "--section",
-                 str(section)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                [sys.executable, flaky_rounds.__file__, "--rounds", "2", "--findings",
+                 str(findings)], text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 env={**os.environ, "BUILD": str(build), "ROUNDS_FILE": str(directory / "rounds"),
                      "LOOPS_FILE": str(loops), "TMPDIR": str(directory),
                      "PATH": f"{directory}{os.pathsep}{os.environ['PATH']}"})
-            return script.returncode, script.stdout, section.read_text(), loops.read_text().split()
+            return script.returncode, script.stdout, findings.read_text(), loops.read_text().split()
 
     def test_the_second_half_of_the_rounds_runs_beside_busy_loops(self):
-        status, log, section, loops = self.run_script(["0"] * 4)
+        status, log, findings, loops = self.run_script(["0"] * 4)
         self.assertEqual(status, 0, log)
         self.assertEqual(loops, ["False", "False", "True", "True"])
-        self.assertIn("No test failed in 2 rounds without load and 2 under load.", section)
+        self.assertIn("No test failed in 2 rounds without load and 2 under load.", findings)
 
     def test_reports_a_test_that_fails_only_under_load(self):
-        status, log, section, _ = self.run_script(["0", "0", "0", "100 test timeout"])
+        status, log, findings, _ = self.run_script(["0", "0", "0", "100 test timeout"])
         self.assertEqual(status, 1, log)
-        self.assertIn("| `core a` | 0 of 2 | 1 of 2 | timed out |", section)
+        self.assertIn("| `core a` | 0 of 2 | 1 of 2 | timed out |", findings)
         self.assertIn("::group::core a: test timeout", log)
 
     def test_goes_on_after_a_killed_round_and_logs_the_failures_it_had_found(self):
-        status, log, section, loops = self.run_script(["137 test abort", "100", "0", "0"])
+        status, log, findings, loops = self.run_script(["137 test abort", "100", "0", "0"])
         self.assertEqual((status, len(loops)), (2, 4), log)
-        self.assertIn("> 2 of 4 rounds failed without a failing test", section)
+        self.assertIn("> 2 of 4 rounds failed without a failing test", findings)
         self.assertIn("round 1 of 2 broke: nextest exited with status 137:\nFAIL core a\n"
                       "  thread 'a' panicked at src/lib.rs:1:1:", log)
 
     def test_a_failed_build_breaks_every_round(self):
-        status, log, section, loops = self.run_script([], build=101)
+        status, log, findings, loops = self.run_script([], build=101)
         self.assertEqual((status, loops), (2, []), log)
-        self.assertIn("> 4 of 4 rounds failed without a failing test", section)
+        self.assertIn("> 4 of 4 rounds failed without a failing test", findings)
         self.assertIn("the build exited with status 101", log)
 
 

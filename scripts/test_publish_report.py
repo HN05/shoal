@@ -88,6 +88,13 @@ class PublishReportTests(unittest.TestCase):
         self.assertEqual(changes, [{"method": "POST", "url": f"{API}/repos/o/r/issues", "data": {
             "title": "Nightly crates check failed", "body": "failed\n", "labels": [1, 3]}}])
 
+    def test_new_opens_an_issue_beside_an_open_one_with_its_title(self):
+        result, changes = self.publish("failed\n", [issue(8, "Nightly crates check failed")], ISSUE_MODE="new",
+                                       ISSUE_TITLE="Nightly crates check failed", ISSUE_LABELS="area/infra,ready")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(changes, [{"method": "POST", "url": f"{API}/repos/o/r/issues", "data": {
+            "title": "Nightly crates check failed", "body": "failed\n", "labels": [1, 3]}}])
+
     def test_an_unknown_mode_is_refused(self):
         result, changes = self.publish("failed\n", [], ISSUE_MODE="evergreen")
         self.assertEqual(result.returncode, 2)

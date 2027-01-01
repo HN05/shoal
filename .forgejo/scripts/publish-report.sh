@@ -1,13 +1,14 @@
 #!/usr/bin/env sh
-# Publishes the body file into one open issue, or opens one with ISSUE_TITLE
-# and ISSUE_LABELS. ISSUE_MODE picks the issue and the update:
+# Publishes the body file as an issue. ISSUE_MODE says where:
 #
+# - `new`: always opens an issue with ISSUE_TITLE and ISSUE_LABELS.
 # - `report`, the default: replaces the body of the open issue whose body
 #   starts with the body file's first line, an HTML comment.
 # - `failure`: comments with the body on the open issue titled ISSUE_TITLE,
 #   which keeps the plan an agent writes into the issue's body.
 #
-# The oldest match wins, so a stray duplicate cannot take over.
+# Without a match, the last two open an issue as `new` does. The oldest match
+# wins, so a stray duplicate cannot take over.
 set -eu
 
 [ $# -eq 1 ] || {
@@ -26,6 +27,7 @@ ISSUE_LABELS=${ISSUE_LABELS:-}
 ISSUE_MODE=${ISSUE_MODE:-report}
 
 case "$ISSUE_MODE" in
+  new) match='' ;;
   report)
     marker=$(head -n 1 "$body")
     case "$marker" in
@@ -43,7 +45,7 @@ case "$ISSUE_MODE" in
     match='.title == $key'
     ;;
   *)
-    echo "publish-report: ISSUE_MODE is neither report nor failure: $ISSUE_MODE" >&2
+    echo "publish-report: ISSUE_MODE is not new, report or failure: $ISSUE_MODE" >&2
     exit 2
     ;;
 esac
@@ -71,7 +73,7 @@ trap 'rm -rf "$work"' EXIT
 # search pages to the end, and fails at the page cap.
 number=''
 page=1
-while [ "$page" -le 20 ]; do
+while [ -n "$match" ] && [ "$page" -le 20 ]; do
   api GET "repos/$FORGE_REPO/issues?state=open&type=issues&sort=oldest&limit=50&page=$page" >"$work/issues.json"
   [ "$(jq 'length' "$work/issues.json")" -gt 0 ] || break
   number=$(jq -r --arg key "$key" \
