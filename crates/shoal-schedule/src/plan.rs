@@ -10,8 +10,10 @@ use shoal_protocol::time::UnixTime;
 mod claim;
 mod held_up;
 mod ledger;
+mod renewed;
 
 pub use held_up::HeldUp;
+pub use renewed::times_differ;
 
 use claim::Claim;
 use ledger::{Earliest, Kept, Ledger};
@@ -135,6 +137,10 @@ pub struct Waiting {
     /// Whether it still waits though it was due to start, as [`HeldUp`] says.
     /// Until then, work may also pass it that ends before its booked start.
     pub late: bool,
+    /// Whether its forecast rose since it was overdue, as [`HeldUp`] says.
+    /// What passed it may then hold it up, so nothing more passes it while it
+    /// has no due time to come.
+    pub grown: bool,
     /// Whether the machine was cleared for it before. That happens once for
     /// work that may need all that agents leave, or more.
     pub cleared: bool,
@@ -291,7 +297,7 @@ struct Planner<'a> {
     placed: Vec<Placed<'a>>,
     ledger: Ledger,
     promises: Vec<Promise>,
-    /// The overdue work that nothing may pass, since it runs alone.
+    /// The overdue work that nothing may pass.
     clearing_for: Option<Work>,
 }
 
@@ -344,9 +350,7 @@ impl<'a> Planner<'a> {
         if entry.entry.unfamiliar
             && let Some(other) = self.observed_first()
         {
-            if entry.protected() {
-                self.promise(entry, need, None);
-            }
+            self.protect(entry, need, None);
             return Place::Unbooked(Unbooked::Unfamiliar(other));
         }
         let promises = self.promises.iter().map(|promise| &promise.kept);
@@ -372,13 +376,30 @@ impl<'a> Planner<'a> {
                 (None, Place::Unbooked(waits_for))
             }
         };
-        if entry.protected() {
-            self.promise(entry, need, from);
-        }
+        self.protect(entry, need, from);
         if let Some(from) = from {
             self.take(entry, need, from);
         }
         place
+    }
+
+    /// Keep overdue work, `booked` from that step, from being held up further.
+    fn protect(&mut self, entry: Entry<'a>, need: &Need, booked: Option<usize>) {
+        if !entry.protected() {
+            return;
+        }
+        self.promise(entry, need, booked);
+        if entry.entry.grown {
+            self.clear_for(entry, booked);
+        }
+    }
+
+    /// Let nothing more start ahead of `entry`, `booked` from that step. Until
+    /// it is late, its booking keeps out what ends after that.
+    fn clear_for(&mut self, entry: Entry<'a>, booked: Option<usize>) {
+        if booked.is_none() || entry.entry.late {
+            self.clearing_for.get_or_insert(entry.work);
+        }
     }
 
     /// The start of an entry that gets no booking, none where it has to wait.
@@ -415,9 +436,8 @@ impl<'a> Planner<'a> {
                 Some(from) => (Some(from), self.booked(from, Limit::Memory)),
             },
         };
-        // Until it is late, its booking keeps out what ends after that.
-        if entry.protected() && (from.is_none() || entry.entry.late) && place != Place::Start {
-            self.clearing_for.get_or_insert(entry.work);
+        if entry.protected() && place != Place::Start {
+            self.clear_for(entry, from);
         }
         if let Some(from) = from {
             self.take(entry, &entry.entry.need, from);
@@ -484,9 +504,9 @@ impl<'a> Planner<'a> {
             .map(|other| other.work)
     }
 
-    /// Keep room for `entry`, which is `booked` from that step. Without a
-    /// booking the room is kept for good, since nothing says when the entry
-    /// will have used it.
+    /// Keep room for `entry`, which is `booked` from that step. The room is
+    /// kept for good: work that needs it once the entry should have ended could
+    /// still hold up an entry that starts later than booked.
     fn promise(&mut self, entry: Entry<'a>, need: &Need, booked: Option<usize>) {
         // Its booking alone keeps work that ends too late from passing.
         if booked.is_some() && !entry.entry.late {
@@ -506,8 +526,7 @@ impl<'a> Planner<'a> {
                 }
             }
         };
-        let lasts = ledger::steps(need.lasts).filter(|_| booked.is_some());
-        ledger.add(need, from, lasts.map(|steps| from + steps));
+        ledger.add(need, from, None);
         let booked = booked.is_some();
         self.promises.push(Promise {
             to: entry.work,

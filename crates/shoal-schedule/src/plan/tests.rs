@@ -66,6 +66,7 @@ fn waits(memory: Band, lasts: Option<u32>) -> Waiting {
         unfamiliar: false,
         overdue_since: None,
         late: false,
+        grown: false,
         cleared: false,
     }
 }
@@ -395,6 +396,25 @@ fn work_that_ends_in_time_passes_work_too_large_for_the_machine_until_it_is_late
     );
 }
 
+#[test]
+fn nothing_passes_a_grown_entry_while_another_build_without_a_forecast_runs() {
+    let running = [Running {
+        kind: Kind::Unfamiliar,
+        ..runs(4, None)
+    }];
+    let second = |grown| {
+        let first = Waiting {
+            unfamiliar: true,
+            grown,
+            ..overdue(build(21, 5))
+        };
+        plan(MACHINE, &running, &[first, build(1, 1)]).remove(1)
+    };
+    assert_eq!(second(false), Place::Start);
+    let kept = Place::Unbooked(Unbooked::KeptFor(Work::Waiting(0)));
+    assert_eq!(second(true), kept);
+}
+
 /// Beside agents that use every core, a build asks for none.
 #[test]
 fn agents_that_use_all_cpu_keep_no_build_from_starting() {
@@ -521,6 +541,7 @@ fn waiting() -> impl Strategy<Value = Vec<Waiting>> {
     let entry =
         (needs(), prop::option::weighted(0.3, 0_u64..3)).prop_map(|(need, since)| Waiting {
             late: since == Some(0),
+            grown: false,
             need,
             unfamiliar: false,
             overdue_since: since.map(|ago| NOW + Duration::from_secs(ago)),
@@ -585,6 +606,18 @@ fn simulated(most: u64) -> impl Strategy<Value = Simulated> {
     })
 }
 
+/// Builds that arrive later. Their forecasts may hold more or less from their
+/// fourth step on, and grow longer while they run.
+fn arriving(most: u64) -> impl Strategy<Value = Vec<Simulated>> {
+    let arriving =
+        (simulated(most), 1..=most, 0_u32..6).prop_map(|(run, then, revised)| Simulated {
+            then,
+            revised,
+            ..run
+        });
+    prop::collection::vec(arriving, 1..6)
+}
+
 /// A simulated run of an entry that became overdue.
 #[derive(Debug, Default)]
 struct Overtaken {
@@ -595,6 +628,9 @@ struct Overtaken {
     booked: Option<u32>,
     /// When the builds had ended that ran as that start came.
     late: Option<u32>,
+    /// When the builds had ended that ran once its forecast had risen and no
+    /// due time was to come.
+    cleared: Option<u32>,
     /// Whether its booked start moved later while each build kept to its
     /// forecast.
     moved: bool,
@@ -605,6 +641,7 @@ impl Overtaken {
         self.clear
             .max(self.booked.unwrap_or(0))
             .max(self.late.unwrap_or(0))
+            .max(self.cleared.unwrap_or(0))
     }
 }
 
@@ -615,6 +652,17 @@ fn simulate(
     room: Room,
     running: &[Simulated],
     first: &Simulated,
+    later: &[Simulated],
+) -> Overtaken {
+    simulate_renewed(room, running, std::slice::from_ref(first), later)
+}
+
+/// The same where a renewal gives the first entry the next of its `forecasts`
+/// in each step, over and over.
+fn simulate_renewed(
+    room: Room,
+    running: &[Simulated],
+    forecasts: &[Simulated],
     later: &[Simulated],
 ) -> Overtaken {
     let at = |step: u32| NOW + after(step);
@@ -628,6 +676,7 @@ fn simulate(
         queue.push(later[step as usize % later.len()].clone());
         let ends = runs.iter().map(|(from, run)| from + run.takes).max();
         let ends = ends.unwrap_or(step).max(step);
+        let first = &forecasts[step as usize % forecasts.len()];
         let overdue_since = held_up.found(at(step), first.foretold.map(after));
         if overdue_since.is_some() {
             overtaken.get_or_insert(Overtaken {
@@ -660,9 +709,12 @@ fn simulate(
             };
             waits(planned.holds(0), run.foretold)
         };
+        let need = held_up.plans(entry(first).need);
         let entries: Vec<Waiting> = std::iter::once(Waiting {
+            need,
             overdue_since,
             late,
+            grown: held_up.grown(),
             ..entry(first)
         })
         .chain(queue.iter().map(entry))
@@ -676,6 +728,13 @@ fn simulate(
             overtaken.moved |= last_booked.is_some_and(later);
         }
         last_booked = books.filter(|_| overdue_since.is_some());
+        let no_due_time_to_come = late || !matches!(places[0], Place::Booked { .. });
+        if let Some(overtaken) = overtaken.as_mut()
+            && held_up.grown()
+            && no_due_time_to_come
+        {
+            overtaken.cleared.get_or_insert(ends);
+        }
         match &places[0] {
             Place::Start => {
                 let overtaken = overtaken.unwrap_or(Overtaken {
@@ -798,6 +857,7 @@ proptest! {
                 need.demand.millicores = Some(flat(uses));
                 Waiting {
                     late: false,
+                    grown: false,
                     need,
                     unfamiliar,
                     overdue_since: overdue.then_some(NOW),
@@ -833,16 +893,44 @@ proptest! {
     /// time all that ran at that point have ended. Forecasts of ends may grow
     /// while builds run.
     #[test]
-    fn no_stream_of_later_arrivals_holds_an_entry_up_once_it_is_overdue(
+    fn no_stream_of_later_arrivals_holds_an_entry_up_once_it_overdue(
         held in 0_u64..10,
         running in prop::collection::vec(simulated(6), 0..3),
         first in simulated(14),
-        later in prop::collection::vec((simulated(24), 0_u32..6), 1..6),
+        later in arriving(24),
     ) {
-        let later: Vec<Simulated> = (later.into_iter())
-            .map(|(run, revised)| Simulated { revised, ..run })
-            .collect();
         let overtaken = simulate(small_beside(held), &running, &first, &later);
+        let started = overtaken.started;
+        prop_assert!(started.is_some_and(|started| started <= overtaken.by()), "{overtaken:?}");
+    }
+
+    /// However often its forecast is renewed, and whatever it then says, it
+    /// pushes an overdue entry back once at most: the entry starts by the
+    /// time the builds have ended that ran once its forecast had risen and its
+    /// due time had come or was unknown.
+    #[test]
+    fn renewed_forecasts_push_an_overdue_entry_back_once_at_most(
+        running in prop::collection::vec(simulated(6), 0..3),
+        forecasts in prop::collection::vec(simulated(20), 1..9),
+        later in arriving(24),
+    ) {
+        let overtaken = simulate_renewed(SMALL, &running, &forecasts, &later);
+        let started = overtaken.started;
+        prop_assert!(started.is_some_and(|started| started <= overtaken.by()), "{overtaken:?}");
+    }
+
+    #[test]
+    fn renewals_of_how_long_it_lasts_push_no_overdue_entry_back(
+        running in prop::collection::vec(simulated(6), 0..3),
+        entry in simulated(20),
+        lasts in prop::collection::vec(prop::option::weighted(0.8, 1_u32..9), 1..9),
+        later in arriving(24),
+    ) {
+        let forecasts: Vec<Simulated> = (lasts.into_iter())
+            .map(|foretold| Simulated { foretold, ..entry.clone() })
+            .collect();
+        let overtaken = simulate_renewed(SMALL, &running, &forecasts, &later);
+        prop_assert_eq!(overtaken.cleared, None);
         let started = overtaken.started;
         prop_assert!(started.is_some_and(|started| started <= overtaken.by()), "{overtaken:?}");
     }
@@ -884,13 +972,10 @@ proptest! {
     fn no_stream_of_later_arrivals_holds_up_an_entry_too_large_for_the_machine(
         running in prop::collection::vec(simulated(12), 0..3),
         first in simulated(16),
-        later in prop::collection::vec((simulated(30), 0_u32..6), 1..6),
+        later in arriving(30),
     ) {
         let bytes = MACHINE.memory + first.bytes;
         let first = Simulated { bytes, then: bytes, ..first };
-        let later: Vec<Simulated> = (later.into_iter())
-            .map(|(run, revised)| Simulated { revised, ..run })
-            .collect();
         let overtaken = simulate(SMALL, &running, &first, &later);
         let started = overtaken.started;
         prop_assert!(started.is_some_and(|started| started <= overtaken.by()), "{overtaken:?}");

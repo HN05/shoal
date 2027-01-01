@@ -731,6 +731,11 @@ still follows [Bookings](#bookings) above.
   fits. One whose likely demand is larger than the machine starts once no
   other build runs. From its due time on, and while there is none, nothing
   passes it.
+- **Renewals of overdue work.** They move no due time. A demand within a
+  twentieth of the one planned before changes nothing. Once it rises further,
+  what already passed the entry may hold it up. From then on, unless its due
+  time is still to come, nothing more passes it. So renewals push it back once
+  at most, by as long as the builds then running take.
 - **Measured room.** A start needs room measured free as well as forecast.
   While that is short, the entry keeps its claim on what running builds free.
 - **Long queues.** A pass books a limited number of entries, and every overdue

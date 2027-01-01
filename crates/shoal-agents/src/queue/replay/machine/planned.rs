@@ -355,7 +355,8 @@ impl Machine {
         let late = held_up.late(self.now);
         let foreseen = work.foreseen(foretold.map(|foretold| foretold.need), self.assumed());
         plan::Waiting {
-            need: foreseen.need,
+            need: held_up.plans(foreseen.need),
+            grown: held_up.grown(),
             unfamiliar: foreseen.unfamiliar,
             overdue_since,
             late,

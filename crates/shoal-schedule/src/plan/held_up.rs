@@ -3,6 +3,11 @@ use std::time::Duration;
 
 use shoal_protocol::time::UnixTime;
 
+use super::{
+    Need,
+    renewed::{demands_differ, exceeds},
+};
+
 /// How long work may be held up where nothing says how long it takes.
 const WITHOUT_DURATION: Duration = Duration::from_secs(10 * 60);
 
@@ -16,6 +21,9 @@ pub struct HeldUp {
     overdue_since: Option<UnixTime>,
     /// The first start it was booked for once it was overdue.
     due: Option<UnixTime>,
+    /// What it is planned to need since it was overdue.
+    planned: Option<Need>,
+    grown: bool,
 }
 
 impl HeldUp {
@@ -30,6 +38,32 @@ impl HeldUp {
             self.overdue_since.get_or_insert(now);
         }
         self.overdue_since
+    }
+
+    /// What to plan it for where its newest forecast says `need`. Once it is
+    /// overdue, a demand much like the one planned before changes nothing, so
+    /// that small renewals never push it back.
+    pub fn plans(&mut self, need: Need) -> Need {
+        if self.overdue_since.is_none() {
+            return need;
+        }
+        let planned = match self.planned.take() {
+            Some(before) if !demands_differ(&before.demand, &need.demand) => Need {
+                demand: before.demand,
+                ..need
+            },
+            before => {
+                self.grown |= before.is_some_and(|before| exceeds(&need.demand, &before.demand));
+                need
+            }
+        };
+        self.planned = Some(planned.clone());
+        planned
+    }
+
+    /// Whether it was planned to need more at any time since it was overdue.
+    pub fn grown(&self) -> bool {
+        self.grown
     }
 
     /// Its start was planned for `at`. The first such start since it became
@@ -50,11 +84,15 @@ impl HeldUp {
         self.seen = None;
         self.overdue_since = None;
         self.due = None;
+        self.planned = None;
+        self.grown = false;
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use shoal_curves::{Band, Demand, Profile};
+
     use super::*;
 
     const START: UnixTime = UnixTime::from_seconds(1_798_000_000);
@@ -107,5 +145,39 @@ mod tests {
         );
         held.interrupted();
         assert!(!held.late(at(500)));
+    }
+
+    fn needing(memory: u64, lasts: u64) -> Need {
+        let band = Band {
+            likely: Profile::flat(memory),
+            high: Profile::flat(2 * memory),
+        };
+        Need {
+            demand: Demand {
+                memory: band,
+                millicores: None,
+            },
+            lasts: Some(Duration::from_secs(lasts)),
+            change: None,
+        }
+    }
+
+    #[test]
+    fn a_renewed_forecast_moves_no_due_time_and_counts_once_it_differs() {
+        let mut held = HeldUp::default();
+        let mut pass = |seconds, memory, takes| {
+            held.found(at(seconds), Some(Duration::from_secs(takes)));
+            let need = held.plans(needing(memory, takes));
+            held.booked(at(seconds + 100));
+            let likely = need.demand.memory.likely.highest();
+            (likely, held.grown(), held.late(at(171)))
+        };
+        assert_eq!(pass(0, 1000, 60), (1000, false, false));
+        assert_eq!(pass(50, 1500, 60), (1500, false, false));
+        assert_eq!(pass(70, 1000, 60), (1000, false, true));
+        assert_eq!(pass(80, 1040, 600), (1000, false, true));
+        assert_eq!(pass(90, 800, 600), (800, false, true));
+        assert_eq!(pass(95, 1000, 600), (1000, true, true));
+        assert_eq!(pass(99, 500, 600), (500, true, true));
     }
 }
