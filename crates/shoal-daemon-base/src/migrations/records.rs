@@ -1,16 +1,11 @@
-//! The Rust of the migrations that move the daemon base's tables into the
-//! store's records. Each builds its records as JSON in the shape the kinds
-//! had at that migration, which later changes to the kinds' types leave
-//! alone.
+//! Each migration builds its records as JSON in the shape the kinds had at that
+//! migration, which later changes to the kinds' types leave alone.
 use anyhow::{Context, Result};
 use rusqlite::{Connection, Row};
 use serde_json::{Map, Value};
 
 use shoal_store::{Key, kinds::put_moved};
 
-/// Append a record for each claim, with its mode and subjects, and go on
-/// with the IDs the claims table gave, before the tables of the claims'
-/// state and subjects go.
 pub(super) fn move_claims(db: &Connection) -> Result<()> {
     let mut statement = db.prepare("SELECT id,mode,record FROM claim_states ORDER BY id")?;
     let mut subjects =
@@ -40,7 +35,6 @@ pub(super) fn move_claims(db: &Connection) -> Result<()> {
     }
 }
 
-/// The JSON object that column `at` of `row` holds.
 fn object(row: &Row<'_>, at: usize) -> Result<Map<String, Value>> {
     let text: String = row.get(at)?;
     match serde_json::from_str(&text)? {

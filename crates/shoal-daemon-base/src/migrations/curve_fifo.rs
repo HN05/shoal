@@ -1,15 +1,8 @@
 use anyhow::{Context, Result, bail};
 use rmpv::Value;
 
-/// How many values a stored step held before it said what it showed of the
-/// fifo.
 const BEFORE_FIFO: usize = 4;
 
-/// Add `unknown` to each step of each curve of the `run_usage` record that
-/// lacks it, whose stored steps are arrays, since no earlier run kept
-/// whether its clients took tokens. Each upgrade edits every record, a
-/// record the store appended since included. A run that ran two jobs took one, but that shows
-/// no more than an unknown step, whose key counts as reading the fifo.
 pub(super) fn unknown_in_each_step(record: &mut Value) -> Result<()> {
     let runs = field(record, "runs")?;
     let Value::Array(runs) = runs else {

@@ -1,6 +1,3 @@
-//! Proof of the directories Shoal owns: the owner marker of a Git
-//! administrative directory, and the filesystem identity of a repository's
-//! checkout and directory.
 use anyhow::{Context, Result, ensure};
 use std::{
     fs,
@@ -17,7 +14,6 @@ pub mod paths;
 /// marker survives device renumbering, restores and copies but not re-creation.
 pub const OWNER_MARKER: &str = "shoal-workspace";
 
-/// The worktree ID recorded in an admin directory, if Shoal marked it.
 pub fn marked_owner(git_dir: &Path) -> Result<Option<String>> {
     match fs::read_to_string(git_dir.join(OWNER_MARKER)) {
         Ok(owner) => Ok(Some(owner.trim_end().to_owned())),
@@ -26,8 +22,6 @@ pub fn marked_owner(git_dir: &Path) -> Result<Option<String>> {
     }
 }
 
-/// Mark the admin directory as `owner`'s: a worktree's ID, or the seed
-/// build's owner.
 pub fn mark_owner(git_dir: &Path, owner: &str) -> Result<()> {
     // Rename into place so a crash never leaves a truncated marker.
     let partial = git_dir.join(format!("{OWNER_MARKER}.partial"));
@@ -44,13 +38,10 @@ pub fn clear_owner(git_dir: &Path) -> Result<()> {
     }
 }
 
-/// Prove an admin directory belongs to the worktree `owner` by its marker.
 pub fn verify_owner(git_dir: &Path, owner: &str) -> Result<()> {
     verify_marked(marked_owner(git_dir)?, owner)
 }
 
-/// Prove that `marked`, the owner an admin directory's marker names, is the
-/// worktree `owner`.
 pub fn verify_marked(marked: Option<String>, owner: &str) -> Result<()> {
     let marked = marked.context(
         "Git worktree ownership is unverified; check the worktree, then reclaim it with shoal worktree add --adopt <its path>",
@@ -67,7 +58,6 @@ pub fn directory_identity(path: &Path) -> Result<String> {
     Ok(format_identity(metadata.dev(), metadata.ino(), birth))
 }
 
-/// Whether a directory still has a recorded identity.
 pub fn has_directory_identity(path: &Path, recorded: &str) -> Result<bool> {
     Ok(directory_identity(path)? == recorded)
 }

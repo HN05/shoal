@@ -1,6 +1,5 @@
 use super::*;
 
-/// What hosts answered, one of each forge.
 pub(super) fn hosts() -> Vec<StoredHost> {
     [
         ForgeKind::GitHub,

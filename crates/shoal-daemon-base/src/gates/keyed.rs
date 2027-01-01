@@ -1,12 +1,8 @@
-//! Gates kept per key, such as one per repository or workspace.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, Weak},
 };
 
-/// One gate per key. An entry lives while someone holds or awaits its gate,
-/// so every concurrent caller for a key shares one gate, even one for a key
-/// whose subject is gone.
 pub(super) struct Keyed<L>(Mutex<HashMap<String, Weak<L>>>);
 
 impl<L> Default for Keyed<L> {
@@ -21,7 +17,6 @@ impl<L: Default> Keyed<L> {
         share(&mut gates, key.to_owned())
     }
 
-    /// The map, without the entries of gates nobody holds or awaits.
     fn live(&self) -> std::sync::MutexGuard<'_, HashMap<String, Weak<L>>> {
         let mut gates = self
             .0
@@ -31,14 +26,12 @@ impl<L: Default> Keyed<L> {
         gates
     }
 
-    /// How many gates someone holds or awaits.
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
         self.live().len()
     }
 }
 
-/// The live gate of `key`, created when it has none.
 fn share<L: Default>(gates: &mut HashMap<String, Weak<L>>, key: String) -> Arc<L> {
     let entry = gates.entry(key).or_default();
     entry.upgrade().unwrap_or_else(|| {

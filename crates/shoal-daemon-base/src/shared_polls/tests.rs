@@ -47,7 +47,6 @@ fn whole() -> ReadOutcome {
     }
 }
 
-/// A whole read of the PR this machine made, beginning now.
 fn unsent() -> Unsent {
     Unsent::new(PR.to_owned(), whole(), Instant::now())
 }
@@ -78,7 +77,6 @@ fn an_item_lists_its_followers_and_its_forges_pollers_with_the_shortest_interval
             polls("b", vec![follow(PR, 20)], &["forge.example"]),
             polls("c", vec![], &["forge.example", "other.example"]),
             polls("d", vec![], &["other.example"]),
-            // What the hub last heard of this machine yields to what it announces now.
             polls("a", vec![], &["forge.example"]),
         ]),
         at(0),
@@ -179,7 +177,6 @@ fn a_read_that_began_before_the_latest_whole_read_is_ignored() {
 fn a_read_older_than_one_made_before_the_link_reopened_is_ignored() {
     let shared = SharedPolls::default();
     shared.announce_follows(vec![follow(PR, 30)]);
-    // Made while no hub's news reached the machine.
     shared.share(unsent(), at(10));
     shared.join(machine("a"));
     let crossed = SharedRead {
@@ -285,7 +282,6 @@ fn a_queue_ranks_the_machines_that_announce_it() {
     shared.announce_queues(vec![QUEUE.to_owned()]);
     assert_eq!(shared.queue_drivers(QUEUE), None);
     shared.join(machine("a"));
-    // Before the hub's first roster, this machine knows of no other driver.
     assert_eq!(shared.queue_drivers(QUEUE), None);
     let announcing = |name: &str, queues: &[&str]| MachinePolls {
         machine: machine(name),
@@ -298,7 +294,6 @@ fn a_queue_ranks_the_machines_that_announce_it() {
         PollNews::Roster(vec![
             announcing("b", &[QUEUE]),
             announcing("c", &["forge.example/o/other"]),
-            // What the hub last heard of this machine yields to what it announces now.
             announcing("a", &[]),
         ]),
         at(0),
@@ -347,7 +342,6 @@ fn every_machines_gate_verdicts_are_heard_once_the_hub_tells_them() {
         PollNews::Roster(vec![
             gating("b", Some(unread.clone())),
             gating("c", None),
-            // What the hub last heard of this machine yields to what it announces now.
             gating("a", None),
         ]),
         at(0),

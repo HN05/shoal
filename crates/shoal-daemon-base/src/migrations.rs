@@ -1,8 +1,3 @@
-//! The daemon base's schema: the tables of `shoal-daemon-base` that only
-//! its code, which every subsystem runs, and the daemon use, with the
-//! migrations that bring an older database to this build's version. They
-//! live apart from the rest of the crate so that two changes that each add
-//! a migration conflict here.
 use shoal_store::schema::{EACH, FieldChange, Migration, RecordEdit, Schema, Step};
 
 use crate::alerts::deliveries::DeliveryKind;
@@ -22,7 +17,6 @@ mod curve_fifo;
 mod records;
 mod seed_builds;
 
-/// The daemon base's schema.
 pub static SCHEMA: Schema = Schema {
     name: "daemon-base",
     package: "crates/shoal-daemon-base",
@@ -48,12 +42,9 @@ pub static SCHEMA: Schema = Schema {
     ],
 };
 
-/// The schemas beside core that the stores of the crate's tests keep.
 #[cfg(test)]
 pub(crate) const TESTED: shoal_store::Schemas = &[&SCHEMA];
 
-// Append schema changes in version order, each in
-// `migrations/<version>_<name>.sql`.
 const MIGRATIONS: &[Migration] = &[
     (
         13,

@@ -1,12 +1,9 @@
-//! Building the approval requests subsystems make, and the refusal of one
-//! without a reason.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::{ApprovalRequest, DecisionStatus, Specification, Target};
 use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::item_numbers::ItemNumber;
 use std::fmt;
 
-/// Operations on the client type [`ApprovalRequest`] that only the `shoal` command uses.
 pub trait ApprovalRequestExt {
     fn new(
         owner: &SpaceId,
@@ -17,8 +14,6 @@ pub trait ApprovalRequestExt {
         reason: Option<&str>,
     ) -> Self;
 
-    /// Whether `other` is this request as recorded, though its decision may
-    /// differ: the same key, workspace, target, settings, reason and time.
     fn is_same(&self, other: &ApprovalRequest) -> bool;
 }
 
@@ -72,7 +67,6 @@ impl ApprovalRequestExt for ApprovalRequest {
     }
 }
 
-/// A new request names no reason; callers may say how to give one.
 #[derive(Debug)]
 pub struct ReasonRequired;
 

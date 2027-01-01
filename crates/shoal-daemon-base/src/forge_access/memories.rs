@@ -1,4 +1,3 @@
-//! What forge responses taught, kept per account the daemon acts as.
 use std::{
     collections::HashMap,
     sync::{Mutex, PoisonError},
@@ -15,7 +14,6 @@ pub(super) struct ForgeMemories {
 }
 
 impl ForgeMemories {
-    /// The memory of forge responses to the account `identity` names.
     pub(super) fn of(&self, identity: &str) -> Memory {
         let mut memories = (self.memories.lock()).unwrap_or_else(PoisonError::into_inner);
         let memory = memories.entry(identity.to_owned());

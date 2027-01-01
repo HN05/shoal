@@ -48,7 +48,6 @@ async fn a_lookup_waiting_on_the_host_takes_the_answer_the_first_one_records() {
         .await
         .unwrap();
     drop(asking);
-    // Asking the host itself would fail: it does not resolve.
     assert_eq!(waiting.await.unwrap().unwrap(), ForgeKind::GitHub);
 }
 

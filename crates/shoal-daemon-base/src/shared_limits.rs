@@ -1,21 +1,13 @@
-//! This machine's side of the upstream limits a hub's machines share, which
-//! [upstream limits](../../../docs/design/hub.md#upstream-limits) describes:
-//! what it reports, and what the hub told it of the other machines'
-//! reports. The agents read and write it, and the hub's link carries it.
 use std::collections::BTreeMap;
 
 use shoal_ids::member_ids::MemberId;
 use shoal_protocol::hub::upstream_limits::{LimitNews, LimitsReport, MachineLimits};
 use tokio::sync::watch;
 
-/// The other machines' reports, by machine.
 pub type Elsewhere = BTreeMap<MemberId, MachineLimits>;
 
 pub struct SharedLimits {
-    /// What this machine reports now.
     reported: watch::Sender<LimitsReport>,
-    /// What the hub last told of the other machines, while the link that
-    /// brought it is open.
     elsewhere: watch::Sender<Elsewhere>,
 }
 
@@ -29,7 +21,6 @@ impl Default for SharedLimits {
 }
 
 impl SharedLimits {
-    /// Report `report` from now on, telling the hub's link when it changed.
     pub fn report(&self, report: LimitsReport) {
         self.reported.send_if_modified(|reported| {
             let changed = *reported != report;
@@ -38,12 +29,10 @@ impl SharedLimits {
         });
     }
 
-    /// What this machine reports, as it changes.
     pub fn reports(&self) -> watch::Receiver<LimitsReport> {
         self.reported.subscribe()
     }
 
-    /// Take `news` from the hub.
     pub fn take(&self, news: LimitNews) {
         self.elsewhere.send_modify(|elsewhere| match news {
             LimitNews::Whole(machines) => {
@@ -60,8 +49,6 @@ impl SharedLimits {
         });
     }
 
-    /// Forget what the hub told of the other machines, once the link that
-    /// brought it ends or this machine is in no hub.
     pub fn forget_others(&self) {
         self.elsewhere.send_if_modified(|elsewhere| {
             let had = !elsewhere.is_empty();
@@ -70,7 +57,6 @@ impl SharedLimits {
         });
     }
 
-    /// What the hub told of the other machines, as it changes.
     pub fn elsewhere(&self) -> watch::Receiver<Elsewhere> {
         self.elsewhere.subscribe()
     }

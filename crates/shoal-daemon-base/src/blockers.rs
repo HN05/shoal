@@ -1,10 +1,7 @@
-//! What a lookup of the forge items and runs that block launches and spaces
-//! found, by blocker.
 use std::collections::HashMap;
 
 use shoal_protocol::state::BlockerKind;
 
-/// A blocker by its kind and target: a space's ID or an item's URL.
 pub type Target = (BlockerKind, String);
 
 #[derive(Clone, Default)]
@@ -45,32 +42,21 @@ impl WorkerBlockers {
     }
 }
 
-/// What a lookup of a blocker found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lookup {
-    /// It cleared, as this says, such as `run <url> passed on main at <commit>`.
     Cleared(String),
     Open,
-    /// The lookup failed, which keeps it.
     Failed(String),
 }
 
-/// What the forge says of each blocker it was asked about.
 pub type Lookups = HashMap<Target, Lookup>;
 
-/// Whether a waiting launch's blockers let it start.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Readiness {
-    /// It may start.
     Ready,
-    /// What still blocks it, by name or URL.
     Waiting(Vec<String>),
 }
 
-/// A change of an issue's own blockers, with each item resolved: the issue,
-/// the issues and PRs it gains and loses, the account that changes it, and
-/// the space that changes it, whose own edit the change is; none for the
-/// user's own.
 pub struct IssueBlockerEdit {
     pub space: Option<shoal_ids::space_ids::SpaceId>,
     pub issue: shoal_forge_types::items::reference::ItemRef,

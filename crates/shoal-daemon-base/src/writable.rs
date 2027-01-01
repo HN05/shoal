@@ -1,22 +1,16 @@
-//! Whether the daemon can write a directory before it acts on one. The
-//! check gives up after a time limit, for the reason
-//! `docs/design/repositories.md` gives.
 use std::{io, path::Path, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use tokio::sync::oneshot;
 
-/// How long creating a file may take, generous enough for a disk to wake.
+/// Long enough for a disk to wake.
 const LIMIT: Duration = Duration::from_secs(30);
 
-/// Refuse unless the daemon can create a file in `directory`, or, when it is
-/// missing, in the nearest directory above it, where creating it would write.
 pub async fn ensure_writable(directory: &Path) -> Result<()> {
     within_limit(directory, LIMIT, create_file).await
 }
 
-/// Run `operation` on `directory` on a thread of its own, which is left
-/// behind when it takes longer than `limit`: a blocked `open` cannot be
+/// Runs on a thread left behind past `limit`: a blocked `open` cannot be
 /// interrupted, and a detached thread keeps neither the request nor the
 /// daemon's shutdown waiting.
 async fn within_limit(
@@ -44,7 +38,6 @@ async fn within_limit(
     }
 }
 
-/// Create and delete a file in `directory` or its nearest existing ancestor.
 fn create_file(directory: &Path) -> io::Result<()> {
     let existing = directory
         .ancestors()

@@ -1,6 +1,3 @@
-//! The open issues and PRs of the repositories someone follows, kept up to
-//! date only while someone does, as
-//! [open items](../../../docs/design/links.md#open-items) describes.
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex},
@@ -13,16 +10,10 @@ use shoal_protocol::{
 };
 use tokio::{sync::watch, task::AbortHandle};
 
-/// What keeps the open items of a repository up to date: a read of its
-/// forge, or a follow of what another machine reads.
 pub trait Feed: Send + Sync {
-    /// Keep `sink` up to date with the open items of the repository whose
-    /// origin is `origin`, until the future is dropped.
     fn feed(self: Arc<Self>, origin: String, sink: Sink) -> BoxFuture<'static, ()>;
 }
 
-/// The open items of each repository followed now or before, by its
-/// origin's key, with who follows them.
 #[derive(Default)]
 pub struct OpenItemLists {
     lists: Mutex<HashMap<OriginKey, List>>,
@@ -31,14 +22,10 @@ pub struct OpenItemLists {
 struct List {
     items: watch::Sender<OpenItems>,
     followers: usize,
-    /// The feed, while anyone follows.
     feeding: Option<AbortHandle>,
 }
 
 impl OpenItemLists {
-    /// Follow the open items of the repository whose origin is `origin`.
-    /// The first follower starts `feed`, which runs until the last one
-    /// goes; a later follower first sees what the last feed left.
     pub fn follow(self: &Arc<Self>, origin: &str, feed: Arc<dyn Feed>) -> Following {
         let key = OriginKey::of(origin);
         let mut lists = self.lists.lock().unwrap();
@@ -60,7 +47,6 @@ impl OpenItemLists {
         }
     }
 
-    /// Count off a follower of `key`, stopping its feed once none is left.
     fn unfollow(&self, key: &OriginKey) {
         let mut lists = self.lists.lock().unwrap();
         let Some(list) = lists.get_mut(key) else {
@@ -75,7 +61,6 @@ impl OpenItemLists {
     }
 }
 
-/// A follow of one repository's open items, which ends when dropped.
 pub struct Following {
     lists: Arc<OpenItemLists>,
     items: watch::Receiver<OpenItems>,
@@ -83,12 +68,10 @@ pub struct Following {
 }
 
 impl Following {
-    /// The open items as last read.
     pub fn current(&self) -> OpenItems {
         self.items.borrow().clone()
     }
 
-    /// Wait until the open items change.
     pub async fn changed(&mut self) -> Result<()> {
         self.items.changed().await?;
         Ok(())
@@ -101,23 +84,19 @@ impl Drop for Following {
     }
 }
 
-/// Where a feed puts what it reads.
 #[derive(Clone)]
 pub struct Sink(watch::Sender<OpenItems>);
 
 impl Sink {
-    /// Record a read at `at` that found `items`.
     pub fn read(&self, items: Vec<Item>, at: UnixTime) {
         self.take(OpenItems::read(items, at));
     }
 
-    /// Record a read that failed with `error`, keeping the items it had.
     pub fn failed(&self, error: String) {
         let failed = self.0.borrow().clone().failed(error);
         self.take(failed);
     }
 
-    /// Take `items` as another machine read them.
     pub fn take(&self, items: OpenItems) {
         self.0.send_if_modified(|current| {
             let changed = *current != items;

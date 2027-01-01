@@ -1,5 +1,3 @@
-//! Looking forge blockers up as the user, each through the forge crate's
-//! clearance of its kind.
 use std::collections::HashSet;
 
 use shoal_forge::clearance::{Clearance, NewestRuns, clearance};
@@ -12,7 +10,6 @@ use crate::{
 };
 
 impl ForgeAccess {
-    /// What the forge says of each of the forge blockers among `targets`.
     pub async fn look_up_blockers(&self, targets: HashSet<Target>) -> Lookups {
         let account = self.user_account();
         let hosts = self.hosts();
@@ -25,8 +22,6 @@ impl ForgeAccess {
                 BlockerKind::CiRun => LinkKind::Ci,
                 BlockerKind::Space | BlockerKind::Launch | BlockerKind::Setup => continue,
             };
-            // The blockers table keeps each target as the text it was
-            // recorded with, which a forge blocker's URL is read from here.
             let cleared = async {
                 let item = ItemRef::parse_kind(link, &target)?;
                 clearance(&item, &hosts, &account, &mut newest).await

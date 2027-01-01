@@ -1,42 +1,23 @@
-//! What wakes the daemon's waits and background tasks when the state they
-//! read changes. Each change is announced after it is stored, and each wait
-//! subscribes before reading, so a change in between still wakes it.
+//! Each change is announced after it is stored, and each wait subscribes before
+//! reading, so a change in between still wakes it.
 use std::ops::BitOr;
 use tokio::sync::{Notify, futures::Notified, watch};
 
-/// A wait or background task that [`Signals`] wakes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Wake {
-    /// The waits for a space's messages.
     Messages,
-    /// The waits for a post, once a thread changed.
     Threads,
-    /// The watches, once a background poll queued item updates.
     ItemUpdates,
-    /// The waits for an idle agent's updates, once an agent's state changed
-    /// or something was delivered to it.
     Agents,
-    /// The cleanup sweep, to run now.
     Cleanup,
-    /// The environment check, to run again after the config was reloaded.
     Environment,
-    /// Turn retry delivery, since a retry was scheduled.
     TurnRetry,
-    /// The wake timers' loop, since a timer was set.
     WakeTimers,
-    /// Stopped-agent reconciliation, since an execution became unknown.
     ExecutionUnknown,
-    /// The search for the reports hooks left, since a wrapper they may wait
-    /// for reattached.
     LostReports,
-    /// The waits for a claim, once a claim was released.
     Claims,
     HubOutbox,
-    /// The work on the requests moves left, since some of it could not
-    /// finish.
     MovedRequests,
-    /// The work on the requests ended deciders released, since some of it
-    /// could not finish.
     ReleasedRequests,
 }
 
@@ -63,7 +44,6 @@ impl Wake {
     }
 }
 
-/// The waits a committed change wakes, which [`Signals::wake`] wakes once.
 #[must_use]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Wakes(u16);
@@ -94,9 +74,6 @@ impl<W: Into<Wakes>> BitOr<W> for Wakes {
     }
 }
 
-/// The daemon's waits and background tasks, which only [`Signals::wake`]
-/// wakes. A stored change's wakes come from the follow-ups its writer
-/// returns, which its subsystem's run method passes here after the commit.
 #[derive(Default)]
 pub struct Signals {
     messages: Counter,
@@ -194,7 +171,6 @@ impl Signals {
     }
 }
 
-/// A count that wakes its subscribers each time it advances.
 #[derive(Default)]
 struct Counter(watch::Sender<u64>);
 

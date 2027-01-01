@@ -1,4 +1,3 @@
-//! Report slow acquisitions without giving up a waiter's place in line.
 use std::{
     panic::Location,
     sync::{Arc, Mutex, Weak},
@@ -22,7 +21,6 @@ struct Timing {
     source: Source,
 }
 
-// A request can time out before acquiring the gate.
 impl Drop for Timing {
     fn drop(&mut self) {
         profile::step(Kind::GateWait, self.since.elapsed(), || self.source.clone());

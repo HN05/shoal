@@ -1,5 +1,3 @@
-//! The agent account's logins for Git over HTTPS, which the Git credential
-//! helper of an agent launch asks for.
 use anyhow::Result;
 
 use shoal_forge_types::transport::backend::SignIn;
@@ -13,11 +11,6 @@ use crate::{
 };
 
 impl ForgeAccess {
-    /// The agent token `[machine.forges]` sets for `host`, as Git names it,
-    /// with the username its forge takes from Git, for a scoped `caller`:
-    /// only Shoal's agents and the pushes it runs act as the agent account.
-    /// None for the user's own processes or a host without one. The token
-    /// is read from the current configuration on each request.
     pub async fn agent_git_credential(
         &self,
         caller: &Caller,

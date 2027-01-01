@@ -1,5 +1,3 @@
-//! The holder travels with the mutex guard, even when a different task
-//! finishes the work.
 use std::{
     panic::Location,
     sync::{Arc, Mutex},

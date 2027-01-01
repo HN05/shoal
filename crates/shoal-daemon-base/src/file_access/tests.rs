@@ -33,7 +33,6 @@ async fn a_check_that_runs_out_stalls_its_directory_once_until_a_recheck_finishe
     assert_eq!(stall.reason, "did not finish within 30s");
     assert_eq!(access.stalls(), std::slice::from_ref(&stall));
 
-    // Another path in the directory skips its check meanwhile.
     let other = Path::new("/Volumes/SSD/shoal/repo/other");
     let (result, again) = access
         .check::<()>(other, async {
@@ -66,7 +65,6 @@ async fn one_check_at_a_time_rechecks_a_stalled_directory() {
 
     let recheck = access.check(Path::new(WORKSPACE), never());
     let other = async {
-        // Past RECHECK_AFTER since the stall, while the recheck still runs.
         tokio::time::advance(RECHECK_AFTER).await;
         access
             .check::<()>(Path::new(WORKSPACE), async {
@@ -78,7 +76,6 @@ async fn one_check_at_a_time_rechecks_a_stalled_directory() {
     assert!(rechecked.is_err());
     assert!(skipped.is_err());
 
-    // A recheck that was dropped unfinished lets the next one run.
     tokio::time::advance(RECHECK_AFTER).await;
     drop(
         tokio::time::timeout(

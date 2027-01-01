@@ -1,4 +1,3 @@
-//! Filesystem policies used when claiming and verifying workspace ownership.
 use super::directory_identity;
 use anyhow::{Context, Result, ensure};
 use shoal_core::paths::Paths;
@@ -7,8 +6,6 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
-/// Whether a canonical candidate contains home or Shoal state, including equality.
-/// Descendants of protected directories are left to the caller's policy.
 pub fn contains_protected_directory(path: &Path, paths: &Paths) -> Result<bool> {
     for protected in [&paths.home, &paths.state] {
         if fs::canonicalize(protected)?.starts_with(path) {
@@ -18,9 +15,6 @@ pub fn contains_protected_directory(path: &Path, paths: &Paths) -> Result<bool> 
     Ok(false)
 }
 
-/// Normalize an absolute path, resolving existing symlinks before `..`.
-/// Missing components are retained and `..` is resolved lexically; dangling
-/// symlinks and filesystem errors other than missing components are rejected.
 pub fn canonical_with_missing_tail(path: &Path) -> Result<PathBuf> {
     ensure!(path.is_absolute(), "path must be absolute");
     let mut result = PathBuf::new();
@@ -43,8 +37,6 @@ pub fn canonical_with_missing_tail(path: &Path) -> Result<PathBuf> {
     Ok(result)
 }
 
-/// Normalize a recorded path for comparison with Git even when one or more
-/// ancestors were deleted, preserving the leaf instead of resolving it.
 pub fn canonical_parent_with_missing(path: &Path) -> Result<PathBuf> {
     let leaf = path.file_name().context("missing workspace name")?;
     let parent = path.parent().context("missing workspace parent")?;
@@ -52,13 +44,11 @@ pub fn canonical_parent_with_missing(path: &Path) -> Result<PathBuf> {
     Ok(parent.join(leaf))
 }
 
-/// Whether a Git worktree path refers to a recorded workspace path.
 pub fn matches_recorded_worktree_path(recorded: &Path, candidate: &Path) -> Result<bool> {
     let canonical_recorded = canonical_parent_with_missing(recorded)?;
     Ok(candidate == canonical_recorded || candidate == recorded)
 }
 
-/// Whether `path` is a real, non-redirected directory; `false` when missing.
 pub fn is_real_directory(path: &Path) -> Result<bool> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
@@ -76,7 +66,6 @@ pub fn is_real_directory(path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-/// Identity of a real, non-redirected directory; `None` when missing.
 pub fn real_directory_identity(path: &Path) -> Result<Option<String>> {
     is_real_directory(path)?
         .then(|| directory_identity(path))

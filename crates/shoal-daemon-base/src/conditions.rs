@@ -1,6 +1,3 @@
-//! The ongoing conditions of this machine, each with whom Shoal told of it,
-//! so a condition is news once per recipient until it clears, as
-//! `docs/design/coordination.md#machine-news` describes.
 use std::collections::BTreeSet;
 
 use anyhow::Result;
@@ -24,7 +21,6 @@ states!(Condition: Variants {
 });
 
 shoal_store::stored_record! {
-    /// An ongoing condition, by what it is and its cause.
     pub(crate) OngoingKind(Told) kind machine_conditions {
         fn key(told: &Told) -> Key {
             told.ongoing.key()
@@ -35,8 +31,6 @@ shoal_store::stored_record! {
     samples = tests::told();
 }
 
-/// A condition that lasts until it clears, and what causes it now, such as
-/// the filesystem that is low. Another cause is news of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Ongoing {
     condition: Condition,
@@ -51,8 +45,6 @@ impl Ongoing {
         }
     }
 
-    /// One of several of `subject`, such as a repository's, which
-    /// [`end_others`] ends together.
     pub fn of(condition: Condition, subject: &str, cause: impl std::fmt::Display) -> Self {
         Self::new(condition, format!("{}{cause}", prefix(subject)))
     }
@@ -61,12 +53,10 @@ impl Ongoing {
         Key::of(&[self.condition.as_str(), &self.cause])
     }
 
-    /// Whether Shoal has told nobody of it since it began.
     pub fn is_new(&self, state: &State) -> bool {
         state.get::<OngoingKind>(&self.key()).is_none()
     }
 
-    /// Those of `recipients` who have not heard of it since it began.
     pub fn untold(&self, state: &State, recipients: Vec<SpaceId>) -> Vec<SpaceId> {
         let Some(told) = state.get::<OngoingKind>(&self.key()) else {
             return recipients;
@@ -76,7 +66,6 @@ impl Ongoing {
             .collect()
     }
 
-    /// Keep that `recipients` heard of it.
     pub fn tell(&self, tx: &Write<'_>, recipients: &[SpaceId]) {
         let earlier = tx.state().get::<OngoingKind>(&self.key()).cloned();
         let mut told = earlier.unwrap_or_else(|| Told {
@@ -94,7 +83,6 @@ pub(crate) struct Told {
     recipients: BTreeSet<SpaceId>,
 }
 
-/// The causes `condition` was reported for that `lasts` no longer holds for.
 pub fn ended(state: &State, condition: Condition, lasts: impl Fn(&str) -> bool) -> Vec<Ongoing> {
     (state.all::<OngoingKind>())
         .map(|told| &told.ongoing)
@@ -103,8 +91,6 @@ pub fn ended(state: &State, condition: Condition, lasts: impl Fn(&str) -> bool) 
         .collect()
 }
 
-/// End `condition` for each cause it was reported for that `lasts` no longer
-/// holds for, so its return is news again.
 pub async fn end(store: &Store, condition: Condition, lasts: impl Fn(&str) -> bool) -> Result<()> {
     let ended = ended(&store.state(), condition, lasts);
     if ended.is_empty() {
@@ -117,7 +103,6 @@ pub async fn end(store: &Store, condition: Condition, lasts: impl Fn(&str) -> bo
     .await
 }
 
-/// [`end`] `condition` for each cause of `subject` but those of `lasting`.
 pub async fn end_others(
     store: &Store,
     condition: Condition,
@@ -135,7 +120,6 @@ fn prefix(subject: &str) -> String {
     format!("{subject}: ")
 }
 
-/// Forget whom Shoal told of each of `ended`.
 pub fn clear(tx: &Write<'_>, ended: &[Ongoing]) {
     for ongoing in ended {
         tx.remove(&OngoingWriter::new(), &ongoing.key());

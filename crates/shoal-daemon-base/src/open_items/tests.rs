@@ -6,15 +6,12 @@ use shoal_protocol::forge::items::{item::ItemState, link::ItemKind};
 
 const ORIGIN: &str = "https://github.com/team/repo.git";
 
-/// A feed that counts the feeds running, and reads one issue each time it
-/// starts.
 #[derive(Default)]
 struct Counting {
     started: AtomicUsize,
     running: Arc<AtomicUsize>,
 }
 
-/// Counts a feed off once it is dropped.
 struct Running(Arc<AtomicUsize>);
 
 impl Drop for Running {
@@ -57,7 +54,6 @@ async fn followers_of_one_origin_share_one_feed() {
     let lists = Arc::new(OpenItemLists::default());
     let feed = Arc::new(Counting::default());
     let mut first = lists.follow(ORIGIN, feed.clone());
-    // The same origin, as another machine's remote spells it.
     let second = lists.follow("git@github.com:team/repo.git", feed.clone());
     guard("the followed items' change", first.changed())
         .await

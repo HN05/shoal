@@ -1,5 +1,3 @@
-//! Copies of attached files the daemon keeps, so the files stay as they
-//! were when attached.
 use shoal_ids::space_ids::SpaceId;
 use std::path::{Path, PathBuf};
 
@@ -7,18 +5,11 @@ use anyhow::{Context, Result, ensure};
 
 use shoal_forge_types::items::attach::Attachment;
 
-/// Copies [`keep_copies`] made or reused.
 pub struct Copies {
     pub attachments: Vec<Attachment>,
-    /// The directory holding them when this call made it, so a caller that
-    /// cannot use them may delete it; copies reused from earlier stay.
     pub created: Option<PathBuf>,
 }
 
-/// The copies of `attachments` below `root`, in a directory named by the
-/// owner, text and files that attach them. An existing directory is reused
-/// unchanged; a new one is filled under a temporary name first, so a partial
-/// copy is never reused.
 pub fn keep_copies(
     root: &Path,
     owner: &SpaceId,
@@ -55,9 +46,6 @@ pub fn keep_copies(
     })
 }
 
-/// The directory of copies [`keep_copies`] would reuse for these
-/// attachments below `root` when it exists but lacks a copy, as after someone
-/// deleted one.
 pub fn incomplete_copies(
     root: &Path,
     owner: &SpaceId,
@@ -72,8 +60,6 @@ pub fn incomplete_copies(
     Ok((directory.exists() && !complete).then_some(directory))
 }
 
-/// A name for the files attached with this owner, text and attachments,
-/// their contents included.
 fn content_key(owner: &SpaceId, body: &str, attachments: &[Attachment]) -> Result<String> {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
@@ -93,14 +79,11 @@ fn content_key(owner: &SpaceId, body: &str, attachments: &[Attachment]) -> Resul
     Ok(hex::encode(&hasher.finalize()[..16]))
 }
 
-/// Where the attachment at `index` is copied below `directory`: its own
-/// directory, keeping the file name, which names the file where it is shown.
 fn copy_path(directory: &Path, index: usize, attachment: &Attachment) -> PathBuf {
     let name = attachment.path.file_name().unwrap_or_default();
     directory.join(index.to_string()).join(name)
 }
 
-/// Copy each attachment to its [`copy_path`] below `directory`.
 fn copy_attachments(directory: &Path, attachments: &[Attachment]) -> Result<()> {
     for (index, attachment) in attachments.iter().enumerate() {
         let target = copy_path(directory, index, attachment);

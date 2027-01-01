@@ -10,7 +10,6 @@ async fn wake_wakes_only_the_waits_it_names() {
 
     assert!(messages.has_changed().unwrap());
     assert!(!threads.has_changed().unwrap());
-    // `notify_one` keeps a permit, so a wait that starts afterwards returns.
     signals.cleanup_woken().await;
 }
 

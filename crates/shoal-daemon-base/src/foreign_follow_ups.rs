@@ -1,11 +1,6 @@
-//! The follow-ups a subsystem's writer returns in another subsystem's
-//! transaction. The consumer holds them among its own without naming their
-//! type and hands them back to the provider's interface after the commit, as
-//! `docs/design/daemon.md#transactions` describes.
 use std::any::Any;
 use std::fmt;
 
-/// The follow-ups of a provider's writer, which only the provider reads.
 #[must_use]
 pub struct ForeignFollowUps(Box<dyn FollowUpValue>);
 
@@ -24,7 +19,6 @@ impl ForeignFollowUps {
         Self(Box::new(follow_ups))
     }
 
-    /// The provider's follow-ups, or `self` when they are of another type.
     pub fn into_inner<T: Any>(self) -> Result<T, Self> {
         if !(&*self.0 as &dyn Any).is::<T>() {
             return Err(self);

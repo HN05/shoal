@@ -11,7 +11,6 @@ fn map(fields: Vec<(&str, Value)>) -> Value {
     )
 }
 
-/// A `run_usage` record of one run whose curve holds `steps`.
 fn record(steps: Vec<Value>) -> Value {
     let curve = map(vec![
         ("step_seconds", Value::from(5)),
