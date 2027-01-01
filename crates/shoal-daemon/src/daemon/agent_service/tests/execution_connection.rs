@@ -1,12 +1,14 @@
 use crate::daemon::execution_connection::*;
 use crate::daemon::scope::Access;
+use crate::daemon::test_support::registering::{
+    Registered, StalledStore, read, read_started, register, register_slowly,
+};
 use crate::daemon::test_support::{manager, repository};
 use crate::daemon::{Manager, executions::ExecutionKind, scope::Caller};
 use crate::protocol::{
     self, Body, Control, ErrorCode, ExecutionEvent, Reattach, Response, ScopeMemory,
 };
 use anyhow::Result;
-use registering::{Registered, StalledStore, read_started, register, register_slowly};
 use shoal_core::test_support::stalls::guard;
 use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::executions::TrackedAgent;
@@ -17,12 +19,6 @@ use shoal_store::test_support::refusals::Refusal;
 use std::sync::Arc;
 use tokio::io::BufReader;
 use tokio::net::UnixStream;
-
-async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    guard("the daemon's message", protocol::read(stream))
-        .await
-        .unwrap()
-}
 
 #[tokio::test]
 async fn scoped_merge_answers_with_its_approval_request() {
@@ -818,7 +814,6 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
 mod checkpoints;
 mod outdated_wrapper;
 mod reattachment;
-mod registering;
 mod registration;
 mod removals;
 mod restart_steps;

@@ -1,6 +1,5 @@
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
-use shoal_core::test_support::stalls::guard;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::repository_ids::RepositoryId;
@@ -23,7 +22,7 @@ use crate::{
         lifecycle::STOPPED_REMOVAL,
         notifications::AlertKind,
         runner_service::JobStop,
-        test_support::{configure, git, manager, repository},
+        test_support::{configure, git, manager, registering::read, repository},
     },
     model::{QueueEntry, Workspace},
     state::{QueueKind, QueueState, WorkspaceState},
@@ -1211,15 +1210,6 @@ async fn stopping_a_jobs_workspace_cancels_its_run_and_leaves_the_end_to_the_for
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
 }
 
-/// The next message on `stream`, failing the test when none comes.
-async fn read<T: serde::de::DeserializeOwned>(
-    stream: &mut tokio::io::BufReader<tokio::net::UnixStream>,
-) -> T {
-    guard("the daemon's message", crate::protocol::read(stream))
-        .await
-        .unwrap()
-}
-
 #[tokio::test]
 async fn daemon_stop_cancels_a_jobs_run_and_stops_its_runner() {
     let fixture = daemon_exit_with_runner(job("h3", 7, 3), Cancelling::DaemonStop).await;
@@ -1471,11 +1461,12 @@ async fn connect_runner(
     workspace: &SpaceId,
     reattach: bool,
 ) -> ConnectedRunner {
-    use tokio::{io::BufReader, net::UnixStream};
-
     use crate::{
-        daemon::execution_connection::{ExecutionContext, execute},
-        protocol::{self, Body, Control, ExecutionEvent, Response},
+        daemon::{
+            execution_connection::ExecutionContext,
+            test_support::registering::{Registered, read_started, register_slowly},
+        },
+        protocol::{self, Body, ExecutionEvent},
     };
 
     let workspace = workspace.clone();
@@ -1494,12 +1485,13 @@ async fn connect_runner(
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
+    let Registered {
+        reply,
+        wrapper_side: mut connection,
+        executing,
+    } = register_slowly(
+        manager,
         1,
-        manager.agents.clone(),
-        manager.clone(),
         ExecutionContext {
             worktree: None,
             space: SpaceSelector::from(workspace.as_str()),
@@ -1519,12 +1511,10 @@ async fn connect_runner(
             merge: None,
             caller: Caller::root().clone(),
         },
-        manager.gates.owned_operation().await,
-    ));
-    let mut connection = BufReader::new(client);
-    let response: Response = read(&mut connection).await;
-    let Body::Execution(plan) = response.body else {
-        panic!("execution was not registered: {:?}", response.body);
+    )
+    .await;
+    let Body::Execution(plan) = reply else {
+        panic!("execution was not registered: {reply:?}");
     };
     let claimed = workspace.clone();
     manager
@@ -1549,8 +1539,7 @@ async fn connect_runner(
         reports_status: false,
     };
     protocol::write(connection.get_mut(), &event).await.unwrap();
-    let control: Control = read(&mut connection).await;
-    assert!(matches!(control, Control::Started));
+    read_started(&mut connection).await;
     ConnectedRunner {
         connection,
         executing,

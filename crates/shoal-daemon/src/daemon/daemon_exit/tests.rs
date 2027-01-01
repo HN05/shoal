@@ -8,21 +8,19 @@ use tokio::{io::BufReader, net::UnixStream, task::JoinHandle};
 use super::*;
 use crate::{
     daemon::{
-        execution_connection::{ExecutionContext, execute},
+        execution_connection::ExecutionContext,
         executions::ExecutionKind,
         notifications::AlertKind,
-        test_support::{manager, repository},
+        test_support::{
+            manager,
+            registering::{Registered, read, read_started, register_slowly},
+            repository,
+        },
     },
     model::Workspace,
-    protocol::{self, Body, Control, ExecutionEvent, Response},
+    protocol::{self, Body, Control, ExecutionEvent},
 };
 use shoal_protocol::space_names::SpaceSelector;
-
-async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    guard("the daemon's message", protocol::read(stream))
-        .await
-        .unwrap()
-}
 
 /// A workspace running a connected command, and an agent stopped earlier
 /// whose restore waits in the queue.
@@ -50,12 +48,13 @@ impl Running {
         let wrapper = crate::process::identity::capture(std::process::id())
             .unwrap()
             .unwrap();
-        let (client, server) = UnixStream::pair().unwrap();
-        let executing = tokio::spawn(execute(
-            server,
+        let Registered {
+            reply,
+            wrapper_side: mut connection,
+            executing,
+        } = register_slowly(
+            &manager,
             1,
-            manager.agents.clone(),
-            manager.clone(),
             ExecutionContext {
                 worktree: None,
                 space: SpaceSelector::id(&workspace.id),
@@ -75,14 +74,9 @@ impl Running {
                 merge: None,
                 caller: Caller::root().clone(),
             },
-            manager.gates.owned_operation().await,
-        ));
-        let mut connection = BufReader::new(client);
-        let response: Response = read(&mut connection).await;
-        assert!(
-            matches!(response.body, Body::Execution(_)),
-            "execution was not registered"
-        );
+        )
+        .await;
+        assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
         let started = ExecutionEvent::Started {
             account: None,
             child: None,
@@ -94,7 +88,7 @@ impl Running {
         protocol::write(connection.get_mut(), &started)
             .await
             .unwrap();
-        assert!(matches!(read(&mut connection).await, Control::Started));
+        read_started(&mut connection).await;
         (manager.agents.seed_stopping(
             &*manager,
             &workspace.id,

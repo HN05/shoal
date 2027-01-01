@@ -1,10 +1,7 @@
 //! What a reattaching wrapper hears when the daemon refuses it or cannot
 //! decide, and how an end the store refused reaches its record.
-use super::{
-    read,
-    registering::{Registered, read_started, register_slowly},
-};
 use crate::daemon::execution_connection::{ExecutionContext, reattach};
+use crate::daemon::test_support::registering::{Registered, read, read_started, register_slowly};
 use crate::daemon::test_support::{manager, repository};
 use crate::daemon::{Manager, executions::ExecutionKind, scope::Caller};
 use crate::process::identity::Identity;

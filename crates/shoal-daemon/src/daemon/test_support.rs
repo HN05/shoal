@@ -25,6 +25,8 @@ pub(crate) mod consumers;
 )]
 pub mod overload;
 pub(crate) mod readers;
+#[cfg(test)]
+pub(crate) mod registering;
 pub(crate) mod seeds;
 
 /// Add the remote `origin` at `url`, which no test reaches, and record its

@@ -731,18 +731,20 @@ async fn restore_unqueued(
     workspace: &Workspace,
     saved: &str,
 ) -> UnqueuedRestore {
-    use crate::daemon::execution_connection::{ExecutionContext, execute};
-    use crate::protocol::{self, ExecutionEvent, Response};
+    use crate::daemon::execution_connection::ExecutionContext;
+    use crate::daemon::test_support::registering::{Registered, register_slowly};
+    use crate::protocol::{self, Body, ExecutionEvent};
 
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = tokio::net::UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
+    let Registered {
+        reply,
+        wrapper_side: mut connection,
+        executing,
+    } = register_slowly(
+        manager,
         1,
-        manager.agents.clone(),
-        manager.clone(),
         ExecutionContext {
             worktree: None,
             space: SpaceSelector::id(&workspace.id),
@@ -762,10 +764,9 @@ async fn restore_unqueued(
             origin: None,
             merge: None,
         },
-        manager.gates.owned_operation().await,
-    ));
-    let mut connection = tokio::io::BufReader::new(client);
-    let _: Response = protocol::read(&mut connection).await.unwrap();
+    )
+    .await;
+    assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     let saved = ExecutionId::from(saved);
     // The restore that starts it claimed it first.
     manager.agents.claim_saved_for_test(&saved).await.unwrap();
@@ -825,11 +826,7 @@ async fn an_unqueued_restore_withdraws_the_completion_with_its_start() {
 
     let mut restore = restore_unqueued(&manager, &workspace, "finished-agent").await;
 
-    let control = restore.control().await;
-    assert!(
-        matches!(control, crate::protocol::Control::Started),
-        "{control:?}"
-    );
+    crate::daemon::test_support::registering::read_started(&mut restore.wrapper).await;
     let completion = manager.spaces.completion(&workspace.id).await.unwrap();
     assert_eq!(completion, None);
     let saved = manager.agents.saved_record(&"finished-agent".into()).await;

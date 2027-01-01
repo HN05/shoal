@@ -1,8 +1,7 @@
 //! A wrapper's connection to the daemon while it registers an execution.
-use super::read;
 use crate::daemon::Manager;
 use crate::daemon::execution_connection::{ExecutionContext, execute};
-use crate::protocol::{Body, Control, Response};
+use crate::protocol::{self, Body, Control, Response};
 use anyhow::Result;
 use shoal_core::test_support::stalls::guard;
 use std::sync::Arc;
@@ -10,15 +9,21 @@ use tokio::io::{AsyncReadExt, BufReader};
 use tokio::net::UnixStream;
 use tokio::task::JoinHandle;
 
+pub(crate) async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
+    guard("the daemon's message", protocol::read(stream))
+        .await
+        .unwrap()
+}
+
 /// A store whose thread does nothing until it is released. Reads wait for it
 /// too, since a write is queued before them.
-pub(super) struct StalledStore {
+pub(crate) struct StalledStore {
     release: std::sync::mpsc::Sender<()>,
     stalled: JoinHandle<Result<()>>,
 }
 
 impl StalledStore {
-    pub(super) async fn stall(manager: &Manager) -> Self {
+    pub(crate) async fn stall(manager: &Manager) -> Self {
         let (entered, stalling) = tokio::sync::oneshot::channel();
         let (release, released) = std::sync::mpsc::channel();
         let write = (manager.store)
@@ -33,7 +38,7 @@ impl StalledStore {
         Self { release, stalled }
     }
 
-    pub(super) async fn release(self) {
+    pub(crate) async fn release(self) {
         self.release.send(()).unwrap();
         guard("the stalled write's end", self.stalled)
             .await
@@ -45,15 +50,15 @@ impl StalledStore {
 /// The daemon's reply to a wrapper that registers an execution, and their
 /// connection. Keep `wrapper_side` until `executing` ends: the daemon's
 /// writes fail without it.
-pub(super) struct Registered {
-    pub(super) reply: Body,
-    pub(super) wrapper_side: BufReader<UnixStream>,
-    pub(super) executing: JoinHandle<Result<()>>,
+pub(crate) struct Registered {
+    pub(crate) reply: Body,
+    pub(crate) wrapper_side: BufReader<UnixStream>,
+    pub(crate) executing: JoinHandle<Result<()>>,
 }
 
 impl Registered {
     /// The reply, once it ended the execution as the daemon's last message.
-    pub(super) async fn final_reply(mut self) -> Body {
+    pub(crate) async fn final_reply(mut self) -> Body {
         guard("the execution's end", self.executing)
             .await
             .unwrap()
@@ -70,7 +75,7 @@ impl Registered {
     }
 }
 
-pub(super) async fn register(
+pub(crate) async fn register(
     manager: &Arc<Manager>,
     request_id: u64,
     context: ExecutionContext,
@@ -82,7 +87,7 @@ pub(super) async fn register(
 }
 
 /// [`register`], for a registration that outlasts a keepalive.
-pub(super) async fn register_slowly(
+pub(crate) async fn register_slowly(
     manager: &Arc<Manager>,
     request_id: u64,
     context: ExecutionContext,
@@ -145,7 +150,7 @@ impl Registering {
 
 /// Reads the acknowledgement of the child's start, past the keepalives the
 /// daemon sends while it records the start.
-pub(super) async fn read_started(wrapper_side: &mut BufReader<UnixStream>) {
+pub(crate) async fn read_started(wrapper_side: &mut BufReader<UnixStream>) {
     loop {
         match read(wrapper_side).await {
             Control::Keepalive => {}

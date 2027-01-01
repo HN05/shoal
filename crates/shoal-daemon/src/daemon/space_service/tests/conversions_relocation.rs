@@ -630,23 +630,24 @@ async fn exit_before_reporting(
     id: &shoal_ids::space_ids::SpaceId,
     saved: shoal_ids::execution_ids::ExecutionId,
 ) {
-    use crate::daemon::execution_connection::{ExecutionContext, execute};
-    use crate::protocol::{self, Control, ExecutionEvent, Response};
-    use tokio::io::BufReader;
+    use crate::daemon::execution_connection::ExecutionContext;
+    use crate::daemon::test_support::registering::{Registered, read_started, register_slowly};
+    use crate::protocol::{self, Body, Control, ExecutionEvent};
 
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = tokio::net::UnixStream::pair().unwrap();
     let agent = shoal_protocol::executions::TrackedAgent {
         mode: ModeName::PLAN,
         ..shoal_protocol::executions::TrackedAgent::named("claude")
     };
-    let executing = tokio::spawn(execute(
-        server,
+    let Registered {
+        reply,
+        mut wrapper_side,
+        executing,
+    } = register_slowly(
+        manager,
         1,
-        manager.agents.clone(),
-        manager.clone(),
         ExecutionContext {
             worktree: None,
             space: SpaceSelector::id(id),
@@ -666,10 +667,9 @@ async fn exit_before_reporting(
             origin: None,
             merge: None,
         },
-        manager.gates.owned_operation().await,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let _: Response = protocol::read(&mut wrapper_side).await.unwrap();
+    )
+    .await;
+    assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     // The restore that starts it claimed it first.
     manager.agents.claim_saved_for_test(&saved).await.unwrap();
     let started = ExecutionEvent::Started {
@@ -683,8 +683,7 @@ async fn exit_before_reporting(
     protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
-    let control: Control = protocol::read(&mut wrapper_side).await.unwrap();
-    assert!(matches!(control, Control::Started), "{control:?}");
+    read_started(&mut wrapper_side).await;
     let finished = ExecutionEvent::Finished {
         exit_code: 1,
         error: None,

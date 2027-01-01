@@ -4,23 +4,19 @@ use shoal_daemon_base::alerts::AlertKind;
 use shoal_ids::execution_ids::ExecutionId;
 use std::time::Duration;
 
-use tokio::{io::BufReader, net::UnixStream};
-
 use crate::daemon::executions::ExecutionKind;
 use crate::{
     daemon::{
-        execution_connection::{ExecutionContext, execute},
-        test_support::{manager, repository},
+        execution_connection::ExecutionContext,
+        test_support::{
+            manager,
+            registering::{Registered, read, read_started, register_slowly},
+            repository,
+        },
     },
-    protocol::{self, Body, Control, ExecutionEvent, Response},
+    protocol::{self, Body, Control, ExecutionEvent},
 };
 use shoal_protocol::space_names::SpaceSelector;
-
-async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<UnixStream>) -> T {
-    guard("the daemon's message", protocol::read(stream))
-        .await
-        .unwrap()
-}
 
 #[tokio::test]
 async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
@@ -38,12 +34,13 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
+    let Registered {
+        reply,
+        wrapper_side: mut connection,
+        executing,
+    } = register_slowly(
+        &manager,
         1,
-        manager.agents.clone(),
-        manager.clone(),
         ExecutionContext {
             worktree: None,
             space: SpaceSelector::id(&workspace.id),
@@ -63,12 +60,10 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
             merge: None,
             caller: Caller::root().clone(),
         },
-        manager.gates.owned_operation().await,
-    ));
-    let mut connection = BufReader::new(client);
-    let response: Response = read(&mut connection).await;
-    let Body::Execution(plan) = response.body else {
-        panic!("execution was not registered");
+    )
+    .await;
+    let Body::Execution(plan) = reply else {
+        panic!("execution was not registered: {reply:?}");
     };
     let started = ExecutionEvent::Started {
         account: None,
@@ -81,7 +76,7 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
     protocol::write(connection.get_mut(), &started)
         .await
         .unwrap();
-    assert!(matches!(read(&mut connection).await, Control::Started));
+    read_started(&mut connection).await;
 
     // An agent stopped earlier whose restore is already in the queue.
     (manager.agents.seed_stopping(

@@ -363,13 +363,12 @@ async fn a_demo_whose_viewer_cannot_be_proven_stopped_keeps_its_records() {
 
 #[tokio::test]
 async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_records() {
-    use crate::daemon::execution_connection::{ExecutionContext, execute};
-    use crate::protocol::{Control, ExecutionEvent, Response};
-    use tokio::io::BufReader;
+    use crate::daemon::execution_connection::ExecutionContext;
+    use crate::daemon::test_support::registering::{Registered, read_started, register_slowly};
+    use crate::protocol::{Body, Control, ExecutionEvent};
     let (temp, manager) = manager().await;
     let workspace = workspace(&manager, temp.path()).await;
     let wrapper = process::capture(std::process::id()).unwrap().unwrap();
-    let (client, server) = tokio::net::UnixStream::pair().unwrap();
     let context = ExecutionContext {
         worktree: None,
         space: SpaceSelector::id(&workspace.id),
@@ -389,17 +388,12 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         origin: None,
         merge: None,
     };
-    let operation = manager.gates.owned_operation().await;
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        context,
-        operation,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let _: Response = crate::protocol::read(&mut wrapper_side).await.unwrap();
+    let Registered {
+        reply,
+        mut wrapper_side,
+        executing,
+    } = register_slowly(&manager, 1, context).await;
+    assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     let started = ExecutionEvent::Started {
         account: None,
         child: None,
@@ -411,8 +405,7 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
     crate::protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
-    let control: Control = crate::protocol::read(&mut wrapper_side).await.unwrap();
-    assert!(matches!(control, Control::Started));
+    read_started(&mut wrapper_side).await;
     let demo = listed(&manager, &workspace.id).await;
     let _helper = unprovable_viewer(&manager, temp.path(), &demo).await;
     let finished = ExecutionEvent::Finished {
