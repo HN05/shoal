@@ -12,12 +12,6 @@ use super::{
     jobs::{Jobs, jobs_from},
 };
 
-/// What a run of the CI job `job` in `repository` is expected to use, as
-/// [`super::expected_memory`] says, with the lower bound `job` carries as
-/// the latest of its runs: a run that reached it before protection stopped
-/// it, as such a stop here would count. A bound no higher than the one its
-/// own runs set adds nothing. A job no runs here estimate counts at the
-/// higher of its bound and its own floor.
 pub fn expected_job_memory(
     state: &State,
     repository: &RepositoryId,
@@ -26,10 +20,6 @@ pub fn expected_job_memory(
     job_estimate(&Stored { state, repository }, job)
 }
 
-/// What a run of `job` is expected to use, from `runs`, as
-/// [`expected_job_memory`] says. Where no runs here make up a margin, a job
-/// that carries a bound counts at its floor alone, the higher of that bound
-/// and the floor its own stops set, so it starts only where that fits.
 pub(super) fn job_estimate<R: Runs + ?Sized>(runs: &R, job: &QueuedJob) -> Option<Estimate> {
     let key = RunKey::ci_job(job);
     let runs = bounded(runs, &key, job.lower_bound);
@@ -41,7 +31,6 @@ pub(super) fn job_estimate<R: Runs + ?Sized>(runs: &R, job: &QueuedJob) -> Optio
     })
 }
 
-/// An estimate of `bound` bytes, which no runs here made up.
 fn at_bound(bound: u64) -> Estimate {
     Estimate {
         memory: bound,
@@ -51,10 +40,6 @@ fn at_bound(bound: u64) -> Estimate {
     }
 }
 
-/// What the runs of the CI job `job` in `repository` say of its jobs, as
-/// [`super::expected_jobs`] does, with the lower bound `job` carries as the
-/// latest of its runs. The bound holds from one job, so a floor of its
-/// own runs at more jobs never stands in for it.
 pub fn expected_job_jobs(state: &State, repository: &RepositoryId, job: &QueuedJob) -> Jobs {
     let key = RunKey::ci_job(job);
     let stored = Stored { state, repository };
@@ -66,9 +51,6 @@ pub fn expected_job_jobs(state: &State, repository: &RepositoryId, job: &QueuedJ
     jobs_from(state, repository, &key, (&runs, None))
 }
 
-/// What a run of the CI job `job` that ran `jobs` was counted at: the
-/// count at those jobs where its runs make a model, each job no more than
-/// its central estimate, else its estimate.
 pub fn job_admitted_at(
     state: &State,
     repository: &RepositoryId,
@@ -81,13 +63,6 @@ pub fn job_admitted_at(
     Some(counted.unwrap_or(estimate.memory))
 }
 
-/// The bytes a run of the CI job `job` in `repository` needs at least once
-/// protection stopped a run of it here that reached `peak` at `jobs`: the
-/// floor its runs set with that run as their latest, after the lower bound
-/// `job` carries. The stopped run counts as a stop does in its estimate,
-/// past what it was counted at, or what an idle machine's room let it use
-/// where that is less. None where nothing says it needs more than it
-/// reached.
 pub fn lower_bound_after_stop(
     state: &State,
     repository: &RepositoryId,
@@ -104,8 +79,6 @@ pub fn lower_bound_after_stop(
     bound_after_stop(&Stored { state, repository }, job, stop)
 }
 
-/// A run protection stopped once it reached `peak` at `jobs`, admitted at
-/// `admitted`.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Stop {
     pub(super) peak: u64,
@@ -113,8 +86,6 @@ pub(super) struct Stop {
     pub(super) admitted: Option<u64>,
 }
 
-/// What a run of `job` needs at least once protection stopped one as
-/// `stop` says, from `runs`, as [`lower_bound_after_stop`] says.
 pub(super) fn bound_after_stop<R: Runs + ?Sized>(
     runs: &R,
     job: &QueuedJob,
@@ -134,8 +105,6 @@ pub(super) fn bound_after_stop<R: Runs + ?Sized>(
     Some(floor as u64)
 }
 
-/// The runs of `runs` with `bound` as the latest of `key`'s, where it is
-/// higher than the floor `key`'s own runs set.
 fn bounded<'a, R: Runs + ?Sized>(
     runs: &'a R,
     key: &'a RunKey,
@@ -150,8 +119,6 @@ fn bounded<'a, R: Runs + ?Sized>(
     }
 }
 
-/// A run that protection stopped once it reached `peak`, admitted at
-/// `admitted`.
 fn stopped_run(peak: u64, admitted: Option<u64>) -> Ran {
     Ran {
         peak,
@@ -163,7 +130,6 @@ fn stopped_run(peak: u64, admitted: Option<u64>) -> Ran {
     }
 }
 
-/// The runs of `runs`, with `ran` as the latest of `key`'s, if any.
 struct Latest<'a, R: ?Sized> {
     runs: &'a R,
     key: &'a RunKey,

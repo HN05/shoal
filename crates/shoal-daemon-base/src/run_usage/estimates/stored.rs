@@ -7,7 +7,6 @@ use crate::run_usage::{
     BY_FAMILY, BY_REPOSITORY, RunKind, RunsKind, StoredRuns, UnixTime, family_key,
 };
 
-/// The runs the store keeps of a repository.
 pub(in crate::run_usage) struct Stored<'a> {
     pub(in crate::run_usage) state: &'a State,
     pub(in crate::run_usage) repository: &'a RepositoryId,

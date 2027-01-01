@@ -1,17 +1,13 @@
-//! Rules a carried lower bound holds for every history of its job's runs.
 use proptest::prelude::*;
 use shoal_core::test_support::properties::config;
 
 use super::*;
 use crate::run_usage::RunHistory;
 
-/// The peaks of a key's whole runs, the earliest first.
 fn peaks() -> impl Strategy<Value = Vec<u64>> {
     proptest::collection::vec(1..64 * GIB, 0..12)
 }
 
-/// The runs of the job whose whole runs reached `peaks`, then the runs
-/// of `stops`, each a stop at its peak.
 fn history(peaks: &[u64], stops: &[u64]) -> RunHistory {
     let key = RunKey::ci_job(&job(None));
     let mut history = RunHistory::default();
@@ -32,7 +28,6 @@ proptest! {
     ) {
         let carried = job_estimate(&history(&peaks, &[]), &job(Some(bound)));
         let stopped_here = history(&peaks, &[bound]).expected(&RunKey::ci_job(&job(None)), None);
-        // Where no runs here make up a margin, the bound alone counts.
         let at_bound = carried.filter(|_| stopped_here.is_none()).map(|estimate| estimate.memory);
         prop_assert!(at_bound.is_none_or(|memory| memory == bound), "{carried:?}");
         prop_assert_eq!(carried.filter(|_| stopped_here.is_some()), stopped_here);
@@ -48,7 +43,6 @@ proptest! {
         let bound = stop.saturating_sub(below).max(1);
         let carried = job_estimate(&runs, &job(Some(bound)));
         let own = job_estimate(&runs, &job(None));
-        // Where no runs here make up a margin, the job counts at its floor.
         let expected = own.or(Some(at_bound(stop)));
         prop_assert_eq!(carried, expected);
     }

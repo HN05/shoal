@@ -8,7 +8,6 @@ use std::path::Path;
 
 const GIB: u64 = 1 << 30;
 
-/// A store with one repository, `repo`.
 fn database() -> Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let repository = test_support::repository("repo", Path::new("/repo"));
@@ -34,7 +33,6 @@ fn job(name: &str) -> RunKey {
     job_on(name, &["shoal"])
 }
 
-/// The CI job `name` that asks its runner for `labels`.
 fn job_on(name: &str, labels: &[&str]) -> RunKey {
     RunKey::CiJob {
         workflow: "ci.yml".into(),
@@ -43,7 +41,6 @@ fn job_on(name: &str, labels: &[&str]) -> RunKey {
     }
 }
 
-/// A run that ended at `ended_at` seconds, reaching `peak` bytes.
 fn run(ended_at: i64, peak: u64) -> RunUsage {
     RunUsage {
         ended_at: UnixTime::from_seconds(ended_at),
@@ -64,7 +61,6 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
     }
 }
 
-/// Keep `runs` of the job `rust`, the last one latest.
 fn record(db: &shoal_store::Write<'_>, runs: impl IntoIterator<Item = RunUsage>) {
     for run in runs {
         record_run(db, &repository(), &job("rust"), &run);
@@ -79,8 +75,6 @@ fn memory(db: &shoal_store::Write<'_>) -> Option<u64> {
     estimate(db).map(|estimate| estimate.memory)
 }
 
-/// The seconds of placement's demand window, past which runs the estimate
-/// does not read go.
 fn window() -> i64 {
     DEMAND_WINDOW.as_secs() as i64
 }
@@ -89,8 +83,6 @@ fn kept_runs(db: &shoal_store::Write<'_>) -> usize {
     super::kept_runs(&db.state())
 }
 
-/// A run that ended at `ended_at` seconds, reaching `peak` bytes, which
-/// protection stopped.
 fn stopped(ended_at: i64, peak: u64) -> RunUsage {
     RunUsage {
         whole: false,
@@ -214,8 +206,6 @@ fn a_protection_stop_raises_the_estimate_above_its_peak() {
     let raised = memory(db);
     assert!(raised > Some(12 * GIB), "{raised:?}");
 
-    // A whole run says what the job needs, so the floor goes, but the
-    // stop's error keeps the margin up.
     record(db, [run(window() + 21, 8 * GIB)]);
     let after = memory(db);
     assert!(after > Some(8 * GIB) && after < raised, "{after:?}");
@@ -279,7 +269,6 @@ fn only_the_latest_runs_an_estimate_reads_are_kept_whatever_their_age() {
     let mut db = database();
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     record(db, [run(1, 40 * GIB)]);
-    // After the window a median reads, so only an estimate could read it.
     let later = MEDIAN_WINDOW.as_secs() as i64;
     let runs = OBSERVED_RUNS as i64;
     record(db, (2..=runs + 1).map(|n| run(later + n, 10 * GIB)));
@@ -287,7 +276,6 @@ fn only_the_latest_runs_an_estimate_reads_are_kept_whatever_their_age() {
     assert_eq!(kept_runs(db), OBSERVED_RUNS);
 }
 
-/// `run` with a curve of one read at its peak that ran `jobs`.
 fn at_jobs(run: RunUsage, jobs: u32) -> RunUsage {
     let mut recording = Recording::new(READ_STEP);
     recording.record(Reading {
@@ -372,7 +360,6 @@ fn each_cache_s_warming_keeps_its_own_estimate() {
     assert_eq!(central("go"), None);
 }
 
-/// A whole run of `seconds` that ended at `ended_at`.
 fn lasting(ended_at: i64, seconds: u64) -> RunUsage {
     RunUsage {
         duration: Duration::from_secs(seconds),
@@ -392,8 +379,6 @@ fn a_keys_median_reads_its_whole_runs_since_the_window_began() {
         oom_killed: true,
         ..lasting(21, 1)
     };
-    // The run before the window, and those cut short or OOM killed, are
-    // left out.
     record(db, [lasting(5, 1000), lasting(10, 100), lasting(11, 300)]);
     record(
         db,
@@ -421,7 +406,6 @@ fn a_keys_median_reads_every_whole_run_of_the_window_beyond_those_an_estimate_re
     let mut db = database();
     let db = &shoal_store::test_support::write_with(&mut db, crate::migrations::TESTED).unwrap();
     let window = MEDIAN_WINDOW.as_secs() as i64;
-    // Long runs well before the window, then many short runs across it.
     record(db, (0..20).map(|at| lasting(at, 1000)));
     let start = window + 100;
     record(db, (0..70).map(|at| lasting(start + at, 600)));
@@ -429,7 +413,6 @@ fn a_keys_median_reads_every_whole_run_of_the_window_beyond_those_an_estimate_re
     let now = UnixTime::from_seconds(start + 100);
     let medians = median_durations(&db.state(), now);
     assert_eq!(medians[0].seconds, 600);
-    // Runs before the window go once an estimate reads them no more.
     assert_eq!(kept_runs(db), 100);
 }
 
@@ -448,7 +431,6 @@ fn placement_reads_every_run_of_its_window_beside_the_estimate_s() {
     );
 }
 
-/// The runs of keys as their records keep them, one key of each kind.
 pub(super) fn runs() -> Vec<StoredRuns> {
     let runs = serde_json::json!([
         {
@@ -503,9 +485,6 @@ pub(super) fn runs() -> Vec<StoredRuns> {
     serde_json::from_value(runs).unwrap()
 }
 
-/// A run that ended at `ended_at` seconds, within its estimate, which an
-/// estimate reads when `observed`, as a whole run, and a median when
-/// `timed` too.
 fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
     StoredRun {
         ended_at: UnixTime::from_seconds(ended_at),
@@ -526,7 +505,6 @@ fn kept(ended_at: i64, observed: bool, timed: bool) -> StoredRun {
     }
 }
 
-/// A curve of three steps, the second without a reading.
 fn curve() -> Curve {
     let mut recording = Recording::new(READ_STEP);
     let mut counter = CpuCounter::default();
@@ -573,8 +551,6 @@ fn many_filtered_runs_leave_the_full_suite_s_for_its_forecast() {
 
     let unread = unread(&runs, since, since);
 
-    // The latest 40 set the estimate, and the latest 20 full ones their
-    // forecast.
     let expected: Vec<usize> = (40..60).chain(80..90).collect();
     assert_eq!(unread, expected);
 }
@@ -582,8 +558,6 @@ fn many_filtered_runs_leave_the_full_suite_s_for_its_forecast() {
 #[test]
 fn runs_no_estimate_median_or_demand_reads_are_unread() {
     let (median_since, demand_since) = (UnixTime::from_seconds(50), UnixTime::from_seconds(100));
-    // Latest first: a recent whole run, a short one before the demand
-    // window, an untimed whole run in the median's window and an old one.
     let mut runs = vec![
         kept(200, true, true),
         kept(90, false, true),
@@ -678,7 +652,6 @@ fn a_key_s_predictions_miss_by_its_predicted_runs_shortfalls_stopped_ones_includ
     let ten = missed_by();
     record(db, [missed(12, 120)]);
 
-    // Of 11 requests, the 0.9 quantile no longer reads the largest.
     assert_eq!(ten, None, "too few to tell");
     assert_eq!(missed_by(), Some(110));
 }

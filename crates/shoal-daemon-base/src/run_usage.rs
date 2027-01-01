@@ -1,8 +1,3 @@
-//! What the runs Shoal measures used, kept by repository, kind and key, and
-//! what a run of a key is expected to use and how long it is expected to
-//! take, which admission plans it by: each a central prediction and a margin
-//! its prediction errors set.
-//! docs/design/queue.md says why the estimate reads what it does.
 use shoal_store::Write;
 use std::{collections::HashMap, time::Duration};
 
@@ -48,16 +43,11 @@ pub use lower_bounds::{
 };
 pub use outlooks::{Asked, forecast, with_lesson};
 
-/// How far back the runs a key's median duration reads ended, which the
-/// hub compares machines' speeds by.
 pub const MEDIAN_WINDOW: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// How long a key's runs are kept after its latest one ended.
 const KEPT_FOR: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 shoal_store::stored_record! {
-    /// The kept runs of one key of a repository, which go with the
-    /// repository.
     pub(crate) RunsKind(StoredRuns) kind run_usage {
         const REFERENCES: &'static [Reference<StoredRuns>] = &[Reference::kind::<RepositoryKind>(
             "repository",
@@ -75,13 +65,11 @@ shoal_store::stored_record! {
     samples = tests::runs();
 }
 
-/// The keys of each repository.
 const BY_REPOSITORY: Index<StoredRuns> = Index {
     name: "by_repository",
     key: |runs| Some(Key::new(runs.repository_id.as_str())),
 };
 
-/// The command keys of each family of a repository.
 const BY_FAMILY: Index<StoredRuns> = Index {
     name: "by_family",
     key: |runs| Some(family_key(&runs.repository_id, runs.family.as_ref()?)),
@@ -97,7 +85,6 @@ fn family_key(repository: &RepositoryId, family: &[String]) -> Key {
 }
 
 shoal_states::states! {
-    /// What kind of run a key names.
     RunKind {
         CiJob => "ci_job",
         Command => "command",
@@ -105,8 +92,6 @@ shoal_states::states! {
     }
 }
 
-/// The runs of one key of a repository, the latest first, and the family
-/// of a `shoal run` command's key, the words its runs share.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct StoredRuns {
     repository_id: RepositoryId,
@@ -117,17 +102,6 @@ pub(crate) struct StoredRuns {
     runs: Vec<StoredRun>,
 }
 
-/// What a run used and how it ended: the most memory it held, and how long
-/// it ran, which a run recorded before Shoal measured that lacks; with what
-/// admission counted it at, the seconds of each of its pauses and what
-/// Shoal stopped it for, which a run recorded before Shoal kept them lacks;
-/// its memory and CPU over time, empty for a run recorded before Shoal kept
-/// that; whether it ran again after a stop and whether it failed, false
-/// for a run recorded before Shoal kept them; and how far it used more
-/// than its prediction said, none for a run nothing predicted or recorded
-/// before Shoal kept that; what it taught of forecasts, none where it told
-/// too little; and whether arguments followed its configured command, none
-/// for other runs and where nothing said.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 struct StoredRun {
     ended_at: UnixTime,
@@ -147,15 +121,11 @@ struct StoredRun {
     arguments: Option<bool>,
 }
 
-/// The seconds of a run that took `seconds` with `pauses`, its pauses left
-/// out.
 fn active(seconds: u64, pauses: &[u64]) -> u64 {
     seconds.saturating_sub(pauses.iter().copied().fold(0, u64::saturating_add))
 }
 
 impl StoredRun {
-    /// What it tells its key's estimate of `measure`, none where that
-    /// estimate reads it not.
     fn observation(&self, measure: Measure) -> Option<Observation> {
         measure.observe(Ran {
             peak: self.peak_memory,
@@ -167,33 +137,26 @@ impl StoredRun {
         })
     }
 
-    /// The duration a median reads of it, of those in its window: none
-    /// where it ran short of whole, the OOM killer hit it or it recorded
-    /// none.
     fn timed(&self) -> Option<u64> {
         (self.whole && !self.oom_killed).then_some(self.duration)?
     }
 }
 
-/// What tells runs apart whose peaks one estimate reads.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunKey {
-    /// A CI job, by its workflow, its job name and the labels it asked its
-    /// runner for: one job may do other work on other runners.
     CiJob {
         workflow: String,
         name: String,
         labels: JobLabels,
     },
-    /// A `shoal run` command.
     Command(CommandKey),
-    /// The warming of one of the repository's caches.
-    SeedBuild { cache: String },
+    SeedBuild {
+        cache: String,
+    },
 }
 
 impl RunKey {
-    /// The key of the runs of `job`.
     pub fn ci_job(job: &QueuedJob) -> Self {
         Self::CiJob {
             workflow: job.run.workflow.clone().unwrap_or_default(),
@@ -202,7 +165,6 @@ impl RunKey {
         }
     }
 
-    /// The key a record of `kind` keeps as `stored`.
     fn of(kind: RunKind, stored: &StoredKey) -> Result<Self> {
         Ok(match (kind, stored) {
             (RunKind::CiJob, StoredKey::CiJob(workflow, name, labels)) => Self::CiJob {
@@ -226,7 +188,6 @@ impl RunKey {
         }
     }
 
-    /// The key as its record keeps it, within its kind.
     fn stored(&self) -> StoredKey {
         match self {
             Self::CiJob {
@@ -241,9 +202,8 @@ impl RunKey {
         }
     }
 
-    /// Whether a margin, job cost or forecast of this key may read the runs
-    /// `kept` keeps where its own say too little: those of any key but this CI
-    /// job's under other labels, whose work may differ far from its own.
+    /// One job may do other work on other runners, so its runs under other
+    /// labels say nothing.
     fn borrows_from(&self, kept: &StoredKey) -> bool {
         match (self, kept) {
             (
@@ -258,8 +218,6 @@ impl RunKey {
         }
     }
 
-    /// The family of a command, none for other keys and configured
-    /// commands.
     fn family(&self) -> Option<Vec<String>> {
         let Self::Command(key) = self else {
             return None;
@@ -267,93 +225,62 @@ impl RunKey {
         Some(key.family()?.to_vec())
     }
 
-    /// The record of this key's runs in `repository`.
     fn runs<'s>(&self, state: &'s State, repository: &RepositoryId) -> Option<&'s StoredRuns> {
         state.get::<RunsKind>(&runs_key(repository, self.kind(), &self.stored()))
     }
 }
 
-/// A [`RunKey`] as its record keeps it, without its kind.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 enum StoredKey {
-    /// A CI job's workflow, name and labels.
     CiJob(String, String, JobLabels),
     Command(CommandKey),
     SeedBuild(Seed),
 }
 
 impl StoredKey {
-    /// The key as JSON, which tells it from other keys on every machine.
     fn text(&self) -> String {
         serde_json::to_string(self).expect("a run key serializes")
     }
 }
 
-/// The key of a seed build: the cache it warms.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Seed {
     cache: String,
 }
 
-/// What a run used.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunUsage {
     pub ended_at: UnixTime,
-    /// The most memory it held, what it had swapped out included.
     pub peak_memory: u64,
     pub duration: Duration,
-    /// Whether it ran to its end, rather than being cut short, as when load
-    /// protection or the user stopped it.
     pub whole: bool,
-    /// Whether the kernel's OOM killer killed a process of it.
     pub oom_killed: bool,
-    /// The bytes admission counted it at as it started, none where it
-    /// counted none.
     pub estimate: Option<u64>,
-    /// How long each pause higher-ranked work made it take lasted.
     pub pauses: Vec<Duration>,
-    /// What Shoal stopped it for, where Shoal cut it short.
     pub stop: Option<RunStop>,
-    /// Its memory and CPU over time.
     pub curve: Curve,
-    /// Whether it ran again after Shoal stopped the run before it.
     pub after_stop: bool,
-    /// Whether it ended in a failure of its own.
     pub failed: bool,
-    /// The most bytes it used beyond what its prediction said it needed,
-    /// none where nothing predicted it.
     pub shortfall: Option<u64>,
-    /// The request it ran for, by the execution of the request's first run,
-    /// which the runs its wrapper reran after a stop share; none where
-    /// nothing said, as for a run kept before Shoal kept that.
+    /// The execution of the request's first run, which the runs its wrapper
+    /// reran after a stop share.
     pub request: Option<ExecutionId>,
-    /// What it taught of forecasts, as [`with_lesson`] reads it.
     pub lesson: Option<Lesson>,
-    /// Whether arguments followed the configured command it ran, never
-    /// which; none for other runs and where nothing said, as for a run
-    /// kept before Shoal kept that.
     pub arguments: Option<bool>,
 }
 
-/// What Shoal stopped a run for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunStop {
-    /// Load or disk protection.
     Protection,
-    /// Higher-ranked work took its memory where a pause could not free it.
     Displaced,
-    /// A pause for higher-ranked work outlasted its limit.
     LongPause,
-    /// Anything else, such as `shoal stop` or the machine's sleep.
     Other,
 }
 
 impl RunStop {
-    /// What Shoal stopped a command's or seed build's run for, as `stop`
-    /// names it.
     pub fn of_command(stop: &CommandStop) -> Self {
         match stop {
             CommandStop::Protection { .. } => Self::Protection,
@@ -362,7 +289,6 @@ impl RunStop {
         }
     }
 
-    /// What Shoal stopped a CI job's run for, as `stop` names it.
     pub fn of_job(stop: JobStop) -> Self {
         match stop {
             JobStop::Overload(_) => Self::Protection,
@@ -381,7 +307,6 @@ impl RunStop {
 }
 
 impl RunUsage {
-    /// The record its key's record keeps of it.
     fn stored(&self) -> StoredRun {
         StoredRun {
             ended_at: self.ended_at,
@@ -402,8 +327,6 @@ impl RunUsage {
         }
     }
 
-    /// The run `stored` keeps, which counts a duration it did not record as
-    /// none.
     fn of(stored: &StoredRun) -> Self {
         Self {
             ended_at: stored.ended_at,
@@ -430,7 +353,6 @@ impl RunUsage {
     }
 }
 
-/// A run a key's record keeps, with its repository and key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RecordedRun {
     pub repository: RepositoryId,
@@ -438,8 +360,6 @@ pub struct RecordedRun {
     pub usage: RunUsage,
 }
 
-/// Keep `run` as the latest run of `key` in `repository`, forgetting the
-/// runs no estimate reads any more.
 pub fn record_run(db: &Write<'_>, repository: &RepositoryId, key: &RunKey, run: &RunUsage) {
     let state = db.state();
     let mut runs = key
@@ -453,7 +373,6 @@ pub fn record_run(db: &Write<'_>, repository: &RepositoryId, key: &RunKey, run: 
             runs: Vec::new(),
         });
     let stored = run.stored();
-    // A run ending with an earlier one counts as the later.
     let at = (runs.runs.iter()).position(|kept| kept.ended_at <= run.ended_at);
     runs.runs.insert(at.unwrap_or(runs.runs.len()), stored);
     let ended = run.ended_at;
@@ -466,7 +385,6 @@ pub fn record_run(db: &Write<'_>, repository: &RepositoryId, key: &RunKey, run: 
     forget_idle_keys(db, ended - KEPT_FOR);
 }
 
-/// The runs of every key that ended since `since`, the earliest first.
 pub fn runs_since(state: &State, since: UnixTime) -> Result<Vec<RecordedRun>> {
     let mut recorded = Vec::new();
     for runs in state.all::<RunsKind>() {
@@ -482,8 +400,6 @@ pub fn runs_since(state: &State, since: UnixTime) -> Result<Vec<RecordedRun>> {
     Ok(recorded)
 }
 
-/// How long the CI jobs and commands of each repository ran, of those that
-/// ended since `since`, which placement reads as the repository's demand.
 pub fn busy_since(state: &State, since: UnixTime) -> HashMap<RepositoryId, Duration> {
     let mut busy: HashMap<RepositoryId, Duration> = HashMap::new();
     let demanding = (state.all::<RunsKind>())
@@ -497,21 +413,13 @@ pub fn busy_since(state: &State, since: UnixTime) -> HashMap<RepositoryId, Durat
     busy
 }
 
-/// The median duration of a key's runs, which the hub compares machines'
-/// speeds by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MedianDuration {
     pub repository: RepositoryId,
-    /// The key's kind and text as its record keeps them, which tell it from
-    /// other keys on every machine.
     pub run: String,
     pub seconds: u64,
 }
 
-/// The median duration of each key's whole runs that ended in the
-/// [`MEDIAN_WINDOW`] before `now`, leaving out those the OOM killer hit,
-/// which ran short of memory rather than at the machine's speed, by
-/// repository and key.
 pub fn median_durations(state: &State, now: UnixTime) -> Vec<MedianDuration> {
     let since = now - MEDIAN_WINDOW;
     let mut medians: Vec<MedianDuration> = (state.all::<RunsKind>())
@@ -527,8 +435,6 @@ pub fn median_durations(state: &State, now: UnixTime) -> Vec<MedianDuration> {
     medians
 }
 
-/// The median duration of the runs of `key` in `repository`, as
-/// [`median_durations`] reads them; none without such a run.
 pub fn median_duration(
     state: &State,
     (repository, key): (&RepositoryId, &RunKey),
@@ -538,8 +444,6 @@ pub fn median_duration(
     median_since(runs, now - MEDIAN_WINDOW).map(Duration::from_secs)
 }
 
-/// The median duration in seconds of the whole runs of `runs` that ended
-/// since `since`, leaving out those the OOM killer hit; none without one.
 fn median_since(runs: &StoredRuns, since: UnixTime) -> Option<u64> {
     let in_window = (runs.runs.iter()).filter(|run| run.ended_at >= since);
     let mut durations: Vec<u64> = in_window.filter_map(StoredRun::timed).collect();
@@ -550,7 +454,6 @@ fn median_since(runs: &StoredRuns, since: UnixTime) -> Option<u64> {
     Some(median(&durations))
 }
 
-/// The median of `sorted`, which holds at least one duration.
 pub fn median(sorted: &[u64]) -> u64 {
     let middle = sorted.len() / 2;
     match sorted.len() % 2 {
@@ -559,11 +462,6 @@ pub fn median(sorted: &[u64]) -> u64 {
     }
 }
 
-/// The places in `runs`, one key's latest first, of the runs that neither
-/// an estimate, nor an outlook, nor a median from `median_since`, nor
-/// placement's demand from `demand_since` reads: runs an estimate reads
-/// before the latest [`OBSERVED_RUNS`], and the others once the key has one
-/// it reads.
 fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) -> Vec<usize> {
     let floors = holding_floors(runs);
     let own = outlooks::read_as_own(runs);
@@ -583,8 +481,6 @@ fn unread(runs: &[StoredRun], median_since: UnixTime, demand_since: UnixTime) ->
         .collect()
 }
 
-/// The places in `runs`, one key's latest first, of the stops whose floors
-/// no later whole run cleared, which a model reads however old.
 fn holding_floors(runs: &[StoredRun]) -> Vec<usize> {
     let earliest_first: Vec<(Option<u32>, Observation)> = (runs.iter().rev())
         .map(|run| (run.curve.most_jobs(), run.observation(Measure::Memory)))
@@ -599,14 +495,11 @@ fn holding_floors(runs: &[StoredRun]) -> Vec<usize> {
         .collect()
 }
 
-/// How many runs every key keeps, which tests of the subsystems that
-/// record them read.
 #[cfg(any(test, feature = "test-support"))]
 pub fn kept_runs(state: &State) -> usize {
     (state.all::<RunsKind>()).map(|runs| runs.runs.len()).sum()
 }
 
-/// Forget every key whose latest run ended before `before`.
 fn forget_idle_keys(db: &Write<'_>, before: UnixTime) {
     let state = db.state();
     for runs in state.all::<RunsKind>() {

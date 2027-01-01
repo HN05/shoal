@@ -18,19 +18,15 @@ fn stopped(jobs: u32, gib: f64) -> AtJobs {
     }
 }
 
-/// The runs of each key, each with the jobs it ran or none, and each a
-/// request of its own, named by its place.
 #[derive(Debug)]
 struct Keys(Vec<(&'static str, Option<u32>, Observation)>);
 
 impl Keys {
-    /// What a rerun of the latest run's request needs.
     fn latest_rerun(&self) -> ExecutionId {
         request(self.0.len() - 1)
     }
 }
 
-/// The request of the run at `at`.
 fn request(at: usize) -> ExecutionId {
     format!("run {at}").into()
 }
@@ -235,9 +231,6 @@ fn past_the_floors_kept_the_most_jobs_hold_from_fewer() {
     );
 }
 
-/// The runs #5867 reports of `rust (fmt, clippy, test)`: 14 whole runs and
-/// two protection stops whose jobs Shoal did not record, then six whole
-/// runs at one job. Another key of the repository tells how far fits miss.
 fn reported() -> Keys {
     let mut runs = Vec::new();
     let unknown = [
@@ -309,9 +302,6 @@ fn a_key_with_enough_errors_of_its_own_reads_its_own() {
     assert_eq!(model.margin_per_job, 0);
 }
 
-/// Each run of the recorded `test` command that recorded its jobs,
-/// predicted from the runs before it: its peak, the jobs it ran, and what
-/// the model at its jobs and the whole estimate predicted.
 fn replayed() -> Vec<(u64, u32, Option<u64>, u64)> {
     let key = command("test");
     let mut history = super::super::RunHistory::default();
@@ -361,14 +351,10 @@ fn recorded_runs_at_one_job_are_predicted_at_far_less_than_their_whole_estimate(
     );
 }
 
-/// What `model` counts a run at `jobs` at, its floor included.
 fn counted(model: &JobModel, jobs: u32) -> u64 {
     model.counted(jobs, model.per_job)
 }
 
-/// What admission counts a rerun of the latest run of `rust` at `jobs`
-/// at from `keys`: by its model where its runs make one, else at its
-/// whole estimate; none while that is unknown.
 fn counted_next(keys: &Keys, jobs: u32) -> Option<u64> {
     let (key, latest) = (command("rust"), keys.latest_rerun());
     match job_model(keys, &key, Some(&latest)) {
@@ -410,8 +396,6 @@ fn histories() -> impl proptest::strategy::Strategy<Value = Keys> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// A run stopped past what the model counted it at never leaves what
-    /// admission counts its rerun at below its peak at its jobs.
     #[test]
     fn a_stop_past_the_model_never_leaves_it_below_that_peak(
         mut keys in histories(),

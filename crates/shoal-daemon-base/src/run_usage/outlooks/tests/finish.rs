@@ -1,23 +1,17 @@
-//! How often recorded runs finished within a time, against the chance
-//! forecast from the runs before them alone.
 use shoal_curves::Chance;
 
 use super::*;
 
-/// How long the runs had been active when each forecast was made. A run
-/// counts at each age it reached, so none is picked by how long it took.
+/// A run counts at each age it reached, so none is picked by how long it took.
 const AGES: [u64; 6] = [0, 60, 120, 300, 600, 900];
 
 const BUDGETS: [u64; 6] = [60, 120, 300, 600, 900, 1200];
 
-/// A forecast and what came of it.
 #[derive(Debug, Clone, Copy)]
 struct Made {
     age: u64,
     budget: u64,
-    /// None where the run was unfamiliar.
     chance: Option<Chance>,
-    /// How much longer the run was active, at least where it was cut short.
     left: u64,
     whole: bool,
 }
@@ -65,8 +59,7 @@ fn of_run(mut forecast: Forecast, run: &FixtureRun) -> Vec<Made> {
     made
 }
 
-/// The share of the runs of `made`, all of one budget, that finished within
-/// it, by the product-limit estimate: a run cut short counts until it was.
+/// The product-limit estimate: a run cut short counts until it was.
 fn finished(made: &[Made]) -> f64 {
     let mut ends: Vec<(u64, bool)> = made.iter().map(|made| (made.left, !made.whole)).collect();
     ends.sort_unstable();
@@ -80,7 +73,6 @@ fn finished(made: &[Made]) -> f64 {
     1.0 - unfinished
 }
 
-/// The mean of the bounds of `made`.
 fn foreseen(made: &[Made]) -> Chance {
     let mean = |bound: fn(&Chance) -> f64| {
         let bounds = made
@@ -95,10 +87,7 @@ fn foreseen(made: &[Made]) -> Chance {
     }
 }
 
-/// How the chances forecast for recorded runs compare with how often the
-/// runs finished.
 struct Calibration {
-    /// Those that said something.
     known: Vec<Made>,
     unfamiliar: usize,
 }
@@ -113,8 +102,6 @@ impl Calibration {
         }
     }
 
-    /// How far the share that finished lies outside the bounds, on average
-    /// over each age and budget, each weighed by its runs.
     fn missed_by(&self) -> f64 {
         let mut missed = 0.0;
         for age in AGES {
@@ -131,7 +118,6 @@ impl Calibration {
         missed / self.known.len() as f64
     }
 
-    /// The share that finished of the forecasts `which` picks.
     fn finished(&self, which: impl Fn(&Chance) -> bool) -> f64 {
         let picked = |made: &Made| made.chance.as_ref().is_some_and(&which);
         let of_budgets = BUDGETS.map(|budget| self.of_budget(budget, picked));
@@ -148,7 +134,6 @@ impl Calibration {
     }
 }
 
-/// `docs/design/queue.md` gives the figures under Forecasts.
 #[test]
 fn recorded_runs_finish_within_a_time_about_as_often_as_foreseen() {
     let fixtures = [

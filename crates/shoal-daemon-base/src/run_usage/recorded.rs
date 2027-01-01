@@ -1,5 +1,3 @@
-//! Recorded runs of a key, as `scripts/run_curves.py` writes them, which
-//! tests replay.
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -9,23 +7,19 @@ use shoal_ids::execution_ids::ExecutionId;
 use super::{RunStop, RunUsage};
 use crate::time::UnixTime;
 
-/// A key's runs, the earliest first.
 #[derive(Deserialize)]
 pub struct Fixture {
     pub runs: Vec<FixtureRun>,
 }
 
 impl Fixture {
-    /// The runs of the repository's `test` command on one machine.
     pub fn test_runs() -> Self {
         let fixture = include_str!("../../tests/fixtures/test_curves.json");
         serde_json::from_str(fixture).expect("a fixture of run_curves.py")
     }
 
-    /// The runs of devmini's `test-affected` from 21 to 25 December 2026.
-    /// One request of it ran a test that grew without bound, to 186 GiB on
-    /// a machine of 16 GiB, across five runs its wrapper reran after each
-    /// stop. Its runs name it as their request, and no other run names one.
+    /// One request ran a test that grew without bound, to 186 GiB on a machine
+    /// of 16 GiB, across five runs its wrapper reran after each stop.
     pub fn test_affected_runs() -> Self {
         let fixture = include_str!("../../tests/fixtures/test_affected_runs.json");
         let runs = serde_json::from_str(fixture).expect("a fixture of recorded runs");
@@ -39,12 +33,10 @@ pub struct FixtureRun {
     pub whole: bool,
     pub oom_killed: bool,
     pub peak_memory: u64,
-    /// In seconds.
     pub duration: u64,
     pub curve: Curve,
     #[serde(default)]
     pub estimate: Option<u64>,
-    /// In seconds.
     #[serde(default)]
     pub pauses: Vec<u64>,
     #[serde(default)]

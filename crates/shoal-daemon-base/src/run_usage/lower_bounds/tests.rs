@@ -10,7 +10,6 @@ use crate::time::UnixTime;
 
 const GIB: u64 = 1 << 30;
 
-/// A store with one repository, `repo`.
 fn database() -> Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let repository = test_support::repository("repo", Path::new("/repo"));
@@ -22,7 +21,6 @@ fn repository() -> RepositoryId {
     RepositoryId::from("repo")
 }
 
-/// The job `rust` of `ci.yml`, carrying `lower_bound`.
 fn job(lower_bound: Option<u64>) -> QueuedJob {
     let mut job: QueuedJob = serde_json::from_value(serde_json::json!({
         "job": {"handle": "h1", "id": 4, "run": 1, "name": "rust", "labels": ["shoal"]},
@@ -33,7 +31,6 @@ fn job(lower_bound: Option<u64>) -> QueuedJob {
     job
 }
 
-/// A whole run that ended at `ended_at` seconds, reaching `peak` bytes.
 fn run(ended_at: i64, peak: u64) -> RunUsage {
     RunUsage {
         ended_at: UnixTime::from_seconds(ended_at),
@@ -54,8 +51,6 @@ fn run(ended_at: i64, peak: u64) -> RunUsage {
     }
 }
 
-/// A run that protection stopped at `ended_at` seconds, once it reached
-/// `peak` bytes.
 fn stopped(ended_at: i64, peak: u64) -> RunUsage {
     RunUsage {
         whole: false,
@@ -64,7 +59,6 @@ fn stopped(ended_at: i64, peak: u64) -> RunUsage {
     }
 }
 
-/// Keep `runs` of the job, the last one latest.
 fn record(db: &shoal_store::Write<'_>, runs: impl IntoIterator<Item = RunUsage>) {
     for run in runs {
         record_run(db, &repository(), &RunKey::ci_job(&job(None)), &run);
@@ -154,8 +148,6 @@ fn a_stop_past_its_estimate_bounds_the_job_at_its_peak() {
     assert_eq!(after_stop(db, None, 12 * GIB), Some(12 * GIB));
 }
 
-/// An idle machine let the job use only what memory outside Shoal left,
-/// so a stop past that, though within its estimate, says it needs more.
 #[test]
 fn a_stop_past_the_room_an_idle_machine_left_bounds_the_job_at_its_peak() {
     let mut db = database();
@@ -197,7 +189,6 @@ fn a_stop_past_the_bound_the_job_carries_raises_it() {
 
 mod properties;
 
-/// `run` with a curve of one read at `peak` that ran `jobs`.
 fn at_jobs(run: RunUsage, jobs: u32) -> RunUsage {
     let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
     recording.record(shoal_curves::Reading {

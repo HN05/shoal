@@ -2,7 +2,6 @@ use super::*;
 use crate::time::UnixTime;
 use shoal_curves::Curve;
 
-/// A whole run that took `seconds` and succeeded.
 fn ran(seconds: u64) -> StoredRun {
     StoredRun {
         ended_at: UnixTime::from_seconds(1),
@@ -202,7 +201,6 @@ fn runs_that_survived_no_pause_never_pause() {
     assert_eq!(interruptions.pause_limit(TEN_MINUTES), None);
 }
 
-/// Whole runs, each paused for up to ten minutes or not, failed or not.
 fn key_runs() -> impl proptest::strategy::Strategy<Value = Vec<StoredRun>> {
     use proptest::prelude::*;
     let run = (proptest::option::of(0u64..900), proptest::bool::ANY).prop_map(|(pause, fails)| {

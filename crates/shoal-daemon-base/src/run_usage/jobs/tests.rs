@@ -3,9 +3,6 @@ use shoal_curves::{FifoUse, READ_STEP, Reading, Recording};
 use super::*;
 use FifoUse::{Ignored, Read, Unknown};
 
-/// A run's curve of one read for each of `steps`, a step's memory with the
-/// jobs it ran, none where Shoal gave it no concurrency, and what it showed
-/// of the fifo.
 fn curve(steps: &[(u64, Option<u32>, FifoUse)]) -> Curve {
     let mut recording = Recording::new(READ_STEP);
     for (at, (memory, concurrency, fifo)) in (0..).zip(steps) {

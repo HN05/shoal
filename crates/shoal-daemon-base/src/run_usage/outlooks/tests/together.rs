@@ -1,18 +1,13 @@
-//! How the demands of recorded runs hold together, where runs of one
-//! command are laid beside one another.
 use shoal_curves::Demand;
 
 use super::*;
 
-/// How many runs run at once.
 const AT_ONCE: usize = 3;
 
-/// The runs between two laid beside each other, so that few of them share
-/// most of the runs they are foreseen from.
+/// Far enough apart that runs laid beside each other share few of the runs they
+/// are foreseen from.
 const APART: usize = 7;
 
-/// A run's demand foreseen a quarter into it, and the bytes it held in
-/// each step from then on, none for one that nothing read.
 struct Foreseen {
     demand: Demand,
     length: Duration,
@@ -40,14 +35,12 @@ impl Foreseen {
         })
     }
 
-    /// What it held `ahead`, none once it ended.
     fn held(&self, ahead: Duration) -> Option<u64> {
         let step = ahead.div_duration_f64(self.length) as usize;
         self.held.get(step).copied().flatten()
     }
 }
 
-/// The forecasts of `runs` from the runs before each alone.
 fn foreseen(runs: &[FixtureRun]) -> Vec<Foreseen> {
     let mut history = RunHistory::default();
     let mut foreseen = Vec::new();
@@ -61,9 +54,6 @@ fn foreseen(runs: &[FixtureRun]) -> Vec<Foreseen> {
     foreseen
 }
 
-/// How often runs at once stayed within what `Demand::together` foresaw,
-/// and within the sum of what each was foreseen to stay within, both as
-/// room above what they likely held.
 fn together(foreseen: &[Foreseen]) -> [Foresaw; 2] {
     let (mut together, mut sum) = (Foresaw::default(), Foresaw::default());
     for first in 0..foreseen.len() {

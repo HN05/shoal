@@ -23,7 +23,6 @@ fn argv(words: &str) -> RunKey {
     ))
 }
 
-/// The keys the runs are of, and those that have none, which borrow.
 fn keys() -> Vec<RunKey> {
     let on = |name: &str, label: &str| RunKey::CiJob {
         workflow: "ci.yml".into(),
@@ -49,7 +48,6 @@ fn keys() -> Vec<RunKey> {
     ]
 }
 
-/// How a run ended, which decides what it tells.
 #[derive(Debug, Clone, Copy)]
 enum Ended {
     Whole,
@@ -58,7 +56,6 @@ enum Ended {
     Cut,
 }
 
-/// A curve that holds `bytes` for three readings.
 fn flat(bytes: u64) -> shoal_curves::Curve {
     let mut recording = shoal_curves::Recording::new(shoal_curves::READ_STEP);
     for reading in 1..=3 {
@@ -74,9 +71,6 @@ fn flat(bytes: u64) -> shoal_curves::Curve {
     recording.curve()
 }
 
-/// The run that ended at `ended_at` seconds, reaching `gib` GiB, as `ended`
-/// says, admitted at `estimate` GiB, its prediction short by an eighth of
-/// that where `gib` is even.
 fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage {
     RunUsage {
         ended_at: UnixTime::from_seconds(1_000_000 + ended_at),
@@ -101,9 +95,6 @@ fn run(ended_at: i64, gib: u64, ended: Ended, estimate: Option<u64>) -> RunUsage
     }
 }
 
-/// Runs of the first keys of [`keys`], each ending a minute after the one
-/// before, so the store keeps every one, some of them reruns of a few
-/// requests.
 fn runs() -> impl Strategy<Value = Vec<(RunKey, RunUsage)>> {
     let ended = prop_oneof![
         6 => Just(Ended::Whole),
@@ -132,7 +123,6 @@ fn runs() -> impl Strategy<Value = Vec<(RunKey, RunUsage)>> {
     })
 }
 
-/// A store with one repository, `repo`.
 fn database() -> Connection {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let kept = test_support::repository("repo", Path::new("/repo"));
@@ -143,8 +133,6 @@ fn database() -> Connection {
 proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// The runs held in memory estimate every key, run or not, as the
-    /// same runs in the store do.
     #[test]
     fn runs_in_memory_estimate_as_the_same_runs_stored(runs in runs()) {
         let mut db = database();
@@ -161,8 +149,6 @@ proptest! {
         }
     }
 
-    /// The runs held in memory, as a replay holds them, forecast every key
-    /// as the same runs in the store do.
     #[test]
     fn runs_in_memory_forecast_as_the_same_runs_stored(runs in runs()) {
         let mut db = database();

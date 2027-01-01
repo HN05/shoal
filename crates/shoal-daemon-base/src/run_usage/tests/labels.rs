@@ -1,7 +1,5 @@
-//! One job may do its full work on some labels and next to none on others.
 use super::*;
 
-/// Enough runs to fill every median, margin and model of a key.
 const MANY: i64 = 40;
 
 fn full() -> RunKey {
@@ -24,7 +22,6 @@ fn jobs(db: &shoal_store::Write<'_>, key: &RunKey) -> Jobs {
     expected_jobs(&db.state(), &repository(), key, None)
 }
 
-/// The run at `at` of a full build, whose peaks vary.
 fn full_run(at: i64) -> RunUsage {
     let peak = if at % 2 == 0 { 20 } else { 22 };
     at_jobs(run(at, peak * GIB), 4)
@@ -76,7 +73,6 @@ fn labels_in_another_order_or_repeated_share_a_history() {
     );
 }
 
-/// With two runs of its own, the full job has too few errors for a margin.
 #[test]
 fn sparse_history_borrows_no_error_from_the_job_s_other_labels() {
     let mut db = database();
@@ -157,8 +153,6 @@ fn a_stop_raises_its_own_labels_alone_and_no_other_labels_clear_it() {
     assert_eq!((expected(db, &full()), jobs(db, &full())), raised);
 }
 
-/// The kept runs of an earlier release name no labels, so they could be
-/// any label set's.
 #[tokio::test]
 async fn an_upgrade_keeps_other_runs_and_each_label_set_learns_anew() {
     let sample = include_str!("../../../tests/fixtures/records/run_usage.kind.sql");

@@ -1,18 +1,14 @@
 use super::{JobFloor, Observation};
 
-/// The most floors a model keeps, few enough that a model stays small
-/// beside the costs that carry it.
 const MOST_FLOORS: usize = 2;
 
-/// What runs stopped past their estimate need at least, each from the jobs
-/// it ran on. A whole run clears the floors of as many jobs as it ran or
-/// fewer: it says nothing of more jobs.
+/// A whole run clears the floors of as many jobs as it ran or fewer: it says
+/// nothing of more jobs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Floors([Kept; MOST_FLOORS]);
 
-/// A floor of `bytes` from `from` jobs on, which a whole run of `until`
-/// jobs or more clears. Stops merged into one floor hold from the fewest
-/// jobs any ran and clear only past the most. A floor of no bytes is none.
+/// Stops merged into one floor hold from the fewest jobs any ran and clear only
+/// past the most.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Kept {
     from: u32,
@@ -21,12 +17,10 @@ struct Kept {
 }
 
 impl Kept {
-    /// Whether `other` holds wherever and as long as this one does.
     fn covered_by(&self, other: &Self) -> bool {
         other.from <= self.from && other.until >= self.until && other.bytes >= self.bytes
     }
 
-    /// One floor that holds wherever and as long as either does.
     fn merged(self, other: Self) -> Self {
         Self {
             from: self.from.min(other.from),
@@ -37,9 +31,6 @@ impl Kept {
 }
 
 impl Floors {
-    /// The floors `runs` leave, the earliest first: each with the jobs it
-    /// ran, where Shoal set them. A stop whose jobs Shoal did not record,
-    /// as a lower bound another machine carries, holds from one job.
     pub(super) fn of(runs: impl IntoIterator<Item = (Option<u32>, Observation)>) -> Self {
         let mut floors = Self::default();
         for (jobs, observation) in runs {
@@ -55,7 +46,6 @@ impl Floors {
         floors
     }
 
-    /// The bytes a run at `jobs` needs at least.
     pub fn at(&self, jobs: u32) -> u64 {
         (self.kept())
             .filter(|floor| floor.from <= jobs)
@@ -108,9 +98,6 @@ impl Floors {
     }
 }
 
-/// The places in `runs`, the earliest first, each with the jobs it ran,
-/// of the stops no later whole run of as many jobs or more cleared: those
-/// whose floors still hold.
 pub(in crate::run_usage) fn uncleared_stops(runs: &[(Option<u32>, Observation)]) -> Vec<usize> {
     let mut most_jobs_since: Option<u32> = None;
     let mut stops = Vec::new();
@@ -133,7 +120,6 @@ pub(in crate::run_usage) fn uncleared_stops(runs: &[(Option<u32>, Observation)])
 }
 
 impl FromIterator<JobFloor> for Floors {
-    /// The floors of runs stopped as `floors` say, in that order.
     fn from_iter<I: IntoIterator<Item = JobFloor>>(floors: I) -> Self {
         let mut kept = Self::default();
         for floor in floors {

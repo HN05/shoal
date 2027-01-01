@@ -26,7 +26,6 @@ fn argv(words: &str) -> RunKey {
     RunKey::Command(CommandKey::Argv(words.collect()))
 }
 
-/// Record `run` after those of `history`, with what it teaches.
 fn record(history: &mut RunHistory, key: &RunKey, run: RunUsage) {
     let lesson = history.lesson(key, &run);
     history.record(key, &RunUsage { lesson, ..run });
@@ -39,14 +38,10 @@ fn expected(forecast: &Forecast) -> Expected {
     }
 }
 
-/// How well something foresaw the memory of runs, each step it foresaw
-/// from each earlier one, and each run counted once.
 #[derive(Debug, Default)]
 struct Foresaw {
     runs: f64,
-    /// The share of the steps that stayed within it.
     held: f64,
-    /// The mean room it kept, in GiB.
     room: f64,
 }
 
@@ -66,8 +61,6 @@ impl Foresaw {
     }
 }
 
-/// How often something held, each run counted once, over the forecasts of
-/// the runs added.
 #[derive(Debug, Default)]
 struct Share {
     held: f64,
@@ -75,7 +68,6 @@ struct Share {
 }
 
 impl Share {
-    /// Add one run's forecasts, each whether it held.
     fn add_run(&mut self, held: &[bool]) {
         if held.is_empty() {
             return;
@@ -90,27 +82,16 @@ impl Share {
     }
 }
 
-/// About how many times over each run a calibration checks its outlook.
 const CHECKS: usize = 10;
 
-/// How the outlooks on a command's recorded runs held, each made from the
-/// runs before it alone.
 #[derive(Debug, Default)]
 struct Calibration {
-    /// Each step ahead within `high`.
     steps: Foresaw,
-    /// Each step ahead within the peak nine in ten earlier runs stayed
-    /// within, which a forecast without a curve would keep free.
     fixed: Foresaw,
-    /// Whole runs within `high` in every step ahead.
     whole: Share,
-    /// By how much each of the other forecasts was passed, in GiB.
     passed_by: Vec<f64>,
-    /// Ends by `late`, where it is known.
     late: Share,
-    /// How many forecasts said something.
     expected: usize,
-    /// How many said nothing, the run being unfamiliar.
     unfamiliar: usize,
 }
 
@@ -134,8 +115,6 @@ impl Calibration {
         calibration
     }
 
-    /// Follow `run` with `forecast`, comparing each outlook with the rest
-    /// of the run.
     fn add(&mut self, mut forecast: Forecast, run: &FixtureRun, peak: f64) {
         let steps = run.curve.steps();
         let paused: u64 = run.pauses.iter().sum();
@@ -146,7 +125,6 @@ impl Calibration {
             let Some(step) = step else { continue };
             forecast.record(reading(run.curve.step(), at, step));
             let later = &steps[at..];
-            // The forecast reads the steps that are complete: those before.
             if at == 0 || at % every != 0 {
                 continue;
             }
@@ -181,8 +159,6 @@ impl Calibration {
         self.late.add_run(&late);
     }
 
-    /// What `share` of the forecasts that were passed were passed by at
-    /// most, in GiB.
     fn passed_by(&self, share: f64) -> f64 {
         let mut passed_by = self.passed_by.clone();
         passed_by.sort_by(f64::total_cmp);
@@ -190,7 +166,6 @@ impl Calibration {
     }
 }
 
-/// What a run whose curve has steps of `length` read in its step `at`.
 fn reading(length: Duration, at: usize, step: &Step) -> Reading {
     Reading {
         at: length * u32::try_from(at).unwrap(),
@@ -202,10 +177,6 @@ fn reading(length: Duration, at: usize, step: &Step) -> Reading {
     }
 }
 
-/// `high` holds in about as many steps as it says, in far less room than
-/// the peak nine in ten earlier runs stayed within. Whole runs pass it
-/// somewhere more often, mostly by little. `late` holds a little less often
-/// than it says, as few runs tell when a run like none of them ends.
 #[test]
 fn recorded_runs_of_test_stay_within_their_high_as_often_as_it_says() {
     let calibration = Calibration::of(&Fixture::test_runs().runs);
@@ -218,8 +189,6 @@ fn recorded_runs_of_test_stay_within_their_high_as_often_as_it_says() {
     assert!(calibration.late.of_runs() > 0.8);
 }
 
-/// Its largest miss is the runaway request's last run, which only the
-/// runs of that request itself came near.
 #[test]
 fn recorded_runs_of_test_affected_stay_within_their_high_as_often_as_it_says() {
     let calibration = Calibration::of(&Fixture::test_affected_runs().runs);
@@ -232,7 +201,6 @@ fn recorded_runs_of_test_affected_stay_within_their_high_as_often_as_it_says() {
     assert!(calibration.late.of_runs() > 0.8);
 }
 
-/// A run of `test` of `seconds`, at `gib` throughout.
 fn lasting(at: i64, seconds: u64, gib: f64) -> RunUsage {
     let mut recording = Recording::new(READ_STEP);
     for second in 0..seconds {
@@ -264,8 +232,6 @@ fn lasting(at: i64, seconds: u64, gib: f64) -> RunUsage {
     }
 }
 
-/// The outlook on the end of a run after `history` that has run for
-/// `seconds` at `gib`.
 fn end_after(history: &RunHistory, seconds: u64, gib: f64) -> End {
     let mut forecast = history.forecast(Asked::by_key(&test_command()));
     if seconds > 0 {
@@ -285,8 +251,6 @@ fn end_after(history: &RunHistory, seconds: u64, gib: f64) -> End {
     expected(&forecast).end(1)
 }
 
-/// `test` on one name: filtered runs with a median of 4 seconds, then full
-/// ones of up to 995 seconds, as laptop recorded on 24 December 2026.
 #[test]
 fn runs_from_seconds_to_a_quarter_hour_are_told_apart_as_they_run() {
     let mut history = RunHistory::default();
@@ -297,11 +261,8 @@ fn runs_from_seconds_to_a_quarter_hour_are_told_apart_as_they_run() {
     assert_eq!(median(&[3, 3, 4, 4, 4, 4, 4, 4, 6, 6, 7]), 4);
     assert!(end_after(&history, 0, 1.0).late.unwrap() < Duration::from_secs(20));
 
-    // Nothing says how long a run takes that outlives them all.
     assert_eq!(end_after(&history, 120, 4.0).likely, None);
 
-    // An interrupted overrun says that a run may last as long, not when
-    // one ends.
     let interrupted = RunUsage {
         whole: false,
         ..lasting(20, 600, 4.0)
@@ -318,8 +279,6 @@ fn runs_from_seconds_to_a_quarter_hour_are_told_apart_as_they_run() {
     assert!(likely > Duration::from_secs(400), "{long:?}");
     assert!(late < Duration::from_secs(1500), "{long:?}");
 
-    // The short runs' misses, as shares of 4 seconds, never scale the long
-    // ones: today's estimate comes to 149,626 seconds after these.
     let more = [905, 760, 870, 690, 930, 810, 780, 850, 720, 900, 830, 795];
     for (at, seconds) in (40..).zip(more) {
         record(&mut history, &test_command(), lasting(at, seconds, 4.0));
@@ -389,7 +348,6 @@ fn a_ci_job_s_other_labels_tell_its_forecast_nothing() {
     );
 }
 
-/// `run` of a configured command with or without `arguments`.
 fn with(arguments: bool, run: RunUsage) -> RunUsage {
     RunUsage {
         arguments: Some(arguments),
@@ -480,8 +438,6 @@ fn a_command_s_first_run_is_foreseen_from_its_family() {
     assert!(matches!(unrelated.outlook(), Outlook::Unfamiliar));
 }
 
-/// #6344: a link check under a second was held for the 2 GiB
-/// the repository's other commands missed their estimates by.
 #[test]
 fn a_command_too_short_to_measure_takes_no_room_from_the_repository() {
     let mut history = RunHistory::default();
@@ -542,8 +498,6 @@ fn a_request_teaches_once_however_often_it_reran() {
     assert_eq!(lessons(&[of_key.unwrap()]).len(), 2);
 }
 
-/// #6440: today's estimate counts each of these requests after the runaway
-/// one at 7 to 62 GiB.
 #[test]
 fn a_runaway_request_among_ten_sets_no_later_one_s_room() {
     let runs = Fixture::test_affected_runs().runs;

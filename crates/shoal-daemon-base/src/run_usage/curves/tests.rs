@@ -1,6 +1,3 @@
-//! The recorded runs of a key replayed as each ran: matched step by step
-//! against the whole runs before it, and counted at what that predicts,
-//! within the estimate those runs set.
 use std::path::Path;
 
 use shoal_curves::{Cpu, Forecast, Programs, READ_STEP, Reading, Step};
@@ -10,12 +7,8 @@ use super::*;
 use crate::run_usage::recorded::{Fixture, FixtureRun};
 use crate::run_usage::{Asked, expected_memory, forecast, record_run};
 
-/// What one run's replay predicted at each step it predicted: the cost
-/// per unit, what that counts the run at, and the most the run used per
-/// unit from that step on; with how far it used more than predicted.
 struct Replayed {
     estimate: Estimate,
-    /// Its highest cost per unit.
     peak: u64,
     steps: Vec<ReplayedStep>,
     shortfall: Option<u64>,
@@ -31,7 +24,6 @@ fn per_unit(step: &Step) -> u64 {
     step.memory / u64::from(step.concurrency.unwrap_or(1).max(1))
 }
 
-/// The reading the step `index` of a curve stands for.
 fn reading(index: usize, step: &Step) -> Reading {
     let at = READ_STEP * u32::try_from(index).unwrap();
     let used = |millicores: u32| READ_STEP * millicores / 1000;
@@ -48,8 +40,6 @@ fn reading(index: usize, step: &Step) -> Reading {
     }
 }
 
-/// `run`'s curve read step by step through `forecast`, counted within
-/// `estimate`.
 fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &FixtureRun) -> Replayed {
     let steps: Vec<(usize, &Step)> = (run.curve.steps().iter().enumerate())
         .filter_map(|(index, step)| Some((index, step.as_ref()?)))
@@ -80,8 +70,6 @@ fn replay_run(mut forecast: Forecast, estimate: Estimate, run: &FixtureRun) -> R
     replayed
 }
 
-/// Each whole run of `fixture`, recorded one by one with its shortfall,
-/// replayed against those recorded before it.
 fn replay(fixture: &Fixture) -> Vec<Replayed> {
     let mut db = shoal_store::test_support::migrated_with(crate::migrations::TESTED).unwrap();
     let repository = shoal_protocol::test_support::repository("repo", Path::new("/repo"));
@@ -118,9 +106,6 @@ fn test_runs() -> Vec<Replayed> {
     replay(&Fixture::test_runs())
 }
 
-/// A prediction's margin covers most of its key's misses, not the
-/// largest, so about one predicted run in ten may count below what the
-/// rest of it needs where its estimate would have covered that.
 #[test]
 fn recorded_runs_are_counted_below_their_estimate_and_their_need_about_one_in_ten() {
     let replayed = test_runs();

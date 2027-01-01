@@ -10,30 +10,20 @@ use super::{
     outlooks::{self, Asked, OfKey},
 };
 
-/// The runs of one repository held in memory, the earliest first, which a
-/// replay extends with the runs it simulates. Its estimates and forecasts
-/// are those the same runs in the store give.
 #[derive(Debug, Clone, Default)]
 pub struct RunHistory {
-    /// The runs that tell an estimate something, each with its request.
     observed: Vec<(RunKey, Ran, Option<ExecutionId>)>,
-    /// Every run, as a forecast reads it, by its key.
     followed: Vec<(RunKey, Vec<Followed>)>,
 }
 
-/// What a forecast reads of a run.
 #[derive(Debug, Clone)]
 struct Followed {
-    /// Whether it ran whole without the OOM killer, so a forecast matches
-    /// against its curve.
     matches: bool,
     shortfall: Shortfall,
     usage: RunUsage,
 }
 
 impl RunHistory {
-    /// Add `run` of `key` as the latest run, which estimates read only
-    /// where it tells them something.
     pub fn record(&mut self, key: &RunKey, run: &RunUsage) {
         let pauses: Vec<u64> = run.pauses.iter().map(|pause| pause.as_secs()).collect();
         let ran = Ran {
@@ -58,14 +48,12 @@ impl RunHistory {
         }
     }
 
-    /// The runs of `key` as a forecast reads them, the latest first.
     fn followed(&self, key: &RunKey) -> impl Iterator<Item = &Followed> {
         (self.followed.iter())
             .filter(move |(kept, _)| kept == key)
             .flat_map(|(_, runs)| runs.iter().rev())
     }
 
-    /// A forecast of the new run `asked`, as the store's runs give it.
     pub fn forecast(&self, asked: Asked<'_>) -> Forecast {
         let of_key = || self.followed(asked.key);
         let curves = central_curves(of_key().map(|run| (run.matches, &run.usage.curve)));
@@ -73,7 +61,6 @@ impl RunHistory {
         Forecast::new(&curves, missed_by, self.outlook_follower(asked))
     }
 
-    /// Follows the new run `asked`, as the store's runs give it.
     fn outlook_follower(&self, asked: Asked<'_>) -> Follower {
         let keys: Vec<OfKey<'_>> = (self.followed.iter())
             .filter_map(|(other, runs)| {
@@ -84,32 +71,24 @@ impl RunHistory {
         outlooks::follower(&keys)
     }
 
-    /// What `run` of `key` teaches, as [`outlooks::lesson`] reads it from
-    /// the store's runs.
     pub fn lesson(&self, key: &RunKey, run: &RunUsage) -> Option<Lesson> {
         let paused = run.pauses.iter().sum();
         self.outlook_follower(run.asked(key))
             .lesson(&run.curve, paused)
     }
 
-    /// The curves of the latest runs of `key` that ran whole, as many as a
-    /// forecast reads.
     pub fn curves(&self, key: &RunKey) -> Vec<Curve> {
         central_curves((self.followed(key)).map(|run| (run.matches, &run.usage.curve)))
     }
 
-    /// The keys that ran, each once.
     pub fn keys(&self) -> Vec<RunKey> {
         self.followed.iter().map(|(key, _)| key.clone()).collect()
     }
 
-    /// How many runs it holds, which grows as runs end.
     pub fn runs(&self) -> usize {
         self.followed.iter().map(|(_, runs)| runs.len()).sum()
     }
 
-    /// What a run of `key` is expected to use, none while it is unknown,
-    /// where it reruns the request `rerun_of` after a stop.
     pub fn expected(&self, key: &RunKey, rerun_of: Option<&ExecutionId>) -> Option<Estimate> {
         estimates::estimate(self, key, rerun_of)
     }

@@ -3,7 +3,6 @@ use super::*;
 const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
 
-/// Whole runs that reached `peaks` GiB, the earliest first.
 fn whole(peaks: &[u64]) -> History {
     History::of(
         peaks
@@ -13,7 +12,6 @@ fn whole(peaks: &[u64]) -> History {
     )
 }
 
-/// The memory errors of `history`, as its own.
 fn own_errors(history: &History) -> Errors {
     Errors {
         errors: history.errors(Measure::Memory),
@@ -21,19 +19,15 @@ fn own_errors(history: &History) -> Errors {
     }
 }
 
-/// The estimate of a run predicted at `central` bytes, with the margin
-/// `errors` set.
 fn memory_estimate(central: f64, errors: &Errors) -> Option<Estimate> {
     let memory = part(Measure::Memory, central, EstimateSource::Own, errors)?;
     Some(estimate(memory, None))
 }
 
-/// The request the stops of these histories ran for.
 fn stopped_request() -> ExecutionId {
     "stopped".into()
 }
 
-/// A run of [`stopped_request`] cut short at `bytes`, past its estimate.
 fn stop(bytes: u64) -> Sample {
     Sample {
         observation: Observation::AtLeast(bytes),
@@ -41,14 +35,10 @@ fn stop(bytes: u64) -> Sample {
     }
 }
 
-/// The estimate of `history` from its own runs and errors, for a rerun of
-/// `request`, or a new request.
 fn estimate_for(history: &History, request: Option<&ExecutionId>) -> Option<Estimate> {
     memory_estimate(history.central(request)?, &own_errors(history))
 }
 
-/// The estimate of `history` from its own runs and errors, for a rerun of
-/// [`stopped_request`].
 fn own_estimate(history: &History) -> Option<Estimate> {
     estimate_for(history, Some(&stopped_request()))
 }
@@ -90,8 +80,6 @@ fn a_stop_sets_the_floor_and_the_errors_the_margin_above_it() {
     let mut history = whole(&[8, 8, 8, 8, 8, 8, 8, 8, 8, 12]);
     history.0.push(stop(12 * GIB));
 
-    // The errors are eight of nothing and two of 4 GiB, of which the 90th
-    // percentile is 4 GiB: 12 GiB and 4 GiB more.
     let covered = covered_miss(&history.errors(Measure::Memory));
     assert_eq!(covered, Some((4 * GIB) as f64));
     let raised = own_estimate(&history).map(|estimate| estimate.memory);
@@ -148,7 +136,6 @@ fn a_key_with_only_stopped_runs_predicts_its_highest_peak() {
     assert_eq!(history.errors(Measure::Memory), Vec::<f64>::new());
 }
 
-/// A run that reached 5 bytes, admitted at `estimate`.
 fn ran(estimate: Option<u64>, whole: bool, oom_killed: bool) -> Ran {
     Ran {
         peak: 5,
@@ -192,8 +179,6 @@ fn a_stop_within_the_estimate_tells_nothing_and_one_without_an_estimate_overran(
 
 #[test]
 fn a_family_s_misses_add_their_bytes_to_a_command_that_predicts_more() {
-    // Runs predicted at 2.0 GiB, of which two reached 6 GiB: nine misses of
-    // nothing and two of 4 GiB, whose 90th percentile is 4 GiB.
     let mut peaks = vec![2; 10];
     peaks.extend([6, 6]);
     let family = own_errors(&whole(&peaks));
@@ -237,7 +222,6 @@ fn a_duration_s_margin_is_a_share_of_its_prediction() {
         part(Measure::Duration, central, EstimateSource::Own, &errors).map(|part| part.margin)
     };
 
-    // The 90th percentile of the shares is 0.4.
     let (short, long) = (margin_of(60.0), margin_of(600.0));
     assert!(
         short.is_some_and(|short| (short - 24.0).abs() < 1e-9),
@@ -295,8 +279,6 @@ fn a_key_without_errors_is_unknown() {
     assert_eq!(part, None);
 }
 
-/// Histories of a few runs, whole or stopped, of up to 32 GiB, each stop
-/// a run of [`stopped_request`].
 fn histories() -> impl proptest::strategy::Strategy<Value = History> {
     use proptest::prelude::*;
     let run = (any::<bool>(), 0..32 * GIB).prop_map(|(whole, peak)| match whole {
@@ -309,8 +291,6 @@ fn histories() -> impl proptest::strategy::Strategy<Value = History> {
 proptest::proptest! {
     #![proptest_config(shoal_core::test_support::properties::config())]
 
-    /// An estimate never falls below its central prediction, and a run
-    /// protection stopped since the latest whole one never reaches past it.
     #[test]
     fn an_estimate_covers_its_central_prediction_and_every_later_stop(history in histories()) {
         let Some(estimate) = own_estimate(&history) else {
@@ -326,8 +306,6 @@ proptest::proptest! {
         }
     }
 
-    /// The margin covers the share of errors it targets: no more than one
-    /// error in ten, rounded up, lies past it.
     #[test]
     fn a_margin_leaves_about_one_error_in_ten_past_it(history in histories()) {
         let errors = history.errors(Measure::Memory);
@@ -338,8 +316,6 @@ proptest::proptest! {
         proptest::prop_assert!(past <= errors.len().div_ceil(10), "{past} of {errors:?} past {covered}");
     }
 
-    /// A memory margin is a size: the same errors add the same bytes to
-    /// any prediction.
     #[test]
     fn a_memory_margin_never_depends_on_its_prediction(
         history in histories(),
@@ -354,7 +330,6 @@ proptest::proptest! {
         proptest::prop_assert_eq!(margin_of(central), margin_of(other));
     }
 
-    /// Runs that miss by the same bytes at any size get the same margin.
     #[test]
     fn misses_alike_in_bytes_get_one_margin_at_any_size(
         history in histories(),
@@ -371,8 +346,6 @@ proptest::proptest! {
         proptest::prop_assert_eq!(at(size), at(other));
     }
 
-    /// A run past the estimate it was admitted at, however it ended
-    /// short, never leaves the next estimate below its peak.
     #[test]
     fn a_run_past_its_estimate_never_leaves_the_next_below_its_peak(
         mut history in histories(),

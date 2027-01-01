@@ -1,6 +1,3 @@
-//! Print the runs a copy of a machine's store keeps of one key, with their
-//! curves, as JSON for tests that replay them.
-//! `scripts/run_curves.py` copies the store and runs it.
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
@@ -13,18 +10,14 @@ use shoal_protocol::runs::CommandKey;
 use shoal_protocol::time::UnixTime;
 use shoal_store::State;
 
-/// The schemas whose records the runs are read from.
 const RECORDED: shoal_store::Schemas = &[&shoal_daemon_base::SCHEMA];
 
-/// What the command line asks for.
 struct Options {
     store: PathBuf,
-    /// The repository's ID, path or name.
     repository: String,
     key: RunKey,
 }
 
-/// The runs of one key, the earliest ended first.
 #[derive(Serialize)]
 struct Fixture {
     repository: RepositoryId,
@@ -32,14 +25,12 @@ struct Fixture {
     runs: Vec<Run>,
 }
 
-/// One run as the fixture holds it.
 #[derive(Serialize)]
 struct Run {
     ended_at: UnixTime,
     whole: bool,
     oom_killed: bool,
     peak_memory: u64,
-    /// In seconds.
     duration: u64,
     curve: Curve,
 }
@@ -78,7 +69,6 @@ fn main() -> Result<()> {
     Ok(())
 }
 
-/// The ID of the one repository whose ID, path or name is `named`.
 fn repository(state: &State, named: &str) -> Result<RepositoryId> {
     let matching: Vec<RepositoryId> = (shoal_store::repositories::repositories(state).into_iter())
         .filter(|repository| {
@@ -95,9 +85,6 @@ fn repository(state: &State, named: &str) -> Result<RepositoryId> {
     }
 }
 
-/// The options `args` give: `--store`, `--repository` and one key, as
-/// `--command NAME`, `--ci-job WORKFLOW NAME LABELS`, its labels separated by
-/// commas, `--seed-build CACHE` or, last, `--argv WORD…`.
 fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
     let (mut store, mut repository, mut key) = (None, None, None);
     while let Some(arg) = args.next() {
