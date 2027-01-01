@@ -5,7 +5,6 @@ use crate::model::Repository;
 use shoal_protocol::launches::{Launch, LaunchSource, StartTarget};
 use std::sync::Arc;
 
-/// A registered repository on a machine that admits no heavy agent.
 async fn machine_without_heavy_agents(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false\n\
@@ -18,7 +17,6 @@ async fn machine_without_heavy_agents(manager: &Manager, temp: &tempfile::TempDi
         .unwrap()
 }
 
-/// The start of an agent in `mode` in `repo`, named `name`.
 fn start(repo: &Repository, mode: &str, name: &str) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -35,8 +33,6 @@ async fn launch(manager: &Arc<Manager>, launch: Launch) -> anyhow::Result<()> {
     launched.await.map(drop)
 }
 
-/// A heavy agent that would wait for good is refused before anything is
-/// recorded, while a light one starts.
 #[tokio::test]
 async fn a_machine_without_heavy_agents_refuses_only_a_heavy_start() {
     let (temp, manager) = manager().await;
@@ -52,9 +48,6 @@ async fn a_machine_without_heavy_agents_refuses_only_a_heavy_start() {
         .unwrap();
 }
 
-/// A mode that starts a space without a repository is weighed in the global
-/// config, as the queue weighs it, even when it starts from a repository
-/// whose config makes it heavy.
 #[tokio::test]
 async fn a_chat_without_a_repository_is_weighed_by_the_global_config() {
     let (temp, manager) = manager().await;

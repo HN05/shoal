@@ -16,7 +16,6 @@ use crate::{
 };
 use shoal_protocol::transcripts::ReportedSession;
 
-/// An execution of agent `name` in `workspace` that reported `session`.
 pub(crate) async fn agent(
     manager: &Manager,
     workspace: &Workspace,
@@ -31,7 +30,6 @@ pub(crate) async fn agent(
     Ok(id)
 }
 
-/// An execution of agent `name` in `workspace` that reported no session.
 async fn tracked(manager: &Manager, workspace: &Workspace, name: &str) -> Result<ExecutionId> {
     let id = manager
         .agents
@@ -135,16 +133,13 @@ async fn a_workspace_lists_each_reported_session_once_the_running_ones_first() -
         Vec::new()
     );
 
-    // A wrapper waiting to start or restore its agent runs no session.
     let waiting = agent(&manager, &workspace, "codex", "s2").await?;
     let running = agent(&manager, &workspace, "claude", "s1").await?;
-    // The test process stands in for the agent; nothing here stops it.
     let child = crate::process::identity::capture(std::process::id())?.context("test process")?;
     manager
         .agents
         .record_execution_child(running.clone(), Some(child.clone()), child.pid)
         .await?;
-    // An agent that exited, and one whose session a running agent goes on.
     for (execution, session) in [("ended", "s3"), ("again", "s1")] {
         let last = LastSession {
             narrowing: Default::default(),

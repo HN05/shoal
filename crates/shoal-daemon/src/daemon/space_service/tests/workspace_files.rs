@@ -17,8 +17,7 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
 
-/// Whether permissions bind this test process; root reads and deletes past
-/// them, as in CI's containers.
+/// Root reads and deletes past permissions, as in CI's containers.
 fn permissions_bind() -> bool {
     !rustix::process::geteuid().is_root()
 }
@@ -36,8 +35,6 @@ async fn workspace(temp: &tempfile::TempDir, manager: &Manager) -> Workspace {
         .unwrap()
 }
 
-/// The caller that the processes of a command registered by `caller` in
-/// `workspace` send requests as, with the command's execution.
 async fn command_caller(manager: &Manager, workspace: &Workspace, caller: &Caller) -> Caller {
     let token = manager
         .agents
@@ -60,8 +57,6 @@ async fn command_caller(manager: &Manager, workspace: &Workspace, caller: &Calle
         .unwrap()
 }
 
-/// The caller that the processes of a tracked agent `name` in the space
-/// `id` named `space` send requests as.
 async fn agent_caller(manager: &Manager, id: &SpaceId, space: &SpaceName, name: &str) -> Caller {
     let token = manager
         .agents
@@ -91,7 +86,6 @@ async fn agent_caller(manager: &Manager, id: &SpaceId, space: &SpaceName, name: 
     caller
 }
 
-/// Start a chat named `name` in the repository of `workspace`.
 async fn chat(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
@@ -116,7 +110,6 @@ async fn an_agents_files_name_its_kind_and_session() {
     let workspace = workspace(&temp, &manager).await;
     let caller = agent_caller(&manager, &workspace.id, &workspace.name, "happy claude").await;
     let execution = caller.execution_id().unwrap().to_owned();
-    // An agent that has not reported its session yet.
     assert_eq!(
         manager.spaces.attacher(&*manager, &caller).await,
         Attacher::Agent {
@@ -165,18 +158,14 @@ async fn an_agents_files_name_its_kind_and_session() {
         )
         .await
         .unwrap();
-    // A command the agent runs with `shoal run`, and one that runs.
     let command = command_caller(&manager, &workspace, &caller).await;
     let nested = command_caller(&manager, &workspace, &command).await;
     assert_eq!(manager.spaces.attacher(&*manager, &nested).await, attacher);
-    // A reattaching command keeps the agent it runs under.
     let id = nested.execution_id().unwrap();
     let state = manager.store.state();
     let registration = shoal_agents::executions::registrations::get(&state, id);
     let recorded: Option<ExecutionId> = registration.agent_execution;
     assert_eq!(recorded, Some(execution.clone()));
-    // A command reattaching after a restart before its agent, and one it
-    // runs then.
     manager
         .agents
         .executions()
@@ -222,7 +211,6 @@ async fn added_files_need_no_message() {
         std::fs::read_to_string(copy.path().unwrap()).unwrap(),
         "port = 1"
     );
-    // Adding it again keeps the copy; sending it is a separate copy.
     manager
         .spaces
         .add_attached_files(
@@ -339,8 +327,6 @@ async fn results_outlive_removal_as_long_as_its_record() {
     assert!(kept.expires_at.is_some(), "{kept:?}");
     assert!(result.exists());
 
-    // The parent's processes delete the removed child's results; others read
-    // them and delete none.
     let sibling = manager
         .create_workspace(parent.repository_id(), "sibling".into(), None, None, None)
         .await
@@ -507,7 +493,6 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
         (files[0].space.name.as_str(), files[0].expires_at),
         ("planning", None)
     );
-    // Deleting the files of every idle workspace spares a running chat's.
     assert!(
         manager
             .spaces
@@ -517,7 +502,6 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
             .is_empty()
     );
 
-    // A workspace's processes read a chat's files and delete none.
     manager
         .agents
         .executions()
@@ -571,7 +555,6 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
     assert_eq!(kept.source, FileSource::Added);
     assert!(kept.expires_at.is_some(), "{kept:?}");
     assert!(copy.exists());
-    // A removed chat takes no more files.
     let late = temp.path().join("late.md");
     std::fs::write(&late, "Late").unwrap();
     assert!(
@@ -595,7 +578,6 @@ async fn a_chats_files_outlive_it_for_the_retention_period() {
         })
         .await
         .unwrap();
-    // Files expiry cannot delete stay listed as the chat's.
     let directory = attachments.join(&chat.id);
     if permissions_bind() {
         use std::os::unix::fs::PermissionsExt;
@@ -674,7 +656,6 @@ async fn a_chat_without_a_repository_keeps_its_files_in_root_dir() {
             .unwrap(),
         added
     );
-    // Deleting the files of every idle space spares a running chat's.
     assert!(
         manager
             .spaces
@@ -749,7 +730,6 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
         .path()
         .unwrap()
         .to_path_buf();
-    // root_dir changes while the chat runs, as an edit and a reload change it.
     let moved = std::fs::canonicalize(temp.path()).unwrap().join("moved");
     let config = format!("[machine]\nroot_dir = {moved:?}\n");
     crate::daemon::test_support::configure(&manager, &config).await;
@@ -764,7 +744,6 @@ async fn files_of_a_chat_without_a_repository_stay_with_the_root_dir_it_started_
             copy.display()
         );
     }
-    // Deleting one still finds it where it is kept.
     manager
         .spaces
         .remove_attached_files(
@@ -812,7 +791,6 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
     let (temp, manager) = manager().await;
     let workspace = workspace(&temp, &manager).await;
     let chat = chat(&manager, &workspace, "planning").await;
-    // Stopped, so the execution registered below is its agent.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let caller = agent_caller(&manager, &chat.id, &chat.name, "claude").await;
     let execution = caller.execution_id().unwrap().to_owned();
@@ -826,7 +804,6 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
         execution: execution.clone(),
         session: Some("s1".into()),
     };
-    // A chat's agent attaching to a workspace attaches as itself.
     let report = temp.path().join("report.md");
     std::fs::write(&report, "Plan").unwrap();
     let attacher = manager.spaces.attacher(&*manager, &caller).await;
@@ -842,7 +819,6 @@ async fn a_chats_agent_attaches_as_an_agent_with_its_execution_and_session() {
         .unwrap();
     assert_eq!(added[0].attached_by, as_agent);
 
-    // Its execution's record names it after a restart, before it reattaches.
     manager
         .agents
         .executions()
@@ -954,7 +930,6 @@ async fn deleting_by_name_keeps_the_other_files() {
     assert_eq!(kept.name, "shot.png");
     assert!(kept.path().unwrap().exists());
 
-    // Sending the same files again copies the deleted one anew.
     manager
         .coordination
         .send_space_message(
@@ -992,7 +967,6 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
             .unwrap()
             .is_empty()
     );
-    // Sending the same file again keeps one record of its copy.
     for _ in 0..2 {
         manager
             .coordination
@@ -1033,7 +1007,6 @@ async fn files_sent_with_messages_are_listed_until_they_expire() {
         )
         .await
         .unwrap();
-    // The removed workspace's files stay, listed under its ID.
     let kept = manager
         .spaces
         .attached_files(&SpaceSelector::id(&workspace.id))
@@ -1087,7 +1060,6 @@ async fn titles_stay_with_their_files_until_a_new_one() {
         )
         .await
         .unwrap();
-    // Adding it again without a title keeps the title.
     manager
         .spaces
         .add_attached_files(
@@ -1142,7 +1114,6 @@ async fn titles_stay_with_their_files_until_a_new_one() {
             ("report.md".into(), Some("Audit findings".into())),
         ]
     );
-    // A new title replaces the old one.
     let added = manager
         .spaces
         .add_attached_files(

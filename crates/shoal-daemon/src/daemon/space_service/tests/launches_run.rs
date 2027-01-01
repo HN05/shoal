@@ -1,5 +1,3 @@
-//! Starts on a CI run: where the run ran says where the start goes, and
-//! the new space links the run.
 use shoal_protocol::protocol::LaunchAnswer;
 use std::{path::Path, sync::Arc};
 
@@ -15,10 +13,6 @@ use crate::daemon::{
 };
 use crate::model::Repository;
 
-/// A registered clone of a repository with the branch `fix` and the tag
-/// `v1.4.0`, whose origin is a Forgejo forge that reports the runs
-/// [`run_json`] describes and serves the repository over Git's dumb HTTP
-/// protocol.
 struct Forge {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -65,13 +59,10 @@ impl Forge {
         }
     }
 
-    /// The URL of the run numbered `number`.
     fn run(&self, number: u64) -> String {
         format!("{}/actions/runs/{number}", self.url)
     }
 
-    /// Start the agent `claude` on the run numbered `number`, as `change`
-    /// sets the rest of the launch, for `caller`.
     async fn start(
         &self,
         number: u64,
@@ -91,14 +82,12 @@ impl Forge {
             .and_then(LaunchAnswer::launched)
     }
 
-    /// The run the agent `launched` queued starts on, as its plan names it.
     async fn started_run(&self, launched: &Launched) -> Option<String> {
         let entry = &launched.entry.as_ref().unwrap().id;
         let start = crate::daemon::test_support::planned_start(&self.manager, entry).await;
         start.launch.run.map(|run| run.to_string())
     }
 
-    /// The runs the space `launched` started links as related.
     async fn related(&self, launched: &Launched) -> Vec<String> {
         let space = SpaceSelector::id(&launched.space.id);
         let space = self.manager.spaces.space(&space).await.unwrap();
@@ -108,9 +97,6 @@ impl Forge {
     }
 }
 
-/// The Forgejo run numbered `number`: run 1 on the default branch, 2 on
-/// the tag `v1.4.0`, 3 on the branch `fix` and 4 for PR 9, whose head
-/// is `topic`; its one job failed.
 fn run_json(number: u64) -> serde_json::Value {
     let (prettyref, event, payload) = match number {
         1 => ("main", "push", String::new()),
@@ -129,9 +115,6 @@ fn run_json(number: u64) -> serde_json::Value {
     })
 }
 
-/// A Forgejo forge for `team/repo` that reports the runs [`run_json`]
-/// describes, their one failed job and PR 9, and serves `origin` over Git's
-/// dumb HTTP protocol, from what `git update-server-info` listed.
 fn server(origin: &Path) -> shoal_forge::test_support::Server {
     let git_dir = origin.join(".git");
     shoal_forge::test_support::Server::start(move |request| {
@@ -356,9 +339,6 @@ async fn a_chat_without_a_repository_starts_on_a_run_by_its_number_with_repo() {
     assert_eq!(forge.related(&launched).await, [forge.run(1)]);
 }
 
-/// Settling a start or creation on a run named with `--ci` leaves the run
-/// for the launch to read once, and a bare `--ci` without a terminal is
-/// refused, naming the flag, before any run is read.
 #[tokio::test]
 async fn settling_a_start_on_a_run_reads_it_as_its_launch_does() {
     use shoal_protocol::launches::settling::{Dialogue, Settling};

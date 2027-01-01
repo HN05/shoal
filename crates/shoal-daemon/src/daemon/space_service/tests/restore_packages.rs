@@ -14,15 +14,10 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A package of a workspace `worker` with a commit of its own, of a
-/// repository whose origin is the URL of a bare repository beside it, with
-/// the directory both are in and that URL.
 async fn exported_worker() -> (tempfile::TempDir, Vec<u8>, String) {
     exported_worker_with(|origin| format!("file://{origin}")).await
 }
 
-/// [`exported_worker`] with the origin `named` names by the bare
-/// repository's path.
 async fn exported_worker_with(
     named: impl FnOnce(&str) -> String,
 ) -> (tempfile::TempDir, Vec<u8>, String) {
@@ -59,8 +54,6 @@ async fn exported_worker_with(
     (root, fs::read(file).unwrap(), url)
 }
 
-/// A repository `name` in `root` whose origin is the URL of a bare
-/// repository beside it, registered with `manager`; that URL.
 async fn with_origin(manager: &Manager, root: &Path, name: &str) -> (Repository, String) {
     let path = repository(root, name);
     let origin = root.join(format!("{name}.git"));
@@ -129,7 +122,6 @@ async fn a_move_through_the_hub_whose_claim_the_hub_cannot_take_records_nothing(
         claim: crate::transfer::Claim::Move(shoal_ids::move_tickets::MoveTicket::generate()),
     };
 
-    // A machine in no hub has none to claim the space at.
     let input = crate::daemon::restore::packages::PackageInput::File(file);
     let refused = (importing
         .spaces
@@ -227,9 +219,6 @@ async fn a_scoped_import_records_no_space_outside_its_own_repository() {
     );
 }
 
-/// A manager with two registrations of the repository at `url`: a clone of
-/// it whose remote moved since, and a checkout whose remote moved to `url`;
-/// the manager, the directory both are in and those two.
 async fn moved_clone_and_recorded_checkout(
     url: &str,
 ) -> (tempfile::TempDir, std::sync::Arc<Manager>, [Repository; 2]) {

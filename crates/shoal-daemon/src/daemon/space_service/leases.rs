@@ -1,4 +1,3 @@
-//! The leases, containers and simulators the spaces' workspaces hold.
 use std::path::Path;
 
 use anyhow::Result;

@@ -13,8 +13,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace of a repository whose `main` tracks `origin`'s, a local
-/// repository.
 struct Fixture {
     root: tempfile::TempDir,
     repo: PathBuf,
@@ -50,8 +48,6 @@ impl Fixture {
         }
     }
 
-    /// Merge the workspace's branch into `main` as a merge execution does,
-    /// then push it as the merge's push step does.
     async fn merge_and_push(&self) -> (MergePlan, MergedBranch) {
         let selector = SpaceSelector::id(&self.workspace.id);
         let options = MergeOptions {
@@ -73,7 +69,6 @@ impl Fixture {
         (plan, merged)
     }
 
-    /// Commit to the workspace's branch.
     fn work(&self) {
         fs::write(self.workspace.path.join("feature"), "work\n").unwrap();
         commit(&self.workspace.path, "feature");
@@ -83,8 +78,6 @@ impl Fixture {
         git(&self.repo, &["rev-parse", "main"]).trim().to_owned()
     }
 
-    /// Push `origin` to the repository `name`, a copy of `origin`'s, and
-    /// return its path.
     fn push_to(&self, name: &str) -> String {
         let pushed = self.root.path().join(name);
         let pushed = pushed.to_str().unwrap().to_owned();

@@ -6,8 +6,6 @@ use crate::{
     model::MergeOptions,
 };
 
-/// The recorded merges of the repository, oldest first, as
-/// `(branch, source, previous, result)`.
 async fn recorded(manager: &crate::daemon::Manager) -> Vec<[String; 4]> {
     let merges = manager.spaces.recorded_local_merges().await.unwrap();
     (merges.into_iter())
@@ -52,7 +50,6 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
         crate::git::merge::finish_merge(plan.clone()).await.unwrap();
         manager.spaces.record_merge(&plan).await.unwrap();
     };
-    // A branch the default branch already contains merges nothing.
     merge().await;
     assert!(recorded(&manager).await.is_empty());
 
@@ -91,7 +88,6 @@ async fn a_merge_is_recorded_from_what_the_default_branch_holds() {
         [fast_forward.clone(), merge_commit.clone()]
     );
 
-    // A commit made on main before the record is not part of the merge.
     fs::write(workspace.path.join("feature"), "last\n").unwrap();
     commit(&workspace.path, "feature");
     let head = git(&workspace.path, &["rev-parse", "HEAD"])

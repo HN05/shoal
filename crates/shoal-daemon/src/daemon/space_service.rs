@@ -1,5 +1,3 @@
-//! What the spaces service needs of the rest of the daemon, which the
-//! daemon implements here, one module per interface.
 use shoal_coordination::Coordination;
 use shoal_spaces::Spaces;
 

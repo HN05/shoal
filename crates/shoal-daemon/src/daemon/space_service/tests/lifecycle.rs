@@ -39,7 +39,6 @@ pub(super) async fn fixture_with_removal_hook(
     fixture_with_hook("hooks.pre_remove", |_| script.to_owned()).await
 }
 
-/// A workspace whose repository runs `script(root)` as the `key` hook.
 pub(super) async fn fixture_with_hook(
     key: &str,
     script: impl FnOnce(&std::path::Path) -> String,
@@ -123,9 +122,6 @@ async fn unknown_execution_blocks_stop_and_unattended_removal_even_when_missing(
                 "{error:#}"
             );
             let retained = matches!(removal, Removal::Automatic { .. } | Removal::Deleted);
-            // Exercise the stop policy even when an earlier lifecycle check
-            // would reject this removal. Stopping for removal must leave the
-            // record intact until the workspace itself is successfully removed.
             let stopped = manager
                 .agents
                 .stop_executions(
@@ -176,7 +172,6 @@ async fn unknown_execution_blocks_stop_and_unattended_removal_even_when_missing(
 #[tokio::test]
 async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
     let (_root, manager, workspace) = fixture().await;
-    // A wrapper that died before launching its command recorded no group.
     // Born during the test, it keeps the runner's older processes with
     // unreadable environments out of the evidence.
     let mut wrapper = tokio::process::Command::new("sleep")
@@ -194,7 +189,6 @@ async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
         .write(move |db| seeds::execution(db, &legacy))
         .await
         .unwrap();
-    // Waiting for confirmation is not a failure the workspace records.
     let unproven = manager
         .agents
         .stop_space(
@@ -218,7 +212,6 @@ async fn acknowledged_stop_forgets_an_execution_without_launch_identity() {
             .error,
         None
     );
-    // A process using the directory blocks even an acknowledged stop.
     let mut user = held_child().current_dir(&workspace.path).spawn().unwrap();
     let blocked = manager
         .agents
@@ -291,7 +284,6 @@ async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
             )
             .await;
         assert!(stopped.is_err());
-        // The user's acknowledgement never covers a live process.
         let acknowledged = manager
             .agents
             .stop_space_manually(
@@ -332,7 +324,6 @@ async fn stale_birth_identity_never_authorizes_signaling_a_live_group() {
             .remove(&*manager, &SpaceSelector::id(&workspace.id), removal)
             .await
             .unwrap();
-        // Removal may discard the record, but an unverified group is never a target.
         assert_held(&mut child);
         assert!(identity::alive(&live).unwrap());
         child.kill().await.unwrap();

@@ -7,7 +7,6 @@ use crate::daemon::test_support::{chat, manager, repository};
 use crate::model::{RestoredSpace, Workspace};
 use crate::removal::{InspectionPolicy, UnsavedWork};
 
-/// A manager with a registered repository and a workspace in it.
 async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
@@ -23,7 +22,6 @@ async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
     (root, manager, workspace)
 }
 
-/// Restore the removed space `id`, which must be a chat.
 async fn restore_chat(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> RestoredSpace {
     let restored = (manager.spaces)
         .restore_space(manager, &SpaceSelector::id(id), None, Caller::root())

@@ -1,8 +1,3 @@
-//! An issue's blockers that no dependency records, listed in the "Blocked
-//! by" section of the issue on a Forgejo whose repository has dependencies
-//! turned off, and in the "Blocks" section of the blocking issue: written
-//! as they are added, removed as they go, and dropped when someone deletes
-//! their line. A workspace's own blockers write nothing there.
 use crate::daemon::scope::Caller;
 
 use shoal_daemon_base::blockers::Lookups;
@@ -28,7 +23,6 @@ impl Forge {
             .unwrap();
     }
 
-    /// The targets of the workspace's own blockers.
     async fn blockers(&self) -> Vec<String> {
         let progress = (self.manager.spaces.space_progress(&self.selector()))
             .await
@@ -39,8 +33,6 @@ impl Forge {
             .collect()
     }
 
-    /// Have the workspace add and remove blockers of its issue 42, by
-    /// number, as `shoal issue edit` does.
     async fn edit_blockers(&self, add: &[u64], remove: &[u64]) -> Vec<BlockerChange> {
         let inputs = |numbers: &[u64]| numbers.iter().map(|n| ItemInput::Number(*n)).collect();
         let changes = BlockerChanges {
@@ -60,7 +52,6 @@ impl Forge {
             .collect()
     }
 
-    /// Write the sections of every queued item, as the writer does.
     async fn write_sections(&self) {
         let spaces = &self.manager.spaces;
         for item in spaces.queued_sections() {

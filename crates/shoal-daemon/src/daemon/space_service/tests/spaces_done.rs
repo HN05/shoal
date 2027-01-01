@@ -142,7 +142,6 @@ async fn repeating_an_unchanged_completion_is_refused() {
         )
         .await
         .unwrap_err();
-    // Repeating it closes a thread opened since.
     crate::daemon::test_support::ask(&manager, &workspace.id, "Anything more?").await;
     manager
         .spaces
@@ -162,7 +161,6 @@ async fn repeating_an_unchanged_completion_is_refused() {
             .unwrap(),
         0
     );
-    // Another cleanup choice or HEAD replaces the recorded completion.
     assert!(
         manager
             .spaces

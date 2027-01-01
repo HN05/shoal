@@ -12,13 +12,10 @@ use tokio::net::UnixStream;
 
 use crate::daemon::Manager;
 
-/// A line of Claude Code's transcript: the user's message `text`.
 fn message(text: &str) -> String {
     format!(r#"{{"type":"user","message":{{"content":"{text}"}}}}"#) + "\n"
 }
 
-/// The workspace `work` whose Claude Code session `s1` has the transcript
-/// `lines`, and where the transcript is.
 async fn session(lines: &str) -> (tempfile::TempDir, Arc<Manager>, SpaceSelector, PathBuf) {
     let (temp, manager) = crate::daemon::test_support::manager().await;
     let checkout = crate::daemon::test_support::repository(temp.path(), "repo");
@@ -41,7 +38,6 @@ async fn session(lines: &str) -> (tempfile::TempDir, Arc<Manager>, SpaceSelector
     (temp, manager, space, transcript)
 }
 
-/// The frames of a follow of the space's current session's events.
 async fn follow(manager: &Arc<Manager>, space: &SpaceSelector) -> Responses<UnixStream> {
     let following = manager
         .spaces
@@ -83,8 +79,6 @@ fn texts(events: &SessionEvents) -> Vec<String> {
 
 #[tokio::test]
 async fn an_app_follows_a_session_from_its_end_and_pages_and_fetches_what_came_before() {
-    // A result too large to come with its event, then a page's worth of
-    // messages, so the follow starts past the result.
     let output = "output line\n".repeat(200_000);
     let result = format!(
         r#"{{"type":"user","message":{{"content":[{{"type":"tool_result","tool_use_id":"t","content":{}}}]}}}}"#,
@@ -101,8 +95,6 @@ async fn an_app_follows_a_session_from_its_end_and_pages_and_fetches_what_came_b
         Body::FollowedSession(_)
     ));
     let end = next_events(&mut followed).await;
-    // The result starts the file, and no other record starts in the pages
-    // between it and the follow's start.
     let page = manager
         .spaces
         .read_session_page(
@@ -129,7 +121,6 @@ async fn an_app_follows_a_session_from_its_end_and_pages_and_fetches_what_came_b
     };
     let opened = (manager.spaces).open_session_body(&*manager, &space, "s1".into(), at);
     let opened = opened.await.unwrap();
-    // A reader that never reads keeps the body's stream full.
     let (body_ours, _body_theirs) = UnixStream::pair().unwrap();
     let guard = manager.gates.operation_unless_exiting().await.unwrap();
     let streaming = manager.clone();

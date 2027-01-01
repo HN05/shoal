@@ -24,7 +24,6 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-/// The URL `forge` gives its `kind` item numbered `number`.
 fn url_of(forge: &ForgeRepo, kind: LinkKind, number: u64) -> String {
     ItemRef::numbered(forge, kind, number).unwrap().to_string()
 }
@@ -58,7 +57,6 @@ async fn review_events(manager: &Manager) -> Vec<(String, Option<String>)> {
         .collect()
 }
 
-/// Link the `pr`, and the `issue` if given, to the space `id`.
 async fn link(manager: &Manager, id: &str, pr: &str, issue: Option<&str>) {
     let id = SpaceId::from(id);
     let registration = serde_json::json!({ "urls": [pr] });
@@ -89,8 +87,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
         .create_workspace(&repo.id, "ready".into(), None, None, None)
         .await
         .unwrap();
-    // Draft state and convention warnings are covered below; this forge
-    // only keeps marking away from a real one.
     let github = FakeGitHub::start(&manager).await;
     let config = "[pr]\nundraft_on_ready = false\n".to_owned();
     manager
@@ -107,7 +103,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
     let head = current_head(&workspace).await.unwrap();
     github.push(head.as_str());
 
-    // Nothing linked: the workspace itself is marked, but a kind needs links.
     let marks = manager
         .spaces
         .mark_ready(
@@ -176,7 +171,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
     let mut expected = vec![issue.clone(), pr.clone()];
     expected.sort();
     assert_eq!(marked, expected);
-    // Linked-item marks replace the mark made while nothing was linked.
     assert_eq!(
         manager
             .spaces
@@ -201,7 +195,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
         "an unlinked PR cannot be marked"
     );
 
-    // A new commit leaves the marks as they were.
     let before = manager
         .spaces
         .workspace_by_id(&workspace.id)
@@ -218,7 +211,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
     assert_eq!(inspection.workspace.review, before);
     let later = current_head(&workspace).await.unwrap();
     let pr_only = || select(Some(LinkKind::Pr), Some("12"));
-    // The PR is marked only once its head on the forge is HEAD.
     assert!(
         manager
             .spaces
@@ -243,7 +235,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
         .await
         .unwrap();
 
-    // Unlinking withdraws a mark; explicit clearing needs an existing mark.
     manager
         .links
         .clear_issue(&*manager, &SpaceSelector::id(&workspace.id), None)
@@ -272,7 +263,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
             .await
             .is_err()
     );
-    // So does withdrawing every mark, or every mark of a kind.
     for selection in [Selection::default(), select(Some(LinkKind::Pr), None)] {
         let cleared = manager
             .spaces
@@ -298,7 +288,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
     let ready = EventKind::ReviewReady.to_string();
     let cleared = EventKind::ReviewCleared.to_string();
     let mut events = review_events(&manager).await;
-    // Initial marks of the two linked items share one transaction; order them.
     events[2..4].sort();
     let mut linked = vec![
         (ready.clone(), Some(issue.clone())),
@@ -319,7 +308,6 @@ async fn marks_follow_links_outlast_commits_and_record_events() {
         .concat()
     );
 
-    // Removal cascades marks away without reporting each as withdrawn.
     manager
         .spaces
         .mark_ready(
@@ -368,7 +356,6 @@ async fn ready_skips_linked_prs_that_are_closed_or_at_another_head() {
             .collect()
     };
 
-    // An unpushed commit leaves the PR unmarked and says why.
     std::fs::write(workspace.path.join("later"), "later\n").unwrap();
     commit(&workspace.path, "later");
     let ready = manager
@@ -385,7 +372,6 @@ async fn ready_skips_linked_prs_that_are_closed_or_at_another_head() {
     assert_eq!(ready.skipped.len(), 1);
     assert_eq!(ready.skipped[0].url.url(), pr);
 
-    // A merged PR stays unmarked whatever its head, and selecting it fails.
     github.push(current_head(&workspace).await.unwrap().as_str());
     github.merge();
     let ready = manager
@@ -483,9 +469,6 @@ async fn scoped_callers_mark_only_their_own_workspace() {
     }
 }
 
-/// A GitHub on a loopback port that serves PR 12 of acme/widgets with its
-/// head, merge and draft state and no labels, and the repository's one label;
-/// it changes draft state through GraphQL, which it refuses while it fails.
 struct FakeGitHub {
     server: Server,
     head: Arc<Mutex<String>>,
@@ -495,7 +478,6 @@ struct FakeGitHub {
 }
 
 impl FakeGitHub {
-    /// Serve a draft PR, and give the agent a token for the host.
     async fn start(manager: &Manager) -> Self {
         let head = Arc::new(Mutex::new(String::new()));
         let merged = Arc::new(AtomicBool::new(false));
@@ -552,14 +534,11 @@ impl FakeGitHub {
         format!("http://{}/acme/widgets.git", self.server.host)
     }
 
-    /// Its repository, on the GitHub its host is pinned as: the remote's
-    /// text alone reads an unknown host as Forgejo.
     fn forge(&self) -> ForgeRepo {
         let kind = crate::forge::backends::ForgeKind::GitHub;
         ForgeRepo::on(kind, self.server.host.clone(), "acme/widgets", "http").unwrap()
     }
 
-    /// Report `head` as the PR's head commit.
     fn push(&self, head: &str) {
         *self.head.lock().unwrap() = head.to_owned();
     }
@@ -576,7 +555,6 @@ impl FakeGitHub {
         self.fail.store(failing, Ordering::SeqCst);
     }
 
-    /// How many draft changes it received.
     fn mutations(&self) -> usize {
         self.server
             .received()
@@ -610,8 +588,6 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
     let draft = || github.draft();
     let mutations = || github.mutations();
 
-    // Marking undrafts by default, and a PR already out of draft is left alone.
-    // The unlabeled PR comes back with a warning that is never stored.
     let marks = manager
         .spaces
         .mark_ready(
@@ -654,7 +630,6 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
         .count();
     assert_eq!(changes, 1);
 
-    // Withdrawing leaves the PR ready unless asked to return it to draft.
     manager
         .spaces
         .clear_ready(
@@ -688,8 +663,6 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
         .unwrap();
     assert!(draft());
 
-    // `[unready] draft` returns it without the flag; `[ready] undraft = false`
-    // keeps a mark local.
     manager
         .write_local_config(
             &repo.id,
@@ -740,7 +713,6 @@ async fn ready_takes_marked_prs_out_of_draft_and_unready_can_return_them() {
         .unwrap();
     assert!(draft());
 
-    // A forge failure keeps the mark either way, so the command can be retried.
     github.fail(true);
     assert!(
         manager
@@ -821,7 +793,6 @@ async fn a_chats_ready_mark_reaches_the_agent_above_it() {
         .start_chat(repo.id.into(), "review".into(), "claude".into(), None)
         .await
         .unwrap();
-    // The chat acts on the forge through its repository's checkout.
     let github = FakeGitHub::start(&manager).await;
     git(&checkout, &["remote", "add", "origin", &github.remote()]);
     manager

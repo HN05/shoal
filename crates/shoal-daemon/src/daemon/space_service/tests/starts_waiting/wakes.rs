@@ -1,4 +1,3 @@
-//! Which waiting preparations a change checks.
 use std::collections::HashSet;
 
 use shoal_store::Key;
@@ -8,7 +7,6 @@ use shoal_store::watches::Watch;
 
 use super::*;
 
-/// The watch the dispatcher keeps of what waiting preparations read.
 fn watch(manager: &Arc<Manager>) -> Watch {
     shoal_agents::queued_starts::watch_inputs(&manager.agents, &**manager).1
 }

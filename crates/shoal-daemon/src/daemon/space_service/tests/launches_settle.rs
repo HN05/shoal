@@ -1,5 +1,3 @@
-//! Settling a start with its caller: each kind of choice a terminal
-//! answers, and the defaults and refusals of a start without one.
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -18,7 +16,6 @@ use shoal_protocol::launches::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The dialogue of a caller on a terminal.
 fn terminal() -> Dialogue {
     Dialogue {
         answers: Answers::Picks,
@@ -26,7 +23,6 @@ fn terminal() -> Dialogue {
     }
 }
 
-/// A start or creation as the caller sent it, with the answers so far.
 struct Start<'a> {
     manager: &'a Manager,
     launch: Launch,
@@ -41,7 +37,6 @@ impl Start<'_> {
             .await
     }
 
-    /// The choice the next round leaves open.
     async fn opened(&self) -> OpenChoice {
         match self.round().await.unwrap() {
             Settling::Open(open) => open,
@@ -65,8 +60,6 @@ impl Start<'_> {
     }
 }
 
-/// A registered repository without a remote, under config that runs the
-/// `claude` agent with `sh` and names no default agent.
 async fn local_machine(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
@@ -81,8 +74,6 @@ async fn local_machine(manager: &Manager, temp: &tempfile::TempDir) -> Repositor
         .unwrap()
 }
 
-/// A launch in `repo` that names nothing else, from a caller whose search
-/// path holds only `sh`, which runs the configured `claude`.
 fn in_repository(repo: &Repository, temp: &Path) -> Launch {
     let bin = temp.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -98,8 +89,6 @@ fn in_repository(repo: &Repository, temp: &Path) -> Launch {
     }
 }
 
-/// A terminal start that names only its repository picks its mode, then
-/// what its workspace starts from, then its agent, which no default names.
 #[tokio::test]
 async fn a_terminal_start_picks_its_mode_source_and_agent() {
     let (temp, manager) = manager().await;
@@ -139,8 +128,6 @@ async fn a_terminal_start_picks_its_mode_source_and_agent() {
     assert_eq!(start.launch.mode, Some(ModeName::DEFAULT));
 }
 
-/// A terminal start in a mode whose workspaces are at a commit asks for no
-/// source, since its workspace has no branch to pick.
 #[tokio::test]
 async fn a_terminal_start_at_a_commit_picks_no_source() {
     let (temp, manager) = manager().await;
@@ -162,8 +149,6 @@ async fn a_terminal_start_at_a_commit_picks_no_source() {
     assert_eq!(settled.mode, ModeName::from("inspect"));
 }
 
-/// A bare start outside a checkout on a terminal picks its mode first,
-/// among this machine's, and its repository only where that mode has one.
 #[tokio::test]
 async fn a_bare_start_picks_its_mode_before_its_repository() {
     let (temp, manager) = manager().await;
@@ -199,10 +184,6 @@ async fn a_bare_start_picks_its_mode_before_its_repository() {
     assert!(refusal.contains("--repo"), "{refusal}");
 }
 
-/// Without a terminal, a start takes the default mode and agent. Without a
-/// default agent here it leaves the agent unnamed for the launch, which the
-/// machine the hub places it on resolves or refuses; the launch keeps
-/// leaving both unnamed for the machine it goes to.
 #[tokio::test]
 async fn a_start_without_a_terminal_takes_the_defaults() {
     let (temp, manager) = manager().await;
@@ -226,13 +207,10 @@ async fn a_start_without_a_terminal_takes_the_defaults() {
     assert_eq!((start.launch.mode, start.launch.agent), (None, None));
 }
 
-/// A start on an issue by number outside any checkout asks for the
-/// repository on a terminal, and is refused naming the flag without one.
 #[tokio::test]
 async fn an_issue_number_without_a_repository_asks_for_one() {
     let (temp, manager) = manager().await;
     let repo = offline_machine(&manager, &temp).await;
-    // With one repository, a terminal takes it without asking.
     let other = repository(temp.path(), "other");
     let other = other.to_str().unwrap().into();
     manager
@@ -261,8 +239,6 @@ async fn an_issue_number_without_a_repository_asks_for_one() {
     assert!(refusal.contains("--repo"), "{refusal}");
 }
 
-/// An issue the start asks for without naming it is refused without a
-/// terminal, naming `--issue`, before anything reads the forge.
 #[tokio::test]
 async fn an_unnamed_issue_without_a_terminal_names_its_flag() {
     let (temp, manager) = manager().await;
@@ -279,8 +255,6 @@ async fn an_unnamed_issue_without_a_terminal_names_its_flag() {
     assert!(refusal.contains("--issue"), "{refusal}");
 }
 
-/// A checkout the user names that no registered repository is, the user's
-/// own terminal may register; a start without one is refused.
 #[tokio::test]
 async fn an_unregistered_checkout_is_offered_for_registration() {
     let (temp, manager) = manager().await;
@@ -303,9 +277,6 @@ async fn an_unregistered_checkout_is_offered_for_registration() {
     assert!(refusal.contains("other"), "{refusal}");
 }
 
-/// A start in a workspace whose agent stopped asks whether to resume or
-/// replace it, also on a terminal without a picker; replacing it settles
-/// the start. Without a terminal nothing asks, and the launch refuses it.
 #[tokio::test]
 async fn a_stopped_agent_is_resumed_or_replaced() {
     let (temp, manager) = manager().await;
@@ -344,8 +315,6 @@ async fn a_stopped_agent_is_resumed_or_replaced() {
     assert_eq!(settled.mode, ModeName::DEFAULT);
 }
 
-/// An issue or PR a start picks as its source is picked next, and without
-/// a terminal it is refused, naming its flag.
 #[tokio::test]
 async fn a_start_picks_the_issue_or_pr_its_source_names() {
     let (temp, manager) = manager().await;
@@ -365,8 +334,6 @@ async fn a_start_picks_the_issue_or_pr_its_source_names() {
     }
 }
 
-/// A start on the branch of an existing workspace checks its agent under
-/// that workspace's settings, which may define it alone.
 #[tokio::test]
 async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
     let (temp, manager) = manager().await;
@@ -393,9 +360,6 @@ async fn an_agent_only_the_branchs_workspace_defines_is_taken() {
     assert_eq!(settled.agent, Some("custom".into()));
 }
 
-/// A chat that reads an existing workspace's worktree runs under its
-/// repository's settings, so it takes the repository's default agent,
-/// whatever the workspace's says.
 #[tokio::test]
 async fn a_reader_of_a_workspace_takes_its_repositorys_default_agent() {
     let (temp, manager) = manager().await;
@@ -428,8 +392,6 @@ async fn a_reader_of_a_workspace_takes_its_repositorys_default_agent() {
     );
 }
 
-/// Below a master session, which takes children in any repository, the
-/// user's terminal may register the repository a start names.
 #[tokio::test]
 async fn an_unregistered_repository_is_offered_below_a_master_session() {
     let (temp, manager) = manager().await;
@@ -451,9 +413,6 @@ async fn an_unregistered_repository_is_offered_below_a_master_session() {
     };
 }
 
-/// A bare `--copy` outside a workspace is picked before anything that
-/// reads the settings the copied workspace gives, and once copied, a mode
-/// that starts a chat refuses it.
 #[tokio::test]
 async fn a_copy_is_picked_before_the_mode_that_refuses_it() {
     let (temp, manager) = manager().await;
@@ -480,8 +439,6 @@ async fn a_copy_is_picked_before_the_mode_that_refuses_it() {
     assert!(refusal.starts_with("--copy "), "{refusal}");
 }
 
-/// A bare `--in` outside a workspace is picked on a terminal and refused,
-/// naming the flag, without one.
 #[tokio::test]
 async fn a_bare_in_outside_a_workspace_is_picked_or_refused() {
     let (temp, manager) = manager().await;
@@ -504,8 +461,6 @@ async fn a_bare_in_outside_a_workspace_is_picked_or_refused() {
     assert!(refusal.contains("--in"), "{refusal}");
 }
 
-/// A bare `--in` made in a workspace starts there, in a mode only that
-/// workspace's own config defines.
 #[tokio::test]
 async fn an_in_takes_the_workspace_it_names_and_its_modes() {
     let (temp, manager) = manager().await;
@@ -531,7 +486,6 @@ async fn an_in_takes_the_workspace_it_names_and_its_modes() {
     assert_eq!(settled.mode, "triage");
 }
 
-/// A mode no config of the start's repository defines is refused.
 #[tokio::test]
 async fn an_unknown_mode_is_refused() {
     let (temp, manager) = manager().await;
@@ -548,9 +502,6 @@ async fn an_unknown_mode_is_refused() {
     assert!(refusal.contains("no mode missing"), "{refusal}");
 }
 
-/// A bare `--fork` outside any space is picked on a terminal and refused,
-/// naming the flag that names it, without one. The checkout it is made in
-/// decides no mode: the space picked may be another repository's.
 #[tokio::test]
 async fn a_fork_made_in_no_space_is_picked_or_refused() {
     let (temp, manager) = manager().await;
@@ -580,9 +531,6 @@ async fn a_fork_made_in_no_space_is_picked_or_refused() {
     assert!(refusal.contains("--parent"), "{refusal}");
 }
 
-/// The daemon places a settled start's agent by what the caller's terminal
-/// reports: `--here` runs it in the caller, and a caller without a
-/// terminal leaves it to the daemon.
 #[tokio::test]
 async fn a_settled_start_is_placed_by_its_callers_terminal() {
     let (temp, manager) = manager().await;
@@ -612,8 +560,6 @@ async fn a_settled_start_is_placed_by_its_callers_terminal() {
     assert!(here.here && here.needs_this_machine, "{here:?}");
 }
 
-/// A scoped caller forks only a session its scope reaches, whatever space
-/// it copies.
 #[tokio::test]
 async fn a_scoped_fork_of_a_space_outside_its_scope_is_refused() {
     let (temp, manager) = manager().await;
@@ -638,8 +584,6 @@ async fn a_scoped_fork_of_a_space_outside_its_scope_is_refused() {
     assert!(refused.contains("outside this space's scope"), "{refused}");
 }
 
-/// A copy made outside the copied workspace's repository takes the modes
-/// that repository defines.
 #[tokio::test]
 async fn a_copy_takes_the_modes_of_the_copied_repository() {
     let (temp, manager) = manager().await;
@@ -665,8 +609,6 @@ async fn a_copy_takes_the_modes_of_the_copied_repository() {
     assert_eq!(start.settled().await.mode, "custom");
 }
 
-/// A start in a workspace that links an issue prompts its agent with it, so
-/// a caller that answers nothing, as `--json` does, still queues it.
 #[tokio::test]
 async fn a_start_in_a_workspace_on_an_issue_queues_whatever_its_caller_answers() {
     let (temp, manager) = manager().await;
@@ -705,8 +647,6 @@ async fn a_start_in_a_workspace_on_an_issue_queues_whatever_its_caller_answers()
     assert!(!placing.now, "{placing:?}");
 }
 
-/// A bare `--copy` from a scoped caller whose directory is in no workspace
-/// copies the caller's own workspace.
 #[tokio::test]
 async fn a_scoped_bare_copy_takes_the_callers_own_workspace() {
     let (temp, manager) = manager().await;
@@ -731,8 +671,6 @@ async fn a_scoped_bare_copy_takes_the_callers_own_workspace() {
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
 
-/// A chat without a repository runs under the global settings wherever it
-/// starts, so a checkout that turns its agent off leaves it on.
 #[tokio::test]
 async fn a_chat_without_a_repository_reads_the_global_settings_from_a_checkout() {
     let (temp, manager) = manager().await;
@@ -755,8 +693,6 @@ async fn a_chat_without_a_repository_reads_the_global_settings_from_a_checkout()
     assert_eq!(start.settled().await.mode, ModeName::CONFIGURE);
 }
 
-/// A mode the named repository lacks is refused before the copy picker,
-/// since a picked copy leaves that repository's modes as they are.
 #[tokio::test]
 async fn a_named_repositorys_missing_mode_is_refused_before_the_copy_picker() {
     let (temp, manager) = manager().await;
@@ -775,8 +711,6 @@ async fn a_named_repositorys_missing_mode_is_refused_before_the_copy_picker() {
     assert!(refusal.contains("no mode missing"), "{refusal}");
 }
 
-/// A scoped caller whose directory is another workspace's worktree, which
-/// its scope does not reach, copies its own workspace.
 #[tokio::test]
 async fn a_scoped_bare_copy_skips_a_worktree_outside_its_scope() {
     let (temp, manager) = manager().await;
@@ -804,8 +738,6 @@ async fn a_scoped_bare_copy_skips_a_worktree_outside_its_scope() {
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
 
-/// A `--checkpoint` alone outside any workspace asks which workspace to
-/// copy, as a bare `--copy` does.
 #[tokio::test]
 async fn a_checkpoint_alone_outside_a_workspace_picks_the_copy() {
     let (temp, manager) = manager().await;
@@ -826,8 +758,6 @@ async fn a_checkpoint_alone_outside_a_workspace_picks_the_copy() {
     assert_eq!(purpose, SpacePurpose::Copy);
 }
 
-/// A chat's bare `--fork` outside any workspace forks the chat's own
-/// session, as a command's target falls back to the caller's space.
 #[tokio::test]
 async fn a_chats_bare_fork_forks_its_own_session() {
     let (temp, manager) = manager().await;
@@ -844,7 +774,6 @@ async fn a_chats_bare_fork_forks_its_own_session() {
         .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
         .await
         .unwrap_err();
-    // The chat's agent reported no session, so forking it is refused by name.
     let refused = format!("{refused:#}");
     assert!(
         refused.contains("in talk has not reported a session"),
@@ -852,8 +781,6 @@ async fn a_chats_bare_fork_forks_its_own_session() {
     );
 }
 
-/// A scoped caller's own workspace and a workspace below it on `child`,
-/// as that workspace's scoped caller.
 async fn below_own(
     manager: &std::sync::Arc<Manager>,
     temp: &tempfile::TempDir,
@@ -873,9 +800,6 @@ async fn below_own(
     (repo, caller)
 }
 
-/// A scoped caller's start on the branch of a workspace below it goes into
-/// that workspace: the parent settling takes from the caller is no
-/// `--parent`.
 #[tokio::test]
 async fn a_scoped_start_on_a_descendants_branch_goes_into_it() {
     let (temp, manager) = manager().await;
@@ -896,8 +820,6 @@ async fn a_scoped_start_on_a_descendants_branch_goes_into_it() {
     assert!(matches!(settled, Settling::Settled(_)), "{settled:?}");
 }
 
-/// A reader forks its own session from a worktree it reads: it sees that
-/// workspace, which its scope does not reach.
 #[tokio::test]
 async fn a_readers_bare_fork_in_a_worktree_it_reads_skips_that_workspace() {
     let (temp, manager) = manager().await;
@@ -924,7 +846,6 @@ async fn a_readers_bare_fork_in_a_worktree_it_reads_skips_that_workspace() {
         .settle_launch(&*manager, launch, &Dialogue::default(), &caller)
         .await
         .unwrap_err();
-    // The chat runs no agent here, so forking it is refused by its name.
     let refused = format!("{refused:#}");
     assert!(refused.contains("hosted"), "{refused}");
 }

@@ -5,8 +5,6 @@ use crate::forge::items::{reference::ItemInput, sub_issue::SubIssueChanges};
 use shoal_protocol::protocol::{ItemContext, RepoTarget};
 
 impl Forge {
-    /// Have the workspace add and remove sub-issues of its issue 42, by
-    /// number, as `shoal issue edit` does, and list those it has after.
     async fn edit_sub_issues(&self, add: &[u64], remove: &[u64]) -> Vec<String> {
         let inputs = |numbers: &[u64]| numbers.iter().map(|n| ItemInput::Number(*n)).collect();
         let changes = SubIssueChanges {

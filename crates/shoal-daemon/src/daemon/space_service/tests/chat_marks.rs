@@ -25,14 +25,12 @@ use crate::{
     protocol::TurnEnd,
 };
 
-/// An agent Shoal runs in a space, as the execution it runs as.
 struct Agent {
     space: SpaceId,
     execution: ExecutionId,
 }
 
 impl Agent {
-    /// The agent, as the process it runs as.
     fn caller(&self) -> Caller {
         Caller {
             execution: Some(ScopedExecution {
@@ -44,7 +42,6 @@ impl Agent {
         }
     }
 
-    /// End the agent's turn with `message` as its final message.
     async fn end_turn(&self, manager: &Manager, message: &str) {
         let ending = TurnEnd {
             final_message: Some(message.into()),
@@ -62,8 +59,6 @@ impl Agent {
         .unwrap();
     }
 
-    /// Mark the agent's turn as sending its final message to `to` with
-    /// `attachments`.
     async fn mark_alert(
         &self,
         manager: &Manager,
@@ -79,8 +74,6 @@ impl Agent {
     }
 }
 
-/// A workspace `parent` whose agent runs, and a workspace below it whose
-/// agent runs too.
 struct Tree {
     root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -132,7 +125,6 @@ async fn tree() -> Tree {
 }
 
 impl Tree {
-    /// The agent of a chat below the parent.
     async fn chat_below(&self) -> Agent {
         let parent = Some(&self.parent.space);
         let chat = chat(&self.manager, "helper", "chat", Some(&self.repo), parent).await;
@@ -151,7 +143,6 @@ impl Tree {
         }
     }
 
-    /// A thread the user opens with the parent.
     async fn thread(&self, name: &str) -> Thread {
         let parent = SpaceSelector::id(&self.parent.space);
         (self.manager.coordination.open_thread(
@@ -166,7 +157,6 @@ impl Tree {
         .unwrap()
     }
 
-    /// Mark the parent's agent's turn as posting in `thread`.
     async fn mark_post(&self, thread: &Thread) -> ChatMarked {
         let (agent, selector) = (self.parent.caller(), SpaceSelector::id(&self.parent.space));
         let number = ThreadNumber::Full(thread.number);
@@ -178,7 +168,6 @@ impl Tree {
         .unwrap()
     }
 
-    /// The texts of the posts `thread` has from the chat.
     async fn chat_posts(&self, thread: &Thread) -> Vec<String> {
         let number = ThreadNumber::Full(thread.number);
         let thread = self
@@ -193,12 +182,10 @@ impl Tree {
             .collect()
     }
 
-    /// The user's unread alerts.
     async fn users(&self) -> Vec<Alert> {
         self.manager.notifications.list(true, 50).await.unwrap()
     }
 
-    /// The unread alerts of `agent`'s space.
     async fn unread(&self, agent: &Agent) -> Vec<Alert> {
         let unread = self
             .manager
@@ -242,7 +229,6 @@ async fn a_marked_alert_goes_up_as_one_line_with_the_files_as_the_turn_ends() {
         .parent
         .mark_alert(&tree.manager, AlertTarget::Up, vec![file.clone().into()])
         .await;
-    // The parent has no coordinator, so the alert is the user's.
     assert_eq!(
         marked.mark,
         ChatMark::Alert {
@@ -250,18 +236,15 @@ async fn a_marked_alert_goes_up_as_one_line_with_the_files_as_the_turn_ends() {
         }
     );
     assert!(tree.users().await.is_empty());
-    // The file goes as it is when the turn ends.
     std::fs::write(&file, "final").unwrap();
     (tree.parent)
         .end_turn(&tree.manager, "\u{1b}[1mDone\u{1b}[0m:\n\n- all tests pass")
         .await;
-    // The mark lasts one turn.
     tree.parent.end_turn(&tree.manager, "Still here.").await;
     let users = tree.users().await;
     let [alert] = users.as_slice() else {
         panic!("{users:?}");
     };
-    // Control characters go, as a message to the user takes none.
     assert_eq!(alert.message, "[1mDone [0m: - all tests pass");
     let attachments = alert.attachments();
     let [copy] = attachments.as_slice() else {
@@ -352,7 +335,6 @@ async fn a_marked_alert_wakes_its_recipient_only_when_marked_to_wake() {
 }
 
 impl Agent {
-    /// The user submits `prompt` in the agent's chat.
     async fn prompted(&self, manager: &Manager, prompt: &str) {
         let selector = SpaceSelector::id(&self.space);
         (manager.spaces.reply_in_chat(
@@ -410,7 +392,6 @@ async fn a_prompt_marks_read_the_alerts_its_chat_sent_the_user() {
     }
     assert_eq!(tree.users().await.len(), 2);
     tree.parent.prompted(&tree.manager, "Thanks").await;
-    // The alert sent with `send` and the child's stay unread.
     let users: Vec<String> = (tree.users().await.into_iter())
         .map(|alert| alert.message)
         .collect();

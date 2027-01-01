@@ -114,7 +114,6 @@ async fn a_failure_outlives_the_requesting_chat() {
     );
 }
 
-/// A scoped caller in the space `id`, without an execution.
 fn caller_in(id: &SpaceId) -> Caller {
     Caller {
         space_id: id.clone(),

@@ -14,8 +14,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// What [`converted`] returns: the workspace, its agent's process, its
-/// agent's scope token and one the chat issued.
 type Converted = (
     Workspace,
     ProcessGroup,
@@ -23,15 +21,10 @@ type Converted = (
     shoal_protocol::scope_tokens::ScopeToken,
 );
 
-/// A chat of a new repository, whose agent `process` reported session
-/// `s1`, converted into a workspace on `fix-login`, with its agent's
-/// scope token and one the chat issued.
 async fn converted(root: &std::path::Path, manager: &std::sync::Arc<Manager>) -> Converted {
     converted_with(root, manager, None).await
 }
 
-/// As [`converted`], in a repository whose setup runs `setup`, so the
-/// new workspace waits for it, preparing.
 async fn converted_awaiting_setup(
     root: &std::path::Path,
     manager: &std::sync::Arc<Manager>,
@@ -39,7 +32,6 @@ async fn converted_awaiting_setup(
     converted_with(root, manager, Some("setup.sh")).await
 }
 
-/// As [`converted`], in a repository whose local config runs `setup`.
 async fn converted_with(
     root: &std::path::Path,
     manager: &std::sync::Arc<Manager>,
@@ -96,7 +88,6 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
     let (root, manager) = manager().await;
     let (workspace, mut process, token, issued) = converted(root.path(), &manager).await;
     let selector = SpaceSelector::id(&workspace.id);
-    // The agent that converted its chat goes on in its turn, under its scope.
     assert!(
         manager
             .coordination
@@ -130,8 +121,6 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
         Some("s1".into())
     );
     assert_eq!(last.mode, ModeName::PLAN);
-    // Neither the agent's token nor one the chat issued acts for the
-    // workspace it became.
     assert!(
         manager
             .coordination
@@ -160,7 +149,6 @@ async fn the_agent_restarts_in_the_worktree_once_its_turn_ends() {
 async fn a_converted_chats_token_acts_for_the_workspace_it_became() {
     let (root, manager) = manager().await;
     let (workspace, _process, token, _issued) = converted(root.path(), &manager).await;
-    // As after a restart, before the agent's wrapper connects again.
     manager.agents.executions().scopes().await.clear();
 
     let caller = manager
@@ -456,7 +444,6 @@ async fn a_workspace_whose_agent_exited_still_becomes_a_chat_with_its_session() 
     assert_eq!(sessions, ["s2"]);
 }
 
-/// Whether a restore of the agent of the space `id` is queued.
 async fn restore_queued(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> bool {
     let entries = manager.agents.queue_entries(manager).await.unwrap();
     entries
@@ -537,8 +524,6 @@ async fn a_stop_while_the_relocation_waits_keeps_the_chat_down() {
         let manager = manager.clone();
         async move { manager.spaces.relocate_finished_turns(&*manager).await }
     });
-    // The relocation found the conversion due and waits for the hand-over,
-    // which the stop claims while it holds the conversion.
     let refused = manager.claims.refused.notified();
     guard("the relocation's wait for the hand-over", refused).await;
     let id = workspace.id.clone();
@@ -622,9 +607,6 @@ async fn a_restart_that_exits_before_reporting_a_session_keeps_the_converted_one
     assert!(last.converted);
 }
 
-/// Run, as `shoal resume` would, the restore of the agent of the space `id`
-/// that execution `saved` saved, whose agent exits with 1 before its hooks
-/// report a session.
 async fn exit_before_reporting(
     manager: &std::sync::Arc<Manager>,
     id: &shoal_ids::space_ids::SpaceId,
@@ -670,7 +652,6 @@ async fn exit_before_reporting(
     )
     .await;
     assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
-    // The restore that starts it claimed it first.
     manager.agents.claim_saved_for_test(&saved).await.unwrap();
     let started = ExecutionEvent::Started {
         account: None,
@@ -702,8 +683,6 @@ async fn exit_before_reporting(
     executing.await.unwrap().unwrap();
 }
 
-/// Start the preparation of `workspace` as a conversion's, with a worker the
-/// test drives, and record it with the conversion.
 async fn record_preparation(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
@@ -798,7 +777,6 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
         .await
         .unwrap();
 
-    // Stopped with its session kept for shoal resume, not restarted.
     process.wait().unwrap();
     assert!(!restore_queued(&manager, &workspace.id).await);
     assert!(
@@ -818,8 +796,6 @@ async fn a_failed_post_setup_hook_stops_the_agent_for_shoal_resume() {
 async fn a_failed_hook_outlasts_its_operations_record() {
     let (root, manager) = manager().await;
     let (workspace, mut process, _token, _issued) = converted(root.path(), &manager).await;
-    // An operation the daemon no longer follows, as after its retention or
-    // a restart, whose end the conversion kept.
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| {
@@ -882,8 +858,6 @@ async fn a_preparation_end_reported_before_its_record_is_kept() {
     assert_eq!(to.hook_failure.as_deref(), Some("hook exited 1"));
 }
 
-/// Moves the conversion of `workspace` on to giving the chat back, as a
-/// worktree that failed to be made does, leaving the workspace failed.
 async fn given_back(manager: &Manager, workspace: &Workspace) {
     use shoal_store::test_support::lifecycles::put_workspace;
     let id = workspace.id.clone();
@@ -897,7 +871,6 @@ async fn given_back(manager: &Manager, workspace: &Workspace) {
         .unwrap();
 }
 
-/// The step the conversion of `id` stands at, while it runs.
 async fn conversion_step(
     manager: &Manager,
     id: &shoal_ids::space_ids::SpaceId,
@@ -929,7 +902,6 @@ async fn a_chat_is_not_given_back_while_another_execution_of_its_workspace_runs(
         .await
         .unwrap();
 
-    // The chat stays a workspace, which waits for its repair.
     let repairing = Some(Step::ToWorkspace(ToWorkspaceState::Repairing));
     assert_eq!(conversion_step(&manager, &workspace.id).await, repairing);
     assert!(
@@ -946,7 +918,6 @@ async fn a_hand_over_a_failed_stop_left_waits_for_the_post_setup_hook() {
     let (workspace, _process, _token, _issued) =
         converted_awaiting_setup(root.path(), &manager).await;
     let (_operation, _worker) = record_preparation(&manager, &workspace).await;
-    // A stop began the hand-over while the post-setup hook ran, and failed.
     let id = workspace.id.clone();
     (manager.store)
         .write(move |tx| {

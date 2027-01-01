@@ -23,17 +23,14 @@ fn a_space_publishes_once_an_interval_and_then_its_latest_progress() {
     let mut schedule = Schedule::<shoal_ids::space_ids::SpaceId>::default();
     schedule.request("a".into(), start);
     assert_eq!(schedule.take_due(start), ["a"]);
-    // A change within the interval waits for its end, another space does not.
     schedule.request("a".into(), second(10));
     schedule.request("b".into(), second(10));
     assert_eq!(schedule.take_due(second(10)), ["b"]);
     assert_eq!(schedule.next(), Some(start + INTERVAL));
-    // Later changes join the one that waits.
     schedule.request("a".into(), second(30));
     assert!(schedule.take_due(second(59)).is_empty());
     assert_eq!(schedule.take_due(start + INTERVAL), ["a"]);
     assert_eq!(schedule.next(), None);
-    // Past the interval, a change publishes at once.
     let later = start + INTERVAL * 3;
     schedule.request("a".into(), later);
     assert_eq!(schedule.take_due(later), ["a"]);
@@ -45,16 +42,12 @@ fn an_item_still_queued_after_its_write_is_written_again_an_interval_later() {
     let mut schedule = Schedule::<String>::default();
     schedule.request("issue".into(), start);
     assert_eq!(schedule.take_due(start), ["issue"]);
-    // The failed write left it queued, which the writer reads again.
     schedule.request("issue".into(), start);
     assert_eq!(schedule.next(), Some(start + INTERVAL));
     assert!(schedule.take_due(start).is_empty());
     assert_eq!(schedule.take_due(start + INTERVAL), ["issue"]);
 }
 
-/// A GitHub on a loopback port that serves PR 12 of acme/widgets, open at
-/// `head`, with the body its edits leave and the draft state its GraphQL
-/// mutations set; the progress section is on.
 struct FakePull {
     server: Server,
     body: Arc<Mutex<String>>,
@@ -124,8 +117,6 @@ impl FakePull {
     }
 }
 
-/// A workspace whose assigned PR is PR 12 of a [`FakePull`] at its HEAD,
-/// with `body` and `draft`.
 struct Assigned {
     _temp: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -200,7 +191,6 @@ impl Assigned {
         .unwrap();
     }
 
-    /// Whether a publication of the workspace's progress was requested.
     fn requested(&self) -> bool {
         (self.manager.spaces.publications.take()).contains(&self.workspace.id)
     }
@@ -236,7 +226,6 @@ async fn draft_prs_show_the_progress_until_they_leave_draft() {
             .unwrap()
             .is_empty()
     );
-    // A change after the edit waits to be published, whenever it came.
     assigned.set_status("Reproduced").await;
     let unpublished = manager.spaces.unpublished_progress().await.unwrap();
     assert_eq!(unpublished, std::slice::from_ref(&workspace.id));
@@ -246,11 +235,9 @@ async fn draft_prs_show_the_progress_until_they_leave_draft() {
         .set_progress(&**manager, &selector, cleared)
         .await
         .unwrap();
-    // A PR that already shows the progress is not edited again.
     assigned.publish().await;
     assert_eq!(pull.edits(), 1);
 
-    // `[pr] progress = false` leaves the PR alone.
     assigned.set_status("Fixed").await;
     let off = Some("[pr]\nprogress = false\n".into());
     let repo = &assigned.repo.id;
@@ -259,8 +246,6 @@ async fn draft_prs_show_the_progress_until_they_leave_draft() {
     assert_eq!(pull.edits(), 1);
     manager.write_local_config(repo, None).await.unwrap();
 
-    // Ready takes the PR out of draft, whose next publication removes the
-    // section, and later progress leaves the PR alone.
     assigned.requested();
     manager
         .spaces
@@ -274,7 +259,6 @@ async fn draft_prs_show_the_progress_until_they_leave_draft() {
     assigned.publish().await;
     assert_eq!(pull.body(), "Closes #3\n");
 
-    // Returning to draft shows it again.
     manager
         .spaces
         .clear_ready(&**manager, &selector, Selection::default(), Some(true))
@@ -309,8 +293,6 @@ async fn a_pr_the_forge_takes_out_of_draft_loses_the_progress() {
         "{}",
         pull.body()
     );
-    // The background poll's first read is its baseline, and a PR still in
-    // draft asks for nothing.
     assigned
         .manager
         .links
@@ -357,7 +339,6 @@ async fn a_pr_that_cannot_be_edited_leaves_the_others_updated_and_the_change_pen
         &["remote", "add", "origin", &pull.remote()],
     );
     let forge = ForgeRepo::parse(&pull.remote()).unwrap();
-    // PR 13, which the forge does not serve, comes first.
     let urls: Vec<String> = [13, 12]
         .into_iter()
         .map(|number| ItemRef::numbered(&forge, LinkKind::Pr, number).unwrap())

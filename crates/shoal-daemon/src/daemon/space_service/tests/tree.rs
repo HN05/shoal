@@ -82,7 +82,6 @@ async fn workspace_processes_reach_their_subtree_and_split_within_it() {
                 .await;
         assert_eq!(authorized.is_ok(), allowed, "{target}");
     }
-    // A place's workspace may be removed, so the request names it by ID.
     for (workspace, allowed) in [(&child, true), (&parent, false), (&sibling, false)] {
         let mut close = PlaceMethod::CloseOwnedPlace {
             workspace: workspace.id.clone(),
@@ -110,7 +109,6 @@ async fn workspace_processes_reach_their_subtree_and_split_within_it() {
     crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut done)
         .await
         .unwrap();
-    // Targets resolve to the named workspace, not the caller's own.
     assert!(
         matches!(&done, AssignmentMethod::MarkDone { space, .. } if *space == SpaceSelector::id(&grandchild.id))
     );
@@ -159,7 +157,6 @@ async fn workspace_processes_remove_the_workspaces_below_theirs_that_nothing_hol
         unsaved: UnsavedWork::default(),
         above: None,
     };
-    // A check removes nothing, so it takes the caller's own space too.
     for (target, checks, removes) in [
         (child.id.as_str(), true, true),
         (parent.id.as_str(), true, false),
@@ -237,7 +234,6 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
             processes: crate::protocol::UntrackedProcesses::Keep,
         })
     };
-    // The execution `test_support::save_last_session` saved there.
     let restore_now = |workspace: &str, now| {
         Operation::from(AgentMethod::ResumeAgent {
             space: workspace.into(),
@@ -260,13 +256,11 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
                 crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method).await;
             assert_eq!(authorized.is_ok(), allowed, "{target}: {method:?}");
         }
-        // Only the user starts a restore regardless of the limits.
         let mut now = restore_now(target, true);
         let authorized =
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut now).await;
         assert!(authorized.is_err(), "{target}");
     }
-    // The child resumes the agents below it, but not its own.
     manager
         .agents
         .executions()
@@ -292,8 +286,6 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
             .await
             .is_err()
     );
-    // A scope confirms that an execution Shoal cannot prove ended did in
-    // the spaces it reaches, as the user does.
     for (target, allowed) in [(child.id.as_str(), true), (sibling.id.as_str(), false)] {
         let mut acknowledged = stop(target, true);
         let authorized =
@@ -303,8 +295,6 @@ async fn workspace_processes_stop_and_resume_the_workspaces_below_theirs() {
     }
 }
 
-/// A lookup by item or lease finds the spaces that opened the item or hold
-/// the lease among those its caller reads, which by default is every space.
 #[tokio::test]
 async fn scoped_lookups_find_opened_items_and_leases_in_the_spaces_read() {
     let (temp, manager) = manager().await;
@@ -398,7 +388,6 @@ async fn scoped_lookups_find_opened_items_and_leases_in_the_spaces_read() {
         },
     ];
     for target in &targets {
-        // The chat opened the items too, but holds no lease.
         let mut expected = vec![child.id.as_str(), sibling.id.as_str()];
         if matches!(target, crate::model::SpaceTarget::Item { .. }) {
             expected.push(chat.id.as_str());
@@ -484,7 +473,6 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
         )
         .await
         .unwrap();
-    // Without an agent above, the user hears the child's agent.
     manager
         .coordination
         .send_alert(
@@ -518,7 +506,6 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
         )
         .await
         .unwrap();
-    // A child without an agent of its own is the coordinator's own work.
     manager
         .coordination
         .send_alert(
@@ -529,7 +516,6 @@ async fn coordinating_agents_receive_their_childrens_events_instead_of_the_user(
         )
         .await
         .unwrap();
-    // The daemon's events about a child's agent reach the coordinator.
     manager
         .coordination
         .notify_space(
@@ -591,7 +577,6 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
     let below = ask(&manager, &child.id, "Use SQLite?").await;
     let own = ask(&manager, &parent.id, "Merge now?").await;
     let beside = ask(&manager, &sibling.id, "Rename it?").await;
-    // Only the thread opened below the parent reaches it.
     let messages = manager
         .agents
         .agent_messages(&*manager, &SpaceSelector::id(&parent.id))
@@ -640,8 +625,6 @@ async fn coordinating_agents_answer_and_message_the_workspaces_below_them() {
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut alert).await;
         assert_eq!(authorized.is_ok(), allowed, "{} {alert:?}", workspace.name);
     }
-    // It posts in the thread it holds and in its own, but not in a
-    // sibling's.
     let scoped = crate::daemon::test_support::caller_in(&SpaceSelector::id(&parent.id));
     for (thread, allowed) in [(&below, true), (&own, true), (&beside, false)] {
         let post = shoal_protocol::threads::NewPost {
@@ -690,7 +673,6 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
         )
         .await
         .unwrap();
-    // Custom and Happy agents report no turn state; the daemon tracks them.
     let mut connections = Vec::new();
     for workspace in [&parent, &child] {
         let started = manager
@@ -745,7 +727,6 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
             .unwrap()
             .is_empty()
     );
-    // The child's own agent receives its activity instead of the parent's.
     assert!(
         manager
             .spaces
@@ -756,7 +737,6 @@ async fn tracked_agents_without_turn_states_coordinate_and_report() {
     );
 }
 
-/// A repository and a workspace `parent` in it with a tracked agent.
 async fn parent_with_agent(
     manager: &std::sync::Arc<crate::daemon::Manager>,
     root: &std::path::Path,
@@ -775,7 +755,6 @@ async fn parent_with_agent(
     (repo, parent)
 }
 
-/// The names of the spaces whose activity the agent of `parent` receives.
 async fn delegated_names(manager: &crate::daemon::Manager, parent: &Workspace) -> Vec<String> {
     (manager
         .spaces
@@ -857,7 +836,6 @@ async fn a_stopped_agent_keeps_its_workspaces_activity() {
         )
         .await
         .unwrap();
-    // An agent without turn reports, which protection stops.
     manager
         .agents
         .track_agent(
@@ -970,7 +948,6 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
             Some("Publish the package"),
         )
     };
-    // The root holds a grant for the secret; the parent does not.
     let granted = manager
         .coordination
         .request_approval(secret(&root))
@@ -1005,10 +982,7 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .await
         .unwrap()
         .unwrap();
-    // The direct parent decides, whether or not it holds a grant.
     assert_eq!(routed.decider.as_ref(), Some(&parent.id));
-    // The deciding workspace lists and counts the request beside its own;
-    // the root lists only its grant.
     let listed = |workspace: &Workspace| {
         let id = workspace.id.clone();
         let manager = &manager;
@@ -1056,8 +1030,6 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
     };
     assert_eq!(user().await, 0);
 
-    // Only the stored decider decides it; a shown request claiming another
-    // decider changes nothing.
     for (workspace, allowed) in [(&root, false), (&parent, true)] {
         manager
             .agents
@@ -1091,8 +1063,6 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .await;
         assert_eq!(authorized.is_ok(), allowed, "{}", workspace.name);
     }
-    // Only the decider decides, and without a grant the parent may only
-    // deny or pass it up.
     for workspace in [&root, &parent] {
         let decided = manager
             .coordination
@@ -1108,9 +1078,6 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         assert!(decided.is_err(), "{}", workspace.name);
     }
 
-    // Passed up, it reaches the root, and from the root the user; repeating
-    // the request does not route it again. The requester's agent exiting
-    // since it was routed changes nothing about who is above its decider.
     let requester = child.id.clone();
     manager
         .store
@@ -1165,8 +1132,6 @@ async fn approval_requests_go_to_the_direct_parent_which_approves_only_with_a_gr
         .coordination
         .notify_approval(&*manager, &escalated)
         .await;
-    // A snapshot from before the routing, as a concurrent acquisition holds,
-    // does not route it again either.
     assert!(!requested.routed);
     manager
         .coordination
@@ -1256,8 +1221,6 @@ async fn a_request_passed_up_to_a_full_inbox_reports_the_user_deciding() {
         .coordination
         .notify_approval(&*manager, &requested)
         .await;
-    // The root cannot be told, so passing it up gives it to the user, as
-    // the reply says.
     let mut n = 0;
     while manager
         .coordination
@@ -1329,8 +1292,6 @@ async fn a_request_withdrawn_once_given_back_notifies_nobody() {
         .coordination
         .notify_approval(&*manager, &requested)
         .await;
-    // Released as an ending chat releases it, then withdrawn before it
-    // passes on.
     let id = chat.id.clone();
     let released = manager
         .store
@@ -1400,7 +1361,6 @@ async fn a_stopped_chat_leaves_its_workspaces_requests_to_the_user() {
         )
         .await
         .unwrap();
-    // Stopped, the chat keeps its workspace but has no agent to tell.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let requested = manager
         .coordination
@@ -1510,7 +1470,6 @@ async fn a_chat_whose_agent_stops_gives_the_requests_it_decides_back_to_the_user
         .unwrap();
     assert_eq!(routed.decider.as_ref(), Some(&chat.id));
 
-    // Stopped after the request reached it, the chat decides it no more.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let given_back = manager
         .coordination
@@ -1555,8 +1514,6 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
         )
         .await
         .unwrap();
-    // The chat opened the root, which has no agent of its own, so the
-    // child's requests skip it.
     let root = manager
         .create_workspace(&repo.id, "root".into(), None, None, None)
         .await
@@ -1624,8 +1581,6 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
         .await
         .unwrap();
     assert!(!told.is_empty());
-    // A malformed record of another space's history, its own or one its
-    // repository owns, leaves the chat's requests readable.
     let (other, repository) = (child.id.clone(), Some(child.repository_id().clone()));
     let repository = repository.expect("the child is in a repository");
     manager
@@ -1663,14 +1618,12 @@ async fn a_chat_decides_its_workspaces_requests_until_it_ends() {
         .unwrap();
     assert_eq!(listed.len(), 1);
 
-    // Retrying the request once the chat's agent ended asks the user.
     manager.agents.end_executions(&*manager, &chat.id).await;
     guard(
         "the retry at the gate it holds",
         manager.coordination.notify_approval(&*manager, &routed),
     )
     .await;
-    // An ended chat decides nothing more; the user does.
     manager.spaces.chats().await.unwrap();
     let passed = manager
         .coordination
@@ -1790,7 +1743,6 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
         .coordination
         .notify_approval(&*manager, &requested)
         .await;
-    // The grant ends before the parent decides, so it may no longer approve.
     let parent_id = parent.id.clone();
     manager
         .store
@@ -1824,8 +1776,6 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
         (Some(parent.id.as_str()), DecisionStatus::Pending)
     );
 
-    // A grant for another lifetime does not cover the request, which the
-    // parent may still deny.
     let lease = manager
         .coordination
         .request_approval(ApprovalRequest {
@@ -1886,7 +1836,6 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
     assert_eq!(denied.status, DecisionStatus::Denied);
     assert_eq!(user_requests().await, 0);
 
-    // A coordinator whose messages are full cannot be told; the user decides.
     let mut n = 0;
     while manager
         .coordination
@@ -1913,7 +1862,6 @@ async fn a_coordinator_approves_only_what_a_grant_covers_and_full_inboxes_reach_
         .notify_approval(&*manager, &other)
         .await;
     assert_eq!(user_requests().await, 1);
-    // It is the user's now, so their inbox lists it.
     let given_back = manager
         .coordination
         .approval_request(other.number)
@@ -2094,8 +2042,6 @@ async fn routed_decisions_preserve_the_displayed_and_authorized_request() {
 async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
     use crate::daemon::approvals::{ApprovalRequest, Specification, Target};
     let (temp, manager) = manager().await;
-    // Threads outside the subtree stay unread where the caller reads only
-    // its subtree.
     let reads_its_subtree = "[permissions]\nread_any_space = 'deny'\n";
     crate::daemon::test_support::configure(&manager, reads_its_subtree).await;
     let checkout = repository(temp.path(), "repo");
@@ -2175,7 +2121,6 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             let mut method = read();
             let caller =
                 crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method).await;
-            // A thread's reader is checked as it is shown.
             if approval_request {
                 assert_eq!(caller.is_ok(), allowed);
                 if !allowed {
@@ -2189,7 +2134,6 @@ async fn numbered_requests_can_be_inspected_only_within_the_callers_tree() {
             if !allowed {
                 continue;
             }
-            // Model the number being reassigned to an outside record after authorization.
             let replacement_owner = other.id.clone();
             manager
                 .store

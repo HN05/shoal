@@ -1,5 +1,3 @@
-//! The hub, for the spaces: the spaces of other machines, moves and
-//! takeovers, and the packages the hub keeps.
 use shoal_daemon_base::callers::reach::Question;
 use std::path::Path;
 
@@ -26,7 +24,6 @@ use shoal_spaces::daemon::{BelowElsewhere, ClaimFailure};
 use crate::daemon::{Manager, scope::Caller};
 use shoal_core::launches::SpaceRepository;
 
-/// The spaces' claim failure the hub's `failure` is.
 pub(super) fn claim_failure(failure: shoal_hub::ClaimFailure) -> ClaimFailure {
     match failure {
         shoal_hub::ClaimFailure::Refused(error) => ClaimFailure::Refused(error),

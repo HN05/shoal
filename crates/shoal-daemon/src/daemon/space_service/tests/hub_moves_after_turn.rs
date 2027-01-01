@@ -12,7 +12,6 @@ use crate::{
 };
 use shoal_store::test_support::refusals::{Changes, Refusal};
 
-/// A move of `spaces` to the joined machine desk.
 fn order(spaces: &[&SpaceId], keep: bool) -> MoveOrder {
     MoveOrder {
         spaces: spaces.iter().map(|&id| id.clone()).collect(),
@@ -93,7 +92,6 @@ async fn a_move_that_left_its_space_here_tells_its_agent_once_it_ended() {
     assert!(told[0].message.contains("--yes"), "{}", told[0].message);
     let waiting = records::all_waiting(&manager.store.state());
     assert!(waiting.is_empty());
-    // A move that ran no recorded move tells no one.
     manager
         .spaces
         .tell_move_after_turn(&*manager, "other", &ended)
@@ -117,7 +115,6 @@ async fn a_move_whose_worker_a_restart_cut_off_before_it_took_the_space_starts_a
         .await
         .unwrap();
     let space = chat.id.clone();
-    // As an operation of the daemon before a restart.
     (manager.store)
         .write(move |tx| {
             records::started(
@@ -142,9 +139,6 @@ async fn a_move_whose_worker_a_restart_cut_off_before_it_took_the_space_starts_a
     assert_eq!((mover, waiting.worker.as_deref()), (&chat.id, None));
 }
 
-/// An agent queued while a move waits for a turn's end may wait for the
-/// moving space, so the move checks the queue's waits again before it
-/// starts, and its agent hears why it did not.
 #[tokio::test]
 async fn a_move_after_a_turn_refuses_to_part_a_wait_queued_meanwhile() {
     let (root, manager) = manager().await;

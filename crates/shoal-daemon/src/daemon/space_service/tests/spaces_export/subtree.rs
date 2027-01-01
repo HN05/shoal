@@ -20,9 +20,6 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// A workspace `worker` of `repo` with a child workspace `child` on a
-/// branch of its own built on `worker`'s, with a commit and an unsaved
-/// file, and a chat `notes` below the child.
 async fn tree(manager: &std::sync::Arc<Manager>, repo: &Repository) -> [SpaceId; 3] {
     let worker = manager
         .create_workspace(&repo.id, "worker".into(), None, None, None)
@@ -46,9 +43,6 @@ async fn tree(manager: &std::sync::Arc<Manager>, repo: &Repository) -> [SpaceId;
     [worker.id, child.id, notes.id]
 }
 
-/// Import the package `bytes` into `repo` as `shoal restore --from` does:
-/// the daemon opens its space, then the caller opens each space it carries,
-/// in order; the IDs they opened under.
 async fn import_package(manager: &Manager, repo: &Repository, bytes: &[u8]) -> Vec<SpaceId> {
     let imported = import_file(manager, Some(repo), bytes).await.unwrap();
     let mut opened = vec![imported.restored.space.id.clone()];
@@ -67,8 +61,6 @@ async fn import_package(manager: &Manager, repo: &Repository, bytes: &[u8]) -> V
     opened
 }
 
-/// Export the space `id` of `manager` with the spaces below it and read
-/// the package back.
 async fn export_tree(manager: &Manager, id: &SpaceId, directory: &std::path::Path) -> Vec<u8> {
     let file = directory.join("tree.shoal");
     let (selector, all) = (SpaceSelector::id(id), UnsavedWork::All);
@@ -83,7 +75,6 @@ async fn export_tree(manager: &Manager, id: &SpaceId, directory: &std::path::Pat
     fs::read(file).unwrap()
 }
 
-/// The workspace `id` of `manager`, with the ID of the space above it.
 async fn placed(manager: &Manager, id: &SpaceId) -> (Workspace, Option<SpaceId>) {
     let workspace = manager.spaces.workspace_by_id(id).await.unwrap();
     let parent = workspace.parent.as_ref().map(|parent| parent.id.clone());
@@ -157,7 +148,6 @@ async fn a_removed_workspace_exports_with_the_spaces_its_removal_took() {
     .await
     .unwrap();
     let bytes = fs::read(file).unwrap();
-    // The records stay for a restore here.
     assert_eq!(exporting.spaces.removed_spaces().await.unwrap().len(), 3);
 
     let opened = import_package(&importing, &target_repo, &bytes).await;
@@ -170,7 +160,6 @@ async fn an_import_whose_carried_space_is_here_records_nothing() {
     let (source, exporting, source_repo, origin) = exporter().await;
     let (_target, importing, target_repo) = importer(&origin).await;
     let [worker, child, _notes] = tree(&exporting, &source_repo).await;
-    // The child arrives first on its own, as a move that left it running.
     let file = source.path().join("child.shoal");
     let selector = SpaceSelector::id(&child);
     let packing = crate::daemon::spaces::MovePacking {
@@ -229,15 +218,12 @@ async fn a_selection_leaves_the_other_spaces_below_one_level_up() {
             .create_child(&*manager, &below, "picked".into(), None, Default::default()))
         .await
         .unwrap();
-    // Its link to the base workspace can go while it still builds on that
-    // workspace's branch.
     let unlinked = stacked.id.clone();
     (manager.store)
         .write(move |db| shoal_store::test_support::seeds::unstack(db, &unlinked))
         .await
         .unwrap();
     let mut request = test_support::action_request(&child.id, "review");
-    // No permission governs a port, so any party with an agent decides it.
     request.target = Target::Port("web".into());
     request.specification = Specification::Port(PortSpecification {
         env: "PORT_WEB".into(),
@@ -276,7 +262,6 @@ async fn a_selection_leaves_the_other_spaces_below_one_level_up() {
     let (stacked, parent) = placed(&manager, &stacked.id).await;
     assert_eq!(parent.as_ref(), Some(&top.id));
     assert_eq!(stacked.checkout.base_ref(), Some("refs/heads/worker"));
-    // Neither the removal nor a later sweep of kept branches deletes it.
     (manager
         .spaces
         .delete_kept_branches_kept_elsewhere(&*manager, &repo.id, &[]))

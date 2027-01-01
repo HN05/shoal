@@ -11,8 +11,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace whose repository gives cleanup a grace period that cannot
-/// end during the test.
 async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Workspace) {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");

@@ -21,8 +21,6 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A workspace `topic` with a staged, an unstaged, an untracked, a
-    /// deleted and an ignored file.
     async fn new() -> Self {
         let (root, manager) = manager().await;
         let checkout = repository(root.path(), "repo");

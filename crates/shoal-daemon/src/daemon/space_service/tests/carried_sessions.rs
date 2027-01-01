@@ -4,7 +4,6 @@ use shoal_protocol::transcripts::SessionFile;
 
 use crate::daemon::carried_sessions::{join_files, split_files};
 
-/// A file of session `parent` at `path` in its tool's directory.
 fn file(path: &str) -> SessionFile {
     SessionFile {
         agent: "claude".parse().unwrap(),

@@ -10,15 +10,10 @@ use shoal_forge::test_support::Server;
 use shoal_protocol::config::modes::ModeName;
 use shoal_protocol::launches::SeveralModes;
 
-/// The modes whose labels call for them, two of them in a workspace.
 const LABELLED: &str = "[modes.plan]\nlabel = \"needs-plan\"\n\
      [modes.worker]\nlabel = \"planned\"\n\
      [modes.hotfix]\nworktree = true\nlabel = \"hotfix\"\n";
 
-/// A manager under [`LABELLED`] with a repository whose origin is a
-/// Forgejo `team/repo` whose open issue 7 carries plan's label, 8 those
-/// of plan and the worker, 9 no mode's and 10 those of both workspace
-/// modes, with the repository's ID.
 async fn labelled_forge() -> (tempfile::TempDir, std::sync::Arc<Manager>, Server, String) {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");
@@ -49,7 +44,6 @@ async fn labelled_forge() -> (tempfile::TempDir, std::sync::Arc<Manager>, Server
     (root, manager, server, repository.id.to_string())
 }
 
-/// The launch of an agent on `issue` of `repository`, naming no mode.
 fn on_issue(repository: &str, issue: &str) -> Launch {
     Launch {
         target: Some(issue.parse().unwrap()),
@@ -58,9 +52,6 @@ fn on_issue(repository: &str, issue: &str) -> Launch {
     }
 }
 
-/// A launch that names no mode takes the one its issue's labels call for,
-/// and the kind of space that mode starts, as every caller's launch does;
-/// one whose issue carries no mode's label takes the default mode.
 #[tokio::test]
 async fn a_launch_without_a_mode_takes_the_one_its_issues_labels_call_for() {
     let (_root, manager, _server, repository) = labelled_forge().await;
@@ -81,8 +72,6 @@ async fn a_launch_without_a_mode_takes_the_one_its_issues_labels_call_for() {
     assert_eq!((shape.mode, shape.worktree), (ModeName::DEFAULT, true));
 }
 
-/// An issue carrying the labels of several modes refuses a launch that
-/// names none, naming them, since no default is right.
 #[tokio::test]
 async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     let (_root, manager, _server, repository) = labelled_forge().await;
@@ -99,8 +88,6 @@ async fn a_launch_on_an_issue_with_the_labels_of_several_modes_is_refused() {
     assert_eq!(modes, [&ModeName::PLAN, &ModeName::DEFAULT]);
 }
 
-/// A launch that names its mode takes it whatever its issue's labels say,
-/// without reading the issue.
 #[tokio::test]
 async fn a_named_mode_reads_no_labels() {
     let (_root, manager, server, repository) = labelled_forge().await;
@@ -118,9 +105,6 @@ async fn a_named_mode_reads_no_labels() {
     assert!(!read, "the issue was read");
 }
 
-/// A check of a launch whose item carries the labels of several modes
-/// leaves the mode to a terminal's picker instead of refusing it, even
-/// where its other arguments decide the kind of space.
 #[tokio::test]
 async fn a_check_leaves_several_labelled_modes_to_a_picker() {
     let (_root, manager, _server, repository) = labelled_forge().await;
@@ -144,8 +128,6 @@ async fn a_check_leaves_several_labelled_modes_to_a_picker() {
         .unwrap();
 }
 
-/// Labels that call for several modes leave the mode to a terminal among
-/// those modes, and refuse a start without one.
 #[tokio::test]
 async fn a_settled_start_picks_among_the_modes_its_labels_call_for() {
     use shoal_protocol::launches::settling::{Answers, Dialogue, OpenChoice, Settling};

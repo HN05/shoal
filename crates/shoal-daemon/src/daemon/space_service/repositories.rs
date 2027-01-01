@@ -1,5 +1,3 @@
-//! The repositories the spaces' workspaces belong to: their checkouts,
-//! settings, seeds and syncs.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;

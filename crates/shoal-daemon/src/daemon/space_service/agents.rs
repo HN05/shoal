@@ -1,4 +1,3 @@
-//! The agents the spaces start, stop and restore, through the agents' service.
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 
@@ -51,8 +50,6 @@ impl shoal_spaces::daemon::Agents for Manager {
         caller: &'a Caller,
     ) -> BoxFuture<'a, Result<shoal_protocol::model::AgentSession>> {
         Box::pin(async move {
-            // As an `AgentSession` request is: a scoped caller forks only a
-            // space its scope reaches.
             let mut space = space.clone();
             if !caller.controls_every_space() {
                 confine_target(

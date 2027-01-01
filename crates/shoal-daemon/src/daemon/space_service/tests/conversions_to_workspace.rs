@@ -33,7 +33,6 @@ fn conversion() -> WorkspaceConversion {
     }
 }
 
-/// The refusal of converting the space `selector` names for `caller`.
 async fn refusal(
     manager: &std::sync::Arc<Manager>,
     selector: SpaceSelector,
@@ -47,8 +46,6 @@ async fn refusal(
     format!("{refused:#}")
 }
 
-/// An agent adds worktrees for the spaces its scope reaches, its own and
-/// those below it, and is refused one outside, which the refusal names.
 #[tokio::test]
 async fn an_agent_adds_worktrees_for_the_spaces_its_scope_reaches() {
     let (root, manager) = manager().await;

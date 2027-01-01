@@ -1,5 +1,3 @@
-//! The threads a moved space carries hear of what their other party did
-//! while they travelled.
 use shoal_ids::move_tickets::MoveTicket;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::hub::notices::ThreadChange;
@@ -17,8 +15,6 @@ use crate::transfer::Carrying;
 
 const REMOVED: ThreadChange = ThreadChange::Removed { completion: None };
 
-/// A workspace of `exporting` that asked another workspace, which holds the
-/// question, and the thread it opened.
 async fn asking(
     exporting: &Manager,
     repo: &crate::model::Repository,
@@ -63,7 +59,6 @@ async fn post(manager: &Manager, space: &SpaceId, thread: &Thread, text: &str) -
     .unwrap()
 }
 
-/// The thread of `space` numbered as `thread` was where it came from.
 async fn arrived(manager: &Manager, space: &SpaceId, thread: &Thread) -> Thread {
     let caller = caller_in(&SpaceSelector::id(space));
     let number = ThreadNumber::Own(thread.number.item);
@@ -78,8 +73,6 @@ fn texts(thread: &Thread) -> Vec<(Sender, &str)> {
         .collect()
 }
 
-/// Move the workspace that asked, where the importer took the thread
-/// changes of the holder in `heard` first, and give its thread there.
 async fn moved_after(heard: &[(u64, ThreadChange)]) -> (Thread, Thread) {
     let (source, exporting, source_repo, origin) = exporter().await;
     let (_target, importing, target_repo) = importer(&origin).await;
@@ -128,8 +121,6 @@ async fn a_holder_that_finished_while_the_thread_travelled_closes_it_for_complet
     );
 }
 
-/// The closing post goes with the reopening, as it does where a thread
-/// stays.
 #[tokio::test]
 async fn a_holder_removed_and_restored_while_the_thread_travelled_leaves_it_as_it_was() {
     let (asked, arrived) = moved_after(&[(1, REMOVED), (2, ThreadChange::Restored)]).await;
@@ -157,8 +148,6 @@ async fn a_holder_that_finished_and_was_removed_keeps_the_closing_of_its_complet
     );
 }
 
-/// The source closes the thread it already packed, and the importer takes
-/// the holder's removal notice before the package arrives.
 #[tokio::test]
 async fn a_removal_on_the_source_after_packing_reaches_the_thread_by_its_notice() {
     let (source, exporting, source_repo, origin) = exporter().await;
@@ -197,9 +186,6 @@ async fn a_removal_on_the_source_after_packing_reaches_the_thread_by_its_notice(
     assert_eq!(arrived.posts.len(), asked.posts.len() + 1);
 }
 
-/// Move the workspace that asked after its holder's removal closed the
-/// thread, where the importer took that removal's notice if `heard`, and
-/// give its thread at both ends.
 async fn moved_after_its_holder_was_removed(heard: bool) -> (Thread, Thread) {
     let (source, exporting, source_repo, origin) = exporter().await;
     let (_target, importing, target_repo) = importer(&origin).await;
@@ -254,9 +240,6 @@ async fn remove(manager: &Manager, space: &SpaceId) {
     .unwrap();
 }
 
-/// The package of a removed space restores the threads its own removal
-/// closed, as a restore where it stays would, and leaves closed those that
-/// another party's removal closed.
 #[tokio::test]
 async fn a_removed_space_s_package_reopens_only_the_threads_its_removal_closed() {
     let (source, exporting, source_repo, origin) = exporter().await;
@@ -300,9 +283,6 @@ async fn a_removed_space_s_package_reopens_only_the_threads_its_removal_closed()
     assert_eq!(texts(&unanswered), texts(&closed));
 }
 
-/// Move the package of the workspace that asked, removed before its
-/// holder, where the importer took the holder's removal notice first if
-/// `heard`, and give its thread there.
 async fn removed_before_its_holder_moves(heard: bool) -> (Thread, Thread) {
     let (source, exporting, source_repo, origin) = exporter().await;
     let (_target, importing, target_repo) = importer(&origin).await;
@@ -334,8 +314,6 @@ async fn removed_before_its_holder_moves(heard: bool) -> (Thread, Thread) {
     (asked, arrived)
 }
 
-/// A restore where the space stayed would keep the thread closed, since its
-/// holder is gone, and so does the restore of its package elsewhere.
 #[tokio::test]
 async fn a_removed_space_s_thread_stays_closed_once_its_holder_is_removed_too() {
     for heard in [false, true] {
@@ -348,8 +326,6 @@ async fn a_removed_space_s_thread_stays_closed_once_its_holder_is_removed_too() 
     }
 }
 
-/// An abandoned move leaves the threads where they were, open to changes,
-/// and the next move carries each post once.
 #[tokio::test]
 async fn an_abandoned_move_leaves_its_threads_here_and_the_next_carries_them_once() {
     let (source, exporting, source_repo, origin) = exporter().await;

@@ -10,7 +10,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace `parent` and a workspace split from it.
 async fn split_child(manager: &Manager, root: &std::path::Path) -> (Workspace, Workspace) {
     let checkout = repository(root, "repo");
     let repo = manager
@@ -36,8 +35,6 @@ async fn split_child(manager: &Manager, root: &std::path::Path) -> (Workspace, W
     (parent, child)
 }
 
-/// Run an agent the daemon tracks in `workspace` until the returned
-/// execution finishes.
 async fn start_agent(
     manager: &Manager,
     workspace: &Workspace,
@@ -68,7 +65,6 @@ async fn start_agent(
     started
 }
 
-/// End the agent `started` runs.
 async fn finish(manager: &Manager, started: crate::daemon::executions::StartedExecution) {
     manager
         .agents
@@ -82,7 +78,6 @@ async fn finish(manager: &Manager, started: crate::daemon::executions::StartedEx
         .unwrap();
 }
 
-/// Why idle cleanup keeps `workspace`, or `None` when it is a candidate.
 async fn kept(manager: &Manager, workspace: &Workspace) -> Option<CleanupReason> {
     manager
         .spaces
@@ -92,9 +87,6 @@ async fn kept(manager: &Manager, workspace: &Workspace) -> Option<CleanupReason>
         .err()
 }
 
-/// Whether lists show `workspace` as its coordinator's work: it runs no
-/// agent or command of its own, and the agent above it that does its work is
-/// working.
 async fn parent_working(manager: &Manager, workspace: &Workspace) -> bool {
     let listed = manager
         .spaces
@@ -131,7 +123,6 @@ async fn a_child_lists_as_its_coordinators_work_once_its_agent_is_discarded() {
     finish(&manager, start_agent(&manager, &child).await).await;
     save_last_session(&manager, &child.id).await;
     assert!(!parent_working(&manager, &child).await);
-    // The daemon keeps the child's stopped agent across restarts.
     let reopened = crate::daemon::test_support::reopen(&manager).await;
     assert!(!parent_working(&reopened, &child).await);
     discard_agent(&reopened, &child.id).await;
@@ -143,7 +134,6 @@ async fn idle_cleanup_keeps_a_child_without_an_agent_while_its_coordinator_runs(
     let (root, manager) = manager().await;
     let (parent, child) = split_child(&manager, root.path()).await;
     assert_eq!(kept(&manager, &child).await, None);
-    // In any turn state, since its subagents may work on past its turn.
     let started = start_agent(&manager, &parent).await;
     (manager.agents)
         .set_agent_state(
@@ -245,7 +235,6 @@ async fn idle_cleanup_keeps_a_child_while_its_chat_becomes_a_workspace() {
         mode: crate::config::modes::ModeName::DEFAULT,
     };
 
-    // Its agent runs on where it ran until it is handed over.
     manager
         .spaces
         .create_converted_workspace(
@@ -262,8 +251,6 @@ async fn idle_cleanup_keeps_a_child_while_its_chat_becomes_a_workspace() {
         kept(&manager, &child).await,
         Some(CleanupReason::ParentAgentRunning)
     );
-    // The hand-over stops it before the workspace's own agent starts, and
-    // the end of its restart there forgets the conversion.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let id = chat.id.clone();
     (manager.store)
@@ -303,8 +290,6 @@ async fn idle_cleanup_keeps_a_chat_whose_agent_was_discarded_while_its_coordinat
             .unwrap())
         .err()
     };
-    // Its own agent does its work while it runs or is saved, and the
-    // coordinator's once it was discarded.
     assert_eq!(chat_kept().await, Some(CleanupReason::AgentRunning));
     manager.agents.end_executions(&*manager, &chat.id).await;
     save_last_session(&manager, &chat.id).await;
@@ -322,7 +307,6 @@ async fn a_blocked_child_tells_its_coordinator_rather_than_the_user() {
     let (root, manager) = manager().await;
     let (parent, child) = split_child(&manager, root.path()).await;
     let started = start_agent(&manager, &parent).await;
-    // The child's own agent records what blocks it.
     let reporting = start_agent(&manager, &child).await;
     let add = ProgressChange::AddBlocker {
         blocker: shoal_protocol::progress::Blocker::Pr(

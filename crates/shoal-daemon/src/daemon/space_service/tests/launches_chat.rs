@@ -7,8 +7,6 @@ use shoal_protocol::protocol::LaunchAnswer;
 use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{LaunchSource, StartTarget};
 
-/// A launch that starts a chat records it and queues its agent with the
-/// prompt, which the queue's start gives the agent as its first message.
 #[tokio::test]
 async fn a_chat_launch_queues_its_agent_with_its_prompt() {
     let (temp, manager) = manager().await;
@@ -55,9 +53,6 @@ async fn a_chat_launch_queues_its_agent_with_its_prompt() {
     assert!(started.iter().any(|(id, _)| *id == entry.id));
 }
 
-/// A chat whose agent its caller runs here is recorded with its agent's
-/// entry starting for that caller, which the queue does not start in a
-/// place of its own.
 #[tokio::test]
 async fn a_chat_run_here_leaves_its_starting_agent_to_its_caller() {
     let (temp, manager) = manager().await;
@@ -100,8 +95,6 @@ async fn a_chat_run_here_leaves_its_starting_agent_to_its_caller() {
     assert!(!started.iter().any(|(id, _)| *id == entry.id));
 }
 
-/// A registered repository whose remote is a forge's, which Shoal never
-/// reaches, and agents and modes that start chats with and without one.
 pub(super) async fn offline_machine(
     manager: &Manager,
     temp: &tempfile::TempDir,
@@ -123,9 +116,6 @@ pub(super) async fn offline_machine(
         .unwrap()
 }
 
-/// A chat a launch names on an issue it names by number, which it cannot
-/// read, is recorded linked to that issue before its agent starts, and the
-/// answer names the chat as recorded with its agent's entry.
 #[tokio::test]
 async fn a_launched_chat_is_recorded_with_its_issue_before_its_agent_starts() {
     let (temp, manager) = manager().await;
@@ -162,8 +152,6 @@ async fn a_launched_chat_is_recorded_with_its_issue_before_its_agent_starts() {
     assert_eq!(launched.space.links, chat.links);
     let entry = launched.entry.unwrap();
     assert_eq!(entry.space(), Some(&chat.id));
-    // Its agent starts on the issue its link resolved, which its start
-    // reads again.
     let start = manager.agents.queued_plan(&entry.id).await.unwrap().start;
     let issue = start.launch.issue.map(|issue| issue.url.url().to_owned());
     assert_eq!(
@@ -172,8 +160,6 @@ async fn a_launched_chat_is_recorded_with_its_issue_before_its_agent_starts() {
     );
 }
 
-/// A chat without a repository that starts on nothing links nothing and
-/// warns of nothing.
 #[tokio::test]
 async fn a_chat_without_a_repository_links_nothing_and_warns_of_nothing() {
     let (temp, manager) = manager().await;
@@ -206,9 +192,6 @@ async fn a_chat_without_a_repository_links_nothing_and_warns_of_nothing() {
     assert!(chat.links.is_empty());
 }
 
-/// A chat a launch names on an issue whose repository has no forge to
-/// resolve it, which nothing could read later either, is refused before
-/// anything is recorded, rather than starting without its issue.
 #[tokio::test]
 async fn a_chat_on_an_issue_nothing_can_resolve_is_refused() {
     let (temp, manager) = manager().await;

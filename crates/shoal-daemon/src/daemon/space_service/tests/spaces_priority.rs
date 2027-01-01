@@ -5,7 +5,6 @@ use shoal_protocol::{priority::Priority, space_names::SpaceSelector};
 
 use crate::daemon::test_support::{manager, repository};
 
-/// What preparing a started workspace does in the tests: nothing more.
 fn bare() -> crate::daemon::starts::Preparing<crate::protocol::operations::LaunchRequest> {
     crate::daemon::starts::Preparing {
         issue: None,
@@ -83,7 +82,6 @@ async fn a_started_or_split_workspace_records_the_priority_it_is_given() {
         let stored = current(&manager.store.state(), &id);
         assert_eq!(stored, Priority::URGENT);
     }
-    // The parent's agent has the default priority, below urgent.
     let caller = Caller {
         space_id: parent.id.clone(),
         execution: None,

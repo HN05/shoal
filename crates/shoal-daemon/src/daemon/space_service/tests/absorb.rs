@@ -28,8 +28,6 @@ use shoal_protocol::{
 
 const ISSUE: &str = "https://github.com/owner/repo/issues/7";
 
-/// A workspace `parent`, `worker` below it with a commit of its own, and
-/// `leaf` below `worker`, built on its branch.
 struct Tree {
     _temp: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -108,7 +106,6 @@ fn status(path: &Path) -> String {
     git(path, &["status", "--porcelain"])
 }
 
-/// The space's access to the worktree of `workspace`, and whether it holds it.
 async fn access_to(
     manager: &Manager,
     space: &shoal_ids::space_ids::SpaceId,
@@ -120,7 +117,6 @@ async fn access_to(
         .map(|access| (access.access, access.hold.is_some()))
 }
 
-/// The kinds of the events the space `id` recorded, oldest first.
 async fn event_kinds(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> Vec<EventKind> {
     let events = manager.space_events(None, 500).await.unwrap();
     (events.iter())
@@ -195,7 +191,6 @@ async fn a_done_workspace_moves_its_worktree_and_records_to_its_parent_and_no_co
     );
     drop(manager.gates.quiesce().await);
     assert!(manager.spaces.workspace_by_id(&worker.id).await.is_err());
-    // The worktree outlives the space that worked there.
     assert_eq!((head(&parent.path), head(&worker.path)), heads);
     assert_eq!(status(&worker.path), "?? notes\n");
     assert_eq!(status(&parent.path), "?? draft\n");
@@ -241,8 +236,6 @@ async fn completion_cleanup_leaves_a_space_whose_absorb_is_under_way() {
     .await
     .unwrap();
     finish(&manager, &worker.id, true).await;
-    // The absorb links the PR to the parent after it moved the worktree and
-    // before it removes the space.
     let relinking = (manager.spaces.claims)
         .space_items([&parent.id])
         .await
@@ -349,14 +342,12 @@ async fn a_forced_absorb_takes_the_open_threads_of_a_space_that_is_not_done() {
         .await
         .unwrap();
     assert_eq!(listing.threads.len(), 1);
-    // The absorbing space opened it from now on.
     assert_eq!(listing.threads[0].opener_id(), Some(&parent.id));
     let files = manager
         .spaces
         .attached_files(&SpaceSelector::id(&parent.id))
         .await
         .unwrap();
-    // Its holder hears of its new number.
     let notifications = manager.notifications.list(true, 50).await.unwrap();
     let moved: Vec<_> = (notifications.iter())
         .filter(|notification| notification.kind == AlertKind::ThreadResolved)
@@ -394,7 +385,6 @@ async fn refusals_fire_before_anything_changes() {
         .unwrap_err();
     assert!(format!("{below:#}").contains("--into"), "{below:#}");
 
-    // Another lifecycle operation under way in the target.
     let reserved = (manager
         .spaces
         .reserve_lifecycle(&worker.id, WorkspaceState::Stopping))
@@ -532,7 +522,6 @@ async fn a_workspace_stacked_on_the_absorbed_branch_stays_there() {
         worker,
         ..
     } = tree().await;
-    // A sibling, not below it, built on its branch.
     let sibling = child(&manager, &parent, "sibling", Some("worker")).await;
     done(&manager, &worker.id).await;
 

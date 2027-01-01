@@ -1,4 +1,3 @@
-//! The reviews the spaces' gates require.
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;
@@ -10,7 +9,6 @@ use shoal_spaces::daemon::{RequestedReview, ReviewGate, ReviewerToStart};
 
 use crate::daemon::{Manager, scope::Caller};
 
-/// The reviews' gate the spaces' `gate` is.
 pub(super) fn review_gate(gate: ReviewGate) -> shoal_reviews::required::Gate {
     match gate {
         ReviewGate::Ready => shoal_reviews::required::Gate::Ready,
@@ -59,7 +57,6 @@ impl shoal_spaces::daemon::Reviews for Manager {
 }
 
 impl Manager {
-    /// Request `request` for `caller`, as the spaces see the request.
     async fn request_review_of_spaces(
         &self,
         request: ReviewRequest,

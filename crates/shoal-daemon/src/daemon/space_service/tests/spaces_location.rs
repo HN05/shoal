@@ -7,7 +7,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use crate::daemon::test_daemon::TestDaemon;
 use shoal_protocol::model::Located;
 
-/// A space another machine, the laptop, lists below `parent`.
 fn listed(id: &str, parent: Option<&str>) -> serde_json::Value {
     serde_json::json!({
         "machine": "laptop",
@@ -23,7 +22,6 @@ fn listed(id: &str, parent: Option<&str>) -> serde_json::Value {
 #[tokio::test]
 async fn a_walk_down_the_tree_crosses_between_machines_as_the_tree_does() {
     let daemon = TestDaemon::start().await;
-    // This machine's space below the laptop's child, as the hub lists it.
     let mut here = daemon.workspace("grandchild").await;
     here.parent = None;
     let view: shoal_protocol::hub::directory::HubView = serde_json::from_value(serde_json::json!({
@@ -56,8 +54,6 @@ async fn a_walk_down_the_tree_crosses_between_machines_as_the_tree_does() {
     assert_eq!(found, expected);
 }
 
-/// Whether `manager` offers a picker for `acting` the space `away` of
-/// another machine.
 async fn offers_away(manager: &crate::daemon::Manager, acting: Operation) -> bool {
     let everywhere = manager.spaces.spaces_everywhere(
         manager,
@@ -91,7 +87,6 @@ async fn a_picker_is_offered_the_other_machines_spaces_a_request_reaches() {
     };
 
     assert!(offers_away(manager, send(Vec::new())).await);
-    // This machine's file, which the other machine cannot read.
     let file = shoal_protocol::files::NewFile::from(std::path::PathBuf::from("/tmp/report.md"));
     assert!(!offers_away(manager, send(vec![file])).await);
 }

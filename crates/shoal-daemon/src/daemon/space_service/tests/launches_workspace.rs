@@ -4,8 +4,6 @@ use crate::daemon::test_support::{global_config, manager, repository};
 use shoal_protocol::launches::{ItemChoice, Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::LaunchAnswer;
 
-/// A registered repository whose remote is a forge's, which Shoal never
-/// reaches, and an agent that starts without limits.
 pub(super) async fn offline_machine(
     manager: &Manager,
     temp: &tempfile::TempDir,
@@ -26,8 +24,6 @@ pub(super) async fn offline_machine(
         .unwrap()
 }
 
-/// The launch of a workspace named `fix` in `repo` on issue 316, which
-/// nothing reads, on `branch` when given.
 fn launch_on_issue(repo: &crate::model::Repository, branch: Option<&str>) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -39,9 +35,6 @@ fn launch_on_issue(repo: &crate::model::Repository, branch: Option<&str>) -> Lau
     }
 }
 
-/// A workspace on an issue its launch cannot read is refused before
-/// anything is recorded, even one the launch names and gives its branch,
-/// which needs no title from the issue.
 #[tokio::test]
 async fn a_workspace_on_an_unread_issue_is_refused() {
     let (temp, manager) = manager().await;

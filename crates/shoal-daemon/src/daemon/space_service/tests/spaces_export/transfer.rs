@@ -53,7 +53,6 @@ pub(super) async fn exporter() -> (
     (root, manager, repo, origin)
 }
 
-/// Another Shoal with its own clone of `origin`.
 pub(super) async fn importer(origin: &Path) -> (tempfile::TempDir, Arc<Manager>, Repository) {
     let (root, manager) = manager().await;
     git(
@@ -72,7 +71,6 @@ pub(super) async fn importer(origin: &Path) -> (tempfile::TempDir, Arc<Manager>,
     (root, manager, repo)
 }
 
-/// Export `workspace`, removing it, and read the file back.
 async fn export_removed(manager: &Manager, workspace: &SpaceId) -> Vec<u8> {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("workspace.shoal");
@@ -87,7 +85,6 @@ async fn export_removed(manager: &Manager, workspace: &SpaceId) -> Vec<u8> {
     );
     let (_, removal) = moving.await.unwrap();
     assert!(removal.removed);
-    // The daemon writes new files only.
     let again =
         manager
             .spaces
@@ -106,8 +103,6 @@ pub(super) async fn import(
     import_record(manager, repo, &import, packaged.record.clone()).await
 }
 
-/// Import the workspace `import` packages as `workspace` says, as `shoal
-/// restore --from` does, which keeps the sessions on the exporting machine.
 async fn import_here(
     manager: &Manager,
     repo: &Repository,
@@ -134,8 +129,6 @@ async fn import_record(
     }
 }
 
-/// What `shoal restore --from` sends to import the workspace `import`
-/// packages into `repo` as `workspace`, with `session_files`.
 pub(super) fn workspace_import(
     repo: &Repository,
     import: &Import,
@@ -163,7 +156,6 @@ pub(super) fn workspace_import(
     }
 }
 
-/// The workspace `manifest` packages.
 pub(super) fn packaged_workspace(manifest: &Manifest) -> &PackagedSpace {
     assert!(
         manifest.space.record.worktree.is_some(),
@@ -176,8 +168,6 @@ pub(super) fn packaged_workspace(manifest: &Manifest) -> &PackagedSpace {
 async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     let (_source, exporting, source_repo, origin) = exporter().await;
     let (_target, importing, target_repo) = importer(&origin).await;
-    // The default branch moves after the importer cloned it, so the import
-    // fetches what the bundle leaves out.
     fs::write(source_repo.path.join("later"), "later\n").unwrap();
     commit(&source_repo.path, "later");
     git(&source_repo.path, &["push", "-q", "origin", "main"]);
@@ -219,7 +209,6 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
     let read = Import::read(&mut &file[..]).unwrap();
     assert_eq!(read.manifest.remote_url.as_deref(), origin.to_str());
     assert!(packaged_workspace(&read.manifest).bundle.is_some());
-    // The exporting machine's import can resume the session it recorded.
     let sessions = read.manifest.sessions.as_ref().unwrap();
     assert_eq!(sessions.machine, crate::process::machine::id());
     assert_eq!(sessions.agents[0].record.session, Some("s1".into()));
@@ -256,7 +245,6 @@ async fn import_opens_the_exported_branch_with_its_files_and_agents() {
         .unwrap();
     assert_eq!(checkpoints.len(), 1);
     assert_eq!(checkpoints[0].repository_id, target_repo.id);
-    // The stopped agent starts a new session on another machine.
     let saved = importing.agents.saved(&restored.space.id).await.unwrap();
     assert_eq!(saved.agents.len(), 1);
     let record = importing
@@ -311,7 +299,6 @@ async fn import_writes_nothing_while_the_repository_moves() {
     commit(&workspace.path, "work");
     let file = export_removed(&exporting, &workspace.id).await;
 
-    // A move that has not finished: its checkout may be half copied.
     let destination = target.path().join("moved");
     fs::create_dir(&destination).unwrap();
     (importing.repositories)
@@ -359,9 +346,6 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
         file: session_file.clone(),
         contents,
     };
-    // Another history on the workspace's branch, and on the one named after
-    // its short commit that would take it instead, keeps the import from
-    // opening it.
     let head = &workspace.kept_worktree().unwrap().checkpoint.head;
     for branch in ["topic", head.abbreviated(7)] {
         git(&target_repo.path, &["checkout", "-q", "--orphan", branch]);
@@ -378,7 +362,6 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
         removed[0].session_files,
         std::slice::from_ref(&session_file)
     );
-    // The repository's directory keeps them, beside its workspaces.
     let sessions = importing
         .repositories
         .repository(&target_repo.id)
@@ -389,7 +372,6 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
     let kept = sessions.join(&removed[0].space_id);
     assert_eq!(fs::read_to_string(kept.join("0")).unwrap(), "{}\n");
 
-    // Exported again, the record takes them along.
     let directory = tempfile::tempdir().unwrap();
     let again = directory.path().join("again.shoal");
     let selector = SpaceSelector::id(&removed[0].space_id);
@@ -415,9 +397,6 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
         "{}\n"
     );
 
-    // The restore that opens it under its own ID gives them to the
-    // workspace where they are, for its caller to put in place; the sweep
-    // leaves them while the workspace exists.
     git(&target_repo.path, &["branch", "-q", "-D", "topic"]);
     let restored = importing
         .restore_workspace(&SpaceSelector::id(&removed[0].space_id))
@@ -434,7 +413,6 @@ async fn an_import_that_cannot_open_the_workspace_keeps_its_session_files_for_th
         }]
     );
     assert_eq!(fs::read_to_string(handed.join("0")).unwrap(), "{}\n");
-    // Those of a workspace that neither exists nor has a removal record go.
     let unowned = sessions.join("gone");
     fs::create_dir_all(&unowned).unwrap();
     importing
@@ -588,9 +566,6 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
         .links;
     assert!(links.opened.is_empty(), "{links:?}");
     assert_eq!(links.related, [issue]);
-    // Its agent starts from a fork of the session it reported here, which
-    // only a machine with an ID knows it exported; without one, nor any of
-    // the session's files, it starts anew.
     let saved = manager.agents.saved(&copy.id).await.unwrap();
     let record = manager
         .agents
@@ -601,7 +576,6 @@ async fn a_copy_keeps_the_workspace_and_imports_on_a_branch_of_its_own() {
     assert_eq!(record.session.as_ref().map(AgentSessionId::as_str), forked);
     assert_eq!(record.copied, Some(Copied::default()));
     assert_eq!(record.moved, forked.is_none());
-    // The original keeps its branch, files and agent.
     assert_eq!(git(&workspace.path, &["rev-parse", "HEAD"]), head);
     assert!(workspace.path.join("scratch").exists());
 }

@@ -129,7 +129,6 @@ async fn setting_a_base_rejects_cycles_and_other_repositories_and_journals_chang
             (upper.id.clone(), Some(EventCause::Manual), None),
         ]
     );
-    // A base is also named by its space's number.
     let number = Selector::from(lower.number).to_string();
     let stacked = set(upper, Some(&number)).await.unwrap();
     assert_eq!(stacked.base_writer().map(|base| &base.id), Some(&lower.id));
@@ -152,7 +151,6 @@ async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
         .create_workspace(&repo.id, "upper".into(), None, None, None)
         .await
         .unwrap();
-    // As the PR sweep claims a base while it restacks what builds on it.
     let sweep = manager.claims.space_items([&lower.id]).await.unwrap();
 
     let selector = SpaceSelector::id(&upper.id);
@@ -172,8 +170,6 @@ async fn a_base_change_waits_while_the_pr_sweep_claims_the_base() {
     assert_eq!(stacked.base_writer().map(|base| &base.id), Some(&lower.id));
 }
 
-/// The view's record of a base lists the worktrees stacked on it as a
-/// workspace takes it as its base and leaves it.
 #[tokio::test]
 async fn the_view_shows_a_bases_stack_as_it_changes() {
     use shoal_protocol::subscriptions::records::Record;

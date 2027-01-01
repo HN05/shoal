@@ -14,7 +14,6 @@ use crate::{
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::launches::StartTarget;
 
-/// A repository and an agent that starts without limits.
 async fn machine(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\
@@ -29,7 +28,6 @@ async fn machine(manager: &Manager, temp: &tempfile::TempDir) -> Repository {
         .unwrap()
 }
 
-/// The launch of a chat about `repo` by the agent `claude`.
 fn chat_launch(repo: &Repository) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -39,13 +37,10 @@ fn chat_launch(repo: &Repository) -> Launch {
     }
 }
 
-/// Whether the user interacted with the agent of the space `id`.
 async fn engaged(manager: &Manager, id: &SpaceId) -> bool {
     manager.agents.interactions().contains_key(id)
 }
 
-/// A detached start of an existing workspace's agent that the user makes
-/// is their interaction with that agent.
 #[tokio::test]
 async fn the_users_start_of_a_workspaces_agent_engages_them() {
     let (temp, manager) = manager().await;
@@ -72,8 +67,6 @@ async fn the_users_start_of_a_workspaces_agent_engages_them() {
     assert!(engaged(&manager, &workspace.id).await);
 }
 
-/// A new chat the user starts from their terminal engages them with its
-/// agent.
 #[tokio::test]
 async fn the_users_new_chat_engages_them() {
     let (temp, manager) = manager().await;
@@ -92,8 +85,6 @@ async fn the_users_new_chat_engages_them() {
     assert!(engaged(&manager, &launched.space.id).await);
 }
 
-/// Neither a trigger's start nor a scoped caller's is the user's
-/// interaction with the agent it starts.
 #[tokio::test]
 async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
     let (temp, manager) = manager().await;
@@ -137,8 +128,6 @@ async fn a_trigger_or_scoped_start_leaves_the_user_unengaged() {
     }
 }
 
-/// A scoped caller on another machine, which this one has no space of,
-/// reads a launch's items through the repository's checkout.
 #[tokio::test]
 async fn another_machine_s_caller_reads_a_launch_s_items_through_the_checkout() {
     use shoal_protocol::hub::routing::VouchedSpace;

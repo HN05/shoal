@@ -1,4 +1,3 @@
-//! The issues, PRs and CI runs the spaces link, through the links service.
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -33,7 +32,6 @@ use crate::config::Effective;
 use crate::daemon::{Manager, scope::Caller};
 
 impl Manager {
-    /// The space `space` as a request about its items sees it.
     pub(super) async fn link_space_of(
         &self,
         space: &Space,

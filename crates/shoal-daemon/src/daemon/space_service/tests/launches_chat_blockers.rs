@@ -21,8 +21,6 @@ use crate::forge::items::{link::LinkKind, reference::ItemInput};
 use crate::model::{Relation, Repository};
 use crate::state::BlockerKind;
 
-/// A registered repository whose origin is a Forgejo forge where open issue
-/// 41 blocks issue 42.
 struct Forge {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -68,8 +66,6 @@ impl Forge {
         format!("{}/issues/{number}", self.url)
     }
 
-    /// Start `claude` in a plan chat of the repository, as `change` sets
-    /// the rest of the launch.
     async fn start(&self, change: impl FnOnce(&mut Launch)) -> anyhow::Result<Launched> {
         let mut launch = Launch {
             target: Some(StartTarget::Repository(self.repo.id.to_string())),
@@ -146,8 +142,6 @@ impl Forge {
     }
 }
 
-/// A Forgejo forge for `team/repo` with open issues 41 and 42, which 41
-/// blocks, and open PR 7.
 fn server(blocked: Arc<AtomicBool>) -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let path = request.line.split(' ').nth(1).unwrap_or_default();
@@ -186,7 +180,6 @@ fn server(blocked: Arc<AtomicBool>) -> shoal_forge::test_support::Server {
 #[tokio::test]
 async fn a_coordinator_waits_for_issue_blockers_even_with_a_task() {
     let forge = Forge::new().await;
-    // Each chat shares the issue with those started before it.
     let on_issue = |launch: &mut Launch| {
         launch.issue = Some(ItemChoice::Named("42".parse().unwrap()));
         launch.mode = Some("coordinate".into());
@@ -328,7 +321,6 @@ async fn a_pending_worktree_keeps_the_checkout_modes_issue_blockers() {
     assert!(!entry.blockers.contains(&issue), "{entry:?}");
 }
 
-/// An issue start in `mode`, and whether it opened a worktree.
 async fn started_on_issue(
     forge: &Forge,
     mode: &str,
@@ -345,8 +337,6 @@ async fn started_on_issue(
     (started, opened)
 }
 
-/// Start a tracked agent in `space`; it runs while the returned execution
-/// lives.
 async fn run_agent(
     manager: &Manager,
     space: &crate::model::Space,
@@ -424,7 +414,6 @@ async fn a_worker_on_a_base_space_without_a_branch_waits_for_it_with_its_worktre
     let base = forge.start(|launch| launch.mode = Some("chat".into()));
     let base = base.await.unwrap().space;
     let (started, opened) = started_on_issue(&forge, "worker", |launch| {
-        // Issue 43's own blocker would be named before the base.
         launch.issue = Some(ItemChoice::Named("44".parse().unwrap()));
         launch.base = Some(shoal_selectors::Selector::from(base.number).to_string());
     })
@@ -594,7 +583,6 @@ async fn a_chat_without_a_repository_names_an_issue_blocker_by_its_url() {
 async fn a_chat_without_a_repository_starts_once_a_workspace_linking_its_issue_is_done() {
     let forge = Forge::new().await;
     let manager = &forge.manager;
-    // The forge serves no Git, so the worktree starts from the local main.
     let base = Some("main".to_owned());
     let fix = (manager.create_workspace(&forge.repo.id, "fix".into(), base, None, None))
         .await
@@ -662,7 +650,6 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
     );
 
     for done in [&api, &web] {
-        // Each repository's initial commit is the same.
         std::fs::write(done.path.join("own"), done.name.as_str()).unwrap();
         commit(&done.path, "own");
         (manager.spaces)
@@ -675,16 +662,12 @@ async fn a_chat_without_a_repository_starts_once_work_of_two_repositories_is_don
             .await
             .unwrap();
     }
-    // Their histories are unrelated, so nothing compares them.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let started = STARTED.lock().unwrap().clone();
     assert!(started.iter().any(|(id, _)| *id == entry.id));
     manager.agents.queue_entries(&*manager).await.unwrap();
 }
 
-/// A start that names neither its mode nor its repository leaves a bare
-/// issue number to the repository a picker chooses, before which its check
-/// refuses nothing.
 #[tokio::test]
 async fn a_check_leaves_a_numbered_blocker_to_the_repository_a_picker_chooses() {
     let (_temp, manager) = manager().await;

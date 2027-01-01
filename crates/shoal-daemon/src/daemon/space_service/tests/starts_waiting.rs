@@ -33,7 +33,6 @@ async fn register(manager: &Manager, temp: &tempfile::TempDir, name: &str) -> Re
         .unwrap()
 }
 
-/// A ready workspace on the new branch `name`.
 async fn create(manager: &Manager, repository: &Repository, name: &str) -> Workspace {
     manager
         .create_workspace(&repository.id, name.into(), None, None, None)
@@ -41,8 +40,6 @@ async fn create(manager: &Manager, repository: &Repository, name: &str) -> Works
         .unwrap()
 }
 
-/// Start a new workspace on branch `name` that nothing follows, its agent
-/// waiting for `blockers`.
 async fn start(
     manager: &Arc<Manager>,
     repository: &Repository,
@@ -53,7 +50,6 @@ async fn start(
     start_on(manager, repository, (start, None), blockers).await
 }
 
-/// As [`start`] starts it, from `base` when given.
 async fn start_on(
     manager: &Arc<Manager>,
     repository: &Repository,
@@ -74,8 +70,6 @@ async fn start_on(
         .unwrap()
 }
 
-/// The start of a new workspace that nothing follows, from `base` when
-/// given, its agent waiting for `blockers`.
 fn opening_and_preparing<'a>(
     (start, base): (WorkspaceStart, Option<String>),
     blockers: Vec<Blocker>,
@@ -124,7 +118,6 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
     commit(&api.path, "api");
     let blocker = Blocker::Space(api.id.to_string());
     let started = start(&manager, &repo, "ui", vec![blocker]).await;
-    // Recorded at once with its agent, while its preparation waits.
     assert!(started.operation.is_none());
     let entry = started.entry.as_ref().expect("its agent is queued");
     assert_eq!(entry.state, QueueState::Queued);
@@ -141,7 +134,6 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id), "it started early");
-    // A restart cuts nothing off there, since the next daemon starts it.
     let work = manager.work_an_exit_cuts_off().await.unwrap();
     assert_eq!(work, [Work::Other]);
     done(&manager, &api).await;
@@ -153,7 +145,6 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
     assert!(manager.operations.runs_in(&ui.id));
     let ui = read(&manager, &ui).await;
     assert_eq!(ui.preparation_waits, None);
-    // The blocker only held the start, which builds on none of its work.
     assert_eq!(ui.base_worktree, None);
     let selector = SpaceSelector::id(&ui.id);
     let created = manager
@@ -176,10 +167,8 @@ async fn a_stopped_waiting_start_waits_for_its_agent_until_prepared_explicitly()
         workspace: SpaceSelector::id(&ui.id),
         steps: Default::default(),
     };
-    // While it waits for work, only that work starts it.
     let refused = manager.spaces.admit_explicit_preparation(&prepare).await;
     assert!(refused.is_err(), "{refused:?}");
-    // A worktree it writes without working there has no such wait.
     let (space, held) = (ui.id.clone(), api.repository.worktree.id.clone());
     (manager.store)
         .write(move |tx| {
@@ -205,7 +194,6 @@ async fn a_stopped_waiting_start_waits_for_its_agent_until_prepared_explicitly()
         .await
         .unwrap();
 
-    // Its stop cancels the agent waiting there and keeps the workspace.
     let selector = SpaceSelector::id(&ui.id);
     let stopped = manager
         .agents
@@ -213,8 +201,6 @@ async fn a_stopped_waiting_start_waits_for_its_agent_until_prepared_explicitly()
         .await
         .unwrap();
     assert_eq!(stopped.cancelled.len(), 1);
-    // The stop records that it waits for its agent, so a restore at once
-    // prepares it, which no pass then starts again.
     let stopped = read(&manager, &ui).await;
     assert_eq!(stopped.preparation_waits, Some(PreparationWait::Stopped));
     manager
@@ -249,8 +235,6 @@ async fn a_start_waits_for_disk_space_before_creating_its_worktree() {
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
-    // Its branch was never created, so the worktree comes from the default
-    // branch as it is now.
     let branches = git(&repo.path, &["branch", "--list", "ui"]);
     assert_eq!(branches.trim(), "");
 }
@@ -333,7 +317,6 @@ async fn a_release_after_its_agent_was_stopped_keeps_the_preparation_waiting() {
     let blocker = Blocker::Space(api.id.to_string());
     let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
     done(&manager, &api).await;
-    // The stop lands after the pass found the blocker done.
     manager
         .agents
         .cancel_launches_in(&*manager, &ui.id)
@@ -361,7 +344,6 @@ async fn a_stop_after_the_release_leaves_the_launch_to_the_started_preparation()
         .await
         .unwrap();
     assert!(manager.operations.runs_in(&ui.id));
-    // A stop that read the wait before the release cancels nothing.
     let cancelled = manager
         .agents
         .cancel_launches_while_preparation_waits(&*manager, &ui.id)
@@ -523,8 +505,6 @@ async fn a_stopped_start_without_an_agent_stays_stopped_once_disk_allows() {
     assert_eq!(waits, Some(PreparationWait::Stopped));
 }
 
-/// Start a copy of `source`, which `selector` names, that waits for `api`,
-/// with `git_profile`.
 async fn start_copy(
     manager: &Arc<Manager>,
     repo: &Repository,
@@ -581,14 +561,12 @@ async fn a_blocked_copy_takes_its_source_as_it_is_once_its_blockers_clear() {
     let repo = register(&manager, &temp, "repo").await;
     let api = create(&manager, &repo, "api").await;
     let source = create(&manager, &repo, "source").await;
-    // Named by its number, which the wait may free and give another.
     let selector = SpaceSelector::parse(&Selector::from(source.number).to_string()).unwrap();
     let copy = start_copy(&manager, &repo, (selector, &api), None).await;
     assert!(copy.checkout.is_pending() && !copy.path.exists());
     let state = manager.store.state();
     let copied = shoal_spaces::workspace::pending_copy_source(&state, &copy.id).unwrap();
     assert_eq!(copied, Some(source.id.clone()));
-    // The source's work goes on while the copy waits.
     std::fs::write(source.path.join("later"), "later\n").unwrap();
     done(&manager, &api).await;
     manager
@@ -654,8 +632,6 @@ async fn a_start_waiting_for_no_such_space_records_nothing() {
     );
 }
 
-/// A workspace `api` whose worktree waits for the done of another, `gate`,
-/// and a start `ui` whose `--base` names `api`: the two, then `gate`.
 async fn waiting_on_a_pending_base(
     manager: &Arc<Manager>,
     repo: &Repository,
@@ -687,7 +663,6 @@ async fn a_start_on_a_base_space_waits_for_its_branch_then_stacks_on_it() {
         .start_waiting_preparations(&daemon, &Changes::Rebuild)
         .await
         .unwrap();
-    // api's preparation goes, while ui still waits for api's worktree.
     assert!(manager.operations.runs_in(&api.id));
     assert!(!manager.operations.runs_in(&ui.id));
     let api = (manager.spaces)
@@ -728,7 +703,6 @@ async fn a_start_whose_base_space_is_removed_first_fails_its_creation() {
         .await
         .unwrap();
 
-    // Nothing is left to wait for, so the preparation goes and fails.
     let daemon = manager.daemon();
     manager
         .spaces
@@ -1001,8 +975,6 @@ async fn removing_reopened_work_holds_the_chain_until_its_replacement_finishes()
 
 mod wakes;
 
-/// A `shoal run test` waiting to run in `workspace` of `repository`, with
-/// the reason its stop gives once something stops it.
 fn waiting_command<'a>(
     manager: &'a Manager,
     repository: &Repository,
@@ -1037,7 +1009,6 @@ async fn removing_a_waiting_workspace_cancels_a_command_waiting_there() {
     let api = create(&manager, &repo, "api").await;
     let blocker = Blocker::Space(api.id.to_string());
     let ui = *start(&manager, &repo, "ui", vec![blocker]).await.workspace;
-    // A suspended queue admits nothing, so the command waits.
     manager.agents.suspend_queue(true).await;
     let (admission, stopped) = waiting_command(&manager, &repo, &ui);
     manager
@@ -1051,8 +1022,6 @@ async fn removing_a_waiting_workspace_cancels_a_command_waiting_there() {
         .await
         .unwrap();
     assert_eq!(stopped.borrow().as_deref(), Some("its space was removed"));
-    // Neither the capacity freed later nor a space taking its number starts
-    // it.
     let web = create(&manager, &repo, "web").await;
     assert_eq!(web.number, ui.number);
     manager.agents.suspend_queue(false).await;

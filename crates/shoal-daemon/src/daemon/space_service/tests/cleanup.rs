@@ -19,8 +19,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_refs::BranchName;
 use shoal_store::test_support::refusals::Refusal;
 
-/// A registered repository, a parent at an explicit path in another directory
-/// than the repository's workspaces, and a workspace there built on it.
 async fn split_across_directories(
     base: bool,
 ) -> (tempfile::TempDir, Arc<Manager>, Workspace, Workspace) {
@@ -69,7 +67,6 @@ async fn split_across_directories(
     (temp, manager, parent, below)
 }
 
-/// A chat with a workspace below it, whose agent runs.
 async fn chat_with_workspace(
     temp: &tempfile::TempDir,
     manager: &std::sync::Arc<Manager>,
@@ -99,8 +96,6 @@ async fn chat_with_workspace(
     (chat, opened)
 }
 
-/// Remove the workspace `opened` below a chat, which keeps the chat from
-/// idle cleanup while it remains.
 async fn remove_below(manager: &Manager, opened: &Workspace) {
     manager
         .spaces
@@ -114,8 +109,6 @@ async fn remove_below(manager: &Manager, opened: &Workspace) {
         .unwrap();
 }
 
-/// Save a stopped agent for `shoal resume` in the space `id`, returning
-/// the execution it stopped as.
 async fn save_agent(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> ExecutionId {
     let execution = ExecutionId::from("saved");
     (manager.agents.seed_saved_json(
@@ -178,7 +171,6 @@ async fn deleted_parent_sweep_releases_leases_and_keeps_a_branch_with_work() {
             )
             .await
             .unwrap();
-        // A commit only the branch has keeps it after the sweep.
         fs::write(workspace.path.join("work"), "work\n").unwrap();
         crate::daemon::test_support::commit(&workspace.path, "work");
         if pending_rename {
@@ -252,7 +244,6 @@ async fn failed_step_does_not_skip_later_steps() {
         .create_workspace(&repo.id, "idle".into(), None, None, None)
         .await
         .unwrap();
-    // Completion cleanup retains the dirty workspace and cannot record why.
     fs::write(done.path.join("work"), "retain").unwrap();
     manager
         .spaces
@@ -304,7 +295,6 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
         .register(repository_dir.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    // Names put the invalid record first in the sweep.
     let invalid = manager
         .create_workspace(&repo.id, "a-invalid".into(), None, None, None)
         .await
@@ -349,7 +339,6 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
             since: Instant::now() - Duration::from_secs(3600),
         },
     );
-    // The pass fails only in the workspace with the invalid record.
     let failed = sweep(&manager, &mut timers).await.unwrap_err();
     assert!(failed.general().is_none(), "{failed}");
     assert_eq!(
@@ -360,7 +349,6 @@ async fn invalid_pr_record_does_not_block_other_workspace_cleanup() {
     assert!(!merged.path.exists());
     assert!(!idle.path.exists());
     assert_eq!(manager.spaces.list_workspaces().await.unwrap().len(), 1);
-    // Keep the invalid bytes for diagnosis and explicit clear.
     let id = invalid.id.clone();
     let state = manager.store.state();
     let mut stored = (state.dump().unwrap().into_iter())
@@ -504,7 +492,6 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
         snapshot(&manager).await.is_none(),
         "unpushed work must be retained"
     );
-    // Work on the local default branch is retained without any remote.
     git_in(&repository_dir, &["merge", "--ff-only", "idle"]);
     manager
         .leases
@@ -546,7 +533,6 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
             )
             .await
             .unwrap();
-        // Remove config so only the lease can keep this clean/pushed worktree alive.
         fs::remove_file(&rwlock_config).unwrap();
         assert!(snapshot(&manager).await.is_none());
         manager
@@ -626,7 +612,6 @@ async fn cleanup_preserves_work_and_rechecks_activity_before_deleting() {
         "ignored file updates must reset the timer"
     );
     let final_snapshot = snapshot(&manager).await.unwrap();
-    // The repository's own idle delay applies before the global default.
     manager
         .write_local_config(&repo.id, Some("[cleanup.auto]\nidle_minutes = 60\n".into()))
         .await
@@ -752,7 +737,6 @@ async fn ignored_changes_during_idle_delay_restart_timer_at_expiry() {
     let started = timers.idle[&workspace.id].snapshot;
     fs::create_dir(workspace.path.join("ignored")).unwrap();
     fs::write(workspace.path.join("ignored/build-output"), "build").unwrap();
-    // Passes before expiry compare only HEAD and activity.
     sweep(&manager, &mut timers).await.unwrap();
     assert_eq!(timers.idle[&workspace.id].snapshot, started);
     expire(&mut timers);
@@ -786,8 +770,6 @@ async fn git_state_is_inspected_when_the_idle_timer_starts_and_expires() {
     let mut timers = Timers::default();
     sweep(&manager, &mut timers).await.unwrap();
     let started = timers.idle[&workspace.id].snapshot;
-    // The workspace's last commit is no longer anywhere else, which changes
-    // neither its HEAD nor its files.
     git(&checkout, &["reset", "--hard", "HEAD~1"]);
     sweep(&manager, &mut timers).await.unwrap();
     assert_eq!(timers.idle[&workspace.id].snapshot, started);
@@ -837,7 +819,6 @@ async fn a_sweep_skips_workspaces_where_file_access_stalled_and_cleans_up_the_ot
     let (temp, manager) = manager().await;
     let mut timers = Timers::default();
     let mut created = HashMap::new();
-    // Each repository's workspaces share a directory, as on one volume.
     for name in ["answers", "stalled"] {
         let checkout = repository(temp.path(), name);
         let repo = manager
@@ -920,7 +901,6 @@ async fn a_sweep_skips_workspaces_where_file_access_stalled_and_cleans_up_the_ot
         remaining,
         ["stalled-done", "stalled-idle", "stalled-merged"]
     );
-    // Skipped rather than failed, so no cleanup failure is reported.
     let failures: Vec<_> = manager
         .notifications
         .list(true, 100)
@@ -961,7 +941,6 @@ async fn a_sweep_rechecks_a_stalled_worktree_deleted_since_and_forgets_it() {
     tokio::time::advance(file_access::RECHECK_AFTER).await;
     tokio::time::resume();
     assert!(stalled.is_err());
-    // Branch observation reads only worktrees that are there.
     fs::remove_dir_all(&workspace.path).unwrap();
 
     sweep(&manager, &mut Timers::default()).await.unwrap();
@@ -980,7 +959,6 @@ async fn completion_cleanup_keeps_a_parent_whose_child_elsewhere_stalled() {
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    // The parent's explicit path puts it in another directory than its child.
     let parent = manager
         .create_workspace(
             &repo.id,
@@ -1051,7 +1029,6 @@ async fn pr_cleanup_skips_a_base_whose_stacked_workspace_elsewhere_stalled() {
 
     manager.sweep_prs().await.unwrap();
 
-    // Restacking never looked the PR up, so no lookup failure is recorded.
     let registration = manager.links.pr_registration(&base.id).unwrap().unwrap();
     assert_eq!(registration.error, None);
 }
@@ -1073,8 +1050,6 @@ async fn pr_cleanup_passes_over_a_stacked_workspace_it_removed_earlier() {
         .create_workspace(&repo.id, "base".into(), None, None, None)
         .await
         .unwrap();
-    // Its name puts it before its base in the sweep, which still lists it
-    // on the base after removing it.
     let stacked = manager
         .create_workspace(
             &repo.id,
@@ -1104,7 +1079,6 @@ async fn pr_cleanup_passes_over_a_stacked_workspace_it_removed_earlier() {
 async fn idle_cleanup_removes_a_stopped_chat_once_the_workspace_below_it_goes() {
     let (temp, manager) = crate::daemon::test_support::manager().await;
     let (chat, opened) = chat_with_workspace(&temp, &manager).await;
-    // A running chat is in use.
     assert_eq!(
         manager
             .spaces
@@ -1153,7 +1127,6 @@ async fn automatic_cleanup_leaves_a_chat_restored_since_its_snapshot_running() {
         .await
         .unwrap()
         .unwrap();
-    // Its agent runs again before the removal reserves it.
     manager
         .agents
         .begin_agent_execution(&*manager, chat.id.as_str())
@@ -1184,8 +1157,6 @@ async fn a_chat_shoal_saved_or_with_assignment_state_is_kept_from_idle_cleanup()
         )
         .await
         .unwrap();
-    // Saved for `shoal resume`, it is kept as a workspace's saved agent
-    // keeps it.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let saved = save_agent(&manager, &chat.id).await;
     let idle = async || {
@@ -1195,9 +1166,6 @@ async fn a_chat_shoal_saved_or_with_assignment_state_is_kept_from_idle_cleanup()
             .unwrap_err()
     };
     assert_eq!(idle().await, CleanupReason::AwaitsResume);
-    // Once its agent exited instead, its completion still keeps it from
-    // idle cleanup, which merged cleanup disregards, but not the workspace
-    // below it.
     (manager.agents.forget_saved_for_test(&*manager, &[saved]))
         .await
         .unwrap();
@@ -1338,7 +1306,6 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat() {
         .await
         .unwrap()
         .unwrap();
-    // A link under way holds the chat's item claim when the removal starts...
     let gate = manager.claims.space_items([&chat.id]).await.unwrap();
     let removal = tokio::spawn({
         let (manager, stopped) = (manager.clone(), stopped.clone());
@@ -1349,7 +1316,6 @@ async fn a_link_made_while_idle_cleanup_starts_keeps_the_chat() {
             .await
         }
     });
-    // ...and records the issue before it lets the removal go on.
     let id = chat.id.clone();
     manager
         .store
@@ -1416,7 +1382,6 @@ async fn requested_cleanup_removes_a_merged_workspace_whose_config_the_format_re
         .create_workspace(&repo.id, "old".into(), None, None, None)
         .await
         .unwrap();
-    // The branch keeps a file in a format the default branch moved on from.
     fs::write(workspace.path.join(".shoal.toml"), "setup_cmd = \"x\"\n").unwrap();
     git(&workspace.path, &["add", ".shoal.toml"]);
     git(&workspace.path, &["commit", "-m", "Old config"]);
@@ -1483,8 +1448,6 @@ async fn cleanup_does_not_claim_a_space_another_removal_reserves() {
     assert!(!idle.path.exists());
 }
 
-/// A ready worktree whose branch cannot be read fails the pass in its own
-/// workspace, which the log then has once while it repeats.
 #[tokio::test]
 async fn a_failed_branch_observation_is_the_workspace_s_failure() {
     use crate::daemon::test_support::{git, manager, repository};

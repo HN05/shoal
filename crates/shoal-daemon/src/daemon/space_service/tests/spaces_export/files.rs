@@ -1,5 +1,3 @@
-//! A moved space's attached files, and those of the posts in its threads,
-//! open where it arrives.
 use std::path::Path;
 
 use shoal_ids::space_ids::SpaceId;
@@ -64,7 +62,6 @@ async fn post(manager: &Manager, space: &SpaceId, number: ThreadNumber, file: Ne
     .unwrap()
 }
 
-/// Move `space` into a package, which ends it here, and give the package.
 async fn moved(manager: &Manager, space: &SpaceId) -> (Vec<String>, Vec<u8>) {
     let directory = tempfile::tempdir().unwrap();
     let file = directory.path().join("moved.shoal");
@@ -81,8 +78,6 @@ async fn moved(manager: &Manager, space: &SpaceId) -> (Vec<String>, Vec<u8>) {
     (exported.warnings, std::fs::read(file).unwrap())
 }
 
-/// The moving space asks with a file, and the holder, which stays, answers
-/// with one of its own.
 #[tokio::test]
 async fn a_moved_space_keeps_its_files_and_those_of_its_threads_posts() {
     let (source, exporting, source_repo, origin) = exporter().await;

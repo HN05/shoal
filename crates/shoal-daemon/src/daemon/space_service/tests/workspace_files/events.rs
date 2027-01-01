@@ -7,7 +7,6 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::events::{EventItem, FileEventDetails, FileEventKind};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The journal's file events, oldest first.
 async fn file_events(manager: &Manager) -> Vec<FileEventDetails> {
     manager
         .space_events(None, 1000)
@@ -21,7 +20,6 @@ async fn file_events(manager: &Manager) -> Vec<FileEventDetails> {
         .collect()
 }
 
-/// The kind, file name and source of each event.
 fn summary(events: &[FileEventDetails]) -> Vec<(FileEventKind, &str, FileSource)> {
     events
         .iter()
@@ -50,7 +48,6 @@ async fn every_route_records_one_added_event_per_file() {
     let (log, shot) = (temp.path().join("crash.log"), temp.path().join("shot.png"));
     std::fs::write(&log, "panic").unwrap();
     std::fs::write(&shot, "image").unwrap();
-    // Sending the same files again keeps their records, so adds nothing.
     for _ in 0..2 {
         manager
             .coordination
@@ -112,7 +109,6 @@ async fn every_route_records_one_added_event_per_file() {
         added.repository_id.as_ref(),
         Some(workspace.repository_id())
     );
-    // The event's file is the record as `shoal files` lists it.
     assert_eq!(added.file, listed[2]);
     assert_eq!(added.file.title.as_deref(), Some("Crash log"));
     assert_eq!(added.file.attached_by, Attacher::User);
@@ -166,7 +162,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
                 .unwrap();
         }
     };
-    // `shoal files rm --all`, which also takes kept results, so goes first.
     attach(workspace.id.clone(), "idle.md").await;
     manager.spaces.remove_idle_files(&*manager).await.unwrap();
     attach(workspace.id.clone(), "deleted.md").await;
@@ -199,7 +194,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
         remove(&manager, &audit.id).await;
     }
 
-    // `shoal files rm`
     manager
         .spaces
         .remove_attached_files(
@@ -210,7 +204,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
         )
         .await
         .unwrap();
-    // Removal keeps every file.
     manager
         .spaces
         .mark_space_done(
@@ -225,7 +218,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
         .await
         .unwrap();
     remove(&manager, &child.id).await;
-    // The retention sweep deletes the results whose removal record is gone.
     let expired = manager
         .spaces
         .kept_results()
@@ -244,7 +236,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
         .await
         .unwrap();
     manager.spaces.expire_results(&*manager).await.unwrap();
-    // Disk cleanup
     let low = manager
         .spaces
         .kept_results()
@@ -260,7 +251,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
             .await
             .unwrap()
     );
-    // The repository's removal deletes what is left.
     remove(&manager, &workspace.id).await;
     manager
         .repositories
@@ -288,7 +278,6 @@ async fn every_deletion_records_one_removed_event_per_file() {
             (Removed, "kept.md", FileSource::Result),
         ]
     );
-    // A removed workspace's events keep its identity.
     let gone = &removed[2];
     assert_eq!(&gone.file.space.id, &expired.id);
     assert_eq!(gone.file.space.name, "expired");

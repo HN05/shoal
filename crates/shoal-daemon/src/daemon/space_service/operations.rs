@@ -1,4 +1,3 @@
-//! How the spaces check an operation's target and answer its failure.
 use shoal_protocol::protocol::{Body, Operation};
 
 use crate::daemon::Manager;

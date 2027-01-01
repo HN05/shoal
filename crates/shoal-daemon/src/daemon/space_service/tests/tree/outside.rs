@@ -1,5 +1,3 @@
-//! Trees below a space without a repository, which takes children in every
-//! repository and whose scope reaches every space.
 use crate::daemon::approvals::ApprovalRequestExt;
 use crate::daemon::scope::{Access, Caller};
 use crate::{
@@ -19,7 +17,6 @@ use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
-/// Register a repository for each of `names`.
 async fn repositories(
     temp: &tempfile::TempDir,
     manager: &Manager,
@@ -39,13 +36,10 @@ async fn repositories(
     repos
 }
 
-/// Start the master session `name`, a space without a repository.
 async fn outside(manager: &std::sync::Arc<Manager>, name: &str) -> Space {
     chat(manager, name, "orchestrate", None, None).await
 }
 
-/// Create the workspace `name` of `repository` below `parent` when given,
-/// with a working agent.
 async fn worked(
     manager: &Manager,
     repository: &Repository,
@@ -78,8 +72,6 @@ async fn worked(
     workspace
 }
 
-/// Request the secret `secret` for `workspace` and route it, returning
-/// its decider.
 async fn decider(manager: &Manager, workspace: &Workspace, secret: &str) -> Option<SpaceId> {
     let requested = manager
         .coordination
@@ -124,7 +116,6 @@ async fn activity_reaches_a_chat_without_a_repository_only_from_below_it() {
     );
     assert_eq!(decider(&manager, &user, "second").await, None);
 
-    // Its hooks receive what the space below it sends, and acknowledge it.
     manager
         .coordination
         .send_alert(
@@ -266,12 +257,10 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         unreachable!("the method stays an alert to the space");
     };
     assert_eq!(space, SpaceSelector::id(&user.id));
-    // A chat of a repository reaches only its own tree.
     let scoped = manager.spaces.chat_scope(&chat.id).await.unwrap();
     let refused = crate::daemon::scope::authorize(&manager, Some(&scoped), &mut message()).await;
     assert!(refused.is_err());
 
-    // It lists every space and repository.
     let caller = manager
         .coordination
         .caller(&*manager, &token)
@@ -297,8 +286,6 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         .await
         .unwrap();
 
-    // It reads the items of any registered repository from its checkout, as
-    // its agent account, and changes them as its own space acting there.
     let details = |repository: &Repository| ItemMethod::IssueDetails {
         context: ItemContext::Checkout(repository.id.clone()),
         item: "7".parse().unwrap(),
@@ -335,7 +322,6 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         (SpaceSelector::id(&master.id), repos[1].id.clone())
     );
 
-    // It resumes the agent of any space it reaches.
     save_last_session(&manager, &user.id).await;
     let mut resume = AgentMethod::ResumeAgent {
         space: SpaceSelector::id(&user.id),
@@ -348,7 +334,6 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
         .await
         .unwrap();
 
-    // What the scope keeps from every agent stays the user's.
     let mut merge = ItemMethod::ItemAction {
         target: ItemContext::space(SpaceSelector::id(&master.id)).into(),
         kind: crate::forge::items::link::ItemKind::Pr,
@@ -358,7 +343,6 @@ async fn the_scope_of_a_chat_without_a_repository_reaches_every_space_it_may_cha
     };
     let merging = crate::daemon::scope::authorize(&manager, Some(&token), &mut merge).await;
     assert!(merging.is_err());
-    // A master session reads the user's notifications.
     let mut notifications = AlertMethod::ListAlerts {
         recorded_on: None,
         to: crate::protocol::AlertsFor::User,

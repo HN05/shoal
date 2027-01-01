@@ -14,12 +14,10 @@ use crate::daemon::test_support::{assert_no_cleanup_outcome, commit, git, manage
 use crate::model::{CleanupReason, Workspace};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The issue the workspace links.
 const ISSUE: &str = "http://127.0.0.1:1/team/repo/issues/1";
 
 const HOUR: Duration = Duration::from_secs(3600);
 
-/// Local repository config that turns merged cleanup on.
 const ENABLED: &str = "[cleanup.merged]\nenabled = true\n";
 
 struct Fixture {
@@ -30,15 +28,12 @@ struct Fixture {
 }
 
 impl Fixture {
-    /// A workspace with two commits and a linked issue, which keeps it from
-    /// idle cleanup, in a repository with merged cleanup on.
     async fn new() -> Self {
         let fixture = Self::with_config(ENABLED).await;
         fixture.link_issue().await;
         fixture
     }
 
-    /// A workspace with two commits in a repository with local `config`.
     async fn with_config(config: &str) -> Self {
         let (root, manager) = manager().await;
         let checkout = repository(root.path(), "repo");
@@ -78,7 +73,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Squash the branch onto the default branch, as a forge merge would.
     fn squash_merge(&self) {
         git(&self.checkout, &["merge", "-q", "--squash", "topic"]);
         git(&self.checkout, &["commit", "-q", "-m", "squash"]);
@@ -96,7 +90,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Let recorded activity no longer keep the workspace, so only its files do.
     async fn age_out_activity(&self) {
         (self.manager.spaces)
             .set_active_at(&self.workspace.id, crate::time::UnixTime::from_seconds(0))
@@ -104,7 +97,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// Run a pass `hours` from now and report whether the workspace remains.
     async fn kept_after(&self, hours: u32) -> bool {
         let mut state = State::default();
         sweep_at(
@@ -168,14 +160,11 @@ async fn a_saved_agent_keeps_idle_and_unmerged_workspaces_only() {
     saved_work_keeps_idle_and_unmerged_workspaces_only(Saved::Agent).await;
 }
 
-/// What a stop saved for `shoal resume`.
 enum Saved {
     Command,
     Agent,
 }
 
-/// Save `saved` in the workspace and check that only a requested cleanup
-/// removes the workspace, merged or not.
 async fn saved_work_keeps_idle_and_unmerged_workspaces_only(saved: Saved) {
     let f = Fixture::new().await;
     f.unlink_issue().await;
@@ -398,7 +387,6 @@ async fn unsaved_files_of_a_merged_workspace_go_into_its_checkpoint() {
     let head = git(&f.workspace.path, &["rev-parse", "HEAD"]);
     fs::write(f.workspace.path.join("two"), "edited\n").unwrap();
     fs::write(f.workspace.path.join("scratch"), "notes\n").unwrap();
-    // The archive limit caps only an agent's checkpoint.
     let repo = f.workspace.repository_id().clone();
     (f.manager)
         .write_local_config(
@@ -570,13 +558,11 @@ async fn merged_cleanup_removes_a_chat_stopped_for_its_idle_period() {
         .unwrap();
     let mut state = State::default();
     let now = UnixTime::now();
-    // Running, it is in use.
     sweep_at(&*manager, &mut state, now + 300 * HOUR, &Default::default())
         .await
         .unwrap();
     assert_eq!(manager.spaces.chats().await.unwrap().len(), 1);
     manager.agents.end_executions(&*manager, &chat.id).await;
-    // Stopped just now, it is not idle yet.
     sweep_at(&*manager, &mut state, now, &Default::default())
         .await
         .unwrap();
@@ -587,10 +573,6 @@ async fn merged_cleanup_removes_a_chat_stopped_for_its_idle_period() {
     assert!(manager.spaces.chats().await.unwrap().is_empty());
 }
 
-/// The fixture's workspace, with its issue unlinked, watching a PR on a
-/// forge that reports it `merged` or open, in a repository with
-/// `[pr] watch_merge_runs` on, and its branch squashed onto the default
-/// branch. Returns the PR's URL and the forge.
 async fn watching_a_pr(f: &Fixture, merged: bool) -> (String, shoal_forge::test_support::Server) {
     f.unlink_issue().await;
     let server = shoal_forge::test_support::Server::start(move |request| {
@@ -638,7 +620,6 @@ async fn merged_cleanup_waits_for_a_poll_to_see_a_watched_prs_merge() {
     let (pr, _forge) = watching_a_pr(&f, true).await;
     assert!(f.kept_after(5).await, "the PR's merge is unseen");
 
-    // The poll sees the merge, without a merge commit to look up runs of.
     let id = f.workspace.id.clone();
     let mut merged = shoal_forge::updates::Snapshot::default();
     merged.adopt_state(Some(SnapshotState::Merged));
@@ -654,7 +635,6 @@ async fn the_runs_of_its_merge_keep_a_merged_workspace() {
     let f = Fixture::new().await;
     let (pr, _forge) = watching_a_pr(&f, true).await;
 
-    // The poll sees the merge and starts looking up its default branch runs.
     let id = f.workspace.id.clone();
     let mut merged = shoal_forge::updates::Snapshot::default();
     merged.adopt_state(Some(SnapshotState::Merged));

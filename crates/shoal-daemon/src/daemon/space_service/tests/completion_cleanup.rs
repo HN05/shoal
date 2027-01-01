@@ -144,7 +144,6 @@ async fn undone_withdraws_completion_without_blocking_cleanup() {
             .unwrap()
             .is_none()
     );
-    // Without completion, links or waiting threads the workspace is an idle candidate again.
     assert!(
         manager
             .spaces
@@ -153,7 +152,6 @@ async fn undone_withdraws_completion_without_blocking_cleanup() {
             .unwrap()
             .is_some()
     );
-    // A waiting thread, not the withdrawn completion, keeps a merged workspace.
     let question = crate::daemon::test_support::ask(&manager, &workspace.id, "Keep it?").await;
     manager
         .links
@@ -184,7 +182,6 @@ async fn issue_and_watch_completion_wait_for_explicit_done() {
     manager
         .store
         .write(move |db| {
-            // Without an origin, any issue or PR lookup would record an error.
             shoal_links::pr::record::put_json(db, &id, serde_json::from_str(&record)?)?;
             shoal_links::issue::details::link(db, &id, "https://github.com/team/repo/issues/1");
             Ok(())
@@ -200,7 +197,6 @@ async fn issue_and_watch_completion_wait_for_explicit_done() {
     assert!(inspection.completion.is_none());
     assert!(inspection.issues[0].error.is_none());
     assert!(inspection.pr_cleanup.unwrap().error.is_none());
-    // Explicit completion applies the watch's merge checks.
     manager
         .spaces
         .mark_space_done(
@@ -227,7 +223,6 @@ async fn issue_and_watch_completion_wait_for_explicit_done() {
 #[tokio::test]
 async fn threads_asked_after_done_retain_completion_and_pr_cleanup() {
     let (_root, manager, workspace) = fixture().await;
-    // Done closes the threads opened before it.
     crate::daemon::test_support::ask(&manager, &workspace.id, "Anything else?").await;
     manager
         .spaces
@@ -261,7 +256,6 @@ async fn threads_asked_after_done_retain_completion_and_pr_cleanup() {
         .unwrap()
         .unwrap();
     assert!(completion.error.is_none());
-    // A thread opened after a sweep checked for one still stops its removal.
     manager
         .spaces
         .remove_completed(
@@ -295,8 +289,6 @@ async fn threads_asked_after_done_retain_completion_and_pr_cleanup() {
     assert!(!workspace.path.exists());
 }
 
-/// A done workspace with uncommitted work and an open PR, whose worktree a
-/// second workspace may hold.
 async fn done_with_open_pr() -> (tempfile::TempDir, Arc<Manager>, Workspace, Workspace) {
     let (root, manager, workspace) = fixture().await;
     let holder = manager

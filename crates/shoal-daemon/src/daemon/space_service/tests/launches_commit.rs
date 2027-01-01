@@ -4,8 +4,6 @@ use crate::test_support::git;
 use shoal_protocol::launches::{Launch, LaunchSource, StartTarget};
 use shoal_protocol::protocol::LaunchAnswer;
 
-/// A registered repository, its HEAD, and a mode whose workspaces are at a
-/// commit.
 async fn machine(
     manager: &crate::daemon::Manager,
     temp: &tempfile::TempDir,
@@ -34,9 +32,6 @@ fn inspect(repo: &crate::model::Repository) -> Launch {
     }
 }
 
-/// A start in a mode whose workspaces have no branch, naming no branch,
-/// records a workspace at the default branch's head that skips setup,
-/// rather than beginning as a chat.
 #[tokio::test]
 async fn a_start_in_a_mode_without_a_branch_opens_a_workspace_at_the_default_head() {
     let (temp, manager) = manager().await;
@@ -94,8 +89,6 @@ async fn a_start_at_a_commit_keeps_its_name_and_disposable() {
     assert!(workspace.disposable);
 }
 
-/// A base that names no commit refuses the start before it records a
-/// space, since the start resolves its commit first.
 #[tokio::test]
 async fn a_start_at_a_commit_refuses_a_base_that_names_none() {
     let (temp, manager) = manager().await;

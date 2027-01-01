@@ -35,7 +35,6 @@ async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
         .unwrap()
 }
 
-/// Start a new workspace on branch `name` from `base`, without an agent.
 async fn start(
     manager: &Arc<Manager>,
     repository: &Repository,
@@ -51,7 +50,6 @@ async fn start(
     start_opening(manager, repository, opening).await
 }
 
-/// Start the workspace `opening` names, without an agent.
 async fn start_opening(
     manager: &Arc<Manager>,
     repository: &Repository,
@@ -70,7 +68,6 @@ async fn start_opening(
         .unwrap()
 }
 
-/// A preparation that queues no agent.
 fn without_agent() -> Preparing<LaunchRequest> {
     Preparing {
         issue: None,
@@ -117,7 +114,6 @@ async fn a_start_at_a_prs_head_leaves_its_worktree_to_its_preparation() {
         },
         base: None,
         new: crate::daemon::workspace::NewWorkspace {
-            // Named, so the start reads no PR title from the forge.
             options: CreationOptions {
                 name: Some(SpaceName::derive("pr", "workspace")),
                 ..Default::default()
@@ -143,8 +139,6 @@ async fn a_start_at_a_prs_head_leaves_its_worktree_to_its_preparation() {
     assert_eq!(branch.trim(), "");
 }
 
-/// The notification a start's preparation ending with `failure` records,
-/// and the started workspace's number.
 async fn reported(failure: Failure) -> (Alert, SpaceNumber) {
     let (root, manager) = manager().await;
     let repository = registered(root.path(), &manager).await;
@@ -152,8 +146,6 @@ async fn reported(failure: Failure) -> (Alert, SpaceNumber) {
     reported_for(&manager, started, failure).await
 }
 
-/// The notification the preparation `started` ending with `failure`
-/// records, and the started workspace's number.
 async fn reported_for(
     manager: &Manager,
     started: StartedWorkspace,
@@ -267,7 +259,6 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         base: None,
         options: Default::default(),
     };
-    // A branch split names no repository for the child.
     let daemon = manager.daemon();
     let refused = manager.spaces.start_child(
         &daemon,
@@ -281,7 +272,6 @@ async fn a_chat_without_a_repository_splits_a_copy_in_the_copied_repository() {
         workspace: SpaceSelector::id(&copied.id),
         checkpoint: None,
     };
-    // Its agent's mode resolves in the copied repository, which defines it.
     let config = "[modes.local]\nworktree = true\n";
     (manager.write_local_config(&repository.id, Some(config.into())))
         .await
@@ -360,8 +350,6 @@ async fn a_retry_configures_the_worktree_an_earlier_creation_left() {
     assert_eq!(email.trim(), "work@example.invalid");
 }
 
-/// Record `assignment` as the `--permission` given to the worker of
-/// `workspace`.
 async fn give(manager: &Manager, workspace: &Workspace, assignment: &str) {
     let given = PermissionsConfig::assigned(&[assignment.to_owned()]).unwrap();
     let id = workspace.id.clone();
@@ -374,7 +362,6 @@ async fn give(manager: &Manager, workspace: &Workspace, assignment: &str) {
         .unwrap();
 }
 
-/// The scoped caller of `workspace`'s agent.
 fn scoped(workspace: &Workspace) -> Caller {
     Caller {
         space_id: workspace.id.clone(),
@@ -405,8 +392,6 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
             .unwrap();
         workspace
     };
-    // The caller holds `propose`; the user gave the space below it
-    // `direct`, and the workspace below that `propose`.
     let top = create("top", None).await;
     give(&manager, &top, "push=propose").await;
     let middle = create("middle", Some(&top)).await;
@@ -419,7 +404,6 @@ async fn a_scoped_start_reopening_a_workspace_keeps_what_its_agent_was_given() {
         new: Default::default(),
         parent: shoal_ids::space_ids::SpaceId::root(),
     };
-    // Leaving `push` out would give it the space above's `direct`.
     let agent = LaunchRequest {
         mode: Some("worker".into()),
         ..LaunchRequest::new(Some("claude".parse().unwrap()))

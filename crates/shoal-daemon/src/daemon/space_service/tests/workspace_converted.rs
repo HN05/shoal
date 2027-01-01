@@ -21,7 +21,6 @@ async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
         .unwrap()
 }
 
-/// The kinds of the journal's events about the space `id`.
 async fn kinds(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) -> Vec<String> {
     (manager.space_events(None, 100).await.unwrap().into_iter())
         .filter_map(|item| match item {
@@ -85,7 +84,6 @@ async fn a_worktree_that_cannot_be_made_gives_the_chat_back() {
             .unwrap()
             .is_some()
     );
-    // It was the workspace's once its record went in, and is the chat again.
     let converted = EventKind::Converted.to_string();
     let kinds = kinds(&manager, &talk.id).await;
     assert_eq!(
@@ -172,7 +170,6 @@ async fn a_conversion_during_the_repositorys_removal_waits_for_it() {
         chat: first,
         mode: ModeName::DEFAULT,
     };
-    // Its agent waits to be handed over, which the removal does.
     manager
         .spaces
         .create_converted_workspace(

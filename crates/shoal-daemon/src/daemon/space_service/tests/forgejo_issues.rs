@@ -1,5 +1,3 @@
-//! A workspace assigned issue 42 of a fake Forgejo repository without
-//! issue dependencies, which keeps each issue's body as edits leave it.
 use crate::daemon::scope::Caller;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -13,10 +11,8 @@ use crate::daemon::{
 use crate::forge::items::{link::LinkKind, reference::ItemInput};
 use crate::model::{Relation, Workspace};
 
-/// The body of each issue, by its number.
 pub(super) type Bodies = Arc<Mutex<HashMap<u64, String>>>;
 
-/// The request line of each request that would change the forge.
 pub(super) type Changes = Arc<Mutex<Vec<String>>>;
 
 pub(super) struct Forge {
@@ -30,8 +26,6 @@ pub(super) struct Forge {
 }
 
 impl Forge {
-    /// A workspace assigned issue 42 of a Forgejo repository without
-    /// dependencies, whose issues' bodies start as "Intro".
     pub(super) async fn new() -> Self {
         let (root, manager) = manager().await;
         let bodies = Bodies::default();
@@ -100,13 +94,8 @@ impl Forge {
     }
 }
 
-/// The one closed issue of the fake forge.
 pub(super) const CLOSED: u64 = 77;
 
-/// A Forgejo for `team/repo`, with issue dependencies turned off, that
-/// keeps each issue's body as its edits leave it, and each request that
-/// would change anything in `changes`. Every issue is open but [`CLOSED`],
-/// and it has no PRs.
 fn server(bodies: Bodies, changes: Changes) -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(move |request| {
         let (method, path) = request.line.split_once(' ').unwrap_or_default();

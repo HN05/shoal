@@ -1,6 +1,3 @@
-//! A workspace stacked on another, whose base squash-merges into a branch
-//! that moves on before the workspace rebases onto it.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,10 +29,7 @@ use shoal_protocol::subscriptions::records::Record;
 struct Merged {
     lower: Workspace,
     upper: Workspace,
-    /// The lower workspace's HEAD, which the merge took.
     merged: CommitId,
-    /// The subjects and patch IDs of the upper workspace's own commits,
-    /// which an earlier review of the same patch matches after a rebase.
     own: Vec<(String, String)>,
 }
 
@@ -61,7 +55,6 @@ async fn create(manager: &Manager, repo: &RepositoryId, name: &str, base: &str) 
         .unwrap()
 }
 
-/// A worktree with `branch` checked out, for a merge into it.
 fn checked_out(checkout: &Path, branch: &str) -> PathBuf {
     let path = checkout.with_file_name(format!("merging-{branch}"));
     git(
@@ -83,7 +76,6 @@ async fn diff_base(manager: &Manager, workspace: &Workspace) -> CommitId {
     base.commit
 }
 
-/// The commits a review request of the workspace's HEAD would cover.
 async fn series(manager: &Manager, workspace: &Workspace) -> Vec<(String, String)> {
     let base = diff_base(manager, workspace).await;
     let head = head(&workspace.path);
@@ -94,9 +86,6 @@ async fn series(manager: &Manager, workspace: &Workspace) -> Vec<(String, String
         .collect()
 }
 
-/// `upper` stacks on `lower`, which builds on `target`, with `own` commits
-/// of its own. `lower` then squash-merges into `target`, checked out at
-/// `merging`, which takes two unrelated commits after it.
 async fn merged(
     manager: &Manager,
     repo: &RepositoryId,
@@ -111,7 +100,6 @@ async fn merged(
         commit_file(&upper.path, name);
     }
     let merged = head(&lower.path);
-    // While the stack holds, the series leaves out its base's work.
     assert_eq!(diff_base(manager, &upper).await, merged);
     let own_series = series(manager, &upper).await;
     let subjects: Vec<&str> = (own_series.iter())
@@ -162,7 +150,6 @@ async fn restack(manager: &Manager, merged: &Merged, target: &str, new_base: Opt
 struct Case {
     target: &'static str,
     own: &'static [&'static str],
-    /// Whether Git has the remote branch the rebase command names.
     fetched: bool,
     compared: &'static str,
 }
@@ -176,7 +163,6 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
             fetched: true,
             compared: "refs/remotes/origin/release",
         },
-        // A repository without the remote compares with the local branch.
         Case {
             target: "main",
             own: &["upper-one"],
@@ -194,7 +180,6 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
         let (temp, manager) = manager().await;
         let checkout = repository(temp.path(), "repo");
         let repo = registered(&manager, &checkout).await;
-        // The checkout has the default branch checked out.
         let merging = match target {
             "main" => checkout.clone(),
             _ => {
@@ -209,15 +194,12 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
         }
         let unrebased = head(&merged.upper.path);
 
-        // The restack comes before the agent rebases.
         restack(&manager, &merged, target, None).await;
 
         let upper = workspace(&manager, &merged.upper).await;
         assert_eq!(upper.base_worktree, None);
         assert_eq!(upper.checkout.base_ref(), Some(compared), "onto {target}");
         assert_eq!(head(&upper.path), unrebased, "the restack moves no HEAD");
-        // Until it rebases, its branch holds the merged work the target
-        // took as one squashed commit, which the series leaves out.
         assert_eq!(diff_base(&manager, &upper).await, merged.merged);
         assert_eq!(series(&manager, &upper).await, merged.own);
 
@@ -230,7 +212,6 @@ async fn a_merged_base_moves_the_comparison_to_the_target_so_reviews_cover_only_
         );
         assert_eq!(series(&manager, &upper).await, merged.own, "onto {target}");
 
-        // The merged branch's workspace and branch go without moving it.
         (manager.spaces)
             .remove_selected(
                 &*manager,
@@ -260,7 +241,6 @@ async fn a_merge_into_a_remaining_base_stacks_on_it_and_compares_with_its_branch
     let below = create(&manager, &repo, "below", "main").await;
     let merged = merged(&manager, &repo, ("below", &below.path), &["upper-one"]).await;
 
-    // As the PR sweep restacks: onto the remote branch the PR merged into.
     restack(&manager, &merged, "below", Some(&below)).await;
 
     let upper = workspace(&manager, &merged.upper).await;
@@ -379,8 +359,6 @@ async fn a_holder_stays_until_the_stack_of_its_held_base_moves() {
         .unwrap();
     assert!(!stays_for_a_stack(&manager, &holder.id).await);
     done(&manager, &holder.id).await;
-    // Its PRs merged, but the repository has no origin to look them up at
-    // again, so the stack cannot move.
     let earlier = watch(Some(head(&holder.path)), Some("an earlier sweep's error"));
     register(&manager, &holder.id, earlier).await;
 
@@ -452,8 +430,6 @@ async fn naming_the_target_repairs_a_stale_comparison_without_moving_head() {
     let repo = registered(&manager, &checkout).await;
     let merged = merged(&manager, &repo, ("main", &checkout), &["upper-one"]).await;
     rebase(&merged, "main");
-    // As a release before restacks moved the comparison left it: the stack
-    // link gone, the merged branch still compared with.
     let upper = merged.upper.id.clone();
     (manager.store)
         .write(move |db| seeds::unstack(db, &upper))

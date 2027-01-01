@@ -30,7 +30,6 @@ async fn workspace_processes_refresh_only_their_own_tree() {
     }
 }
 
-/// The scoped execution `execution` of the space `space`.
 fn caller(space: &SpaceId, execution: &str) -> Caller {
     Caller {
         space_id: space.clone(),

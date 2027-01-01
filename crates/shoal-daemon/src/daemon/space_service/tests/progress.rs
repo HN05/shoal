@@ -12,7 +12,6 @@ use crate::{
     protocol::AgentMethod,
 };
 
-/// A workspace for each of `names`, in one repository.
 async fn workspaces<const N: usize>(
     manager: &Manager,
     temp: &tempfile::TempDir,
@@ -95,7 +94,6 @@ async fn scoped_callers_set_only_their_own_progress_read_below_and_unblock_below
     assert!(allowed(&mut read(&own)).await);
     assert!(allowed(&mut read(&child)).await);
     assert!(!allowed(&mut read(&other)).await);
-    // A coordinator removes what blocks a space below, and only removes.
     let blocker = shoal_protocol::progress::Blocker::Issue("7".parse().unwrap());
     let unblock = |space: &Workspace| AgentMethod::SetProgress {
         space: SpaceSelector::id(&space.id),

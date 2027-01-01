@@ -44,7 +44,6 @@ impl Fixture {
         }
     }
 
-    /// A workspace whose branch has one commit writing `file`.
     async fn add(&self, name: &str, file: &str) -> Workspace {
         let workspace = self
             .manager
@@ -56,7 +55,6 @@ impl Fixture {
         workspace
     }
 
-    /// Merge the workspace `name` and record it, as a merge execution does.
     async fn merge(&self, name: &str) {
         let _guard = self.manager.gates.lock_git(&self.repo_id).await;
         let options = MergeOptions {
@@ -76,8 +74,6 @@ impl Fixture {
         merged.unwrap();
     }
 
-    /// Start the unmerge of `workspace` as `caller`, and carry it out as
-    /// its worker would.
     async fn unmerge_as(&self, workspace: &Workspace, caller: &Caller) -> anyhow::Result<Unmerged> {
         let spec = OperationSpec::Unmerge {
             workspace: SpaceSelector::id(&workspace.id),
@@ -153,8 +149,6 @@ async fn an_agents_unmerge_waits_for_approval_of_the_merge_it_undoes() {
     );
     assert_eq!(f.main(), before);
 
-    // Merging the same commit again is another merge, which the approval of
-    // the first does not cover.
     f.merge("worker").await;
     assert_eq!(f.main(), result);
     let error = begin()

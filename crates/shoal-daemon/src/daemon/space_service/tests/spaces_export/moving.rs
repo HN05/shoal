@@ -30,8 +30,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Export `space` for a move into a new file in `directory`, which may
-/// delete nothing, and read it back.
 pub(super) async fn export_moving(
     manager: &Manager,
     space: &SpaceSelector,
@@ -40,8 +38,6 @@ pub(super) async fn export_moving(
     export_deleting(manager, space, directory, UnsavedWork::default()).await
 }
 
-/// Export `space` for a move into a new file in `directory`, which may
-/// delete the `unsaved` work, and read it back.
 async fn export_deleting(
     manager: &Manager,
     space: &SpaceSelector,
@@ -64,8 +60,6 @@ async fn export_deleting(
     (exported, fs::read(file).unwrap())
 }
 
-/// A workspace of the exporter whose agent stopped earlier, as its export
-/// finds it.
 async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -> Workspace {
     let workspace = manager
         .create_workspace(&repo.id, "topic".into(), None, None, None)
@@ -92,7 +86,6 @@ async fn stopped_workspace(manager: &Manager, repo: &crate::model::Repository) -
     workspace
 }
 
-/// The checkpoint of each workspace the package of `exported` holds.
 fn exported_checkpoints(exported: &ExportedSpace) -> BTreeMap<SpaceId, CheckpointNumber> {
     (exported.manifest.packaged())
         .map(|packaged| {
@@ -102,7 +95,6 @@ fn exported_checkpoints(exported: &ExportedSpace) -> BTreeMap<SpaceId, Checkpoin
         .collect()
 }
 
-/// Have the removal hook of `repo`'s workspaces write a file into each.
 async fn write_on_removal(manager: &Manager, repo: &crate::model::Repository, root: &Path) {
     let hook = root.join("write-on-removal");
     install_hook_script(&hook, "printf 'hooked' > hooked\n");
@@ -153,19 +145,13 @@ async fn a_move_is_recorded_with_its_package_until_it_ends() {
 
     let (exported, _) = export_moving(&exporting, &selector, source.path()).await;
     let record = recorded(&exporting, &workspace.id).await.unwrap();
-    // The file is the destination, which has the package once it is written.
     assert_eq!(record.phase, MovePhase::Delivered);
     assert_eq!(record.checkpoints, exported_checkpoints(&exported));
-    // The agent stopped earlier is no agent the move stopped.
     let saved = &record.saved_before[&workspace.id];
     assert!(
         saved.contains(&ExecutionId::from("stopped-agent")),
         "{saved:?}"
     );
-    // The space is the move's until it ends: another move is refused,
-    // and so is packing again, which only waits for a move in its first
-    // phase, before anything else can fail, such as a directory it cannot
-    // write, and either leaves the move as it was.
     for again in [false, true] {
         let packing = MovePacking {
             unsaved: UnsavedWork::default(),
@@ -209,7 +195,6 @@ async fn a_move_recorded_before_its_package_was_written_packs_again_under_its_re
     let destination = MoveDestination::File {
         path: source.path().join("moving.shoal"),
     };
-    // As a daemon that stopped while it packed the space left it.
     let saved_before = [(workspace.id.clone(), ["earlier".into()].into())].into();
     let left = MoveRecord {
         space: workspace.id.clone(),
@@ -235,7 +220,6 @@ async fn a_move_recorded_before_its_package_was_written_packs_again_under_its_re
         again,
         ticket: left.ticket.clone(),
     };
-    // Only the move's finisher packs again under its record.
     let refused = exporting
         .spaces
         .export_moving_space(&*exporting, &selector, packing(false))
@@ -252,7 +236,6 @@ async fn a_move_recorded_before_its_package_was_written_packs_again_under_its_re
     let record = recorded(&exporting, &workspace.id).await.unwrap();
     assert_eq!(record.phase, MovePhase::Delivered);
     assert_eq!(record.checkpoints, exported_checkpoints(&exported));
-    // What the move's caller let it delete, and what it saved before, stay.
     assert_eq!(
         (record.unsaved, record.saved_before),
         (left.unsaved, left.saved_before)
@@ -265,7 +248,6 @@ async fn a_step_of_an_earlier_move_leaves_a_later_move_of_the_space() {
     let chat = manager.spaces.chats().await.unwrap().remove(0);
     let selector = SpaceSelector::id(&chat.id);
     let (_, _) = export_moving(&manager, &selector, root.path()).await;
-    // As a worker that outlived a restart, whose move a finisher ended.
     let earlier = MoveTicket::from("earlier".to_owned());
 
     let ended = (manager.spaces)
@@ -318,7 +300,6 @@ async fn files_written_before_the_export_end_with_the_workspace_the_caller_saw_c
     let (source, exporting, source_repo, _origin) = exporter().await;
     let workspace = stopped_workspace(&exporting, &source_repo).await;
     let selector = SpaceSelector::id(&workspace.id);
-    // As an agent writes when it stops, after the caller's check.
     fs::write(workspace.path.join("notes"), "notes\n").unwrap();
     export_moving(&exporting, &selector, source.path()).await;
 
@@ -335,9 +316,6 @@ async fn files_written_before_the_export_end_with_the_workspace_the_caller_saw_c
     assert!(!workspace.path.exists());
 }
 
-/// Whether the workspace `exporting` moves with every unsaved file it may
-/// delete stays here once `change` changed it after its export, while the
-/// move ends.
 async fn changed_after_export_stays(change: impl FnOnce(&Path)) {
     let (source, exporting, source_repo, _origin) = exporter().await;
     let workspace = stopped_workspace(&exporting, &source_repo).await;
@@ -386,7 +364,6 @@ async fn a_moved_workspace_whose_removal_hook_writes_a_file_stays() {
     let (source, exporting, source_repo, _origin) = exporter().await;
     let workspace = stopped_workspace(&exporting, &source_repo).await;
     let selector = SpaceSelector::id(&workspace.id);
-    // Its package holds unsaved files, which the end may then delete.
     fs::write(workspace.path.join("notes"), "notes\n").unwrap();
     export_moving(&exporting, &selector, source.path()).await;
     write_on_removal(&exporting, &source_repo, source.path()).await;
@@ -519,8 +496,6 @@ async fn a_moving_chat_stops_the_chats_below_it_and_takes_them_at_its_end() {
     assert!(manager.spaces.chats().await.unwrap().is_empty());
 }
 
-/// A workspace of `exporting` with a child, whose agent wrote a file
-/// while it stopped, after the caller's check, moving with it.
 async fn moving_with_child(
     source: &Path,
     exporting: &Manager,
@@ -590,8 +565,6 @@ async fn a_child_that_changed_after_its_export_keeps_both_here() {
     }
 }
 
-/// The state of each queue entry of `manager` in `ids`, in their order,
-/// with what holds it back.
 async fn queue_states(
     manager: &Manager,
     ids: &[&QueueEntryId],
@@ -620,8 +593,6 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
         )
         .await
         .unwrap();
-    // A launch outside the move takes the one slot, so the moving spaces'
-    // launches wait.
     limit_globally(&exporting, 1);
     let occupant =
         (exporting.create_workspace(&source_repo.id, "occupant".into(), None, None, None))
@@ -683,8 +654,6 @@ async fn a_moving_space_starts_no_agent_until_its_move_ends() {
     );
 }
 
-/// A move refuses, before anything stops, to take a space that a queued
-/// agent staying here waits for.
 #[tokio::test]
 async fn a_move_refuses_to_take_a_space_a_queued_agent_here_waits_for() {
     let (source, exporting, repo, _origin) = exporter().await;
@@ -727,9 +696,6 @@ async fn a_move_refuses_to_take_a_space_a_queued_agent_here_waits_for() {
     assert_eq!(state, QueueState::Queued);
 }
 
-/// A wait queued after the move's start checked the queue, before its
-/// worker recorded the move, still refuses the move, in the write that
-/// would take the space.
 #[tokio::test]
 async fn a_move_s_record_refuses_a_wait_queued_since_its_start() {
     let (source, exporting, repo, _origin) = exporter().await;
@@ -776,8 +742,6 @@ async fn a_move_s_record_refuses_a_wait_queued_since_its_start() {
     assert!(recorded(&exporting, &blocking.id).await.is_none());
 }
 
-/// A queued agent cannot start to wait for a space a move takes, which
-/// the move would end here and so clear the wait.
 #[tokio::test]
 async fn a_queued_agent_cannot_wait_for_a_space_a_move_takes() {
     let (source, exporting, repo, _origin) = exporter().await;
@@ -822,7 +786,6 @@ async fn a_queued_agent_cannot_wait_for_a_space_a_move_takes() {
     );
 }
 
-/// The move of the space `id` that `manager` records.
 async fn recorded(manager: &Manager, id: &SpaceId) -> Option<MoveRecord> {
     let id = id.clone();
     (manager.store)
@@ -872,7 +835,6 @@ async fn an_import_that_records_nothing_says_so() {
     );
 }
 
-/// The finishing operations `manager` runs, by the space each finishes.
 fn finishing(manager: &Manager) -> Vec<SpaceId> {
     (manager.operations.running().into_iter())
         .filter(|entry| entry.kind == OperationKind::FinishMove)
@@ -887,7 +849,6 @@ async fn a_move_whose_worker_went_finishes_in_a_worker_of_its_own() {
     let selector = SpaceSelector::id(&workspace.id);
     export_moving(&exporting, &selector, source.path()).await;
 
-    // A step that a claim carries, as a worker's, finishes it itself.
     let wanted = Wanted::exclusive(ClaimKind::OperationStep, [workspace.id.as_str()]);
     let held = exporting.claims.try_take(wanted).await.unwrap().unwrap();
     exporting
@@ -903,7 +864,6 @@ async fn a_move_whose_worker_went_finishes_in_a_worker_of_its_own() {
         .finish_interrupted_moves(&*exporting)
         .await
         .unwrap();
-    // A pass while the finishing worker runs starts no other.
     exporting
         .spaces
         .finish_interrupted_moves(&*exporting)

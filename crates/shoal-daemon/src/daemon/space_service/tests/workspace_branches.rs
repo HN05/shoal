@@ -93,7 +93,6 @@ impl Fixture {
     }
 }
 
-/// Begin a merge execution as the workspace's agent.
 async fn merge_as_agent(
     f: &Fixture,
     workspace: &crate::model::Workspace,
@@ -101,8 +100,6 @@ async fn merge_as_agent(
     begin_merge_as_agent(f, workspace, false).await
 }
 
-/// Begin a merge execution as the workspace's agent, which with `push`
-/// pushes the default branch afterwards.
 async fn begin_merge_as_agent(
     f: &Fixture,
     workspace: &crate::model::Workspace,
@@ -115,7 +112,6 @@ async fn begin_merge_as_agent(
     begin_merge_by_agent(f, workspace, options).await
 }
 
-/// Begin a merge execution as the workspace's agent, as `options` say.
 async fn begin_merge_by_agent(
     f: &Fixture,
     workspace: &crate::model::Workspace,
@@ -146,7 +142,6 @@ async fn begin_merge_by_agent(
         .await
 }
 
-/// The approval a scoped merge is waiting for or was refused.
 async fn undecided_merge(
     f: &Fixture,
     workspace: &crate::model::Workspace,
@@ -154,7 +149,6 @@ async fn undecided_merge(
     undecided(begin_merge_as_agent(f, workspace, false).await)
 }
 
-/// The approval request `begun` waits for or was refused.
 fn undecided(
     begun: anyhow::Result<crate::daemon::executions::StartedExecution>,
 ) -> crate::daemon::approvals::ApprovalRequest {
@@ -165,8 +159,6 @@ fn undecided(
         .0
 }
 
-/// Commit to the checkout's default branch a config whose
-/// `require_for_merge` is `holds`, which decides the merges into it.
 fn require_merge_review(f: &Fixture, holds: &str) {
     let config = format!("[review]\nrequire_for_merge = '{holds}'\n");
     fs::write(f.repo.join(".shoal.toml"), config).unwrap();
@@ -200,7 +192,6 @@ async fn remote_default_controls_creation_diff_and_removal() {
         git(&f.repo, &["branch", "-m", branch]);
         let before = git(&f.repo, &["rev-parse", "HEAD"]);
         let author = f.remote();
-        // A branch called main and an unrelated checkout must not override HEAD.
         git(&f.repo, &["branch", "main"]);
         git(&f.repo, &["switch", "-c", "unrelated"]);
         let expected = git(&author, &["rev-parse", "HEAD"]);
@@ -329,7 +320,6 @@ async fn creation_starts_from_the_synced_main_instead_of_checkout_head() {
         );
         assert_eq!(git(&f.repo, &["for-each-ref", "refs/shoal/pull/"]), "");
     }
-    // Creation itself never fetches.
     let synced = git(&f.repo, &["rev-parse", "main"]);
     fs::write(author.join("upstream"), "unsynced\n").unwrap();
     commit(&author, "upstream");
@@ -391,7 +381,6 @@ async fn creation_honors_explicit_history_and_sync_preserves_ahead_main() {
     let f = Fixture::new().await;
     let original = git(&f.repo, &["rev-parse", "HEAD"]);
     let author = f.remote();
-    // Explicit history remains usable even when syncing main would fail.
     fs::write(f.repo.join("tracked"), "local edits\n").unwrap();
     for (index, base) in ["HEAD", original.trim()].into_iter().enumerate() {
         let workspace = f
@@ -673,7 +662,6 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
     assert_eq!(undecided_merge(&f, &workspace).await.number, pending.number);
     assert_eq!(git(&f.repo, &["rev-parse", "main"]), main);
 
-    // Approval lets the agent's retry merge the approved commit.
     f.manager
         .coordination
         .decide_approval(
@@ -700,8 +688,6 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
         .unwrap();
     drop(started);
 
-    // A later commit needs a new request; the earlier one, which the merge
-    // used, stays approved, keeping its number.
     fs::write(workspace.path.join("feature"), "more\n").unwrap();
     commit(&workspace.path, "feature");
     let next = undecided_merge(&f, &workspace).await;
@@ -727,7 +713,6 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
         ]
     );
 
-    // Approving after the branch moved retires the stale request and tells the agent.
     fs::write(workspace.path.join("feature"), "even more\n").unwrap();
     commit(&workspace.path, "feature");
     f.manager
@@ -768,7 +753,6 @@ async fn scoped_merge_waits_for_approval_of_its_commit() {
         "{messages:?}"
     );
 
-    // Denial leaves the branch unmerged and refuses the same commit again.
     let main = git(&f.repo, &["rev-parse", "main"]);
     let denied = undecided_merge(&f, &workspace).await;
     let Specification::Merge(merge) = &denied.specification else {
@@ -915,11 +899,9 @@ async fn scoped_merge_approval_binds_and_describes_its_push() {
         subject.contains(&head) && subject.contains("origin/main"),
         "{subject}"
     );
-    // A new commit needs a new request.
     fs::write(workspace.path.join("three"), "work\n").unwrap();
     commit(&workspace.path, "three");
     let newer = undecided(begin_merge_as_agent(&f, &workspace, true).await);
-    // The local request no longer covers a merge that pushes.
     let requests = f
         .manager
         .coordination
@@ -930,7 +912,6 @@ async fn scoped_merge_approval_binds_and_describes_its_push() {
         .iter()
         .find(|request| request.number == local.number);
     assert!(replaced.is_none_or(|request| request.status == DecisionStatus::Outdated));
-    // An approval covers its destination: another upstream branch needs another.
     f.manager
         .coordination
         .decide_approval(
@@ -981,8 +962,6 @@ async fn a_merge_warning_recorded_after_approval_needs_another_decision() {
         )
         .await
         .unwrap();
-    // The default branch changes the same file, and a check at the same
-    // HEAD records it after the decision.
     fs::write(f.repo.join("version"), "3\n").unwrap();
     commit(&f.repo, "version");
     f.manager
@@ -1072,7 +1051,6 @@ async fn a_pushing_merge_approval_covers_no_other_local_commits_of_main() {
         )
         .await
         .unwrap();
-    // A sync brings main up to its upstream, which the push publishes anyway.
     let author = f.root.path().join("author");
     fs::write(author.join("upstream"), "upstream\n").unwrap();
     commit(&author, "upstream");
@@ -1081,7 +1059,6 @@ async fn a_pushing_merge_approval_covers_no_other_local_commits_of_main() {
     let started = begin_merge_as_agent(&f, &workspace, true).await;
     assert!(started.is_ok(), "{:?}", started.err());
     drop(started);
-    // Another merge into main locally, which the push would publish too.
     fs::write(f.repo.join("other"), "other\n").unwrap();
     commit(&f.repo, "other");
     let local = git(&f.repo, &["rev-parse", "main"]).trim().to_owned();
@@ -1130,7 +1107,6 @@ async fn a_merge_without_a_review_is_refused_before_its_approval() {
     let refused = merge_as_agent(&f, &workspace).await.unwrap_err();
     let refused = format!("{refused:#}");
     assert!(refused.contains(head.trim()), "{refused}");
-    // It starts no review, but names the command that asks for one.
     assert!(refused.contains("shoal review request"), "{refused}");
     assert!(
         f.manager
@@ -1140,7 +1116,6 @@ async fn a_merge_without_a_review_is_refused_before_its_approval() {
             .unwrap()
             .is_empty()
     );
-    // "agents" leaves the user's own merge alone.
     f.manager.merge_workspace("worker").await.unwrap();
 }
 
@@ -1281,8 +1256,6 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
                 .confirmation(),
         ),
     };
-    // A conflict check records the files while the question is open, with
-    // the branch, main and the push unchanged.
     let options = confirmed().await;
     f.manager
         .spaces
@@ -1299,7 +1272,6 @@ async fn a_confirmed_merge_refuses_a_warning_recorded_after_the_question() {
         )
         .await
         .unwrap_err();
-    // A question that named them lets the merge go ahead.
     let options = confirmed().await;
     let named = options.confirmed.as_ref().unwrap();
     assert_eq!(named.changed_on_both_sides, ["version"]);

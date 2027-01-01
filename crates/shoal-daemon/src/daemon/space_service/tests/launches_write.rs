@@ -8,7 +8,6 @@ use shoal_protocol::launches::{Launch, LaunchSource};
 use shoal_protocol::model::WorktreeSelector;
 use shoal_protocol::protocol::{LaunchAnswer, Launched};
 
-/// A workspace on a machine that starts agents without limits.
 async fn workspace(manager: &Manager, temp: &tempfile::TempDir) -> Workspace {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1000\n[machine.overload.disk]\nenabled = false\n\

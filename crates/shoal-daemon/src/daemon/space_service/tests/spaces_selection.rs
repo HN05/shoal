@@ -67,7 +67,6 @@ async fn a_removed_space_s_id_names_the_repository_removed_with_it() {
     assert!(refused.contains(&repository), "{refused}");
     let refused = manager.spaces.workspace_by_id(&taken.id).await.unwrap_err();
     assert!(refused.to_string().contains(&repository), "{refused}");
-    // A chat below goes with the repository too.
     let refused = manager
         .spaces
         .space_by_id(&chat.id)

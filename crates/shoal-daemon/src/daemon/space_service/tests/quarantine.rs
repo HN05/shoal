@@ -14,8 +14,6 @@ use anyhow::Result;
 use shoal_store::test_support::refusals::{self, Refusal};
 use std::sync::Arc;
 
-/// The records of the daemon's other subsystems, which quarantine also
-/// marks.
 fn records() -> Arc<dyn shoal_spaces::daemon::Records> {
     Arc::new(crate::daemon::space_service::SpaceRecords::new(
         Default::default(),
@@ -44,7 +42,6 @@ fn seed_interrupted_operations(db: &shoal_store::Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// A clean request of `workspace` that a stopped daemon left in progress.
 fn requested_clean(workspace: SpaceId) -> CleanRequest {
     CleanRequest {
         workspace_id: workspace,
@@ -66,8 +63,6 @@ fn requested_clean(workspace: SpaceId) -> CleanRequest {
     }
 }
 
-/// Each workspace's and execution's state, and each clean request's
-/// status, as rows of text.
 fn operation_snapshot(db: &Read<'_>) -> Result<Vec<String>> {
     let mut rows = shoal_store::test_support::workspace_states(db.state())?;
     rows.extend(shoal_store::test_support::execution_states(db.state())?);
@@ -77,7 +72,6 @@ fn operation_snapshot(db: &Read<'_>) -> Result<Vec<String>> {
     Ok(rows)
 }
 
-/// The operation snapshot of `seed_interrupted_operations` after quarantine.
 fn quarantined_snapshot() -> Vec<String> {
     let mut rows: Vec<String> = (WorkspaceState::ALL.iter())
         .map(|&original| {
@@ -114,7 +108,6 @@ async fn startup_quarantines_transient_workspaces_and_preserves_settled_states()
     )
     .await?;
     store.write(seed_interrupted_operations).await?;
-    // A second quarantine finds nothing left to change.
     for _ in 0..2 {
         interrupted_operations(&store, records()).await?;
         assert_eq!(

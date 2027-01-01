@@ -1,6 +1,3 @@
-//! The hub's packages of an intermittent machine's spaces: a space keeps
-//! running while its package is written, and another machine continues it
-//! from the package under its ID; the machine then retires its copy.
 use super::transfer::{exporter, importer};
 use crate::daemon::scope::Caller;
 use crate::{
@@ -108,8 +105,6 @@ async fn import_kept(importing: &crate::daemon::Manager, file: std::path::PathBu
     imported.restored.space
 }
 
-/// A workspace whose launch waited in the queue, imported on another
-/// machine from its kept package without a resume.
 struct Imported {
     _source: tempfile::TempDir,
     _target: tempfile::TempDir,
@@ -119,8 +114,6 @@ struct Imported {
     base: SpaceId,
 }
 
-/// The prompt of the launch the queue holds back on each machine, as a
-/// hand-over holds it, so neither starts the agent.
 const PROMPT: &str = "Fix the login";
 const DEPENDENCY: &str = "https://forge.example/team/repo/pulls/7";
 
@@ -162,7 +155,6 @@ async fn imported_with_launch() -> Imported {
     }
 }
 
-/// The prompt of the launch `record` keeps.
 fn kept_prompt(record: &crate::model::RemovedSpace) -> Option<&str> {
     let kept = record.launch.as_ref()?;
     kept.start.launch.prompt.as_deref()
@@ -175,7 +167,6 @@ async fn a_handover_preserves_space_and_assignment_blockers_on_resume() {
     let kept = importing.agents.failed_launch_of(fix).await.unwrap();
     let kept = kept.expect("the carried launch waits for its resume");
     assert_eq!(kept.agent.name(), "fake");
-    // Nothing starts it before the resume of the space's agents.
     let entries = importing.agents.queue_entries(&**importing).await.unwrap();
     let waiting = (entries.iter())
         .filter(|entry| entry.space_id.as_ref() == Some(fix))
@@ -206,8 +197,6 @@ async fn a_handover_preserves_space_and_assignment_blockers_on_resume() {
     );
 }
 
-/// A move of a space whose carried launch waits for its resume carries it
-/// on.
 #[tokio::test]
 async fn a_move_carries_a_launch_waiting_for_its_resume() {
     let imported = imported_with_launch().await;
@@ -220,8 +209,6 @@ async fn a_move_carries_a_launch_waiting_for_its_resume() {
     assert_eq!(kept_prompt(&moved.manifest.space.record), Some(PROMPT));
 }
 
-/// The removal of a space whose carried launch waits for its resume keeps
-/// the launch in its record, for its restore to resume.
 #[tokio::test]
 async fn a_removal_keeps_a_launch_waiting_for_its_resume() {
     let imported = imported_with_launch().await;
@@ -242,8 +229,6 @@ async fn a_removal_keeps_a_launch_waiting_for_its_resume() {
     assert_eq!(kept_prompt(record), Some(PROMPT));
 }
 
-/// A copy of a space whose launch waits leaves the launch to the original,
-/// so the task starts once.
 #[tokio::test]
 async fn a_copy_leaves_the_waiting_launch_to_the_original() {
     let imported = imported_with_launch().await;
@@ -272,11 +257,9 @@ async fn a_retired_chat_keeps_its_agent_s_session_in_its_removal_record() {
         .find(|removed| removed.space_id == plan.id)
         .unwrap();
     assert!(!removed.saved_no_session());
-    // A chat is no copy's source, so what opens its work is its session.
     assert!(opens.contains("plan-session"), "{opens}");
 }
 
-/// The space `id` here.
 async fn space(manager: &crate::daemon::Manager, id: &SpaceId) -> Space {
     manager.spaces.find_space(id).await.unwrap().unwrap()
 }

@@ -17,7 +17,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The checkpoint refs in the repository, sorted.
 pub(in crate::daemon) fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> {
     let mut refs: Vec<String> = git(
         repo,
@@ -30,8 +29,6 @@ pub(in crate::daemon) fn checkpoint_refs(repo: &std::path::Path) -> Vec<String> 
     refs
 }
 
-/// A new checkpoint of `workspace`, as a removal takes before it records
-/// the space.
 async fn removal_checkpoint(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -63,7 +60,6 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
     commit(&workspace.path, "work");
     let head = git(&workspace.path, &["rev-parse", "HEAD"]);
     fs::write(workspace.path.join("scratch"), "notes\n").unwrap();
-    // The archive limit caps only an agent's checkpoint.
     crate::daemon::test_support::configure(&manager, "[cleanup.restore]\narchive_max_mb = 0\n")
         .await;
     let id = workspace.id.clone();
@@ -86,7 +82,6 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
         )
         .await
         .unwrap();
-    // Its unpushed commit keeps the branch.
     assert_ne!(git(&checkout, &["branch", "--list", "topic"]), "");
     let removed = record(&manager, workspace.id.as_str()).await.unwrap();
     assert_eq!(removed.name, "topic");
@@ -131,7 +126,6 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
         "notes\n"
     );
 
-    // An expired record is not restorable even before the sweep deletes it.
     let id = workspace.id.clone();
     let expires_at = removed.expires_at;
     manager
@@ -166,8 +160,6 @@ async fn removal_keeps_a_checkpoint_and_record_until_they_expire() {
         .await
         .unwrap();
 
-    // Expiry deletes the record, its checkpoint and its ref, and refs
-    // nothing owns.
     git(
         &checkout,
         &["update-ref", "refs/shoal/checkpoints/unknown/1", "HEAD"],
@@ -271,7 +263,6 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
         .await
         .unwrap();
     assert!(restored.warnings.is_empty(), "{:?}", restored.warnings);
-    // It keeps its ID, so its log goes on where its removal ended it.
     assert_eq!(restored.space.id, workspace.id);
     let id = workspace.id.clone();
     let kinds: Vec<String> = (manager.store)
@@ -336,7 +327,6 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
             .unwrap()
             .is_empty()
     );
-    // The removal's checkpoint stays the workspace's.
     let checkpoints = manager
         .spaces
         .checkpoints(&manager.named("topic").await, None)
@@ -346,7 +336,6 @@ async fn restore_reopens_the_branch_with_its_files_and_issue() {
     assert_eq!(checkpoints.len(), 1);
     assert_eq!(checkpoints[0].worktree_id, workspace.repository.worktree.id);
     assert_eq!(checkpoints[0].cause, CheckpointCause::Removal);
-    // Its numbering continues after the moved checkpoints.
     let next = manager
         .spaces
         .take_checkpoint(&*manager, &manager.named("topic").await, None)
@@ -370,7 +359,6 @@ async fn a_removal_record_keeps_links_made_until_removal_starts() {
         .register(checkout.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    // Removal works from this snapshot, taken before the links change.
     let workspace = manager
         .create_workspace(&repo.id, "topic".into(), None, None, None)
         .await
@@ -544,8 +532,6 @@ async fn a_removal_interrupted_after_deleting_files_stays_restorable() {
             .is_empty(),
         "the workspace still exists"
     );
-    // The files go, then the daemon stops before the removal commits; the
-    // next sweeps forget the deleted worktree and keep its checkpoint.
     fs::remove_dir_all(&workspace.path).unwrap();
     crate::daemon::cleanup::sweep(&manager, &mut Default::default())
         .await
@@ -593,7 +579,6 @@ async fn a_restored_agent_forks_the_session_another_space_holds() {
     ))
     .await
     .unwrap();
-    // A chat here continues the same session meanwhile.
     let chat =
         crate::daemon::test_support::chat(&manager, "holder", "chat", Some(&repo), None).await;
     crate::daemon::test_support::report_session(&manager, &chat.id, "s1").await;

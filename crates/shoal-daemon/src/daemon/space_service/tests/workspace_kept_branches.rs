@@ -8,8 +8,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A registered repository whose `origin` has its main branch, and a clone
-/// of that remote for pushing as someone else would.
 async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Repository, PathBuf) {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");
@@ -46,7 +44,6 @@ async fn fixture() -> (tempfile::TempDir, Arc<Manager>, Repository, PathBuf) {
     (root, manager, repo, other)
 }
 
-/// Remove a new workspace on `name` after committing work only it has.
 async fn kept(manager: &Manager, repo: &Repository, name: &str) -> String {
     let workspace = manager
         .create_workspace(&repo.id, name.into(), None, None, None)
@@ -88,8 +85,8 @@ async fn the_sweep_rechecks_a_stalled_checkout_without_workspaces_and_deletes_it
     let (_root, manager, repo, _other) = fixture().await;
     kept(&manager, &repo, "topic").await;
     git(&repo.path, &["push", "-q", "-u", "origin", "topic"]);
-    // Paused only around the stall, since real Git would let the clock run
-    // out its time limit. No workspace is left to recheck the directory.
+    // Paused only around the stall, since real Git would let the clock run out
+    // its time limit.
     tokio::time::pause();
     let stalled = manager
         .file_access
@@ -114,7 +111,6 @@ async fn the_sweep_rechecks_a_stalled_checkout_without_workspaces_and_deletes_it
 async fn a_kept_branch_goes_once_the_default_branch_has_its_changes() {
     let (_root, manager, repo, other) = fixture().await;
     kept(&manager, &repo, "topic").await;
-    // The forge squashes the branch onto main; its own commits are never pushed.
     git(
         &other,
         &["fetch", "-q", repo.path.to_str().unwrap(), "topic"],
@@ -123,7 +119,6 @@ async fn a_kept_branch_goes_once_the_default_branch_has_its_changes() {
     git(&other, &["commit", "-q", "-m", "squash"]);
     git(&other, &["push", "-q", "origin", "main"]);
 
-    // The cleanup sweep fetches before deciding.
     crate::daemon::cleanup::sweep(&manager, &mut Default::default())
         .await
         .unwrap();
@@ -152,7 +147,6 @@ async fn a_stale_ref_of_another_remote_does_not_approve_deletion() {
         &["remote", "add", "mirror", mirror.to_str().unwrap()],
     );
     git(&repo.path, &["push", "-q", "mirror", "topic"]);
-    // The mirror drops the branch; only the local ref still says otherwise.
     git(&mirror, &["branch", "-D", "topic"]);
 
     crate::daemon::cleanup::sweep(&manager, &mut Default::default())

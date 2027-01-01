@@ -22,8 +22,6 @@ use crate::{
 use shoal_agents::queue::store::seeds;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Chat creations and renames, and workspace parent changes, in journal
-/// order.
 async fn chat_events(manager: &Manager) -> Vec<String> {
     manager
         .space_events(None, 100)
@@ -57,7 +55,6 @@ async fn chat_events(manager: &Manager) -> Vec<String> {
         .collect()
 }
 
-/// A registered repository with the ready workspace `worker`.
 async fn workspace(root: &std::path::Path, manager: &Manager) -> (Repository, Workspace) {
     let checkout = repository(root, "repo");
     let repo = manager
@@ -126,7 +123,6 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
             .map(|parent| parent.id),
         Some(ending.id.clone())
     );
-    // An unknown chat gives the workspace to the user rather than failing.
     manager
         .spaces
         .assign_parent(&*manager, &workspace.id, "gone".into())
@@ -148,9 +144,6 @@ async fn chats_stop_with_their_process_and_keep_the_workspaces_they_open() {
         .await
         .unwrap();
 
-    // The chat stops with its agent, waiting for `shoal resume` with its
-    // workspace and its name; an agent that saved no session leaves it
-    // naming none.
     manager.agents.end_executions(&*manager, &ending.id).await;
     let worker = SpaceRef {
         id: workspace.id.clone(),
@@ -225,7 +218,6 @@ async fn a_chat_keeps_the_session_its_agent_reports() {
         )
     };
     report(Some("session-1")).await.unwrap();
-    // A report without a session, or with another, keeps the latest one.
     for session in [None, Some("session-2")] {
         report(session).await.unwrap();
     }
@@ -263,8 +255,6 @@ async fn a_chat_shows_its_agents_turn_state_until_it_stops() {
     report(crate::state::AgentState::Waiting).await.unwrap();
     assert_eq!(shown().await, Some(crate::state::AgentState::Waiting));
 
-    // The state ends with the chat's agent, and a report arriving after
-    // the stop is not recorded.
     manager.agents.end_executions(&*manager, &chat.id).await;
     assert!(!manager.spaces.chats().await.unwrap()[0].space_state.runs());
     assert_eq!(shown().await, None);
@@ -311,7 +301,6 @@ async fn a_renamed_chat_keeps_its_files() {
         (talk.clone(), "talk".into())
     );
 
-    // The reply names the chat as it was before.
     let (renamed, previous_name) = rename(talk.id.as_str(), "topic").await.unwrap();
     assert_eq!(
         renamed,
@@ -324,7 +313,6 @@ async fn a_renamed_chat_keeps_its_files() {
     let chats = manager.spaces.chats().await.unwrap();
     assert!(chats.contains(&renamed), "{chats:?}");
 
-    // The old name is free, and the rename is journaled.
     start("talk").await.unwrap();
     assert_eq!(
         chat_events(&manager).await,
@@ -386,7 +374,6 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
     );
     std::fs::write(tmp_dir.join("scratch"), "garbage").unwrap();
 
-    // A stopped chat keeps it.
     manager.agents.end_executions(&*manager, &chat.id).await;
     assert!(!manager.spaces.chats().await.unwrap()[0].space_state.runs());
     assert!(tmp_dir.exists());
@@ -402,7 +389,6 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
         .unwrap();
     assert!(manager.spaces.chats().await.unwrap().is_empty());
     assert!(!tmp_dir.exists());
-    // Its log records the removal with its cause, as a workspace's does.
     let entries = (manager.space_log(
         &SpaceSelector::id(&chat.id),
         shoal_protocol::log::LogFilter::Entries,
@@ -421,7 +407,6 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
         Some((EventKind::Removed, Some(EventCause::Manual)))
     );
 
-    // A chat that cannot have one is forgotten at once.
     std::fs::remove_dir_all(directory.join(".tmp")).unwrap();
     std::fs::create_dir(directory.join(".tmp")).unwrap();
     manager
@@ -429,7 +414,6 @@ async fn a_chat_has_its_own_tmpdir_until_it_is_removed() {
         .await
         .unwrap_err();
     assert!(manager.spaces.chats().await.unwrap().is_empty());
-    // The journal ends the start it recorded.
     let ended = (manager.store)
         .read(|db| {
             let entries = shoal_store::test_support::journal::entries(db)?;
@@ -456,7 +440,6 @@ async fn a_removed_chat_takes_its_executions_restores_and_recovery_records() {
         .start_chat(repo.id.clone().into(), "talk".into(), "claude".into(), None)
         .await
         .unwrap();
-    // Its agent runs while a stopped one waits for its restore.
     let (id, repository) = (chat.id.clone(), repo.id.clone());
     manager
         .store
@@ -553,8 +536,6 @@ async fn removing_a_chat_removes_the_workspaces_below_it_first_and_stops_its_age
         .await
         .unwrap();
 
-    // A removal the user confirmed for fewer spaces than are below it takes
-    // none of them, and the chat stays.
     manager
         .spaces
         .remove_selected(
@@ -589,12 +570,9 @@ async fn removing_a_chat_removes_the_workspaces_below_it_first_and_stops_its_age
     assert!(manager.spaces.workspace_by_id(&split.id).await.is_err());
     assert!(manager.spaces.workspace_by_id(&other.id).await.is_ok());
     assert!(manager.spaces.chats().await.unwrap().is_empty());
-    // The removal took the chat's agent.
     assert!(manager.agents.running_agents().await.unwrap().is_empty());
 }
 
-/// Removing a chat stops a process carrying its identity outside its
-/// executions, which would otherwise work on in what the removal deletes.
 #[tokio::test]
 async fn removing_a_chat_stops_its_processes_outside_its_executions() {
     let (temp, manager) = manager().await;
@@ -722,7 +700,6 @@ async fn a_reader_runs_in_its_checkout_and_lists_the_worktree_it_reads() {
         reads,
         [(crate::model::Access::Read, &worktree.id, &worktree.path)]
     );
-    // The reader is no child of the workspace, whose agent it is not.
     let recorded = manager.spaces.workspace_by_id(&workspace.id).await.unwrap();
     assert!(recorded.children.is_empty());
 }
@@ -753,7 +730,6 @@ async fn a_chat_s_log_shows_a_removal_that_failed() {
         .await
         .unwrap();
     let selector = SpaceSelector::id(&chat.id);
-    // Confirmed without the workspace below it, the removal fails.
     manager
         .spaces
         .remove_selected(

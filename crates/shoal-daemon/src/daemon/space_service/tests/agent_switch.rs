@@ -19,11 +19,9 @@ use shoal_protocol::files::FileSource;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::refusals::Refusal;
 
-/// Agents the test machine has: `sh` stands in for each tool.
 const TOOLS: &str =
     "[agents.profiles.claude]\ncommand = ['sh']\n[agents.profiles.codex]\ncommand = ['sh']\n";
 
-/// A change to `agent` with `note`.
 fn to(agent: &str, note: Option<&str>) -> AgentChange {
     AgentChange {
         agent: Some(agent.into()),
@@ -32,8 +30,6 @@ fn to(agent: &str, note: Option<&str>) -> AgentChange {
     }
 }
 
-/// A registered repository whose agents keep Claude's config in `claude`
-/// under `root`, where its sessions' files are.
 async fn repository_with_sessions(root: &Path, manager: &Manager) -> crate::model::Repository {
     let path = repository(root, "repo");
     let repo = manager
@@ -50,8 +46,6 @@ async fn repository_with_sessions(root: &Path, manager: &Manager) -> crate::mode
     repo
 }
 
-/// Write Claude's transcript of `session` under `root`, `contents` long,
-/// and return its path.
 fn transcript(root: &Path, session: &str, contents: &str) -> PathBuf {
     let path = root.join(format!("claude/projects/repo/{session}.jsonl"));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -59,7 +53,6 @@ fn transcript(root: &Path, session: &str, contents: &str) -> PathBuf {
     path
 }
 
-/// A workspace whose Claude agent exited, keeping session `s1`.
 async fn stopped_workspace(root: &Path, manager: &Arc<Manager>) -> Workspace {
     let repo = repository_with_sessions(root, manager).await;
     let workspace = manager
@@ -89,7 +82,6 @@ async fn stopped_workspace(root: &Path, manager: &Arc<Manager>) -> Workspace {
     workspace
 }
 
-/// The space's last session, which a handoff leaves as its only one.
 async fn only_last_session(manager: &Manager, id: &SpaceId) -> LastSession {
     let sessions = crate::daemon::test_support::last_sessions(manager, id).await;
     let [last] = sessions.as_slice() else {
@@ -105,7 +97,6 @@ async fn relocate(manager: &Arc<Manager>) {
         .unwrap();
 }
 
-/// Whether a restore of the agent of the space `id` is queued.
 async fn restore_queued(manager: &Manager, id: &SpaceId) -> bool {
     let entries = manager.agents.queue_entries(manager).await.unwrap();
     (entries.iter()).any(|entry| entry.space_id.as_ref() == Some(id))
@@ -135,16 +126,11 @@ async fn a_switch_to_the_tool_the_space_runs_is_refused() {
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
-/// A switch that cannot save the agent taking over discards nothing, as
-/// it saves it in the transaction that discards the agent leaving, so the
-/// space keeps that one to resume and the switch is over.
 #[tokio::test]
 async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     let (root, manager) = manager().await;
     manager.publish_config(global_config(TOOLS));
     let workspace = stopped_workspace(root.path(), &manager).await;
-    // The store refuses the new agent's record, as it does once the disk is
-    // full.
     Refusal::of(&["saved_work"], "database or disk is full")
         .impose_in(&manager.store)
         .await
@@ -171,7 +157,6 @@ async fn a_switch_that_cannot_save_the_new_agent_keeps_the_old_one() {
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
-/// A change to the same agent, going on with `note`.
 fn noted(note: &str) -> AgentChange {
     AgentChange {
         note: Some(note.into()),
@@ -217,7 +202,6 @@ async fn a_mode_changes_once_the_turn_ends_in_a_fork_of_the_session() {
     let brief = last.handoff.expect("what the agent is told");
     assert!(brief.told.contains("worker mode"), "{}", brief.told);
     assert_eq!(brief.note.as_deref(), Some("Fix the test"));
-    // No session goes to another tool, and the mode opens no worktree.
     let files = manager.spaces.attached_files(&selector).await.unwrap();
     assert!(files.is_empty(), "{files:?}");
     let space = manager.spaces.space(&selector).await.unwrap();
@@ -261,7 +245,6 @@ async fn a_mode_without_a_worktree_leaves_a_stopped_agent_s_and_its_model() {
     assert!(restore_queued(&manager, &workspace.id).await);
 }
 
-/// The space's agent becomes Codex, which did not start since.
 async fn hand_over_to_codex(manager: &Manager, id: &SpaceId) {
     let waiting = LastSession {
         agent: "codex".into(),
@@ -278,8 +261,6 @@ async fn hand_over_to_codex(manager: &Manager, id: &SpaceId) {
         .unwrap();
 }
 
-/// A tool that takes work over has no session until it starts, so what it is
-/// to be told is all it has of the work.
 #[tokio::test]
 async fn a_mode_change_keeps_a_handoff_the_new_tool_was_not_told_yet() {
     let (root, manager) = manager().await;
@@ -483,8 +464,6 @@ async fn a_space_has_its_new_mode_before_the_other_tool_starts() {
     assert_eq!(space.mode, Some(ModeName::CHAT));
 }
 
-/// Neither a mode alone nor one that comes with another tool raises what
-/// the space's own agent holds.
 #[tokio::test]
 async fn an_agent_converts_its_space_to_no_wider_mode() {
     let (root, manager) = manager().await;
@@ -554,13 +533,10 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
         ("claude", "s1")
     );
     assert!(session.transcript);
-    // The copy outlives its tool's own file.
     std::fs::remove_file(&original).unwrap();
     let copied = std::fs::read_to_string(copy.path().unwrap()).unwrap();
     assert_eq!(copied, "{\"turn\":1}\n");
 
-    // Codex replaces Claude as the space's stopped agent, told where the
-    // copy is, and starts at once.
     let last = only_last_session(&manager, &workspace.id).await;
     assert_eq!((last.agent.name(), last.session), ("codex", None));
     let brief = last.handoff.expect("the handoff brief");
@@ -571,8 +547,6 @@ async fn a_stopped_agents_work_goes_over_at_once_from_copies_of_its_sessions() {
     assert!(restore_queued(&manager, &workspace.id).await);
 }
 
-/// Shoal's own switch to a profile of the agent's harness resumes its
-/// session from where the other profile keeps its sessions.
 #[tokio::test]
 async fn a_switch_to_a_profile_of_the_same_harness_resumes_the_session_there() {
     let (root, manager) = manager().await;
@@ -637,7 +611,6 @@ async fn a_running_agent_hands_over_once_its_turn_ends() {
         .await
         .unwrap();
     assert!(switched.after_turn);
-    // Claude goes on with its turn.
     manager
         .spaces
         .relocate_finished_turns(&*manager)
@@ -703,8 +676,6 @@ async fn removing_the_worktree_of_a_stopped_agent_leaves_it_stopped_in_the_check
     assert!(!restore_queued(&manager, &workspace.id).await);
 }
 
-/// `shoal stop` keeps the agent's session in its stopped record, which the
-/// chat its worktree's removal makes continues.
 #[tokio::test]
 async fn removing_the_worktree_of_an_agent_shoal_stop_stopped_keeps_its_session() {
     let (root, manager) = manager().await;
@@ -732,8 +703,6 @@ async fn removing_the_worktree_of_an_agent_shoal_stop_stopped_keeps_its_session(
     assert!(last.session.is_some(), "{last:?}");
 }
 
-/// No agent starts in a space, a chat as a workspace, while the switch of
-/// its stopped agent's work to another tool copies its sessions.
 #[tokio::test]
 async fn no_agent_is_admitted_while_a_switch_copies_the_sessions() {
     let (root, manager) = manager().await;
@@ -780,12 +749,6 @@ async fn no_agent_is_admitted_while_a_switch_copies_the_sessions() {
     );
 }
 
-/// A kind conversion that hands a stopped agent's work to another tool is
-/// refused, changing nothing, while an agent waits in the agent queue there,
-/// which the handoff could not replace once the worktree is gone.
-/// Removing a workspace's worktree waits while an agent's admission there
-/// claims the space, so it never meets an agent that starts after it chose
-/// the one that carries on.
 #[tokio::test]
 async fn removing_a_worked_worktree_waits_for_an_agent_s_admission() {
     let (root, manager) = manager().await;
@@ -807,13 +770,10 @@ async fn removing_a_worked_worktree_waits_for_an_agent_s_admission() {
     }
     drop(admitted);
 
-    // No agent ran there, so the worktree goes at once.
     let goes = converting.await.unwrap();
     assert_eq!(goes, shoal_protocol::removal::WorktreeGoes::Now);
 }
 
-/// The conversion of a chat of a new repository, which goes on once the
-/// returned gate drops.
 async fn paused_conversion(
     root: &Path,
     manager: &Arc<Manager>,

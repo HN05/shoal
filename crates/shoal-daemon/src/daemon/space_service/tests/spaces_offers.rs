@@ -9,7 +9,6 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// A workspace in `state`, numbered 4.
 fn workspace(state: WorkspaceState) -> Space {
     let path = std::path::Path::new("/work");
     let mut workspace = shoal_protocol::test_support::workspace("w1", "r1", "fix", path);
@@ -18,7 +17,6 @@ fn workspace(state: WorkspaceState) -> Space {
     Space::from(workspace)
 }
 
-/// The one offer `acting` makes of `space`.
 fn offer(acting: Operation, space: Space) -> Offer {
     let reach = Reach {
         need: Need::Read(Reading::Only),
@@ -34,7 +32,6 @@ fn offer(acting: Operation, space: Space) -> Offer {
     judged.offer
 }
 
-/// A placeholder for the space a picker is about to pick.
 fn picking() -> SpaceSelector {
     SpaceSelector::Number(shoal_ids::space_ids::SpaceNumber::new(0))
 }

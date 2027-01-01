@@ -108,7 +108,6 @@ async fn converting_a_workspace_into_a_chat_releases_its_ports_and_permits() {
     assert_eq!(permits.len(), 0, "{permits:?}");
 }
 
-/// The user's permit of a global pool in the space `id`.
 fn permit(id: &SpaceId) -> ResourceLease {
     ResourceLease {
         repository: None,

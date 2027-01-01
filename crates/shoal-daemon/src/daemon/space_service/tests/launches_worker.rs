@@ -15,8 +15,6 @@ use crate::{
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::launches::StartTarget;
 
-/// A workspace whose agent stopped and awaits `shoal resume`, on a machine
-/// that starts agents without limits, with its agent's execution.
 async fn stopped_workspace(
     manager: &Manager,
     temp: &tempfile::TempDir,
@@ -46,14 +44,10 @@ async fn stopped_workspace(
     (workspace, execution)
 }
 
-/// Whether the agent of `execution` stays saved.
 async fn kept(manager: &Manager, execution: &ExecutionId) -> bool {
     manager.agents.saved_record(execution).await.is_some()
 }
 
-/// A start of the agent of `workspace` on a task in the worker mode, as
-/// `shoal start --in` sends it once the mode is named, replacing its
-/// stopped agent when `replace`.
 fn start_in(workspace: &Workspace, replace: bool) -> Launch {
     Launch {
         in_workspace: Some(SpaceChoice::Space(SpaceSelector::id(&workspace.id))),
@@ -152,8 +146,6 @@ async fn a_replacing_start_that_is_refused_keeps_the_stopped_agent() {
     assert!(kept(&manager, &stopped).await);
 }
 
-/// A start on an existing workspace's branch goes into it, so that
-/// workspace's stopped agent refuses its check.
 #[tokio::test]
 async fn a_start_check_refuses_a_workspace_with_a_stopped_agent() {
     let (temp, manager) = manager().await;

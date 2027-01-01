@@ -1,4 +1,3 @@
-//! The demos the spaces' workspaces run.
 use anyhow::{Result, anyhow};
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;

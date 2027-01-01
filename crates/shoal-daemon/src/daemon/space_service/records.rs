@@ -1,5 +1,3 @@
-//! The records of the daemon's other subsystems that the spaces read and write
-//! in their own transactions.
 use crate::daemon::config_state::ConfigState;
 use crate::time::UnixTime;
 use shoal_store::{Read, State, Write};
@@ -40,8 +38,6 @@ use crate::daemon::{
     turn_retry, turn_state, wake_timers,
 };
 
-/// The records of the daemon's other subsystems, as the spaces read and
-/// write them in their own transactions.
 pub(crate) struct SpaceRecords {
     pub(crate) coordination: CoordinationRecords,
     recovery: Recovery,
@@ -226,8 +222,6 @@ impl LinkRecords for SpaceRecords {
 }
 
 impl TurnRecords for SpaceRecords {
-    /// With recovery's healthy readings on, an OOM-killed agent also waits
-    /// for them.
     fn agent_record(&self, db: &State, id: &SpaceId) -> Result<AgentRecord> {
         let (readings, now) = self.recovery();
         Ok(AgentRecord {

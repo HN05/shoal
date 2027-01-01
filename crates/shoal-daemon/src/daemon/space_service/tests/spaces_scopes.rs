@@ -34,8 +34,6 @@ async fn issued_scopes_are_persistent_independent_and_untracked() {
         .unwrap();
     assert_eq!(caller.space_id, workspace.id);
     assert!(caller.execution.is_none());
-    // It issues and reads for the spaces its scope reaches, and acts as no
-    // execution.
     for mut method in [
         Operation::from(SpaceMethod::IssueScope {
             space: selector.clone(),

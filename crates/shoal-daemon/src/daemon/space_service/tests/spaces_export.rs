@@ -26,8 +26,6 @@ mod subtree;
 mod threads;
 mod transfer;
 
-/// A package read back as an import reads it, with the directory its parts
-/// are in.
 pub(super) struct Import {
     pub(super) manifest: Manifest,
     pub(super) sessions: Vec<ImportedSessionFile>,
@@ -55,14 +53,10 @@ impl Import {
     }
 }
 
-/// A manager with a chat `name` about a registered repository, whose
-/// agent's process this test reaps once a signal ends it.
 pub(super) async fn chat(name: &str) -> (tempfile::TempDir, Arc<Manager>, u32) {
     chat_running(name, "exec sleep 6021").await
 }
 
-/// [`chat`] whose agent's process runs the shell `script` with the chat's
-/// identity, as the child its execution records.
 async fn chat_running(name: &str, script: &str) -> (tempfile::TempDir, Arc<Manager>, u32) {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
@@ -75,9 +69,8 @@ async fn chat_running(name: &str, script: &str) -> (tempfile::TempDir, Arc<Manag
         .start_chat(repo.id.into(), name.into(), "claude".into(), None)
         .await
         .unwrap();
-    // It leads its process group, as a chat's process does in a terminal.
-    // Its output goes nowhere, so nothing it starts that outlives a killed
-    // test holds the test runner's output open.
+    // Its output goes nowhere, so nothing it starts that outlives a killed test
+    // holds the test runner's output open.
     let mut process = unmarked("sh")
         .args(["-c", script])
         .env(crate::env::SPACE, &chat.id)
@@ -101,8 +94,6 @@ async fn chat_running(name: &str, script: &str) -> (tempfile::TempDir, Arc<Manag
     (root, manager, pid)
 }
 
-/// What `shoal restore --from` sends to import the carried chat `chat` into
-/// `repository`, or into none.
 fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace) -> SpaceImport {
     SpaceImport {
         notice_sequence: Default::default(),
@@ -122,7 +113,6 @@ fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace
     }
 }
 
-/// Stop the agent of `chat`, as `shoal stop` does.
 async fn stop(manager: &Manager, chat: &crate::model::Space) {
     let request = crate::daemon::executions::StopRequest::manual();
     manager
@@ -132,7 +122,6 @@ async fn stop(manager: &Manager, chat: &crate::model::Space) {
         .unwrap();
 }
 
-/// The process ID the chat's script writes to `file`, once it has.
 async fn written_pid(file: &Path) -> u32 {
     for _ in 0..400 {
         if let Some(pid) = fs::read_to_string(file)
@@ -146,8 +135,6 @@ async fn written_pid(file: &Path) -> u32 {
     panic!("{} names no process", file.display());
 }
 
-/// Move the space `selector` names to the new file `file`, letting its end
-/// delete any unsaved work.
 async fn export(manager: &Manager, selector: &str, file: &Path) -> anyhow::Result<ExportedSpace> {
     let selector = manager.named(selector).await;
     let (all, file) = (UnsavedWork::All, file.to_owned());
@@ -185,7 +172,6 @@ async fn a_chat_ends_into_a_package_that_continues_its_session() {
     );
 }
 
-/// Whether `exported` warns that the space `name` saved no session.
 fn warns_of(exported: &ExportedSpace, name: &str) -> bool {
     exported
         .warnings
@@ -211,8 +197,6 @@ async fn a_chat_without_a_session_ends_into_a_package_with_a_warning() {
 async fn a_chat_ends_with_the_agent_its_launcher_started() {
     let directory = tempfile::tempdir().unwrap();
     let child = directory.path().join("agent-pid");
-    // A launcher script that runs the agent as its child rather than
-    // replacing itself with it.
     let script = format!("sleep 6021 & echo $! > '{}'; wait", child.display());
     let (root, manager, pid) = chat_running("launched", &script).await;
     let agent = identity::capture(written_pid(&child).await)
@@ -225,7 +209,6 @@ async fn a_chat_ends_with_the_agent_its_launcher_started() {
         .await
         .unwrap();
     let survived = identity::alive(&agent).unwrap();
-    // A survivor would hold the test runner's output open.
     identity::signal(&agent, identity::Signal::KILL).unwrap();
     assert!(!survived);
     assert_eq!(identity::capture(pid).unwrap(), None);
@@ -291,7 +274,6 @@ async fn a_workspace_moves_with_the_spaces_below_it_and_leaves_its_readers() {
         &Carrying::Subtree,
     );
     moving.await.unwrap();
-    // Its reader stays here, and reads nothing.
     let reading = exporting.spaces.space_by_id(&reading.id).await.unwrap();
     let reads =
         (reading.accesses.iter()).filter(|access| access.access == crate::model::Access::Read);
@@ -316,7 +298,6 @@ async fn a_workspace_moves_with_the_spaces_below_it_and_leaves_its_readers() {
             .unwrap();
     }
 
-    // Each opens again under its ID, stopped, below its parent.
     let importing = &importing;
     let parent = |id| async move {
         let chat = importing.spaces.find_space(id).await.unwrap().unwrap();
@@ -352,8 +333,6 @@ async fn a_chat_that_starts_after_the_export_checked_keeps_everything() {
         )
         .await
         .unwrap();
-    // The export checked and listed what its removal takes, then a chat
-    // started below the workspace below.
     let taking = [split.id.clone()];
     let chat = crate::daemon::test_support::chat(
         &manager,
@@ -465,8 +444,6 @@ async fn a_chat_without_a_session_is_copied_with_a_warning() {
     stop(&manager, &chat).await;
 }
 
-/// A manager with a chat `name` in `mode` about a registered repository,
-/// removed once its agent reported `session`, when it did.
 async fn removed_chat(
     name: &str,
     mode: &str,
@@ -496,7 +473,6 @@ async fn removed_chat(
     (root, manager, chat)
 }
 
-/// Export the removed space `id` to `file`.
 async fn export_removed(
     manager: &Manager,
     id: &shoal_ids::space_ids::SpaceId,
