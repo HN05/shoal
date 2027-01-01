@@ -38,7 +38,6 @@ async fn a_claim_takes_all_its_subjects_or_none() {
 
     assert!(held.is_some());
     assert!(claims.try_take(items(&["b", "c"])).await.unwrap().is_none());
-    // `c` was not taken by the refused claim.
     assert!(claims.try_take(items(&["c"])).await.unwrap().is_some());
 }
 
@@ -112,7 +111,6 @@ async fn startup_releases_the_claims_of_earlier_runs() {
         .unwrap();
     let signals = Arc::new(Signals::default());
     let earlier = Claims::new(store.clone(), signals.clone());
-    // As a crash leaves it: recorded, never released.
     std::mem::forget(earlier.try_take(items(&["a"])).await.unwrap().unwrap());
     let current = Claims::new(store, signals);
     let own = current.try_take(items(&["b"])).await.unwrap().unwrap();
@@ -218,8 +216,6 @@ async fn a_unit_tallies_its_wait_for_a_claim_and_its_hold() {
     assert!(tally.total(Kind::GateHold) > Duration::ZERO);
 }
 
-/// What a request shows that waits through `waits` for the creation claim on
-/// `a`, which a pass takes as `taken` says.
 async fn waits_for_creation_held(
     claims: &Claims,
     taken: impl Future<Output = Claim>,
@@ -276,15 +272,12 @@ async fn a_recorded_take_claims_only_when_its_record_does() {
     let (_dir, claims) = claims().await;
     let refused = claims.try_take_recorded(items(&["a"]), |_, _| Ok(None::<()>));
     assert!(refused.await.unwrap().is_none());
-    // The refused record left `a` unclaimed.
     let recorded = claims.try_take_recorded(items(&["a"]), |_, id| Ok(Some(id)));
     let (held, id) = recorded.await.unwrap().unwrap();
     assert_eq!(held.id(), id);
     assert!(claims.try_take(items(&["a"])).await.unwrap().is_none());
 }
 
-/// Refuse every change to a claim, as a full disk refuses the store's
-/// writes, or stop refusing them.
 async fn refuse_releases(claims: &Claims, refusing: bool) {
     let full = Refusal::of(&["claims"], "database or disk is full");
     match refusing {

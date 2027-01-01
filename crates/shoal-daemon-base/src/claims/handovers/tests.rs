@@ -31,7 +31,6 @@ async fn a_hand_over_waits_only_for_its_own_spaces() {
         _ = &mut waiting => panic!("claimed a hand-over another holds"),
         () = guard("a refused claim", claims.refused.notified()) => {}
     }
-    // The waiting claim holds none of its spaces meanwhile.
     let other = claims.try_handovers([&c]).await.unwrap().unwrap();
     other.release().await.unwrap();
     held.release().await.unwrap();

@@ -2,8 +2,6 @@ use super::*;
 
 const VALUES: [Acting; 3] = [Acting::Deny, Acting::Propose, Acting::Direct];
 
-/// A scoped caller's stances: no yes for every space, and the given value
-/// of each key.
 fn scoped(read: Acting, control: Acting) -> Stances {
     Stances {
         read: Stance {
@@ -17,8 +15,6 @@ fn scoped(read: Acting, control: Acting) -> Stances {
     }
 }
 
-/// The root's stances, whose `Requester` answers yes to both questions
-/// whatever its keys hold.
 fn root(read: Acting, control: Acting) -> Stances {
     let mut stances = scoped(read, control);
     stances.read.every_space = true;
@@ -37,14 +33,12 @@ fn outside() -> Placement {
     Placement::default()
 }
 
-/// Every value of both keys.
 fn every_key_pair() -> impl Iterator<Item = (Acting, Acting)> {
     VALUES
         .into_iter()
         .flat_map(|read| VALUES.into_iter().map(move |control| (read, control)))
 }
 
-/// Every placement a space can take.
 fn every_placement() -> impl Iterator<Item = Placement> {
     let bools = [false, true];
     bools.into_iter().flat_map(move |own_subtree| {
@@ -58,7 +52,6 @@ fn every_placement() -> impl Iterator<Item = Placement> {
     })
 }
 
-/// Every stance a caller can hold, the root's and a scoped caller's.
 fn every_stances() -> impl Iterator<Item = Stances> {
     every_key_pair().flat_map(|(read, control)| {
         [false, true].into_iter().flat_map(move |read_every| {
@@ -180,8 +173,6 @@ fn an_answer_asks_only_under_its_own_questions_key_where_that_key_proposes() {
     }
 }
 
-/// Whether `stances` answers yes to `question` for every space, which
-/// `granted` may let the command take through space 0.
 fn everywhere(stances: Stances, question: Question, granted: Option<&Grant>) -> bool {
     stances.answer(question, Placement::of_root(granted)) == Answer::Yes
 }

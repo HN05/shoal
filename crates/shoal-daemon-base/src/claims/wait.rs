@@ -22,8 +22,6 @@ impl Claims {
         }
     }
 
-    /// Use this for a decision that fits in one transaction and needs no
-    /// claim of its own.
     pub async fn write_unclaimed<T, F>(&self, wanted: Wanted, operation: F) -> Result<T>
     where
         T: Send + 'static,

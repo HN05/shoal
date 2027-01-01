@@ -1,5 +1,3 @@
-//! The units of work that took this run's claims, so that a wait for one
-//! names its holder.
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -11,7 +9,6 @@ use super::ClaimId;
 #[derive(Clone, Default)]
 pub(super) struct Takers(Arc<Mutex<BTreeMap<ClaimId, UnitName>>>);
 
-/// Names the unit that took a claim until the claim drops.
 pub(super) struct Taker {
     claim: ClaimId,
     among: Takers,
@@ -29,7 +26,6 @@ impl Takers {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Name the current unit as the taker of `claim`, none outside a unit.
     pub(super) fn add_current(&self, claim: ClaimId) -> Option<Taker> {
         let unit = Activity::of_unit()?;
         self.names().insert(claim, UnitName::from(&unit));

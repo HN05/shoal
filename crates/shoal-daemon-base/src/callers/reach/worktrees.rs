@@ -6,8 +6,6 @@ use shoal_protocol::model::Access;
 
 use super::{Answer, Placement, Question, Stances};
 
-/// A space's access to a worktree, as the subsystem that keeps accesses
-/// reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpaceAccess {
     pub space: SpaceId,
@@ -16,7 +14,6 @@ pub struct SpaceAccess {
 }
 
 impl SpaceAccess {
-    /// The accessor this access makes of a space that lies at `placement`.
     pub fn at(self, placement: Placement) -> Accessor {
         Accessor {
             space: self.space,
@@ -27,8 +24,6 @@ impl SpaceAccess {
     }
 }
 
-/// A space with access to the worktree a question names, with where it
-/// lies for the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accessor {
     pub space: SpaceId,
@@ -37,19 +32,13 @@ pub struct Accessor {
     pub placement: Placement,
 }
 
-/// What a question about a worktree reads of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessedWorktree {
     pub id: WorktreeId,
-    /// Each space with access to it.
     pub accessors: Vec<Accessor>,
-    /// What approvals of the caller's command take of the worktree itself,
-    /// by its ID; it lies in no subtree.
     pub granted: Placement,
 }
 
-/// An access the caller gives the space `to`, which lies for the caller as
-/// `placement` says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Giving {
     pub to: SpaceId,
@@ -58,8 +47,6 @@ pub struct Giving {
     pub hold: bool,
 }
 
-/// What the caller may do: at once, once approvals of its command take
-/// what `Ask` names, or not at all, as the permission in `No` denies.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Decision {
     Yes,
@@ -68,8 +55,6 @@ pub enum Decision {
 }
 
 impl Decision {
-    /// Both this decision and `other`: no where either is no, else what
-    /// both ask.
     fn and(self, other: Self) -> Self {
         match (self, other) {
             (Self::No(key), _) | (_, Self::No(key)) => Self::No(key),
@@ -86,7 +71,6 @@ impl Decision {
         }
     }
 
-    /// The decision `answer` gives to `question` about `reached`.
     fn of(answer: Answer, question: Question, reached: Reached) -> Self {
         match answer {
             Answer::Yes => Self::Yes,
@@ -96,15 +80,10 @@ impl Decision {
     }
 }
 
-/// Whether the caller removes a worktree for every space that holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Removal {
     Yes,
-    /// Once approvals take each holder that `Ask` names.
     Ask(Vec<Asking>),
-    /// Not while the holders `others` hold it, which the caller may not
-    /// control as its permission `denied_by` says: they release it
-    /// themselves.
     Refused {
         others: Vec<SpaceId>,
         denied_by: PermissionKey,
@@ -112,26 +91,16 @@ pub enum Removal {
 }
 
 impl Stances {
-    /// Whether the caller reads `worktree`: as it reads any space with
-    /// access to it, or as an approval takes the worktree. An approval
-    /// asked binds the worktree.
     pub fn reads_worktree(&self, worktree: &AccessedWorktree) -> Decision {
         self.through(worktree, Question::Read, |_| true)
     }
 
-    /// Whether the caller controls `worktree`, which write access and holds
-    /// need: as it controls a space with write access to it, or as an
-    /// approval takes the worktree.
     pub fn controls_worktree(&self, worktree: &AccessedWorktree) -> Decision {
         self.through(worktree, Question::Control, |accessor| {
             accessor.access == Access::Write
         })
     }
 
-    /// Whether the caller gives a space access to `worktree` as `giving`
-    /// says: it controls that space, and reads the worktree for read access
-    /// without a hold, else controls it, so access passed on is never wider
-    /// than one the caller has itself.
     pub fn gives_access(&self, worktree: &AccessedWorktree, giving: &Giving) -> Decision {
         let to = self.answer(Question::Control, giving.placement);
         let to = Decision::of(to, Question::Control, giving.to.clone().into());
@@ -142,8 +111,6 @@ impl Stances {
         to.and(needed)
     }
 
-    /// Whether the caller removes `worktree` for every space: it controls
-    /// each space that holds it. An approval asked binds each holder.
     pub fn removes_worktree(&self, worktree: &AccessedWorktree) -> Removal {
         let (mut asking, mut others, mut denied_by) = (Vec::new(), Vec::new(), None);
         for holder in worktree.accessors.iter().filter(|accessor| accessor.hold) {
@@ -166,10 +133,6 @@ impl Stances {
         }
     }
 
-    /// The answer to `question` for `worktree` through the spaces with
-    /// access to it that `counts` keeps: yes where any is yes, else what
-    /// the worktree itself would ask. A worktree no such space reaches lies
-    /// outside every subtree.
     fn through(
         &self,
         worktree: &AccessedWorktree,
@@ -187,7 +150,6 @@ impl Stances {
     }
 }
 
-/// The answer of `a` and `b` that lets the caller do more.
 fn better(a: Answer, b: Answer) -> Answer {
     let rank = |answer: &Answer| match answer {
         Answer::Yes => 2,

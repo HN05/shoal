@@ -59,7 +59,6 @@ fn no(reason: Reason) -> Verdict {
     Verdict::No(reason.into())
 }
 
-/// Every target a request can name.
 fn every_target() -> impl Iterator<Item = Target> {
     let bools = [false, true];
     bools.into_iter().flat_map(move |own_subtree| {

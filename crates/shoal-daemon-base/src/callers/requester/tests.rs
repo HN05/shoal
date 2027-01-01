@@ -41,8 +41,6 @@ fn only_the_root_reads_and_controls_every_space_unasked() {
     assert!(root().controls_every_space());
 }
 
-/// Each question the root's own act answers otherwise than a scoped
-/// caller's, by name.
 fn roots_own_acts(requester: &Caller) -> Vec<(&'static str, bool)> {
     vec![
         ("confirms_on_terminal", requester.confirms_on_terminal()),

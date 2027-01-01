@@ -3,7 +3,6 @@ use shoal_protocol::config::permissions::Acting;
 use super::super::Stance;
 use super::*;
 
-/// A scoped caller's stances, with the given value of each key.
 fn scoped(read: Acting, control: Acting) -> Stances {
     let stance = |key| Stance {
         every_space: false,
@@ -15,19 +14,14 @@ fn scoped(read: Acting, control: Acting) -> Stances {
     }
 }
 
-/// A caller of the default modes: it reads every space and controls only
-/// its subtree.
 fn agent() -> Stances {
     scoped(Acting::Direct, Acting::Deny)
 }
 
-/// A caller that keeps both questions to its subtree, as the system mode
-/// does.
 fn confined() -> Stances {
     scoped(Acting::Deny, Acting::Deny)
 }
 
-/// A caller that asks approval for whatever lies outside its subtree.
 fn asking() -> Stances {
     scoped(Acting::Propose, Acting::Propose)
 }
@@ -63,7 +57,6 @@ fn accessor(id: &str, access: Access, hold: bool, placement: Placement) -> Acces
     }
 }
 
-/// The worktree `w`, with `accessors`, which no approval takes.
 fn worktree(accessors: Vec<Accessor>) -> AccessedWorktree {
     AccessedWorktree {
         id: WorktreeId::from("w".to_owned()),
@@ -72,7 +65,6 @@ fn worktree(accessors: Vec<Accessor>) -> AccessedWorktree {
     }
 }
 
-/// A worktree the space `owner`, lying at `placement`, writes and holds.
 fn held_by(owner: &str, placement: Placement) -> AccessedWorktree {
     worktree(vec![accessor(owner, Access::Write, true, placement)])
 }
@@ -109,7 +101,6 @@ fn only_a_writer_the_caller_controls_lets_it_control_the_worktree() {
         accessor("other", Access::Write, true, outside()),
         accessor("mine", Access::Read, true, own()),
     ]);
-    // Its own space only reads the worktree, even holding it.
     assert_eq!(
         agent().controls_worktree(&read_inside),
         Decision::No(PermissionKey::ControlAnySpace)
@@ -170,7 +161,6 @@ fn a_writer_passes_write_access_to_a_space_it_controls_without_asking_the_others
     ]);
     let child = giving("child", own(), Access::Write, true);
     assert_eq!(agent().gives_access(&shared, &child), Decision::Yes);
-    // A space outside its subtree takes nothing from it.
     let stranger = giving("stranger", outside(), Access::Write, false);
     assert_eq!(
         agent().gives_access(&shared, &stranger),
@@ -240,7 +230,6 @@ fn removal_needs_control_of_every_holder_and_names_the_others() {
         }])
     );
     assert_eq!(root().removes_worktree(&shared), Removal::Yes);
-    // A space without a hold keeps nothing from removal.
     let own_alone = worktree(vec![
         accessor("mine", Access::Write, true, own()),
         accessor("reader", Access::Read, false, outside()),
@@ -248,7 +237,6 @@ fn removal_needs_control_of_every_holder_and_names_the_others() {
     assert_eq!(agent().removes_worktree(&own_alone), Removal::Yes);
 }
 
-/// Every placement a space can take.
 fn every_placement() -> impl Iterator<Item = Placement> {
     let bools = [false, true];
     bools.into_iter().flat_map(move |own_subtree| {
