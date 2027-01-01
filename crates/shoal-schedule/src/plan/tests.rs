@@ -224,11 +224,13 @@ fn beside_agents_alone_likely_demand_decides_whether_measured_room_does() {
     assert_eq!(first(11), [no_room, Place::Start]);
 }
 
+const ONE_BOOKED: Most = Most { booked: 1, ..MOST };
+
 #[test]
 fn work_behind_the_bookings_starts_only_where_it_fits_now() {
     let running = [runs(20, Some(6))];
     let entries = [build(20, 4), build(20, 4), build(2, 9), build(4, 9)];
-    let plans = plan_most(1, MACHINE, &running, &entries);
+    let plans = plan_most(ONE_BOOKED, MACHINE, &running, &entries);
     let behind = Place::Unbooked(Unbooked::Behind(Work::Waiting(0)));
     let expected = [
         booked(6, &[Work::Running(0)]),
@@ -244,7 +246,7 @@ fn work_passes_an_overdue_entry_past_the_bookings_unless_it_would_delay_it() {
     let running = [runs(20, Some(6))];
     let plans = |lasts| {
         let entries = [build(20, 4), overdue(build(20, 4)), build(4, lasts)];
-        plan_most(1, MACHINE, &running, &entries)
+        plan_most(ONE_BOOKED, MACHINE, &running, &entries)
     };
     let expected = [
         booked(6, &[Work::Running(0)]),
@@ -255,9 +257,32 @@ fn work_passes_an_overdue_entry_past_the_bookings_unless_it_would_delay_it() {
     let after_the_passed = Place::Unbooked(Unbooked::Behind(Work::Waiting(1)));
     let entries = [build(20, 4), overdue(build(22, 4)), build(4, 11)];
     assert_eq!(
-        plan_most(1, MACHINE, &running, &entries)[2],
+        plan_most(ONE_BOOKED, MACHINE, &running, &entries)[2],
         after_the_passed
     );
+}
+
+#[test]
+fn work_behind_more_overdue_work_than_a_pass_plans_waits_for_its_turn() {
+    let plans = |running: &[Running], waiting: &[Waiting]| {
+        plan_most(Most { overdue: 1, ..MOST }, MACHINE, running, waiting)
+    };
+    let (large, small) = (overdue(build(20, 4)), overdue(build(1, 1)));
+    let behind = |place| Place::Unbooked(Unbooked::Behind(Work::Waiting(place)));
+    let after = |place| vec![booked(6, &[Work::Running(0)]), behind(place), behind(place)];
+    let running = [runs(20, Some(6))];
+
+    let held = [large.clone(), small.clone(), build(1, 1)];
+    assert_eq!(plans(&running, &held), after(0));
+
+    let urgent = build(1, 1);
+    let with_urgent = [&[urgent][..], &held].concat();
+    let places = plans(&running, &with_urgent);
+    assert_eq!(places[0], Place::Start);
+    assert_eq!(places[1..], after(1));
+
+    let once_it_started = plans(&[runs(20, Some(4))], &held[1..]);
+    assert_eq!(once_it_started, [Place::Start, Place::Start]);
 }
 
 /// The build fits only until the overdue entry starts.
@@ -377,7 +402,10 @@ fn nothing_passes_overdue_work_too_large_for_the_machine_until_it_was_cleared() 
     assert_eq!(second(cleared), Place::Start);
     let entries = [overdue(build(30, 5)), build(1, 1)];
     let behind = Place::Unbooked(Unbooked::Behind(Work::Waiting(0)));
-    assert_eq!(plan_most(1, MACHINE, &running, &entries)[1], behind);
+    assert_eq!(
+        plan_most(ONE_BOOKED, MACHINE, &running, &entries)[1],
+        behind
+    );
 }
 
 #[test]
@@ -850,17 +878,17 @@ proptest! {
         ),
         free in 0_u64..=24,
         millicores in prop::option::of(0_u64..8000),
-        most_booked in 1_usize..5,
+        (booked, overdue) in (1_usize..5, 1_usize..5),
     ) {
         let waiting: Vec<Waiting> = (waiting.into_iter())
-            .map(|(mut need, unfamiliar, overdue, cleared, uses)| {
+            .map(|(mut need, unfamiliar, is_overdue, cleared, uses)| {
                 need.demand.millicores = Some(flat(uses));
                 Waiting {
                     late: false,
                     grown: false,
                     need,
                     unfamiliar,
-                    overdue_since: overdue.then_some(NOW),
+                    overdue_since: is_overdue.then_some(NOW),
                     cleared,
                 }
             })
@@ -869,7 +897,7 @@ proptest! {
         let fits = |entry: &Waiting| entry.need.demand.memory.likely.highest() <= left;
         let agents = Agents { memory: held, millicores: used };
         let room = Room { free, millicores, agents, ..SMALL };
-        let places = plan_most(most_booked, room, &[], &waiting);
+        let places = plan_most(Most { booked, overdue }, room, &[], &waiting);
         if held <= SMALL.memory && waiting.iter().any(fits) {
             prop_assert!(places.contains(&Place::Start), "{places:?}");
         }
@@ -893,7 +921,7 @@ proptest! {
     /// time all that ran at that point have ended. Forecasts of ends may grow
     /// while builds run.
     #[test]
-    fn no_stream_of_later_arrivals_holds_an_entry_up_once_it_overdue(
+    fn no_stream_of_later_arrivals_holds_an_entry_up_once_it_is_overdue(
         held in 0_u64..10,
         running in prop::collection::vec(simulated(6), 0..3),
         first in simulated(14),

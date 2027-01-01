@@ -18,9 +18,21 @@ pub use renewed::times_differ;
 use claim::Claim;
 use ledger::{Earliest, Kept, Ledger};
 
-/// The entries that a plan books or keeps room for, besides the overdue ones.
-/// Those behind them start where they fit now, and get no booking.
-const MOST_BOOKED: usize = 50;
+const MOST: Most = Most {
+    booked: 50,
+    overdue: 200,
+};
+
+/// How many waiting entries a pass keeps room for, so that it stays quick in a
+/// long queue.
+#[derive(Debug, Clone, Copy)]
+struct Most {
+    /// Behind this many, only overdue ones are booked. The others start where
+    /// they fit now.
+    booked: usize,
+    /// Behind this many overdue ones, all others wait.
+    overdue: usize,
+}
 
 /// What agents and other programs hold and use. They stay for as long as they
 /// like, so no entry waits for them to give it back.
@@ -198,40 +210,38 @@ pub enum Unbooked {
     /// It may need all that agents leave, or more, and the machine was cleared
     /// for it once. It holds nothing back until it fits.
     ClearedBefore,
-    /// It is behind this work in a queue too long to book whole, and does not
-    /// fit now or would pass overdue work that has no room kept for it.
+    /// It is behind this work in a queue too long to plan whole, and does not
+    /// fit now or could pass overdue work.
     Behind(Work),
 }
 
 /// The place of each of `waiting`, in their order.
 pub fn plan(room: Room, running: &[Running], waiting: &[Waiting]) -> Vec<Place> {
-    plan_most(MOST_BOOKED, room, running, waiting)
+    plan_most(MOST, room, running, waiting)
 }
 
-fn plan_most(
-    most_booked: usize,
-    room: Room,
-    running: &[Running],
-    waiting: &[Waiting],
-) -> Vec<Place> {
+fn plan_most(most: Most, room: Room, running: &[Running], waiting: &[Waiting]) -> Vec<Place> {
     let claims = claim::claims(room, waiting);
     let mut planner = Planner::new(room.beside_agents(), running);
-    let mut booked = 0;
+    let (mut booked, mut overdue) = (0, 0);
     let mut last: Option<Work> = None;
     (waiting.iter().zip(&claims).enumerate())
         .map(|(index, (entry, claim))| {
             let work = Work::Waiting(index);
             let entry = Entry { work, entry, claim };
-            if let Some(behind) = last
-                && booked >= most_booked
-                && !entry.protected()
-            {
-                let behind = Place::Unbooked(Unbooked::Behind(behind));
-                return planner.place_now(entry).unwrap_or(behind);
+            if let Some(last) = last {
+                let behind = Place::Unbooked(Unbooked::Behind(last));
+                if overdue >= most.overdue {
+                    return behind;
+                }
+                if booked >= most.booked && !entry.protected() {
+                    return planner.place_now(entry).unwrap_or(behind);
+                }
             }
             let place = planner.place(entry);
             if entry.holds_back(&place) {
                 booked += 1;
+                overdue += usize::from(entry.protected());
                 last = Some(work);
             }
             place

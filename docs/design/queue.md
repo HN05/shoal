@@ -750,8 +750,11 @@ still follows [Bookings](#bookings) above.
   at most, by as long as the builds then running take.
 - **Measured room.** A start needs room measured free as well as forecast.
   While that is short, the entry keeps its claim on what running builds free.
-- **Long queues.** A pass books a limited number of entries, and every overdue
-  one. The others behind them start only where they fit now.
+- **Long queues.** A pass books a limited number of entries, and the overdue
+  ones behind them. The others there start only where they fit now. Behind a
+  limited number of overdue entries, all others wait for those to start. The
+  `plan_cost` example times a pass, which should take at most 50 ms at p99
+  with 500 entries waiting.
 
 ### Replay
 
