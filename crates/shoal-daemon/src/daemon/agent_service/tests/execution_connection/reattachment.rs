@@ -1,7 +1,10 @@
 //! What a reattaching wrapper hears when the daemon refuses it or cannot
 //! decide, and how an end the store refused reaches its record.
-use super::read;
-use crate::daemon::execution_connection::{ExecutionContext, execute, reattach};
+use super::{
+    read,
+    registering::{Registered, read_started, register_slowly},
+};
+use crate::daemon::execution_connection::{ExecutionContext, reattach};
 use crate::daemon::test_support::{manager, repository};
 use crate::daemon::{Manager, executions::ExecutionKind, scope::Caller};
 use crate::process::identity::Identity;
@@ -45,36 +48,31 @@ async fn running_command(manager: &Arc<Manager>, root: &std::path::Path) -> Comm
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper: wrapper.clone(),
-            kind: ExecutionKind::Command,
-            agent: None,
-            recover: false,
-            reattach: true,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            publish: false,
-            caller: Caller::root().clone(),
-            queue_entry: None,
-            cache_claim: None,
-            demo: None,
-            origin: None,
-            merge: None,
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let response: Response = read(&mut wrapper_side).await;
-    let Body::Execution(plan) = response.body else {
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper: wrapper.clone(),
+        kind: ExecutionKind::Command,
+        agent: None,
+        recover: false,
+        reattach: true,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        publish: false,
+        caller: Caller::root().clone(),
+        queue_entry: None,
+        cache_claim: None,
+        demo: None,
+        origin: None,
+        merge: None,
+    };
+    let Registered {
+        reply,
+        mut wrapper_side,
+        executing,
+    } = register_slowly(manager, 1, context).await;
+    let Body::Execution(plan) = reply else {
         panic!("the command was not registered");
     };
     let started = ExecutionEvent::Started {
@@ -88,7 +86,7 @@ async fn running_command(manager: &Arc<Manager>, root: &std::path::Path) -> Comm
     protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
-    assert!(matches!(read(&mut wrapper_side).await, Control::Started));
+    read_started(&mut wrapper_side).await;
     Command {
         workspace,
         wrapper_side,

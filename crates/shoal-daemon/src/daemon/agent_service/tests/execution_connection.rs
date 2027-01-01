@@ -6,6 +6,7 @@ use crate::protocol::{
     self, Body, Control, ErrorCode, ExecutionEvent, Reattach, Response, ScopeMemory,
 };
 use anyhow::Result;
+use registering::{Registered, StalledStore, read_started, register, register_slowly};
 use shoal_core::test_support::stalls::guard;
 use shoal_protocol::agent_ends::{EndingSignal, SessionEnd, SignalTarget};
 use shoal_protocol::executions::TrackedAgent;
@@ -36,49 +37,40 @@ async fn scoped_merge_answers_with_its_approval_request() {
         .create_workspace(&repo.id, "merger".into(), None, None, None)
         .await
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        3,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper: crate::process::identity::capture(std::process::id())
-                .unwrap()
-                .unwrap(),
-            kind: ExecutionKind::Merge,
-            agent: None,
-            recover: false,
-            reattach: false,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-            caller: Caller {
-                space_id: workspace.id.clone(),
-                execution: None,
-                granted: None,
-                access: Access::Full,
-                vouched: None,
-                device: None,
-            },
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper: crate::process::identity::capture(std::process::id())
+            .unwrap()
+            .unwrap(),
+        kind: ExecutionKind::Merge,
+        agent: None,
+        recover: false,
+        reattach: false,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+        caller: Caller {
+            space_id: workspace.id.clone(),
+            execution: None,
+            granted: None,
+            access: Access::Full,
+            vouched: None,
+            device: None,
         },
-        manager.gates.owned_operation().await,
-    ));
-    let response: Response = read(&mut BufReader::new(client)).await;
-    guard("the execution's end", executing)
+    };
+    let reply = register_slowly(&manager, 3, context)
         .await
-        .unwrap()
-        .unwrap();
-    let Body::ApprovalRequest(request) = response.body else {
-        panic!("merge was not held for approval: {:?}", response.body);
+        .final_reply()
+        .await;
+    let Body::ApprovalRequest(request) = reply else {
+        panic!("merge was not held for approval: {reply:?}");
     };
     assert_eq!(request.target, crate::daemon::approvals::Target::Merge);
     let notifications = manager.notifications.list(true, 10).await.unwrap();
@@ -157,37 +149,32 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     let response: Response = read(&mut capable).await;
     assert!(matches!(response.body, Body::Ok) && response.id == 7);
     // A wrapper that cannot reattach, registered over the same protocol.
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        8,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper: wrapper.clone(),
-            kind: ExecutionKind::Command,
-            agent: None,
-            recover: false,
-            reattach: false,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-            caller: Caller::root().clone(),
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut legacy = BufReader::new(client);
-    let response: Response = read(&mut legacy).await;
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper: wrapper.clone(),
+        kind: ExecutionKind::Command,
+        agent: None,
+        recover: false,
+        reattach: false,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+        caller: Caller::root().clone(),
+    };
+    let Registered {
+        reply,
+        wrapper_side: mut legacy,
+        executing,
+    } = register_slowly(&manager, 8, context).await;
     assert!(!(manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
-    let Body::Execution(plan) = response.body else {
+    let Body::Execution(plan) = reply else {
         panic!("execution was not registered");
     };
     protocol::write(
@@ -203,7 +190,7 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     )
     .await
     .unwrap();
-    assert!(matches!(read(&mut legacy).await, Control::Started));
+    read_started(&mut legacy).await;
     let shutdown = tokio::spawn({
         let manager = manager.clone();
         async move { manager.agents.stop_for_shutdown(&*manager).await }
@@ -278,36 +265,31 @@ async fn registered_command(manager: &Arc<Manager>, root: &std::path::Path) -> R
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper: wrapper.clone(),
-            kind: ExecutionKind::Command,
-            agent: None,
-            recover: false,
-            reattach: true,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            caller: Caller::root().clone(),
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let response: Response = read(&mut wrapper_side).await;
-    assert!(matches!(response.body, Body::Execution(_)));
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper: wrapper.clone(),
+        kind: ExecutionKind::Command,
+        agent: None,
+        recover: false,
+        reattach: true,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        caller: Caller::root().clone(),
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+    };
+    let Registered {
+        reply,
+        wrapper_side,
+        executing,
+    } = register_slowly(manager, 1, context).await;
+    assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     let started = ExecutionEvent::Started {
         account: None,
         child: None,
@@ -350,7 +332,7 @@ async fn running_executions_leave_daemon_operations_idle() {
     protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
-    assert!(matches!(read(&mut wrapper_side).await, Control::Started));
+    read_started(&mut wrapper_side).await;
     // An update can take every operation while the command still runs.
     let update = guard("the gates' quiescence", manager.gates.quiesce()).await;
     // A command exiting meanwhile reports to the replacement daemon.
@@ -393,37 +375,32 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
         .unwrap()
         .unwrap();
     // A wrapper of an earlier release reported no place.
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper,
-            kind: ExecutionKind::Command,
-            agent: None,
-            recover: false,
-            reattach: true,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            caller: Caller::root().clone(),
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let response: Response = read(&mut wrapper_side).await;
-    let Body::Execution(registered) = response.body else {
-        panic!("execution was not registered: {:?}", response.body);
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper,
+        kind: ExecutionKind::Command,
+        agent: None,
+        recover: false,
+        reattach: true,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        caller: Caller::root().clone(),
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+    };
+    let Registered {
+        reply,
+        mut wrapper_side,
+        executing,
+    } = register_slowly(&manager, 1, context).await;
+    let Body::Execution(registered) = reply else {
+        panic!("execution was not registered: {reply:?}");
     };
     let origin = crate::sessions::Origin::created(crate::sessions::HostName::Zmx, "agent".into());
     protocol::write(
@@ -486,40 +463,31 @@ async fn refused_agent(manager: &Arc<Manager>, workspace: &crate::model::Workspa
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper,
-            kind: ExecutionKind::Command,
-            agent: Some(shoal_protocol::executions::TrackedAgent::named("claude")),
-            recover: true,
-            reattach: false,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            caller: Caller::root().clone(),
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let response: Response = read(&mut BufReader::new(client)).await;
-    guard("the execution's end", executing)
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper,
+        kind: ExecutionKind::Command,
+        agent: Some(shoal_protocol::executions::TrackedAgent::named("claude")),
+        recover: true,
+        reattach: false,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        caller: Caller::root().clone(),
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+    };
+    let reply = register_slowly(manager, 1, context)
         .await
-        .unwrap()
-        .unwrap();
-    let Body::Error { message, .. } = response.body else {
-        panic!("the agent was admitted: {:?}", response.body);
+        .final_reply()
+        .await;
+    let Body::Error { message, .. } = reply else {
+        panic!("the agent was admitted: {reply:?}");
     };
     let executions = ids(manager
         .spaces
@@ -602,50 +570,31 @@ async fn no_agent_starts_in_a_workspace_a_chats_agent_moves_to() {
     assert!(refused.contains("moves to its worktree"), "{refused}");
 }
 
-/// The daemon's first answer to a command in `workspace` whose wrapper
-/// cannot reattach, as `shoal setup` and merges register, and the task
-/// serving it.
-async fn register_unattachable(
-    manager: &Arc<Manager>,
-    workspace: &crate::model::Workspace,
-) -> (
-    Body,
-    BufReader<UnixStream>,
-    tokio::task::JoinHandle<Result<()>>,
-) {
+/// A command in `workspace` whose wrapper cannot reattach, as `shoal setup`
+/// and merges register.
+fn unattachable(workspace: &crate::model::Workspace) -> ExecutionContext {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        9,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper,
-            kind: ExecutionKind::Command,
-            agent: None,
-            recover: false,
-            reattach: false,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-            caller: Caller::root().clone(),
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut client = BufReader::new(client);
-    let response: Response = read(&mut client).await;
-    (response.body, client, executing)
+    ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper,
+        kind: ExecutionKind::Command,
+        agent: None,
+        recover: false,
+        reattach: false,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+        caller: Caller::root().clone(),
+    }
 }
 
 #[tokio::test]
@@ -662,13 +611,16 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
         .await
         .unwrap();
     let _held = manager.gates.hold_back(crate::protocol::Exit::Restart);
-    let (body, _client, executing) = register_unattachable(&manager, &workspace).await;
-    let Body::Error { code, .. } = body else {
-        panic!("the command was registered");
+    // The refusal waits for no slow work, so no keepalive comes first.
+    let reply = register(&manager, 9, unattachable(&workspace))
+        .await
+        .final_reply()
+        .await;
+    let Body::Error { code, .. } = reply else {
+        panic!("the command was registered: {reply:?}");
     };
     assert_eq!(code, ErrorCode::Exiting);
     assert!((manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
-    let _ = guard("the execution's end", executing).await;
 
     // The setup of an operation the exit waits for still registers.
     let spec = crate::protocol::operations::OperationSpec::Prepare {
@@ -681,22 +633,23 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
         .start_operation(&manager.daemon(), spec, None, Caller::root())
         .await
         .unwrap();
-    let (body, _client, executing) = register_unattachable(&manager, &workspace).await;
-    assert!(matches!(body, Body::Execution(_)), "{body:?}");
+    let registered = register_slowly(&manager, 9, unattachable(&workspace)).await;
+    let reply = &registered.reply;
+    assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     assert!(!(manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
-    executing.abort();
+    registered.executing.abort();
     crate::daemon::operations::fake::take(&operation).exit(0);
 }
 
 /// The next status report `wrapper` receives, past its start's
-/// acknowledgement.
+/// acknowledgement and the keepalives before it.
 async fn next_status(
     wrapper: &mut BufReader<UnixStream>,
 ) -> shoal_protocol::program_status::ProgramStatus {
     loop {
         match read(wrapper).await {
             Control::ProgramStatus { status } => return status,
-            Control::Started => {}
+            Control::Keepalive | Control::Started => {}
             control => panic!("expected a status report, got {control:?}"),
         }
     }
@@ -719,36 +672,31 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper: wrapper.clone(),
-            kind: ExecutionKind::Command,
-            agent: Some(TrackedAgent::named("codex")),
-            recover: false,
-            reattach: false,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-            caller: Caller::root().clone(),
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let response: Response = read(&mut wrapper_side).await;
-    assert!(matches!(response.body, Body::Execution(_)));
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper: wrapper.clone(),
+        kind: ExecutionKind::Command,
+        agent: Some(TrackedAgent::named("codex")),
+        recover: false,
+        reattach: false,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+        caller: Caller::root().clone(),
+    };
+    let Registered {
+        reply,
+        mut wrapper_side,
+        executing,
+    } = register_slowly(&manager, 1, context).await;
+    assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     protocol::write(
         wrapper_side.get_mut(),
         &ExecutionEvent::Started {
@@ -870,6 +818,7 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
 mod checkpoints;
 mod outdated_wrapper;
 mod reattachment;
+mod registering;
 mod registration;
 mod removals;
 mod restart_steps;
@@ -887,19 +836,7 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
         started,
         ..
     } = registered_command(&manager, root.path()).await;
-    let (entered, stalled) = tokio::sync::oneshot::channel();
-    let (release, released) = std::sync::mpsc::channel::<()>();
-    let store = manager.store.clone();
-    let busy = tokio::spawn(async move {
-        store
-            .write(move |_| {
-                let _ = entered.send(());
-                let _ = released.recv();
-                Ok(())
-            })
-            .await
-    });
-    guard("the stalled request", stalled).await.unwrap();
+    let store = StalledStore::stall(&manager).await;
     // The paused clock reaches the keepalive while the store stays busy.
     tokio::time::pause();
     protocol::write(wrapper_side.get_mut(), &started)
@@ -907,18 +844,8 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
         .unwrap();
     assert!(matches!(read(&mut wrapper_side).await, Control::Keepalive));
     tokio::time::resume();
-    release.send(()).unwrap();
-    guard("the busy execution's end", busy)
-        .await
-        .unwrap()
-        .unwrap();
-    let acknowledged = loop {
-        match read(&mut wrapper_side).await {
-            Control::Keepalive => {}
-            control => break control,
-        }
-    };
-    assert!(matches!(acknowledged, Control::Started), "{acknowledged:?}");
+    store.release().await;
+    read_started(&mut wrapper_side).await;
     finish(&mut wrapper_side).await;
     guard("the execution's end", executing)
         .await
@@ -994,36 +921,31 @@ async fn register_agent_in(
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    let (client, server) = UnixStream::pair().unwrap();
-    let executing = tokio::spawn(execute(
-        server,
-        1,
-        manager.agents.clone(),
-        manager.clone(),
-        ExecutionContext {
-            worktree: None,
-            space: SpaceSelector::id(&workspace.id),
-            wrapper,
-            kind: ExecutionKind::Command,
-            agent: Some(TrackedAgent::named("claude")),
-            recover,
-            reattach: true,
-            job: false,
-            jobserver: false,
-            shoal_run: false,
-            cache_claim: None,
-            publish: false,
-            caller: Caller::root().clone(),
-            queue_entry: None,
-            demo: None,
-            origin: None,
-            merge: None,
-        },
-        manager.gates.owned_operation().await,
-    ));
-    let mut wrapper_side = BufReader::new(client);
-    let response: Response = read(&mut wrapper_side).await;
-    let Body::Execution(plan) = response.body else {
+    let context = ExecutionContext {
+        worktree: None,
+        space: SpaceSelector::id(&workspace.id),
+        wrapper,
+        kind: ExecutionKind::Command,
+        agent: Some(TrackedAgent::named("claude")),
+        recover,
+        reattach: true,
+        job: false,
+        jobserver: false,
+        shoal_run: false,
+        cache_claim: None,
+        publish: false,
+        caller: Caller::root().clone(),
+        queue_entry: None,
+        demo: None,
+        origin: None,
+        merge: None,
+    };
+    let Registered {
+        reply,
+        wrapper_side,
+        executing,
+    } = register_slowly(manager, 1, context).await;
+    let Body::Execution(plan) = reply else {
         panic!("agent execution was not registered");
     };
     RunningAgent {
@@ -1054,10 +976,7 @@ impl RunningAgent {
             reports_status: false,
         })
         .await;
-        assert!(matches!(
-            read(&mut self.wrapper_side).await,
-            Control::Started
-        ));
+        read_started(&mut self.wrapper_side).await;
     }
 
     async fn send(&mut self, event: &ExecutionEvent) {
