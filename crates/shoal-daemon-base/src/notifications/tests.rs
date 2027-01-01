@@ -1,5 +1,5 @@
 use super::*;
-use crate::alerts::RETAINED;
+use crate::alerts::KEPT_READ_ALERTS;
 
 struct Nobody;
 
@@ -34,7 +34,7 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
         notifications.notify(&Nobody, NewAlert::shoal(kind, About::default(), message))
     };
     notify(AlertKind::SpaceRemoved, "keep unread".into()).await;
-    for i in 0..RETAINED + 5 {
+    for i in 0..KEPT_READ_ALERTS + 5 {
         notify(AlertKind::AgentExited, format!("exit {i}")).await;
     }
     notifications
@@ -47,7 +47,7 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
         .unwrap();
     notify(AlertKind::AgentExited, "final".into()).await;
     let all = notifications.list(false, u32::MAX).await.unwrap();
-    assert_eq!(all.len(), RETAINED + 1);
+    assert_eq!(all.len(), KEPT_READ_ALERTS + 1);
     assert_eq!(all[0].message, "keep unread");
     assert_eq!(all[1].message, "exit 6");
     assert_eq!(all.iter().filter(|n| !n.read).count(), 2);
@@ -67,18 +67,18 @@ async fn pruning_keeps_a_read_alert_that_another_machine_may_have_unread() {
             mark_read_where(tx, |_| true);
             let place = get(&tx.state(), read[0]).unwrap().seq;
             sharing::send_to_machine(tx, place, &"laptop".into(), "here:1".into())?;
-            for _ in 0..RETAINED {
+            for _ in 0..KEPT_READ_ALERTS {
                 insert(tx, None, &alert, false)?;
             }
-            assert_eq!(alerts::every(&tx.state()).len(), RETAINED + 1);
+            assert_eq!(alerts::every(&tx.state()).len(), KEPT_READ_ALERTS + 1);
             Ok(read)
         })
         .await
         .unwrap();
     let state = notifications.store.state();
     assert_eq!(read.map(|id| get(&state, id).is_some()), [true, false]);
-    assert_eq!(alerts::every(&state).len(), RETAINED + 1);
-    assert_eq!(alerts::unread_of(&state, None).len(), RETAINED);
+    assert_eq!(alerts::every(&state).len(), KEPT_READ_ALERTS + 1);
+    assert_eq!(alerts::unread_of(&state, None).len(), KEPT_READ_ALERTS);
 }
 
 fn kept_on(machine: &str, id: i64, created_at: i64) -> Alert {

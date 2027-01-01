@@ -14,7 +14,7 @@ pub use tracing;
 mod line;
 mod subscriber;
 
-const SLOW: Duration = Duration::from_secs(60);
+const REPORTED_AFTER: Duration = Duration::from_secs(60);
 
 /// The subscriber drops a line it cannot write: a full disk must not end the
 /// task that logs, as `eprintln!` would.
@@ -30,11 +30,11 @@ pub async fn when_slow<T>(what: &str, work: impl Future<Output = T>) -> T {
     let mut work = std::pin::pin!(work);
     tokio::select! {
         output = &mut work => return output,
-        () = tokio::time::sleep(SLOW) => {
+        () = tokio::time::sleep(REPORTED_AFTER) => {
             let waits = (slow_record::current_wait())
                 .map(|wait| format!(", waiting for {wait}"))
                 .unwrap_or_default();
-            log!("{what} still running after {}{waits}", elapsed(SLOW));
+            log!("{what} still running after {}{waits}", elapsed(REPORTED_AFTER));
         }
     }
     let output = work.await;

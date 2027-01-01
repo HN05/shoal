@@ -15,7 +15,7 @@ use tokio::{sync::mpsc, time::Instant};
 use super::*;
 use crate::{
     claims::{ClaimKind, Claims, Wanted},
-    operations::{RETAIN, Records, RevertRecords, fake},
+    operations::{ENDED_KEPT_FOR, Records, RevertRecords, fake},
 };
 use RecordedStep::{Advanced, Finished};
 
@@ -298,14 +298,14 @@ async fn cancellation_during_backoff_runs_cleanup_and_only_then_starts_retention
     let cleanup = f.worker(3).await;
     assert_eq!(before.elapsed(), Duration::ZERO);
     assert!(!cleanup.interrupted.load(Ordering::SeqCst));
-    tokio::time::advance(RETAIN).await;
+    tokio::time::advance(ENDED_KEPT_FOR).await;
     assert!(f.operations.runs(&f.id));
     f.operations
         .recorded_step(&f.binding(&cleanup), Finished(failure("cancelled")))
         .unwrap();
     cleanup.exit(0);
     assert!(matches!(f.ended().await, Ended::Failed(_)));
-    tokio::time::sleep(RETAIN).await;
+    tokio::time::sleep(ENDED_KEPT_FOR).await;
     tokio::task::yield_now().await;
     assert!(f.operations.get(&f.id).is_none());
 }

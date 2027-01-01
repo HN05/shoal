@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, bail};
 use rmpv::Value;
 
-const BEFORE_FIFO: usize = 4;
+const FIELDS_BEFORE_FIFO: usize = 4;
 
 pub(super) fn unknown_in_each_step(record: &mut Value) -> Result<()> {
     let runs = field(record, "runs")?;
@@ -15,7 +15,7 @@ pub(super) fn unknown_in_each_step(record: &mut Value) -> Result<()> {
         };
         for step in steps {
             match step {
-                Value::Array(values) if values.len() == BEFORE_FIFO => {
+                Value::Array(values) if values.len() == FIELDS_BEFORE_FIFO => {
                     values.push(Value::from("unknown"));
                 }
                 _ => {}

@@ -12,7 +12,7 @@ use shoal_protocol::paths::Paths;
 pub mod fake;
 
 /// Processes the worker left behind may hold its output open.
-const DRAIN: Duration = Duration::from_secs(1);
+const OUTPUT_DRAIN_LIMIT: Duration = Duration::from_secs(1);
 /// Short enough that every event fits a frame.
 const LINE_BYTES: usize = 8 * 1024;
 
@@ -109,7 +109,7 @@ pub(super) async fn wait(entry: Arc<Entry>, worker: Worker) -> i32 {
     };
     entry.exited();
     if !drained {
-        let _ = tokio::time::timeout(DRAIN, output).await;
+        let _ = tokio::time::timeout(OUTPUT_DRAIN_LIMIT, output).await;
     }
     code
 }

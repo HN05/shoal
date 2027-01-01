@@ -30,7 +30,7 @@ use crate::protocol::operations::{Ended, OperationKind, Order};
 #[cfg(any(test, feature = "test-support"))]
 pub use worker::fake;
 
-const RETAIN: Duration = Duration::from_secs(600);
+const ENDED_KEPT_FOR: Duration = Duration::from_secs(600);
 
 pub struct Operations {
     paths: Paths,
@@ -194,7 +194,7 @@ impl Operations {
     }
 
     async fn expire(&self, id: &str) {
-        tokio::time::sleep(RETAIN).await;
+        tokio::time::sleep(ENDED_KEPT_FOR).await;
         self.forget(id);
     }
 }

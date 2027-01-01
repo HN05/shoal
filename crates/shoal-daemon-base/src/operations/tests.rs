@@ -10,7 +10,7 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-use super::{Entry, Operations, RETAIN, fake};
+use super::{ENDED_KEPT_FOR, Entry, Operations, fake};
 use shoal_core::test_support::stalls::guard;
 
 async fn operations(root: &tempfile::TempDir) -> Arc<Operations> {
@@ -146,7 +146,7 @@ async fn an_ended_operation_is_forgotten_once_its_retention_passes_without_a_new
     tokio::time::pause();
     worker.exit(0);
     until(&entry, |_, ended| ended).await;
-    tokio::time::sleep(RETAIN - Duration::from_secs(1)).await;
+    tokio::time::sleep(ENDED_KEPT_FOR - Duration::from_secs(1)).await;
     assert!(operations.get(&id).is_some(), "still retained");
     tokio::time::sleep(Duration::from_secs(1)).await;
     tokio::task::yield_now().await;

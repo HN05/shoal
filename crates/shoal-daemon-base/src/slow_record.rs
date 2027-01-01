@@ -21,7 +21,7 @@ mod running;
 pub(crate) mod test_support;
 mod units;
 
-const KEPT: usize = 1000;
+const KEPT_UNITS: usize = 1000;
 
 #[derive(Default)]
 pub struct SlowRecord {
@@ -49,7 +49,7 @@ impl SlowRecord {
 
     fn push(&self, slow: SlowUnit) {
         let mut units = self.units.lock().unwrap();
-        if units.len() == KEPT {
+        if units.len() == KEPT_UNITS {
             units.pop_front();
         }
         units.push_back(slow);

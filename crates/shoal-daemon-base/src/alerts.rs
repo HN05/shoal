@@ -72,7 +72,7 @@ impl std::fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-pub const RETAINED: usize = 500;
+pub const KEPT_READ_ALERTS: usize = 500;
 
 #[derive(Debug, Clone, Default)]
 pub struct About {
@@ -273,7 +273,7 @@ pub fn insert(
 fn prune_read(tx: &Write<'_>) {
     let state = tx.state();
     let kept = record::records(&state);
-    let beyond = kept.len().saturating_sub(RETAINED);
+    let beyond = kept.len().saturating_sub(KEPT_READ_ALERTS);
     let pruned = (kept[..beyond].iter()).filter(|kept| !sharing::holds_number(&state, kept));
     record::delete(tx, pruned.map(|kept| kept.id));
 }

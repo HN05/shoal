@@ -92,16 +92,16 @@ async fn a_unit_that_keeps_its_connection_counts_only_its_steps() {
 #[test]
 fn the_record_keeps_the_newest_units() {
     let record = SlowRecord::default();
-    for number in 0..=KEPT {
+    for number in 0..=KEPT_UNITS {
         let unit = Unit::pass(&number.to_string());
         let tally = Tally::default();
         record.finish(unit, None, THRESHOLD * 2, &tally);
     }
 
     let units = record.newest_first();
-    assert_eq!(units.len(), KEPT);
-    assert_eq!(units[0].subject, KEPT.to_string());
-    assert_eq!(units[KEPT - 1].subject, "1");
+    assert_eq!(units.len(), KEPT_UNITS);
+    assert_eq!(units[0].subject, KEPT_UNITS.to_string());
+    assert_eq!(units[KEPT_UNITS - 1].subject, "1");
 }
 
 #[test]

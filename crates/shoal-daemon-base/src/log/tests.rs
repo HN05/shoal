@@ -6,7 +6,7 @@ use std::{
 use rustix::io::Errno;
 use shoal_core::config::daemon_log::{DaemonLog, LogLevel};
 
-use super::{Levels, SLOW, subscriber::subscriber};
+use super::{Levels, REPORTED_AFTER, subscriber::subscriber};
 use crate::slow_record::{SlowRecord, Unit, waits_for};
 use shoal_protocol::{running_units::UnitName, slow_units::UnitKind};
 
@@ -146,7 +146,7 @@ async fn long_work_that_waits_logs_what_holds_it_up() {
     };
     let waits = async {
         let _waiting = waits_for("agent_handover", move || vec![removal.clone()]);
-        tokio::time::sleep(SLOW * 2).await;
+        tokio::time::sleep(REPORTED_AFTER * 2).await;
     };
 
     let record = SlowRecord::default();
