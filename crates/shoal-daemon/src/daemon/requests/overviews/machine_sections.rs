@@ -16,11 +16,8 @@ use super::space_elsewhere::shown_machine;
 use super::{SectionPage, config_files, confined};
 use crate::protocol::Operation;
 
-/// How many log entries a section shows unless asked for more.
 const LOG_ENTRIES: u32 = 20;
 
-/// The reads of a machine's sections. Its usage comes from the hub; the
-/// rest only this machine reads of itself.
 pub(super) struct MachineReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
@@ -103,7 +100,6 @@ impl<'a> MachineReads<'a> {
         }
     }
 
-    /// What the machine's spaces hold, which another machine reads itself.
     async fn leases(&self, only: Option<LeaseKind>, services: Services) -> Result<MachineLeases> {
         if shoal_resolver::daemon::Machines::here(self.manager).await? == self.id {
             return LeaseReads::new(self.manager, self.caller)
@@ -136,8 +132,6 @@ impl<'a> MachineReads<'a> {
             .with_context(|| format!("machine {} is gone", self.id))
     }
 
-    /// Refuses a section of another machine, whose records this machine
-    /// does not keep.
     async fn ensure_here(&self, section: Section) -> Result<()> {
         let here = shoal_resolver::daemon::Machines::here(self.manager).await?;
         if here != self.id {

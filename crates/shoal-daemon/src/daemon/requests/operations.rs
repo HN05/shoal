@@ -1,5 +1,3 @@
-//! The daemon's answers to [`OperationMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::sync::Arc;
 
@@ -26,9 +24,6 @@ use shoal_store::operations::OperationId;
 
 pub(in crate::daemon) mod entries;
 
-/// Whether `method` starts a workspace or an operation, whose worker an
-/// exit would cut off, which an exit that waits for work in progress holds
-/// back.
 fn starts_work(method: &OperationMethod) -> bool {
     match method {
         OperationMethod::StartOperation { .. }
@@ -93,8 +88,6 @@ pub(super) async fn handle(
                 }
             };
             let entry = entries::operation(manager, &id, caller).await?;
-            // Another machine's move is followed there as it goes, its
-            // token here standing for its caller only while it starts.
             let scope = scope.filter(|token| manager.hub.vouched_caller(token).is_none());
             let follower = Follower {
                 manager: manager.clone(),
@@ -196,12 +189,9 @@ pub(super) async fn handle(
         }
         OperationMethod::CancelOperation { operation } => {
             let entry = entries::named_operation(manager, &operation, caller).await?;
-            // Recorded first, so the end the interrupt brings finds the
-            // conversion, the revert, the PR opening, the approved push, the
-            // preparation, the merge or the unmerge cancelled. A revert or an
-            // opening whose PR opens, a push its remote accepted, a preparation
-            // whose agent is queued, a merge the default branch holds and an
-            // unmerge whose default branch moves finish, so their workers go on.
+            // Recorded first, so the end the interrupt brings finds the work
+            // cancelled. Work that already took effect outside this machine or
+            // passed its last cancellable step finishes.
             let revert = (manager.links).cancel_revert(&operation.id).await?;
             let opening = (manager.links).cancel_pull_opening(&operation.id).await?;
             let push = (manager.links).cancel_approved_push(&operation.id).await?;
@@ -282,17 +272,11 @@ pub(super) async fn handle(
     }))
 }
 
-/// What the operation `spec` requires of the workspace it works in: its
-/// setup's state, or for one that runs there, a ready workspace, which it
-/// waits for while another lifecycle operation passes.
 fn operation_check(spec: &OperationSpec) -> Option<TargetCheck> {
     match spec {
-        // A worktree the space writes need not be the one it works in; the
-        // request checks the space's access to it.
         OperationSpec::Prepare {
             worktree: Some(_), ..
         } => Some(TargetCheck::Space),
-        // One that only runs the post-setup hook starts no setup there.
         OperationSpec::Prepare { steps, .. } => Some(match steps.setup {
             true => TargetCheck::PreparedWorkspace,
             false => TargetCheck::Workspace,
@@ -314,9 +298,7 @@ impl Checked for OperationMethod {
             Self::FollowOperation { .. }
             | Self::CancelOperation { .. }
             | Self::StartRevert { .. } => Some(TargetCheck::Space),
-            // Opening a PR pushes through a command run, as a push does.
             Self::StartPullOpening { .. } => Some(TargetCheck::AwaitedReadySpace),
-            // Its spec names its workspace, which only a picker judges.
             Self::StartOperation { spec, .. } => operation_check(spec),
             Self::StartWorkspace { .. }
             | Self::StartChild { .. }
@@ -332,8 +314,6 @@ impl Checked for OperationMethod {
     }
 }
 
-/// A scoped caller starts operations in its own tree, and reaches only the
-/// operations of that tree.
 impl Scoped for OperationMethod {
     async fn scope(
         &mut self,
@@ -349,8 +329,6 @@ impl Scoped for OperationMethod {
                     .await?;
                 None
             }
-            // The copy's source and the parent are refused together, so
-            // that the command asks to reach both at once.
             OperationMethod::StartChild { parent, copy, .. } => {
                 let copied = match copy {
                     Some(copy) => {
@@ -382,8 +360,6 @@ impl Scoped for OperationMethod {
                 }
                 None
             }
-            // One this machine runs is checked here; one named with a space
-            // is that space's, wherever it runs.
             OperationMethod::FollowOperation { operation, .. }
             | OperationMethod::CancelOperation { operation } => match &mut operation.space {
                 Some(space) if manager.operations.get(&operation.id).is_none() => Some(space),
@@ -412,18 +388,12 @@ impl Scoped for OperationMethod {
     }
 }
 
-/// Who follows an operation: the scope token it sent, which must stay
-/// valid for as long as it follows.
 struct Follower {
     manager: Arc<Manager>,
     scope: Option<ScopeToken>,
 }
 
 impl Follower {
-    /// Answer with `first`, then send the operation's events from the
-    /// `after`th on as they come, then its end, unless the client hangs up
-    /// first or its scope token is revoked. It writes only under an
-    /// operation guard, so an update closes it between writes.
     async fn follow(
         self,
         mut stream: UnixStream,
@@ -473,7 +443,6 @@ impl Follower {
             let mut closed = [0u8; 1];
             tokio::select! {
                 changed = changed.changed() => changed?,
-                // The client never writes; a read completes only when it hangs up.
                 _ = tokio::io::AsyncReadExt::read(&mut reader, &mut closed) => return Ok(()),
             }
         }

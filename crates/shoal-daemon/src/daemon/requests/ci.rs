@@ -1,5 +1,3 @@
-//! The daemon's answers to [`CiMethod`] requests, who may send them, and what
-//! each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -130,9 +128,6 @@ impl Scoped for CiMethod {
                 super::items::reached_change_context(manager, caller, context).await?;
                 Some(super::items::target_selector(target)?)
             }
-            // A scoped caller acts from its own space unless it names one
-            // below, and a space without a repository acts in a registered
-            // checkout as its own space, with its agent account.
             CiMethod::CheckLog { target, .. }
             | CiMethod::CiAction { target, .. }
             | CiMethod::ListCiRuns { target, .. }

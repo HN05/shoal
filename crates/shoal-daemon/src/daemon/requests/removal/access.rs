@@ -22,16 +22,12 @@ impl Scoped for RemovalMethod {
         }
         let need = self.need();
         match self {
-            // It removes nothing, so it takes the caller's own space too, as
-            // a move of that space checks it.
             RemovalMethod::CheckRemoval { space, .. } => {
                 confine_target(manager, caller, space, need).await?;
                 Ok(None)
             }
             RemovalMethod::RemoveSpace { space, .. }
             | RemovalMethod::StartRemoval { space, .. } => Ok(Some(space)),
-            // Both spaces are refused together, so that the command asks to
-            // reach both at once.
             RemovalMethod::AbsorbSpace(absorb) => {
                 let into = (manager.coordination)
                     .ensure_selected_reached(
@@ -46,8 +42,6 @@ impl Scoped for RemovalMethod {
                     .map(|()| &mut absorb.space);
                 OutsideReach::alongside(absorbed, [into]).map(Some)
             }
-            // The worktree lies outside every space: the caller reads it
-            // and controls each space that holds it.
             RemovalMethod::RemoveWorktree { worktree } => {
                 let found = manager.spaces.selected_worktree(worktree)?;
                 (manager.coordination)
@@ -55,8 +49,6 @@ impl Scoped for RemovalMethod {
                     .await?;
                 Ok(None)
             }
-            // The caller controls a space the restore gives access back to.
-            // Without one left, the restore refuses itself.
             RemovalMethod::RestoreWorktree { worktree } => {
                 let spaces = manager.spaces.restoring_spaces(worktree)?;
                 if spaces.is_empty() {
@@ -68,17 +60,13 @@ impl Scoped for RemovalMethod {
                     .await?;
                 Ok(None)
             }
-            // Its answer confines the spaces to those below the caller's.
             RemovalMethod::StopTargets => Ok(None),
             RemovalMethod::StopSpace { space, .. } => Ok(Some(space)),
-            // Its own processes too: a scoped caller's shells and their
-            // commands descend from its execution, which keeps them.
+            // A scoped caller's shells and their commands descend from its
+            // execution, which keeps them.
             RemovalMethod::StopProcesses { space, .. } => Ok(Some(space)),
             RemovalMethod::CheckStop { space } => Ok(Some(space)),
-            // Its answer lists only the spaces the caller may restore.
             RemovalMethod::RemovedSpaces => Ok(None),
-            // The machine that keeps the record checks that the caller may
-            // restore it, as for a record here.
             RemovalMethod::LocateRemovedSpace { .. } => Ok(None),
             RemovalMethod::RemovedSpace { space, parent }
             | RemovalMethod::RestoreSpace { space, parent } => {
@@ -191,9 +179,6 @@ async fn check_parent(
     Ok(())
 }
 
-/// Whether `method` packs, copies, delivers, settles or ends a move to a
-/// joined machine, which takes no permission key, only the reach of
-/// `caller`'s scope, which the space it acts on must have.
 async fn moves_to_joined_machine(
     manager: &Manager,
     caller: &Caller,
@@ -203,8 +188,6 @@ async fn moves_to_joined_machine(
         RemovalMethod::ExportMovingSpace { destination, .. } => {
             Ok(matches!(destination, MoveDestination::Machine(_)))
         }
-        // A copy for a joined machine goes among the packages delivered
-        // from here, as a move there does.
         RemovalMethod::CopySpace { space, file, .. } => {
             manager
                 .spaces
@@ -249,9 +232,6 @@ async fn moves_to_joined_machine(
     }
 }
 
-/// Let `caller` send `method`, which the `admin` permission governs, in its
-/// own repository where it imports into one, returning the existing space it
-/// acts on, which its scope must reach before it asks approval.
 async fn administer<'a>(
     manager: &Manager,
     caller: &Caller,
@@ -324,9 +304,6 @@ async fn administer<'a>(
     Ok(administered(method))
 }
 
-/// The existing space `method`, which the `admin` permission governs, acts
-/// on: one it moves or copies, or a restored workspace whose kept sessions
-/// it drops.
 fn administered(method: &mut RemovalMethod) -> Option<&mut SpaceSelector> {
     match method {
         RemovalMethod::ExportMovingSpace { space, .. }

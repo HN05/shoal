@@ -1,5 +1,3 @@
-//! The daemon's answers to [`PlaceMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Question};
 use std::sync::Arc;
 
@@ -62,7 +60,6 @@ pub(super) async fn handle(manager: &Arc<Manager>, method: PlaceMethod) -> Resul
     }))
 }
 
-/// The places Shoal created for every space.
 async fn owned_places(manager: &Manager) -> Result<Body> {
     Ok(Body::OwnedPlaces(
         manager

@@ -51,7 +51,6 @@ async fn item_waits_close_unanswered_while_an_update_restarts_the_daemon() {
     client.read_to_end(&mut sent).await.unwrap();
     assert!(sent.is_empty(), "{}", String::from_utf8_lossy(&sent));
     drop(update);
-    // The message stays pending for the wait on the replacement daemon.
     let (client, served) = wait(manager);
     served.await.unwrap().unwrap();
     let response: Response = protocol::read(&mut tokio::io::BufReader::new(client))
@@ -63,8 +62,6 @@ async fn item_waits_close_unanswered_while_an_update_restarts_the_daemon() {
     assert_eq!(updates.alerts[0].message, "Rebase onto main");
 }
 
-/// A Forgejo where PR 7 was opened by the review account's login and PR 8
-/// by someone else, which accepts every review.
 fn reviewed_forge() -> shoal_forge::test_support::Server {
     shoal_forge::test_support::Server::start(|request| {
         let pull = |number: u64, author: &str| {
@@ -85,7 +82,6 @@ fn reviewed_forge() -> shoal_forge::test_support::Server {
     })
 }
 
-/// The `pr review --approve` of PR `number` from the chat `id`.
 fn approval(id: &shoal_ids::space_ids::SpaceId, number: &str) -> ItemMethod {
     use crate::forge::items::review::{NewReview, ReviewVerdict};
     ItemMethod::ItemAction {
@@ -146,7 +142,6 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
             .collect::<Vec<_>>()
     };
 
-    // A denied space is refused for that, before anything is read.
     let refused = format!("{:#}", approve(&denied.id, "8").await.err().unwrap());
     assert!(
         refused.contains("pr_review permission is \"deny\""),
@@ -154,19 +149,16 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
     );
     assert!(server.received().is_empty());
 
-    // Without a review_token nothing is sent.
     let refused = format!("{:#}", approve(&reviewing.id, "8").await.err().unwrap());
     assert!(refused.contains("review_token"), "{refused}");
     assert!(server.received().is_empty());
 
     let review = "review_token = \"review\"\n";
     test_support::configure(&manager, &format!("{forge}{review}{direct}")).await;
-    // The review account opened PR 7, so its approval is refused unsent.
     let refused = format!("{:#}", approve(&reviewing.id, "7").await.err().unwrap());
     assert!(refused.contains("review_token"), "{refused}");
     assert!(posted().is_empty());
 
-    // Proposing asks approval before posting.
     let proposed = approve(&proposing.id, "8").await.err().unwrap();
     let Ok(Undecided(request)) = proposed.downcast::<Undecided>() else {
         panic!("expected an approval request");
@@ -179,8 +171,6 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
     assert!(request.name.contains(&"b".repeat(40)), "{}", request.name);
     assert!(posted().is_empty());
 
-    // Once approved, the same review is posted as the review account, as
-    // a direct permission posts it at once.
     let decision = manager.coordination.decide_approval_as(
         &*manager,
         Caller::root(),
@@ -197,9 +187,6 @@ async fn agents_approve_prs_as_the_review_account_as_pr_review_allows() {
     assert_eq!(posted(), [review.clone(), review]);
 }
 
-/// A caller views the items of a space outside its subtree as its
-/// `read_any_space` permission allows, and links none there, which names
-/// who controls that space instead.
 #[tokio::test]
 async fn a_caller_views_the_items_of_a_space_it_reads_and_links_none() {
     use crate::daemon::test_support::readers::{

@@ -10,11 +10,8 @@ use super::super::super::{Manager, scope::Caller};
 use super::{SectionPage, confined};
 use crate::protocol::Operation;
 
-/// How many requests a history shows unless asked for more.
 const REQUESTS: u32 = 20;
 
-/// The reads of what a space may lease, each confined as the request for
-/// that kind alone is.
 pub(super) struct CatalogReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
@@ -30,9 +27,9 @@ impl<'a> CatalogReads<'a> {
         }
     }
 
-    /// The kind `entry` names a part of, or every kind for none or for an
-    /// entry no catalog holds, whose refusal lists what it holds.
     pub(super) async fn read(&self, entry: Option<&str>) -> Result<Catalog> {
+        // An entry no catalog holds reads every kind, so its refusal can list
+        // what the catalog holds.
         let part = entry.and_then(|entry| CatalogPart::parse(entry).ok());
         let mut catalog = Catalog::default();
         for kind in LeaseKind::ALL {
@@ -88,11 +85,8 @@ impl<'a> CatalogReads<'a> {
     }
 }
 
-/// Those of locks, then those of related repositories.
 type Pools = (Vec<OfferedPool>, Vec<OfferedPool>);
 
-/// The requests for clean simulators of `space`, or of every space the
-/// caller may list them of.
 pub(super) async fn history(
     manager: &Manager,
     caller: &Caller,

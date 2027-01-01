@@ -5,8 +5,6 @@ use crate::daemon::test_support::{
 use crate::protocol::ReviewMethod;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A caller lists and views the reviews of a workspace outside its subtree
-/// as its `read_any_space` permission allows, and cancels none there.
 #[tokio::test]
 async fn a_caller_reads_the_reviews_of_every_space_it_reads_and_cancels_none() {
     let (temp, manager) = manager().await;

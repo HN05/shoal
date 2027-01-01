@@ -1,5 +1,3 @@
-//! The daemon's answers to [`DaemonMethod`] and exit requests, and who may
-//! send them.
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
@@ -25,7 +23,6 @@ use shoal_protocol::space_names::SpaceSelector;
 
 mod config;
 
-/// The daemon's own requests, which read how it runs.
 pub(super) async fn handle(
     server: &Server,
     method: DaemonMethod,
@@ -70,9 +67,8 @@ impl Scoped for DaemonMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // Reloading applies the config on disk and stops nothing, so a
-        // setup agent may apply the config it wrote. The slow record reads
-        // as far as the caller's scope reaches.
+        // Reloading applies the config on disk and stops nothing, so a setup
+        // agent may apply the config it wrote.
         if let Some(reading) = store_reading(self) {
             let action = Action::new(PermissionKey::ReadStore, reading);
             manager
@@ -94,7 +90,6 @@ impl Scoped for DaemonMethod {
     }
 }
 
-/// Stopping or restarting the daemon is the `daemon` permission's.
 impl Scoped for ExitRequest {
     async fn scope(
         &mut self,
@@ -114,8 +109,6 @@ impl Scoped for ExitRequest {
     }
 }
 
-/// The command that reads the store through `method`, which the
-/// `read_store` permission governs, as an approval of it names it.
 fn store_reading(method: &DaemonMethod) -> Option<String> {
     match method {
         DaemonMethod::Status | DaemonMethod::ReloadConfig | DaemonMethod::SlowUnits { .. } => None,
@@ -128,7 +121,6 @@ fn store_reading(method: &DaemonMethod) -> Option<String> {
     }
 }
 
-/// The command that sends `request`, which an approval of it names.
 fn exit_command(request: &ExitRequest) -> String {
     let exit = match request.exit {
         Exit::Stop => "stop",
@@ -142,7 +134,6 @@ fn exit_command(request: &ExitRequest) -> String {
     format!("shoal daemon {exit}{when}")
 }
 
-/// How the daemon runs.
 async fn status(server: &Server) -> Result<DaemonStatus> {
     let disk = server.manager.disk_status.borrow().clone();
     Ok(DaemonStatus {
@@ -164,12 +155,6 @@ async fn status(server: &Server) -> Result<DaemonStatus> {
     })
 }
 
-/// Reply to an exit request the caller's scope allows, then end the daemon
-/// with what the request asks of running work, which answers again once that
-/// work has ended. An exit that waits first holds back new work until
-/// nothing it would cut off runs, telling the client what runs meanwhile,
-/// and ends nothing once the client hangs up or `when` refuses to wait. The
-/// daemon ends even when the client hung up after its reply.
 pub(in crate::daemon) async fn exit(
     mut stream: UnixStream,
     request_id: u64,
@@ -180,7 +165,6 @@ pub(in crate::daemon) async fn exit(
 ) -> Result<()> {
     if let Err(error) = scope::authorize(&server.manager, scope, &mut request).await {
         let body = answer::refusal(&error);
-        // The reply is written under the operation, as every reply is.
         return protocol::write(&mut stream, &Response::new(request_id, body)).await;
     }
     let (quiet, _operation) = match request.when {
@@ -208,9 +192,6 @@ pub(in crate::daemon) async fn exit(
     replied
 }
 
-/// What an exit that `stopped` spaces left for `shoal resume`: those of
-/// them whose work waits for it, when it stopped every running space's work
-/// there, else stopped work in spaces it cannot name.
 async fn exited(manager: &Manager, stopped: &StoppedSpaces) -> Exited {
     if !stopped.every {
         let spaces = Vec::new();
@@ -232,9 +213,6 @@ async fn exited(manager: &Manager, stopped: &StoppedSpaces) -> Exited {
     }
 }
 
-/// An exit a client asked for, with the connection that hears what the
-/// daemon left once its work has ended, and for an exit that waited, the
-/// work it holds off until the daemon has exited.
 pub(in crate::daemon) struct RequestedExit {
     pub ending: Ending,
     stream: UnixStream,
@@ -243,24 +221,19 @@ pub(in crate::daemon) struct RequestedExit {
 }
 
 impl RequestedExit {
-    /// Let the work a stop ends take operations, which the exit's wait held
-    /// off, once the daemon accepts no more requests: stopped executions
-    /// record their ends under one. A restart keeps them held off, so an
-    /// execution that changes meanwhile detaches for the next daemon, as for
-    /// an update.
+    /// Stopped executions record their ends under an operation, so those are
+    /// admitted again once the daemon accepts no more requests. A restart keeps
+    /// them held off, so an execution that changes meanwhile detaches for the
+    /// next daemon.
     pub fn ending_work(&mut self) {
         if let (Ending::Stop, Some(quiet)) = (self.ending, &mut self.quiet) {
             quiet.release_operations();
         }
     }
 
-    /// Tell the client what ending work that `stopped` spaces left for
-    /// `shoal resume`, after the reply to its request, which every release
-    /// reads alone.
     pub async fn answer(&mut self, manager: &Manager, stopped: &StoppedSpaces) {
         let exited = exited(manager, stopped).await;
         let response = Response::new(self.request_id, Body::Exited(exited));
-        // The client may have hung up.
         let _ = protocol::write(&mut self.stream, &response).await;
     }
 }

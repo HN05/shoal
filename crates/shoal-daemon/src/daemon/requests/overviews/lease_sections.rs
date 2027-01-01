@@ -14,8 +14,6 @@ use super::super::super::{Manager, scope::Caller};
 use super::confined;
 use crate::protocol::Operation;
 
-/// The reads of the leases that spaces of this machine hold, for `caller`,
-/// which was checked to read those spaces.
 pub(super) struct LeaseReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
@@ -26,7 +24,6 @@ impl<'a> LeaseReads<'a> {
         Self { manager, caller }
     }
 
-    /// What `space` holds, of the kind `only` or of every kind.
     pub(super) async fn space(
         &self,
         space: &Space,
@@ -41,8 +38,6 @@ impl<'a> LeaseReads<'a> {
         Ok(records.held_by(space, &requests, only))
     }
 
-    /// What each space of this machine that the caller reads holds. One
-    /// that controls every space also sees those no space leases.
     pub(super) async fn machine(
         &self,
         only: Option<LeaseKind>,
@@ -81,8 +76,8 @@ impl<'a> LeaseReads<'a> {
         })
     }
 
-    /// The requests of the spaces the caller controls. As for the list of
-    /// approvals, reading a space does not show what it asks for or why.
+    /// As for the list of approvals, reading a space does not show what it asks
+    /// for or why.
     async fn requests(&self, owner: Option<&SpaceId>) -> Result<Vec<ApprovalRequest>> {
         let selector = owner.map(SpaceSelector::id);
         let mut requests = self.manager.shown_approvals(selector.as_ref()).await?;
@@ -144,7 +139,6 @@ impl<'a> LeaseReads<'a> {
     }
 }
 
-/// None listed for a read of another kind of lease alone.
 fn services_read(services: Services, only: Option<LeaseKind>) -> Services {
     match only {
         None | Some(LeaseKind::Containers) => services,
@@ -152,14 +146,12 @@ fn services_read(services: Services, only: Option<LeaseKind>) -> Services {
     }
 }
 
-/// The leases recorded for one space or for every one.
 struct Records {
     leases: Leases,
     containers: HashMap<SpaceId, LeasedContainers>,
 }
 
 impl Records {
-    /// What `space` holds of them, with its `requests` for more.
     fn held_by(
         &mut self,
         space: &Space,

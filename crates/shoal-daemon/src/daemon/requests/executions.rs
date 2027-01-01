@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ExecutionMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -45,8 +43,6 @@ pub(super) async fn handle(
             origin,
             merge,
         } => {
-            // A restore the user runs in their own terminal is their
-            // interaction with its agent, as one they queue is.
             if recover && source == Some(shoal_protocol::launches::LaunchSource::Manual) {
                 manager
                     .agents
@@ -106,8 +102,6 @@ pub(super) async fn handle(
 impl Checked for ExecutionMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            // Its registration checks the worktree the space reaches, which
-            // need not be one the space works in.
             Self::Execute {
                 worktree: Some(_), ..
             } => Some(TargetCheck::Space),
@@ -136,7 +130,6 @@ impl Scoped for ExecutionMethod {
                 )?;
                 None
             }
-            // The caller reports its own execution's session.
             ExecutionMethod::SessionSignalled { .. } => None,
             ExecutionMethod::Execute {
                 space,
@@ -164,13 +157,11 @@ impl Scoped for ExecutionMethod {
     }
 }
 
-/// Refuse a caller other than an execution of `kind`; `refusal` says why.
 fn require_kind(caller: &Caller, kind: ExecutionKind, refusal: &str) -> Result<()> {
     ensure!(caller.kind() == Some(kind), "{refusal}");
     Ok(())
 }
 
-/// Refuse a setup command running setup.
 fn refuse_nested_setup(caller: &Caller) -> Result<()> {
     ensure!(
         caller.kind() != Some(ExecutionKind::Setup),

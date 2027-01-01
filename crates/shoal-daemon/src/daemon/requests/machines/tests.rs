@@ -34,7 +34,6 @@ async fn only_the_user_pauses_a_machine_which_admits_nothing_until_unpaused() {
     };
     assert!(manager.agents.agent_queue().holds_admission());
     assert_eq!(manager.agents.paused_since(), Some(paused.since));
-    // The unpause is refused until the pause's stop, in the background, ended.
     let unpaused = guard("the unpause", async {
         loop {
             let unpause = MachineMethod::UnpauseMachine { machine: None };

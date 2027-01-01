@@ -1,5 +1,3 @@
-//! The daemon's answers to [`RecoveryMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use std::sync::Arc;
@@ -94,7 +92,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// `saved` as pieces of its JSON, each fitting a frame.
 fn pieces(saved: Result<impl serde::Serialize>) -> Result<Vec<SavedPiece>> {
     let json = serde_json::to_string(&saved?)?;
     Ok(protocol::text_pieces(&json)
@@ -118,7 +115,6 @@ impl Checked for RecoveryMethod {
     }
 }
 
-/// Repairing workspaces is the `admin` permission's.
 impl Scoped for RecoveryMethod {
     async fn scope(
         &mut self,
@@ -156,10 +152,8 @@ impl Scoped for RecoveryMethod {
             | RecoveryMethod::Checkpoints { workspace, .. }
             | RecoveryMethod::RestoreCheckpoint { workspace, .. }
             | RecoveryMethod::Saved { space: workspace } => Some(workspace),
-            // The steps of a resume, which restores the agents of the spaces
-            // below the caller's as `ResumeAgent` does: claiming a space's own
-            // stopped agent would let its start discard it past the check
-            // `DiscardStoppedAgent` makes.
+            // Claiming a space's own stopped agent would let its start discard
+            // it past the check `DiscardStoppedAgent` makes.
             RecoveryMethod::ClaimSaved { space, .. }
             | RecoveryMethod::ReleaseSaved { space, .. }
             | RecoveryMethod::TakeCommands { space, .. } => Some(space),

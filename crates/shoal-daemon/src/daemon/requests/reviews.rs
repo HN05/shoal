@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ReviewMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use std::sync::Arc;
 
 use anyhow::{Result, ensure};
@@ -58,7 +56,6 @@ pub(super) async fn handle(
             approve,
             summary,
         } => pieces(match (reviewing(manager, caller).await?, workspace) {
-            // A reviewer submits the review it is asked for.
             (Some(id), _) => reviews.submit_reviewing(daemon, id, approve, summary).await,
             (None, Some(workspace)) => {
                 (reviews.submit(daemon, &workspace, viewer, approve, summary)).await
@@ -157,8 +154,6 @@ pub(super) async fn handle(
     Ok(Answer::pages(shown, Body::ReviewPieces))
 }
 
-/// Reviews as pieces of their JSON, each fitting a frame: one review's
-/// threads may outgrow a frame of their own.
 fn pieces<T: serde::Serialize>(shown: Result<T>) -> Result<Vec<ReviewPiece>> {
     let json = serde_json::to_string(&shown?)?;
     Ok(protocol::text_pieces(&json)
@@ -167,8 +162,6 @@ fn pieces<T: serde::Serialize>(shown: Result<T>) -> Result<Vec<ReviewPiece>> {
         .collect())
 }
 
-/// `review` as `caller`, the root at space 0 too, sees it: with only the
-/// pending comments `caller` reads as threads.
 pub(in crate::daemon) async fn seen_by(
     manager: &Manager,
     caller: &Caller,
@@ -188,8 +181,6 @@ pub(in crate::daemon) async fn seen_by(
     Ok(review)
 }
 
-/// The review `caller` writes as a reviewer, none for the user and any
-/// space that writes none.
 async fn reviewing(manager: &Manager, caller: &Caller) -> Result<Option<ReviewId>> {
     match caller.space_id.is_root() {
         true => Ok(None),
@@ -197,7 +188,6 @@ async fn reviewing(manager: &Manager, caller: &Caller) -> Result<Option<ReviewId
     }
 }
 
-/// The workspace whose reviews a request names.
 fn named(workspace: Option<SpaceSelector>) -> Result<SpaceSelector> {
     workspace.ok_or_else(|| anyhow::anyhow!("name the workspace whose review to act on"))
 }
@@ -205,7 +195,6 @@ fn named(workspace: Option<SpaceSelector>) -> Result<SpaceSelector> {
 impl Checked for ReviewMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            // Its reviews are the caller's own.
             Self::PendingReviews => None,
             Self::RequestReview { .. }
             | Self::SubmitReview { .. }
@@ -233,14 +222,11 @@ impl Scoped for ReviewMethod {
             | ReviewMethod::VouchReview { workspace, .. } => Some(caller.own_by_default(workspace)),
             ReviewMethod::RequestReview { request } => match &mut request.target {
                 RequestTarget::Space { space } => Some(space),
-                // A PR is read in its context's space, which the caller
-                // reaches, or a repository's checkout of its own.
                 RequestTarget::Pr { context, .. } => {
                     super::items::read_context_space(manager, caller, context).await?
                 }
             },
             ReviewMethod::PendingReviews => None,
-            // Without a workspace, it is the caller's own review.
             ReviewMethod::SubmitReview { workspace, .. } => workspace.as_mut(),
             ReviewMethod::ListReviews {
                 workspace,

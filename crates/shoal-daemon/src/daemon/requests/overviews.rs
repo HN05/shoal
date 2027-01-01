@@ -1,4 +1,3 @@
-//! The daemon's answers to [`OverviewMethod`] requests: what `view` shows.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -166,9 +165,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// The section `section` of the entity `selector` names whole, as `caller`
-/// reads it: at most `limit` entries of a log, and containers without their
-/// services.
 pub(in crate::daemon) async fn section(
     manager: &Arc<Manager>,
     caller: &Caller,
@@ -186,7 +182,6 @@ pub(in crate::daemon) async fn section(
     reads.section(section, &page).await
 }
 
-/// How many entries a refusal of a missing one names.
 const NAMED_ENTRIES: usize = 20;
 
 fn missing_entry(selector: Selector, section: Section, name: &str, held: &[String]) -> Refusal {
@@ -204,8 +199,6 @@ fn missing_entry(selector: Selector, section: Section, name: &str, held: &[Strin
     Refusal::new(Reason::NotFound, message)
 }
 
-/// The item `selector` names in the registered repository `repository`
-/// names, which wins over the repository of the caller's space.
 async fn in_repository(
     manager: &Manager,
     selector: Selector,
@@ -229,8 +222,6 @@ async fn registered_number(
         .ok_or_else(|| anyhow::anyhow!("repository {} has no number here", named.id))
 }
 
-/// `path` with the entity or the set it starts from in the repository
-/// `number`.
 fn path_in(path: Path, number: RepositoryNumber) -> Result<Path> {
     let entities = match path.entities {
         Entities::Query(Query::One(selector)) => {
@@ -254,7 +245,6 @@ fn path_in(path: Path, number: RepositoryNumber) -> Result<Path> {
     Ok(Path { entities, ..path })
 }
 
-/// `selector` with its issue, PR or CI run in the repository `number`.
 fn qualified(selector: Selector, number: RepositoryNumber) -> Result<Selector> {
     let in_number = |item: RepositoryItem| match item.repository {
         Some(named) if named != number => bail!(
@@ -308,15 +298,11 @@ fn qualified(selector: Selector, number: RepositoryNumber) -> Result<Selector> {
     })
 }
 
-/// Which part of a long section a read shows: at most `limit` entries or
-/// files, those of a diff after the path `after`, and whether containers
-/// come with their services.
 #[derive(Default)]
 pub(super) struct SectionPage {
     pub limit: Option<u32>,
     pub after: Option<String>,
     pub services: Services,
-    /// The entry the read narrows to, so a section may skip reading others.
     pub entry: Option<String>,
 }
 
@@ -350,8 +336,6 @@ async fn overview(
     })
 }
 
-/// The reads of one entity's sections, which a caller may see once the
-/// entity resolves for it.
 enum Reads<'a> {
     Space(SpaceReads<'a>),
     SpaceElsewhere(SpaceElsewhere<'a>),
@@ -363,8 +347,6 @@ enum Reads<'a> {
         caller: &'a Caller,
         number: u64,
     },
-    /// An entity of a kind that holds no sections, such as an approval
-    /// request or a post.
     Bare(Selector),
 }
 
@@ -419,9 +401,6 @@ impl<'a> Reads<'a> {
         }
     }
 
-    /// A space's own fields, where the space's status reads, and what an
-    /// overview says of each section of an entity of `kind` with content,
-    /// in the order its kind lists them; one that cannot be read says why.
     async fn summaries(&self, kind: Kind) -> (Option<SpaceFields>, Vec<SectionSummary>) {
         match self {
             Self::Space(reads) => reads.every_section().await,
@@ -443,8 +422,6 @@ impl<'a> Reads<'a> {
     }
 }
 
-/// What an overview says of a section read as `content`; none for one
-/// that holds nothing.
 fn summarized((section, content): (Section, Result<Content>)) -> Option<SectionSummary> {
     let summary = match content {
         Ok(content) => content.summary()?,
@@ -453,7 +430,6 @@ fn summarized((section, content): (Section, Result<Content>)) -> Option<SectionS
     Some(SectionSummary { section, summary })
 }
 
-/// Each of `sections`, which `error` kept unread.
 fn unread(sections: &[Section], error: &anyhow::Error) -> Vec<SectionSummary> {
     let summary = unread_summary(error);
     (sections.iter())
@@ -464,8 +440,6 @@ fn unread(sections: &[Section], error: &anyhow::Error) -> Vec<SectionSummary> {
         .collect()
 }
 
-/// A section that `error` kept unread, with the code its caller would get
-/// for the same read alone, or the other machine's that refused it.
 fn unread_summary(error: &anyhow::Error) -> Summary {
     let remote = (error.chain()).find_map(|cause| cause.downcast_ref::<RemoteError>());
     let code = match (remote, super::super::answer::failure(error)) {
@@ -480,9 +454,6 @@ fn unread_summary(error: &anyhow::Error) -> Summary {
     }
 }
 
-/// The request `method` once the caller's scope confines it, as it does
-/// the same request read alone, so a section shows no more than that
-/// request would.
 pub(super) async fn confined(
     manager: &Manager,
     caller: &Caller,
@@ -493,8 +464,6 @@ pub(super) async fn confined(
     Ok(operation)
 }
 
-/// The machine's global config file and the files in the directories
-/// `layers` names.
 pub(super) fn config_files(
     manager: &Manager,
     layers: shoal_protocol::config::check::ConfigFiles,
@@ -519,8 +488,6 @@ async fn alert_files(manager: &Manager, caller: &Caller, number: u64) -> Result<
 }
 
 impl Checked for OverviewMethod {
-    /// The resolver checks that the caller reads the entity, and a read of
-    /// a space's sections that it reads the space's status.
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
             Self::ViewRows { .. }

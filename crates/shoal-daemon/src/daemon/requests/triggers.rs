@@ -1,5 +1,3 @@
-//! The daemon's answers to [`TriggerMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -58,9 +56,9 @@ impl Scoped for TriggerMethod {
         _manager: &Manager,
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // Listing is open to every caller, and the `triggers` permission
-        // decides the rest, whichever repository the request names, since
-        // a trigger acts for the user rather than in the caller's tree.
+        // The `triggers` permission decides the rest, whichever repository the
+        // request names, since a trigger acts for the user rather than in the
+        // caller's tree.
         Ok(None)
     }
 

@@ -1,5 +1,3 @@
-//! The operations a request names, as its caller may reach them, and the
-//! reports of their workers, which the agents and spaces act on.
 use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
@@ -10,8 +8,6 @@ use crate::daemon::{Manager, scope::Caller};
 use crate::protocol::operations::{OperationKind, OperationRef, Report, Step};
 use crate::refusal::{Reason, Refusal};
 
-/// Operation `id`, refusing a scoped caller one outside its tree that its
-/// own space did not start.
 pub(in crate::daemon) async fn operation(
     manager: &Manager,
     id: &str,
@@ -21,8 +17,6 @@ pub(in crate::daemon) async fn operation(
         .operations
         .get(id)
         .ok_or_else(|| Refusal::new(Reason::NotFound, format!("operation {id} does not exist")))?;
-    // One its own space started, such as a move after its space left this
-    // machine, else one in a space its scope reaches.
     if !entry.started_by(caller) {
         let message = "scoped processes can only follow operations their space started or that work in their own space or one below it";
         (manager.coordination)
@@ -38,11 +32,6 @@ pub(in crate::daemon) async fn operation(
     Ok(entry)
 }
 
-/// The operation `named` names, refusing a scoped caller one outside its
-/// tree, and one that works in another space than the one it names. One
-/// this machine does not run, named with a space it has none of, is
-/// refused for that space's machine to answer; one it runs is its own
-/// whatever became of its space, as a move's once the space left.
 pub(in crate::daemon) async fn named_operation(
     manager: &Manager,
     named: &OperationRef,
@@ -87,7 +76,6 @@ pub(in crate::daemon) async fn report(
     let (id, attempt) = worker_id(id)?;
     let entry = operation(manager, id, caller).await?;
     let supervised = entry.worker_report(attempt, &report)?;
-    // A held worktree's setup lets none of its space's own waits go.
     if matches!(report, Report::Step(Step::PostSetupEnded))
         && !manager.spaces.prepares_held_worktree(id)
     {

@@ -35,7 +35,6 @@ async fn registered(root: &std::path::Path, manager: &Manager) -> Repository {
         .unwrap()
 }
 
-/// An operation the registry starts without a record.
 fn merge(workspace: &Workspace) -> OperationSpec {
     OperationSpec::Merge {
         workspace: SpaceSelector::id(&workspace.id),
@@ -54,7 +53,6 @@ fn setup(workspace: &Workspace) -> OperationSpec {
     }
 }
 
-/// Wait until `entry`'s events and end satisfy `done`.
 async fn until(entry: &Entry, done: impl Fn(&[Progress], bool) -> bool) {
     let mut changed = entry.watch();
     guard("the operation's progress", async {
@@ -93,8 +91,6 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
         .start_operation(&manager.daemon(), setup(&own), None, &caller)
         .await
         .unwrap();
-    // The worker gets a token of its own for the caller's workspace, which
-    // outlives revoking the caller's and goes once the worker exits.
     let worker = fake::take(&id);
     let issued = worker.token.clone().unwrap();
     assert_ne!(&issued, token);
@@ -125,8 +121,6 @@ async fn the_worker_acts_with_the_callers_scope_which_follows_only_its_tree() {
             .unwrap()
             .is_none()
     );
-    // A worker started from an execution acts as that execution even once
-    // it ended, as when a `shoal run` command goes before its operation.
     let ended = crate::daemon::scope::Caller {
         space_id: own.id.clone(),
         execution: Some(shoal_coordination::scope::ScopedExecution {
@@ -182,7 +176,6 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
     let (root, manager) = manager().await;
     let repository = registered(root.path(), &manager).await;
     let other = workspace(&manager, &repository, "api").await;
-    // A move's operation outlives the space it moved away.
     let gone = SpaceId::generate();
     let spec = merge(&other);
     let started = (manager.operations).start_unrecorded(gone.clone(), spec, Caller::root());
@@ -193,14 +186,11 @@ async fn an_operation_named_with_its_space_is_found_here_after_its_space_left() 
         .await
         .unwrap();
     assert_eq!(entry.workspace, gone);
-    // Named with another space, it is not that space's.
     let elsewhere = OperationRef::in_space(id, SpaceSelector::id(&other.id));
     let Err(refused) = named_operation(&manager, &elsewhere, Caller::root()).await else {
         panic!("another space's operation was found");
     };
     assert_eq!(Reason::of(&refused), Some(Reason::NotFound), "{refused:#}");
-    // One this machine does not run is refused as the absent space's, which
-    // that space's machine answers instead.
     let there = OperationRef::in_space("unknown".into(), SpaceSelector::id(&gone));
     let Err(refused) = named_operation(&manager, &there, Caller::root()).await else {
         panic!("an unknown operation was found");
@@ -229,8 +219,6 @@ async fn a_scoped_caller_follows_and_reports_its_own_operation_in_a_space_no_lon
         }
     };
     let (starter, outsider) = (caller(&own).await, caller(&other).await);
-    // As a move's, once the space it moved left this machine and before
-    // the hub lists it at its destination, below the starter.
     let gone = SpaceId::generate();
     let id = (manager.operations)
         .start_unrecorded(gone, merge(&own), &starter)

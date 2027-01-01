@@ -11,8 +11,6 @@ use crate::daemon::test_support::{
     readers::{NARROW, READING, workspace_beside_readers},
 };
 
-/// The paths of the simulators the process holding `token` reads of this
-/// machine, by space.
 async fn read_as(manager: &Manager, token: &str) -> Vec<String> {
     let caller = sender(manager, Some(&token.into()), None).await.unwrap();
     let reads = LeaseReads::new(manager, &caller);

@@ -8,8 +8,6 @@ use crate::daemon::{
     test_support::{chat, configure, manager},
 };
 
-/// A daemon whose one skill source is a directory, and the change that
-/// adds a Markdown file's skill.
 async fn sourced() -> (tempfile::TempDir, Arc<Manager>, SkillChange) {
     let (temp, manager) = manager().await;
     let source = temp.path().join("skills");

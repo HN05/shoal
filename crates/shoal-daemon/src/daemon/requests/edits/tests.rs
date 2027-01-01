@@ -5,8 +5,6 @@ use crate::daemon::test_support::{
 use crate::protocol::{EditFilter, EditMethod};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A caller reads the changes of a workspace outside its subtree as its
-/// `read_any_space` permission allows, and claims none of them.
 #[tokio::test]
 async fn a_caller_reads_the_edits_of_a_workspace_it_reads_and_claims_none() {
     let (temp, manager) = manager().await;

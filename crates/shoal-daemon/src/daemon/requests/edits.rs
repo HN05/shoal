@@ -1,5 +1,3 @@
-//! The daemon's answers to [`EditMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -87,10 +85,6 @@ impl Checked for EditMethod {
 }
 
 impl Scoped for EditMethod {
-    /// A hook records the edits of its own space's agent. A reading of
-    /// a space, and a bare number, name the caller's own space by default;
-    /// a thread's reading checks the caller reads the thread, and a full
-    /// edit number its space, as they are answered.
     async fn scope(
         &mut self,
         _manager: &Manager,

@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ChatMethod`] requests, who may send them, and what
-//! each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 

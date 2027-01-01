@@ -1,6 +1,3 @@
-//! The daemon's answers to [`DeviceMethod`] requests from callers other
-//! than the gateway, and who may send them. The gateway's own come through
-//! `gateway`.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -57,7 +54,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// Revoke what `revocation` names, where the records are.
 pub(super) async fn revoke(manager: &Manager, revocation: Revocation) -> Result<RevokedDevices> {
     let (kept, _) = manager.keep_devices(Keeping::Revoke(revocation)).await?;
     let Kept::Revoked(revoked) = kept else {
@@ -92,7 +88,6 @@ impl Scoped for DeviceMethod {
                 let message = "only the user lists and revokes the network's clients and devices";
                 Err(Refusal::new(Reason::NotReady, message).into())
             }
-            // The clients and devices belong to no space.
             Self::GatewayClient { .. }
             | Self::ApproveClient { .. }
             | Self::SignInDevice { .. }

@@ -7,8 +7,6 @@ use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::ThreadState;
 
-/// A caller lists the threads of a workspace and a chat outside its subtree
-/// as its `read_any_space` permission allows.
 #[tokio::test]
 async fn a_caller_lists_the_threads_of_every_space_it_reads() {
     let (temp, manager) = manager().await;
@@ -44,8 +42,6 @@ fn a_post_that_names_its_thread_s_key_is_no_reviewer_s_write() {
     assert!(!super::writes_review(&post(Some(40))));
 }
 
-/// A space that holds a thread another space opened lists it by the number
-/// its own sequence gives it.
 #[tokio::test]
 async fn a_holder_lists_a_thread_by_its_own_number() {
     use crate::daemon::answer::Answer;
@@ -70,7 +66,6 @@ async fn a_holder_lists_a_thread_by_its_own_number() {
         caller_in(&SpaceSelector::id(&lead.id)),
         caller_in(&SpaceSelector::id(&below.id)),
     );
-    // The space below takes its first number for a thread of its own.
     (super::handle(&manager, open(None), &below_caller).await).unwrap();
     let opened = open(Some(SpaceSelector::id(&below.id)));
     (super::handle(&manager, opened, &lead_caller).await).unwrap();

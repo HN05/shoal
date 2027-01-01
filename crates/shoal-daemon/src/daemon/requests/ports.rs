@@ -1,5 +1,3 @@
-//! The daemon's answers to [`PortMethod`] requests, who may send them, and what
-//! each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 

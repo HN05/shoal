@@ -1,5 +1,3 @@
-//! The daemon's answers to [`MergingMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use std::sync::Arc;
 
@@ -59,7 +57,6 @@ impl Checked for MergingMethod {
         match self {
             Self::MergePath { .. } => Some(TargetCheck::Space),
             Self::PreviewMerge { .. } => Some(TargetCheck::Workspace),
-            // It acts on worktrees, whose state the merge checks itself.
             Self::MergeWorktrees(_) => None,
         }
     }
@@ -89,9 +86,6 @@ impl Scoped for MergingMethod {
     }
 }
 
-/// The caller reads the worktree whose work merges and writes the one that
-/// takes it. Both are refused together, so that the command asks to reach both
-/// at once.
 async fn confine_merge(
     manager: &Manager,
     caller: &Caller,

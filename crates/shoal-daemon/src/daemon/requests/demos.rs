@@ -85,10 +85,9 @@ fn start_demo(
     workspace: SpaceSelector,
     start: Start,
 ) -> Answer {
-    // The start runs apart from its request, so a hangup never cuts
-    // off a step that changes something; it ends at its next wait
-    // once the answer, which holds `connected`, drops. It waits
-    // without the operation guard, which those steps take.
+    // The start runs apart from its request, so a hangup never cuts off a step
+    // that changes something. It waits without the operation guard, which those
+    // steps take.
     let (connected, client) = tokio::sync::watch::channel(());
     let (manager, caller) = (manager.clone(), caller.clone());
     let started = tokio::spawn(async move {
@@ -111,8 +110,6 @@ async fn open_stream(
     terminal: &Terminal,
 ) -> Result<Answer> {
     let open = manager.open_demo(workspace, name, terminal, caller).await?;
-    // Another machine's stream is checked there as it goes, its
-    // token here standing for its caller only while it opens.
     let scope = scope.filter(|token| manager.hub.vouched_caller(token).is_none());
     let scope = scope.cloned();
     let manager = manager.clone();
@@ -121,8 +118,6 @@ async fn open_stream(
     }))
 }
 
-/// The running demos of `workspace`, or of every workspace, each naming
-/// this machine when another machine asked for them.
 async fn listed(
     manager: &Manager,
     workspace: Option<&SpaceSelector>,

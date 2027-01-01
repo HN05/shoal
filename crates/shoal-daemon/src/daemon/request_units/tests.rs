@@ -65,9 +65,6 @@ fn an_executions_connection_is_no_unit_of_its_own() {
     assert!(of(&check, "check_merge").is_some());
 }
 
-/// The space the slow request `method` from `token`, kept as `subject`,
-/// acts for when its handler attributes it to nothing, as a refusal before
-/// its caller is known does.
 async fn kept_from(
     manager: &Arc<Manager>,
     method: impl Into<Method>,
@@ -76,7 +73,6 @@ async fn kept_from(
 ) -> Option<SpaceId> {
     let request = Request::new(method);
     let unit = of(&request, subject).expect("a request is a unit");
-    // Counted by its steps, which take it past the threshold without a clock.
     let unit = owned(unit.counting(Counted::OwnSteps), Some(token), manager);
     let slow = async {
         profile::step(Kind::StoreRun, Duration::from_secs(1), || {

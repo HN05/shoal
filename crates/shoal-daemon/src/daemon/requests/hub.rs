@@ -1,4 +1,3 @@
-//! The daemon's answers to [`HubMethod`] requests, and who may send them.
 use shoal_daemon_base::callers::Requester;
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
@@ -61,10 +60,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// Send the placer `registration` on `stream` each start the hub asks it to
-/// place, once it heard that it registered, until it hangs up or a later
-/// registration takes over; a daemon update that quiesces operations
-/// closes the connection, and the placer registers with its replacement.
 async fn serve_placement(
     manager: Arc<Manager>,
     mut stream: UnixStream,
@@ -87,14 +82,11 @@ async fn serve_placement(
                 let response = Response::new(request_id, Body::PlacementAsked(asked));
                 answer::write_frames(&mut writer, response).await?;
             }
-            // The placer answers on connections of their own.
             () = answer::hangup(&mut reader) => return Ok(()),
         }
     }
 }
 
-/// Revoke what `target` names: a device or client the records hold, else
-/// a machine.
 async fn revoke(manager: &Manager, target: String) -> Result<NetworkRevoked> {
     let Kept::Listed(clients) = manager.keep_devices(Keeping::List).await?.0 else {
         anyhow::bail!("the records answered a listing with another answer");
@@ -110,7 +102,6 @@ async fn revoke(manager: &Manager, target: String) -> Result<NetworkRevoked> {
     })
 }
 
-/// Refuse `caller` what `method` does that its space may not.
 async fn authorize(manager: &Manager, method: &HubMethod, caller: &Caller) -> Result<()> {
     match method {
         HubMethod::HubMembers => Ok(()),
@@ -158,7 +149,6 @@ impl Scoped for HubMethod {
         _manager: &Manager,
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // The hub's machines belong to no space.
         Ok(None)
     }
 

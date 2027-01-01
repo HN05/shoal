@@ -1,5 +1,3 @@
-//! The daemon's answer to a change of a skill source, which the caller's
-//! `skills` permission governs.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -12,8 +10,6 @@ use shoal_skills::Planning;
 
 use super::super::{Manager, scope::Caller};
 
-/// Plan `change`, let `caller` make it as its `skills` permission allows,
-/// with the diff the approval shows, and make it.
 pub(super) async fn change(
     manager: &Arc<Manager>,
     caller: &Caller,

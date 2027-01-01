@@ -1,5 +1,3 @@
-//! `shoal repo ls`'s listing: the repositories the caller sees on the hub's
-//! machines, one entry per repository.
 use anyhow::Result;
 
 use shoal_protocol::{
@@ -13,9 +11,6 @@ use shoal_protocol::{
 
 use super::super::super::{Manager, scope::Caller};
 
-/// This machine's repositories and the other machines', each matched to
-/// this machine's of its origin. While the hub cannot list them, the
-/// listing says why it leaves the other machines' out.
 pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<RepositoryListing> {
     let coordination = &manager.coordination;
     let here = coordination.visible_repositories(manager, caller).await?;
@@ -34,7 +29,6 @@ pub(super) async fn listing(manager: &Manager, caller: &Caller) -> Result<Reposi
     })
 }
 
-/// This machine's repositories, each with the key of its recorded origin.
 fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<OriginKey>)> {
     (here.into_iter())
         .map(|repository| {
@@ -44,8 +38,6 @@ fn keyed_here(here: Vec<Repository>) -> Vec<(Repository, Option<OriginKey>)> {
         .collect()
 }
 
-/// The other machines' repositories in `view`, each with the key of its
-/// origin, which their machines report already keyed.
 fn keyed_elsewhere(view: Option<&HubView>) -> Vec<(RepositoryElsewhere, Option<OriginKey>)> {
     (view.iter())
         .flat_map(|view| view.repositories_elsewhere())
@@ -56,7 +48,6 @@ fn keyed_elsewhere(view: Option<&HubView>) -> Vec<(RepositoryElsewhere, Option<O
         .collect()
 }
 
-/// This machine's name at the hub.
 fn this_machine(view: &HubView) -> Option<String> {
     let machine = view.directory.machine(&view.machine)?;
     Some(machine.name.clone())

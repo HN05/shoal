@@ -1,5 +1,3 @@
-//! The daemon's answers to [`LaunchMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::{Need, Reading};
 
@@ -13,8 +11,6 @@ use crate::protocol::{Body, LaunchAnswer, LaunchMethod};
 use shoal_protocol::{launches::SpaceChoice, scope_tokens::ScopeToken, space_names::SpaceSelector};
 use shoal_spaces::launches::source::start_source;
 
-/// `scope` is the request's scope token, which tells a request another
-/// joined machine forwarded here.
 pub(super) async fn handle(
     manager: &std::sync::Arc<Manager>,
     method: LaunchMethod,
@@ -70,8 +66,6 @@ pub(super) async fn handle(
 impl Checked for LaunchMethod {
     fn target_check(&self) -> Option<TargetCheck> {
         match self {
-            // A launch the queue holds until setup is retried names a
-            // workspace in any state its handler then decides on.
             Self::Launch { .. }
             | Self::Settle { .. }
             | Self::LaunchModes { .. }
@@ -87,12 +81,8 @@ impl Scoped for LaunchMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            // A scoped caller starts agents only in its own tree, in the
-            // existing workspace it names as in the new spaces it creates,
-            // which the launch puts below its own space or one below it;
-            // settling confines them as the start does. Every space the
-            // launch names outside the scope is refused together first, so
-            // that its command asks to reach them at once.
+            // Every space outside the scope is refused together first, so that
+            // the command asks to reach them all at once.
             LaunchMethod::Launch { launch } | LaunchMethod::Settle { launch, .. } => {
                 (manager
                     .spaces

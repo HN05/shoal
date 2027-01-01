@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ConversionMethod`] requests, who may send them,
-//! and what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 
@@ -37,7 +35,6 @@ impl Checked for ConversionMethod {
     }
 }
 
-/// A scoped caller converts the spaces its scope reaches.
 impl Scoped for ConversionMethod {
     async fn scope(
         &mut self,

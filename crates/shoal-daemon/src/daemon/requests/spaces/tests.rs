@@ -9,8 +9,6 @@ use crate::{
     protocol::SpaceMethod,
 };
 
-/// Whether a follow of a workspace's reported session, `again` or not and
-/// from an offset the app holds, records the user's interaction with it.
 async fn follow_engages(again: bool) -> bool {
     let (temp, manager) = manager().await;
     let path = repository(temp.path(), "repo");
@@ -56,8 +54,6 @@ async fn a_follow_that_follows_again_on_its_own_does_not_engage_the_user() {
     assert!(!follow_engages(true).await);
 }
 
-/// A caller reads the sessions of a workspace and a chat outside its subtree
-/// as its `read_any_space` permission allows, and attaches to none there.
 #[tokio::test]
 async fn a_caller_reads_the_sessions_of_every_space_it_reads_and_attaches_to_none() {
     use crate::daemon::test_support::{

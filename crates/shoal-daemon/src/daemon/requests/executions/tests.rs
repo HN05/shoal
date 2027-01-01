@@ -7,8 +7,6 @@ use shoal_protocol::{
     executions::ExecutionKind, launches::LaunchSource, space_names::SpaceSelector,
 };
 
-/// The request of a wrapper in this process to restore an agent in
-/// `space`, which `source` made.
 fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMethod {
     ExecutionMethod::Execute {
         space: space.clone(),
@@ -37,9 +35,6 @@ fn restore(space: &SpaceSelector, source: Option<LaunchSource>) -> ExecutionMeth
     }
 }
 
-/// A restore the user runs in their own terminal, as `restore --focus`
-/// does, is their interaction with its agent; a wrapper's restore that
-/// names no source is not.
 #[tokio::test]
 async fn a_restore_the_user_runs_here_engages_them() {
     let (temp, manager) = manager().await;

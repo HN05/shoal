@@ -1,6 +1,3 @@
-//! Serves `shoal contribute`'s hold on its contribution: the registration's
-//! connection, or the one its client opens again after a daemon restart,
-//! keeps the contribution from cleanup until the client hangs up.
 use std::sync::Arc;
 
 use std::ffi::OsStr;
@@ -23,7 +20,6 @@ use crate::daemon::{
 };
 use crate::protocol::{self, Body, Response};
 
-/// Register `source` as a contribution, answer with it and hold it.
 pub(in crate::daemon) async fn register(
     stream: UnixStream,
     request_id: u64,
@@ -42,9 +38,6 @@ pub(in crate::daemon) async fn register(
     keep(stream, request_id, held, guard).await
 }
 
-/// Refuse the `agent` a contribution starts, under the global `settings`,
-/// when it is off, no command starts it, or `search_path`, the caller's,
-/// lacks its programs. The start checks the session host it runs in.
 pub(in crate::daemon) fn check_agent(
     settings: &Effective,
     agent: Option<&Agent>,
@@ -57,8 +50,6 @@ pub(in crate::daemon) fn check_agent(
     shoal_core::agents::ensure_installed_on(agent, settings, None, search_path)
 }
 
-/// `repository` with the fork its branches push to, which a contribution
-/// the user cannot push to has.
 async fn contribution(repository: Repository) -> Contribution {
     let fork = match repository.contribution {
         true => git::remote_url(&repository.path, git::FORK_REMOTE)
@@ -70,7 +61,6 @@ async fn contribution(repository: Repository) -> Contribution {
     Contribution { repository, fork }
 }
 
-/// Hold the registered repository `repository` again.
 pub(in crate::daemon) async fn hold(
     stream: UnixStream,
     request_id: u64,
@@ -82,8 +72,6 @@ pub(in crate::daemon) async fn hold(
     keep(stream, request_id, held.map(|hold| (Body::Ok, hold)), guard).await
 }
 
-/// Answer with the reply of `held`, then keep its hold until the client
-/// hangs up.
 async fn keep(
     mut stream: UnixStream,
     request_id: u64,

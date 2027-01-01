@@ -19,7 +19,6 @@ fn message(to: AlertTarget) -> Operation {
     })
 }
 
-/// A start of the agent of the reviewer's space, with `change` made to it.
 fn start_in(change: impl FnOnce(&mut Launch)) -> Operation {
     let mut launch = Launch {
         in_workspace: Some(SpaceChoice::Space(reviewer())),
@@ -142,8 +141,6 @@ fn a_post_influences_each_recipient_but_the_reviewer_of_its_finding() {
             .collect()
     };
     assert_eq!(influenced(None), ["w1", "w2", "w3"]);
-    // A reviewer invited into the finding hears its discussion as any
-    // message, whoever holds the finding's opener role now.
     assert_eq!(influenced(Some("w2")), ["w1", "w3"]);
 }
 
@@ -152,8 +149,6 @@ fn a_finding_exempts_the_reviewer_its_review_names_or_else_its_opener() {
     let (reviewer, opener) = (SpaceId::from("w1"), SpaceId::from("w2"));
     let exempt = |read| exempt(read, Some(&opener));
     assert_eq!(exempt(Some(Some(reviewer.clone()))), Some(reviewer));
-    // A review the user wrote has no reviewer to exempt, whoever opens its
-    // finding now.
     assert_eq!(exempt(Some(None)), None);
     assert_eq!(exempt(None), Some(opener.clone()));
 }

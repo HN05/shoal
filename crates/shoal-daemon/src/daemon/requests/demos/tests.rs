@@ -5,8 +5,6 @@ use crate::daemon::test_support::{
 use crate::protocol::{ConfigMethod, DemoMethod};
 use shoal_protocol::{demos::DemoUse, space_names::SpaceSelector};
 
-/// A caller watches the demos of a workspace it reads, configured and
-/// running, and types into none of them without controlling it.
 #[tokio::test]
 async fn a_caller_watches_the_demos_of_a_workspace_it_reads_and_operates_none() {
     let (temp, manager) = manager().await;

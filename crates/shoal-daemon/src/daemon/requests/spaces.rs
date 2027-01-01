@@ -1,5 +1,3 @@
-//! The daemon's answers to [`SpaceMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -267,7 +265,6 @@ pub(super) async fn handle(
             start,
             again,
         } => {
-            // Chosen first, so a space another machine has is followed there.
             let following = manager
                 .spaces
                 .session_to_follow(&**manager, &space, session, start)
@@ -289,7 +286,6 @@ pub(super) async fn handle(
             start,
             again,
         } => {
-            // Chosen first, so a space another machine has is followed there.
             let following = manager
                 .spaces
                 .events_to_follow(&**manager, &space, session, start)
@@ -373,11 +369,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// The scope token a follow of `space` checks as it goes, once it counted
-/// the follow as the user's interaction with the space's agent, as
-/// attaching is. A follow that follows `again` on its own is no
-/// interaction. Another machine's follow is checked there as it goes, its
-/// token here standing for its caller only while it starts.
 async fn start_following(
     manager: &Arc<Manager>,
     (caller, scope): (&Caller, Option<&ScopeToken>),
@@ -451,19 +442,16 @@ impl Scoped for SpaceMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
-            // A coordinator follows the spaces below it, removed ones too.
             SpaceMethod::SpaceLog { space, .. } => {
                 manager.narrow_to_log(caller, space).await?;
                 None
             }
-            // It finds only the spaces the caller sees.
             SpaceMethod::ListSpaces { .. }
             | SpaceMethod::JudgeSpaces { .. }
             | SpaceMethod::ListSpacesEverywhere { .. }
             | SpaceMethod::FindSpaces { .. }
             | SpaceMethod::LocateSpace { .. }
             | SpaceMethod::SelectSpaces { .. } => None,
-            // It answers only with what the caller reads.
             SpaceMethod::Resolve { .. }
             | SpaceMethod::ResolveCurrent { .. }
             | SpaceMethod::ContainingWorktree { .. }
@@ -473,15 +461,9 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ResolveSet { .. }
             | SpaceMethod::StatusLines { .. }
             | SpaceMethod::SelectorCandidates { .. } => None,
-            // It lists only the worktrees the caller reads.
             SpaceMethod::ListWorktrees => None,
-            // It moves only the caller's own space, as its agent, and enters
-            // only a worktree the caller reads.
             SpaceMethod::ChangeDirectory { .. } => None,
-            // It gives the caller's own space no wider access than the home
-            // lets the caller give.
             SpaceMethod::EnterWorktree { .. } => None,
-            // A space gets no wider access than the caller has.
             SpaceMethod::SetWorktreeAccess {
                 space,
                 worktree,
@@ -491,7 +473,6 @@ impl Scoped for SpaceMethod {
                 confine_access(manager, caller, space, worktree, (*access, hold.is_some())).await?;
                 Some(space)
             }
-            // Both are confined there, so it names no space left to confine.
             SpaceMethod::ReparentSpace { space, parent } => {
                 confine_reparent(manager, caller, space, parent).await?;
                 None
@@ -499,12 +480,10 @@ impl Scoped for SpaceMethod {
             // Ending an access grants nothing, so it needs only the space,
             // whatever the caller reaches of the worktree.
             SpaceMethod::ReleaseWorktree { space, .. } => Some(space),
-            // A replica is a copy of what the caller reads.
             SpaceMethod::SendReplica {
                 asked: AskedReplica::OfSpace(space),
                 ..
             } => Some(space),
-            // The home decides what access the caller may give.
             SpaceMethod::SendReplica {
                 asked: AskedReplica::OfWorktree { .. },
                 ..
@@ -518,13 +497,10 @@ impl Scoped for SpaceMethod {
             | SpaceMethod::ReadSessionPage { space, .. }
             | SpaceMethod::ReadSessionBody { space, .. }
             | SpaceMethod::ReadSessionFile { space, .. } => Some(space),
-            // A token for a space its scope reaches acts for no more than
-            // the caller's own.
             SpaceMethod::IssueScope { space }
             | SpaceMethod::RevokeScope { space, .. }
             | SpaceMethod::SpaceEnvironment { space } => Some(space),
             SpaceMethod::WatchSpaceEvents { .. } => return Err(denied()),
-            // As `shoal attach` is in a scoped execution.
             SpaceMethod::AttachSession { .. } => {
                 anyhow::bail!("attach to sessions outside scoped executions")
             }
@@ -597,9 +573,6 @@ async fn readable_worktrees(
     Ok(readable)
 }
 
-/// Confine a reparent of `caller` to a space below its own, which its scope
-/// reaches, and a parent its scope reaches, naming both by ID. Both are
-/// refused together, so that the command asks to reach both at once.
 async fn confine_reparent(
     manager: &Manager,
     caller: &Caller,
@@ -669,7 +642,6 @@ pub(in crate::daemon) async fn watch_space_events(
             )
             .await?;
         }
-        // Drain the complete backlog before waiting for another commit.
         if delivered && (follow || cursor.is_some_and(|id| id < end)) {
             continue;
         }
@@ -689,7 +661,6 @@ pub(in crate::daemon) async fn watch_space_events(
 #[cfg(test)]
 mod tests;
 
-/// The space a selector resolves in: `space`, else the caller's own.
 pub(super) async fn resolution_context(
     manager: &Arc<Manager>,
     caller: &Caller,

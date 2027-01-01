@@ -18,7 +18,6 @@ async fn long_file_listings_go_in_pages() {
         .create_workspace(&repo.id, "receiver".into(), None, None, None)
         .await
         .unwrap();
-    // More records than one frame holds.
     let id = workspace.id.clone();
     manager
         .store
@@ -169,7 +168,6 @@ async fn a_reader_adds_the_files_of_a_workspace_it_reads() {
     .await
     .unwrap();
     let token = manager.spaces.chat_scope(&chat.id).await.unwrap();
-    // The reader only reads the workspace, which its scope does not reach.
     let mut method = crate::protocol::Operation::File(FileMethod::AddFilesFrom {
         space: within,
         to: SpaceSelector::id(&chat.id),
@@ -200,7 +198,6 @@ async fn a_caller_another_machine_vouches_for_attaches_as_the_agent_it_names() {
         shoal_protocol::config::permissions::Acting::Direct,
     )
     .await;
-    // Its execution runs on the other machine, so only the vouch names it.
     let agent = Attacher::Agent {
         agent: "claude".into(),
         execution: shoal_ids::execution_ids::ExecutionId::generate(),
@@ -217,8 +214,6 @@ async fn a_caller_another_machine_vouches_for_attaches_as_the_agent_it_names() {
     );
 }
 
-/// A removed top-level space's files are read through space 0, which a
-/// command reaches once an approval granted it.
 #[tokio::test]
 async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
     use crate::removal::{InspectionPolicy, UnsavedWork};
@@ -239,7 +234,6 @@ async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
         .await
         .unwrap();
     let selector = SpaceSelector::id(&removed.id);
-    // Its files outlive it.
     let file = temp.path().join("notes.md");
     std::fs::write(&file, "plan").unwrap();
     (manager.spaces)
@@ -273,8 +267,6 @@ async fn a_removed_top_level_space_s_files_take_a_grant_of_space_zero() {
     narrowed(&granted).await.unwrap();
 }
 
-/// A caller lists and reads the files of a workspace and a chat outside its
-/// subtree as its `read_any_space` permission allows.
 #[tokio::test]
 async fn a_caller_lists_the_files_of_every_space_it_reads_a_chat_s_included() {
     use crate::daemon::test_support::{
@@ -293,8 +285,6 @@ async fn a_caller_lists_the_files_of_every_space_it_reads_a_chat_s_included() {
     }
 }
 
-/// Attaching a file to a space the caller reads but does not control is
-/// refused, naming who coordinates it.
 #[tokio::test]
 async fn attaching_a_file_to_a_read_space_names_its_coordinator() {
     use crate::daemon::test_support::readers::{READING, refusal, workspace_beside_readers};
@@ -308,8 +298,6 @@ async fn attaching_a_file_to_a_read_space_names_its_coordinator() {
     assert!(refused.ends_with("the user coordinates it"), "{refused}");
 }
 
-/// It names no target, so that it stays on the caller's machine, yet a
-/// CI job's task space here still refuses it.
 #[tokio::test]
 async fn attaching_a_file_to_a_ci_jobs_task_space_is_refused() {
     let (temp, manager) = manager().await;

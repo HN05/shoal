@@ -1,4 +1,3 @@
-//! The daemon's answers to [`AppMethod`] requests, and who may send them.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -73,7 +72,6 @@ pub(super) async fn handle(
             let scope = scope.cloned();
             return Ok(Answer::connection(
                 move |stream, id, operation| async move {
-                    // Held until the entry is written and answered.
                     let _operation = operation;
                     manager
                         .answer_write(stream, id, keeper, writing, scope)
@@ -90,7 +88,6 @@ pub(super) async fn handle(
                 prefix,
             };
             return Ok(Answer::connection(move |stream, id, startup| async move {
-                // Each write takes an operation of its own.
                 drop(startup);
                 let mut socket = Socket::new(manager.clone(), stream, id, scope);
                 manager.apps.watch_entries(watched, &mut socket).await
@@ -99,8 +96,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// Whether this daemon relays `method` to the hub that keeps its entries
-/// whole: a write's bytes pass through this daemon, which sends them on.
 fn relayed_to_hub(method: &AppMethod) -> bool {
     match method {
         AppMethod::ReadAppConfig { .. }
@@ -112,9 +107,6 @@ fn relayed_to_hub(method: &AppMethod) -> bool {
     }
 }
 
-/// Whether `method`, relayed to the hub, holds its operation until
-/// answered: a watch goes on, and each of its writes takes an operation of
-/// its own.
 fn holds_operation(method: &AppMethod) -> bool {
     match method {
         AppMethod::ReadAppConfig { .. }
@@ -126,8 +118,6 @@ fn holds_operation(method: &AppMethod) -> bool {
     }
 }
 
-/// Who keeps `holder`'s entries: once this machine joined a hub, the hub
-/// the shared ones and devices', and else this daemon.
 async fn keeper(manager: &Manager, holder: Holder) -> Result<Keeper> {
     let at_hub = match holder {
         Holder::Own => false,

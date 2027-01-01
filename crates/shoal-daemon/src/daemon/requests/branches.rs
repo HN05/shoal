@@ -1,5 +1,3 @@
-//! The daemon's answers to [`BranchMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -60,14 +58,11 @@ impl Scoped for BranchMethod {
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         match self {
-            // Reads go out as the agent account wherever they run.
             BranchMethod::ListForgeBranches { target, .. } => {
                 read_context_space(manager, caller, own_context(caller, target)).await
             }
-            // A deletion is made from the caller's own space, or a space below
-            // it, and a space without a repository makes it in a registered
-            // checkout as its own space; its `push` permission decides it
-            // once it knows the commits it deletes.
+            // The `push` permission decides a deletion once it knows the
+            // commits it deletes.
             BranchMethod::PlanMergedBranchDeletion { target }
             | BranchMethod::DeleteForgeBranches { target, .. } => {
                 let context = own_context(caller, target);

@@ -17,7 +17,6 @@ use super::lease_sections::LeaseReads;
 use super::{SectionPage, config_files, confined, summarized, unread};
 use crate::protocol::Operation;
 
-/// The sections a space's status holds.
 const STATUS_SECTIONS: [Section; 6] = [
     Section::Progress,
     Section::Blockers,
@@ -27,15 +26,10 @@ const STATUS_SECTIONS: [Section; 6] = [
     Section::Cleanup,
 ];
 
-/// How many log entries a section shows unless asked for more.
 const LOG_ENTRIES: u32 = 20;
 
-/// How many files of a diff a page shows unless asked for more.
 pub(super) const DIFF_FILES: usize = 20;
 
-/// The reads of the sections of one space this machine runs. Its status
-/// holds several of them, so a read of more than one section reads it
-/// once.
 pub(super) struct SpaceReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
@@ -112,8 +106,6 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    /// The space's own fields and what an overview says of each section
-    /// of the space, or why the caller reads none of them.
     pub(super) async fn every_section(&self) -> (Option<SpaceFields>, Vec<SectionSummary>) {
         match self.read_every().await {
             Ok(read) => read,
@@ -121,9 +113,6 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    /// The space's own fields and what an overview says of each section
-    /// of the space, its status read once, refusing a space the caller may
-    /// not read.
     pub(super) async fn read_every(&self) -> Result<(Option<SpaceFields>, Vec<SectionSummary>)> {
         self.readable().await?;
         let mut summaries = Vec::new();
@@ -157,8 +146,6 @@ impl<'a> SpaceReads<'a> {
         Ok((fields, summaries))
     }
 
-    /// Refuses a space whose sections the caller may not read as its
-    /// status, or that another machine runs.
     async fn readable(&self) -> Result<()> {
         self.ensure_here().await?;
         let status = SpaceMethod::SpaceStatus {
@@ -168,9 +155,8 @@ impl<'a> SpaceReads<'a> {
         Ok(())
     }
 
-    /// Refuses a space this machine no longer runs, such as one that
-    /// moved since another machine asked for its sections, rather than
-    /// reading its sections as empty.
+    /// Another machine may ask for a space that has moved since, whose sections
+    /// would read as empty.
     async fn ensure_here(&self) -> Result<()> {
         match self.manager.spaces.find_space(&self.id).await? {
             Some(_) => Ok(()),
@@ -178,7 +164,6 @@ impl<'a> SpaceReads<'a> {
         }
     }
 
-    /// The space's own fields and the sections its status holds.
     async fn status_sections(&self) -> Result<(SpaceFields, Vec<(Section, Result<Content>)>)> {
         let mut status = (self.manager.spaces)
             .recorded_status(self.manager, &self.space)
@@ -214,7 +199,6 @@ impl<'a> SpaceReads<'a> {
         })
     }
 
-    /// A space without a worktree has no branch to conflict.
     async fn conflict(&self) -> Result<Content> {
         let space = self.manager.spaces.find_space(&self.id).await?;
         if space.is_none_or(|space| space.worktree().is_none()) {
@@ -226,7 +210,6 @@ impl<'a> SpaceReads<'a> {
         })
     }
 
-    /// A space without a worktree has no changes.
     async fn diff(&self, page: &SectionPage) -> Result<Content> {
         let space = self.manager.spaces.find_space(&self.id).await?;
         if space.is_none_or(|space| space.worktree().is_none()) {
@@ -261,8 +244,6 @@ impl<'a> SpaceReads<'a> {
     }
 }
 
-/// The sections `status` holds, where a failed read of its agents'
-/// `sessions` leaves only the session section unread.
 fn held_sections(
     status: SpaceStatus,
     executions: Vec<Execution>,
@@ -283,9 +264,6 @@ fn held_sections(
         .collect()
 }
 
-/// Every checkpoint `read` lists page by page, oldest first, each page
-/// after the last checkpoint of the one before; none for a space without
-/// any to restore.
 async fn every_checkpoint<F, Fut>(read: F) -> Result<Vec<Checkpoint>>
 where
     F: Fn(Option<CheckpointNumber>) -> Fut,

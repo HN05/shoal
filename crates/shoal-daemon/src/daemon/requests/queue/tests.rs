@@ -26,8 +26,6 @@ use crate::{
     state::QueueKind,
 };
 
-/// A failed launch the user restores through the queue, not only in their
-/// own terminal, is their interaction with its agent.
 #[tokio::test]
 async fn the_users_restore_of_a_failed_launch_engages_them() {
     let (temp, manager) = manager().await;
@@ -66,7 +64,6 @@ async fn the_users_restore_of_a_failed_launch_engages_them() {
     assert!(interactions.contains_key(&workspace.id));
 }
 
-/// A machine of the hub, `connected` or offline.
 fn member(id: &str, connected: bool) -> Member {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -82,10 +79,6 @@ fn member(id: &str, connected: bool) -> Member {
     .unwrap()
 }
 
-/// Join `manager` as the machine `laptop` to a stand-in for the hub that
-/// lists `fedora`, which runs space s70 `away`, registers the repository
-/// `shoal` and answers each request forwarded to it with `fedora`, and
-/// `mac`, which is offline. It keeps each forwarded request in `forwarded`.
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "the stand-in leaves every other call unanswered"
@@ -135,7 +128,6 @@ async fn join_with_fedora(
     (link, forwarded)
 }
 
-/// The space `id`, numbered `number`, as fedora reports it to the hub.
 fn on_fedora(id: &str, number: u32) -> Listed {
     serde_json::from_value(serde_json::json!({
         "machine": "fedora", "id": id, "number": number, "name": id, "status": "working",
@@ -144,7 +136,6 @@ fn on_fedora(id: &str, number: u32) -> Listed {
     .unwrap()
 }
 
-/// A launch waiting first in its machine's queue, of the repository `repository`.
 fn waiting(id: &str, repository: &str) -> QueueEntry {
     serde_json::from_value(serde_json::json!({
         "id": id,
@@ -236,7 +227,6 @@ async fn a_cancel_of_another_machine_s_entry_goes_to_that_machine() {
         panic!("the cancel is not answered with its entry");
     };
     assert_eq!(entry.id, "away");
-    // Fedora takes the entry for its own.
     assert_eq!(
         *forwarded.lock().unwrap(),
         [serde_json::json!({"queue_remove": {"entry": "away"}})]
@@ -294,7 +284,6 @@ async fn selecting_one_queue_keeps_its_repository_origins_and_disk_report() {
     );
 }
 
-/// The entry `id` of `kind` waiting in fedora's queue for the space `away`.
 fn waiting_in_away(id: &str, kind: &str) -> QueueEntry {
     let mut entry = waiting(id, "shoal");
     entry.kind = serde_json::from_value(serde_json::json!(kind)).unwrap();
@@ -415,8 +404,6 @@ async fn a_space_with_several_commands_elsewhere_is_ambiguous() {
     );
 }
 
-/// A space's own process does not start or cancel its own agent, so its
-/// space names none of its own launches for it.
 #[tokio::test]
 async fn a_space_names_its_launch_here_within_the_caller_s_scope() {
     let (temp, manager) = manager().await;
@@ -453,8 +440,6 @@ async fn a_space_names_its_launch_here_within_the_caller_s_scope() {
 async fn a_selector_that_names_nothing_waiting_is_refused() {
     let (_temp, manager) = manager().await;
     let (_link, _) = join_with_fedora(&manager, Body::QueueEntries(Vec::new())).await;
-    // A picked entry that left the queue is named by its ID, which names
-    // no space either.
     let gone = "0b5c3d64-8f53-4ad9-9a3c-2f3e7c1f8a01";
 
     for selector in ["s70", "s999", gone] {
@@ -482,8 +467,6 @@ async fn start_on_fedora(code: ErrorCode) -> anyhow::Error {
     refused
 }
 
-/// `shoal queue start` follows the work of an entry its machine refuses as
-/// absent, as when the machine gave a CI job back to the hub's pool.
 #[tokio::test]
 async fn an_entry_absent_on_its_machine_is_refused_as_absent_here() {
     let refused = start_on_fedora(ErrorCode::NotFound).await;

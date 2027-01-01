@@ -1,5 +1,3 @@
-//! The daemon's answers to [`DiffMethod`] requests, who may send them, and what
-//! each requires of the space it acts on.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -59,9 +57,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// How `caller` runs its diff of the workspace `id`, as [`DiffRun::of`]
-/// decides from whether its own space has a worktree and whether it
-/// controls the workspace.
 async fn diff_run(manager: &Manager, caller: &Caller, id: &SpaceId) -> Result<DiffRun> {
     let own = manager.spaces.find_space(&caller.space_id).await?;
     let has_worktree = own.is_none_or(|own| own.worktree().is_some());
@@ -83,8 +78,6 @@ impl Checked for DiffMethod {
 }
 
 impl Scoped for DiffMethod {
-    /// A PR's diff is read as the forge's reads from the space's
-    /// repository are.
     async fn scope(
         &mut self,
         manager: &Manager,

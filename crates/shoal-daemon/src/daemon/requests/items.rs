@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ItemMethod`] requests, who may send them, and what
-//! each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_daemon_base::{callers::Requester, permitted_actions};
 use std::sync::Arc;
@@ -167,8 +165,6 @@ pub(super) async fn handle(
             mut action,
             confirmed,
         } => {
-            // A scoped caller's merge passed its gate in its scope, before
-            // its permission.
             if caller.gates_merge_at_request() {
                 (manager.links.gate_pull_merge(
                     &**manager,
@@ -201,7 +197,6 @@ pub(super) async fn handle(
             }
         }
         ItemMethod::MergeWarning { target, item } => {
-            // Before the question, which a merge its gate refuses never asks.
             (manager.links.require_pull_review(
                 &**manager,
                 &target,
@@ -398,9 +393,6 @@ impl Scoped for ItemMethod {
                     .await?;
                 Some(workspace)
             }
-            // Merging a PR is the `merge` permission's, and the merge then
-            // names the head its request binds, once its review gate passes
-            // for that head.
             ItemMethod::ItemAction {
                 target,
                 item,
@@ -427,8 +419,6 @@ impl Scoped for ItemMethod {
                     .await?;
                 Some(target_selector(target)?)
             }
-            // Approving and requesting changes are the `pr_review`
-            // permission's.
             ItemMethod::ItemAction {
                 target,
                 item,
@@ -459,7 +449,6 @@ impl Scoped for ItemMethod {
                 let context = own_context(caller, target);
                 Some(change_context_space(manager, caller, context).await?)
             }
-            // Reads go out as the agent account wherever they run.
             ItemMethod::ListItems { target, .. }
             | ItemMethod::Labels { target }
             | ItemMethod::Capabilities { target }
@@ -557,20 +546,15 @@ impl Scoped for ItemMethod {
     }
 }
 
-/// Where `target` comes from: for a scoped `caller`, its own space unless
-/// `target` names another.
 pub(super) fn own_context<'a>(caller: &Caller, target: &'a mut RepoTarget) -> &'a mut ItemContext {
     (target.context).get_or_insert_with(|| ItemContext::space(SpaceSelector::id(&caller.space_id)))
 }
 
-/// The space `target` comes from, which [`context_selector`] names.
 pub(super) fn target_selector(target: &mut RepoTarget) -> Result<&mut SpaceSelector> {
     let context = target.context.as_mut();
     context_selector(context.context("scoped processes act on items from their space")?)
 }
 
-/// The space `context` names: a scoped process acts on items from its
-/// space, never from a registered checkout.
 pub(super) fn context_selector(context: &mut ItemContext) -> Result<&mut SpaceSelector> {
     match context {
         ItemContext::Space { space, .. } => Ok(space),
@@ -580,11 +564,6 @@ pub(super) fn context_selector(context: &mut ItemContext) -> Result<&mut SpaceSe
     }
 }
 
-/// The space a change from `context` is made by, which [`context_selector`]
-/// names; a caller without a repository of its own, which has every
-/// registered repository for its own, changes the items of a registered
-/// checkout as its own space acting there, under its permissions in that
-/// repository's config.
 pub(super) async fn change_context_space<'a>(
     manager: &Manager,
     caller: &Caller,
@@ -605,10 +584,6 @@ pub(super) async fn change_context_space<'a>(
     context_selector(context)
 }
 
-/// The repository a change from `context` is made in, once
-/// [`change_context_space`] names the space that makes it, which the
-/// caller's scope must reach before the change asks approval: a chat
-/// without a repository resolves its permissions in it.
 pub(super) async fn reached_change_context(
     manager: &Manager,
     caller: &Caller,
@@ -623,10 +598,6 @@ pub(super) async fn reached_change_context(
     Ok(space.repository_id().clone())
 }
 
-/// The space a read from `context` runs in, which [`context_selector`]
-/// names; a caller without a repository of its own, which has every
-/// registered repository for its own, also reads from a registered
-/// checkout, which names none.
 pub(super) async fn read_context_space<'a>(
     manager: &Manager,
     caller: &Caller,
@@ -644,8 +615,6 @@ pub(super) async fn read_context_space<'a>(
     context_selector(context).map(Some)
 }
 
-/// The items `selection` names, each with the selector the space it is read
-/// in gives it.
 async fn viewed(
     manager: &Arc<Manager>,
     target: &RepoTarget,
@@ -668,8 +637,6 @@ async fn viewed(
     })
 }
 
-/// `value` as pieces of its JSON, each fitting a frame: one PR's discussion,
-/// one issue's description or one job's log may outgrow a frame of its own.
 pub(super) fn json_pieces(value: &impl serde::Serialize) -> Result<Vec<ViewPiece>> {
     let json = serde_json::to_string(value)?;
     Ok(protocol::text_pieces(&json)
@@ -678,7 +645,6 @@ pub(super) fn json_pieces(value: &impl serde::Serialize) -> Result<Vec<ViewPiece
         .collect())
 }
 
-/// The workspace's next PR updates.
 async fn pr_updates(
     manager: Arc<Manager>,
     workspace: SpaceSelector,
@@ -691,8 +657,6 @@ async fn pr_updates(
     item_updates(manager, workspace, selection, None, timeout_secs).await
 }
 
-/// The workspace's next updates of the selected items, in the registered
-/// `repository` for a space without a repository.
 async fn item_updates(
     manager: Arc<Manager>,
     workspace: SpaceSelector,

@@ -1,5 +1,3 @@
-//! The daemon's answers to [`SubscriptionMethod`] requests, who may send them,
-//! and what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Need;
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::sync::Arc;
@@ -59,8 +57,6 @@ impl Checked for SubscriptionMethod {
     }
 }
 
-/// A scoped caller subscribes to what its scope reaches, which the
-/// subscription narrows to it, and to the log of a space it may read.
 impl Scoped for SubscriptionMethod {
     async fn scope(
         &mut self,

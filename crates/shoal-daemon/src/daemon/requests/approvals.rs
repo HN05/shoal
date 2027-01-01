@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ApprovalMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
@@ -145,8 +143,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// How text for people names `reached`: a space by its number, wherever it
-/// runs, or a worktree of this machine by its number.
 async fn shown_reached(manager: &Manager, reached: &Reached) -> Result<String> {
     match reached {
         Reached::Space { space } => {
@@ -212,12 +208,9 @@ impl Scoped for ApprovalMethod {
             ApprovalMethod::EscalateApproval { space, .. } => Some(space),
             ApprovalMethod::WithdrawApproval { space, .. } => Some(space),
             ApprovalMethod::RequestPush { workspace, .. } => Some(workspace),
-            // The caller's own permission decides it, for a space it may
-            // not reach yet.
             ApprovalMethod::AuthorizeAction { .. }
             | ApprovalMethod::AskToolCall { .. }
             | ApprovalMethod::AuthorizeReach { .. } => None,
-            // Only another machine's daemon sends it, as the user.
             ApprovalMethod::PassOnMoved { .. } => return Err(denied()),
         })
     }
@@ -239,8 +232,6 @@ impl Scoped for ApprovalMethod {
     }
 }
 
-/// The whole number of the request `number` names, whose own number
-/// names one of the caller's space.
 async fn approval_number(
     manager: &Manager,
     caller: &Caller,
@@ -255,7 +246,6 @@ async fn approval_number(
     number.resolve(own)
 }
 
-/// Return the snapshot whose owner was checked, including after authorization.
 async fn show_approval(
     manager: &Manager,
     caller: &Caller,

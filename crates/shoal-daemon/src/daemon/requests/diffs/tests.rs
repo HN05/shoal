@@ -6,8 +6,6 @@ use crate::forge::items::reference::ItemInput;
 use crate::protocol::{DiffMethod, ItemContext};
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A caller reads the diff and the conflicts of a workspace outside its
-/// subtree as its `read_any_space` permission allows.
 #[tokio::test]
 async fn a_caller_reads_the_diff_and_conflicts_of_a_workspace_it_reads() {
     let (temp, manager) = manager().await;
@@ -32,8 +30,6 @@ async fn a_caller_reads_the_diff_and_conflicts_of_a_workspace_it_reads() {
     assert!(!allowed(&manager, NARROW, diff()).await);
 }
 
-/// A PR's diff is read in the context of a space, as the space's other
-/// forge reads are.
 #[tokio::test]
 async fn a_caller_reads_a_pr_s_diff_in_the_context_of_a_space_it_reads() {
     let (temp, manager) = manager().await;

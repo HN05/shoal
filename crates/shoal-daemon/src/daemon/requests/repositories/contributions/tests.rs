@@ -10,7 +10,6 @@ fn agent(name: &str) -> Agent {
     name.parse().unwrap()
 }
 
-/// Agents whose programs `PATH` has, or lacks.
 const AGENTS: &str = "[agents.profiles.present]\ncommand = ['sh']\n[agents.profiles.absent]\ncommand = ['no-such-agent']\n";
 
 fn path() -> &'static OsStr {

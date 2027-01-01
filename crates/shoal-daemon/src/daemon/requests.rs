@@ -1,6 +1,3 @@
-//! Every request routed to the handler of its domain.
-// Every arm names its variants, so each classifier decides a new request
-// method or policy variant.
 #![deny(clippy::wildcard_enum_match_arm)]
 pub(super) mod acting;
 mod agents;
@@ -56,9 +53,6 @@ use super::{Server, answer::Answer, scope::Caller, target_checks::Checked};
 use crate::protocol::Operation;
 use influences::Influencing as _;
 
-/// Answer a request from `caller`, whose scope token is `scope`; one
-/// another machine forwarded here names this machine as keeping the
-/// attached files and alerts it lists.
 pub(super) async fn operation(
     server: &Server,
     operation: Operation,
@@ -76,9 +70,6 @@ pub(super) async fn operation(
     })
 }
 
-/// Refuse `caller` what `operation` asks of a space this machine does not
-/// have where this machine checks it before the hub routes it, as no other
-/// machine can.
 pub(super) async fn checked_before_routing(
     manager: &super::Manager,
     caller: &Caller,
@@ -90,8 +81,6 @@ pub(super) async fn checked_before_routing(
     queue::checked_before_routing(manager, caller, method).await
 }
 
-/// Refuse a request whose space fails the check its kind declares, record
-/// what it influences, then forward it to its domain's handler.
 pub(super) async fn handle(
     server: &Server,
     operation: Operation,

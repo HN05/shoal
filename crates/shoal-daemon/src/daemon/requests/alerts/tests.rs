@@ -4,7 +4,6 @@ use crate::daemon::{notifications::AlertKind, test_support::manager};
 #[tokio::test]
 async fn a_long_notification_listing_goes_in_pages() {
     let (_temp, manager) = manager().await;
-    // Distinct notices, as completions handing back long file names make.
     for n in 0..200 {
         manager
             .coordination

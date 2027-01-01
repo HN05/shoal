@@ -6,8 +6,6 @@ use shoal_daemon_base::callers::reach::Question;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::approvals::Asking;
 
-/// Space 0, which no lookup of spaces lists, is a space a command asks to
-/// reach as any other, as a top-level start or restore needs.
 #[tokio::test]
 async fn a_command_asks_to_reach_space_zero() {
     let (temp, manager) = manager().await;
@@ -46,8 +44,6 @@ async fn a_command_asks_to_reach_space_zero() {
     assert_eq!(bound.space, Some(SpaceId::root()));
 }
 
-/// Only another machine's daemon, which acts as the user, passes on the
-/// requests below a space it moved.
 #[tokio::test]
 async fn a_scoped_caller_never_passes_on_the_requests_below_a_moved_space() {
     let (_temp, manager) = manager().await;
@@ -59,9 +55,6 @@ async fn a_scoped_caller_never_passes_on_the_requests_below_a_moved_space() {
     assert!(refused.is_err(), "{refused:?}");
 }
 
-/// A worktree no space the caller controls has access to is one a command
-/// asks to control by the worktree's ID, which the action names with its
-/// number.
 #[tokio::test]
 async fn a_command_asks_to_control_a_worktree_by_its_id() {
     let (temp, manager) = manager().await;

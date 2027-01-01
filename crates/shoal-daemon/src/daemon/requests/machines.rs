@@ -1,5 +1,3 @@
-//! The daemon's answers to [`MachineMethod`] requests. Only the user sends
-//! those that act on every space of a machine.
 mod cleanup;
 
 use shoal_daemon_base::callers::reach::{Need, Reading};
@@ -76,8 +74,6 @@ impl Scoped for MachineMethod {
         _caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
         match users_only(self) {
-            // What the user-wide skill directories and the skill sources
-            // hold is no space's; the `skills` permission governs a change.
             None => Ok(None),
             Some(reason) => Err(Refusal::new(Reason::NotReady, reason).into()),
         }
@@ -97,7 +93,6 @@ impl Scoped for MachineMethod {
     }
 }
 
-/// Why only the user sends `method`; `None` when any caller may.
 fn users_only(method: &MachineMethod) -> Option<&'static str> {
     let reason = match method {
         MachineMethod::PauseMachine { .. } | MachineMethod::UnpauseMachine { .. } => {

@@ -1,5 +1,3 @@
-//! The daemon's answers to [`WatchMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -67,8 +65,6 @@ async fn whole(manager: &Manager, owner: &SpaceId, paths: &[Path]) -> Result<Vec
     shoal_resolver::whole_paths(manager, context.as_ref(), paths).await
 }
 
-/// `paths` in full, once the space `owner` could read each: a path that
-/// names one entity it does not read is refused, and a set may be empty.
 async fn readable(manager: &Manager, owner: &SpaceId, paths: &[Path]) -> Result<Vec<Path>> {
     let paths = whole(manager, owner, paths).await?;
     let reader = watching::reader(owner);

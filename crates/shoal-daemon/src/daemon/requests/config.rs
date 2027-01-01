@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ConfigMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -61,8 +59,6 @@ pub(super) async fn handle(
             Body::AgentAbilities(config_answers::agent_abilities(&settings, &agent))
         }
         ConfigMethod::NamedCommand { target, name } => {
-            // The wrapper that runs the command reads the global file as it
-            // is now, not the daemon's snapshot.
             let (global, layers) = global_and_layers(manager, target).await?;
             let settings = global.resolve(&layers)?;
             Body::NamedCommand(config_answers::named_command(&settings, &name))
@@ -96,8 +92,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// The settings of `target` over the daemon's global config, with the mode
-/// and rule files beside it.
 async fn settings(manager: &Arc<Manager>, target: ConfigTarget) -> Result<Effective> {
     let repositories = &manager.repositories;
     repositories
@@ -105,8 +99,6 @@ async fn settings(manager: &Arc<Manager>, target: ConfigTarget) -> Result<Effect
         .await
 }
 
-/// The global config file as it is on disk now, with its templates, and
-/// the repository layers of `target`, which a listing shows by layer.
 async fn global_and_layers(
     manager: &Arc<Manager>,
     target: ConfigTarget,
@@ -179,9 +171,6 @@ impl Scoped for ConfigMethod {
     }
 }
 
-/// The space `target` names, which the caller's scope must reach. The
-/// settings of its own repository choose what it opens there, so it reads
-/// only those of a repository.
 async fn scope_target<'a>(
     target: &'a mut ConfigTarget,
     manager: &Manager,

@@ -1,5 +1,3 @@
-//! The daemon's answers to [`WorkspaceMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Question, Reading};
 use shoal_daemon_base::permitted_actions::Action;
 use std::sync::Arc;
@@ -145,8 +143,6 @@ pub(super) async fn handle(
             options,
             env,
         } => {
-            // A chat's preparation runs in an operation, whose worker an
-            // exit would cut off.
             manager.gates.admit()?;
             let repository = match repository {
                 Some(named) => Some(manager.repositories.repository(named).await?.id),
@@ -279,8 +275,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// The registered repository whose checkout `directory`, the one a request
-/// was sent from, lies in, if any.
 async fn directory_repository(
     manager: &Manager,
     caller: &Caller,
@@ -302,9 +296,6 @@ async fn directory_repository(
     Ok(Some(id))
 }
 
-/// The registered repository, among those `caller` sees, whose linked
-/// worktree `start` adopts or copies, by its Git directory or else its
-/// origin, when one is.
 async fn linked_repository(
     manager: &Manager,
     caller: &Caller,
@@ -338,13 +329,10 @@ impl Checked for WorkspaceMethod {
             Self::RenameBranch { .. } | Self::CreateBranch { .. } | Self::RevertMerge { .. } => {
                 Some(TargetCheck::SettledWorkspace)
             }
-            // Only a ready workspace's current files are copied.
             Self::CopyOrigin { source } => Some(match source.checkpoint {
                 None => TargetCheck::ReadyWorkspace,
                 Some(_) => TargetCheck::Workspace,
             }),
-            // A worktree the space writes need not be the one it works in;
-            // the request checks the space's access to it.
             Self::InspectWorkspace {
                 worktree: Some(_), ..
             }
@@ -375,7 +363,6 @@ impl Scoped for WorkspaceMethod {
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // A copy's source is confined as a copy that starts a space is.
         if let WorkspaceMethod::AddWorktree {
             start: crate::protocol::WorktreeStart::Copy { source, .. },
             ..
@@ -386,18 +373,13 @@ impl Scoped for WorkspaceMethod {
                 .await?;
         }
         Ok(match self {
-            // Adopting or copying a worktree Shoal does not own takes the
-            // admin permission.
             WorkspaceMethod::AddWorktree {
                 start:
                     crate::protocol::WorktreeStart::Adopt(_)
                     | crate::protocol::WorktreeStart::CopyLinked { .. },
                 ..
             } => adopting(manager, caller, self).await?,
-            // A worktree for the caller's own space.
             WorkspaceMethod::AddWorktree { space: None, .. } => None,
-            // A copy's source is confined as a copy that starts a space is,
-            // which tells a scoped caller what to do about a removed one.
             WorkspaceMethod::CopyOrigin { source } => {
                 manager
                     .coordination
@@ -405,8 +387,6 @@ impl Scoped for WorkspaceMethod {
                     .await?;
                 None
             }
-            // A workspace opens below the caller's own space unless it names
-            // another in its scope, which must be in its repository.
             WorkspaceMethod::OpenBranch { parent, .. }
             | WorkspaceMethod::CreateWorkspace { parent, .. }
             | WorkspaceMethod::OpenPullHead { parent, .. } => {
@@ -435,7 +415,6 @@ impl Scoped for WorkspaceMethod {
             | WorkspaceMethod::WorkspaceHook { workspace, .. }
             | WorkspaceMethod::CreatePendingWorktree { workspace, .. }
             | WorkspaceMethod::KeepAgentEnvironment { workspace, .. } => Some(workspace),
-            // The inbox lists them with the user's notifications.
             WorkspaceMethod::UntrackedWorktrees => {
                 let action = Action::new(PermissionKey::Notifications, "the untracked worktrees");
                 manager
@@ -474,9 +453,6 @@ impl Scoped for WorkspaceMethod {
     }
 }
 
-/// Let `caller` send `method`, which the `admin` permission governs in the
-/// repository of the space it acts on, returning that space, which its scope
-/// must reach before it asks approval.
 async fn administer<'a>(
     manager: &Manager,
     caller: &Caller,
@@ -497,9 +473,6 @@ async fn administer<'a>(
     Ok(administered(method))
 }
 
-/// Let `caller` adopt or copy a worktree Shoal does not own for the space
-/// `method` names, else for its own, which the `admin` permission governs in that
-/// space's repository, returning the space its scope must reach.
 async fn adopting<'a>(
     manager: &Manager,
     caller: &Caller,
@@ -528,8 +501,6 @@ async fn adopting<'a>(
     Ok(space.as_mut())
 }
 
-/// The repository a space without one of its own adds the worktree `method`
-/// describes in, as spaces chooses it.
 async fn target_repository(
     manager: &Manager,
     caller: &Caller,
@@ -556,7 +527,6 @@ async fn target_repository(
     ))
 }
 
-/// The space `method`, which the `admin` permission governs, acts on.
 fn administered(method: &mut WorkspaceMethod) -> Option<&mut SpaceSelector> {
     match method {
         WorkspaceMethod::ReopenWorkspace { workspace } => Some(workspace),

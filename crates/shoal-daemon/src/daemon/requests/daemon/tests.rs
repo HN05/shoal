@@ -22,8 +22,6 @@ fn change_log() -> DaemonMethod {
     })
 }
 
-/// Each request that reads the store, `shoal daemon dump` with each of its
-/// outputs.
 fn store_readings() -> [DaemonMethod; 3] {
     [
         change_log(),
@@ -34,7 +32,6 @@ fn store_readings() -> [DaemonMethod; 3] {
     ]
 }
 
-/// The process of a worker chat whose given permissions hold `read_store`.
 async fn reading_store(manager: &Arc<Manager>, read_store: Acting) -> Caller {
     let given = PermissionsConfig {
         read_store: Some(read_store),

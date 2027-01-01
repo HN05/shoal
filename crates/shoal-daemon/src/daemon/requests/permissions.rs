@@ -1,5 +1,3 @@
-//! The daemon's answers to [`PermissionMethod`] requests, who may send them,
-//! and what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 
@@ -64,7 +62,6 @@ impl Scoped for PermissionMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             PermissionMethod::LaunchPermissions { workspace, .. } => Some(workspace),
-            // The handler answers with the caller's own space's.
             PermissionMethod::HeldPermissions { .. } => None,
         })
     }

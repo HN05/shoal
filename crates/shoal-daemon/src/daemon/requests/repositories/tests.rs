@@ -1,11 +1,8 @@
-//! Repository requests from a scoped caller.
 use super::*;
 use crate::daemon::scope::Access;
 use crate::daemon::test_support::manager;
 use shoal_ids::space_ids::SpaceId;
 
-/// A process here cannot carry commits into a repository, which would
-/// register its origin; only another machine's start does.
 #[tokio::test]
 async fn a_scoped_process_here_carries_no_commits() {
     let (_temp, manager) = manager().await;
@@ -26,8 +23,6 @@ async fn a_scoped_process_here_carries_no_commits() {
     assert!(manager.repositories.list().is_empty());
 }
 
-/// A process whose `admin` permission is not `direct` reads nothing of
-/// what removing its own repository would take: every space of it.
 #[tokio::test]
 async fn a_scoped_process_without_admin_previews_no_removal() {
     let (root, manager) = manager().await;

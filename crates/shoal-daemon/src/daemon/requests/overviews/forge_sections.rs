@@ -16,13 +16,9 @@ use super::space_sections::DIFF_FILES;
 use super::{SectionPage, config_files, confined};
 use crate::protocol::Operation;
 
-/// The reads of the sections a repository, a PR or a CI run holds, which
-/// this machine reads from the forge of a repository it registers.
 pub(super) struct ForgeReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,
-    /// The registered repository, or why this machine reads none for the
-    /// item, which a section read reports.
     repository: Result<RepositoryId, String>,
     item: Option<ItemRef>,
 }
@@ -37,7 +33,6 @@ impl<'a> ForgeReads<'a> {
         }
     }
 
-    /// An item's repository is the one registered here that it belongs to.
     pub(super) async fn item(
         manager: &'a Manager,
         caller: &'a Caller,
@@ -103,10 +98,6 @@ impl<'a> ForgeReads<'a> {
         }
     }
 
-    /// Where the forge reads go: the user's from the registered checkout,
-    /// and a scoped caller's from its own space, as its item reads require.
-    /// Another repository than its own is named by its URL, as `--repo` names
-    /// one, while an item's URL names its repository itself.
     async fn target(&self, repository: &RepositoryId) -> Result<RepoTarget> {
         let caller = &self.caller.space_id;
         if caller.is_root() {
@@ -118,7 +109,6 @@ impl<'a> ForgeReads<'a> {
             .and_then(|space| space.repository_id().cloned());
         let space = SpaceSelector::id(caller);
         Ok(match own {
-            // A chat without a repository acts in the checkout it names.
             None => RepoTarget::from(ItemContext::Space {
                 space,
                 repository: Some(repository.clone()),
@@ -205,8 +195,6 @@ impl<'a> ForgeReads<'a> {
         }
     }
 
-    /// The jobs of the CI run `run`, with the target and run the caller's
-    /// scope confined them to.
     async fn run_jobs(
         &self,
         target: RepoTarget,
@@ -226,7 +214,6 @@ impl<'a> ForgeReads<'a> {
         Ok(((target, run), jobs))
     }
 
-    /// The log tail of each of the run's failed `jobs`.
     async fn failed_logs(
         &self,
         target: &RepoTarget,

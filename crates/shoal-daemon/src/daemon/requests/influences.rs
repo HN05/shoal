@@ -1,6 +1,3 @@
-//! Which requests influence the agent of the space they name, as
-//! `docs/design/reviews.md` says under Influence: every request group
-//! declares it with no default arm, so a new method decides it.
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::Need;
 use shoal_ids::space_ids::SpaceId;
@@ -15,17 +12,10 @@ use shoal_protocol::threads::{Thread, ThreadNumber};
 
 use super::super::{Manager, scope::Caller};
 
-/// A request that may influence the agent of a space it names.
 pub(super) trait Influencing {
-    /// The space whose agent the request influences, and how; none for a
-    /// request that names no other space's agent or only acts on its
-    /// lifecycle. A post in a thread names its thread, so its handler
-    /// decides it.
     fn influence(&self) -> Option<Influenced<'_>>;
 }
 
-/// The space whose agent a request influences, how, and the space the
-/// request acts as when a process without a token names one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Influenced<'a> {
     pub space: &'a SpaceSelector,
@@ -58,7 +48,6 @@ impl Influencing for Operation {
             Self::Launch(method) => method.influence(),
             Self::Agent(method) => method.influence(),
             Self::Conversion(method) => method.influence(),
-            // A chat's agent moves into the worktree it adds.
             Self::Workspace(WorkspaceMethod::AddWorktree {
                 space: Some(space), ..
             }) => Some(Influenced::of(space, InfluenceKind::Conversion)),
@@ -103,8 +92,6 @@ impl Influencing for Operation {
     }
 }
 
-/// A message down to one space influences its agent. One to a set's
-/// members names several, so its handler records it on each it reached.
 impl Influencing for AlertMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
@@ -130,9 +117,6 @@ impl Influencing for AlertMethod {
     }
 }
 
-/// A thread opened with a space, or forwarded to it, is a message to its
-/// agent, since its findings are the only threads a reviewer's review
-/// opens. An invite names several spaces, so its handler records it.
 impl Influencing for ThreadMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
@@ -179,10 +163,6 @@ impl Influencing for LaunchMethod {
     }
 }
 
-/// The existing space `launch` starts an agent in, when the start tells it
-/// something of its own: a task, a prompt, a fork of a session, a mode or
-/// permissions. A start that only starts the space's agent again acts on
-/// its lifecycle.
 fn tasked_space(launch: &Launch) -> Option<&SpaceSelector> {
     let Some(SpaceChoice::Space(space)) = &launch.in_workspace else {
         return None;
@@ -196,8 +176,6 @@ fn tasked_space(launch: &Launch) -> Option<&SpaceSelector> {
     tells.then_some(space)
 }
 
-/// A restart or a resume changes what the agent does only by changing its
-/// permissions.
 impl Influencing for AgentMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         let permissions =
@@ -243,7 +221,6 @@ impl Influencing for AgentMethod {
     }
 }
 
-/// Every conversion restarts the agent with new instructions.
 impl Influencing for ConversionMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         match self {
@@ -252,9 +229,6 @@ impl Influencing for ConversionMethod {
     }
 }
 
-/// Record that `caller`'s post in the thread `number` influences the agent
-/// of each other space it reaches. A thread the caller cannot read is left
-/// to the post, which is refused.
 pub(super) async fn record_post(
     manager: &Manager,
     caller: &Caller,
@@ -273,10 +247,8 @@ pub(super) async fn record_post(
     Ok(())
 }
 
-/// The reviewer whose review raised `thread`, none for a thread that is no
-/// finding or a review the user or a space wrote. A forward may have
-/// passed the finding's opener role on, so its review names the reviewer,
-/// and the opener only stands in for a review this machine cannot read.
+/// A forward may have passed the finding's opener role on, so its review names
+/// the reviewer.
 async fn finding_reviewer(manager: &Manager, thread: &Thread) -> Option<SpaceId> {
     let finding = thread.finding.as_ref()?;
     let review = match finding.review {
@@ -287,9 +259,6 @@ async fn finding_reviewer(manager: &Manager, thread: &Thread) -> Option<SpaceId>
     exempt(read, thread.opener_id())
 }
 
-/// The reviewer a finding's posts leave uninfluenced: the one its review
-/// names when this machine reads the review, `read`, none for a review
-/// without a reviewer, else the finding's `opener`.
 fn exempt(read: Option<Option<SpaceId>>, opener: Option<&SpaceId>) -> Option<SpaceId> {
     match read {
         Some(reviewer) => reviewer,
@@ -297,17 +266,12 @@ fn exempt(read: Option<Option<SpaceId>>, opener: Option<&SpaceId>) -> Option<Spa
     }
 }
 
-/// The spaces among `recipients` of a post whose agents the post
-/// influences: all but `reviewer`, the reviewer of a finding, whose posts
-/// there discuss its own review.
 fn influenced<'a>(recipients: &'a [SpaceId], reviewer: Option<&SpaceId>) -> Vec<&'a SpaceId> {
     (recipients.iter())
         .filter(|space| Some(*space) != reviewer)
         .collect()
 }
 
-/// Record that `caller`'s invite of `spaces` into the thread `number`
-/// influences their agents, and, as a post, those of the spaces in it.
 pub(super) async fn record_invite(
     manager: &Manager,
     caller: &Caller,
@@ -323,9 +287,6 @@ pub(super) async fn record_invite(
     Ok(())
 }
 
-/// A message to a set's `members` influences the agent of each that the
-/// sending of it does not refuse for the caller's scope, recorded before it
-/// goes out, as any influence is.
 pub(super) async fn record_set_message(
     manager: &Manager,
     caller: &Caller,

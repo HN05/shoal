@@ -9,8 +9,6 @@ use super::super::super::{Manager, scope::Caller};
 use super::confined;
 use crate::protocol::Operation;
 
-/// The reads of a thread's sections: the edits made for it and the code
-/// its posts point at.
 pub(super) struct ThreadReads<'a> {
     manager: &'a Manager,
     caller: &'a Caller,

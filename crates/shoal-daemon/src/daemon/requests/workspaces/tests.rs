@@ -91,8 +91,6 @@ async fn a_worktree_added_without_a_space_is_the_callers_own() {
     );
 }
 
-/// A request that adds a worktree starting as `start` for the caller's own
-/// space, without setup.
 fn adding(start: WorktreeStart) -> WorkspaceMethod {
     WorkspaceMethod::AddWorktree {
         space: None,

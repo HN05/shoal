@@ -1,5 +1,3 @@
-//! The daemon's answers to [`AgentMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_ids::execution_ids::ExecutionId;
 use std::sync::Arc;
 
@@ -112,7 +110,6 @@ pub(super) async fn handle(
         }
         AgentMethod::SetProgress { space, change } => {
             if let ProgressChange::AddBlocker { .. } = change {
-                // Its notice that it is blocked reaches the coordinator.
                 ensure_tells(&manager.store.state(), &caller.space_id)?;
             }
             let reported =
@@ -353,8 +350,6 @@ impl Scoped for AgentMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         Ok(match self {
             AgentMethod::GitCredential { .. } => None,
-            // The handler narrows the list to the agents below the caller's
-            // space.
             AgentMethod::ListAgents => None,
             AgentMethod::AwaitAgentWake { workspace, .. } => Some(workspace),
             AgentMethod::AgentSession { space }
@@ -368,7 +363,6 @@ impl Scoped for AgentMethod {
             AgentMethod::ReportTurnFailure {
                 execution: Some(_), ..
             } => bail!("workspace processes report a failed turn only for their own execution"),
-            // Only the agent's wrapper, which runs its proxy, reports it.
             AgentMethod::ReportProxyRetry { .. }
             | AgentMethod::ReportSubagentRequest { .. }
             | AgentMethod::ReportUpstreamReset { .. }
@@ -381,11 +375,9 @@ impl Scoped for AgentMethod {
             AgentMethod::ReportJobContainers { .. } => {
                 bail!("workspace processes cannot report what a CI job's runtime creates")
             }
-            // Only the agent's wrapper reads the keys of its terminal.
             AgentMethod::ReportInput { .. } => {
                 bail!("workspace processes cannot report the keys an agent reads")
             }
-            // Only the user attaches; a scoped report counts for nothing.
             AgentMethod::ReportAttach { space } => Some(space),
             // A report claims the workspace for the reporting agent, which
             // would keep a child's events from reaching its coordinator.
@@ -395,11 +387,7 @@ impl Scoped for AgentMethod {
             }
             | AgentMethod::StartWokenTurn { workspace }
             | AgentMethod::ReportTurnFailure { workspace, .. } => Some(workspace),
-            // A coordinator removes what blocks a space below its own; a
-            // space sets the rest of its progress itself.
             AgentMethod::SetProgress { space, .. } => Some(space),
-            // A scoped process lists, interrupts and restarts the agents
-            // below its own.
             AgentMethod::SpaceAgents { space }
             | AgentMethod::CheckInterrupt { space }
             | AgentMethod::InterruptTurns { space, .. }
@@ -408,7 +396,6 @@ impl Scoped for AgentMethod {
             }
             | AgentMethod::RestartAgent { space, .. }
             | AgentMethod::CancelRestart { space } => Some(space),
-            // Whoever stopped them, as the restores it queues.
             AgentMethod::ResumeAgent { space, resume } => {
                 confine_target(manager, caller, space, Need::Below).await?;
                 if resume.now {
@@ -416,8 +403,6 @@ impl Scoped for AgentMethod {
                         .authorize_start_ahead_of_queue(manager, caller, "resume", space)
                         .await?;
                 } else if resume.alone {
-                    // A last session it resumes alone starts past the limits
-                    // only where it may without asking.
                     resume.alone = (manager.coordination)
                         .starts_ahead_of_queue(manager, caller, space)
                         .await?;
@@ -474,14 +459,10 @@ impl Scoped for AgentMethod {
     }
 }
 
-/// The tracked execution a report comes from.
 fn execution(caller: &Caller) -> Option<ExecutionId> {
     caller.execution_id().cloned()
 }
 
-/// The turn `expected` names, with its thread's canonical number: the full
-/// number a space record gives, else that of the thread of `caller`'s own
-/// space it names.
 async fn expected_turn(
     manager: &Arc<Manager>,
     caller: &Caller,

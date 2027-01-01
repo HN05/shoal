@@ -1,5 +1,3 @@
-//! The daemon's answers to [`RepositoryMethod`] requests, who may send them,
-//! and what each requires of the space it acts on.
 pub(in crate::daemon) mod contributions;
 mod listing;
 
@@ -74,7 +72,6 @@ pub(super) async fn handle(
             agent,
             search_path,
         } => {
-            // Refused before the connection, which a clone holds.
             let settings = manager.repositories.space_settings_in(None).await?;
             let search_path = std::ffi::OsStr::new(&search_path);
             contributions::check_agent(&settings, agent.as_ref(), search_path)?;
@@ -194,12 +191,8 @@ pub(super) async fn handle(
     }))
 }
 
-/// How a scoped caller is refused a repository not its own.
 const OWN: &str = "scoped processes administer only their own repository";
 
-/// Refuse a scoped caller's request for the repository on another joined
-/// machine than its own, which `machine` names, where its repository is
-/// registered; one that names this machine names none.
 async fn ensure_own_machine(manager: &Manager, machine: &mut Option<String>) -> Result<()> {
     let Some(named) = machine.as_deref() else {
         return Ok(());
@@ -213,10 +206,6 @@ async fn ensure_own_machine(manager: &Manager, machine: &mut Option<String>) -> 
     Ok(())
 }
 
-/// The repository an administering `method` of `caller` acts in, which must
-/// be the caller's own where the method names one, and where it names none,
-/// the caller's own repository, if it has one; none for one that acts in
-/// no single repository.
 async fn administered_repository(
     manager: &Manager,
     caller: &Caller,
@@ -308,8 +297,6 @@ impl Checked for RepositoryMethod {
     }
 }
 
-/// A scoped caller syncs its own repository; administering repositories is
-/// the `admin` permission's, in its own where the request names one.
 impl Scoped for RepositoryMethod {
     async fn scope(
         &mut self,
@@ -326,9 +313,9 @@ impl Scoped for RepositoryMethod {
             | RepositoryMethod::RepositoryListing => {
                 return Ok(None);
             }
-            // A start's commits, which another machine carries for a start
-            // there that it confined to the caller's scope; they go under a
-            // ref of Shoal's own and change no branch.
+            // Another machine carries these commits for a start it confined to
+            // the caller's scope; they go under a ref of Shoal's own and change
+            // no branch.
             RepositoryMethod::ReceiveCommits { .. } => {
                 anyhow::ensure!(
                     caller.vouched.is_some(),
@@ -347,7 +334,6 @@ impl Scoped for RepositoryMethod {
                     .await?;
                 return Ok(None);
             }
-            // The inbox lists them with the user's notifications.
             RepositoryMethod::FailingSyncs => {
                 let action = Action::new(PermissionKey::Notifications, "the failing syncs");
                 manager
@@ -410,8 +396,6 @@ impl Scoped for RepositoryMethod {
                 administered_repository(manager, caller, self).await?
             }
         };
-        // An edit that would give more than the caller holds is refused
-        // before it asks for approval.
         if let RepositoryMethod::EditLocalConfig { changes, .. } = self {
             let held =
                 manager

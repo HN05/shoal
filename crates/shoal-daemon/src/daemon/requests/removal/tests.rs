@@ -19,9 +19,6 @@ fn caller(space: &SpaceId) -> Caller {
     }
 }
 
-/// A caller on another machine reads the package of a removed space's
-/// record kept here where it may restore it, as its `admin` permission
-/// allows; one whose scope misses the record's parent is refused.
 #[tokio::test]
 async fn a_removed_record_s_package_goes_to_a_caller_that_may_restore_it() {
     use crate::removal::InspectionPolicy;

@@ -1,5 +1,3 @@
-//! The daemon's answers to [`FileMethod`] requests, who may send them, and what
-//! each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Question;
 use std::sync::Arc;
 
@@ -16,9 +14,6 @@ use shoal_protocol::approvals::OutsideReach;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_spaces::workspace_files::{FilesOf, Origin, Received};
 
-/// Every answer but a file's bytes lists files, which no limit keeps to one
-/// frame, so each is sent in pages; the bytes come in frames as the copy
-/// is read.
 pub(super) async fn handle(
     manager: &Arc<Manager>,
     method: FileMethod,
@@ -46,9 +41,6 @@ pub(super) async fn handle(
             ));
         }
         FileMethod::AddFiles { space, files } => {
-            // It names no target, so that it stays here; a space here
-            // takes the check a target would, and one elsewhere takes it
-            // on its own machine.
             let target = Some(Target::Space(&space));
             (manager.spaces)
                 .check_target(&**manager, Some(TargetCheck::Space), target, caller)
@@ -130,7 +122,6 @@ pub(super) async fn handle(
             names,
             ids,
         } => {
-            // Names and records belong to one space's files.
             ensure!(
                 names.is_empty() && ids.is_empty(),
                 "name the space whose files to delete by name"
@@ -141,8 +132,6 @@ pub(super) async fn handle(
     Ok(Answer::pages(files, Body::AttachedFiles))
 }
 
-/// The answer that takes `received` from the request's stream; a refusal
-/// before the stream for a file above the limit.
 fn receive(manager: &Arc<Manager>, received: Received) -> Result<Answer> {
     received.check_size()?;
     let manager = manager.clone();
@@ -180,8 +169,6 @@ impl Scoped for FileMethod {
     ) -> Result<Option<&mut SpaceSelector>> {
         let question = self.need().question();
         match self {
-            // The space may run on another machine, which this one sends
-            // the files to.
             FileMethod::AddFiles { space, .. } => {
                 let reached = (manager.coordination)
                     .reached_space(manager, caller, space, Need::Control)
@@ -190,9 +177,6 @@ impl Scoped for FileMethod {
                 Ok(None)
             }
             FileMethod::UploadFile { space, .. } => Ok(Some(space)),
-            // The space that takes the files may run on another machine. It
-            // and the source are refused together, so that the command asks
-            // to reach both at once.
             FileMethod::AddFilesFrom { space, to, .. } => {
                 let reached = (manager.coordination)
                     .reached_space(manager, caller, to, Need::Control)
@@ -211,7 +195,6 @@ impl Scoped for FileMethod {
             FileMethod::ReceiveFile { .. } => {
                 bail!("only the machine that keeps another space's files sends them here")
             }
-            // It finds only the spaces the caller sees.
             FileMethod::FetchedDirectory { .. } => Ok(None),
             // A post's files reach whoever reads its thread, wherever they
             // are kept.
@@ -250,9 +233,6 @@ impl Scoped for FileMethod {
     }
 }
 
-/// The space whose files `space` names, for its scope check, or none once
-/// it is narrowed to a removed space whose files the caller answers yes to
-/// `question` for.
 async fn narrow_files<'a>(
     manager: &Manager,
     caller: &Caller,
@@ -266,8 +246,6 @@ async fn narrow_files<'a>(
     Ok(None)
 }
 
-/// Point `workspace` at the removed space it names, whose files a caller
-/// takes as it answers `question` for the space it was below.
 async fn narrow_to_removed(
     manager: &Manager,
     caller: &Caller,

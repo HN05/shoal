@@ -1,5 +1,3 @@
-//! The daemon's answers to [`AlertMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -49,8 +47,6 @@ pub(super) async fn handle(
             unread_only,
             limit,
         } => {
-            // A listing of the most alerts a client asks for need not fit
-            // one frame.
             let listed = async {
                 let kept = manager.shown_alerts().await?;
                 let asked = (to, unread_only, limit);
@@ -68,8 +64,6 @@ pub(super) async fn handle(
             attachments,
             wake,
         } => {
-            // A message the user sends an agent is a prompt they submit, to
-            // each agent it reaches.
             let to_set = matches!(to, AlertTarget::Spaces { .. });
             if let AlertTarget::Space { space } = &to {
                 manager
@@ -191,17 +185,12 @@ impl Checked for AlertMethod {
     }
 }
 
-/// Reading, clearing and watching the user's alerts is the `notifications`
-/// permission's, and a scoped process sends alerts down only to the spaces
-/// below its own; the handlers narrow the other requests to what the
-/// caller's scope reaches.
 impl Scoped for AlertMethod {
     async fn scope(
         &mut self,
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // A scoped caller sends and withdraws as its own space.
         if let AlertMethod::SendAlert { from, .. } | AlertMethod::WithdrawAlert { from, .. } = self
         {
             *from = None;
@@ -258,9 +247,6 @@ impl Scoped for AlertMethod {
     }
 }
 
-/// Long-lived stream of the user's alerts, this machine's and the other
-/// joined machines': the unread backlog `after` has not passed, then each
-/// new one as it comes, until the client hangs up.
 async fn watch_alerts(
     mut stream: UnixStream,
     request_id: u64,
@@ -303,7 +289,6 @@ async fn watch_alerts(
         let mut closed = [0u8; 1];
         tokio::select! {
             recorded = changed.changed() => recorded?,
-            // The client never writes; a read completes only when it hangs up.
             _ = tokio::io::AsyncReadExt::read(&mut reader, &mut closed) => return Ok(()),
         }
     }

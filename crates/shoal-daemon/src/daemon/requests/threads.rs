@@ -1,5 +1,3 @@
-//! The daemon's answers to [`ThreadMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::sync::Arc;
 
@@ -18,13 +16,10 @@ use shoal_daemon_base::readers;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::Thread;
 
-/// `thread` as a body for `reader`, numbered as its space numbers it.
 fn thread(manager: &Manager, reader: &Caller, thread: Thread) -> Body {
     Body::SpaceThread(Box::new(read_by(manager, reader, thread)))
 }
 
-/// `thread`, and the entities its posts reference, numbered as the space
-/// of `reader` numbers them.
 fn read_by(manager: &Manager, reader: &Caller, thread: Thread) -> Thread {
     let space = reader.space_id.clone().unless_root();
     let numbering = readers::reader_of(&manager.store.state(), space.as_ref());
@@ -358,17 +353,11 @@ impl Checked for ThreadMethod {
 }
 
 impl Scoped for ThreadMethod {
-    /// A request naming a space acts within the caller's scope: a thread
-    /// opened or forwarded with a space, here or on another machine, a
-    /// listing, a link, the caller's own chat. One naming a thread, or a
-    /// wait in one, checks the caller takes part in it, or reads it, as it
-    /// is answered.
     async fn scope(
         &mut self,
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>> {
-        // A scoped caller acts as its own space.
         if let ThreadMethod::OpenThread { from, .. }
         | ThreadMethod::Post { from, .. }
         | ThreadMethod::AmendPost { from, .. }
@@ -381,7 +370,6 @@ impl Scoped for ThreadMethod {
             *from = None;
         }
         Ok(match self {
-            // The thread stays on its own machine, whichever runs the space.
             ThreadMethod::OpenThread { to: Some(to), .. }
             | ThreadMethod::ForwardThread { to: Some(to), .. } => {
                 *to = SpaceSelector::id(
@@ -405,8 +393,6 @@ impl Scoped for ThreadMethod {
                 Some(caller.own_by_default(space))
             }
             ThreadMethod::ListThreads { space, .. } => Some(caller.own_by_default(space)),
-            // The spaces it invites need only be read, which inviting
-            // checks.
             ThreadMethod::Post { .. }
             | ThreadMethod::AmendPost { .. }
             | ThreadMethod::ReactToPost { .. }
@@ -448,17 +434,11 @@ impl Scoped for ThreadMethod {
     }
 }
 
-/// Where a thread request goes: to the review its caller writes as a
-/// reviewer, which answers with the thread it wrote, or to threads.
 enum Routed {
     Review(Box<Thread>),
     Thread(ThreadMethod),
 }
 
-/// A reviewer's writes of the review it is asked for: a thread without a
-/// kind or space opens a finding, and a post of text alone in a finding of
-/// the reviewed work resolved `fixed` reopens it. Its other requests, and
-/// every request of a space that writes no review, go to threads.
 async fn reviewer_writes(
     manager: &Arc<Manager>,
     caller: &Caller,
@@ -484,10 +464,6 @@ async fn reviewer_writes(
     }
 }
 
-/// Whether `method` has the shape of a reviewer's write: a thread without a
-/// kind or space, which opens a finding, or a post of text alone, which may
-/// reopen one. A post that names the key of its thread means that thread,
-/// whatever finding its number would name.
 fn writes_review(method: &ThreadMethod) -> bool {
     let opens = matches!(
         method,

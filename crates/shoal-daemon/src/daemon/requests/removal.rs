@@ -1,5 +1,3 @@
-//! The daemon's answers to [`RemovalMethod`] requests, who may send them, and
-//! what each requires of the space it acts on.
 mod access;
 pub(super) mod outputs;
 use std::sync::Arc;
@@ -25,8 +23,6 @@ use crate::{
 use shoal_agents::executions::SpaceStop;
 use shoal_protocol::scope_tokens::ScopeToken;
 
-/// Whether `method` moves a space through a lifecycle state that an exit
-/// would interrupt, which an exit that waits for work in progress holds back.
 fn changes_lifecycle(method: &RemovalMethod) -> bool {
     match method {
         RemovalMethod::StopSpace { .. }
@@ -52,8 +48,6 @@ fn changes_lifecycle(method: &RemovalMethod) -> bool {
         | RemovalMethod::CopySpace { .. }
         | RemovalMethod::ReadHeldPackage { .. }
         | RemovalMethod::ReleaseHeldMove { .. } => false,
-        // A move in progress finishes, which an exit that waits for it
-        // waits for.
         RemovalMethod::EndMovedSpace { .. }
         | RemovalMethod::AbandonMove { .. }
         | RemovalMethod::DeliverMove { .. }
@@ -121,7 +115,6 @@ pub(super) async fn handle(
             )
         }
         RemovalMethod::CheckStop { space } => {
-            // A chat has no lifecycle state that refuses a stop.
             if let Ok(workspace) = manager.spaces.space(&space).await?.into_workspace() {
                 manager.agents.check_stop(&**manager, &workspace).await?
             }
@@ -378,8 +371,6 @@ pub(super) async fn handle(
     }))
 }
 
-/// Import the package `import` names: from its file, or from the request's
-/// connection once the first reply asks for it.
 async fn import_package(
     manager: &Arc<Manager>,
     import: PackageImport,
@@ -403,8 +394,6 @@ async fn import_package(
     Ok(Answer::Body(Body::ImportedPackage(Box::new(imported))))
 }
 
-/// Ask the client on `stream` for the package `import` streams, then answer
-/// `request_id` with how its import went.
 async fn import_streamed(
     manager: &Manager,
     import: &PackageImport,

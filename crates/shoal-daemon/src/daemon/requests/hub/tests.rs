@@ -49,8 +49,6 @@ async fn a_space_updates_as_its_daemon_permission_allows() {
     };
     let refused = format!("{refused:#}");
     assert!(refused.contains("\"deny\""), "{refused}");
-    // Past its permission, it finds this machine in no hub, which installs
-    // the release itself.
     let allowed = update(&direct.id).await.unwrap();
     assert!(matches!(
         allowed,

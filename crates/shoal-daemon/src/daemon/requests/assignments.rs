@@ -1,5 +1,3 @@
-//! The daemon's answers to [`AssignmentMethod`] requests, who may send them,
-//! and what each requires of the space it acts on.
 use shoal_daemon_base::callers::reach::Need;
 use std::sync::Arc;
 
@@ -65,7 +63,6 @@ pub(super) async fn handle(
                 .await?,
         ),
         AssignmentMethod::MarkDone { space, done } => {
-            // Its notice reaches the coordinator.
             ensure_tells(&manager.store.state(), &caller.space_id)?;
             let attacher = manager.spaces.attacher(&**manager, caller).await;
             Body::Completion(
@@ -105,13 +102,9 @@ impl Scoped for AssignmentMethod {
             | AssignmentMethod::MarkReady { space, .. }
             | AssignmentMethod::ClearReady { space, .. } => Some(space),
             AssignmentMethod::DiscardStoppedAgent { space, .. } => Some(space),
-            // Every agent and launch is checked before the handler changes
-            // any.
             AssignmentMethod::ChangeStoppedPermissions {
                 agents, launches, ..
             } => {
-                // A launch waiting for a failed setup or a failed launch is
-                // a space's restore, as a stopped agent is.
                 for agent in agents {
                     confine_target(manager, caller, &mut agent.workspace, Need::Below).await?;
                 }
