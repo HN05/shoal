@@ -3,7 +3,7 @@
 //! `docs/design/queue.md` gives the rules under Planned starts.
 use std::{collections::HashMap, time::Duration};
 
-use shoal_curves::Outlook;
+use shoal_curves::{Band, Demand, Outlook, Profile};
 use shoal_daemon_base::run_usage::{Asked, RunKey};
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_protocol::time::UnixTime;
@@ -12,6 +12,10 @@ use shoal_schedule::plan::{Need, times_differ};
 /// A build starts once it has room for one job, and gets more as the measured
 /// room allows.
 const JOBS_AT_START: u32 = 1;
+
+/// How much of the room a forecast leaves above likely memory planned starts
+/// keep, in percent.
+const MARGIN: u64 = 100;
 
 /// How long a forecast waits for more runs to end before it is made again.
 const SETTLES: Duration = Duration::from_secs(5);
@@ -50,9 +54,13 @@ impl Foretold {
             return None;
         };
         let end = expected.end(jobs);
+        let demand = expected.demand(jobs);
         Some(Self {
             need: Need {
-                demand: expected.demand(jobs),
+                demand: Demand {
+                    memory: with_margin(demand.memory, MARGIN),
+                    ..demand
+                },
                 lasts: end.late,
                 change: None,
             },
@@ -66,6 +74,22 @@ impl Foretold {
 
     fn differs(&self, other: &Self) -> bool {
         self.need.differs(&other.need) || times_differ(self.takes, other.takes)
+    }
+}
+
+/// `memory` with `percent` of its room above likely demand.
+fn with_margin(memory: Band, percent: u64) -> Band {
+    let Band { likely, high } = memory;
+    let kept = |likely: u64, high: u64| {
+        let room = u128::from(high.saturating_sub(likely)) * u128::from(percent) / 100;
+        likely.saturating_add(u64::try_from(room).unwrap_or(u64::MAX))
+    };
+    let steps = 0..likely.len().max(high.len());
+    let steps = steps.map(|step| kept(likely.at(step), high.at(step)));
+    let after = kept(likely.at(usize::MAX), high.at(usize::MAX));
+    Band {
+        high: Profile::new(steps.collect(), after),
+        likely,
     }
 }
 

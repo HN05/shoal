@@ -176,3 +176,15 @@ fn a_forecast_goes_with_the_last_build_that_waits_for_it() {
     assert!(!forecasts.made(&lint, at(1), Some(needing(GIB, 1))));
     assert!(matches!(forecasts.known(&lint), Known::NotYet));
 }
+
+#[test]
+fn the_margin_scales_only_the_room_above_likely_memory() {
+    let memory = Band {
+        likely: Profile::new(vec![4, 8], 2),
+        high: Profile::new(vec![6, 8, 12], 4),
+    };
+    assert_eq!(with_margin(memory.clone(), 100), memory);
+    let halved = with_margin(memory.clone(), 50);
+    assert_eq!(halved.likely, memory.likely);
+    assert_eq!(halved.high, Profile::new(vec![5, 8, 7], 3));
+}
