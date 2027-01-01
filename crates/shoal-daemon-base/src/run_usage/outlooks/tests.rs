@@ -117,8 +117,8 @@ impl Calibration {
 
     fn add(&mut self, mut forecast: Forecast, run: &FixtureRun, peak: f64) {
         let steps = run.curve.steps();
-        let paused: u64 = run.pauses.iter().sum();
-        let active = Duration::from_secs(run.duration - paused);
+        let paused: u64 = run.pause_seconds.iter().sum();
+        let active = Duration::from_secs(run.duration_seconds - paused);
         let every = steps.len().div_ceil(CHECKS);
         let (mut whole, mut late) = (Vec::new(), Vec::new());
         for (at, step) in steps.iter().enumerate() {

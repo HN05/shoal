@@ -31,7 +31,8 @@ struct Run {
     whole: bool,
     oom_killed: bool,
     peak_memory: u64,
-    duration: u64,
+    #[serde(rename = "duration")]
+    duration_seconds: u64,
     curve: Curve,
 }
 
@@ -42,7 +43,7 @@ impl Run {
             whole: usage.whole,
             oom_killed: usage.oom_killed,
             peak_memory: usage.peak_memory,
-            duration: usage.duration.as_secs(),
+            duration_seconds: usage.duration.as_secs(),
             curve: usage.curve,
         }
     }

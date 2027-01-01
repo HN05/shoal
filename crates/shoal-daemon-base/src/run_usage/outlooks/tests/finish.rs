@@ -32,7 +32,7 @@ fn made(runs: &[FixtureRun]) -> Vec<Made> {
 }
 
 fn of_run(mut forecast: Forecast, run: &FixtureRun) -> Vec<Made> {
-    let active = run.duration - run.pauses.iter().sum::<u64>();
+    let active = run.duration_seconds - run.pause_seconds.iter().sum::<u64>();
     let length = run.curve.step();
     let mut steps = run.curve.steps().iter().enumerate().peekable();
     let mut made = Vec::new();
