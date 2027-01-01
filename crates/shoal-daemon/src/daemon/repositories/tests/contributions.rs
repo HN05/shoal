@@ -14,8 +14,6 @@ use crate::{
 use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A clone registered in place and then marked as a contribution. Its
-/// path is canonical, as a clone's under `root_dir` is.
 async fn contribution(manager: &Arc<Manager>, root: &std::path::Path) -> Repository {
     let upstream = repository(root, "upstream");
     let clone = root.join("repo");
@@ -93,7 +91,6 @@ async fn a_borrowed_contribution_stays_available() {
         .await
         .unwrap();
     assert!(registered(&manager, &repo).await);
-    // No removal began, so new work in it is still accepted.
     manager
         .repositories
         .ensure_available(&repo.id)
@@ -136,7 +133,6 @@ async fn new_work_is_refused_once_a_contribution_removal_begins() {
         .create_workspace(&repo.id, "topic".into(), None, None, None)
         .await
         .unwrap_err();
-    // The interrupted removal finishes on the next sweep.
     manager
         .repositories
         .sweep_contributions(&*manager)
@@ -161,7 +157,6 @@ async fn a_held_contribution_stays_until_its_connection_closes() {
     ));
     let response: Response = crate::protocol::read(&mut client).await.unwrap();
     assert!(matches!(response.body, Body::Ok), "{:?}", response.body);
-    // The fixture's grace period is over at once.
     manager
         .repositories
         .sweep_contributions(&*manager)
@@ -183,7 +178,6 @@ async fn a_contribution_goes_once_its_workspaces_and_checkpoints_are_gone() {
     let (root, manager) = manager().await;
     let repo = contribution(&manager, root.path()).await;
     let checkout = repo.path.clone();
-    // Removal forgets the checkout's trust.
     let claude = manager.paths.home.join(".claude.json");
     let trusted = checkout.clone();
     let projects = serde_json::json!({"projects": {trusted.to_str().unwrap(): {"hasTrustDialogAccepted": true}}});
@@ -232,11 +226,9 @@ async fn a_contribution_goes_once_its_workspaces_and_checkpoints_are_gone() {
         .await
         .unwrap();
     manager.spaces.expire_checkpoints(&*manager).await.unwrap();
-    // Upstream moving on after the last workspace leaves nothing here unkept.
     let upstream = root.path().join("upstream");
     std::fs::write(upstream.join("later"), "later\n").unwrap();
     commit(&upstream, "later");
-    // Work left in the checkout, such as a chat's, keeps it too.
     let left = checkout.join("notes");
     std::fs::write(&left, "unsaved\n").unwrap();
     manager
@@ -338,7 +330,6 @@ async fn a_scoped_caller_resumes_a_hold_only_where_it_administers_directly() {
     (manager.write_local_config(&repo.id, Some(config.into())))
         .await
         .unwrap();
-    // A resumed hold proves no registration, so it never waits for approval.
     for (mode, allowed) in [("chat", false), ("worker", false), ("plan", true)] {
         let space = chat(&manager, mode, mode, Some(&repo), None).await;
         let caller = Caller {
@@ -364,7 +355,6 @@ async fn a_scoped_caller_resumes_a_hold_only_where_it_administers_directly() {
     }
 }
 
-/// A CI job protection stopped keeps its contribution until its rerun.
 #[tokio::test]
 async fn a_contribution_stays_while_a_stopped_job_waits_to_rerun() {
     let (root, manager) = manager().await;

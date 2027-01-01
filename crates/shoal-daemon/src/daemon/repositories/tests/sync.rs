@@ -13,8 +13,6 @@ use crate::daemon::{
     test_support::{commit, git, manager, repository},
 };
 
-/// A registered checkout whose `main` tracks `origin`, and a clone that
-/// pushes to it.
 struct Fixture {
     root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -23,8 +21,6 @@ struct Fixture {
     author: PathBuf,
 }
 
-/// Register a checkout named `name` under `root` whose `main` tracks its
-/// own `origin`; returns it, its ID and a clone that pushes to the origin.
 async fn checkout(root: &Path, manager: &Manager, name: &str) -> (PathBuf, RepositoryId, PathBuf) {
     let repo = repository(root, name);
     let origin = root.join(format!("{name}-origin.git"));
@@ -44,7 +40,6 @@ async fn checkout(root: &Path, manager: &Manager, name: &str) -> (PathBuf, Repos
     (repo, repo_id, author)
 }
 
-/// Push a new commit to the origin `author` cloned; returns it.
 fn push(author: &Path, contents: &str) -> String {
     fs::write(author.join("upstream"), contents).unwrap();
     commit(author, "upstream");
@@ -65,7 +60,6 @@ impl Fixture {
         }
     }
 
-    /// Push a new commit to `origin/main`; returns it.
     fn push(&self, contents: &str) -> String {
         push(&self.author, contents)
     }
@@ -194,7 +188,6 @@ async fn a_lasting_failure_shows_in_status_then_the_inbox_and_one_notification()
             .is_empty()
     );
 
-    // Only the threshold is waited out; no Git runs while the clock is paused.
     tokio::time::pause();
     tokio::time::advance(Duration::from_secs(30 * 60)).await;
     let failing = f.manager.repositories.failing_syncs().await.unwrap();
@@ -226,7 +219,6 @@ async fn a_repository_syncs_while_another_ones_git_gate_is_held() {
         f.manager.repositories.clone(),
         f.manager.clone(),
     ));
-    // A hang guard only: the other repository's sync never needs the held gate.
     guard_within(2 * HANG_LIMIT, "the other repository's sync", async {
         while f.manager.repositories.checkout_sync(&other_id).is_none() {
             tokio::time::sleep(Duration::from_millis(20)).await;
@@ -252,7 +244,6 @@ async fn workspace_creation_never_waits_on_a_sync_fetching() {
             .sync_repository(&*manager, &repo_id.into())
             .await
     });
-    // A hang guard only: creation takes no gate the held fetch holds.
     let workspace = guard_within(
         2 * HANG_LIMIT,
         "the creation waiting on the fetch",
@@ -286,7 +277,6 @@ async fn a_sync_that_finds_the_origin_unchanged_commits_nothing() {
     use crate::daemon::claims::{ClaimKind, REGISTRY};
 
     let f = Fixture::new().await;
-    // The registration's claim goes after it returns.
     f.manager
         .claims
         .released(ClaimKind::Registry, REGISTRY)

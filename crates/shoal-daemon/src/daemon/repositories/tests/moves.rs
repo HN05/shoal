@@ -21,8 +21,6 @@ use shoal_repositories::spotlight::Layout;
 use std::fs;
 use std::sync::Arc;
 
-/// A manager with a cloned repository and one workspace under the default
-/// root, configured to move them into `<temp>/new`.
 async fn cloned() -> Result<(
     tempfile::TempDir,
     Arc<Manager>,
@@ -44,8 +42,6 @@ async fn cloned() -> Result<(
     Ok((temp, manager, repo, workspace, root))
 }
 
-/// A worktree on the branch `second` that `holder` holds, at `path` or
-/// beside its own.
 async fn held_worktree(
     manager: &Arc<Manager>,
     holder: &Workspace,
@@ -77,7 +73,6 @@ async fn held_worktree(
 async fn moves_the_clone_and_workspaces_into_the_new_root() -> Result<()> {
     let (_temp, manager, repo, workspace, root) = cloned().await?;
     let old = repo.workspaces_dir.clone();
-    // The seed's locked worktree moves and reconnects too.
     test_support::git(
         &repo.path,
         &["worktree", "add", "--lock", "--detach", "../.seed/worktree"],
@@ -85,7 +80,6 @@ async fn moves_the_clone_and_workspaces_into_the_new_root() -> Result<()> {
     manager
         .write_local_config(&repo.id, Some("[ports.web]\nport = 3000\n".into()))
         .await?;
-    // So does the workspace's temporary directory.
     let tmp_dir = crate::tmp_dirs::directory(&repo, &workspace.id)?;
     fs::write(tmp_dir.join("scratch"), "garbage")?;
 
@@ -102,7 +96,6 @@ async fn moves_the_clone_and_workspaces_into_the_new_root() -> Result<()> {
     assert_eq!(moved.repository.workspaces_dir, directory);
     assert_eq!(moved.repository.path, directory.join(".checkout"));
     assert!(!old.exists());
-    // The local config moves with the repository's directory.
     assert!(directory.join(".shoal/config.toml").exists());
     assert_eq!(
         manager.repositories.local_config_path(&repo.id).await?,
@@ -140,7 +133,6 @@ async fn moves_the_clone_and_workspaces_into_the_new_root() -> Result<()> {
         );
     }
 
-    // Moving again finds nothing outside the root, and new workspaces go there.
     assert!(
         manager
             .repositories
@@ -219,7 +211,6 @@ async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> R
     let destination = root.join("origin");
     fs::create_dir_all(&destination)?;
 
-    // A copy cut short leaves the source, so the move rolls back.
     manager
         .repositories
         .record_move_intent(&repo.id, &source, &destination)
@@ -249,7 +240,6 @@ async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> R
             .await
             .is_err()
     );
-    // Quarantine fails the reserved workspaces; setup must not revive one.
     manager.spaces.interrupted_operations().await?;
     test_support::configure(
         &manager,
@@ -279,8 +269,6 @@ async fn an_interrupted_rename_finishes_and_an_incomplete_copy_rolls_back() -> R
         WorkspaceState::Ready
     );
 
-    // A completed rename finishes when the daemon starts again, leaving a
-    // directory created at the old path since.
     fs::create_dir_all(&destination)?;
     manager
         .repositories
@@ -310,14 +298,12 @@ async fn a_copied_move_reconnects_worktrees_before_deleting_the_original() -> Re
     let destination = root.join("origin");
     fs::create_dir_all(&destination)?;
 
-    // What a move to another filesystem leaves before the original goes.
     manager
         .repositories
         .record_move_intent(&repo.id, &source, &destination)
         .await?;
     fsutil::copy::copy_directory(&source, &destination).await?;
     manager.repositories.switch_move_records(&repo.id).await?;
-    // An unavailable copy keeps the original.
     let away = root.join("unmounted");
     fs::rename(&destination, &away)?;
     assert!(manager.repositories.finish_moves(&*manager).await.is_err());
@@ -395,7 +381,6 @@ async fn a_checkpoint_waits_for_the_move_and_refuses_while_it_is_pending() -> Re
     let destination = root.join("origin");
     fs::create_dir_all(&destination)?;
 
-    // The move holds the repository's Git gate from its check to its end.
     let gate = manager.gates.lock_git(&repo.id).await;
     let checkpointing = manager.clone();
     let id = workspace.id.clone();
@@ -426,8 +411,6 @@ async fn a_move_destination_and_workspace_paths_exclude_each_other() -> Result<(
     let (temp, manager, repo, _workspace, root) = cloned().await?;
     let source = repo.workspaces_dir.clone();
 
-    // A workspace placed in the destination after its reservation keeps
-    // the move from being recorded.
     let taken = root.join("origin");
     fs::create_dir_all(&taken)?;
     manager
@@ -447,7 +430,6 @@ async fn a_move_destination_and_workspace_paths_exclude_each_other() -> Result<(
             .is_err()
     );
 
-    // While a move is recorded, no repository places a workspace there.
     let destination = root.join("origin-2");
     fs::create_dir_all(&destination)?;
     manager
@@ -553,7 +535,6 @@ async fn an_excluded_move_empties_the_indexed_root_and_links_it() -> Result<()> 
         .verify_worktree(&*manager, &workspace)
         .await?;
 
-    // A regular directory replaces the link and takes the repository back.
     let moved = manager
         .repositories
         .move_all(&*manager, Layout::Regular)
@@ -660,7 +641,6 @@ async fn a_move_waits_for_a_send_keeping_attached_files() -> Result<()> {
     let (temp, manager, repo, workspace, root) = cloned().await?;
     let file = temp.path().join("crash.log");
     fs::write(&file, "panic")?;
-    // A send is copying files at the old place.
     let sending = manager.gates.lock_message_files(&repo.id).await;
     let gate = manager.gates.message_files_gate(&repo.id);
     let moving = tokio::spawn({
@@ -683,7 +663,6 @@ async fn a_move_waits_for_a_send_keeping_attached_files() -> Result<()> {
     assert!(old.exists(), "the move waits before moving the directory");
     drop(sending);
     moving.await??;
-    // A send after the move copies to the new place.
     manager
         .coordination
         .send_space_message(
@@ -725,7 +704,6 @@ async fn a_plan_lists_running_executions_that_the_move_refuses() -> Result<()> {
         )
         .await?;
 
-    // The wrapper stops with its execution, so it does not count.
     let plan = manager
         .repositories
         .plan_moves(&*manager, None, Layout::Regular)
@@ -745,7 +723,6 @@ async fn a_plan_lists_running_executions_that_the_move_refuses() -> Result<()> {
     );
     assert!(repo.workspaces_dir.exists());
 
-    // Another process in the directory keeps even the plan from passing.
     let mut other = tokio::process::Command::new("sleep")
         .arg("600")
         .current_dir(&workspace.path)
@@ -819,7 +796,6 @@ async fn deleting_files_behind_a_move_deletes_them_at_the_new_place() -> Result<
             &Attacher::User,
         )
         .await?;
-    // A move, then a deletion, wait for the files gate this test holds.
     let held = manager.gates.lock_message_files(&repo.id).await;
     let gate = manager.gates.message_files_gate(&repo.id);
     let waiting = |count| {
@@ -906,7 +882,6 @@ async fn disk_cleanup_behind_a_move_checks_where_results_went() -> Result<()> {
         .try_into()
         .map_err(|kept| anyhow::anyhow!("expected one removed workspace with results: {kept:?}"))?;
     let old = repo.workspaces_dir.clone();
-    // A move, then disk cleanup for the old place, wait for the gate.
     let held = manager.gates.lock_message_files(&repo.id).await;
     let gate = manager.gates.message_files_gate(&repo.id);
     let waiting = |count| {
@@ -952,8 +927,6 @@ async fn disk_cleanup_behind_a_move_checks_where_results_went() -> Result<()> {
     Ok(())
 }
 
-/// A manager whose repository is in `root_dir`, with the running chat
-/// `master` without a repository, and that root.
 async fn with_master() -> Result<(
     tempfile::TempDir,
     Arc<Manager>,
@@ -993,7 +966,6 @@ async fn a_root_move_stops_the_chats_without_a_repository_and_takes_their_files(
     let (_temp, manager, chat, root) = with_master().await?;
     let tmp = chat.tmp_dir.clone().context("no temporary directory")?;
     fs::write(tmp.join("notes"), "kept")?;
-    // A directory of no chat, which the move leaves behind.
     (manager.spaces.outside_tmp_layout())
         .context("no layout")?
         .prepare(&SpaceId::from("leftover"))?;
@@ -1028,7 +1000,6 @@ async fn a_root_move_stops_the_chats_without_a_repository_and_takes_their_files(
         .find_space(&chat.id)
         .await?
         .context("no chat")?;
-    // The chat still runs in the configured root, now a link.
     assert_eq!(moved.workdir.root_dir(), chat.workdir.root_dir());
     assert_eq!(fs::read_to_string(tmp.join("notes"))?, "kept");
     assert!(!root.join(".tmp/leftover").exists());
@@ -1093,7 +1064,6 @@ async fn a_root_move_takes_the_session_files_kept_for_chats_without_a_repository
         },
         contents,
     };
-    // Imported again, the chat keeps them until a caller puts them in place.
     let import = crate::daemon::restore::SpaceImport {
         notice_sequence: Default::default(),
         threads: Vec::new(),
@@ -1126,8 +1096,6 @@ async fn a_root_move_takes_the_session_files_kept_for_chats_without_a_repository
     Ok(())
 }
 
-/// Leave a directory of an import in `imports`, as one reading a package
-/// does.
 fn reading_import(imports: &crate::shoal_dirs::ShoalDir) -> Result<()> {
     imports.create()?;
     fs::create_dir(imports.root().join("package-1"))?;

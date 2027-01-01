@@ -42,7 +42,6 @@ async fn notifications_preserve_busy_wording_and_only_announce_pending_approvals
             Some("serve the app"),
         )
     };
-    // What was decided before its announcement is not announced.
     for (name, approve) in [("api", true), ("docs", false)] {
         let request = manager
             .coordination

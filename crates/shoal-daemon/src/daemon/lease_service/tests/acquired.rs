@@ -1,5 +1,3 @@
-//! Leases that end with the agents and demos that acquired them, as the
-//! daemon tracks their executions and agents' restores.
 use shoal_store::agent_queue::EntryState;
 use std::{sync::Arc, time::Duration};
 
@@ -18,7 +16,6 @@ use shoal_protocol::acquirers::Acquirer;
 use shoal_protocol::alerts::AlertKind;
 use shoal_protocol::{resources::ResourceRequest, space_names::SpaceSelector};
 
-/// A ready workspace in a daemon whose global config is `config`.
 pub(super) struct Fixture {
     _root: tempfile::TempDir,
     pub(super) manager: Arc<Manager>,
@@ -50,8 +47,6 @@ impl Fixture {
         SpaceSelector::id(&self.workspace.id)
     }
 
-    /// Start a tracked agent in the workspace, returning its execution and
-    /// the caller its requests come as.
     pub(super) async fn agent(&self) -> (ExecutionId, Caller) {
         let execution = (self.manager.agents)
             .begin_agent_execution(&*self.manager, self.workspace.id.as_str())
@@ -80,7 +75,6 @@ impl Fixture {
         (id, caller)
     }
 
-    /// Acquire a permit of the pool `lock` named `name` as `caller`.
     pub(super) async fn acquire(&self, name: &str, caller: &Caller) {
         let request = ResourceRequest {
             mode: None,
@@ -103,20 +97,16 @@ impl Fixture {
         );
     }
 
-    /// The acquirer of the workspace's agent.
     pub(super) fn its_agent(&self) -> Acquirer {
         Acquirer::Agent {
             space_id: self.workspace.id.clone(),
         }
     }
 
-    /// Put the agent of `execution` to sleep as Shoal does on its own: its
-    /// restore waits in the agent queue as its execution ends.
     pub(super) async fn sleep(&self, execution: &ExecutionId) {
         self.sleep_since(execution, UnixTime::now()).await;
     }
 
-    /// [`Self::sleep`], as though its harness stopped at `since`.
     pub(super) async fn sleep_since(&self, execution: &ExecutionId, since: UnixTime) {
         let (restored, space) = (execution.clone(), self.workspace.id.clone());
         let entry = seeds::QueueEntry {
@@ -134,7 +124,6 @@ impl Fixture {
             .await;
     }
 
-    /// Release the leases of every acquirer that ended, as the sweep does.
     pub(super) async fn sweep(&self) {
         (self.manager.leases)
             .release_leases_of_ended_executions(&*self.manager)
@@ -142,7 +131,6 @@ impl Fixture {
             .unwrap();
     }
 
-    /// The workspace's permits by name, with who acquired each.
     pub(super) async fn permits(&self) -> Vec<(String, Acquirer)> {
         let leases = self
             .manager
@@ -179,20 +167,15 @@ async fn an_agents_permit_is_its_spaces_agents_and_the_users_the_users() {
 }
 
 impl Fixture {
-    /// Record a leased simulator named `name` that `acquirer` acquired,
-    /// without a device, so releasing it runs no simctl.
     pub(super) async fn lease_simulator(&self, name: &str, acquirer: Acquirer) {
         self.lease_device(name, None, acquirer).await;
     }
 
-    /// Record a leased simulator named `name` on the device `udid`, which
-    /// releasing it would read with simctl.
     async fn lease_device(&self, name: &str, udid: Option<&str>, acquirer: Acquirer) {
         let workspace = &self.workspace.id;
         test_support::lease_simulator(&self.manager, workspace, (name, udid), acquirer).await;
     }
 
-    /// The names of the workspace's simulator leases.
     pub(super) async fn simulators(&self) -> Vec<String> {
         let sims = self
             .manager
@@ -226,8 +209,6 @@ async fn an_agents_leases_end_when_it_quits_and_the_users_stay() {
     assert_eq!(fixture.simulators().await, ["user"]);
 }
 
-/// An asleep agent keeps its leases while its restore waits and once the
-/// restore starts it in a new execution; a cancelled restore ends them.
 #[tokio::test]
 async fn an_asleep_agent_keeps_its_leases_until_its_restore_is_cancelled() {
     let fixture = Fixture::new(POOL).await;
@@ -241,7 +222,6 @@ async fn an_asleep_agent_keeps_its_leases_until_its_restore_is_cancelled() {
     assert_eq!(fixture.permits().await, kept);
     assert_eq!(fixture.simulators().await, ["sim"]);
 
-    // Its restore starts it again, as a new execution.
     let (restored, _) = fixture.agent().await;
     let started = fixture
         .manager
@@ -251,7 +231,6 @@ async fn an_asleep_agent_keeps_its_leases_until_its_restore_is_cancelled() {
     fixture.sweep().await;
     assert_eq!(fixture.permits().await, kept);
 
-    // It sleeps again, and its restore is cancelled.
     fixture.sleep(&restored).await;
     let cancelled = fixture
         .manager
@@ -279,8 +258,6 @@ async fn the_users_acquire_keeps_an_agents_permit_past_its_exit() {
     assert_eq!(fixture.permits().await, [permit("shared", &Acquirer::User)]);
 }
 
-/// The sweep releases the leases of an agent whose space has no agent
-/// left, and keeps those of a running agent and of a demo between runs.
 #[tokio::test]
 async fn leases_of_ended_agents_are_released_and_running_ones_kept() {
     let fixture = Fixture::new(POOL).await;
@@ -313,9 +290,6 @@ async fn leases_of_ended_agents_are_released_and_running_ones_kept() {
 }
 
 impl Fixture {
-    /// Start the simulator demo `name` on the device `udid` as `caller`
-    /// starts it, returning its execution and the caller its command's
-    /// requests come as.
     async fn simulator_demo(
         &self,
         name: &str,
@@ -334,8 +308,6 @@ impl Fixture {
         (started.plan.id, demo)
     }
 
-    /// Register the wrapper of the simulator demo `name` on the device
-    /// `udid`, as `caller` starts it.
     async fn begin_simulator_demo(
         &self,
         name: &str,
@@ -366,7 +338,6 @@ impl Fixture {
         started.await
     }
 
-    /// Who acquired each of the workspace's simulator leases, by name.
     async fn simulator_acquirers(&self) -> Vec<(String, Acquirer)> {
         let sims = self
             .manager
@@ -380,8 +351,6 @@ impl Fixture {
     }
 }
 
-/// A simulator demo an agent starts takes over the lease the agent took for
-/// it, so it outlives the agent, while the user's lease stays the user's.
 #[tokio::test]
 async fn a_simulator_demo_keeps_the_lease_its_agent_took_past_the_agent() {
     let fixture = Fixture::new(POOL).await;
@@ -408,8 +377,6 @@ async fn a_simulator_demo_keeps_the_lease_its_agent_took_past_the_agent() {
     );
 }
 
-/// A simulator demo whose agent's lease ended before its wrapper registers
-/// is refused and forgotten, so it never runs on a device nobody leases.
 #[tokio::test]
 async fn a_simulator_demo_whose_lease_ended_before_it_registered_is_refused() {
     let fixture = Fixture::new(POOL).await;
@@ -433,8 +400,6 @@ async fn a_simulator_demo_whose_lease_ended_before_it_registered_is_refused() {
     assert!(demos.await.unwrap().is_empty());
 }
 
-/// What a demo's command acquires is the demo's, not the agent's that
-/// started it.
 #[tokio::test]
 async fn a_demos_command_acquires_for_the_demo() {
     let fixture = Fixture::new(POOL).await;
@@ -450,8 +415,6 @@ async fn a_demos_command_acquires_for_the_demo() {
     assert_eq!(fixture.permits().await, [permit("demo", &demo)]);
 }
 
-/// A lease whose agent ends while another lifecycle operation, such as a
-/// stop, holds its workspace is released once the workspace is ready again.
 #[tokio::test]
 async fn an_agent_ending_during_a_stop_releases_its_leases_once_the_stop_ends() {
     let fixture = Fixture::new(POOL).await;
@@ -483,8 +446,6 @@ async fn an_agent_ending_during_a_stop_releases_its_leases_once_the_stop_ends() 
     assert_eq!(fixture.permits().await, []);
 }
 
-/// A release another resource operation holds off, such as a hook, stays
-/// the agent's and goes on the next pass, rather than becoming the user's.
 #[tokio::test]
 async fn a_release_a_busy_resource_operation_holds_off_waits_for_the_next_pass() {
     let fixture = Fixture::new(POOL).await;
@@ -516,8 +477,6 @@ async fn a_release_a_busy_resource_operation_holds_off_waits_for_the_next_pass()
     );
 }
 
-/// A simulator release that finds its workspace taken by a lifecycle
-/// operation waits for the next pass, as a resource release does.
 #[tokio::test]
 async fn a_simulator_release_a_lifecycle_operation_holds_off_waits() {
     let fixture = Fixture::new(POOL).await;
@@ -541,8 +500,6 @@ async fn a_simulator_release_a_lifecycle_operation_holds_off_waits() {
     assert_eq!(Reason::of(&error), Some(Reason::NotReady), "{error:#}");
 }
 
-/// Releasing an ended agent's leases is not use of its workspace, so idle
-/// cleanup keeps counting from when the agent last worked.
 #[tokio::test]
 async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
     let fixture = Fixture::new(POOL).await;
@@ -558,7 +515,6 @@ async fn releasing_an_ended_agents_leases_leaves_the_workspace_idle() {
         .await
         .unwrap();
 
-    // The agent's record goes, as its end deletes it.
     let ended = manager.store.write(move |db| {
         shoal_store::test_support::seeds::ended_execution(db, &execution_id)?;
         Ok(())

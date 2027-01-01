@@ -17,13 +17,10 @@ fn modified(path: &Path) -> std::time::SystemTime {
     fs::metadata(path).unwrap().modified().unwrap()
 }
 
-/// Builds wait under host pressure; tests choose the pressure they see.
 async fn configure(manager: &Manager, text: &str) {
     crate::daemon::test_support::configure(manager, text).await;
 }
 
-/// Wait until no task space remains, as once a seed build's admission
-/// dropped its space, whose removal runs on its own task.
 async fn task_spaces_gone(manager: &Manager) {
     let limit = HangGuard::start(HANG_LIMIT);
     loop {
@@ -36,8 +33,6 @@ async fn task_spaces_gone(manager: &Manager) {
     }
 }
 
-/// Without native cloning a seed build fails at its clone and is reported,
-/// never copied.
 async fn assert_clone_refused(manager: &Manager, layout: &Layout) {
     assert!(Snapshot::open(layout).unwrap().is_none());
     let notifications = manager.notifications.list(true, 10).await.unwrap();
@@ -54,7 +49,6 @@ async fn new_workspaces_start_from_the_default_branch_build() {
     let (temp, manager) = manager().await;
     configure(&manager, NO_PRESSURE).await;
     let checkout = repository(temp.path(), "repo");
-    // The build edits a tracked file, which must not lend its time.
     let script = checkout.join("seed.sh");
     install_test_script(
         &script,
@@ -76,7 +70,6 @@ async fn new_workspaces_start_from_the_default_branch_build() {
         .unwrap();
     let _admitting = admitting(&manager);
     manager.repositories.refresh_seeds(&*manager).await;
-    // The build prepared and used the shared cache.
     let cache = repo.workspaces_dir.join(".caches/shared/go");
     assert!(cache.join("seed").exists());
     let layout = Layout::of(&repo, "out");
@@ -86,7 +79,6 @@ async fn new_workspaces_start_from_the_default_branch_build() {
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     let built = git(&checkout, &["rev-parse", "main"]);
     assert_eq!(snapshot.commit, built.trim());
-    // The build's task space goes once it ends, leaving the snapshot.
     task_spaces_gone(&manager).await;
     assert!(Snapshot::open(&layout).unwrap().is_some());
 
@@ -113,7 +105,6 @@ async fn new_workspaces_start_from_the_default_branch_build() {
         );
     }
 
-    // The moved default branch rebuilds the seed, restoring the edited file.
     manager.repositories.refresh_seeds(&*manager).await;
     let snapshot = Snapshot::open(&layout).unwrap().unwrap();
     assert_eq!(
@@ -124,7 +115,6 @@ async fn new_workspaces_start_from_the_default_branch_build() {
         fs::read_to_string(seed.join("tracked")).unwrap(),
         "initial\nedit\n"
     );
-    // Shoal's own seed worktree is never listed as untracked.
     let untracked = manager.spaces.untracked_worktrees(&*manager).await.unwrap();
     assert!(untracked.is_empty(), "{untracked:?}");
 
@@ -207,7 +197,6 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
     let (temp, manager) = manager().await;
     configure(&manager, NO_PRESSURE).await;
     let (_, repo) = seeded(&manager, temp.path(), "#!/bin/sh\nmkdir -p out\n").await;
-    // A swap holds the snapshot, so the start's seed step waits.
     let key = shoal_repositories::seed::state::SeedKey::new(&repo.id, "out");
     let slot = manager.repositories.seeds().slot(&key);
     let swap = slot.write_snapshot().await;
@@ -216,7 +205,6 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
         let id = repo.id.clone();
         async move { (manager.create_workspace(&id, "feature".into(), None, None, None)).await }
     });
-    // Creation records the workspace under the Git gate.
     let id = guard("the creation's workspace record", async {
         loop {
             if let Some(workspace) = manager.spaces.list_workspaces().await.unwrap().pop() {
@@ -256,7 +244,6 @@ async fn a_start_releases_the_git_gate_before_its_seed_step() {
 async fn a_copy_s_starting_checkpoint_holds_the_seed_it_started_with() {
     let (temp, manager) = manager().await;
     configure(&manager, NO_PRESSURE).await;
-    // The output is not ignored, so a checkpoint keeps it.
     let (_, repo) = seeded(
         &manager,
         temp.path(),
@@ -267,7 +254,6 @@ async fn a_copy_s_starting_checkpoint_holds_the_seed_it_started_with() {
         .create_workspace(&repo.id, "source".into(), None, None, None)
         .await
         .unwrap();
-    // Taken before the first build, so it holds no output.
     let checkpoint = manager
         .spaces
         .take_checkpoint(&*manager, &SpaceSelector::id(&source.id), None)
@@ -402,7 +388,6 @@ async fn a_restored_unsaved_edit_is_newer_than_the_seed_s_outputs() {
     configure(&manager, NO_PRESSURE).await;
     let script = "#!/bin/sh\nmkdir -p out\ncat tracked > out/built\n";
     let (checkout, repo) = seeded(&manager, temp.path(), script).await;
-    // Ignored, so the checkpoint leaves the output to the seed.
     fs::write(checkout.join(".gitignore"), "out/\n").unwrap();
     commit(&checkout, ".gitignore");
     let _admitting = admitting(&manager);

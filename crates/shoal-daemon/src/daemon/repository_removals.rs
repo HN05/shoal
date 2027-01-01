@@ -1,6 +1,3 @@
-//! Removing a registered repository on this machine or on another joined
-//! machine, where the hub carries the request, and what that removal would
-//! remove there.
 use anyhow::{Context as _, Result};
 use futures_util::{StreamExt as _, stream};
 use shoal_core::removal::{Inspection, InspectionPolicy};
@@ -18,14 +15,9 @@ use shoal_repositories::ForeignWorktrees;
 
 use super::{Manager, scope::Caller};
 
-/// How many workspaces a removal's preview inspects at once.
 const PREVIEW_CONCURRENCY: usize = 4;
 
 impl Manager {
-    /// Remove the repository `selector` names for `caller` on the joined
-    /// machine `machine` names, or on this one, where a shared one stops
-    /// being shared on every machine at once. `force` deletes its
-    /// checkout's worktrees outside Shoal rather than refuse them.
     pub(super) async fn remove_repository(
         &self,
         selector: Selector,
@@ -54,9 +46,6 @@ impl Manager {
         Ok(removal)
     }
 
-    /// What removing the repository `selector` names, with `force` or
-    /// without, would remove, for `caller`, on the joined machine `machine`
-    /// names, or on this one, and whether it would be refused.
     pub(super) async fn preview_repository_removal(
         &self,
         selector: Selector,
@@ -101,8 +90,6 @@ impl Manager {
         })
     }
 
-    /// What `machine` answers `method` from `caller` with, through the hub;
-    /// it fails at once, naming the machine, while that machine is offline.
     async fn ask_other_machine(
         &self,
         machine: &Member,
@@ -113,9 +100,6 @@ impl Manager {
         (self.hub.ask_machine(self, machine, operation, caller)).await
     }
 
-    /// `space`, which holds the worktrees `held` without working in them,
-    /// with what of its own its removal would lose in each worktree: none
-    /// for a chat's, or for a worktree that cannot be read now.
     async fn space_work(&self, space: Space, held: Vec<Workspace>) -> SpaceWork {
         let work = match space.worktree() {
             Some(_) => {
@@ -144,8 +128,6 @@ impl Manager {
     }
 }
 
-/// What of its own a worktree's removal would lose, as `inspected` found
-/// it; none when the worktree could not be read.
 fn lost_work(inspected: Result<Inspection>) -> Option<WorktreeWork> {
     (inspected.ok()).map(|inspection| WorktreeWork {
         dirty: inspection.check.dirty,

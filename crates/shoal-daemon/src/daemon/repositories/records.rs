@@ -1,5 +1,3 @@
-//! The records of other subsystems the repositories read and write in
-//! their own transactions.
 use shoal_store::{Read, State, Write};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
@@ -16,9 +14,6 @@ use crate::{
     state::WorkspaceState,
 };
 
-/// The records of the daemon's other subsystems, as the repositories read
-/// and write them in their own transactions, with the spaces' records of
-/// theirs.
 pub(crate) struct RepositoryRecords(pub(crate) Arc<dyn shoal_spaces::daemon::Records>);
 
 impl Records for RepositoryRecords {

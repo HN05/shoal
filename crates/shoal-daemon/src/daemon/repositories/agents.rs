@@ -1,4 +1,3 @@
-//! The agents' tools, whose configs trust a repository's paths.
 use std::path::PathBuf;
 
 use futures_util::future::BoxFuture;

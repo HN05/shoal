@@ -1,5 +1,3 @@
-//! The host the daemon runs on, whose headroom seeds' spares wait for, and
-//! the agent queue that admits seed builds by their memory.
 use std::{collections::HashSet, path::Path};
 
 use anyhow::Result;
@@ -36,7 +34,6 @@ impl Host for Manager {
             self.agents.agent_queue().paused_swap(),
             self.agents.memory_judged(overload).as_ref(),
         );
-        // Only the state is read, which no reserve changes.
         let reserve = capacity::Reserve::default();
         let sample = capacity::sample(paths, overload, (&memory, reserve), &self.host);
         let disk_floor = if overload.warning.enabled {
@@ -68,14 +65,12 @@ impl Queue for Manager {
                 cache: cache.to_owned(),
             };
             let estimate = expected_memory(&state, repository, &key, None);
-            // A build whose jobs no jobserver bounds takes its whole estimate.
             let per_job = match jobs {
                 SeedJobs::Granted => (self.agents).per_job(&state, (repository, &key), estimate),
                 SeedJobs::Unbounded => None,
             };
             let forecast = (self.agents).forecast(&state, repository, Asked::by_key(&key));
             let interruptions = interruptions(&state, repository, &key);
-            // Recorded before the entry, which names it.
             let space = (self.spaces)
                 .record_task(repository, SpaceTask::SeedBuild)
                 .await?;
@@ -149,14 +144,12 @@ impl Queue for Manager {
     }
 }
 
-/// A seed build's admission in the daemon's agent queue.
 struct QueuedSeedBuild<'a> {
     manager: &'a Manager,
     repository: &'a RepositoryId,
     cache: &'a str,
     admission: OneShotAdmission<'a>,
     stopped: watch::Receiver<bool>,
-    /// The build's space, which goes once the build ends, after its entry.
     space: TaskSpace,
     grants: Option<watch::Receiver<u32>>,
 }

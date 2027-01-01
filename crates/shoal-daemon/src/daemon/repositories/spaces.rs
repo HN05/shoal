@@ -1,6 +1,3 @@
-//! The spaces whose settings the repositories read, that a repository's
-//! removal takes, and that a move of its directory or of `root_dir`
-//! carries along.
 use std::path::{Path, PathBuf};
 
 use anyhow::{Result, ensure};
@@ -123,11 +120,6 @@ impl OutsideChats for Manager {
     }
 }
 
-/// Refuse a workspace the repository's removal cannot take: one an
-/// operation holds, other than a preparation whose setup has yet to start,
-/// which the caller's Git gate keeps from starting, or one whose worktree
-/// is not verifiably its own. A worktree its preparation has yet to create
-/// holds nothing to verify.
 async fn ensure_removable(manager: &Manager, workspace: &Workspace) -> Result<()> {
     let idle = match workspace.state {
         WorkspaceState::Ready | WorkspaceState::Failed => true,
@@ -162,8 +154,6 @@ async fn ensure_removable(manager: &Manager, workspace: &Workspace) -> Result<()
     Ok(())
 }
 
-/// Refuse a workspace its repository's move cannot take: one whose
-/// worktree is not verifiably its own, or was moved.
 async fn ensure_movable(manager: &Manager, workspace: &Workspace) -> Result<()> {
     if off_runtime::exists(&workspace.path).await? {
         return manager.spaces.verify_worktree(manager, workspace).await;

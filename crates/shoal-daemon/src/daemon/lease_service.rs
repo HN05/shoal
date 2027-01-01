@@ -1,5 +1,3 @@
-//! What leases need of the rest of the daemon, which [`Manager`] gives
-//! them.
 use shoal_store::transitions::Transition;
 use shoal_store::{Read, State, Write};
 use std::collections::{HashMap, HashSet};
@@ -97,7 +95,6 @@ impl Spaces for Manager {
         let (ready, failed) = ([WorkspaceState::Ready], WorkspaceState::Failed);
         Box::pin(async move {
             match (self.spaces.move_state(id, &ready, failed, Some(message))).await? {
-                // A workspace another operation took is that operation's.
                 Transition::Moved | Transition::Stale(_) | Transition::Gone => Ok(()),
             }
         })
@@ -221,7 +218,6 @@ impl Messages for Manager {
     }
 }
 
-/// Every execution with a record.
 fn recorded_executions(state: &State) -> HashSet<ExecutionId> {
     (shoal_store::executions::all(state).into_iter())
         .map(|execution| execution.id.clone())
@@ -234,9 +230,6 @@ impl Approvals for Manager {
     }
 }
 
-/// The records of the daemon's other subsystems, as leases read and write
-/// them in their own transactions: agents, approval requests, registered
-/// repositories and spaces.
 pub(super) struct DaemonRecords;
 
 impl Records for DaemonRecords {

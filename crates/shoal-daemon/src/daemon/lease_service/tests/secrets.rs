@@ -1,4 +1,3 @@
-//! Secrets as the approvals store grants them.
 use crate::daemon::scope::Access;
 use anyhow::Result;
 
@@ -25,7 +24,6 @@ fn configure(manager: &Manager, command: &str, lifetime: Lifetime) {
     configure_value(manager, value, lifetime);
 }
 
-/// A gated and an open secret, each given `value`.
 fn configure_value(manager: &Manager, value: Value, lifetime: Lifetime) {
     let mut config = crate::config::Config::default();
     for (name, requires_approval) in [("GATED", true), ("OPEN", false)] {
@@ -129,7 +127,6 @@ async fn workspace_grants_outlast_release() -> Result<()> {
     Ok(())
 }
 
-/// What `caller` reads for the secret `name`, as a launch resolved `value`.
 async fn written(manager: &Manager, caller: &Caller, name: &str, value: &Value) -> Result<String> {
     let key = ValueKey::Secret {
         name: name.into(),

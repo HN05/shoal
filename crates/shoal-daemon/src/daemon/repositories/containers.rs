@@ -1,5 +1,3 @@
-//! The container runtime the leases reach, which runs seed builds in an
-//! image, and the runner's job workspaces that run their steps in one.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_core::process::usage::TreeUsage;

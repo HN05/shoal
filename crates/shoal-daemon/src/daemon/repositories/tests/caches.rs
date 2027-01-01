@@ -111,7 +111,6 @@ async fn caches_empty_only_while_nothing_uses_them() {
         None
     );
 
-    // A pass interrupted before purging leaves nothing behind for long.
     let layout = Layout::of(&repo);
     crate::caches::directories(&repo, &configured, None).unwrap();
     layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();
@@ -160,8 +159,6 @@ async fn executions_do_not_start_without_their_caches() {
         refused.is_err(),
         "an unmarked cache directory refuses the execution"
     );
-    // No execution stayed recorded: once the directory is the
-    // repository's, the caches are not busy.
     std::fs::write(caches.join("owner"), format!("{}\n", repo.id)).unwrap();
     let configured = BTreeMap::from([("go".to_owned(), Cache::default())]);
     crate::caches::directories(&repo, &configured, None).unwrap();

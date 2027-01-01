@@ -1,5 +1,3 @@
-//! The default branch of a checkout, which its syncs fetch and
-//! fast-forward as a refresh of a branch does.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_refs::BranchName;

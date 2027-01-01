@@ -1,10 +1,7 @@
-//! The configuration layers of the workspaces and chats of a repository.
 use crate::daemon::scope::Caller;
 use crate::daemon::test_support;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A registered repository and its local config's directory, which does not
-/// exist yet.
 async fn repository_with_local_directory() -> (
     tempfile::TempDir,
     std::sync::Arc<crate::daemon::Manager>,
@@ -35,7 +32,6 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
         .create_workspace(&repo.id, "worker".into(), None, None, None)
         .await
         .unwrap();
-    // An earlier version accepted this explicit workspace path.
     test_support::git(
         &repo.path,
         &[
@@ -63,7 +59,6 @@ async fn a_workspace_recorded_where_the_local_config_belongs_is_never_local_conf
         std::fs::read_to_string(&tracked).unwrap(),
         "agents.default = 'codex'\n"
     );
-    // Settings resolve without it, so the workspace and repository go as usual.
     let settings = manager
         .repositories
         .repository_settings(&repo.id)
@@ -125,7 +120,6 @@ async fn a_lease_uses_remaining_settings_when_a_worktree_setting_is_invalid() {
         .unwrap();
     std::fs::write(workspace.path.join(".shoal.toml"), "setup_cmd = \"x\"\n").unwrap();
 
-    // Other hooks go with the ignored file.
     let pre_remove = manager
         .spaces
         .workspace_hook(&*manager, &workspace, HookKind::PreRemove);
@@ -146,7 +140,6 @@ async fn a_lease_uses_remaining_settings_when_a_worktree_setting_is_invalid() {
     );
 }
 
-/// A registered repository whose local config is `local`.
 async fn repository_with_local_config(
     local: &str,
 ) -> (
@@ -167,7 +160,6 @@ async fn repository_with_local_config(
     (root, manager, repo)
 }
 
-/// The names of the secrets the workspace `id`'s agents receive.
 async fn secret_names(
     manager: &crate::daemon::Manager,
     id: &shoal_ids::space_ids::SpaceId,
@@ -190,7 +182,6 @@ async fn a_workspace_whose_file_lacks_the_checkouts_trigger_still_never_gets_its
     let workspace = (manager.create_workspace(&repo.id, "fix".into(), None, None, None))
         .await
         .unwrap();
-    // A trigger the checkout's file gained after the workspace branched.
     std::fs::write(
         repo.path.join(".shoal.toml"),
         "[triggers.labelled]\non = 'webhook'\nsecret = 'HOOK'\nsignature = 'forgejo'\n",

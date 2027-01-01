@@ -35,7 +35,6 @@ async fn removal_waits_for_queued_workspace_creation() {
     });
     test_support::assert_pending(&mut creating).await;
 
-    // Shared caches and temporary directories go with the repository directory.
     let caches = std::collections::BTreeMap::from([(
         "go".to_owned(),
         crate::config::repo::Cache::default(),
@@ -92,7 +91,6 @@ async fn removal_takes_a_workspace_its_preparation_has_yet_to_create() {
     assert_eq!(removal.workspaces_removed, 1);
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
     assert!(!repo.path.exists());
-    // The preparation, which waited for the removal, finds nothing to create.
     let selector = SpaceSelector::id(&workspace.id);
     assert!(
         manager
@@ -185,8 +183,6 @@ async fn removal_takes_a_chat_in_the_checkout_with_the_workspace_below_it() {
         .unwrap();
     assert_eq!(removal.workspaces_removed, 1);
     assert!(manager.spaces.chats().await.unwrap().is_empty());
-    // The removal journals each space, so a request for it names the
-    // repository it went with.
     let repository = format!("removed with its repository {}", repo.id);
     for id in [&chat.id, &child.id] {
         let refused = manager

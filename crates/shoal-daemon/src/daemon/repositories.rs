@@ -1,5 +1,3 @@
-//! What the repositories' service needs of the rest of the daemon, which
-//! the daemon implements here.
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_repositories::daemon::{
     Agents, Branches, Containers, Daemon, Followers, Gate, Host, ImportedSessions, Imports,
