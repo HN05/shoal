@@ -407,6 +407,19 @@ fn only_wrappers_that_never_replace_themselves_claim_privacy_grants() {
 }
 
 #[test]
+fn only_the_managed_daemon_claims_privacy_grants_as_a_daemon() {
+    let managed = |args: &[&str]| {
+        let cli = Cli::try_parse_from(["shoal", "daemon"].iter().chain(args)).unwrap();
+        cli.command
+            .as_ref()
+            .is_some_and(Command::runs_managed_daemon)
+    };
+    assert!(managed(&["run", "--managed"]));
+    assert!(!managed(&["run"]));
+    assert!(!managed(&["restart"]));
+}
+
+#[test]
 fn start_takes_an_optional_in_and_issue_and_refuses_flags_its_space_cannot_use() {
     let start = |args: &[&str]| {
         let cli = Cli::try_parse_from(["shoal", "start"].iter().chain(args))?;

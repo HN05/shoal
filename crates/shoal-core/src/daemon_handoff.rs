@@ -95,19 +95,7 @@ impl Handoff {
 /// Exec retains the service PID, ownership lock and listening socket backlog.
 pub fn exec(path: &Path, paths: &Paths, listener: &UnixListener, lock: &File) -> Result<()> {
     let descriptors = [lock.as_fd(), listener.as_fd()];
-    let mut command = Command::new(path);
-    command
-        .arg("--state-dir")
-        .arg(&paths.state)
-        .args(["daemon", "run", "--managed"])
-        .env(
-            DAEMON_HANDOFF,
-            format!(
-                "{},{}",
-                descriptors[0].as_raw_fd(),
-                descriptors[1].as_raw_fd()
-            ),
-        );
+    let mut command = command(path, &paths.state, descriptors.map(|fd| fd.as_raw_fd()));
     for fd in descriptors {
         set_inherited(fd, true)?;
     }
@@ -116,6 +104,19 @@ pub fn exec(path: &Path, paths: &Paths, listener: &UnixListener, lock: &File) ->
         set_inherited(fd, false)?;
     }
     Err(error).context("restart updated daemon")
+}
+
+/// The installed release claims macOS privacy access anew, from a copy of its
+/// own.
+fn command(path: &Path, state: &Path, [lock, listener]: [RawFd; 2]) -> Command {
+    let mut command = Command::new(path);
+    crate::env::without_own(&mut command);
+    command
+        .arg("--state-dir")
+        .arg(state)
+        .args(["daemon", "run", "--managed"])
+        .env(DAEMON_HANDOFF, format!("{lock},{listener}"));
+    command
 }
 
 fn reap(pid: u32) {

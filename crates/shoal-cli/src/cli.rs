@@ -41,7 +41,7 @@ use crate::cli::args::{
     network::NetworkCommand,
     repository::{RepoCommand, RepositoryCommand},
     resources::ResourcesCommand,
-    service::{ConfigCommand, DaemonCommand, ServiceCommand},
+    service::{ConfigCommand, DaemonCommand, DaemonRunArgs, ServiceCommand},
     sessions::SessionsCommand,
     space::SpaceCommand,
     workspace::WorkspaceCommand,
@@ -244,6 +244,16 @@ impl Command {
             self,
             Command::Service(ServiceCommand::Daemon {
                 command: DaemonCommand::Run(_)
+            })
+        )
+    }
+
+    /// Whether the command runs the daemon that updates replace.
+    pub fn runs_managed_daemon(&self) -> bool {
+        matches!(
+            self,
+            Command::Service(ServiceCommand::Daemon {
+                command: DaemonCommand::Run(DaemonRunArgs { managed: true })
             })
         )
     }

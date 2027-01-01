@@ -22,6 +22,34 @@ impl Invoked {
         Self { path, identity }
     }
 
+    /// What this process was started through, which it hands to the program it
+    /// replaces itself with.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn current() -> io::Result<Self> {
+        match inherited() {
+            Some(invoked) => Ok(invoked.clone()),
+            None => Ok(Self::at(invoked_executable()?)),
+        }
+    }
+
+    /// What the process this one replaced handed it. A process started straight
+    /// from a release copy, as by a daemon whose installed file an update
+    /// replaced, takes the installation instead. It has no identity for the
+    /// file there, which is no longer the one that the copy was made from.
+    fn handed(env: &Environment, running: Option<&Path>) -> Option<Self> {
+        match env.var_os(env::RELEASE_INVOKED) {
+            Some(path) => Some(Self {
+                path: path.into(),
+                identity: (env.var(env::RELEASE_INVOKED_IDENTITY))
+                    .and_then(|identity| serde_json::from_str(identity).ok()),
+            }),
+            None => Some(Self {
+                path: crate::releases::installation(running?)?,
+                identity: None,
+            }),
+        }
+    }
+
     /// Whether the file at the path is still the one there at the time; not
     /// once an upgrade replaced or removed it.
     pub(crate) fn unchanged(&self) -> bool {
@@ -51,11 +79,7 @@ struct Started {
 static INHERITED: OnceLock<Started> = OnceLock::new();
 
 pub(crate) fn take_inherited(env: &Environment) {
-    let handed = env.var_os(env::RELEASE_INVOKED).map(|path| Invoked {
-        path: path.into(),
-        identity: (env.var(env::RELEASE_INVOKED_IDENTITY))
-            .and_then(|identity| serde_json::from_str(identity).ok()),
-    });
+    let handed = Invoked::handed(env, running_executable().ok().as_deref());
     let search_path = env.path().to_owned();
     let _ = INHERITED.set(Started {
         handed,

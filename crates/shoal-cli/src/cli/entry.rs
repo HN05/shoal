@@ -47,7 +47,8 @@ pub fn run(daemon: DaemonBuild) {
     // What the daemon and agents start reads Git's system config without
     // asking Git again.
     env::git::keep_environment(&env, wraps_execution || runs_daemon);
-    if wraps_execution {
+    let runs_managed_daemon = (cli.command.as_ref()).is_some_and(cli::Command::runs_managed_daemon);
+    if wraps_execution || runs_managed_daemon {
         let releases = Paths::new(&env, cli.state_dir.clone())
             .ok()
             .map(|paths| releases::Releases::new(paths.releases()));
@@ -58,18 +59,7 @@ pub fn run(daemon: DaemonBuild) {
         eprintln!("error: {error:#}");
         std::process::exit(1);
     });
-    if cli.daemon_handoff.is_some()
-        && !matches!(
-            cli.command,
-            Some(cli::Command::Service(
-                cli::args::service::ServiceCommand::Daemon {
-                    command: cli::args::service::DaemonCommand::Run(
-                        cli::args::service::DaemonRunArgs { managed: true }
-                    )
-                }
-            ))
-        )
-    {
+    if cli.daemon_handoff.is_some() && !runs_managed_daemon {
         eprintln!("error: daemon handoff requires managed daemon run");
         std::process::exit(1);
     }

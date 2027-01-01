@@ -66,6 +66,57 @@ fn an_invoked_path_changes_once_an_upgrade_replaces_or_removes_its_file() {
     assert!(!invoked.unchanged(), "an upgrade put another binary there");
 }
 
+/// A daemon's state directory whose link names `installed`, with the program of
+/// the copy the daemon runs from.
+fn copied(temp: &Path, installed: &Path) -> PathBuf {
+    let state = temp.join("state");
+    let copy = state.join("releases/1.2.3-build");
+    let program = copy.join("Shoal.app/Contents/MacOS/shoal");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(&program, "old").unwrap();
+    fs::write(copy.join("lock"), "").unwrap();
+    let link = crate::executable_link::path(&state);
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(installed, link).unwrap();
+    program
+}
+
+#[test]
+fn a_worker_started_from_a_copy_after_an_update_knows_the_installation() {
+    let temp = tempfile::tempdir().unwrap();
+    let installed = temp.path().join("installed");
+    fs::write(&installed, "new").unwrap();
+    let program = copied(temp.path(), &installed);
+
+    let env = Environment::from_iter([("KEPT", "1")]);
+    let invoked = Invoked::handed(&env, Some(&program)).unwrap();
+    assert!(!invoked.unchanged(), "its workers run its own release");
+    let started = crate::installed::Executable::invoked(&invoked);
+    assert_eq!(started.path().unwrap(), installed);
+    assert_eq!(started.installed(), Some(installed.as_path()));
+
+    let variables = invoked.handover().unwrap();
+    let env: Environment = (variables.iter())
+        .map(|(name, value)| (*name, value.to_str().unwrap()))
+        .collect();
+    let relaunched = Invoked::handed(&env, Some(&program)).unwrap();
+    assert_eq!(relaunched.path, installed);
+    assert_eq!(relaunched.identity, None);
+}
+
+#[test]
+fn only_a_release_copy_takes_the_installation_of_its_state_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let installed = temp.path().join("installed");
+    let program = copied(temp.path(), &installed);
+    let env = Environment::from_iter([("KEPT", "1")]);
+
+    fs::remove_file(temp.path().join("state/releases/1.2.3-build/lock")).unwrap();
+    assert!(Invoked::handed(&env, Some(&program)).is_none());
+    assert!(Invoked::handed(&env, Some(&installed)).is_none());
+    assert!(Invoked::handed(&env, None).is_none());
+}
+
 #[test]
 fn an_invoked_path_missing_at_the_handover_is_never_unchanged() {
     let temp = tempfile::tempdir().unwrap();

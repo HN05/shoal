@@ -209,7 +209,7 @@ requirement, so every user grants access again.
 Nothing goes beside or inside the bundle, since a file added inside it breaks
 its signature. The skills Shoal installs come from its binary.
 
-## Privacy grants of agents
+## Privacy grants of agents and the daemon
 
 macOS normally attributes access to the process responsible for starting
 the program. In a zmx session that process may already have exited, leaving
@@ -226,8 +226,16 @@ Hash the executable so distinct builds of one version cannot collide.
 On copy failure warn and use the original. Leave bare binaries in place
 because their grants follow the path.
 
+The managed daemon relaunches the same way. macOS refuses a process access to
+external volumes from the moment an update replaces the bundle it runs from,
+while the daemon may still wait for work that needs them. The daemon it restarts
+into claims its access anew, from a copy of the installed release.
+
 Preserve the installed path and file identity across relaunch. Hooks need
-to reach the updated daemon and wrappers need to detect a replacement.
+to reach the updated daemon, and the daemon and wrappers need to detect a
+replacement. Updates install over the installed path, never over a copy.
+A worker that the daemon starts from its copy after an update reads the
+installed path from the state directory's `bin/shoal` link.
 Keep the original copy's shared lock even across an in-place upgrade to
 another copy. macOS can still attribute access to the original program.
 

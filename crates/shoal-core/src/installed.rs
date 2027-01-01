@@ -5,7 +5,7 @@ pub use resume::{forget_resume, hand_over, resume_with};
 
 use std::{ffi::OsString, path::PathBuf};
 
-use crate::fsutil::FileIdentity;
+use crate::{fsutil::FileIdentity, process::executable::Invoked};
 use shoal_protocol::connection::ProtocolMismatch;
 
 #[derive(Clone)]
@@ -19,10 +19,7 @@ impl Executable {
     /// through as it was then, so an upgrade during the replacement shows too.
     pub fn current() -> Self {
         if let Some(invoked) = crate::process::executable::inherited() {
-            return Self {
-                path: Some(invoked.path.clone()),
-                identity: invoked.identity,
-            };
+            return Self::invoked(invoked);
         }
         match crate::process::executable::invoked_executable() {
             Ok(path) => Self::at(path),
@@ -30,6 +27,13 @@ impl Executable {
                 path: None,
                 identity: None,
             },
+        }
+    }
+
+    pub(crate) fn invoked(invoked: &Invoked) -> Self {
+        Self {
+            path: Some(invoked.path.clone()),
+            identity: invoked.identity,
         }
     }
 

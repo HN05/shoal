@@ -26,13 +26,13 @@ pub(super) struct Executable {
 }
 
 impl Executable {
-    /// The daemon calls this before any startup work, while the path still
-    /// names the running binary, so a replacement during startup is already
-    /// pending.
+    /// The file there as this process was started through it, so a replacement
+    /// during startup is already pending.
     fn started() -> Option<Self> {
-        let path = crate::service::executable(None).ok()?;
-        let original = FileIdentity::of(&path).ok()?;
-        Some(Self { path, original })
+        Some(Self {
+            path: crate::service::executable(None).ok()?,
+            original: crate::installed::started().identity()?,
+        })
     }
 
     pub(super) fn replaced(&self) -> bool {

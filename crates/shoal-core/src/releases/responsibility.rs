@@ -5,14 +5,15 @@
 //! a responsible process that has exited, and macOS then judges each new
 //! program by itself, so a restarted agent asks for Claude Code's own grant.
 //! An execution wrapper outlives what it starts, so it claims responsibility
-//! and everything it runs uses Shoal's grant.
+//! and everything it runs uses Shoal's grant. The managed daemon does too, so
+//! that it runs from a copy that no update replaces.
 use super::Releases;
 use crate::env::Environment;
 
 /// Grants for an ad-hoc signed build last only as long as that build, so such
 /// builds keep their starter's. Only for processes that never replace
-/// themselves with another program, which would take over the responsibility
-/// and ask for its own grants.
+/// themselves with a program other than Shoal, which would take over the
+/// responsibility and ask for its own grants.
 ///
 /// # Safety
 /// Call before any other thread exists.
@@ -53,10 +54,8 @@ mod macos {
     }
 
     fn replace(releases: Option<&Releases>, env: &Environment) -> io::Error {
-        let replacement = crate::process::executable::running_executable().and_then(|executable| {
-            let invoked = Invoked::at(crate::process::executable::invoked_executable()?);
-            Replacement::of(releases, executable, &invoked)
-        });
+        let replacement = crate::process::executable::running_executable()
+            .and_then(|executable| Replacement::of(releases, executable, &Invoked::current()?));
         // The replacement holds the copy's lock open until the exec.
         let replacement = match replacement {
             Ok(replacement) => replacement,
