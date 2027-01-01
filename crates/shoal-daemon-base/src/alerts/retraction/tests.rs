@@ -5,7 +5,6 @@ use shoal_store::test_support::{migrated_with, write_with};
 
 const USER: &str = SpaceId::ROOT;
 
-/// The alerts left.
 fn left(tx: &Write<'_>) -> Vec<i64> {
     let state = tx.state();
     record::records(&state).iter().map(|kept| kept.id).collect()

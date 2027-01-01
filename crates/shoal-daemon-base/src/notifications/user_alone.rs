@@ -6,7 +6,6 @@ use futures_util::future::BoxFuture;
 use super::{Coordinators, Notifications, Source, owner_and, tell_machine_in};
 use crate::alerts::{NewAlert, Sent};
 
-/// The [`Coordinators`] of a machine without agents, so the user hears all.
 pub struct UserAlone(pub Arc<Notifications>);
 
 impl Coordinators for UserAlone {

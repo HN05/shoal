@@ -1,5 +1,3 @@
-//! News of this machine, recorded in the transaction of the change it
-//! reports, as `docs/design/coordination.md#machine-news` describes.
 use std::fmt::Display;
 
 use anyhow::Result;
@@ -12,16 +10,12 @@ use super::{Alerted, Recorded, insert};
 use crate::alerts::{About, NewAlert, Refused, Sent};
 use crate::signals::Wake;
 
-/// This machine's owner, whom space 0 stands for, and `agents`, those running
-/// here.
 pub fn owner_and(agents: &[SpaceId]) -> Vec<SpaceId> {
     (std::iter::once(SpaceId::root()))
         .chain(agents.iter().cloned())
         .collect()
 }
 
-/// News that a protection stopped `work`, such as an agent, for `why` in the
-/// space `id`, `named` as its readers know it, which hears of it otherwise.
 pub fn work_stopped(
     work: impl Display,
     (id, named): (&SpaceId, impl Display),
@@ -31,9 +25,6 @@ pub fn work_stopped(
     NewAlert::shoal(AlertKind::WorkStopped, About::default(), message).also_of(id.clone())
 }
 
-/// Record `alert` in the machine's log and for each of `recipients`, for its
-/// owner here and for an agent by `queue`. News of an ongoing condition skips
-/// whoever heard of it since it began.
 pub fn tell_machine_in(
     tx: &Write<'_>,
     alert: &NewAlert,
@@ -65,7 +56,6 @@ pub fn tell_machine_in(
                 alerted.wakes = alerted.wakes | Wake::Messages;
             }
             Ok(_) => {}
-            // The machine's log keeps the news.
             Err(refused) => {
                 crate::log!("the agent of {recipient} misses news of this machine: {refused}");
             }
@@ -74,8 +64,6 @@ pub fn tell_machine_in(
     Ok((sent, alerted))
 }
 
-/// Those of `recipients` that this machine has, without those who heard of
-/// the condition `alert` reports.
 pub fn hearing(state: &State, alert: &NewAlert, recipients: &[SpaceId]) -> Vec<SpaceId> {
     let here = (recipients.iter())
         .filter(|space| space.is_root() || shoal_store::spaces::exists(state, space))

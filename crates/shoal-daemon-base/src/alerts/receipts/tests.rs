@@ -2,8 +2,6 @@ use super::*;
 use anyhow::Result;
 use shoal_store::test_support::{migrated_with, write_with};
 
-/// The receipt of the user, with every mark and a copy, and an unread one of
-/// a space.
 pub(super) fn receipts() -> Vec<Receipt> {
     let marked = Receipt {
         alert_id: 1,

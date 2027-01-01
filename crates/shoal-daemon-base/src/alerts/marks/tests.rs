@@ -5,9 +5,6 @@ use shoal_store::test_support::{migrated_with, write_with};
 
 const USER: &str = SpaceId::ROOT;
 
-/// Unread alerts that wake no agent: 1 and 2 to the space `a`, 3 to `b`,
-/// and to the user 4 and 5 from `a`, then 6 from `b`, 4 and 6 carrying a
-/// turn's final message.
 fn alerts(tx: &Write<'_>) {
     Kept::seeded(1, "a", "one").seed(tx);
     Kept::seeded(2, "a", "two").seed(tx);
@@ -18,7 +15,6 @@ fn alerts(tx: &Write<'_>) {
     from(6, "b", "six").carrying_final_message().seed(tx);
 }
 
-/// The alerts `marked` picks.
 fn marked(tx: &Write<'_>, marked: impl Fn(&Received<'_>) -> bool) -> Vec<i64> {
     let state = tx.state();
     let picked = receipts::every(&state)

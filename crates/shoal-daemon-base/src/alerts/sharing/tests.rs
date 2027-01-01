@@ -7,7 +7,6 @@ fn message() -> NewAlert {
     NewAlert::shoal(AlertKind::Message, About::default(), "Rebase".into())
 }
 
-/// The copy of the alert that `desk` numbers `number`.
 fn copy(number: i64) -> AlertCopy {
     AlertCopy {
         number,
@@ -16,7 +15,6 @@ fn copy(number: i64) -> AlertCopy {
     }
 }
 
-/// Have the space `recipient` join the alert at `place`.
 fn joined(tx: &Write<'_>, place: i64, recipient: &str) -> Result<i64> {
     let alert = NewAlert {
         joins: Some(place),

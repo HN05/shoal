@@ -1,6 +1,3 @@
-//! An alert to a set of spaces: one alert with one number, which each member
-//! takes a receipt of. A machine that keeps other members keeps a copy under
-//! the same number for them.
 use std::collections::BTreeSet;
 
 use anyhow::{Context as _, Result};
@@ -13,9 +10,7 @@ use super::record::{self, Kept, Placed, Shared};
 use super::{NewAlert, deliveries, numbering, places, withdrawn_copies};
 use crate::time::UnixTime;
 
-/// Record `alert` without recipients, under the next number, for the members
-/// of a set to join at the place it returns. A caller whose set took nothing
-/// ends with [`close`].
+/// A caller whose set took nothing ends with [`close`].
 pub fn open(tx: &Write<'_>, alert: &NewAlert) -> Result<i64> {
     let number = numbering::next(tx)?;
     let (id, seq) = places::next(tx, number);
@@ -23,22 +18,16 @@ pub fn open(tx: &Write<'_>, alert: &NewAlert) -> Result<i64> {
     Ok(seq)
 }
 
-/// What came of opening a copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenedCopy {
-    /// The copy is at this place, without recipients yet.
     At(i64),
-    /// The delivery came before, and made the alert of this number.
     Kept(i64),
-    /// An alert here that still needs its number holds it.
     NumberHeld,
-    /// Its sender withdrew it before it came.
     Withdrawn,
 }
 
-/// Record `copy`, a copy of `alert`, for this machine's members of its set to
-/// join in the caller's transaction. None joins later, so a copy that nobody
-/// has unread stays so.
+/// Members join the copy in this transaction: one that nobody has unread goes
+/// back to its owner.
 pub fn open_copy(tx: &Write<'_>, alert: &NewAlert, copy: &AlertCopy) -> OpenedCopy {
     let AlertCopy {
         number,
@@ -70,33 +59,25 @@ pub fn open_copy(tx: &Write<'_>, alert: &NewAlert, copy: &AlertCopy) -> OpenedCo
     OpenedCopy::At(seq)
 }
 
-/// The copy this machine keeps of the alert that came by `delivery`.
 pub fn copy_of<'s>(state: &'s State, delivery: &DeliveryId) -> Option<&'s Kept> {
     let id = deliveries::alert_of(state, delivery)?;
     record::get(state, id).filter(|kept| kept.is_copy())
 }
 
-/// Have the copy that comes by `delivery` reach nobody from now on. Those
-/// here who received it keep it until it is taken back from them.
 pub fn withdraw_copy(tx: &Write<'_>, delivery: DeliveryId) {
     withdrawn_copies::record(tx, delivery, UnixTime::now());
 }
 
-/// Whether `kept` still needs its number: a recipient here has yet to read
-/// it, or another machine goes by it.
 pub fn holds_number(state: &State, kept: &Kept) -> bool {
     kept.shares_number() || receipts::unread(state, kept.id)
 }
 
-/// The copies here that nobody has unread, as their owners do not know yet.
 pub fn copies_to_return(state: &State) -> Vec<&Kept> {
     (record::records(state).into_iter())
         .filter(|kept| kept.awaited_copy().is_some() && !receipts::unread(state, kept.id))
         .collect()
 }
 
-/// Record that the owner of the copy that came by `delivery` awaits it no
-/// more, and delete the copy if nobody here has it.
 pub fn copy_returned(tx: &Write<'_>, delivery: &DeliveryId) {
     let state = tx.state();
     let copy = copy_of(&state, delivery);
@@ -107,8 +88,6 @@ pub fn copy_returned(tx: &Write<'_>, delivery: &DeliveryId) {
     receipts::delete_without_recipients(tx, id);
 }
 
-/// Have `recipient` receive the alert at `place`, as `alert` says it wakes
-/// and which copies of its files the recipient keeps. Returns its number.
 pub(super) fn join(
     tx: &Write<'_>,
     place: i64,
@@ -124,9 +103,6 @@ pub(super) fn join(
     Ok(id)
 }
 
-/// Have the space `recipient` receive the alert that `alert` joins in place
-/// of the identical alert `earlier`, which it has not read. Returns the
-/// joined alert's number.
 pub fn join_instead(
     tx: &Write<'_>,
     earlier: i64,
@@ -152,10 +128,8 @@ pub fn join_instead(
     Ok(id)
 }
 
-/// Record that the alert at `place` goes to `machine` under `delivery`,
-/// before it is sent there, so a withdrawal reaches that machine whatever
-/// comes of the request. Returns the alert's number and the delivery it goes
-/// under, which stays the one it first went to another machine under.
+/// Recorded before the alert is sent, so a withdrawal reaches that machine
+/// whatever comes of the request.
 pub fn send_to_machine(
     tx: &Write<'_>,
     place: i64,
@@ -179,15 +153,11 @@ pub fn send_to_machine(
     Ok((kept.id, delivery))
 }
 
-/// The alert this machine sent to others under `delivery`.
 pub fn sent_under<'s>(state: &'s State, delivery: &DeliveryId) -> Option<&'s Kept> {
     (record::records(state).into_iter())
         .find(|kept| (kept.sent_elsewhere()).is_some_and(|(sent, _)| sent == delivery))
 }
 
-/// Record that nobody on `machine` has the alert at `place` unread and that
-/// `readers` there read it, and delete the alert once it has no recipient
-/// left.
 pub fn returned_from(tx: &Write<'_>, place: i64, machine: &MemberId, readers: Vec<AlertRecipient>) {
     let state = tx.state();
     let Some(kept) = record::at_place(&state, place) else {
@@ -211,14 +181,12 @@ pub fn returned_from(tx: &Write<'_>, place: i64, machine: &MemberId, readers: Ve
     receipts::delete_without_recipients(tx, kept.id);
 }
 
-/// The alerts numbered here that a machine may still have unread.
 pub fn awaiting_machines(state: &State) -> Vec<&Kept> {
     (record::records(state).into_iter())
         .filter(|kept| (kept.sent_elsewhere()).is_some_and(|(_, machines)| !machines.is_empty()))
         .collect()
 }
 
-/// Delete the alert at `place` if no member of its set took it.
 pub fn close(tx: &Write<'_>, place: i64) {
     if let Some(kept) = record::at_place(&tx.state(), place) {
         receipts::delete_without_recipients(tx, kept.id);

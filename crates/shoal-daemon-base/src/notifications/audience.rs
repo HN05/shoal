@@ -1,26 +1,16 @@
-//! Whom each kind of Shoal's alerts tells, as
-//! `docs/design/coordination.md#routing` describes.
 use shoal_protocol::alerts::AlertKind;
 
 use super::Source;
 use crate::alerts::{NewAlert, Received, Sender};
 
-/// Whom one of Shoal's alerts tells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Audience {
-    /// The coordinator of the space it is about, as an event from the source.
     Coordinator(Source),
-    /// The owner of this machine, whom space 0 stands for, and each agent
-    /// running on it.
     Machine,
-    /// The user alone.
     User,
 }
 
 impl Audience {
-    /// Only the space an alert names has a coordinator to tell, and an event
-    /// of one space, such as its start without a seed's outputs, is no news
-    /// of the machine.
     pub fn of(alert: &NewAlert) -> Self {
         match of_kind(alert.kind) {
             Self::Coordinator(_) if alert.about.name.is_none() => Self::User,
@@ -30,8 +20,6 @@ impl Audience {
     }
 }
 
-/// Whether `received` is news of this machine that starts no turn, which gives
-/// way in an agent's full inbox, as the machine's log keeps it.
 pub fn gives_way(received: &Received<'_>) -> bool {
     received.sender == Sender::Shoal
         && !received.wakes
@@ -39,8 +27,6 @@ pub fn gives_way(received: &Received<'_>) -> bool {
         && of_kind(received.kind()) == Audience::Machine
 }
 
-/// A kind that only ever goes to an agent it is addressed to counts as the
-/// user's.
 fn of_kind(kind: AlertKind) -> Audience {
     match kind {
         AlertKind::AgentExited

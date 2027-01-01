@@ -1,5 +1,3 @@
-//! The alerts the user receives. Recording one of Shoal's own never fails
-//! the operation that caused it.
 use shoal_ids::space_ids::SpaceId;
 use shoal_store::{Read, State, Write};
 
@@ -20,17 +18,12 @@ pub use shoal_protocol::alerts::{Alert, AlertKind, Cleared, Sent};
 #[cfg(any(test, feature = "test-support"))]
 pub use user_alone::UserAlone;
 
-/// The recipient of an alert to the user: space 0, which stands for them.
 use shoal_protocol::{
     alerts::{AlertCursor, MarkedAlert},
     hub::alerts::{AlertCopies, AlertMarks},
 };
 
-/// Operations on the client type [`AlertKind`] that only the daemon uses.
 trait AlertKindExt {
-    /// Polled operations repeat identical events every retry or sweep, and
-    /// agents may repeat a message; those collapse into one unread
-    /// notification; completed events remain distinct.
     fn collapses(self) -> bool;
 }
 
@@ -55,16 +48,13 @@ impl AlertKindExt for AlertKind {
     }
 }
 
-/// A recorded notification, and whether recording added it rather than
-/// collapsing it into an identical unread one.
 pub struct Recorded {
     pub id: i64,
     pub new: bool,
 }
 
-/// Record `alert` for the user in the caller's transaction, once for the
-/// delivery it comes by. Callers wake watchers with
-/// [`Notifications::recorded`] after committing a new one.
+/// Callers wake watchers with [`Notifications::recorded`] after committing a
+/// new one.
 pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     let alert = &*alert.owners_copy();
     if let Some(id) = alerts::delivered(&tx.state(), alert) {
@@ -75,8 +65,6 @@ pub fn insert(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     Ok(recorded)
 }
 
-/// Record `alert` for the user, or collapse it into an identical unread
-/// one.
 fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     if alert.kind.collapses()
         && let Some(id) = identical_unread(&tx.state(), alert)
@@ -87,7 +75,6 @@ fn insert_new(tx: &Write<'_>, alert: &NewAlert) -> Result<Recorded> {
     Ok(Recorded { id, new: true })
 }
 
-/// The ID of an unread alert to the user identical to `alert`.
 fn identical_unread(state: &State, alert: &NewAlert) -> Option<i64> {
     let identical = (alerts::unread_of(state, None).into_iter()).find(|kept| {
         kept.says(alert)
@@ -97,9 +84,6 @@ fn identical_unread(state: &State, alert: &NewAlert) -> Option<i64> {
     identical.map(|kept| kept.id)
 }
 
-/// Delete the unread notification of `kind` recording `message` for the
-/// space `space_id`, so the user is not shown an event that no longer
-/// applies. Returns whether there was one.
 pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &str) -> bool {
     let state = tx.state();
     let retracted = (alerts::unread_of(&state, None).into_iter()).filter(|kept| {
@@ -108,8 +92,6 @@ pub fn retract(tx: &Write<'_>, space_id: &SpaceId, kind: AlertKind, message: &st
     alerts::delete_for(tx, None, retracted.map(|kept| kept.id))
 }
 
-/// Delete the unread notification of `kind` about the request `subject`.
-/// Returns whether there was one.
 pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> bool {
     let state = tx.state();
     let retracted = (alerts::unread_of(&state, None).into_iter())
@@ -117,26 +99,15 @@ pub fn retract_about(tx: &Write<'_>, kind: AlertKind, subject: &str) -> bool {
     alerts::delete_for(tx, None, retracted.map(|kept| kept.id))
 }
 
-/// What follows an alert recorded in the transaction of another change,
-/// once that change commits.
 #[must_use]
 #[derive(Debug, Default, PartialEq)]
 pub struct Alerted {
-    /// Such as the messages of the agent that took it, or the hub's outbox.
     pub wakes: crate::signals::Wakes,
-    /// Whether space 0 took a new alert, for [`Notifications::recorded`].
     pub user: bool,
 }
 
-/// What tells the agents that hear one of Shoal's alerts beside the user: a
-/// space's coordinator, the nearest party above it with an agent, or those
-/// running on this machine.
 #[interface]
 pub trait Coordinators: Send + Sync {
-    /// Queue `alert` for the coordinator of the space it names; `for_user`
-    /// says space 0 takes it, which it then also does if the coordinator's
-    /// space goes before its agent reads it. Returns where it went; fails
-    /// only when space 0 could not take it either.
     fn tell<'a>(
         &'a self,
         alert: NewAlert,
@@ -144,27 +115,17 @@ pub trait Coordinators: Send + Sync {
         source: Source,
     ) -> BoxFuture<'a, Result<Sent>>;
 
-    /// Record `alert`, news of this machine, for its owner and each agent
-    /// running on it.
     fn tell_machine(&self, alert: NewAlert) -> BoxFuture<'_, Result<Sent>>;
 }
 
-/// What caused an event a coordinator may receive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// The daemon, about the workspace's agent, such as its exit.
     Daemon,
-    /// A process acting in the workspace, such as `shoal send`.
     Agent,
 }
 
-/// The notifications recorded for the user, the other joined machines'
-/// alerts to the user as the hub last sent them, and the watchers waiting
-/// for new ones.
 pub struct Notifications {
     store: Store,
-    /// Changes whenever an alert to the user is recorded here or another
-    /// machine's change.
     changed: watch::Sender<u64>,
     elsewhere: std::sync::Mutex<elsewhere::Elsewhere>,
 }
@@ -178,19 +139,14 @@ impl Notifications {
         }
     }
 
-    /// Wake `shoal alert list --follow` for an alert recorded in a
-    /// transaction of another change.
     pub fn recorded(&self) {
         self.changed.send_modify(|changes| *changes += 1);
     }
 
-    /// Follow the changes of the user's alerts.
     pub fn watch(&self) -> watch::Receiver<u64> {
         self.changed.subscribe()
     }
 
-    /// Take the other machines' alerts to the user the hub sent, so a new
-    /// alert numbered here past its spares passes theirs.
     pub async fn take_copies(&self, copies: AlertCopies) -> Result<()> {
         let highest = {
             let mut elsewhere = self.elsewhere.lock().unwrap();
@@ -209,8 +165,6 @@ impl Notifications {
         Ok(())
     }
 
-    /// Read and delete, as `marks` says, the alerts to the user this
-    /// machine keeps that another machine read or cleared.
     pub async fn take_marks(&self, marks: AlertMarks) -> Result<()> {
         if marks.is_empty() {
             return Ok(());
@@ -230,15 +184,11 @@ impl Notifications {
         Ok(())
     }
 
-    /// Read or clear, as `marks` says, this machine's copies of the alerts
-    /// `machine` keeps, until the hub sends what that machine did.
     pub fn mark_copies(&self, machine: &MemberId, marks: &AlertMarks) {
         self.elsewhere.lock().unwrap().mark(machine, marks);
         self.recorded();
     }
 
-    /// This machine's copy of another machine's alert `id`: the unread one,
-    /// which alone holds the number, else a read one.
     pub fn copy(&self, id: i64) -> Option<Alert> {
         let elsewhere = self.elsewhere.lock().unwrap();
         let numbered = || elsewhere.alerts().filter(|alert| alert.id == id);
@@ -246,31 +196,22 @@ impl Notifications {
         unread.next().or_else(|| numbered().next()).cloned()
     }
 
-    /// Forget the other machines' alerts, as once this machine leaves its
-    /// hub.
     pub fn forget_copies(&self) {
         self.elsewhere.lock().unwrap().clear();
         self.recorded();
     }
 
-    /// The other machines' alerts to the user, as the hub last sent them.
     pub fn copies(&self) -> Vec<Alert> {
         let elsewhere = self.elsewhere.lock().unwrap();
         elsewhere.alerts().cloned().collect()
     }
 
-    /// Tell the [`Audience`] of `alert` about it. Failures are logged, never
-    /// returned: an alert of Shoal's must not fail the operation it
-    /// describes.
     pub async fn notify(&self, coordinators: &dyn Coordinators, alert: NewAlert) {
         if let Err(error) = self.record(coordinators, alert).await {
             log!("notification not recorded: {error:#}");
         }
     }
 
-    /// Tell the [`Audience`] of `alert` about it; where it went. A
-    /// coordinating agent receives the files the space sent as the alert's
-    /// attached files.
     pub async fn record(&self, coordinators: &dyn Coordinators, alert: NewAlert) -> Result<Sent> {
         match Audience::of(&alert) {
             Audience::Coordinator(source) => coordinators.tell(alert, true, source).await,
@@ -283,16 +224,12 @@ impl Notifications {
         }
     }
 
-    /// Record `alert` for the user alone, whatever its [`Audience`], as when
-    /// its coordinator's machine stays offline. A failure is logged.
     pub async fn notify_user(&self, alert: NewAlert) {
         if let Err(error) = self.record_for_user(alert).await {
             log!("notification not recorded: {error:#}");
         }
     }
 
-    /// Record `alert` for the user, wake watchers when it is new, and return
-    /// its ID.
     pub async fn record_for_user(&self, alert: NewAlert) -> Result<i64> {
         let recorded = self.store.write(move |tx| insert(tx, &alert)).await?;
         if recorded.new {
@@ -301,10 +238,6 @@ impl Notifications {
         Ok(recorded.id)
     }
 
-    /// This machine's and the other machines' alerts to the user, in the
-    /// order they were recorded. `unread_only` gives the oldest unread
-    /// ones, so a backlog is shown in order across calls; otherwise the
-    /// newest `limit`.
     pub async fn list(&self, unread_only: bool, limit: u32) -> Result<Vec<Alert>> {
         let here = self
             .store
@@ -320,8 +253,6 @@ impl Notifications {
         Ok(chosen(merged, unread_only, limit))
     }
 
-    /// The unread alerts to the user that `after` has not passed, this
-    /// machine's and the other machines', oldest first.
     pub async fn after(
         &self,
         after: &AlertCursor,
@@ -347,15 +278,12 @@ impl Notifications {
         Ok(chosen(ordered, true, limit))
     }
 
-    /// How many alerts to the user are unread, this machine's and the
-    /// other machines'.
     pub async fn unread(&self) -> Result<u64> {
         let here = alerts::unread_of(&self.store.state(), None).len() as u64;
         let elsewhere = self.elsewhere.lock().unwrap();
         Ok(here + elsewhere.alerts().filter(|alert| !alert.read).count() as u64)
     }
 
-    /// Unread notifications about the workspace or chat `space_id`.
     pub async fn unread_of_space(&self, space_id: &SpaceId) -> Result<u64> {
         let state = self.store.state();
         let unread = alerts::unread_of(&state, None).into_iter();
@@ -363,7 +291,6 @@ impl Notifications {
         Ok(about.count() as u64)
     }
 
-    /// Mark exactly these notifications as shown.
     pub async fn mark_read(&self, alerts: Vec<MarkedAlert>) -> Result<()> {
         self.store
             .write(move |tx| {
@@ -375,8 +302,6 @@ impl Notifications {
             .await
     }
 
-    /// Delete every notification, read or not. Places keep increasing, so a
-    /// following stream's cursor still sees later ones.
     pub async fn clear(&self) -> Result<Cleared> {
         self.store
             .write(|tx| {
@@ -390,18 +315,14 @@ impl Notifications {
     }
 }
 
-/// Every alert to the user this machine keeps, in the order it recorded
-/// them.
 pub fn kept(db: &Read<'_>) -> Result<Vec<Alert>> {
     alerts::shown(db, alerts::of_recipient(db.state(), None))
 }
 
-/// Whether `marked` names the user's alert at its place.
 fn users_at(state: &State, marked: &MarkedAlert) -> bool {
     alerts::received(state, marked.id, None).is_some_and(|kept| kept.seq == marked.seq)
 }
 
-/// `here` and `elsewhere` in the order they were recorded.
 pub fn merged(here: Vec<Alert>, elsewhere: impl Iterator<Item = Alert>) -> Vec<Alert> {
     let mut merged: Vec<Alert> = here.into_iter().chain(elsewhere).collect();
     merged.sort_by(|a, b| {
@@ -414,9 +335,9 @@ pub fn merged(here: Vec<Alert>, elsewhere: impl Iterator<Item = Alert>) -> Vec<A
     merged
 }
 
-/// `alerts`, in the order they come, but each machine's in its own order,
-/// which a change of a machine's clock breaks, so a follow that stops
-/// partway passes none of a machine's places it did not deliver.
+/// A change of a machine's clock breaks that machine's own order, so this
+/// restores it: a follow that stops partway then passes none of a machine's
+/// places it did not deliver.
 fn in_each_machines_order(mut alerts: Vec<Alert>) -> Vec<Alert> {
     let machine = |alert: &Alert| alert.machine.as_ref().map(|machine| machine.id.clone());
     let mut places: std::collections::BTreeMap<Option<MemberId>, Vec<usize>> = Default::default();
@@ -433,8 +354,6 @@ fn in_each_machines_order(mut alerts: Vec<Alert>) -> Vec<Alert> {
     alerts
 }
 
-/// Of `alerts`, in order, the oldest `limit` when `unread_only`, so a
-/// backlog is shown in order across calls, otherwise the newest `limit`.
 pub fn chosen<T>(mut alerts: Vec<T>, unread_only: bool, limit: u32) -> Vec<T> {
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     match unread_only {

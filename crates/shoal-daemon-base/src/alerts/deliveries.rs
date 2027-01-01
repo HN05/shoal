@@ -1,5 +1,3 @@
-//! The deliveries from other machines that alerts here stand for, so a
-//! machine that sends one again queues it once.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::delivery_ids::DeliveryId;
@@ -10,7 +8,6 @@ use super::record::{KeptKind, alert_key};
 use shoal_protocol::subscriptions::changes::Affected;
 
 shoal_store::stored_record! {
-    /// A delivery, by its ID, which goes with the alert that stands for it.
     pub(crate) DeliveryKind(Delivered) kind alert_deliveries {
         const REFERENCES: &'static [Reference<Delivered>] = &[Reference::kind::<KeptKind>(
             "alert",
@@ -38,20 +35,17 @@ const BY_ALERT: Index<Delivered> = Index {
     key: |delivered| Some(alert_key(delivered.alert_id)),
 };
 
-/// A delivery and the alert that stands for it.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Delivered {
     delivery: DeliveryId,
     alert_id: i64,
 }
 
-/// The alert that stands for `delivery`.
 pub(super) fn alert_of(state: &State, delivery: &DeliveryId) -> Option<i64> {
     let delivered = state.get::<DeliveryKind>(&Key::new(delivery.as_str()))?;
     Some(delivered.alert_id)
 }
 
-/// Record that the alert `id` stands for `delivery`.
 pub(super) fn record(tx: &Write<'_>, delivery: &DeliveryId, id: i64) {
     let delivered = Delivered {
         delivery: delivery.clone(),
@@ -70,8 +64,6 @@ pub(super) fn remove_all(tx: &Write<'_>, id: i64) {
     }
 }
 
-/// Have the deliveries the alert `from` stands for stand for the alert
-/// `to`, which takes its place.
 pub(super) fn renumber(tx: &Write<'_>, from: i64, to: i64) {
     let state = tx.state();
     let standing = state.find::<DeliveryKind>(&BY_ALERT, &alert_key(from));

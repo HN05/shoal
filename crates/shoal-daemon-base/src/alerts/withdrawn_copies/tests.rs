@@ -3,7 +3,6 @@ use shoal_store::test_support::{migrated_with, write_with};
 
 use super::*;
 
-/// A withdrawn copy as its record keeps it.
 pub(super) fn withdrawn_copies() -> Vec<WithdrawnCopy> {
     vec![WithdrawnCopy {
         delivery: DeliveryId::from("laptop:7"),

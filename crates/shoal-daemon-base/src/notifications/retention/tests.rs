@@ -8,8 +8,6 @@ use std::time::Duration;
 
 const DAY: i64 = 24 * 3600;
 
-/// The repository `short` keeps notifications two days, every other one
-/// a hundred, and the global setting ten.
 struct Fixed;
 
 impl Retention for Fixed {
@@ -23,10 +21,6 @@ impl Retention for Fixed {
     }
 }
 
-/// The notifications of a store in a temporary state directory, with the
-/// repositories `short` and `long`, the workspace `in-short` of the first,
-/// `in-long` of the second and the removed workspace `removed-short` of
-/// the first.
 async fn notifications() -> (tempfile::TempDir, Notifications) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -45,7 +39,6 @@ async fn notifications() -> (tempfile::TempDir, Notifications) {
     (temp, Notifications::new(store))
 }
 
-/// Record the notification `message` about the space `space`, `days` ago.
 async fn record(notifications: &Notifications, space: Option<&str>, message: &str, days: i64) {
     let (space, message) = (space.map(str::to_owned), message.to_owned());
     notifications
@@ -68,7 +61,6 @@ async fn record(notifications: &Notifications, space: Option<&str>, message: &st
         .unwrap();
 }
 
-/// The messages of the notifications left, oldest first.
 async fn left(notifications: &Notifications) -> Vec<String> {
     let all = notifications.list(false, u32::MAX).await.unwrap();
     all.into_iter().map(|alert| alert.message).collect()

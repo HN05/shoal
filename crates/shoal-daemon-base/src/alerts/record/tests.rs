@@ -2,9 +2,6 @@ use super::super::About;
 use super::*;
 use shoal_protocol::files::{KeptCopy, SentFile};
 
-/// Alerts as their records keep them: one from a space about a request,
-/// with files another machine keeps, one from the user, one of each kind
-/// that names nothing, and those that machines share.
 pub(super) fn alerts() -> Vec<Kept> {
     let files = serde_json::json!([
         {"id": 3, "space": "work", "name": "report.md", "title": "Findings",
@@ -62,8 +59,6 @@ pub(super) fn alerts() -> Vec<Kept> {
         .collect()
 }
 
-/// An alert from the space `work` that a file another machine keeps
-/// carries.
 fn from_work() -> NewAlert {
     let file = SentFile {
         id: 4,

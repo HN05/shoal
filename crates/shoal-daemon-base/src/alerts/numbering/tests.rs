@@ -16,7 +16,6 @@ use shoal_ids::space_ids::SpaceId;
 
 use crate::alerts::{About, AlertKind, NewAlert, insert};
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, crate::store::Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -26,7 +25,6 @@ async fn store() -> (tempfile::TempDir, crate::store::Store) {
     (temp, store)
 }
 
-/// Record an alert for the user, returning its number.
 fn record(tx: &Write<'_>) -> Result<i64> {
     let alert = NewAlert::shoal(AlertKind::Message, About::default(), "hello".into());
     insert(tx, None, &alert, false)
@@ -36,7 +34,6 @@ fn waiting(tx: &Write<'_>) -> Vec<i64> {
     super::unconfirmed(&tx.state())
 }
 
-/// The alerts left.
 fn left(tx: &Write<'_>) -> Vec<i64> {
     let state = tx.state();
     record::records(&state).iter().map(|kept| kept.id).collect()
@@ -47,8 +44,6 @@ async fn alerts_take_spares_in_order_then_wait_above_every_known_number() {
     let (_temp, store) = store().await;
     let (numbers, pending) = store
         .write(|tx| {
-            // Numbered alone, then by a hub whose spares one alert here
-            // holds already.
             let alone = record(tx)?;
             seed(tx, 0, 30, &[1, 9, 4]);
             let numbers = [alone, record(tx)?, record(tx)?, record(tx)?];
@@ -56,8 +51,6 @@ async fn alerts_take_spares_in_order_then_wait_above_every_known_number() {
         })
         .await
         .unwrap();
-    // Past its spares, a machine numbers above the highest another
-    // machine's alert took, which waits for the hub.
     assert_eq!(numbers, [1, 4, 9, 31]);
     assert_eq!(pending, [31]);
 }
@@ -145,7 +138,6 @@ async fn kept_spares_replace_those_before_and_start_above_the_store_s_numbers() 
     let (_temp, store) = store().await;
     let (kept, number) = store
         .write(|tx| {
-            // The store numbered two alerts before the hub, then one went.
             record(tx)?;
             let withdrawn = record(tx)?;
             record::delete(tx, [withdrawn]);

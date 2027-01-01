@@ -1,7 +1,6 @@
 use super::*;
 use crate::alerts::RETAINED;
 
-/// Tells nobody: these tests' alerts name no space, so none goes up.
 struct Nobody;
 
 impl Coordinators for Nobody {
@@ -19,7 +18,6 @@ impl Coordinators for Nobody {
     }
 }
 
-/// The notifications of a store in a temporary state directory.
 async fn notifications() -> (tempfile::TempDir, Notifications) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -48,7 +46,6 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
         .await
         .unwrap();
     notify(AlertKind::AgentExited, "final".into()).await;
-    // Read rows beyond the newest RETAINED go; the older unread one stays.
     let all = notifications.list(false, u32::MAX).await.unwrap();
     assert_eq!(all.len(), RETAINED + 1);
     assert_eq!(all[0].message, "keep unread");
@@ -84,8 +81,6 @@ async fn pruning_keeps_a_read_alert_that_another_machine_may_have_unread() {
     assert_eq!(alerts::unread_of(&state, None).len(), RETAINED);
 }
 
-/// An unread alert to the user that the machine `machine` keeps, recorded
-/// at `created_at`.
 fn kept_on(machine: &str, id: i64, created_at: i64) -> Alert {
     Alert {
         id,
@@ -131,8 +126,6 @@ async fn other_machines_alerts_join_this_machine_s_in_the_order_they_were_record
         ]
     );
     assert_eq!(notifications.unread().await.unwrap(), 3);
-    // A follow past the desk's 7 and this machine's 1 has only the desk's
-    // 9 left, whose number another machine's alerts do not order.
     let after: AlertCursor = "1,desk=7".parse().unwrap();
     let left = notifications.after(&after, 10, None).await.unwrap();
     assert_eq!(left.iter().map(|alert| alert.id).collect::<Vec<_>>(), [9]);
@@ -146,8 +139,6 @@ async fn other_machines_alerts_join_this_machine_s_in_the_order_they_were_record
 #[tokio::test]
 async fn a_follow_cut_short_passes_none_of_a_machine_s_numbers_it_did_not_deliver() {
     let (_temp, notifications) = notifications().await;
-    // The desk's 9, renumbered, kept the time it was recorded at, before
-    // its 5 and 6.
     let whole = vec![
         kept_on("desk", 9, 0),
         kept_on("desk", 5, 1),
@@ -189,7 +180,6 @@ async fn a_delivery_sent_again_after_the_user_read_it_records_nothing() {
     assert_eq!(all.len(), 1);
 }
 
-/// Mark read the user's alerts whose numbers `marked` picks.
 fn mark_read_where(db: &shoal_store::Write<'_>, marked: impl Fn(i64) -> bool) {
     let state = db.state();
     for kept in crate::alerts::of_recipient(&state, None) {

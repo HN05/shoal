@@ -1,6 +1,3 @@
-//! The user's alerts that the other joined machines keep, as the hub last
-//! sent them. This machine holds them in memory, never in its store, and
-//! keeps them while its link to the hub is down.
 use std::collections::BTreeMap;
 
 use shoal_ids::member_ids::MemberId;
@@ -9,7 +6,6 @@ use shoal_protocol::{
     hub::alerts::{AlertCopies, AlertMarks},
 };
 
-/// Each other machine's alerts to the user, by number.
 #[derive(Default)]
 pub(super) struct Elsewhere(BTreeMap<MemberId, BTreeMap<i64, Alert>>);
 
@@ -45,7 +41,6 @@ impl Elsewhere {
         }
     }
 
-    /// Read or clear, as `marks` says, `machine`'s alerts.
     pub(super) fn mark(&mut self, machine: &MemberId, marks: &AlertMarks) {
         let Some(kept) = self.0.get_mut(machine) else {
             return;
@@ -66,12 +61,10 @@ impl Elsewhere {
         self.0.clear();
     }
 
-    /// Every other machine's alert to the user.
     pub(super) fn alerts(&self) -> impl Iterator<Item = &Alert> {
         self.0.values().flat_map(BTreeMap::values)
     }
 
-    /// The highest number another machine's alert has.
     pub(super) fn highest(&self) -> Option<i64> {
         self.0
             .values()

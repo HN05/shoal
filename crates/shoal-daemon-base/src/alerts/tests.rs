@@ -3,7 +3,6 @@ use shoal_protocol::files::KeptCopy;
 
 use crate::notifications;
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, crate::store::Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -13,7 +12,6 @@ async fn store() -> (tempfile::TempDir, crate::store::Store) {
     (temp, store)
 }
 
-/// A message to the user that attaches the copies at `paths`.
 fn attaching(paths: &[&str]) -> NewAlert {
     NewAlert {
         attachments: paths.iter().map(PathBuf::from).collect(),
@@ -21,12 +19,10 @@ fn attaching(paths: &[&str]) -> NewAlert {
     }
 }
 
-/// The copies the user's alert `id` attaches.
 fn kept_attachments(state: &State, id: i64) -> Vec<PathBuf> {
     received(state, id, None).unwrap().attachments().to_vec()
 }
 
-/// A file another machine keeps.
 fn relayed() -> SentFile {
     SentFile {
         id: 4,
@@ -61,8 +57,6 @@ async fn an_alert_keeps_its_copies_in_order_and_its_relayed_files_after_them() {
         paths,
         [Path::new("/files/b.png"), Path::new("/files/a.png")]
     );
-    // No space keeps a record of either copy here, so only the relayed
-    // file is shown.
     let [alert] = alerts.as_slice() else {
         panic!("{alerts:?}");
     };
@@ -159,7 +153,6 @@ async fn a_higher_number_seen_elsewhere_leaves_the_report_asleep() -> Result<()>
     Ok(())
 }
 
-/// A message the space `sender` sends.
 fn sent_by(sender: &str) -> NewAlert {
     NewAlert {
         sender: shoal_protocol::alerts::Sender::Space,

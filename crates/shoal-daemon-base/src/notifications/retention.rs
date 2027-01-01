@@ -1,5 +1,3 @@
-//! The expiry of the user's alerts, whose retention
-//! `docs/design/coordination.md` states.
 use shoal_ids::repository_ids::RepositoryId;
 use shoal_store::{State, Write};
 
@@ -12,8 +10,6 @@ use super::Notifications;
 use crate::{alerts, retention::Retention, time::UnixTime};
 
 impl Notifications {
-    /// Delete the notifications recorded longer ago than the retention of
-    /// their space's repository, reading each repository's once.
     pub async fn expire(&self, retention: &dyn Retention) -> Result<()> {
         let repositories = repositories(&self.store.state());
         let now = UnixTime::now();
@@ -31,9 +27,6 @@ impl Notifications {
     }
 }
 
-/// The registered repository of each space the user's alerts are about,
-/// which exists or Shoal can restore, none for a space without one and for
-/// no space.
 fn repositories(state: &State) -> HashMap<Option<SpaceId>, Option<RepositoryId>> {
     let mut repositories = HashMap::new();
     for kept in alerts::of_recipient(state, None) {
@@ -56,15 +49,10 @@ fn repositories(state: &State) -> HashMap<Option<SpaceId>, Option<RepositoryId>>
     repositories
 }
 
-/// `repository` while it is registered, whose retention applies; none
-/// takes the global retention.
 fn registered_of(state: &State, repository: &Option<RepositoryId>) -> Option<RepositoryId> {
     (repository.clone()).filter(|id| shoal_store::repository(state, id).is_some())
 }
 
-/// Delete the notifications recorded before the time `kept_from` gives
-/// the repository of their space, as `repositories` found it. Those of a
-/// space whose repository was not found then are kept for the next pass.
 fn forget_before(
     tx: &Write<'_>,
     repositories: &HashMap<Option<SpaceId>, Option<RepositoryId>>,

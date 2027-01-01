@@ -1,5 +1,3 @@
-//! What each recipient of an alert did with it, and the copies of its files
-//! that the recipient's space keeps.
 use std::ops::Deref;
 use std::path::PathBuf;
 
@@ -14,9 +12,6 @@ use super::record::{self, Kept, KeptKind, alert_key};
 use super::{About, NewAlert, relayed};
 
 shoal_store::stored_record! {
-    /// One recipient's receipt of an alert, by the alert's number and the
-    /// recipient, which goes with the alert. It outlasts the record of the
-    /// recipient's space until this machine forgets that space.
     pub(crate) ReceiptKind(Receipt) kind alert_receipts {
         const REFERENCES: &'static [Reference<Receipt>] = &[Reference::kind::<KeptKind>(
             "alert",
@@ -53,7 +48,6 @@ const BY_RECIPIENT: Index<Receipt> = Index {
     key: |receipt| Some(recipient_key(&receipt.recipient_id)),
 };
 
-/// The unread receipts of each recipient.
 const UNREAD: Index<Receipt> = Index {
     name: "unread",
     key: |receipt| (!receipt.read).then(|| recipient_key(&receipt.recipient_id)),
@@ -67,7 +61,6 @@ fn receipt_key(alert: i64, recipient: &SpaceId) -> Key {
     Key::new(format!("{alert}/{recipient}"))
 }
 
-/// The number of the alert that the receipt of `key` is of.
 pub(super) fn alert_of(key: &Key) -> Option<i64> {
     let (number, _) = key.as_str().split_once('/')?;
     number.parse().ok()
@@ -76,24 +69,17 @@ pub(super) fn alert_of(key: &Key) -> Option<i64> {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Receipt {
     alert_id: i64,
-    /// The space, or space 0 for the user.
     recipient_id: SpaceId,
     pub(super) read: bool,
     pub(super) wakes: bool,
-    /// Whether the user receives the alert should the space go before its
-    /// agent reads it.
     for_user: bool,
-    /// Whether it carries a turn's final message.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     in_chat: bool,
-    /// The copies of the alert's files that the recipient's space keeps.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<PathBuf>,
 }
 
 impl Receipt {
-    /// The unread receipt `recipient`, or the user without one, takes of
-    /// `alert`, numbered `id`.
     pub(super) fn of(
         alert: &NewAlert,
         id: i64,
@@ -104,7 +90,6 @@ impl Receipt {
             alert_id: id,
             recipient_id: SpaceId::or_root(recipient),
             read: false,
-            // The user has no turn to start.
             wakes: alert.wakes && recipient.is_some(),
             for_user,
             in_chat: false,
@@ -125,16 +110,12 @@ impl Receipt {
     }
 }
 
-/// An alert as one recipient has it.
 #[derive(Debug, Clone, Copy)]
 pub struct Received<'s> {
     alert: &'s Kept,
     receipt: &'s Receipt,
     pub read: bool,
-    /// Whether it starts an idle agent's next turn.
     pub wakes: bool,
-    /// Whether the user receives it should its space go before its agent
-    /// reads it.
     pub for_user: bool,
 }
 
@@ -157,12 +138,10 @@ impl<'s> Received<'s> {
         }
     }
 
-    /// The space it is for, none for the user.
     pub fn recipient(&self) -> Option<&'s SpaceId> {
         self.receipt.recipient()
     }
 
-    /// The paths of Shoal's copies it attaches, in its order.
     pub fn attachments(&self) -> &'s [PathBuf] {
         &self.receipt.attachments
     }
@@ -171,10 +150,6 @@ impl<'s> Received<'s> {
         self.receipt.in_chat
     }
 
-    /// Whether the receipt goes once this machine forgets the space
-    /// `forgotten`, which sent the alert or received it: an alert to the
-    /// user stays for the user's retention, and one whose other party a
-    /// restore may still bring back waits for that party's restore window.
     fn ends_with(&self, state: &State, forgotten: &SpaceId) -> bool {
         let parties = [self.sending_space(), self.recipient()];
         if self.recipient().is_none() || !parties.contains(&Some(forgotten)) {
@@ -185,7 +160,6 @@ impl<'s> Received<'s> {
             .any(|party| shoal_store::removed_spaces::is_removed(state, party))
     }
 
-    /// The alert to record again for another recipient, with its files.
     pub fn resent(&self) -> NewAlert {
         NewAlert {
             kind: self.kind(),
@@ -209,7 +183,6 @@ impl<'s> Received<'s> {
     }
 }
 
-/// `receipt` with its alert, which the store keeps as long as the receipt.
 fn joined<'s>(state: &'s State, receipt: &'s Receipt) -> Received<'s> {
     let alert = record::get(state, receipt.alert_id).expect("a receipt goes with its alert");
     Received::new(alert, receipt)
@@ -220,7 +193,6 @@ fn found<'s>(state: &'s State, index: &Index<Receipt>, value: &Key) -> Vec<Recei
     receipts.map(|receipt| joined(state, receipt)).collect()
 }
 
-/// The alert `id` as `recipient`, or the user without one, has it.
 pub fn received<'s>(
     state: &'s State,
     id: i64,
@@ -231,13 +203,10 @@ pub fn received<'s>(
     Some(joined(state, receipt))
 }
 
-/// The alert `id` as each of its recipients here has it.
 pub fn receipts(state: &State, id: i64) -> Vec<Received<'_>> {
     found(state, &BY_ALERT, &alert_key(id))
 }
 
-/// Every alert as each of its recipients here has it, in the order this
-/// machine recorded the alerts.
 pub fn every(state: &State) -> Vec<Received<'_>> {
     let receipts = state.all::<ReceiptKind>();
     let mut every: Vec<Received<'_>> = receipts.map(|receipt| joined(state, receipt)).collect();
@@ -245,8 +214,6 @@ pub fn every(state: &State) -> Vec<Received<'_>> {
     every
 }
 
-/// The alerts of the space `recipient`, or of the user without one, in the
-/// order this machine recorded them.
 pub fn of_recipient<'s>(state: &'s State, recipient: Option<&SpaceId>) -> Vec<Received<'s>> {
     let recipient = recipient_key(&SpaceId::or_root(recipient));
     let mut received = found(state, &BY_RECIPIENT, &recipient);
@@ -254,8 +221,6 @@ pub fn of_recipient<'s>(state: &'s State, recipient: Option<&SpaceId>) -> Vec<Re
     received
 }
 
-/// The unread alerts of the space `recipient`, or of the user without one,
-/// in the order of their numbers.
 pub fn unread_of<'s>(state: &'s State, recipient: Option<&SpaceId>) -> Vec<Received<'s>> {
     let recipient = recipient_key(&SpaceId::or_root(recipient));
     let mut received = found(state, &UNREAD, &recipient);
@@ -263,13 +228,10 @@ pub fn unread_of<'s>(state: &'s State, recipient: Option<&SpaceId>) -> Vec<Recei
     received
 }
 
-/// Keep `receipt`, in place of the one its recipient had of the alert.
 pub(super) fn put(tx: &Write<'_>, receipt: Receipt) {
     tx.put(&ReceiptWriter::new(), receipt);
 }
 
-/// Change with `change` the receipt `recipient`, or the user without one,
-/// has of the alert `id`, if any.
 pub(super) fn change(
     tx: &Write<'_>,
     id: i64,
@@ -284,8 +246,6 @@ pub(super) fn change(
     }
 }
 
-/// Give the receipts of the alert `from` to the alert `to`, which takes its
-/// place.
 pub(super) fn renumber(tx: &Write<'_>, from: i64, to: i64) {
     for received in receipts(&tx.state(), from) {
         let receipt = Receipt {
@@ -297,7 +257,6 @@ pub(super) fn renumber(tx: &Write<'_>, from: i64, to: i64) {
     }
 }
 
-/// Remove the receipt alone, whatever that leaves of its alert.
 fn remove(tx: &Write<'_>, id: i64, recipient: Option<&SpaceId>) -> bool {
     let key = receipt_key(id, &SpaceId::or_root(recipient));
     tx.remove(&ReceiptWriter::new(), &key)
@@ -309,8 +268,6 @@ pub(super) fn remove_all(tx: &Write<'_>, id: i64) {
     }
 }
 
-/// Delete the alerts `ids` for `recipient`, or for the user without one, and
-/// each alert that no recipient is left of; whether the recipient had any.
 pub fn delete_for(
     tx: &Write<'_>,
     recipient: Option<&SpaceId>,
@@ -326,8 +283,6 @@ pub fn delete_for(
     deleted
 }
 
-/// Delete the alert `id` once it has no recipient, here or on another
-/// machine, and none awaits it.
 pub(super) fn delete_without_recipients(tx: &Write<'_>, id: i64) {
     let state = tx.state();
     let elsewhere = record::get(&state, id)
@@ -337,9 +292,6 @@ pub(super) fn delete_without_recipients(tx: &Write<'_>, id: i64) {
     }
 }
 
-/// Delete the alerts the space `id` sent or received for each recipient that
-/// its removal leaves no other party to keep them for, once this machine
-/// forgets the space.
 pub fn forget_space(tx: &Write<'_>, id: &SpaceId) {
     let state = tx.state();
     let ended = (every(&state).into_iter()).filter(|received| received.ends_with(&state, id));
@@ -355,14 +307,12 @@ pub fn forget_space(tx: &Write<'_>, id: &SpaceId) {
     record::delete(tx, read_elsewhere.map(|kept| kept.id));
 }
 
-/// Whether a recipient here has yet to read the alert `id`.
 pub fn unread(state: &State, id: i64) -> bool {
     (receipts(state, id).iter()).any(|received| !received.read)
 }
 
 #[cfg(any(test, feature = "test-support"))]
 impl Received<'_> {
-    /// It, to seed with changes.
     pub fn to_seed(&self) -> record::Seeded {
         record::Seeded {
             alert: self.alert.clone(),
