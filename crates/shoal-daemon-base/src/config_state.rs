@@ -1,5 +1,5 @@
 use std::sync::{
-    Arc,
+    Arc, Mutex as StdMutex, MutexGuard as StdMutexGuard, PoisonError,
     atomic::{AtomicU64, Ordering},
 };
 
@@ -15,7 +15,7 @@ pub struct ConfigState {
     reload: Mutex<()>,
     reported_config: diagnostics::Reported,
     generation: AtomicU64,
-    disk_recovered_in: AtomicU64,
+    disk_recovered_in: StdMutex<Option<u64>>,
     values: Arc<Values>,
 }
 
@@ -26,7 +26,7 @@ impl ConfigState {
             reload: Mutex::new(()),
             reported_config: Default::default(),
             generation: AtomicU64::new(0),
-            disk_recovered_in: AtomicU64::new(0),
+            disk_recovered_in: StdMutex::new(None),
             values: Arc::new(Values::new(inherited)),
         }
     }
@@ -82,11 +82,14 @@ impl ConfigState {
     }
 
     pub fn publish_disk_reading(&self, recovered_in: Option<u64>) {
-        let encoded = recovered_in.map_or(0, |generation| generation + 1);
-        self.disk_recovered_in.store(encoded, Ordering::SeqCst);
+        *self.disk_recovery() = recovered_in;
     }
 
     pub fn disk_space_recovered(&self) -> bool {
-        self.disk_recovered_in.load(Ordering::SeqCst) == self.generation() + 1
+        *self.disk_recovery() == Some(self.generation())
+    }
+
+    fn disk_recovery(&self) -> StdMutexGuard<'_, Option<u64>> {
+        (self.disk_recovered_in.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 }
