@@ -33,7 +33,7 @@ fn a_held_back_restart_names_the_work_it_waits_for() {
     let work = [preparing()];
     let message = held_back(&work, true);
     assert!(
-        message.contains("once s3 api (preparing) no longer runs"),
+        message.contains("once this work ends: s3 api (preparing)."),
         "{message}"
     );
     assert!(message.contains("new work waits"), "{message}");
@@ -59,6 +59,7 @@ fn monitored(root: &std::path::Path) -> (Update, impl Fn()) {
     let executable = Executable {
         original: FileIdentity::of(&path).unwrap(),
         path,
+        blocking: Mutex::default(),
     };
     let update = Update {
         executable: Arc::new(executable),
@@ -81,6 +82,10 @@ async fn a_replaced_executable_holds_new_work_back_until_the_running_work_ends()
     assert!(update.quiesce(&manager).await.is_none());
     let held = manager.gates.admit().unwrap_err();
     assert_eq!(held.exit, Exit::Restart);
+    assert_eq!(
+        update.executable.restart(&manager),
+        Restart::OnceWorkAllows(vec![Work::Other])
+    );
 
     drop(running);
     assert!(update.quiesce(&manager).await.is_some());

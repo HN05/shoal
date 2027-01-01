@@ -1,6 +1,10 @@
 //! Restart a managed daemon after its installed executable is replaced.
 use crate::fsutil::FileIdentity;
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    time::Duration,
+};
 
 use tokio::{sync::OwnedRwLockWriteGuard, time::Instant};
 
@@ -18,11 +22,17 @@ use crate::protocol::{Exit, Work};
 /// release wait as long for it.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);
 
+/// How the user ends the wait for the work that holds back a restart.
+pub(super) const FORCE: &str =
+    "`shoal daemon restart --force` restarts it now and cuts that work off";
+
 /// The executable a managed daemon was started from, whose replacement
 /// restarts it.
 pub(super) struct Executable {
     pub(super) path: PathBuf,
     original: FileIdentity,
+    /// The work that last held back the restart onto a replacement.
+    blocking: Mutex<Vec<Work>>,
 }
 
 impl Executable {
@@ -32,6 +42,7 @@ impl Executable {
         Some(Self {
             path: crate::service::executable(None).ok()?,
             original: crate::installed::started().identity()?,
+            blocking: Mutex::default(),
         })
     }
 
@@ -47,18 +58,27 @@ impl Executable {
         } else if manager.hub.holds_restart(manager) {
             Restart::AtRolloutSwitch
         } else {
-            Restart::OnceWorkAllows
+            Restart::OnceWorkAllows(self.blocking().clone())
         }
+    }
+
+    fn blocking(&self) -> MutexGuard<'_, Vec<Work>> {
+        self.blocking.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn blocked_by(&self, work: &[Work]) {
+        work.clone_into(&mut self.blocking());
     }
 }
 
 /// When a managed daemon restarts onto its executable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Restart {
     /// No update replaced the executable.
     Unneeded,
-    /// An update replaced it, and the work in progress decides when.
-    OnceWorkAllows,
+    /// An update replaced it, and the work in progress decides when: the work
+    /// that holds it back, none before the first look.
+    OnceWorkAllows(Vec<Work>),
     /// An update replaced it, and the hub's rollout holds the restart until
     /// every machine of the hub switches.
     AtRolloutSwitch,
@@ -138,7 +158,7 @@ impl Update {
                 self.pending = None;
                 None
             }
-            Restart::OnceWorkAllows => self.quiesce_work(manager).await,
+            Restart::OnceWorkAllows(_) => self.quiesce_work(manager).await,
         }
     }
 
@@ -157,6 +177,7 @@ impl Update {
         let running = manager.work_an_exit_cuts_off().await;
         let now = Instant::now();
         if let Ok(running) = &running {
+            self.executable.blocked_by(running);
             pending.release_hung(running, now);
         }
         if report_due(pending.found, self.reported, now) {
@@ -199,7 +220,7 @@ fn held_back(work: &[Work], holds: bool) -> String {
         false => "",
     };
     format!(
-        "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once {} no longer runs. Until then {waits}the daemon cannot start workers, such as terminals; `shoal daemon restart --force` restarts it now and cuts that work off",
+        "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once this work ends: {}. Until then {waits}the daemon may fail to start workers, such as terminals; {FORCE}",
         PATIENCE.as_secs() / 60,
         Work::names(work),
     )

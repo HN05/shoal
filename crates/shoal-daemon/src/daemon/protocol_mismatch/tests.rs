@@ -7,8 +7,8 @@ const OLDER: u32 = protocol::VERSION - 1;
 #[test]
 fn a_newer_request_waits_only_for_a_restart_onto_a_replaced_executable() {
     assert_eq!(
-        refusal(NEWER, true, Restart::OnceWorkAllows),
-        Refusal::Restarting
+        refusal(NEWER, true, Restart::OnceWorkAllows(vec![Work::Other])),
+        Refusal::Restarting(vec![Work::Other])
     );
     assert_eq!(
         refusal(NEWER, true, Restart::Unneeded),
@@ -33,7 +33,7 @@ fn a_newer_request_waits_for_the_rollout_that_holds_the_restart() {
 #[test]
 fn an_older_request_is_refused_whatever_the_daemon_restarts_onto() {
     assert_eq!(
-        refusal(OLDER, true, Restart::OnceWorkAllows),
+        refusal(OLDER, true, Restart::OnceWorkAllows(Vec::new())),
         Refusal::Older
     );
     assert_eq!(refusal(OLDER, false, Restart::Unneeded), Refusal::Older);
@@ -45,12 +45,31 @@ fn only_a_restart_onto_the_update_answers_as_updating() {
         Body::Error { code, .. } => code,
         body => panic!("not an error: {body:?}"),
     };
-    assert_eq!(code(Refusal::Restarting), ErrorCode::Updating);
+    assert_eq!(code(Refusal::Restarting(Vec::new())), ErrorCode::Updating);
     assert_eq!(code(Refusal::Older), ErrorCode::ProtocolMismatch);
     assert_eq!(
         code(Refusal::Stranded(Stranded::Service)),
         ErrorCode::ProtocolMismatch
     );
+}
+
+#[test]
+fn a_request_that_waits_for_the_restart_hears_what_blocks_it_and_how_to_end_it() {
+    let message = |blocking| match Refusal::Restarting(blocking).body(NEWER) {
+        Body::Error { message, .. } => message,
+        body => panic!("not an error: {body:?}"),
+    };
+    let blocked = message(vec![Work::Other]);
+    assert!(
+        blocked.contains("once this work ends: requests and background tasks;"),
+        "{blocked}"
+    );
+    assert!(
+        blocked.contains("`shoal daemon restart --force`"),
+        "{blocked}"
+    );
+    let unknown = message(Vec::new());
+    assert!(!unknown.contains("--force"), "{unknown}");
 }
 
 #[test]
@@ -132,7 +151,10 @@ fn packed(frame: &serde_json::Value) -> Vec<u8> {
 fn the_user_hears_once_and_only_of_a_daemon_no_restart_updates() {
     let mismatches = Mismatches::new(None, true);
     assert_eq!(mismatches.alert(&Refusal::Older, OLDER), None);
-    assert_eq!(mismatches.alert(&Refusal::Restarting, NEWER), None);
+    assert_eq!(
+        mismatches.alert(&Refusal::Restarting(Vec::new()), NEWER),
+        None
+    );
     let stranded = Refusal::Stranded(Stranded::Service);
     assert_eq!(
         mismatches.alert(&stranded, NEWER),

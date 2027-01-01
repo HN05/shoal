@@ -67,8 +67,8 @@ their own.
 
 A managed daemon waits for active operations, setups and merges to finish
 before [restarting](daemon.md#work-the-daemon-runs-itself). New work and
-commands from the new release wait up to ten minutes. If an alert names
-work still blocking the restart, let it finish or use
+commands from the new release wait up to ten minutes. If an alert or a
+command that gave up names work still blocking the restart, let it finish or use
 `shoal daemon restart --force` **only if you can interrupt that work**.
 
 With a foreground daemon, new commands fail immediately. Follow the alert

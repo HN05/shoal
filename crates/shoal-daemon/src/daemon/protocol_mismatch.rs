@@ -12,11 +12,11 @@ use tokio::net::UnixStream;
 
 use super::{
     Manager,
-    auto_update::{Executable, Restart},
+    auto_update::{Executable, FORCE, Restart},
     log,
     notifications::AlertKind,
 };
-use crate::protocol::{self, Body, Encoding, Envelope, ErrorCode, Request, Response};
+use crate::protocol::{self, Body, Encoding, Envelope, ErrorCode, Request, Response, Work};
 
 /// What this daemon knows of its own restarts, which decides how it refuses
 /// a request of another protocol.
@@ -126,8 +126,8 @@ enum Refusal {
     /// An older Shoal's, which runs on as its release left it.
     Older,
     /// A newer Shoal's, which runs once this daemon restarts onto the update
-    /// that replaced its executable.
-    Restarting,
+    /// that replaced its executable, which this work holds back.
+    Restarting(Vec<Work>),
     /// A newer Shoal's, which runs once the hub's rollout switches this
     /// daemon onto the update.
     HeldByRollout,
@@ -152,7 +152,7 @@ fn refusal(protocol: u32, managed: bool, restart: Restart) -> Refusal {
         return Refusal::Older;
     }
     match restart {
-        Restart::OnceWorkAllows => Refusal::Restarting,
+        Restart::OnceWorkAllows(blocking) => Refusal::Restarting(blocking),
         Restart::AtRolloutSwitch => Refusal::HeldByRollout,
         Restart::Unneeded if managed => Refusal::Stranded(Stranded::Service),
         Restart::Unneeded => Refusal::Stranded(Stranded::Foreground),
@@ -173,9 +173,9 @@ impl Refusal {
                     "{speaks}; the request comes from an older Shoal than the daemon, so run it again with the installed version"
                 ),
             ),
-            Self::Restarting => Body::error(
+            Self::Restarting(blocking) => Body::error(
                 ErrorCode::Updating,
-                format!("{speaks}; it restarts onto the installed update once its work allows"),
+                format!("{speaks}; {}", restarting(blocking)),
             ),
             Self::HeldByRollout => Body::error(
                 ErrorCode::UpdateHeldByRollout,
@@ -187,6 +187,17 @@ impl Refusal {
                 Body::error(ErrorCode::ProtocolMismatch, stranded.message(protocol))
             }
         }
+    }
+}
+
+/// What ends the wait for a restart onto the update that `blocking` holds back.
+fn restarting(blocking: &[Work]) -> String {
+    match blocking {
+        [] => "it restarts onto the installed update once its work allows".into(),
+        work => format!(
+            "it restarts onto the installed update once this work ends: {}; {FORCE}",
+            Work::names(work)
+        ),
     }
 }
 
