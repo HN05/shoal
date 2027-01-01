@@ -19,7 +19,6 @@ use crate::{
 };
 use shoal_coordination::edits::{baselines, records};
 
-/// A workspace whose agent's edits Shoal records.
 pub(crate) struct Fixture {
     _root: tempfile::TempDir,
     pub(crate) manager: Arc<Manager>,
@@ -61,7 +60,6 @@ impl Fixture {
         recorded.await.unwrap().mixed
     }
 
-    /// An edit tool's write of `contents` to `path`, whose hunks it reports.
     pub(crate) async fn edit(&self, path: &str, before: &str, contents: &str) -> Vec<Edit> {
         self.write(path, contents);
         let hunks = shoal_protocol::edits::diff(before, contents);
@@ -69,14 +67,12 @@ impl Fixture {
         self.report(ToolEdit::Edited { path, hunks }).await
     }
 
-    /// A command that writes `contents` to `path`.
     pub(crate) async fn command(&self, call: &str, path: &str, contents: &str) -> Vec<Edit> {
         self.report(ToolEdit::Starts { call: call.into() }).await;
         self.write(path, contents);
         self.report(ToolEdit::Ends { call: call.into() }).await
     }
 
-    /// Every edit recorded, as `number author kind path:lines`.
     pub(crate) async fn recorded(&self) -> Vec<String> {
         let edits = (self.manager.store).read(records::every).await.unwrap();
         (edits.iter())
@@ -95,7 +91,6 @@ async fn an_edit_tool_s_hunks_are_its_agent_s_edits_numbered_in_its_space() {
     fixture.write("parse.rs", before);
     let mixed = fixture.edit("parse.rs", before, "a\nB\nc\nd\ne\n").await;
     assert!(mixed.is_empty(), "{mixed:?}");
-    // Someone else changed the line the tool reports it wrote.
     let hunks = vec![Hunk::created("written\n")];
     fixture.write("other.rs", "rewritten\n");
     let path = fixture.workspace.path.join("other.rs");
@@ -116,7 +111,6 @@ async fn a_command_s_edit_is_its_agent_s_and_one_between_tool_calls_someone_else
     let fixture = fixture().await;
     fixture.write("lib.rs", "one\n");
     fixture.command("1", "lib.rs", "one\ntwo\n").await;
-    // An edit tool's edit between commands stays the agent's.
     fixture
         .edit("lib.rs", "one\ntwo\n", "zero\none\ntwo\n")
         .await;
@@ -140,7 +134,6 @@ async fn a_command_after_its_base_was_pruned_takes_a_new_one() {
     let fixture = fixture().await;
     fixture.write("lib.rs", "a\n");
     fixture.command("1", "lib.rs", "a\nb\n").await;
-    // A prune deletes the snapshot, which no ref keeps.
     let id = fixture.workspace.id.clone();
     let gone = "5b825dc652cb6eb9a060e55bf8d69288fbee5905";
     (fixture.manager.store)
@@ -178,7 +171,6 @@ async fn an_edit_to_a_file_git_ignores_is_not_recorded() {
 async fn the_user_s_edit_before_an_edit_tool_s_is_someone_else_s() {
     let fixture = fixture().await;
     fixture.command("1", "lib.rs", "a\nb\n").await;
-    // The user edits the file, then the agent's edit tool edits it too.
     fixture.write("lib.rs", "a\nb\nuser\n");
     fixture
         .edit("lib.rs", "a\nb\nuser\n", "agent\na\nb\nuser\n")
@@ -202,7 +194,6 @@ async fn what_a_running_command_wrote_before_an_edit_stays_the_agent_s() {
     let fixture = fixture().await;
     fixture.command("1", "lib.rs", "a\n").await;
     fixture.report(ToolEdit::Starts { call: "2".into() }).await;
-    // The command writes the file, and an edit tool edits it meanwhile.
     fixture.write("lib.rs", "a\ncommand\n");
     fixture
         .edit("lib.rs", "a\ncommand\n", "edit\na\ncommand\n")
@@ -390,7 +381,6 @@ async fn an_edit_s_lines_follow_its_code_and_its_version_stays_kept() {
     let fixture = fixture().await;
     fixture.write("lib.rs", "a\nb\n");
     fixture.edit("lib.rs", "a\nb\n", "a\nb\nc\n").await;
-    // Lines added above it move it down, once the agent commits it too.
     fixture.write("lib.rs", "z\na\nb\nc\n");
     let lines = |edits: Vec<Edit>| edits[0].latest.to_string();
     let filter = EditFilter::default;
@@ -419,9 +409,6 @@ async fn an_edit_s_lines_follow_its_code_and_its_version_stays_kept() {
     );
 }
 
-/// A thread that outlives the space that made its edits names that space
-/// by the name its removal event keeps, and by none once retention forgets the
-/// space's events, as `Manager::expire_events` does.
 #[tokio::test]
 async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
     use crate::removal::{InspectionPolicy, UnsavedWork};
@@ -482,8 +469,6 @@ async fn a_removed_spaces_edits_lose_its_name_once_its_events_expire() {
             .collect::<Vec<_>>()
     };
     assert_eq!(edits_named().await, [Some("work".to_owned())]);
-    // Once the workspace is forgotten, the asker is the thread's only
-    // holder, so the asker's hold keeps the thread.
     let held = manager
         .coordination
         .hold_thread(&**manager, &asker, number, None);

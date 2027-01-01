@@ -13,7 +13,6 @@ use shoal_protocol::files::NewFile;
 use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A parent workspace, a child below it and a sibling beside it.
 async fn tree(temp: &tempfile::TempDir, manager: &Manager) -> (Workspace, Workspace, Workspace) {
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -43,7 +42,6 @@ async fn tree(temp: &tempfile::TempDir, manager: &Manager) -> (Workspace, Worksp
     (parent, child, sibling)
 }
 
-/// Send `text` from `from`, a space or the user, down to `to`.
 async fn send(manager: &Manager, from: Option<&Workspace>, to: &Workspace, text: &str) -> i64 {
     let caller = from.map_or_else(
         || Caller::root().clone(),
@@ -85,7 +83,6 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
         senders,
         [(Sender::User, None), (Sender::Space, Some(&parent.id))]
     );
-    // Only the sender withdraws: the user's alert, not the parent's.
     let as_sibling = caller_in(&SpaceSelector::id(&sibling.id));
     for (caller, id) in [(&as_sibling, from_parent), (Caller::root(), from_parent)] {
         assert!(
@@ -96,7 +93,6 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
                 .is_err()
         );
     }
-    // Naming the space it went to finds it there alone.
     let (to_child, to_sibling) = (SpaceSelector::id(&child.id), SpaceSelector::id(&sibling.id));
     let withdrawn = manager.coordination.withdraw_alert(
         &*manager,
@@ -116,7 +112,6 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     ))
     .await
     .unwrap();
-    // Once read, it stays.
     let read = crate::daemon::test_support::marked(&manager, from_parent).await;
     (manager.coordination.mark_alerts_read(
         &*manager,
@@ -155,7 +150,6 @@ async fn an_alert_names_its_sender_who_alone_withdraws_it_until_read() {
     );
 }
 
-/// Send `text` from the user to each of `members`, as one alert.
 async fn send_to_set(manager: &Manager, members: &[SpaceSelector], text: &str) -> Sent {
     let to = AlertTarget::Spaces {
         spaces: members.to_vec(),
@@ -165,7 +159,6 @@ async fn send_to_set(manager: &Manager, members: &[SpaceSelector], text: &str) -
     sent.await.unwrap()
 }
 
-/// The numbers of the alerts of `space`, each with whether it was read.
 async fn alerts_of(manager: &Manager, space: &SpaceSelector) -> Vec<(i64, bool)> {
     let to = AlertsFor::Space {
         space: space.clone(),
@@ -182,7 +175,6 @@ async fn each_member_of_a_set_reads_its_one_alert_on_its_own_and_withdrawal_spar
     let (parent, child, sibling) = tree(&temp, &manager).await;
     let [to_parent, to_child, to_sibling] =
         [&parent, &child, &sibling].map(|space| SpaceSelector::id(&space.id));
-    // An identical alert that one member already has gives way to the set's.
     send(&manager, None, &child, "Rebase onto main").await;
     let members = [to_parent.clone(), to_child.clone(), to_sibling.clone()];
     let sent = send_to_set(&manager, &members, "Rebase onto main").await;
@@ -281,7 +273,6 @@ async fn an_offline_machine_s_copy_and_its_withdrawal_wait_at_the_hub_in_order()
     assert!(withdrawal.contains("withdraw_copy"), "{withdrawal}");
 }
 
-/// Read the alert `number` as the agent of `space` does.
 async fn read(manager: &Manager, space: &Workspace, number: i64) {
     let alert = crate::daemon::test_support::marked(manager, number).await;
     let on = shoal_protocol::alerts::MarkedOn::Listed(shoal_protocol::alerts::ListedOn {
@@ -403,8 +394,6 @@ async fn an_alert_whose_copies_were_read_needs_no_machine_to_withdraw_it() {
     assert!(again.contains("already read"), "{again}");
 }
 
-/// Send an alert to a set whose only member is on "desk", which then leaves
-/// the network with the alert unread. Returns the alert's number.
 async fn unread_on_a_departed_machine(manager: &Manager) -> i64 {
     away_on_offline_machine(manager, None).await;
     let numbers = |tx: &shoal_store::Write<'_>| {
@@ -473,8 +462,6 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
         .alerts_for(&*manager, &as_parent, AlertsFor::Every, false, 50)
         .await
         .unwrap();
-    // The user's alerts take the `notifications` permission, which a
-    // workspace's agent lacks by default.
     assert_eq!(
         every.iter().map(|alert| alert.id).collect::<Vec<_>>(),
         [below]
@@ -498,8 +485,6 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
         .await
         .is_err()
     );
-    // A listing here of a space no longer here showed it: nothing here is
-    // read, and the refusal names no absent space to follow elsewhere.
     let gone = shoal_protocol::alerts::MarkedOn::Listed(shoal_protocol::alerts::ListedOn {
         space: "gone".to_owned().into(),
         machine: None,
@@ -542,7 +527,6 @@ async fn a_scoped_caller_reads_and_marks_only_the_alerts_its_scope_reaches() {
 async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
     let (temp, manager) = manager().await;
     let (parent, child, _) = tree(&temp, &manager).await;
-    // Both run agents, so the child's alert goes to its coordinator.
     for space in [&parent, &child] {
         let working = crate::state::AgentState::Working;
         (manager.agents.set_agent_state(
@@ -588,7 +572,6 @@ async fn files_alone_go_up_as_an_alert_and_text_alone_must_not_be_empty() {
     assert_eq!(std::fs::read_to_string(copy).unwrap(), "findings");
 }
 
-/// Ready and completion marks and a blocker each tell the coordinator.
 #[tokio::test]
 async fn a_job_step_tells_no_coordinator_by_marking_its_space() {
     use crate::protocol::{AgentMethod, AssignmentMethod, Operation};

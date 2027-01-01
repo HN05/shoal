@@ -1,5 +1,3 @@
-//! Taking an action a permission governs: at once, after approval, or not
-//! at all.
 use crate::daemon::scope::Access;
 use crate::{
     config::permissions::PermissionKey,
@@ -21,7 +19,6 @@ fn caller(space: &shoal_ids::space_ids::SpaceId) -> Caller {
     }
 }
 
-/// The request `result` waits for or was refused by.
 fn undecided(result: anyhow::Result<()>) -> Box<crate::daemon::approvals::ApprovalRequest> {
     let error = result.unwrap_err();
     match error.downcast::<Undecided>() {
@@ -41,7 +38,6 @@ async fn administering_shoal_follows_the_admin_permission() {
         workspace: None,
         options: Default::default(),
     };
-    // A master session administers at once; the chat below it asks it.
     (repair().scope(&manager, &caller(&master.id)))
         .await
         .unwrap();
@@ -70,7 +66,6 @@ async fn reading_the_user_s_notifications_follows_the_notifications_permission()
         limit: 10,
     };
     (list().scope(&manager, &caller(&master.id))).await.unwrap();
-    // Nothing asks approval for them: a denied space is refused.
     let error = (list().scope(&manager, &caller(&below.id)))
         .await
         .unwrap_err();

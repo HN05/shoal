@@ -1,5 +1,3 @@
-//! What `shoal-coordination` needs of the rest of the daemon, which the
-//! daemon implements here.
 use shoal_daemon_base::callers::reach::Question;
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;

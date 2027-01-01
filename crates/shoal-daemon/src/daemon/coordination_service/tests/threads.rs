@@ -30,8 +30,6 @@ use crate::{
 use shoal_protocol::assignments::Done;
 use shoal_protocol::reviews::{Severity, severity_counts};
 
-/// A workspace `parent` whose agent runs, two workspaces below it whose
-/// agents run, and a workspace beside it without one.
 pub(super) struct Tree {
     _root: tempfile::TempDir,
     pub(super) manager: Arc<Manager>,
@@ -39,7 +37,6 @@ pub(super) struct Tree {
     pub(super) child: Workspace,
     pub(super) sibling: Workspace,
     pub(super) beside: Workspace,
-    /// The execution the parent's agent runs as.
     agent: ExecutionId,
 }
 
@@ -73,8 +70,6 @@ pub(super) async fn tree() -> Tree {
         .await
         .unwrap();
     let agent = track_agent(&manager, &parent).await;
-    // A space's agent asks its coordinator; without one, whoever acted
-    // there asks the user.
     for below in [&child, &sibling] {
         track_agent(&manager, below).await;
     }
@@ -137,7 +132,6 @@ async fn send(manager: &Manager, from: &Caller, thread: &Thread, text: &str) -> 
         .unwrap()
 }
 
-/// The unread alerts of `workspace`'s agent about threads.
 pub(super) async fn alerts(manager: &Manager, workspace: &Workspace) -> Vec<String> {
     let unread = manager
         .agents
@@ -150,7 +144,6 @@ pub(super) async fn alerts(manager: &Manager, workspace: &Workspace) -> Vec<Stri
         .collect()
 }
 
-/// The user's unread alerts of `kind`.
 async fn users(manager: &Manager, kind: AlertKind) -> Vec<String> {
     let unread = manager.notifications.list(true, 50).await.unwrap();
     (unread.into_iter())
@@ -165,7 +158,6 @@ async fn a_rename_keeps_a_full_thread_within_one_response() {
     let manager = &tree.manager;
     let thread = open(manager, Caller::root(), Some(&tree.beside)).await;
     let beside = caller(&tree.beside);
-    // Short posts from the space, until the thread is full.
     for index in 0.. {
         let text = format!("Step {index}");
         let posted = manager.coordination.post_to_thread(
@@ -229,7 +221,6 @@ async fn a_space_being_removed_starts_no_wait() {
             .unwrap(),
         0
     );
-    // Its holder's post makes nothing wait.
     let parent = caller(&tree.parent);
     let told = manager.coordination.post_to_thread(
         &**manager,
@@ -307,8 +298,6 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
     let manager = &tree.manager;
     let thread = open(manager, Caller::root(), Some(&tree.child)).await;
     send(manager, Caller::root(), &thread, "Which port?").await;
-    // The child's side was checked while it held the thread, which then
-    // went up before its post was recorded.
     let poster = shoal_coordination::threads::posting::Poster {
         side: Some(Side::Holder),
         sender: Sender::Space,
@@ -350,7 +339,6 @@ async fn a_post_from_a_side_lost_meanwhile_is_refused() {
     assert!(!kept.posts.iter().any(|post| post.post.text == "8080"));
 }
 
-/// Remove the space `id`, its unsaved work and all.
 async fn remove(manager: &Manager, id: &shoal_ids::space_ids::SpaceId) {
     use crate::removal::{InspectionPolicy, UnsavedWork};
     (manager.spaces.remove_selected(
@@ -373,8 +361,6 @@ async fn restoring_a_parent_then_its_child_reopens_their_thread() {
     assert!(restored_after_removals(false).await.is_open());
 }
 
-/// A thread the parent opened with its child, whose removals, the child's
-/// then the parent's, closed it, restored with the child first when `child_first`.
 async fn restored_after_removals(child_first: bool) -> Thread {
     let (root, manager) = manager().await;
     let checkout = repository(root.path(), "repo");
@@ -555,7 +541,6 @@ async fn a_marked_turn_posts_its_final_message_which_a_reply_in_the_chat_answers
     .await
     .unwrap();
     end_turn("Postgres or SQLite?\n\nI lean towards SQLite.").await;
-    // The mark lasts one turn.
     end_turn("Still waiting.").await;
     let posted = manager
         .coordination
@@ -593,7 +578,6 @@ async fn a_marked_turn_posts_its_final_message_which_a_reply_in_the_chat_answers
         (Sender::User, true, "SQLite it is")
     );
     assert!(!replied.waits_for_user());
-    // The user had not read the post, so its alert goes.
     let alerts = users(manager, AlertKind::ThreadPosted).await;
     assert!(
         !alerts
@@ -640,9 +624,6 @@ async fn a_thread_names_a_space_on_another_machine_as_the_hub_lists_it() {
     assert_eq!(forward.forwarded_to.as_ref().unwrap().label(), "s90 away");
 }
 
-/// Open a thread named "Unclear name" without a kind from `tree`'s
-/// parent towards the space `away` lists on its offline machine, which owns a
-/// worktree as `worktree` says.
 async fn open_towards_offline(tree: &Tree, worktree: bool) -> anyhow::Result<Thread> {
     let manager = &tree.manager;
     away_with_worktree_on_offline_machine(manager, Some(&tree.parent.id), worktree).await;
@@ -742,8 +723,6 @@ async fn a_post_to_a_workspace_on_another_machine_waits_in_the_outbox_and_goes_o
     Ok(())
 }
 
-/// Start `writer`'s pending review of `workspace`, as its first comment
-/// with a severity does.
 async fn start_review(
     manager: &Manager,
     workspace: &Workspace,
@@ -758,8 +737,6 @@ async fn start_review(
     manager.reviews.review(manager, started).await.unwrap()
 }
 
-/// Open a thread named `name` of `kind`, or of none, from `from` towards
-/// `to`.
 async fn open_kind(
     manager: &Manager,
     from: &Caller,
@@ -780,8 +757,6 @@ async fn open_kind(
     .unwrap()
 }
 
-/// A comment that gives its severity and body opens with the body as its
-/// one post and counts in the review's tallies at that severity.
 #[tokio::test]
 async fn a_comments_severity_and_body_make_one_post_of_its_severity() {
     let tree = tree().await;
@@ -813,9 +788,6 @@ async fn a_comments_severity_and_body_make_one_post_of_its_severity() {
     );
 }
 
-/// A severity marks only a comment of a review, which only a space above
-/// writes: a thread towards a space above would be a question, so it is
-/// refused, and none is left.
 #[tokio::test]
 async fn a_severity_outside_a_review_is_refused() {
     let tree = tree().await;
@@ -850,7 +822,6 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
     assert!(thread.held);
     send(manager, &parent, &thread, "Call it retries").await;
     assert!(alerts(manager, &tree.child).await.is_empty());
-    // Its holder has not heard of it, so it neither posts nor resolves.
     let child = caller(&tree.child);
     let posted = manager.coordination.post_to_thread(
         &**manager,
@@ -883,7 +854,6 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
             .iter()
             .all(|listed| listed.id != thread.id)
     );
-    // Nor does the user take its holder's side.
     let by_user = manager.coordination.post_to_thread(
         &**manager,
         Caller::root(),
@@ -895,8 +865,6 @@ async fn a_parents_threads_towards_a_child_it_reviews_join_the_review_and_reach_
         &WrittenIn::HERE,
     );
     assert!(by_user.await.is_err());
-    // Another kind towards the child is delivered at once, outside the
-    // review, as is a thread towards a space it does not review.
     let asked = open_kind(
         manager,
         &parent,
@@ -969,7 +937,6 @@ async fn a_submitted_review_reaches_its_holder_once_and_its_comments_then_post_a
     start_review(manager, &tree.child, writer.clone()).await;
     let thread = open_kind(manager, &parent, &tree.child, "Unclear name", None).await;
     send(manager, &parent, &thread, "Call it retries").await;
-    // Its writer's only pending review, which a submit without a space takes.
     let pending = Pending::new(&manager.reviews, &**manager, &parent, false);
     pending.submit_only(false, None).await.unwrap();
     let received = alerts(manager, &tree.child).await;
@@ -984,8 +951,6 @@ async fn a_submitted_review_reaches_its_holder_once_and_its_comments_then_post_a
     );
 }
 
-/// The reviewed workspace's count of unresolved findings follows a finding
-/// whose roles both went elsewhere, which no longer names the workspace.
 #[tokio::test]
 async fn a_finding_forwarded_away_from_its_workspace_still_counts_in_its_review() {
     let tree = tree().await;
@@ -1044,7 +1009,6 @@ async fn a_bare_cancel_in_the_writers_own_space_drops_its_only_pending_review() 
     let writer = shoal_reviews::written::Writer::Space(tree.parent.id.clone());
     let review = start_review(manager, &tree.child, writer).await;
     let own = SpaceSelector::id(&tree.parent.id);
-    // Named, the space has nothing to cancel, and nothing else goes.
     let named =
         (manager.reviews).cancel(&**manager, Some(&own), None, Some(tree.parent.id.clone()));
     assert!(named.await.is_err());
@@ -1143,8 +1107,6 @@ async fn a_review_status_line_counts_only_the_comments_its_reader_reads() {
     assert_eq!(status(parent).await, "pending: 1 blocker");
 }
 
-/// A comment with a severity towards a workspace below starts its writer's
-/// review of it; towards the writer's coordinator it starts none.
 #[tokio::test]
 async fn a_comment_with_a_severity_starts_its_writers_review_of_a_workspace_below() {
     let tree = tree().await;

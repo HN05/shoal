@@ -12,8 +12,6 @@ use shoal_protocol::config::repo::Lifetime;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::test_support::seeds;
 
-/// The user's lease `default` of the member `pool` of the global pool
-/// `pool`, held by the workspace `owner` in `mode`.
 fn held(owner: &str, pool: &str, mode: LockMode) -> crate::daemon::resources::ResourceLease {
     crate::daemon::resources::ResourceLease {
         repository: None,
@@ -53,13 +51,10 @@ pub(super) fn owners(db: &shoal_store::Write<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Store `request` under its key, keeping the number a stored request
-/// with that key holds or taking a free one.
 pub(super) fn save(db: &shoal_store::Write<'_>, request: &ApprovalRequest) -> Result<()> {
     coordination::save_request(db, request)
 }
 
-/// Item `item` of the space numbered `space`.
 fn item(space: u32, item: u32) -> ItemNumber {
     ItemNumber {
         space: space.into(),
@@ -134,7 +129,6 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
             serde_json::to_value(retry)?,
             serde_json::to_value(&decision)?
         );
-        // Repeating a decision does not tell the agent again.
         assert!(
             manager
                 .agents
@@ -150,7 +144,6 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
                 .is_err()
         );
     }
-    // Each decision reaches the space's log once, though repeated.
     let decided: Vec<_> = (manager.space_events(None, 100).await?.into_iter())
         .filter_map(|item| match item {
             crate::daemon::events::EventItem::Event(event) => match event.details.event {
@@ -171,8 +164,6 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
             (item(1, 2), DecisionStatus::Denied)
         ]
     );
-    // A decision chosen from a shown request does not reach another
-    // request holding its number.
     let shown = (manager
         .coordination
         .approval_requests(&*manager, Some(&manager.named("worker").await)))
@@ -189,7 +180,6 @@ async fn decisions_decode_only_the_selected_id_and_remain_idempotent() -> Result
         )
         .await
         .unwrap_err();
-    // Displayed snapshots travel through JSON to the CLI and back.
     let snapshot: ApprovalRequest = serde_json::from_value(serde_json::to_value(&shown[0])?)?;
     let mut replaced = snapshot.clone();
     replaced.key = "a different request with the same visible details".into();
@@ -266,7 +256,6 @@ async fn a_withdrawal_waits_for_the_announcement_of_its_request() {
         .await
         .unwrap()
         .unwrap();
-    // As an announcement of the request holds it while it tells the decider.
     let announcing = Wanted::exclusive(ClaimKind::Announcement, [&request.key]);
     let announcing = manager.claims.try_take(announcing).await.unwrap().unwrap();
 
@@ -351,8 +340,6 @@ async fn withdrawn_requests_keep_their_numbers_and_take_back_their_notifications
         .withdraw_approval(&*manager, &selected, unseen.number);
     assert!(withdrawn.await.is_err());
 
-    // Requesting again asks anew under another number; once the user saw
-    // that one, withdrawing it tells them.
     let shown = request().await;
     assert_ne!(shown.number, unseen.number);
     let notifications = manager.notifications.list(true, 50).await.unwrap();
@@ -374,7 +361,6 @@ async fn withdrawn_requests_keep_their_numbers_and_take_back_their_notifications
     assert_eq!(unread.len(), 1);
     assert_eq!(unread[0].kind, AlertKind::ApprovalWithdrawn);
 
-    // Workspace processes withdraw only their own requests.
     let caller = crate::daemon::scope::Caller {
         space_id: workspace.id.clone(),
         execution: None,
@@ -468,7 +454,6 @@ async fn a_withdrawn_request_is_never_announced_afterwards() {
         .withdraw_approval(&*manager, &SpaceSelector::id(&workspace.id), request.number)
         .await
         .unwrap();
-    // The allocation announces the request it recorded only now.
     manager
         .coordination
         .notify_approval(&*manager, &request)
@@ -511,7 +496,6 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
             };
             let held = held("owner", "lock", LockMode::Read);
             shoal_leases::resources::record_granted(db, &held, &spec.definition)?;
-            // Unrelated port history cannot block release, even without configured definitions.
             coordination::access_request(
                 db,
                 "port",
@@ -558,8 +542,6 @@ async fn resource_release_targets_both_scopes_and_rolls_back_invalid_candidates(
         .read(|db| {
             assert!(by_key(db, "global")?.is_none());
             assert!(!by_key(db, "repo")?.unwrap().active);
-            // The port history's empty record does not decode, so the list
-            // leaves it out.
             let listed = list(db, Some(&SpaceId::from("owner")))?;
             let keys: Vec<_> = listed.iter().map(|request| request.key.as_str()).collect();
             assert_eq!(keys, ["repo"]);
@@ -585,8 +567,6 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
     let top = chat(&manager, "top", "chat", Some(&repo), None).await;
     let worker = working_below(&manager, &repo, "worker", &top.id, "worker").await;
     let child = working_below(&manager, &repo, "child", &worker.id, "worker").await;
-    // Each request goes past the worker, which asks before it merges, to
-    // the chat, the nearest party above that merges directly.
     let request = || async {
         let requested = (manager
             .coordination
@@ -613,7 +593,6 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
         requested
     };
 
-    // The chat merges directly, so it approves.
     let requested = request().await;
     let approved = manager
         .coordination
@@ -629,8 +608,6 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
         .unwrap();
     assert_eq!(approved.status, DecisionStatus::Approved);
 
-    // A branch that moved since the request makes it stale for the chat, as
-    // for the user.
     std::fs::write(child.path.join("tracked"), "changed\n").unwrap();
     commit(&child.path, "tracked");
     let requested = request().await;
@@ -656,7 +633,6 @@ async fn a_parent_approves_a_merge_with_its_own_merge_permission_at_its_commit()
     assert_eq!(retired.unwrap().status, DecisionStatus::Outdated);
 }
 
-/// The request to merge `workspace`'s branch at its current commit.
 fn merge_request(workspace: &crate::model::Workspace) -> ApprovalRequest {
     let head = crate::test_support::git(&workspace.path, &["rev-parse", "HEAD"]);
     let merge = MergeSpecification {

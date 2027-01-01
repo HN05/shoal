@@ -1,5 +1,3 @@
-//! What reviews need of the rest of the daemon, which [`Manager`] gives
-//! them.
 use shoal_daemon_base::callers::Caller;
 use shoal_daemon_base::callers::reach::Question;
 use shoal_protocol::hub::Member;
@@ -385,8 +383,6 @@ impl Forge for Manager {
     }
 }
 
-/// The spaces' records and their findings' threads, as reviews read and
-/// write them in their own connections and transactions.
 pub(crate) struct ReviewRecords;
 
 impl Records for ReviewRecords {
@@ -491,9 +487,6 @@ impl ThreadRecords for ReviewRecords {
     }
 }
 
-/// Start the agent a review request made the reviewer's workspace for: in
-/// the `review` mode in that workspace, on this machine, as the daemon,
-/// since the request passed its own checks.
 pub(crate) async fn start_reviewer(
     manager: &Arc<Manager>,
     start: ReviewerStart,

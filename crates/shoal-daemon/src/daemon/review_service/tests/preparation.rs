@@ -5,7 +5,6 @@ use shoal_protocol::protocol::operations::preparation::{
     PreparationAction, PreparationEvent, PreparationStep,
 };
 
-/// What `reviewer`'s launch waits for, as the queue lists it.
 async fn launch_blockers(manager: &Arc<Manager>, reviewer: &SpaceId) -> Vec<String> {
     let entries = manager.agents.queue_entries(&**manager).await.unwrap();
     let mut entries = entries.into_iter();
@@ -54,7 +53,6 @@ async fn a_reviewer_waits_only_until_the_preparation_of_the_worktree_it_reads_en
     finish_creation(manager, reviewer, worker).await;
 }
 
-/// Queue the reviewer with the preparation saved by 0.28.13.
 async fn old_preparation(manager: &Arc<Manager>, start: ReviewerStart) -> fake::Fake {
     let space = manager.spaces.space_by_id(&start.space).await.unwrap();
     let launch = LaunchRequest::new(start.agent).run_by("claude".into());

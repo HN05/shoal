@@ -1,7 +1,3 @@
-//! Each test commits a request's routing, decision or withdrawal, drops its
-//! follow-ups as a crash right after the commit would, and reopens the
-//! daemon on the same store, which still delivers the notice that the write
-//! recorded.
 use crate::daemon::Manager;
 use crate::daemon::test_support::{away_on_offline_machine, manager, overload::restart};
 use shoal_coordination::approvals::text::RequestText;
@@ -12,8 +8,6 @@ use shoal_protocol::hub::notices::{Fallback, HandBack, Notice};
 
 use super::approvals::{owners, sample, save};
 
-/// The pending request `key` of the workspace `owner`, whose agent is
-/// `worker`, beside the workspace `other`, whose agent is `other`.
 async fn requested(manager: &Manager, key: &str) -> ApprovalRequest {
     let mut request = sample(&SpaceId::from("owner"), Target::Simulator);
     request.key = key.into();
@@ -33,7 +27,6 @@ async fn stored(manager: &Manager, key: &str) -> ApprovalRequest {
     request.unwrap()
 }
 
-/// The messages that reach the agent `name`, which then has them.
 async fn delivered(manager: &Manager, name: &str) -> Vec<String> {
     let agent = manager.named(name).await;
     let messages = (manager.agents.agent_messages(manager, &agent))

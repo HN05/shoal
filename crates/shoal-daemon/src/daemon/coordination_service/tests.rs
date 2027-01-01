@@ -1,5 +1,3 @@
-//! The tests of coordination across subsystems, which drive a whole
-//! daemon.
 mod alerts;
 mod alerts_sending;
 mod approval_restarts;

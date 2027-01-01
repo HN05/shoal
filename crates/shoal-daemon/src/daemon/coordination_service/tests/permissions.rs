@@ -1,4 +1,3 @@
-//! Effective permissions in a tree of chats and workspaces.
 use crate::{
     daemon::{
         Manager,
@@ -32,7 +31,6 @@ async fn another_machine_resolves_a_nested_chat_without_a_repository_as_its_own_
         .coordination
         .space_permissions(&*manager, &nested.id, Some(&repo.id));
     let here = here.await.unwrap();
-    // What another machine reads of it, resolved in the action's repository.
     let chain = manager
         .coordination
         .chat_modes(&*manager, &nested)

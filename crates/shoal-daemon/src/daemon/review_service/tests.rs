@@ -18,8 +18,6 @@ struct Fixture {
     workspace: Workspace,
 }
 
-/// A daemon with one workspace in a registered repository, and the agent
-/// `fake`.
 async fn fixture() -> Fixture {
     let (root, manager) = manager().await;
     let fake = "[agents.profiles.fake]\ncommand = ['true']\n";
@@ -41,8 +39,6 @@ async fn fixture() -> Fixture {
     }
 }
 
-/// The frames the daemon answers `method` with, and the JSON their review
-/// pieces join into.
 async fn serve_pieces(manager: &Arc<Manager>, method: serde_json::Value) -> (usize, String) {
     let pages = crate::daemon::tests::serve_pages(manager, method).await;
     let pieces = pages.iter().flat_map(|page| page.as_array().unwrap());
@@ -50,8 +46,6 @@ async fn serve_pieces(manager: &Arc<Manager>, method: serde_json::Value) -> (usi
     (pages.len(), json)
 }
 
-/// Finish review after review of the workspace, each with `findings`
-/// findings whose body is `body`, returning their IDs.
 async fn finished_reviews(
     manager: &Manager,
     workspace: &SpaceId,
@@ -139,9 +133,6 @@ async fn one_review_larger_than_a_frame_is_shown_whole() {
     assert_eq!(review.threads.len(), 9);
 }
 
-/// A request of a review of `workspace`'s work by the agent `fake`, as
-/// `shoal review request` asks it from that workspace, whose new reviewer
-/// starts.
 async fn request(manager: &Arc<Manager>, workspace: &Workspace) -> anyhow::Result<Review> {
     let requested = asked(manager, workspace).await?;
     if let Some(start) = requested.start {
@@ -150,8 +141,6 @@ async fn request(manager: &Arc<Manager>, workspace: &Workspace) -> anyhow::Resul
     Ok(requested.review)
 }
 
-/// A review request of `workspace`'s work by its own process, whose
-/// reviewer's agent the test does not start.
 async fn asked(
     manager: &Arc<Manager>,
     workspace: &Workspace,
@@ -159,7 +148,6 @@ async fn asked(
     asked_of(manager, workspace, Some("fake")).await
 }
 
-/// As [`asked`], by the agent `agent` where it names one.
 async fn asked_of(
     manager: &Arc<Manager>,
     workspace: &Workspace,
@@ -195,7 +183,6 @@ async fn requested_with(
         .await
 }
 
-/// Commit an empty change named `name` in `workspace`; its new HEAD.
 fn commit(workspace: &Workspace, name: &str) -> String {
     let path = &workspace.path;
     shoal_core::test_support::git(path, &["commit", "--allow-empty", "-qm", name]);
@@ -204,8 +191,6 @@ fn commit(workspace: &Workspace, name: &str) -> String {
         .to_owned()
 }
 
-/// What the reviewer in the space `reviewer` writes as its `shoal`
-/// commands send it: one nit, then the submit.
 async fn write_review(manager: &Arc<Manager>, reviewer: &Workspace) {
     use crate::protocol::{ReviewMethod, ThreadMethod};
     use shoal_protocol::code::{Lines, NewCodeRef};
@@ -299,10 +284,8 @@ async fn a_request_starts_a_reviewer_below_the_workspace_at_its_head() {
     );
     assert_eq!(space.branch(), None);
     assert_eq!(space.at().map(|at| at.commit.as_str()), Some(head.as_str()));
-    // A request of the commit it reviews returns its review.
     let again = request(manager, &fixture.workspace).await.unwrap();
     assert_eq!(again.id, review.id);
-    // One of another commit waits for it.
     commit(&fixture.workspace, "two");
     let refused = request(manager, &fixture.workspace).await.unwrap_err();
     assert!(
@@ -311,8 +294,6 @@ async fn a_request_starts_a_reviewer_below_the_workspace_at_its_head() {
     );
 }
 
-/// The reviewer's workspace `id` with its worktree, which its preparation
-/// creates; the test's fake workers take no step of it.
 async fn prepared(manager: &Arc<Manager>, id: &SpaceId) -> Workspace {
     let selector = SpaceSelector::id(id);
     (manager.spaces)
@@ -349,7 +330,6 @@ async fn a_request_returns_its_review_while_its_reviewer_waits_for_its_worktree(
     let shown: Review = serde_json::from_str(&json).unwrap();
     assert_eq!(shown.id, review.id);
 
-    // The preparation creates the worktree at the reviewed commit.
     let space = prepared(manager, &reviewer).await;
     let head = shoal_core::test_support::git(&space.path, &["rev-parse", "HEAD"]);
     assert_eq!(
@@ -396,7 +376,6 @@ async fn a_request_while_its_reviewer_creates_its_worktree_starts_a_new_reviewer
     .unwrap();
     let reviewer = first.reviewer().unwrap().id.clone();
     let space = manager.spaces.workspace_by_id(&reviewer).await.unwrap();
-    // As a creation that waits for a seed build holds it.
     let wanted = Wanted::exclusive(ClaimKind::Creation, [&space.repository.worktree.id]);
     let creation = manager.claims.try_take(wanted).await.unwrap().unwrap();
 
@@ -423,7 +402,6 @@ async fn a_reviewers_findings_reach_the_workspace_and_a_later_request_wakes_it()
         .unwrap();
     assert_eq!(finished.status(), "finished: 1 nit");
     let finding = &finished.threads[0];
-    // The workspace holds the finding, numbered in it, and settles it.
     assert_eq!(finding.space_id, fixture.workspace.id);
     assert_eq!(finding.opener_id(), Some(&reviewer));
     assert!(finding.finding.is_some_and(|finding| finding.reviewer));
@@ -449,7 +427,6 @@ async fn a_request_whose_reviewer_never_started_starts_its_agent_again() {
     let fixture = fixture().await;
     let manager = &fixture.manager;
     commit(&fixture.workspace, "one");
-    // The first request's launch never happens, as when it fails.
     let first = asked(manager, &fixture.workspace).await.unwrap();
     assert!(first.start.is_some());
     let again = asked(manager, &fixture.workspace).await.unwrap();
@@ -476,7 +453,6 @@ async fn a_workspace_cancels_its_reviewers_review_without_naming_it() {
         (cancelled.id, cancelled.state),
         (review.id, crate::reviews::ReviewState::Cancelled)
     );
-    // Its reviewer takes the next request.
     let next = request(manager, &fixture.workspace).await.unwrap();
     assert_eq!(next.reviewer(), review.reviewer());
 }
@@ -486,7 +462,6 @@ async fn a_request_that_wakes_a_reviewer_without_an_agent_starts_it() {
     let fixture = fixture().await;
     let manager = &fixture.manager;
     commit(&fixture.workspace, "one");
-    // The first request's launch never happens, and its review is cancelled.
     let first = asked(manager, &fixture.workspace).await.unwrap();
     (manager
         .reviews
@@ -500,8 +475,6 @@ async fn a_request_that_wakes_a_reviewer_without_an_agent_starts_it() {
     assert_eq!(started, reviewer);
 }
 
-/// The unresolved findings the view shows of the latest review of the
-/// workspace `id`.
 async fn viewed_unresolved(manager: &Manager, id: &SpaceId) -> Option<usize> {
     use shoal_protocol::subscriptions::records::Record;
     let current = manager.view.current().await.unwrap();
@@ -514,9 +487,6 @@ async fn viewed_unresolved(manager: &Manager, id: &SpaceId) -> Option<usize> {
     })
 }
 
-/// A reviewer's bare thread number counts in its own sequence, as any
-/// post's does, though the reviewed workspace gives another thread that
-/// number.
 #[tokio::test]
 async fn a_reviewer_reopens_a_finding_by_its_own_number() {
     use shoal_protocol::threads::{NewPost, OutcomeKind, Resolving, ThreadNumber};
@@ -565,8 +535,6 @@ async fn a_reviewer_reopens_a_finding_by_its_own_number() {
     assert_eq!(reopened.map(|thread| thread.id), Some(finding.id));
 }
 
-/// A later review counts the finding it reopened, whose roles then both
-/// leave the reviewed workspace, until the finding is resolved.
 #[tokio::test]
 async fn a_reopened_finding_forwarded_away_still_counts_in_the_latest_review() {
     use shoal_protocol::threads::{NewPost, OutcomeKind, Resolving, ThreadNumber};
@@ -768,7 +736,6 @@ async fn a_message_to_a_set_that_names_a_reviewer_steers_its_review() {
         wake: false,
     };
     let server = crate::daemon::tests::server(manager.clone());
-    // A space beside the reviewer's is refused, which influences nothing.
     let beside = manager
         .create_workspace(
             fixture.workspace.repository_id(),
@@ -798,20 +765,15 @@ async fn a_message_to_a_set_that_names_a_reviewer_steers_its_review() {
     assert_eq!(kinds, [InfluenceKind::Message]);
 }
 
-/// Claude Code and Codex in one tier, each played by a command every
-/// machine has. The host's disk and memory must not hold a launch back.
 const EQUALS: &str = "[machine.overload.disk]\nenabled = false\n\
      [machine.overload.memory]\nenabled = false\n[agents]\nranking = [['claude', 'codex']]\n\
      [agents.profiles.claude]\ncommand = ['true']\n\
      [agents.profiles.codex]\ncommand = ['true']\n";
 
-/// Request a review of `workspace`'s work, whose author is `author`, without
-/// naming a reviewer, and start its agent.
 async fn reviewed_after(manager: &Arc<Manager>, workspace: &Workspace, author: &str) -> Review {
     reviewed_with(manager, workspace, author, |_| ()).await
 }
 
-/// [`reviewed_after`], with what `ask` adds to the request.
 async fn reviewed_with(
     manager: &Arc<Manager>,
     workspace: &Workspace,
@@ -829,8 +791,6 @@ async fn reviewed_with(
     requested.review
 }
 
-/// The queue entry of the reviewer of `review`, once a pass chose its
-/// profile.
 async fn queued_reviewer(manager: &Arc<Manager>, review: &Review) -> crate::model::QueueEntry {
     manager.agents.dispatch_queue(&**manager).await.unwrap();
     let reviewer = review.reviewer().unwrap().id.clone();
@@ -840,7 +800,6 @@ async fn queued_reviewer(manager: &Arc<Manager>, review: &Review) -> crate::mode
         .unwrap()
 }
 
-/// The agent `review` names as its reviewer's.
 async fn named_reviewer(manager: &Manager, review: &Review) -> String {
     let review = manager.reviews.review(manager, review.id).await.unwrap();
     match review.author {
@@ -897,8 +856,6 @@ async fn a_review_mode_start_chooses_the_reviewer_from_the_tiers_it_gives() {
     assert_eq!(queued.agent.name(), "claude");
 }
 
-/// Fail a launch of `agent` in a workspace beside `workspace`, which makes
-/// the agent unavailable.
 async fn fail_launch_of(manager: &Arc<Manager>, workspace: &Workspace, agent: &str) {
     use crate::daemon::agent_service::tests::queue::queued_in;
     let repository = workspace.repository_id();

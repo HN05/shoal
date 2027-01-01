@@ -12,11 +12,6 @@ use crate::model::Workspace;
 use shoal_protocol::{alerts::AlertKind, links::PushOutcome};
 use shoal_protocol::{scope_tokens::ScopeToken, space_names::SpaceSelector};
 
-/// A fake gate agent: it records each run as `new` or `resume <session>`,
-/// the latest resumed run's prompt in `resumed`, its scope token and state
-/// directory in `scope`,
-/// reports session `s<run>` or the one it resumes, fails while `fail`
-/// exists, cannot resume while `stale` exists, waits while `hold` exists, and returns `verdict.json`.
 const AGENT: &str = r#"#!/bin/sh
 dir='{dir}'
 if [ "$1" = resume ]; then echo "resume $2" >> "$dir/runs"; session=$2; printf '%s' "$3" > "$dir/resumed"
@@ -36,13 +31,10 @@ struct Fixture {
     caller: Caller,
 }
 
-/// A workspace whose pushes the gate decides, by the fake [`AGENT`], with
-/// `a push to a tag` as the one case it passes on.
 async fn fixture() -> Fixture {
     fixture_deciding_by("fake").await
 }
 
-/// [`fixture`] with `gate` as `[gate] agent`.
 async fn fixture_deciding_by(gate: &str) -> Fixture {
     let (root, manager) = manager().await;
     let script = root.path().join("gate.sh");
@@ -91,19 +83,16 @@ async fn fixture_deciding_by(gate: &str) -> Fixture {
 }
 
 impl Fixture {
-    /// Have the gate return `verdict` from now on.
     fn verdict(&self, verdict: &str, reason: &str, rule: &str) {
         let output = serde_json::json!({"verdict": verdict, "reason": reason, "rule": rule});
         std::fs::write(self.root.path().join("verdict.json"), output.to_string()).unwrap();
     }
 
-    /// The gate's runs so far, as the agent recorded them.
     fn runs(&self) -> Vec<String> {
         let runs = std::fs::read_to_string(self.root.path().join("runs")).unwrap_or_default();
         runs.lines().map(ToOwned::to_owned).collect()
     }
 
-    /// The agent's push of HEAD to `destination`, as a request.
     async fn push(&self, destination: &str) -> anyhow::Result<ApprovalRequest> {
         let head = crate::git::run(&self.workspace.path, &["rev-parse", "HEAD"]).await?;
         let push = PushSpecification {
@@ -127,13 +116,10 @@ impl Fixture {
         }
     }
 
-    /// The push of the workspace's own branch.
     async fn push_branch(&self) -> ApprovalRequest {
         self.push("refs/heads/worker").await.unwrap()
     }
 
-    /// The scope token and state directory the latest run was given, once
-    /// it started.
     async fn run_scope(&self) -> (ScopeToken, PathBuf) {
         let path = self.root.path().join("scope");
         loop {
@@ -145,8 +131,6 @@ impl Fixture {
         }
     }
 
-    /// The next message the workspace's agent receives, which it takes as
-    /// its hooks would, so the next one is not collapsed into it.
     async fn message(&self) -> String {
         let selector = SpaceSelector::id(&self.workspace.id);
         let mut changed = shoal_store::test_support::watches::Commits::new(&self.manager.store);
@@ -171,7 +155,6 @@ impl Fixture {
         }
     }
 
-    /// The request stored under `key` once `done` holds of it.
     async fn request_when(
         &self,
         key: &str,
@@ -192,7 +175,6 @@ impl Fixture {
         }
     }
 
-    /// The user's approval notifications.
     async fn asked_user(&self) -> Vec<String> {
         let notifications = self.manager.notifications.list(false, 100).await.unwrap();
         (notifications.into_iter())
@@ -201,7 +183,6 @@ impl Fixture {
             .collect()
     }
 
-    /// The verdicts the workspace's log holds.
     async fn logged_verdicts(&self) -> Vec<String> {
         let id = self.workspace.id.clone();
         self.manager
@@ -232,8 +213,6 @@ async fn an_allowed_push_runs_as_an_approved_one_without_the_user() {
     assert_eq!(fixture.logged_verdicts().await, ["allow"]);
 }
 
-/// A run's `shoal` commands reach this daemon with a read-only scope of
-/// the requesting space, which ends with the run.
 #[tokio::test]
 async fn a_run_holds_a_read_only_scope_of_the_space_until_it_ends() {
     let fixture = fixture().await;
@@ -273,8 +252,6 @@ async fn an_allowed_request_that_cannot_be_carried_out_goes_to_the_user() {
     fixture.verdict("allow", "", "");
     std::fs::write(fixture.root.path().join("hold"), "").unwrap();
     let request = fixture.push_branch().await;
-    // The workspace's worktree goes while the gate decides, so the push
-    // its approval starts cannot run.
     let moved = fixture.workspace.path.with_extension("moved");
     std::fs::rename(&fixture.workspace.path, &moved).unwrap();
     std::fs::remove_file(fixture.root.path().join("hold")).unwrap();
@@ -292,7 +269,6 @@ async fn an_allowed_request_that_cannot_be_carried_out_goes_to_the_user() {
     );
     let message = fixture.message().await;
     assert!(message.contains("carrying it out failed"), "{message}");
-    // A restart leaves it to the decider it went to.
     (fixture.manager.gate)
         .carry_out_stranded_allows(fixture.manager.as_ref())
         .await;
@@ -314,7 +290,6 @@ async fn an_allow_a_restart_cut_short_is_carried_out() {
     std::fs::write(fixture.root.path().join("hold"), "").unwrap();
     let request = fixture.push_branch().await;
     let key = request.key.clone();
-    // The gate allowed it, and the daemon stopped before its approval.
     let allowed = fixture
         .manager
         .store
@@ -348,13 +323,11 @@ async fn an_issue_proposal_whose_space_is_gone_goes_to_the_user() {
         )
         .await
         .unwrap();
-    // The proposal outlives its space, and reaches the gate after it went.
     let key = request.key.clone();
     let given = manager
         .store
         .write(move |tx| crate::daemon::approvals::gated::give_gate(tx, &key));
     given.await.unwrap();
-    // A request given before the gate's start is decided once it starts.
     tokio::spawn(shoal_gate::run(manager.gate.clone(), manager.clone()));
     let passed = fixture
         .request_when(&request.key, |stored| {

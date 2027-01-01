@@ -1,5 +1,3 @@
-//! What the gate needs of the rest of the daemon, which [`Manager`] gives
-//! it.
 use crate::daemon::scope::Caller;
 use anyhow::Result;
 use futures_util::future::BoxFuture;
@@ -134,7 +132,6 @@ impl Queue for Manager {
     }
 }
 
-/// A one-shot run's admission in the daemon's agent queue.
 struct QueueAdmission<'a>(OneShotAdmission<'a>);
 
 impl Admission for QueueAdmission<'_> {
@@ -229,8 +226,6 @@ impl Proposals for Manager {
     }
 }
 
-/// The approval requests' records, as the gate reads and changes them in
-/// its own transactions.
 pub(crate) struct GatedRequests;
 
 impl Requests for GatedRequests {

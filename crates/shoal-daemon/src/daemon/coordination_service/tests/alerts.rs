@@ -74,8 +74,6 @@ async fn agent_messages_are_validated_collapsed_and_confined_to_their_workspace(
             },
         )
         .await;
-    // A process sends alerts up and withdraws the ones it sent; the daemon
-    // tells which by its scope.
     for mut method in [
         AlertMethod::SendAlert {
             from: None,
@@ -147,7 +145,6 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             .alerts[0]
     };
     let sent = send("PR #12 is ready to merge").await;
-    // A repeat collapses into the same notification.
     assert_eq!(send("PR #12 is ready to merge").await, sent);
     manager
         .coordination
@@ -175,9 +172,6 @@ async fn senders_withdraw_their_own_messages_until_shown() {
         );
     }
 
-    // A list that showed another alert by this number, as one a hub gave
-    // it before, withdraws nothing: here at another place, nor at the same
-    // place on another machine, which numbers its own places.
     let caller = crate::daemon::test_support::caller_in(&SpaceSelector::id(&sender.id));
     let place = crate::daemon::test_support::marked(&manager, sent)
         .await
@@ -221,21 +215,17 @@ async fn senders_withdraw_their_own_messages_until_shown() {
             .is_err()
     );
 
-    // The sender keeps its messages across a rename, and a later
-    // workspace taking its name gets none of them.
     let unread = send("PR #14 is ready to merge").await;
     let renamed = manager
         .spaces
         .rename_branch(&*manager, &SpaceSelector::id(&sender.id), "renamed", None)
         .await
         .unwrap();
-    // The renamed workspace keeps its directory, so the new one needs another.
     let path = Some(temp.path().join("successor"));
     let successor = manager
         .create_workspace(&repo.id, "sender".into(), None, None, path)
         .await
         .unwrap();
-    // The same message from it is its own, not collapsed into the earlier one.
     let own = manager
         .coordination
         .send_alert(
@@ -288,8 +278,6 @@ async fn a_message_stays_its_sender_s_through_a_rename_while_it_is_recorded() {
         .create_workspace(&repo.id, "sender".into(), None, None, None)
         .await
         .unwrap();
-    // The sender is resolved, then renamed and its name taken before
-    // the message is recorded.
     let about = About::space(&sender.name, &sender.id);
     manager
         .spaces
@@ -386,7 +374,6 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
             .await
             .unwrap();
     }
-    // Sending the same files again collapses with the unread message.
     let unread = manager.notifications.list(true, 50).await.unwrap();
     let [sent] = unread.as_slice() else {
         panic!("{unread:?}");
@@ -415,7 +402,6 @@ async fn files_sent_with_a_message_are_listed_with_it_after_removal_too() {
         [(file.id, FileSource::Alert)]
     );
 
-    // A coordinating agent receives the files with the message.
     manager
         .agents
         .set_agent_state(

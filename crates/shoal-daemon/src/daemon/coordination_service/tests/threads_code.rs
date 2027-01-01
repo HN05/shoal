@@ -12,7 +12,6 @@ use crate::{git, model::Workspace};
 
 const PARSER: &str = "fn parse() {\n    tokens()\n}\n\nfn tokens() {}\n";
 
-/// `parse.rs` written into `workspace`'s worktree; its path.
 fn parser(workspace: &Workspace) -> PathBuf {
     let path = workspace.path.join("parse.rs");
     fs::write(&path, PARSER).unwrap();
@@ -61,7 +60,6 @@ async fn a_post_s_code_reaches_the_other_side_at_its_lines_with_its_snippet() {
     assert!(received[0].contains(&code_line), "{received:?}");
     assert!(received[0].contains("\n        tokens()"), "{received:?}");
 
-    // The space's ref keeps the version the reference points at.
     let repository = tree.child.repository_id().clone();
     let repo = manager.repositories.repository(&repository).await.unwrap();
     let reference = git::code_versions::reference(tree.child.id.as_str());
@@ -105,8 +103,6 @@ async fn expiry_lets_go_of_the_versions_of_threads_that_went() {
     assert!(kept.is_empty(), "{kept:?}");
 }
 
-/// A thread from the child to its coordinator whose post points at lines
-/// `lines` of `parse.rs` in the child's worktree.
 async fn about_parser(tree: &super::threads::Tree, lines: &str) -> ThreadNumber {
     let (manager, child) = (&tree.manager, caller(&tree.child));
     let thread = open(manager, &child, None).await;
@@ -126,7 +122,6 @@ async fn about_parser(tree: &super::threads::Tree, lines: &str) -> ThreadNumber 
     full(&thread)
 }
 
-/// Where the first reference of the thread `number` is now, and its state.
 async fn followed(tree: &super::threads::Tree, number: ThreadNumber) -> (String, CodeState) {
     let thread = tree
         .manager
