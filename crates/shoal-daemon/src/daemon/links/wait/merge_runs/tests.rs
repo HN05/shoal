@@ -28,12 +28,8 @@ use shoal_links::{
 use shoal_protocol::{assignments::Done, space_names::SpaceSelector};
 use std::time::Duration;
 
-/// The merge commit the forge reports for the merged PR.
 const MERGED: &str = "0123456789abcdef0123456789abcdef01234567";
 
-/// A workspace that watches a PR on a forge that reports it merged and
-/// lists `runs` for the default branch's merge commit, in a repository
-/// with `[pr] watch_merge_runs` set to `watch`.
 struct Following {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -55,7 +51,6 @@ async fn following(watch: bool, runs: Value) -> Following {
             let listed = json!({"workflow_runs": runs});
             return (200, Vec::new(), listed.to_string().into());
         }
-        // The watched PR has merged on the forge.
         if request.line == "GET /api/v1/repos/team/repo/pulls/1" {
             let pull = json!({"number": 1, "title": "Fix", "state": "closed", "merged": true,
                 "merge_commit_sha": MERGED, "head": {"ref": "topic", "sha": "head"},
@@ -89,8 +84,6 @@ async fn following(watch: bool, runs: Value) -> Following {
     }
 }
 
-/// A read of the PR into `main` in `state`, with the merge commit
-/// `merge_commit` when it has one.
 fn pull(state: SnapshotState, merge_commit: Option<&str>) -> Snapshot {
     let mut record = json!({"comments": {}, "checks": {}, "conflict": null, "errors": {},
         "details": {"title": "Fix", "body": "", "labels": [], "assignees": [], "base": "main"}});
@@ -112,7 +105,6 @@ impl Following {
             .unwrap();
     }
 
-    /// Move the lookup's start back past its window.
     async fn end_window(&self) {
         let id = self.workspace.id.clone();
         let started = UnixTime::now() - LOOKUP_WINDOW - Duration::from_secs(60);
@@ -130,7 +122,6 @@ impl Following {
 async fn completion_cleanup_waits_for_the_runs_of_a_merge() {
     let following = following(true, json!([])).await;
     let (manager, workspace) = (&following.manager, &following.workspace);
-    // Without a PR watch, completion cleanup alone decides the removal.
     let (id, pr) = (workspace.id.clone(), following.pr.clone());
     (manager.store)
         .write(move |db| {
@@ -185,7 +176,6 @@ async fn pr_cleanup_waits_for_a_poll_to_see_the_merge() {
         )
         .await
         .unwrap();
-    // The PR sweep has already found every watched PR merged at HEAD.
     let registration = crate::daemon::links::pr::Registration {
         kind: crate::daemon::links::pr::RegistrationKind::Watch {
             urls: vec![following.pr.parse().unwrap()],
@@ -204,7 +194,6 @@ async fn pr_cleanup_waits_for_a_poll_to_see_the_merge() {
     manager.sweep_prs().await.unwrap();
     assert!(workspace.path.exists());
 
-    // The poll that sees the merge starts its lookup, which keeps the space.
     for snapshot in [
         pull(SnapshotState::Open, None),
         pull(SnapshotState::Merged, Some(MERGED)),
@@ -263,7 +252,6 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     manager.spaces.sweep_completed(&**manager).await.unwrap();
     assert!(present().await, "the PR's merge is unseen");
 
-    // The poll that sees the merge looks up its runs until the window ends.
     for snapshot in [
         pull(SnapshotState::Open, None),
         pull(SnapshotState::Merged, Some(MERGED)),
@@ -297,8 +285,6 @@ async fn completion_cleanup_waits_for_a_poll_to_see_a_done_chats_merge() {
     assert!(!present().await);
 }
 
-/// The fixture of [`following`], whose workspace links its PR as opened
-/// instead of watching it.
 async fn opening(watch: bool, runs: Value) -> Following {
     let following = following(watch, runs).await;
     let (id, pr) = (following.workspace.id.clone(), following.pr.clone());
@@ -314,7 +300,6 @@ async fn opening(watch: bool, runs: Value) -> Following {
 }
 
 impl Following {
-    /// Run the background poll of the workspace once.
     async fn poll(&self) {
         let space = LinkSpace::from(self.workspace.clone());
         (self

@@ -23,9 +23,6 @@ use shoal_protocol::{space_names::SpaceSelector, time::UnixTime};
 use shoal_reviews::store;
 use shoal_store::transitions::Transition;
 
-/// A workspace on `topic`, whose forge serves PR 1 from `head_branch` of
-/// `head_repository` at the workspace's HEAD, in a repository whose
-/// `require_for_merge` is `holds`.
 struct Fixture {
     _root: tempfile::TempDir,
     server: shoal_forge::test_support::Server,
@@ -99,8 +96,6 @@ impl Fixture {
         }
     }
 
-    /// Gate a merge of PR 1 that names `head` for `caller`, returning the
-    /// head it then names.
     async fn gate(&self, head: Option<CommitId>, caller: &Caller) -> Result<Option<CommitId>> {
         let mut merge = merge(head);
         let pull = Some("1".parse().unwrap());
@@ -110,8 +105,6 @@ impl Fixture {
         Ok(merge.merge_head().cloned())
     }
 
-    /// The workspace at a commit linked to PR 1 that `shoal review request`
-    /// reviews a fork's PR in, at the PR's head.
     async fn at_pull_head(&self) -> Workspace {
         let repository = self.workspace.repository_id().into();
         let start = crate::protocol::CommitStart::Revision(Some(self.head.to_string()));
@@ -146,14 +139,10 @@ impl Fixture {
         workspace
     }
 
-    /// Record a finished review of the workspace at its HEAD that found
-    /// nothing.
     async fn reviewed(&self) {
         self.reviewed_in(&self.workspace).await;
     }
 
-    /// Record a finished review of `workspace` at the PR's head that found
-    /// nothing.
     async fn reviewed_in(&self, workspace: &Workspace) {
         let (id, head) = (workspace.id.clone(), self.head.clone());
         let write = move |tx: &shoal_store::Write<'_>| {
@@ -194,7 +183,6 @@ fn merge(head: Option<CommitId>) -> Action {
 #[tokio::test]
 async fn an_agents_pr_merge_waits_for_its_owners_review_of_the_head_it_names() {
     let f = Fixture::new("agents", "topic").await;
-    // "agents" leaves the user's merge, and the head it names, alone.
     assert_eq!(f.gate(None, Caller::root()).await.unwrap(), None);
     let agent = f.agent();
     let refused = f.gate(None, &agent).await.unwrap_err().to_string();
@@ -203,7 +191,6 @@ async fn an_agents_pr_merge_waits_for_its_owners_review_of_the_head_it_names() {
     f.reviewed().await;
     let bound = f.gate(None, &agent).await.unwrap();
     assert_eq!(bound, Some(f.head.clone()));
-    // The review covers only the head it reviewed.
     let other = CommitId::from("b".repeat(40));
     f.gate(Some(other), &agent).await.unwrap_err();
 }
@@ -236,7 +223,6 @@ async fn all_holds_the_users_pr_merge_and_binds_it_to_the_reviewed_head() {
     let f = Fixture::new("all", "topic").await;
     let context = f.context();
     let pull = || Some("1".parse().unwrap());
-    // The warning the question shows comes after the gate too.
     let warning = f.manager.links.require_pull_review(
         &*f.manager,
         &context,
@@ -267,7 +253,6 @@ async fn a_pr_whose_branch_no_workspace_owns_is_refused() {
 async fn a_fork_prs_merge_reads_the_reviews_of_the_workspace_at_its_head() {
     let f = Fixture::serving("agents", "topic", "someone/repo").await;
     let agent = f.agent();
-    // The fork's branch is not the workspace's own, whatever its name.
     let refused = f.gate(None, &agent).await.unwrap_err().to_string();
     assert!(refused.contains("shoal review request"), "{refused}");
 
@@ -341,9 +326,7 @@ async fn a_held_auto_merge_needs_a_forge_that_keeps_it_at_the_reviewed_head() {
         .manager
         .links
         .gate_pull_merge(&*f.manager, &context, pull(), &mut auto, &agent);
-    // Forgejo's automatic merge merges whatever head the PR has later.
     gated.await.unwrap_err();
-    // The user's, which the gate does not hold, goes ahead.
     let gated =
         f.manager
             .links

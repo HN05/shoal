@@ -1,4 +1,3 @@
-//! A scripted forge whose issue the tests of issue links assign.
 use crate::daemon::scope::Caller;
 use shoal_protocol::executions::TrackedAgent;
 use std::sync::{Arc, Mutex};
@@ -14,7 +13,6 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_links::issue::Sharing;
 use shoal_protocol::{links::issue::Claim, space_names::SpaceSelector};
 
-/// Which assignee edits the scripted forge refuses.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Refuse {
     Nothing,
@@ -22,11 +20,6 @@ pub(crate) enum Refuse {
     Removing,
 }
 
-/// A Forgejo repository `team/repo` whose open issue 7 starts with the
-/// `assignees` and changes them as edits say, unless it refuses them, where
-/// the user's token signs in as `shoal-user` and the agent's as
-/// `shoal-agent`, and a manager under `config` with a workspace of each of
-/// `names` in a repository that has it as its origin.
 pub(crate) struct Fixture {
     _root: tempfile::TempDir,
     pub(crate) manager: std::sync::Arc<Manager>,
@@ -36,10 +29,8 @@ pub(crate) struct Fixture {
     refuse: Arc<Mutex<Refuse>>,
 }
 
-/// The config that assigns the user's own login.
 pub(crate) const USER: &str = "[issue]\nassign = \"user\"\n";
 
-/// The forge host's setting that gives the agent account a token.
 pub(crate) const AGENT_TOKEN: &str = "agent_token = \"agent\"\n";
 
 impl Fixture {
@@ -47,8 +38,6 @@ impl Fixture {
         Self::start(names, assignees, config, "").await
     }
 
-    /// [`Self::new`] with the forge host's `settings` beside the user's
-    /// token.
     pub(crate) async fn start(
         names: &[&str],
         assignees: &[&str],
@@ -123,34 +112,27 @@ impl Fixture {
         }
     }
 
-    /// Refuse the assignee edits of `change` from now on.
     pub(crate) fn refuse(&self, change: Refuse) {
         *self.refuse.lock().unwrap() = change;
     }
 
-    /// Link issue 7 to `workspace` as assigned, as the user's terminal does.
     pub(crate) async fn link(&self, workspace: &Workspace) -> Vec<String> {
         self.link_as(workspace, Actor::User).await
     }
 
-    /// Link issue 7 to `workspace` as assigned by `assigner`.
     pub(crate) async fn link_as(&self, workspace: &Workspace, assigner: Actor) -> Vec<String> {
         self.link_space(&workspace.id, assigner).await
     }
 
-    /// Link issue 7 to the space `id` as assigned by `assigner`.
     pub(crate) async fn link_space(&self, id: &SpaceId, assigner: Actor) -> Vec<String> {
         let assignment = shoal_links::issue::Assignment::sole(assigner);
         self.claim(id, assignment).await.unwrap()
     }
 
-    /// Link issue 7 to `workspace` as the user's terminal does with `--yes`,
-    /// beside the other spaces that work it.
     pub(crate) async fn link_shared(&self, workspace: &Workspace) -> Vec<String> {
         self.link_shared_as(workspace, Actor::User).await
     }
 
-    /// [`Self::link_shared`] as assigned by `assigner`.
     pub(crate) async fn link_shared_as(
         &self,
         workspace: &Workspace,
@@ -163,7 +145,6 @@ impl Fixture {
         self.claim(&workspace.id, assignment).await.unwrap()
     }
 
-    /// Assign issue 7 to the space `id` as `assignment` says.
     pub(crate) async fn claim(
         &self,
         id: &SpaceId,
@@ -185,7 +166,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Each set of assignees the forge was asked to change to, in order.
     pub(crate) fn changes(&self) -> Vec<Value> {
         let received = self.server.received();
         (received.iter())
@@ -203,8 +183,6 @@ pub(crate) fn logins(names: &[&str]) -> Vec<Value> {
         .collect()
 }
 
-/// Start a tracked agent in `workspace`, which runs until its execution
-/// finishes.
 pub(crate) async fn run_agent(manager: &Manager, workspace: &Workspace) -> ExecutionId {
     let execution = manager
         .agents

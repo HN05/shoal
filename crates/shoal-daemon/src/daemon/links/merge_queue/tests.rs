@@ -39,8 +39,6 @@ const CHECK: &str = "ci / test";
 const CONFIG: &str =
     "[merge]\nmethod = \"rebase\"\n[merge.queue]\nenabled = true\nchecks = [\"ci / test\"]\n";
 
-/// A registered checkout of `team/repo`, whose forge holds `main` and PRs
-/// from the branches `one` and `two`, each adding its own file.
 struct Queue {
     _root: tempfile::TempDir,
     _server: shoal_forge::test_support::Server,
@@ -89,8 +87,6 @@ impl Queue {
         queue
     }
 
-    /// Opens PR `number` from a new branch with one commit adding the file
-    /// `branch`, not yet labelled.
     fn open_pull(&self, number: u64, branch: &str, work: &Path) {
         git(work, &["switch", "--quiet", "-c", branch, "main"]);
         std::fs::write(work.join(branch), format!("{branch}\n")).unwrap();
@@ -150,8 +146,6 @@ impl Queue {
         (self.remote_ref("refs/heads/shoal/queue/main")).expect("the queue holds a batch")
     }
 
-    /// Fails the check on `commit` in Actions run `run`, whose job failed
-    /// at `step` with `log`.
     fn fail(&self, commit: &str, run: u64, step: &str, log: &str) {
         let target = format!("/team/repo/actions/runs/{run}/jobs/0");
         let status = (CHECK.to_owned(), "failure".to_owned(), target);
@@ -178,7 +172,6 @@ impl Queue {
             .insert(commit.to_owned(), vec![status]);
     }
 
-    /// Where PR `number`'s status line places it in the queue.
     async fn place(&self, number: u64) -> Option<QueuePlace> {
         let pull = self.pull(number);
         let host = &self._server.host;
@@ -206,8 +199,6 @@ impl Queue {
     }
 }
 
-/// Gives `manager` the user's and the agent's logins for the forge at
-/// `host`, and registers a checkout of its `team/repo` under `root`.
 async fn register(manager: &Manager, root: &Path, remote: &Path, host: &str) -> RepositoryId {
     configure(
         manager,
@@ -218,8 +209,6 @@ async fn register(manager: &Manager, root: &Path, remote: &Path, host: &str) -> 
     )
     .await;
     let checkout = root.join("repo");
-    // Only the default branch, as a checkout made before the PRs were, so
-    // that a workspace there can take a PR's branch name.
     let remote = remote.to_str().unwrap();
     git(
         root,
@@ -292,8 +281,6 @@ impl Queue {
             .collect()
     }
 
-    /// Commits `file` onto `reference` in the forge's repository through a
-    /// clone, and returns the new commit.
     fn push_commit(&self, reference: &str, file: &str) -> String {
         let clone = self.remote.parent().unwrap().join(format!("clone-{file}"));
         let remote = self.remote.to_str().unwrap();
@@ -359,7 +346,6 @@ async fn a_failed_batch_lands_its_front_half_and_removes_the_pr_at_fault() {
         queue.files_at(&front)
     );
     queue.pass(&front, "success");
-    // PR 2 replayed onto the landed front is the failed batch's commit again.
     queue.drive().await;
 
     assert_eq!(
@@ -615,8 +601,6 @@ async fn a_pr_no_review_covers_waits_while_merges_need_one() {
     assert!(labels.contains(&"merge".to_owned()), "{labels:?}");
 }
 
-/// A machine of the queue's network, with its own checkout of the
-/// repository.
 struct Machine {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -631,15 +615,12 @@ fn own_id() -> MemberId {
 }
 
 impl Queue {
-    /// Joins this machine to a network with another one that may drive the
-    /// queue too, and has each announce the queue and hear the other.
     async fn network(&self) -> Machine {
         let other = self.unheard_network().await;
         self.exchange(&other);
         other
     }
 
-    /// Another machine that registers the repository, in no network.
     async fn machine(&self) -> Machine {
         let (root, manager) = manager().await;
         let repository = register(&manager, root.path(), &self.remote, &self._server.host).await;
@@ -651,8 +632,6 @@ impl Queue {
         }
     }
 
-    /// Joins this machine and another to a network whose hub has told
-    /// neither of the other yet, and has each drive a round.
     async fn unheard_network(&self) -> Machine {
         let other = self.machine().await;
         let own = own_id();
@@ -673,7 +652,6 @@ impl Queue {
         other
     }
 
-    /// Stands in for the hub: each machine hears what both announce now.
     fn exchange(&self, other: &Machine) {
         let own = own_id();
         let machines = [(&self.manager, &own), (&other.manager, &other.id)];
@@ -694,8 +672,6 @@ impl Queue {
         }
     }
 
-    /// The two machines' managers and repositories, the first in rank
-    /// first.
     fn ranked<'a>(&'a self, other: &'a Machine) -> [(&'a Arc<Manager>, &'a RepositoryId); 2] {
         let key = format!("{}/team/repo", self._server.host);
         let drivers = [own_id(), other.id.clone()];
@@ -707,13 +683,10 @@ impl Queue {
         }
     }
 
-    /// Turns on `[review] require_for_merge` on `manager`.
     async fn require_reviews(&self, manager: &Manager) {
         self.require_reviews_reading_as(manager, "agent").await;
     }
 
-    /// Turns on `[review] require_for_merge` on `manager`, whose agent
-    /// account reads with `agent_token`.
     async fn require_reviews_reading_as(&self, manager: &Manager, agent_token: &str) {
         let host = &self._server.host;
         configure(
@@ -756,9 +729,6 @@ async fn the_next_machine_in_rank_lands_a_batch_after_the_grace_period() {
     );
 }
 
-/// Records a review of `workspace` at `head`, finished with nothing found
-/// unless `running`. A review whose reviewer is `workspace` itself reviews
-/// `target` as a top-level reviewer does.
 async fn review(
     manager: &Manager,
     workspace: &SpaceId,
@@ -793,7 +763,6 @@ async fn review(
 }
 
 impl Queue {
-    /// A workspace on `manager` whose branch PR `number` merges.
     async fn owner(
         &self,
         (manager, repository): (&Arc<Manager>, &RepositoryId),
@@ -911,8 +880,6 @@ async fn an_owners_machine_whose_read_failed_keeps_a_reviewers_clearance_from_co
     queue.require_reviews(first.0).await;
     queue.require_reviews_reading_as(second.0, "broken").await;
     queue.state.lock().unwrap().failing_token = Some("broken");
-    // Read, the owner's verdict would clear the PR too: only its machine's
-    // failed read keeps the reviewer from deciding.
     let head = queue.pull(1).head;
     let owner = queue.owner(second, 1).await;
     let someone = SpaceId::from("reviewer");
@@ -961,8 +928,6 @@ async fn a_member_whose_hub_went_away_lands_a_batch_after_the_last_ranks_wait() 
     }
     drive_at(first, start).await;
     assert_ne!(queue.remote_ref("refs/heads/main"), Some(tip.clone()));
-    // It last heard of one other machine, which would rank last after one
-    // grace period.
     drive_at(first, start + rank::GRACE).await;
 
     assert_eq!(queue.remote_ref("refs/heads/main"), Some(tip));
@@ -992,8 +957,6 @@ async fn a_machine_without_the_login_trusts_the_drivers_it_last_heard_while_the_
     assert_eq!(stopped_alerts(&other.manager).await, 0);
 }
 
-/// The updates the PR's space on `manager` has heard, after a background
-/// poll of its items.
 async fn heard(manager: &Arc<Manager>, workspace: &crate::model::Workspace) -> Vec<Update> {
     let selector = SpaceSelector::id(&workspace.id);
     let space = (manager.links.link_space(&**manager, &selector).await).unwrap();
@@ -1015,8 +978,6 @@ async fn the_space_of_a_pr_on_another_machine_hears_how_its_candidate_failed() {
     let url = format!("http://{}/team/repo/pulls/1", queue._server.host);
     register_watch(&other.manager, &workspace.id, &url).await;
     assert_eq!(heard(&other.manager, &workspace).await, []);
-    // On a moved default branch, the candidate is a new commit, not the
-    // PR's head.
     queue.push_commit("refs/heads/main", "moved");
     queue.label(1, USER);
     queue.drive().await;
@@ -1043,8 +1004,6 @@ async fn the_space_of_a_pr_on_another_machine_hears_how_its_candidate_failed() {
 }
 
 impl Queue {
-    /// Starts Actions run `number` on `commit`, as a push of the queue
-    /// branch does.
     fn start_run(&self, number: u64, commit: &str, status: &'static str) {
         let run = QueueRun {
             commit: commit.to_owned(),
@@ -1084,7 +1043,6 @@ async fn a_pr_labelled_again_after_its_run_was_cancelled_lands() {
     queue.label(1, USER);
     queue.drive().await;
     let tip = queue.queue_tip();
-    // The PR sits on main's head, so its candidate is its own head commit.
     assert_eq!(tip, queue.pull(1).head);
     queue.start_run(7, &tip, "running");
     queue.unlabel_by_user(1);

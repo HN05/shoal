@@ -133,7 +133,6 @@ async fn agent_messages_end_a_watch_before_item_activity() {
         .create_workspace(&repo.id, "messages".into(), None, None, None)
         .await
         .unwrap();
-    // Waiting would fail without a linked PR; a queued message answers first.
     manager
         .coordination
         .send_space_message(
@@ -188,7 +187,6 @@ async fn agent_messages_end_a_watch_before_item_activity() {
     assert_eq!(messages[0].message, "Stop the dev server");
 }
 
-/// A snapshot in `state` whose record, as a store keeps it, is `record`.
 fn stored(state: SnapshotState, record: Value) -> Snapshot {
     serde_json::from_value::<Snapshot>(record)
         .unwrap()
@@ -232,7 +230,6 @@ async fn background_activity_queues_for_the_agents_hooks() {
         )
         .await
         .unwrap();
-    // Handing them to the agent's hook replaces the running watch.
     let watch = manager.links.waits().start(&workspace.id);
     let delivered = manager
         .links
@@ -296,8 +293,6 @@ async fn a_chats_hooks_receive_the_activity_on_its_items() {
         .await
         .unwrap();
     assert_eq!(woken.updates[0].kind, UpdateKind::Comment);
-    // A watch in the chat yields to its hook's delivery, which hands over
-    // the same update once acknowledged.
     let watch = manager.links.waits().start(&chat.id);
     let delivered = manager
         .links
@@ -384,7 +379,6 @@ async fn a_chat_receives_the_activity_of_the_workspaces_below_it_without_an_agen
             .unwrap()
             .len()
     };
-    // A newer watch in the workspace below keeps what the chat acknowledges.
     let worker_wait = manager.links.waits().start(&worker.id);
     manager
         .links
@@ -393,7 +387,6 @@ async fn a_chat_receives_the_activity_of_the_workspaces_below_it_without_an_agen
         .unwrap();
     assert_eq!(pending().await, 1);
     drop(worker_wait);
-    // And a newer wait in the chat keeps what the workspace acknowledges.
     let chat_wait = manager.links.waits().start(&chat.id);
     manager
         .links
@@ -447,8 +440,6 @@ async fn a_chat_without_a_repository_waits_for_the_activity_below_it() {
         .await
         .unwrap();
     register_watch(&manager, &below.id, PR.as_str()).await;
-    // Without items of its own to look up, the chat's wake hook waits for
-    // what is queued for the workspace below it, which has no agent.
     let waiting = tokio::spawn({
         let (manager, chat) = (manager.clone(), chat.id.clone());
         async move {
@@ -473,8 +464,6 @@ async fn a_chat_without_a_repository_waits_for_the_activity_below_it() {
     assert_eq!(woken.updates[0].workspace.as_deref(), Some("below"));
 }
 
-/// A chat without a repository, as `start --mode orchestrate` starts one,
-/// with a workspace below it that has no agent and links `PR` and `ISSUE`.
 async fn chat_above_linked_workspace(manager: &Arc<Manager>, root: &std::path::Path) -> SpaceId {
     let repo_path = repository(root, "repo");
     let repo = manager
@@ -537,7 +526,6 @@ async fn a_chat_without_a_repository_watches_one_kind_below_it() {
     let urls: Vec<_> = issues.updates.iter().map(|update| &update.url).collect();
     assert_eq!(urls, [ISSUE.as_str()]);
     assert_eq!(issues.updates[0].workspace.as_deref(), Some("below"));
-    // Nothing below links a run, so a watch of runs would wait forever.
     let runs = manager
         .links
         .wait_items(&**manager, &chat, &watch(LinkKind::Ci), None, Some(60))
@@ -586,7 +574,6 @@ async fn hook_delivery_does_not_wait_for_the_pr_gate() {
         .await
         .unwrap();
     let delivery = queued.updates[0].delivery.clone();
-    // Cleanup holds the gate across forge requests and removals.
     let gate = manager.claims.space_items([&workspace.id]).await.unwrap();
     let delivered = manager
         .links
@@ -657,8 +644,6 @@ async fn hook_delivery_waits_only_for_the_workspaces_it_reads() {
     assert_eq!(delivered.updates.len(), 1);
     assert_eq!(delivered.updates[0].workspace.as_deref(), Some("child"));
     drop(unrelated);
-    // The parent's agent receives the child's updates, so delivery waits
-    // for work on the child.
     let read = manager.claims.space_items([&child.id]).await.unwrap();
     let delivered = manager
         .links
@@ -711,19 +696,16 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
     for (workspace, url) in watched {
         register_watch(&manager, &workspace.id, url).await;
     }
-    // The parent links no PR, but its children do.
     let prs = Selection {
         kind: Some(LinkKind::Pr),
         input: None,
     };
-    // A poll records the parent's own observations without refusing the kind.
     let quiet = manager
         .links
         .poll_item_activity(&*manager, &parent.id, &prs, None)
         .await
         .unwrap();
     assert!(quiet.is_empty());
-    // Queued updates end a wait at once; the timeout only guards a hang.
     let watch = |selection: Selection| {
         let manager = &manager;
         let id = parent.id.clone();
@@ -753,7 +735,6 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
             .await
             .unwrap();
     }
-    // The child's branch reports files changed on both sides beside its PR.
     let changed = branch_conflicts(
         Ok(crate::model::ConflictCheck {
             workspace_id: child.id.clone(),
@@ -796,14 +777,11 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
             (Some("grandchild"), GRANDCHILD_PR.as_str())
         ]
     );
-    // An unfiltered watch of the parent reports them as well; one of PRs
-    // leaves out the branch.
     let unfiltered = watch(Selection::default()).await.unwrap();
     assert_eq!(unfiltered.updates.len(), 3);
     let filtered = watch(prs.clone()).await.unwrap();
     assert_eq!(filtered.updates.len(), 2);
 
-    // An agent of the child's own takes over the child's subtree.
     manager
         .agents
         .set_agent_state(
@@ -866,7 +844,6 @@ async fn child_activity_reaches_the_parents_agent_until_the_child_has_its_own() 
     );
 }
 
-/// The alerts of `kind` queued for the agent of the space `id`.
 async fn alerts_of(
     manager: &Manager,
     id: &SpaceId,
@@ -925,8 +902,6 @@ async fn a_child_agents_merged_pr_reaches_the_parents_agent_once() {
         pending.push(follow_ups);
     }
     let kind = crate::daemon::alerts::AlertKind::PrEnded;
-    // The polls' commits recorded the alert before any follow-up ran, as for
-    // a daemon that stops once they commit.
     let told = alerts_of(&manager, &parent.id, kind).await;
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains(CHILD_PR.as_str()), "{}", told[0]);
@@ -982,7 +957,6 @@ async fn a_merged_pr_below_a_coordinator_on_another_machine_waits_in_the_outbox(
             .record_background_activity(&*manager, &child.id, observed)
             .await
             .unwrap();
-        // A daemon that stops once the poll commits runs none of them.
         drop(follow_ups);
     }
 
@@ -1054,7 +1028,6 @@ async fn acknowledging_child_updates_leaves_them_to_a_running_child_wait() {
         .iter()
         .map(|update| update.delivery.clone())
         .collect::<Vec<_>>();
-    // A newer watch in the parent receives the child's updates as well.
     let parent_wait = manager.links.waits().start(&parent.id);
     manager
         .links
@@ -1074,7 +1047,6 @@ async fn acknowledging_child_updates_leaves_them_to_a_running_child_wait() {
         1
     );
     drop(parent_wait);
-    // A watch in the child starts before the parent acknowledges.
     let child_wait = manager.links.waits().start(&child.id);
     manager
         .links
@@ -1097,8 +1069,6 @@ async fn acknowledging_child_updates_leaves_them_to_a_running_child_wait() {
         1
     );
     drop(child_wait);
-    // A watch in the child itself, acknowledged while a newer parent
-    // watch runs, leaves the parent's watch the child's updates.
     let parent_wait = manager.links.waits().start(&parent.id);
     manager
         .links
@@ -1171,7 +1141,6 @@ async fn hook_responses_fit_messages_and_updates_together() {
         })
         .await
         .unwrap();
-    // As many unread messages as a workspace holds.
     for n in 0..50 {
         manager
             .coordination
@@ -1357,7 +1326,6 @@ async fn agent_wakes_are_due_while_an_idle_agent_has_updates() {
                 .await
         })
     };
-    // A hang guard only: each wait ends on the change before it.
     let finish = |task: tokio::task::JoinHandle<Result<()>>| async {
         guard("the wake wait", task).await.unwrap().unwrap();
     };
@@ -1435,12 +1403,9 @@ async fn a_hooked_agent_is_due_a_wake_once_no_wait_has_run_for_a_while() {
             .await
             .unwrap()
     };
-    // Its hook waits for the updates once its turn ends.
     assert!(!due().await);
     tokio::time::pause();
     tokio::time::advance(UNWATCHED_WAKE_DELAY).await;
-    // A long turn without a delivery leaves no wait either, until its hook
-    // starts.
     assert!(!due().await);
     let id = workspace.id.clone();
     let delay = UNWATCHED_WAKE_DELAY.as_secs();
@@ -1463,17 +1428,12 @@ async fn a_hooked_agent_is_due_a_wake_once_no_wait_has_run_for_a_while() {
     assert!(due().await);
 }
 
-/// A scripted forge's issue 7, whose agent account has a token, linked to
-/// its one workspace by the user.
 async fn assigned_issue() -> Fixture {
     let fixture = Fixture::start(&["fix"], &[], "", AGENT_TOKEN).await;
     fixture.link(&fixture.workspaces[0]).await;
     fixture
 }
 
-/// What the watch of `fixture`'s workspace reports of its issue 7, read
-/// with `assignees` by a poll that started `seconds` from now, after every
-/// change so far.
 async fn observe_issue(fixture: &Fixture, assignees: &[&str], seconds: u64) -> Vec<Update> {
     let url = format!("http://{}/team/repo/issues/7", fixture.server.host);
     let snapshot = stored(
@@ -1497,7 +1457,6 @@ async fn observe_issue(fixture: &Fixture, assignees: &[&str], seconds: u64) -> V
     .unwrap()
 }
 
-/// The one update of `updates`, an edit that names `login`.
 fn edit_naming(updates: &[Update], login: &str) {
     let [edited] = updates else {
         panic!("{updates:?}");
@@ -1526,7 +1485,6 @@ async fn the_agent_account_done_takes_off_is_the_spaces_own_change() {
     manager.links.settle_requested_agents(&**manager).await;
     assert_eq!(fixture.changes().last(), Some(&json!([])));
     assert!(observe_issue(&fixture, &[], 2).await.is_empty());
-    // The same change made on the forge is someone else's.
     edit_naming(
         &observe_issue(&fixture, &["shoal-agent"], 3).await,
         "shoal-agent",
@@ -1568,7 +1526,6 @@ async fn a_coordinators_own_edit_reaches_only_a_child_agent() {
     };
     let observe = |base: &str| {
         let observation = vec![(CHILD_PR.as_str().into(), based(base))];
-        // Each poll starts after the changes before it.
         let later = UnixTime::now() + Duration::from_secs(1);
         manager.links.queue_background_updates(
             &*manager,
@@ -1624,8 +1581,6 @@ async fn a_coordinators_own_edit_reaches_only_a_child_agent() {
         .await
         .unwrap();
 
-    // A change of the parent's keeps the child's polls out until its
-    // cursors know it, whether or not the child has an agent by then.
     let child_gate_held = || async {
         let _gate = manager
             .links
@@ -1638,13 +1593,10 @@ async fn a_coordinators_own_edit_reaches_only_a_child_agent() {
             .unwrap()
     };
     assert!(child_gate_held().await);
-    // The parent retargets the child's PR; the child's activity reaches the
-    // parent, which does not hear its own change back.
     retarget("main", "feature").await;
     observe("feature").await.unwrap();
     assert!(delivered(parent.id.clone()).await.is_empty());
 
-    // Once the child has an agent of its own, that agent hears of it.
     manager
         .agents
         .set_agent_state(
@@ -1706,7 +1658,6 @@ async fn messages_for_the_next_turn_come_with_the_next_updates() {
         )
         .await
         .unwrap();
-    // A message that wakes the agent would end the wait on its own.
     let updates = manager
         .wait_prs(workspace.id.as_str(), Some(60))
         .await
@@ -1754,9 +1705,6 @@ async fn messages_queued_during_a_wait_come_with_its_updates() {
         )
         .await
         .unwrap();
-    // Claiming the child's items stops the wait's poll, which finds the
-    // child's update pending and claims the parent's items with the
-    // child's, after the wait read its messages.
     let held = manager.claims.space_items([&child.id]).await.unwrap();
     let wait = tokio::spawn({
         let manager = manager.clone();
@@ -1807,7 +1755,6 @@ async fn recorded_updates_count_while_the_pr_gate_is_held() {
         )
         .await
         .unwrap();
-    // Cleanup holds the gate while it decides whether updates wait.
     let _claim = manager.claims.space_items([&workspace.id]).await.unwrap();
     assert_eq!(
         manager
@@ -1834,7 +1781,6 @@ async fn unfiltered_waits_without_an_assigned_pr_report_new_branch_conflicts() {
         .unwrap();
     let all = Selection::default();
 
-    // A linked PR's forge reports conflicts instead.
     register_watch(&manager, &workspace.id, PR.as_str()).await;
     let conflicting = branch_conflicts(
         Ok(crate::model::ConflictCheck {
@@ -1911,7 +1857,6 @@ async fn unfiltered_waits_without_an_assigned_pr_report_new_branch_conflicts() {
         .await;
     assert!(polled.is_err());
 
-    // A related PR leaves local branch conflicts to the watch.
     super::test_support::relate_pr(&manager, &workspace.id, PR.as_str()).await;
     let id = workspace.id.clone();
     manager
@@ -1988,8 +1933,6 @@ async fn sensitive_files_changed_on_both_sides_are_reported_beside_a_linked_pr()
         "{message}"
     );
 
-    // The forge reports the PR's conflicts, so the branch reports the rest,
-    // from a watch and from the background poll.
     let linked = &workspaces[1];
     register_watch(&manager, &linked.id, PR.as_str()).await;
     let space = manager
@@ -2054,7 +1997,6 @@ async fn a_stalled_worktree_ends_the_background_branch_check_at_once_reporting_n
     tokio::time::resume();
     assert!(stalled.is_err());
 
-    // Even reading which files the repository lists waits for the worktree.
     let space = manager
         .links
         .link_space(&*manager, &SpaceSelector::id(&workspace.id))
@@ -2099,7 +2041,6 @@ async fn a_done_workspace_records_no_branch_check() {
         .unwrap();
     register_watch(&manager, &workspace.id, PR.as_str()).await;
     let selector = SpaceSelector::id(&workspace.id);
-    // A poll in flight read the space before its completion.
     let space = manager
         .links
         .link_space(&*manager, &selector)
@@ -2110,7 +2051,6 @@ async fn a_done_workspace_records_no_branch_check() {
         .mark_space_done(&*manager, &selector, Done::default(), &Attacher::User)
         .await
         .unwrap();
-    // A broken worktree would fail the check, waking the agent.
     std::fs::write(workspace.path.join(".git"), "not a gitdir\n").unwrap();
 
     let _ = manager
@@ -2146,7 +2086,6 @@ async fn branch_conflicts_with_a_target_that_has_heads_changes_are_not_reported(
         .unwrap();
     std::fs::write(workspace.path.join("tracked"), "workspace\n").unwrap();
     crate::daemon::test_support::commit(&workspace.path, "tracked");
-    // The default branch takes the commit under a new SHA, then edits it.
     std::fs::write(repo_path.join("other"), "main\n").unwrap();
     crate::daemon::test_support::commit(&repo_path, "other");
     crate::daemon::test_support::git(
@@ -2222,7 +2161,6 @@ async fn branch_conflicts_of_work_integrated_elsewhere_are_not_reported() {
             .poll_item_activity(&*manager, &workspace.id, &all, None)
     };
     assert!(poll().await.unwrap().is_empty());
-    // Withdrawing the completion reports the conflict again.
     manager
         .spaces
         .undo_space_done(&*manager, &SpaceSelector::id(&workspace.id))
@@ -2248,7 +2186,6 @@ fn resolved_branch(workspace_id: &SpaceId) -> Snapshot {
     )
 }
 
-/// A workspace whose repository holds agent messages for a minute.
 async fn settling_workspace(root: &tempfile::TempDir, manager: &Manager) -> Workspace {
     let repo_path = repository(root.path(), "repo");
     let repo = manager
@@ -2369,8 +2306,6 @@ async fn a_held_claim_delays_a_wake_but_keeps_an_issued_one_due() {
             .await
             .unwrap()
     );
-    // Cleanup taking the gate after the prompt does not make the agent
-    // look finished with the updates it was prompted for.
     assert!(
         manager
             .wake_updates_due(&space, WakePhase::Prompted)
@@ -2408,8 +2343,6 @@ async fn a_check_for_deliverable_updates_leaves_the_dispatcher_asleep() {
         .await
         .unwrap();
     let space = Space::from(workspace);
-    // The store runs what is queued in order, so the claims recording the
-    // activity released are stored once this read returns.
     manager.store.read(|_| Ok(())).await.unwrap();
     let (mut admission, mut preparations) =
         shoal_agents::queued_starts::watch_inputs(&manager.agents, &*manager);
@@ -2417,8 +2350,6 @@ async fn a_check_for_deliverable_updates_leaves_the_dispatcher_asleep() {
     let due = manager.wake_updates_due(&space, WakePhase::Arming).await;
 
     assert!(due.unwrap(), "the recorded update is deliverable");
-    // A change of its inputs would wake the dispatcher that asked, which
-    // asks again.
     assert_eq!(admission.drain(), None);
     assert_eq!(preparations.drain(), None);
 }
@@ -2441,7 +2372,6 @@ async fn a_stopped_chat_is_polled_as_a_workspace_is() {
         )
         .await
         .unwrap();
-    // Its agent stops, as Shoal stops one that sleeps.
     let id = chat.id.clone();
     (manager.store)
         .write(move |db| {

@@ -18,8 +18,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace whose `version`, listed as sensitive, the default branch
-/// changed too, checked once.
 async fn changed_on_both_sides() -> (
     tempfile::TempDir,
     std::sync::Arc<Manager>,
@@ -43,7 +41,6 @@ async fn changed_on_both_sides() -> (
         .create_workspace(&repo_id, "topic".into(), None, None, None)
         .await
         .unwrap();
-    // Unlike the workspace's, the default branch's change follows another.
     fs::write(repo.join("other"), "main\n").unwrap();
     commit(&repo, "other");
     for dir in [&workspace.path, &repo] {
@@ -180,7 +177,6 @@ async fn a_pr_finds_the_record_of_the_workspace_that_links_it() {
         (found.target.as_str(), found.files.as_slice()),
         ("main", &["version".to_owned()][..])
     );
-    // A PR into another branch merges nothing the check of main found.
     assert!(warning("pr7".into(), recorded, &into("release")).is_none());
 }
 
@@ -196,7 +192,6 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
     let context = RepoTarget::from(crate::protocol::ItemContext::space(SpaceSelector::id(
         &workspace.id,
     )));
-    // Nothing links PR 7, so merging it warns about nothing.
     let confirmed = ConfirmedWarning {
         warning: Some(MergeWarning {
             subject: "pr7".into(),
@@ -242,8 +237,6 @@ async fn a_merge_is_refused_once_its_warning_is_not_the_one_confirmed() {
     assert!(refused.to_string().contains("only a merge"), "{refused}");
 }
 
-/// Watch the PR at `url` for the workspace `id`, its one linked PR, in
-/// `store`, from a thread outside the runtime `runtime` drives.
 fn link_pull(
     runtime: &tokio::runtime::Handle,
     store: &shoal_store::Store,
@@ -276,8 +269,6 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
     let host = std::sync::Arc::new(std::sync::OnceLock::<String>::new());
     let served = host.clone();
     let reads = std::sync::atomic::AtomicUsize::new(0);
-    // Answering the merge's read of PR 1's warning, the second after the
-    // user's, links PR 2 instead.
     let server = shoal_forge::test_support::Server::start(move |request| {
         let read = request.line == "GET /api/v1/repos/team/repo/pulls/1";
         if read && reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
@@ -336,7 +327,6 @@ async fn a_confirmed_merge_keeps_the_pr_whose_warning_it_read() {
         head: None,
     };
     let confirmed = ConfirmedWarning { warning };
-    // Whatever the forge answers after the merge, it merged PR 1.
     let _ = (manager.links.confirmed_merge(
         &*manager,
         &context,
@@ -423,7 +413,6 @@ async fn a_merge_binds_the_head_the_pr_has_unless_it_names_one() {
             .ends_with(&format!(" at {head} by merge"))
     );
     assert_eq!(read.merge_head(), Some(&head));
-    // A merge that names its head, as an approval bound it, keeps it.
     let named = CommitId::from("b".repeat(40));
     let mut kept = merge(Some(named.clone()));
     let subject = manager.links.bind_merge(
@@ -441,9 +430,6 @@ async fn a_merge_binds_the_head_the_pr_has_unless_it_names_one() {
     );
     assert_eq!(kept.merge_head(), Some(&named));
 
-    // A merge without a method binds the configured one, and a squash its
-    // message, so a retry by another method or message needs another
-    // decision.
     let mut squash = Action::Merge {
         method: None,
         message: Some("Fix login\n\nWhy".into()),
@@ -469,7 +455,6 @@ async fn a_merge_binds_the_head_the_pr_has_unless_it_names_one() {
         method,
         Some(crate::forge::items::action::MergeMethod::Squash)
     );
-    // Another body under the same first line is another merge to approve.
     let mut reworded = Action::Merge {
         method: None,
         message: Some("Fix login\n\nAnother reason".into()),

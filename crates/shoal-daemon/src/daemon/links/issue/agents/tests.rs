@@ -12,7 +12,6 @@ use shoal_protocol::executions::Stage;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A fixture whose agent account has a token, under `config`.
 async fn agents(names: &[&str], assignees: &[&str], config: &str) -> Fixture {
     Fixture::start(names, assignees, config, AGENT_TOKEN).await
 }
@@ -41,7 +40,6 @@ async fn the_agent_account_stays_while_another_agent_works_the_issue() {
     fixture.link_shared_as(second, Actor::Agent).await;
     assert!(fixture.unlink(first).await.is_empty());
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
-    // Removing the last space whose agent works it takes it off.
     remove(&fixture, second).await;
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
 }
@@ -70,8 +68,6 @@ async fn a_moved_space_leaves_the_agent_account_to_the_other_machine() {
     assert_eq!(fixture.changes(), [json!(["shoal-agent"])]);
 }
 
-/// Save the stop of the agent `execution` ran in `workspace`, with a
-/// restore request when Shoal stopped it to restore it on its own.
 async fn save_stop(
     manager: &Manager,
     workspace: &Workspace,
@@ -211,7 +207,6 @@ async fn a_queued_launch_puts_the_agent_account_on_until_cancelled() {
     let fixture = agents(&["fix", "first"], &[], "").await;
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
     fixture.link(workspace).await;
-    // The launch waits for another workspace to finish.
     let blocker = shoal_protocol::progress::Blocker::Space(fixture.workspaces[1].id.to_string());
     let request = crate::model::QueueRequest {
         blockers: vec![blocker],
@@ -242,7 +237,6 @@ async fn forgetting_a_stopped_agent_leaves_the_issue_it_gave_up() {
         .forget_saved_for_test(&**manager, std::slice::from_ref(&execution))
         .await
         .unwrap();
-    // Another space's link settles the issue again.
     fixture.link_shared(&fixture.workspaces[1]).await;
     assert_eq!(fixture.changes(), [json!(["shoal-agent"]), json!([])]);
 }
@@ -253,7 +247,6 @@ async fn a_forgotten_agent_execution_gives_up_the_issue() {
     let (manager, workspace) = (&fixture.manager, &fixture.workspaces[0]);
     fixture.link_as(workspace, Actor::Agent).await;
     let execution = run_agent(manager, workspace).await;
-    // As after a reboot, whose processes ran in an earlier boot.
     manager
         .agents
         .forget_execution(&**manager, &execution)

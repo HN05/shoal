@@ -72,7 +72,6 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
         .unwrap_err();
     assert_eq!(sent(), ["GET /api/v3/repos/team/repo"]);
 
-    // A proposed write waits for its approval, which lets it go once.
     let permissions = |api_writes: &str| {
         let config = format!("[permissions]\napi_writes = '{api_writes}'\n");
         manager.write_local_config(&repo.id, Some(config))
@@ -110,7 +109,6 @@ async fn agents_read_as_their_account_and_write_only_when_allowed() {
         .unwrap();
     assert_eq!(sent()[2], "PATCH /api/v3/repos/team/repo");
 
-    // Another repository is only read, whatever the workspace's allows.
     let read = manager
         .links
         .forge_api(
@@ -188,7 +186,6 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
         body: None,
     };
 
-    // Its agent reads as the agent account, as a workspace's does.
     manager
         .links
         .forge_api(&*manager, &context, &request(HttpMethod::Get), &caller)
@@ -221,7 +218,6 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
         )
         .await
         .unwrap_err();
-    // The user's own command in the chat sends with the user's login.
     manager
         .links
         .forge_api(
@@ -252,7 +248,6 @@ async fn a_chats_agent_reads_as_its_account_and_writes_only_when_allowed() {
     );
 }
 
-/// `context` naming the repository `team/tool` on its forge.
 fn tool(context: &RepoTarget) -> RepoTarget {
     RepoTarget {
         repository: Some("team/tool".into()),

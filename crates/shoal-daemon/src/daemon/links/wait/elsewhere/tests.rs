@@ -20,12 +20,8 @@ use shoal_protocol::{
     space_names::SpaceSelector,
 };
 
-/// A public key, as the store keeps one.
 const KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
-/// A workspace below `away`, a space with an agent on the offline machine
-/// `desk`, and one split from it, neither with an agent, on the hub's own
-/// machine.
 async fn below_elsewhere(manager: &Manager, root: &std::path::Path) -> (Workspace, Workspace) {
     configure(manager, "[machine.hub]\nenabled = true\n").await;
     let checkout = repository(root, "repo");
@@ -67,8 +63,6 @@ async fn below_elsewhere(manager: &Manager, root: &std::path::Path) -> (Workspac
     (child, grandchild)
 }
 
-/// Queue an update of `url` whose message is `message` on the cursor of
-/// the space `id`, which watches it.
 async fn queue_comment(manager: &Manager, id: &SpaceId, url: &str, message: String) {
     register_watch(manager, id, url).await;
     let update = Update {
@@ -87,7 +81,6 @@ async fn queue_comment(manager: &Manager, id: &SpaceId, url: &str, message: Stri
     .unwrap();
 }
 
-/// What the hub holds for the offline machine `desk` to tell, oldest first.
 async fn held(manager: &Manager) -> Vec<Told> {
     let calls = shoal_hub::test_support::held_calls(&manager.store.state());
     (calls.into_iter())
@@ -99,7 +92,6 @@ async fn held(manager: &Manager) -> Vec<Told> {
         .collect()
 }
 
-/// The space each event in `told` is about.
 fn about(told: &[Told]) -> Vec<SpaceId> {
     let about = told
         .iter()
@@ -122,8 +114,6 @@ async fn the_hub_holds_the_activity_of_spaces_below_an_offline_coordinator() -> 
         assert_eq!(told.above, SpaceId::from("away"));
         assert!(text(told).contains(url.as_str()), "{}", text(told));
     }
-    // Taken by the hub, they leave the cursors, so the next sweep sends
-    // them no more.
     manager.links.pass_up_delegated_activity(&*manager).await?;
     assert_eq!(held(&manager).await.len(), 2);
     Ok(())
@@ -175,7 +165,6 @@ async fn a_space_with_its_own_agent_keeps_its_activity() -> Result<()> {
 async fn activity_stays_on_the_cursor_while_the_hub_cannot_be_reached() -> Result<()> {
     let (root, manager) = manager().await;
     let (child, _) = below_elsewhere(&manager, root.path()).await;
-    // A member whose link is down, rather than the hub.
     configure(&manager, "").await;
     (manager.store)
         .write(|tx| {
@@ -200,7 +189,6 @@ async fn activity_stays_on_the_cursor_while_the_hub_cannot_be_reached() -> Resul
     Ok(())
 }
 
-/// The text `told` tells.
 fn text(told: &shoal_protocol::hub::routing::Told) -> String {
     told.record.texts().1
 }

@@ -1,4 +1,3 @@
-//! The PR watches spaces opt into, and the merges the user acknowledged.
 use anyhow::{Context, Result, ensure};
 use shoal_daemon_base::forge_access::ForgeHosts;
 use shoal_daemon_base::workspace_heads::current_head;
@@ -16,21 +15,14 @@ use shoal_forge::{RepoRequests, activity::status::StatusRequests, transport::acc
 pub(crate) use shoal_protocol::links::pr::Action;
 pub(crate) use shoal_protocol::links::pr::{Registration, RegistrationKind};
 
-/// Prefixes errors from moving stacked workspaces, which a later sweep clears.
 const STACK_ERROR: &str = "could not move the workspaces stacked on it";
 
 impl Manager {
-    /// Watches survive restarts. A failed lookup never counts as a merge and a
-    /// failed removal keeps its registration and ownership records for retry.
-    /// Each workspace's item claim, and those of the workspaces stacked on it,
-    /// are held only while that workspace is handled. A failure in one
-    /// workspace does not skip the others.
     pub async fn sweep_prs(&self) -> Result<()> {
         let mut failed = crate::daemon::cleanup::SpaceFailures::default();
         // The space that holds a base stays until the base's stack moved, so
         // one that can go then goes in this sweep.
         for (holder, base) in self.spaces.bases_held_elsewhere() {
-            // The worktree or the space's access may have gone since.
             let Ok(held) = self.spaces.workspace_in(&holder, &base).await else {
                 continue;
             };
@@ -50,9 +42,6 @@ impl Manager {
         failed.into_result()
     }
 
-    /// Advances the stack of a worktree whose watched PR a space holds that
-    /// works elsewhere. The worktree stays. A failed merge lookup, which the
-    /// next sweep repeats, is `Ok(Some(_))`.
     async fn advance_held_base(&self, listed: &Workspace) -> Result<Option<anyhow::Error>> {
         if self.links.pr_registration(&listed.id)?.is_none() || self.pr_sweep_skips(listed).await? {
             return Ok(None);
@@ -88,11 +77,6 @@ impl Manager {
         }
     }
 
-    /// Whether the PR sweep skips `listed`, as
-    /// [`crate::daemon::file_access::FileAccess::sweep_skips`] tells of it or
-    /// of a workspace stacked on it: restacking runs Git there, which may be
-    /// in another directory. One the sweep removed since the listing is
-    /// passed over.
     async fn pr_sweep_skips(&self, listed: &Workspace) -> Result<bool> {
         if self
             .file_access
@@ -113,9 +97,6 @@ impl Manager {
         Ok(false)
     }
 
-    /// The `listed` workspace, read again under its item claim and those of the
-    /// workspaces stacked on it, while it is ready. One that had a workspace
-    /// stacked on it since the listing waits for the next sweep.
     async fn claim_for_pr_sweep(&self, listed: &Workspace) -> Result<Option<(Workspace, Claim)>> {
         let guard = self.claim_stack(listed).await?;
         let Some(workspace) = self
@@ -135,9 +116,8 @@ impl Manager {
         self.claims.space_items(ids).await
     }
 
-    /// Advance the workspace's stack and remove it once its watched PRs are
-    /// complete. The caller holds its item claim and those of the workspaces
-    /// stacked on it.
+    /// The caller holds the item claims of the workspace and of those stacked on
+    /// it.
     async fn sweep_workspace_prs(&self, workspace: &Workspace) -> Result<()> {
         let mut registration = match self.links.pr_registration(&workspace.id) {
             Ok(Some(registration)) => registration,
@@ -155,7 +135,6 @@ impl Manager {
                 .await;
             }
         };
-        // A base stays until its stacked workspaces moved; a failure retries next sweep.
         let restacked = self
             .links
             .advance_stack(self, workspace, &registration.kind)
@@ -165,15 +144,12 @@ impl Manager {
             self.save_registration(&workspace.id, &registration).await?;
             return Ok(());
         }
-        // A repository that disabled PR cleanup keeps its watches waiting;
-        // unreadable config is recorded like a failed lookup.
         let settings = self.repositories.workspace_settings(self, workspace).await;
         if restacked.is_ok()
             && settings
                 .as_ref()
                 .is_ok_and(|settings| !settings.cleanup.pr.enabled)
         {
-            // This sweep resolved any stored stack error; others stay.
             if registration
                 .error
                 .as_deref()
@@ -184,7 +160,6 @@ impl Manager {
             }
             return Ok(());
         }
-        // `Ok(true)` once the workspace is removed; `Ok(false)` while the PR is open.
         let result: Result<bool> = async {
             restacked.context(STACK_ERROR)?;
             settings?;
@@ -263,7 +238,6 @@ impl Manager {
                     );
                     return Ok(true);
                 }
-                // Only an explicit done is waited on; merged cleanup covers the rest.
                 let Some(completion) = self.spaces.completion(&workspace.id).await? else {
                     return Ok(false);
                 };
@@ -316,15 +290,12 @@ impl Manager {
     }
 }
 
-/// Whether the base is ready and nothing was stacked on it since `listed`.
 fn ready_for_sweep(base: &Workspace, listed: &Workspace) -> bool {
     let unchanged =
         (base.stacked_worktrees.iter()).all(|stacked| listed.stacked_worktrees.contains(stacked));
     unchanged && base.state == crate::state::WorkspaceState::Ready
 }
 
-/// Look up each watched PR concurrently from the workspace's origin
-/// `remote`, as read from its worktree; a failure stays on its PR.
 pub(crate) async fn watched(
     hosts: &ForgeHosts<'_>,
     account: &Account,
@@ -355,8 +326,6 @@ pub(crate) async fn watched(
     }
 }
 
-/// The origin `remote` a worktree read gave, or why a lookup that needs it
-/// fails, saying `missing` when the worktree has none.
 pub(crate) fn origin<'a>(
     remote: &'a Result<Option<String>>,
     missing: &'static str,

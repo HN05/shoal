@@ -1,5 +1,3 @@
-//! Whether an idle agent is due a wake for its messages or the updates
-//! queued for it, for a launcher whose agent has no hook to wake it.
 use std::time::Duration;
 
 use anyhow::Result;
@@ -14,13 +12,9 @@ use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 use shoal_links::wait::poll::POLL_INTERVAL;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// How long no wait may run for an idle agent's updates before its wake hook
-/// counts as gone: longer than the hook waits between attempts of a wait
-/// that keeps failing.
+/// Longer than the hook waits between attempts of a wait that keeps failing.
 pub(super) const UNWATCHED_WAKE_DELAY: Duration = Duration::from_secs(3 * 60);
 
-/// Which side of a wake a wait looks for: one to fall due, before its agent
-/// is prompted, or the prompted agent to take what it was due.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum WakePhase {
     Arming,
@@ -28,8 +22,6 @@ pub(super) enum WakePhase {
 }
 
 impl WakePhase {
-    /// The phase of a wait that returns once whether a wake is due matches
-    /// `due`.
     fn waiting_for(due: bool) -> Self {
         match due {
             true => Self::Arming,
@@ -39,13 +31,6 @@ impl WakePhase {
 }
 
 impl Manager {
-    /// Return once whether the space's agent is idle with settled
-    /// undelivered messages that wake it or queued updates matches `due`, so
-    /// a launcher can prompt an agent that has no hook to wake it, then wait
-    /// for it to take them. An outdated wrapper, which could not read the
-    /// updates, hears of no due wake. With `hooked`, that execution's agent has
-    /// a hook that wakes it, so it is due only while the hook cannot, as
-    /// [`Self::hook_cannot_wake`] says.
     pub async fn wait_agent_wake(
         &self,
         selector: &SpaceSelector,
@@ -64,8 +49,6 @@ impl Manager {
             if is_due == due && !(due && self.agents.wrapper_outdated(&space.id).await) {
                 return Ok(());
             }
-            // Closed channels only disable their wake; the poll interval
-            // still rechecks.
             tokio::select! {
                 Ok(()) = messages.changed() => {}
                 Ok(()) = queued.changed() => {}
@@ -76,8 +59,6 @@ impl Manager {
         }
     }
 
-    /// Whether the idle agent of `space` is due a wake, as
-    /// [`Self::wait_agent_wake`] waits for one.
     pub(crate) async fn wake_due(
         &self,
         space: &Space,
@@ -87,15 +68,12 @@ impl Manager {
         Ok(is_due)
     }
 
-    /// Whether the agent of `space` is due a wake in `phase`, and how long
-    /// its messages still settle, which no signal announces.
     async fn read_wake(
         &self,
         space: &Space,
         hooked: Option<&ExecutionId>,
         phase: WakePhase,
     ) -> Result<(bool, Option<Duration>)> {
-        // One reading decides both.
         let unread = self.agents.unread_messages(&space.id).await?;
         let hold = (self.agents)
             .message_hold(self, space, &unread.alerts)
@@ -107,13 +85,6 @@ impl Manager {
         Ok((is_due, hold))
     }
 
-    /// Whether messages that wake an idle agent or queued updates wait for
-    /// the space's agent, unless [`Agents::wakes_held`] holds them back.
-    /// While cleanup or an item change holds the item claims of the spaces
-    /// whose activity it receives, only messages count, as in a hook
-    /// delivery.
-    ///
-    /// [`Agents::wakes_held`]: shoal_agents::Agents::wakes_held
     pub(crate) async fn updates_waiting(&self, selector: &SpaceSelector) -> Result<bool> {
         Ok(self.check_updates(selector).await? == UpdateCheck::Ready)
     }
@@ -133,10 +104,7 @@ impl Manager {
         })
     }
 
-    /// Whether messages that wake an idle agent or queued updates are
-    /// recorded for the space's agent, read without the item claims, so a
-    /// caller holding them, as cleanup does, sees every update their holders
-    /// queued.
+    /// Reads without the item claims, so a caller may hold them.
     pub(crate) async fn agent_updates_recorded(&self, id: &SpaceId) -> Result<bool> {
         let space = self.spaces.space(&SpaceSelector::id(id)).await?;
         if self.agents.unread_messages(id).await?.wakes {
@@ -145,10 +113,8 @@ impl Manager {
         self.links.updates_recorded(self, &space).await
     }
 
-    /// Whether updates make a wake due for the agent of `space`. Only
-    /// arming a wake waits for them to be deliverable: once prompted, the
-    /// agent stays due while they are recorded, so a gate cleanup takes
-    /// meanwhile cannot end that wait and prompt it again.
+    /// Once prompted, the agent stays due while the updates are recorded, so a
+    /// gate cleanup takes meanwhile cannot end that wait and prompt it again.
     pub(super) async fn wake_updates_due(&self, space: &Space, phase: WakePhase) -> Result<bool> {
         match phase {
             WakePhase::Arming => Ok(self
@@ -160,10 +126,6 @@ impl Manager {
         }
     }
 
-    /// Whether the idle agent of `space` is due a wake: `messages_due`, or
-    /// updates as [`Self::wake_updates_due`] counts them in `phase`, the
-    /// hook of the agent the `hooked` execution runs cannot wake it, and
-    /// its turn retry holds back no wake.
     pub(super) async fn agent_wake_due(
         &self,
         space: &Space,
@@ -177,8 +139,6 @@ impl Manager {
         Ok(messages_due || self.wake_updates_due(space, phase).await?)
     }
 
-    /// Whether the agent of the space `id` is idle and the hook of the
-    /// agent the `hooked` execution runs cannot wake it.
     async fn wakeable(&self, id: &SpaceId, hooked: Option<&ExecutionId>) -> Result<bool> {
         let state = crate::daemon::turn_state::get(&self.store.state(), id);
         let Some(idle) = state.filter(|status| status.state == crate::state::AgentState::Idle)
@@ -191,15 +151,8 @@ impl Manager {
         })
     }
 
-    /// Whether the hook that wakes the agent `execution` runs in the
-    /// space `id`, `idle` as its status says, cannot: the agent waits at
-    /// the empty prompt it opened its session at, where no turn has ended
-    /// to run the hook; an interrupt ended its last turn, after which the
-    /// hook does not run; or the agent has idled and no wait for the
-    /// space's updates has run for [`UNWATCHED_WAKE_DELAY`], so the hook
-    /// has ended or cannot wait. A turn that ran that long without a
-    /// delivery leaves no wait behind it either, so the hook starting as it
-    /// ends gets the delay too.
+    /// The hook runs as a turn ends, so it misses an agent at its first prompt
+    /// and one whose last turn was interrupted.
     async fn hook_cannot_wake(
         &self,
         id: &SpaceId,
@@ -213,15 +166,13 @@ impl Manager {
     }
 }
 
-/// Whether unread messages, of which one `wakes` the agent and which settle
-/// after `hold`, make a wake due. Settling only delays arming a wake: once
-/// prompted, the agent stays due until it takes them or starts a turn, so
-/// a message arriving meanwhile cannot end that wait and prompt it again.
+/// Once prompted, the agent stays due until it takes the messages or starts a
+/// turn, so a message arriving meanwhile cannot end that wait and prompt it
+/// again.
 fn wake_messages_due(wakes: bool, hold: Option<Duration>, phase: WakePhase) -> bool {
     wakes && (hold.is_none() || phase == WakePhase::Prompted)
 }
 
-/// Whether the agent `idle` reports idle has idled for `delay`.
 fn idled_for(idle: &AgentStatus, delay: Duration) -> bool {
     UnixTime::now().duration_since(idle.since) >= delay
 }

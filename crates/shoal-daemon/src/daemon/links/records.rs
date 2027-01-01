@@ -1,7 +1,3 @@
-//! What links read and write of other subsystems' records in their own
-//! transactions: whether a space takes link changes, the ready marks it
-//! holds, the bases workspaces build on, their conflict checks, the space
-//! tree, approval requests and queued alerts.
 use anyhow::Result;
 use shoal_coordination::alerts::Up;
 use shoal_daemon_base::alerts::Refused;
@@ -28,8 +24,6 @@ use crate::daemon::{
     workspace,
 };
 
-/// The records of other subsystems that links read and write, with
-/// coordination's records, through which Shoal's alerts go up the tree.
 pub(crate) struct LinkRecords(pub(crate) CoordinationRecords);
 
 impl Records for LinkRecords {

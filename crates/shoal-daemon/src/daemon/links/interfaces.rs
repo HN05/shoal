@@ -1,4 +1,3 @@
-//! The daemon as links reach it: `Manager` provides each interface.
 use shoal_daemon_base::notifications::Coordinators;
 use shoal_links::daemon::{
     Agents, Alerts, Approvals, Conflicts, Daemon, Gate, Hub, IssueBlockers, Leftovers, Messages,

@@ -17,14 +17,12 @@ use crate::daemon::{
 use crate::model::{Actor, Workspace};
 use crate::protocol::operations::WorkspaceStart;
 
-/// The fixture's workspaces of `names`, the first of which works issue 7.
 async fn worked(names: &[&str]) -> Fixture {
     let fixture = Fixture::new(names, &[], "").await;
     fixture.link(&fixture.workspaces[0]).await;
     fixture
 }
 
-/// The unread alerts of `workspace`'s agent about a shared issue.
 async fn told(manager: &Manager, workspace: &Workspace) -> Vec<String> {
     let unread = manager
         .agents
@@ -37,7 +35,6 @@ async fn told(manager: &Manager, workspace: &Workspace) -> Vec<String> {
         .collect()
 }
 
-/// The user's unread alerts about a shared issue.
 async fn users(manager: &Manager) -> Vec<String> {
     let unread = manager.notifications.list(true, 50).await.unwrap();
     (unread.into_iter())
@@ -109,7 +106,6 @@ async fn a_shared_link_commits_its_alerts_before_any_follow_up() {
         })
         .await
         .unwrap();
-    // A daemon that stops once the link commits runs none of them.
     drop(follow_ups);
 
     let manager = &fixture.manager;
@@ -184,7 +180,6 @@ async fn a_shared_coordinator_on_another_machine_hears_of_the_pair_once() {
     let fixture = worked(&["first", "second"]).await;
     let manager = &fixture.manager;
     crate::daemon::test_support::away_on_offline_machine(manager, None).await;
-    // The hub's config replaced the fixture's, which names its forge.
     let host = &fixture.server.host;
     let config = format!(
         "[machine.hub]\nenabled = true\n[machine.forges.\"{host}\"]\ntype = \"forgejo\"\nuser_token = \"user\"\n"
@@ -282,7 +277,6 @@ async fn a_restore_links_the_issue_again_and_tells_both() {
     assert!(warnings.is_empty(), "{warnings:?}");
     let theirs = told(manager, first).await;
     assert!(theirs[0].contains("restore"), "{theirs:?}");
-    // The PR the restore links after the issue is named already.
     assert!(theirs[0].contains(&pr), "{theirs:?}");
 }
 

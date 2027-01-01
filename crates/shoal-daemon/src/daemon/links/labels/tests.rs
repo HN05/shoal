@@ -22,10 +22,6 @@ use crate::{
     protocol::{ItemContext, RepoTarget},
 };
 
-/// The repository labels a GitHub server holds, which its label requests
-/// list, create, edit and delete, and the counts of open issues and PRs its
-/// GraphQL API reports for every label. While `lose_next_write` is set, the
-/// server makes the next write and replies with an error.
 fn label_server(
     labels: Arc<Mutex<Vec<Value>>>,
     uses: Arc<Mutex<Value>>,
@@ -49,8 +45,6 @@ fn is_count(received: &Received) -> bool {
     received.line.starts_with("POST ") && received.line.contains("graphql")
 }
 
-/// GitHub's label connections counting `issues` open issues and `prs` open
-/// PRs.
 fn counted(issues: u64, prs: u64) -> Value {
     json!({"issues": {"totalCount": issues}, "pullRequests": {"totalCount": prs}})
 }
@@ -236,7 +230,6 @@ impl Fixture {
         }
     }
 
-    /// Give the repository the label `name` as the user, outside Shoal.
     fn add_label(&self, name: &str) {
         let mut labels = self.labels.lock().unwrap();
         let id = labels.len() + 1;

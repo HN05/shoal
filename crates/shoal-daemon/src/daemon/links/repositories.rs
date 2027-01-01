@@ -1,5 +1,3 @@
-//! The registered repositories and the settings of spaces and places, as
-//! links reach them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;

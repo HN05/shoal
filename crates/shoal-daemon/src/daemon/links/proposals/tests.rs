@@ -18,7 +18,6 @@ use shoal_protocol::approvals::{
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
-/// A manager with a registered repository and one of its workspaces.
 async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Repository, Workspace) {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");
@@ -34,8 +33,6 @@ async fn with_workspace() -> (tempfile::TempDir, Arc<Manager>, Repository, Works
     (root, manager, repo, workspace)
 }
 
-/// The PR the workspace proposes with `body` and `attachments`, stored as
-/// pending.
 pub(crate) async fn store_pull_proposal(
     manager: &Manager,
     workspace: &Workspace,
@@ -63,8 +60,6 @@ pub(crate) async fn store_pull_proposal(
     request
 }
 
-/// Shoal's copy of a file `name` the workspace proposes with a body that
-/// shows it, for the repository `repository`.
 pub(crate) async fn kept_copy(
     manager: &Manager,
     workspace: &Workspace,
@@ -119,8 +114,6 @@ async fn the_sweep_keeps_only_files_pending_proposals_attach() {
     assert!(kept.path.exists());
     assert!(!files.join("stale").exists());
 
-    // Removing the workspace takes its PR proposal, and the next sweep
-    // its files.
     manager
         .store
         .write(|db| {
@@ -207,7 +200,6 @@ async fn a_decision_refuses_a_proposal_changed_while_it_waited() {
         .unwrap();
     assert!(manager.links.pending_proposal(chosen.clone()).await.is_ok());
 
-    // Another approval saves its edits before this decision takes the gate.
     let mut edited = chosen.clone();
     edited.edit(&ProposalDecision {
         title: Some("Flaky test".into()),
@@ -247,8 +239,6 @@ async fn a_duplicate_decision_refuses_a_number_reused_while_it_waited() {
         Some(&original.key)
     );
 
-    // The original is decided and its workspace's next proposal takes its
-    // number while the duplicate decision waits for the gates.
     manager.links.forget_proposal(original).await.unwrap();
     let workspace = manager
         .spaces
@@ -295,8 +285,6 @@ async fn a_proposal_keeps_its_number_and_reserves_its_removed_space() {
         .await
         .unwrap();
 
-    // The user still decides it by the number it was announced with, shown
-    // with the space it came from.
     let listed = manager
         .coordination
         .approval_requests(&*manager, None)
@@ -306,7 +294,6 @@ async fn a_proposal_keeps_its_number_and_reserves_its_removed_space() {
         panic!("{listed:?}")
     };
     assert_eq!((kept.number, kept.space_removed), (proposed.number, true));
-    // No new space takes the number while it waits.
     let next = create("next").await.unwrap();
     assert_ne!(next.number, proposer.number);
     manager.links.forget_proposal(kept).await.unwrap();
@@ -354,7 +341,6 @@ async fn a_withdrawn_issue_proposal_goes_with_its_unread_notification() {
         .notify_approval(&*manager, &proposed)
         .await;
     assert_eq!(manager.notifications.list(true, 50).await.unwrap().len(), 1);
-    // An approval that failed to open it kept the user's edited title.
     let mut edited = proposed.clone();
     edited.edit(&ProposalDecision {
         title: Some("Flaky test".into()),
@@ -372,7 +358,6 @@ async fn a_withdrawn_issue_proposal_goes_with_its_unread_notification() {
         .await
         .unwrap();
     assert_eq!(withdrawn.status, DecisionStatus::Withdrawn);
-    // It would outlive the workspace, so it goes as a decided one does.
     assert!(
         manager
             .coordination
@@ -408,8 +393,6 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
     (manager.write_local_config(&repo.id, Some(config.into())))
         .await
         .unwrap();
-    // The chat opens issues of its repository, but proposes those of
-    // others; the worker below it proposes its own.
     let parent = chat(&manager, "parent", "chat", Some(&repo), None).await;
     let child = working_below(&manager, &repo, "child", &parent.id, "worker").await;
     let specification = Specification::Issue(IssueSpecification {
@@ -446,8 +429,6 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
         .unwrap();
     assert_eq!(routed.decider.as_ref(), Some(&parent.id));
 
-    // It may deny it as a duplicate of another proposal, which takes its
-    // finding, and deny that one with a reason.
     let original = store_issue_proposal(&manager, &child.clone().into()).await;
     manager
         .coordination
@@ -478,7 +459,6 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
         .unwrap()
         .unwrap();
     assert_eq!(original.findings().len(), 1);
-    // A proposal outside its reach takes no finding of its.
     let outsider = manager
         .create_workspace(&repo.id, "outsider".into(), None, None, None)
         .await
@@ -523,8 +503,6 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
         .unwrap();
     assert_eq!(denied.status, DecisionStatus::Denied);
 
-    // One for another repository goes past it to the user, so it may not
-    // deny that one.
     let specification = Specification::Issue(IssueSpecification {
         issue: NewIssue {
             title: "Flaky upstream".into(),
@@ -575,8 +553,6 @@ async fn a_parent_denies_a_routed_proposal_and_one_it_may_not_open_goes_past_it(
         .unwrap();
     assert_eq!((kept.status, kept.decider), (DecisionStatus::Pending, None));
 
-    // An issue proposal outlives its workspace and the one above that
-    // decides it, which passes it on to the user as it goes.
     let specification = Specification::Issue(IssueSpecification {
         issue: NewIssue {
             title: "Slow".into(),
@@ -668,8 +644,6 @@ async fn a_proposal_that_outlives_its_space_passes_on_past_a_chat_that_stops() {
     };
     assert_eq!(decider().await, Some(lead.id.clone()));
 
-    // The proposal outlives its space, so the walk goes on from the chat
-    // above the lead once the lead stops.
     manager
         .spaces
         .remove_selected(
@@ -699,7 +673,6 @@ async fn approving_again_refuses_an_item_posted_before_the_origin_moved() {
         .unwrap();
     let mut request = store_issue_proposal(&manager, &LinkSpace::from(workspace)).await;
     request.url = Some("https://forge.example/team/old/issues/7".parse().unwrap());
-    // The new origin's issue 7 is another issue, which nothing may edit.
     let moved = ForgeRepo::parse("https://forge.example/team/new").unwrap();
     let account = manager.forges.user_account();
     let finished = manager
@@ -719,7 +692,6 @@ async fn a_request_whose_record_does_not_decode_is_left_out_and_cleanup_goes_on(
     let (_, kept) = kept_copy(&manager, &workspace, &repo.id, "shot.png").await;
     let listed = store_pull_proposal(&manager, &workspace, String::new(), vec![kept.clone()]).await;
     let broken = store_issue_proposal(&manager, &workspace.clone().into()).await;
-    // A gate's step whose details its state does not take.
     let key = broken.key.clone();
     manager
         .store

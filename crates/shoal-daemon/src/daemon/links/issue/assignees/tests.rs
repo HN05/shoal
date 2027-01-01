@@ -13,7 +13,6 @@ async fn the_assignee_stays_while_another_space_of_the_login_links_the_issue() {
     fixture.link_shared(second).await;
     fixture.unlink(first).await;
     assert_eq!(fixture.changes(), [json!(["shoal-user"])]);
-    // Removing the last space that links it takes it back.
     let selector = SpaceSelector::id(&second.id);
     (fixture.manager)
         .spaces
@@ -85,7 +84,6 @@ async fn a_restored_space_takes_back_the_assignee_shoal_added_before() {
     let workspace = &fixture.workspaces[0];
     let (manager, selector) = (&fixture.manager, SpaceSelector::id(&workspace.id));
     fixture.link(workspace).await;
-    // The removal could not take it back, so the forge still shows it.
     fixture.refuse(Refuse::Removing);
     (manager.spaces.remove_selected(
         &**manager,

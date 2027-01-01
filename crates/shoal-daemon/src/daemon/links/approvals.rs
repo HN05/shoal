@@ -1,6 +1,3 @@
-//! The approval requests proposals and pushes wait for, the alerts that
-//! tell how they went, the gate agent, and the reviews a new PR and a PR
-//! merge wait for, as links reach them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_forge::updates::ReviewSync;

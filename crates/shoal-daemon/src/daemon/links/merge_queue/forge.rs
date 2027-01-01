@@ -1,6 +1,3 @@
-//! A Forgejo for `team/repo` that keeps its PRs, labels, comments, commit
-//! statuses and failed Actions jobs in memory, and serves the bare
-//! repository `remote.git` through `git http-backend`.
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Write as _,
@@ -12,8 +9,6 @@ use std::{
 use serde_json::{Value, json};
 use shoal_forge::test_support::{Received, Reply, Server};
 
-/// The user's login, whose token is `user`; the agent's token logs in as
-/// [`AGENT`].
 pub(super) const USER: &str = "kim";
 pub(super) const AGENT: &str = "bot";
 
@@ -26,35 +21,22 @@ pub(super) struct Pull {
     pub(super) state: &'static str,
     pub(super) merge_commit: Option<String>,
     pub(super) labels: Vec<String>,
-    /// The PR's timeline: pushes and label events, oldest first.
     pub(super) events: Vec<Value>,
 }
 
 #[derive(Default)]
 pub(super) struct State {
     pub(super) pulls: BTreeMap<u64, Pull>,
-    /// Each commit's statuses: context, state and link.
     pub(super) statuses: BTreeMap<String, Vec<(String, String, String)>>,
     pub(super) comments: Vec<(u64, String)>,
-    /// The failed Actions runs by number, each with one job.
     pub(super) runs: BTreeMap<u64, FailedRun>,
-    /// The Actions runs on the queue branch by number, each with one job.
     pub(super) queue_runs: BTreeMap<u64, QueueRun>,
-    /// Whether the repository disallows marking a PR merged by hand, as
-    /// its `allow_manual_merge` setting says.
     pub(super) refuses_marks: bool,
-    /// Whether listing the Actions runs of a branch fails.
     pub(super) refuses_run_lists: bool,
-    /// A token whose API requests the forge fails, as a machine's broken
-    /// login meets.
     pub(super) failing_token: Option<&'static str>,
-    /// The PRs whose own API requests, such as their reads and timelines,
-    /// the forge answers as not found, as for a PR deleted on the forge,
-    /// while its lists still name them.
     pub(super) failing_pulls: BTreeSet<u64>,
 }
 
-/// An Actions run whose one job failed.
 #[derive(Debug, Clone)]
 pub(super) struct FailedRun {
     pub(super) commit: String,
@@ -62,7 +44,6 @@ pub(super) struct FailedRun {
     pub(super) log: String,
 }
 
-/// An Actions run a push to the queue branch started.
 #[derive(Debug, Clone)]
 pub(super) struct QueueRun {
     pub(super) commit: String,
@@ -93,7 +74,6 @@ pub(super) fn start(remote: PathBuf, state: Shared) -> Server {
     })
 }
 
-/// The PR an API request is about, such as its read or its timeline.
 fn pull_of(path: &str) -> Option<u64> {
     let (path, _) = path.split_once('?').unwrap_or((path, ""));
     let rest = path.strip_prefix("/api/v1/repos/team/repo/")?;
@@ -103,8 +83,6 @@ fn pull_of(path: &str) -> Option<u64> {
     parts.next()?.parse().ok()
 }
 
-/// The path below the repository for a Git request, whether the client
-/// names the repository with `.git` or without.
 fn git_path(path: &str) -> Option<String> {
     let rest =
         (path.strip_prefix("/team/repo.git/")).or_else(|| path.strip_prefix("/team/repo/"))?;

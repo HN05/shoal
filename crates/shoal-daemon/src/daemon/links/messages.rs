@@ -1,5 +1,3 @@
-//! The agents the daemon tracks and the messages queued for them, as links
-//! deliver items' activity beside them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::alerts::Unread;

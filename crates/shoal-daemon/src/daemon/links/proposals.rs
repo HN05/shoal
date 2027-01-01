@@ -1,5 +1,3 @@
-//! Proposals' test fixtures for other crates, and their tests across
-//! subsystems.
 #[cfg(feature = "test-support")]
 use crate::daemon::scope::Caller;
 #[cfg(feature = "test-support")]
@@ -18,8 +16,6 @@ use crate::{
     forge::items::create::NewIssue,
 };
 
-/// The space `selector` names as links see it, which other crates' tests
-/// pass to [`store_issue_proposal`].
 #[cfg(feature = "test-support")]
 pub async fn link_space(
     manager: &Manager,
@@ -28,8 +24,6 @@ pub async fn link_space(
     manager.links.link_space(manager, selector).await
 }
 
-/// Link the item `input` names to the space `selector` names, as the user
-/// links it, for other crates' tests.
 #[cfg(feature = "test-support")]
 pub async fn link_item(
     manager: &Manager,
@@ -53,7 +47,6 @@ pub async fn link_item(
     link.await
 }
 
-/// A pending issue proposal from `workspace`, which tests read.
 #[cfg(any(test, feature = "test-support"))]
 pub async fn store_issue_proposal(manager: &Manager, space: &LinkSpace) -> ApprovalRequest {
     let specification = Specification::Issue(IssueSpecification {

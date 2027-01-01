@@ -1,6 +1,3 @@
-//! The spaces requests about items come from, their conflict checks,
-//! published progress, leftover processes and memory use, as links reach
-//! them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_links::{

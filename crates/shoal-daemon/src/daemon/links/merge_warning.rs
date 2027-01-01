@@ -1,6 +1,3 @@
-//! What merging a workspace's branch locally warns about: the sensitive
-//! files that its last conflict check found changed on both sides, read as
-//! a PR's merge reads its workspaces' records.
 use anyhow::Result;
 use shoal_links::merge_warning::{Merged, warning};
 
@@ -12,9 +9,6 @@ use crate::{
 use shoal_protocol::space_names::SpaceSelector;
 
 impl Manager {
-    /// The warning for merging the workspace's HEAD into the default branch,
-    /// as its last check against that branch found it; a stacked
-    /// workspace's check is against its base's branch instead.
     pub async fn branch_merge_warning(
         &self,
         selector: &SpaceSelector,

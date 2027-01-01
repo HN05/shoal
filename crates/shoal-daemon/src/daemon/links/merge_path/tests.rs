@@ -11,8 +11,6 @@ use crate::{
     model::Workspace,
 };
 
-/// A workspace on `topic` whose repository's forge serves PR 1 in `state`,
-/// linked to it as assigned.
 struct Fixture {
     _root: tempfile::TempDir,
     _server: shoal_forge::test_support::Server,
@@ -63,7 +61,6 @@ impl Fixture {
         f
     }
 
-    /// Link the PR at `url` to the workspace as assigned.
     async fn link(&self, url: &str) {
         let (id, record) = (
             self.workspace.id.clone(),

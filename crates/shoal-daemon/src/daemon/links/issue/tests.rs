@@ -82,7 +82,6 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
     assert_eq!(linked.len(), 1);
     assert_eq!(linked[0].kind, crate::forge::items::link::LinkKind::Issue);
     assert_eq!(linked[0].url, url);
-    // A second issue joins the first.
     manager
         .links
         .set_issue(
@@ -137,7 +136,6 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
             .await
             .is_err()
     );
-    // Unlinking one issue keeps the others.
     reopened
         .links
         .clear_issue(
@@ -164,7 +162,6 @@ async fn association_is_persistent_idempotent_and_bound_to_the_origin() {
         .unwrap()
         .links;
     assert!(links.issues[0].title.is_none());
-    // An issue linked again comes after those still assigned.
     reopened
         .links
         .set_issue(

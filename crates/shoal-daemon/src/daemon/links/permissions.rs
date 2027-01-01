@@ -1,5 +1,3 @@
-//! The spaces a scoped caller reaches and the permission it acts with, as
-//! links ask for them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::reach::{Need, Question, Reach};

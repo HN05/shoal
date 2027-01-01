@@ -6,8 +6,6 @@ use crate::daemon::{
     test_support::{chat, manager, repository, workspace_below},
 };
 
-/// A scope reaches the runs of the default branch and of the branches of
-/// the workspaces it reaches; an `orchestrate` chat's reaches every workspace's.
 #[tokio::test]
 async fn a_scope_reaches_the_default_branch_and_its_workspaces_branches() {
     let (temp, manager) = manager().await;
@@ -44,8 +42,6 @@ async fn a_scope_reaches_the_default_branch_and_its_workspaces_branches() {
     assert!(reaches(&master.id, other.as_str()).await);
 }
 
-/// An approval of the command that let it reach a workspace outside its
-/// scope reaches that workspace's branch, and no other's.
 #[tokio::test]
 async fn a_granted_reach_reaches_the_granted_workspace_s_branch() {
     let (temp, manager) = manager().await;
@@ -99,7 +95,6 @@ async fn a_scope_reaches_the_branches_of_its_workspaces_on_other_machines() {
     let url = "https://example.org/team/app.git";
     let git = |args: &[&str]| crate::test_support::git(&checkout, args);
     git(&["remote", "add", "origin", url]);
-    // The cached remote HEAD names the default branch without a fetch.
     git(&[
         "symbolic-ref",
         "refs/remotes/origin/HEAD",

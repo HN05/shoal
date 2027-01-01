@@ -1,5 +1,3 @@
-//! The state on the forge of what a space's status lists: the PRs its PR
-//! cleanup watches and its assigned issues.
 use anyhow::Result;
 use shoal_daemon_base::forge_access::ForgeHosts;
 use shoal_forge::{RepoRequests, items::issue::IssueRequests, transport::account::Account};
@@ -13,9 +11,6 @@ use crate::{
 };
 
 impl Manager {
-    /// The state of the PRs `pr_cleanup` watches and of the assigned
-    /// `issues`, looked up on the forge of `remote`, the space's origin
-    /// remote, as the user's logins read them.
     pub(crate) async fn linked_states(
         &self,
         remote: &Result<Option<String>>,
@@ -31,8 +26,6 @@ impl Manager {
     }
 }
 
-/// The state of each of the assigned `issues` on the forge of `remote`, the
-/// space's origin remote.
 async fn issue_states(
     hosts: &ForgeHosts<'_>,
     account: &Account,
@@ -43,7 +36,6 @@ async fn issue_states(
     futures_util::future::join_all(states).await
 }
 
-/// The state of the issue at `url` on the forge of `remote`.
 async fn issue_status(
     hosts: &ForgeHosts<'_>,
     account: &Account,

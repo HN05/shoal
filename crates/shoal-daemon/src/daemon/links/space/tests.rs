@@ -1,4 +1,3 @@
-//! A chat without a repository acting in each registered repository.
 use crate::daemon::scope::Access;
 use crate::{
     config::permissions::Opening,
@@ -13,7 +12,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Register a repository for each of `names`.
 async fn repositories(
     temp: &tempfile::TempDir,
     manager: &Manager,
@@ -33,8 +31,6 @@ async fn repositories(
     repos
 }
 
-/// Start the chat `name` of `repository`, or without one, with its agent
-/// running.
 async fn chat(
     manager: &std::sync::Arc<Manager>,
     name: &str,
@@ -60,7 +56,6 @@ async fn chat(
     manager.run_chat_agent(chat, None).await.unwrap()
 }
 
-/// The context of `chat` acting in `repository`.
 fn acting_in(chat: &Space, repository: &Repository) -> ItemContext {
     ItemContext::Space {
         space: SpaceSelector::id(&chat.id),
@@ -95,8 +90,6 @@ async fn a_chat_without_a_repository_acts_in_each_repository_under_its_permissio
     }
     assert_eq!(openings, [Opening::Propose, Opening::Direct]);
 
-    // Its proposal names the repository it acts in, where the decision
-    // finds it again.
     let space = manager
         .links
         .context_space(&*manager, &acting_in(&master, &repos[0]))
@@ -112,7 +105,6 @@ async fn a_chat_without_a_repository_acts_in_each_repository_under_its_permissio
         .unwrap();
     assert_eq!(*found.repository_id(), repos[0].id);
 
-    // A chat of a repository acts only in its own.
     let planning = chat(&manager, "planning", Some(&repos[0])).await;
     let elsewhere = manager
         .links
@@ -232,7 +224,6 @@ async fn a_chat_without_a_repository_opens_no_issue_elsewhere_unless_allowed_dir
                 &caller,
             )
             .await;
-        // Refused for the setting, before any request to the forge.
         let error = format!("{:#}", opened.err().unwrap());
         assert!(
             error.contains("issue_other_repositories"),

@@ -1,5 +1,3 @@
-//! What the daemon keeps of the issues, PRs and CI runs spaces link until
-//! it moves into `shoal-links`, and whether a space takes link changes.
 mod approvals;
 mod elsewhere;
 mod interfaces;
@@ -30,9 +28,8 @@ use shoal_store::Read;
 
 use crate::state::WorkspaceState;
 
-/// Refuse changes while the workspace is removed or otherwise in transition,
-/// so a removal record taken during removal holds its final links; a chat
-/// takes them whenever it runs.
+/// Refuses while the workspace is removed, so a removal record taken during
+/// removal holds its final links.
 pub(crate) fn ensure_accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<()> {
     if space::lacks_worktree(db.state(), id) {
         return Ok(());
@@ -40,8 +37,6 @@ pub(crate) fn ensure_accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<()> {
     crate::daemon::target_checks::linking(state(db, id)?).require()
 }
 
-/// Whether the workspace still exists and its state takes link changes now,
-/// or the chat still runs.
 pub(crate) fn accepts_links(db: &Read<'_>, id: &SpaceId) -> Result<bool> {
     if space::lacks_worktree(db.state(), id) {
         return Ok(true);

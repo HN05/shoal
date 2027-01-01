@@ -26,8 +26,6 @@ use shoal_refs::CommitId;
 use shoal_store::operations::OperationId;
 use shoal_store::test_support::refusals::Refusal;
 
-/// A workspace whose repository holds its agents' pushes back, and its
-/// agent as a scoped caller.
 async fn setup() -> (
     tempfile::TempDir,
     std::sync::Arc<Manager>,
@@ -37,7 +35,6 @@ async fn setup() -> (
     setup_with("propose").await
 }
 
-/// A workspace whose repository sets `[permissions] push` to `push`.
 async fn setup_with(
     push: &str,
 ) -> (
@@ -78,8 +75,6 @@ async fn branch(workspace: &Workspace) -> PushSpecification {
     branch_push(workspace, None).await.unwrap()
 }
 
-/// The push an approval started in `operation`, as the test plays its
-/// worker.
 struct Push {
     id: OperationId,
     worker: Fake,
@@ -100,7 +95,6 @@ impl Push {
         }
     }
 
-    /// The worker of the attempt `attempt`, once the registry started it.
     async fn attempt(manager: &Manager, operation: &str, attempt: u64) -> Self {
         let entry = manager.operations.get(operation).unwrap();
         let mut changed = entry.watch();
@@ -186,7 +180,6 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
         subject.contains(push.commit.as_ref().map(CommitId::as_str).unwrap()),
         "{subject}"
     );
-    // Pushing the same again names the same request.
     let again = proposed(
         manager
             .links
@@ -200,7 +193,6 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
             .unwrap(),
     );
     assert_eq!(again.key, request.key);
-    // A pending push keeps the workspace from unattended removal.
     assert!(
         manager
             .coordination
@@ -209,7 +201,6 @@ async fn only_scoped_pushes_wait_where_the_repository_asks() {
             .unwrap()
     );
 
-    // A newer commit replaces it, and the old request stays outdated.
     std::fs::write(workspace.path.join("tracked"), "changed\n").unwrap();
     commit(&workspace.path, "tracked");
     let newer = proposed(
@@ -282,7 +273,6 @@ async fn a_pr_proposal_that_pushes_takes_the_place_of_its_push_request() {
         .unwrap()
         .unwrap();
     assert_eq!(retired.status, DecisionStatus::Outdated);
-    // Pushing the branch again while the PR waits names the PR's request.
     let again = proposed(
         manager
             .links
@@ -418,8 +408,6 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
     let running = approve().await.unwrap();
     assert_eq!(running.status, DecisionStatus::Pending);
     assert!(running.operation.is_some());
-    // The push lands whatever happens to the request, so nothing else
-    // decides, withdraws or replaces it while the push runs.
     assert!(approve().await.is_err());
     let denied = manager.coordination.decide_approval(
         &*manager,
@@ -444,7 +432,6 @@ async fn approving_a_push_runs_it_and_its_end_decides_the_request() {
             .request_push(&*manager, &selected, branch(&workspace).await, &caller);
     assert!(replaced.await.is_err());
 
-    // Only the worker the record names takes the push's steps.
     let operation = running.operation.unwrap();
     let push = Push::of(&operation);
     let stale = (manager.links).step_approved_push(&*manager, push.id, "lost".into(), Begun);
@@ -520,8 +507,6 @@ async fn a_failed_push_leaves_its_request_to_approve_again() {
     };
     assert!(matches!(failure, Failure::PushFailed { .. }), "{failure:?}");
 
-    // The first push's worker no longer speaks for the request, whose
-    // approval again started another push.
     let second = approve().await.unwrap().operation.unwrap();
     let late = (manager.links).step_approved_push(&*manager, first_push, stale, Pushed);
     let late = late.await;
@@ -705,8 +690,6 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
             (request.decider, request.status)
         }
     };
-    // The worker proposes its own pushes, so the request goes past it to
-    // the chat, which pushes directly.
     assert_eq!(
         decider(request.number).await,
         (Some(top.id.clone()), DecisionStatus::Pending)
@@ -722,7 +705,6 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
     );
     assert!(approved.await.is_err());
 
-    // The chat pushes directly, so it approves as the user would.
     let running = manager
         .coordination
         .decide_routed_approval(
@@ -739,8 +721,6 @@ async fn a_parent_approves_a_push_only_with_its_own_push_permission() {
     assert!(running.operation.is_some());
 }
 
-/// An approved push of the workspace's branch, its operation and the
-/// request's key.
 async fn approved_push(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
