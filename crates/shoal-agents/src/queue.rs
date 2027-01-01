@@ -32,6 +32,7 @@ pub mod passing;
 mod pending;
 mod per_job;
 pub mod placements;
+pub mod planned;
 pub mod pooled;
 pub mod profiles;
 pub mod ranking;

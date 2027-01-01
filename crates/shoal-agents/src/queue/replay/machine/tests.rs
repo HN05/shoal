@@ -1,6 +1,6 @@
 use shoal_daemon_base::run_usage::{RunHistory, RunKey, RunUsage};
 use shoal_protocol::{priority::Priority, rank::Tier};
-use shoal_schedule::{feedback::Action, plan::Kind, ranking::Ranking};
+use shoal_schedule::{feedback::Action, ranking::Ranking};
 
 use super::reacting::Leave;
 use super::*;
@@ -432,7 +432,8 @@ fn a_paused_build_is_planned_for_what_is_left_of_its_run() {
     let planned = |machine: &Machine| {
         let mut planned = Default::default();
         machine.make_forecasts(&[], &mut planned);
-        let need = machine.waiting(&machine.work[0], &mut planned).need;
+        let paused = machine.waiting_build(&machine.work[0], &planned);
+        let need = paused.build.foreseen(machine.assumed()).need;
         let peak = need.demand.memory.likely.highest();
         (need.lasts.expect("a foretold end"), peak)
     };
@@ -486,24 +487,25 @@ fn a_job_this_machine_bids_for_keeps_its_forecast_until_it_runs() {
     // What the bid counts at, and whether a forecast says so.
     let counts = |machine: &Machine| {
         let planned = machine.planned.as_ref().expect("planned starts");
-        let running = machine.planned_running(&Default::default(), planned);
+        let running = machine.running_builds(planned);
         let [bid] = running.as_slice() else {
             panic!("{running:?}");
         };
-        (bid.need.demand.memory.likely.highest(), bid.kind)
+        let bid = bid.build.foreseen(machine.assumed());
+        (bid.need.demand.memory.likely.highest(), bid.unfamiliar)
     };
 
     machine.step(&Ranking, STEP);
     assert!(machine.bids().contains_key(&id));
-    let (without, kind) = counts(&machine);
-    assert_eq!(kind, Kind::Unfamiliar);
+    let (without, unfamiliar) = counts(&machine);
+    assert!(unfamiliar);
     assert!(without >= 4 * GIB, "{without}");
 
     for _ in 0..3 {
         machine.step(&Ranking, STEP);
     }
     assert!(machine.bids().contains_key(&id));
-    assert_eq!(counts(&machine).1, Kind::Build);
+    assert!(!counts(&machine).1);
 
     machine.grant(&id, Some(Duration::from_secs(20 * 60)));
     machine.step(&Ranking, STEP);
