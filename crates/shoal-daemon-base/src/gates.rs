@@ -213,6 +213,13 @@ impl Gates {
         self.held_back.borrow().exiting()
     }
 
+    /// Wait until an exit holds back new work.
+    pub async fn exit_begins(&self) {
+        let mut held_back = self.held_back.subscribe();
+        // The gates own the sender, so the wait never fails.
+        let _ = held_back.wait_for(|holds| holds.exiting().is_some()).await;
+    }
+
     /// Refuse, as [`Exiting`], to start work while an exit holds it back.
     pub fn admit(&self) -> Result<(), Exiting> {
         self.exiting().map_or(Ok(()), Err)

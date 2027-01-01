@@ -456,11 +456,11 @@ While a cache's warming that brings the worktree's build inputs waits or
 runs, and no snapshot of that cache has them, the worktree waits for that
 warming, unless its [patience](#cache-requirements) ends first. It waits for
 all such warmings together, and the queue moves each of them ahead of the
-worktree's agent. An agent started with `--now` or
-`--focus` does not wait: its worktree takes the best snapshot there is, or
-none, and may build more itself. `shoal queue start` ends the wait of one
-that waits already. A CI job's worktree takes the best snapshot there is
-too.
+worktree's agent. An agent started with `--now` or `--focus` does not wait.
+Nor does a worktree once the daemon is about to stop or restart. It then takes
+the best snapshot there is, or none, and may build more itself.
+`shoal queue start` ends the wait of one that waits already. A CI job's
+worktree takes the best snapshot there is too.
 
 The worktree keeps any path that already exists. The daemon keeps one spare
 clone of each cache's newest snapshot in `.seed/caches/NAME/snapshot`, which

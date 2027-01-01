@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio::sync::watch;
 
 use crate::daemon::starts::{Opening, Preparing};
-use crate::protocol::QueuedLaunches;
+use crate::protocol::{QueuedLaunches, Work};
 use crate::{
     daemon::{
         Manager,
@@ -141,6 +141,9 @@ async fn a_blocked_start_creates_its_worktree_from_the_default_branch_once_its_b
         .await
         .unwrap();
     assert!(!manager.operations.runs_in(&ui.id), "it started early");
+    // A restart cuts nothing off there, since the next daemon starts it.
+    let work = manager.work_an_exit_cuts_off().await.unwrap();
+    assert_eq!(work, [Work::Other]);
     done(&manager, &api).await;
     manager
         .spaces

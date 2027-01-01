@@ -525,7 +525,10 @@ the service after daemon exit leaves detached work alive.
 A managed daemon watches the stable executable path recorded at startup.
 Replacement holds back new work while existing operations drain. If only
 requests and background passes remain for five minutes, lift the hold so
-one hung request cannot block the machine. The daemon keeps its lock and
+one hung request cannot block the machine. A preparation that waits for a
+cache's warming starts without it, because the held warming cannot run. One
+that waits for a blocker counts as no work, because the next daemon starts
+it. The daemon keeps its lock and
 listening socket across exec so queued requests reach its successor.
 
 Keep a request active through writing the reply. For streams count only

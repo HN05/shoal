@@ -7,19 +7,21 @@ use crate::daemon::Manager;
 use crate::protocol::{Work, WorkPlace};
 use crate::state::WorkspaceState;
 use shoal_ids::space_ids::SpaceId;
+use shoal_spaces::workspace::preparation_waits;
 
 impl Manager {
-    /// Each workspace in a state an exit would interrupt, each operation
-    /// and connected command that would stop in a workspace not already
-    /// listed, or, when none, the requests and background passes that keep
-    /// the daemon from exiting.
+    /// Each workspace in a state an exit would interrupt, except one whose
+    /// preparation has not started and waits for the next daemon too, each
+    /// operation and connected command that would stop in a workspace not
+    /// already listed, or, when none, the requests and background passes that
+    /// keep the daemon from exiting.
     pub(crate) async fn work_an_exit_cuts_off(&self) -> Result<Vec<Work>> {
         let workspaces = self.store.read(workspaces).await?;
         let mut work: Vec<_> = (workspaces.iter())
-            .filter(|(_, state)| WorkspaceState::transient().any(|transient| transient == *state))
-            .map(|(workspace, state)| Work::Workspace {
-                workspace: workspace.clone(),
-                state: *state,
+            .filter(|recorded| recorded.interrupted())
+            .map(|recorded| Work::Workspace {
+                workspace: recorded.place.clone(),
+                state: recorded.state,
             })
             .collect();
         let operations = (self.operations.running().into_iter())
@@ -30,11 +32,10 @@ impl Manager {
             if work.iter().any(|listed| working_in(listed) == Some(&id)) {
                 continue;
             }
-            let Some((workspace, _)) = workspaces.iter().find(|(workspace, _)| workspace.id == id)
-            else {
+            let Some(recorded) = workspaces.iter().find(|recorded| recorded.place.id == id) else {
                 continue;
             };
-            let workspace = workspace.clone();
+            let workspace = recorded.place.clone();
             work.push(match operation {
                 Some(operation) => Work::Operation {
                     workspace,
@@ -60,18 +61,35 @@ fn working_in(work: &Work) -> Option<&SpaceId> {
     }
 }
 
-/// Every workspace with its state, by number.
-fn workspaces(tx: &Read<'_>) -> Result<Vec<(WorkPlace, WorkspaceState)>> {
-    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(tx.state()).into_iter())
+struct Recorded {
+    place: WorkPlace,
+    state: WorkspaceState,
+    preparation_waits: bool,
+}
+
+impl Recorded {
+    fn interrupted(&self) -> bool {
+        !self.preparation_waits
+            && WorkspaceState::transient().any(|transient| transient == self.state)
+    }
+}
+
+/// Every workspace, by number.
+fn workspaces(tx: &Read<'_>) -> Result<Vec<Recorded>> {
+    let state = tx.state();
+    let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(state).into_iter())
         .filter_map(|space| {
-            let place = WorkPlace {
-                id: space.id,
-                number: space.number,
-                name: space.name.into(),
-            };
-            Some((place, space.state?))
+            Some(Recorded {
+                state: space.state?,
+                preparation_waits: preparation_waits(state, &space.id).is_some(),
+                place: WorkPlace {
+                    id: space.id,
+                    number: space.number,
+                    name: space.name.into(),
+                },
+            })
         })
         .collect();
-    workspaces.sort_by_key(|(place, _)| place.number);
+    workspaces.sort_by_key(|recorded| recorded.place.number);
     Ok(workspaces)
 }

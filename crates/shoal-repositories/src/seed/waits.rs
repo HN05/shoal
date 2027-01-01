@@ -221,12 +221,12 @@ impl Repositories {
         self.seeds.stop_preparing(space);
     }
 
-    /// Returns whether the worktree starts from the seeds: a failed check, or
-    /// an agent to start at once, starts it from the snapshots there are, and
-    /// [`Self::stop_seed_wait`] without any warmed cache. It waits for every
-    /// pending build its caches need together, so ranking promotes them all,
-    /// and gives each up once the patience of its demand ends, counted from
-    /// here.
+    /// Returns whether the worktree starts from the seeds: a failed check, an
+    /// agent to start at once or a daemon about to exit starts it from the
+    /// snapshots there are, and [`Self::stop_seed_wait`] without any warmed
+    /// cache. It waits for every pending build its caches need together, so
+    /// ranking promotes them all, and gives each up once the patience of its
+    /// demand ends, counted from here.
     pub(super) async fn await_seed_builds(
         &self,
         daemon: &dyn Daemon,
@@ -261,6 +261,13 @@ impl Repositories {
                 log!("{name} starts at once, without waiting for the warming of {caches}");
                 return true;
             }
+            // The exit waits for this preparation and holds the warming back.
+            if self.gates.exiting().is_some() {
+                log!(
+                    "{name} starts without waiting for the warming of {caches}, since the daemon is about to exit"
+                );
+                return true;
+            }
             if preparing.waits_for() != awaited {
                 log!("{name} waits for the warming of {caches} that brings its build inputs");
                 preparing.wait(&awaited);
@@ -271,6 +278,7 @@ impl Repositories {
                         return true;
                     }
                 }
+                () = self.gates.exit_begins() => {}
                 () = patience_ends(&awaited) => {
                     log!("{name} runs out of patience for a warming of {caches}");
                 }

@@ -10,7 +10,7 @@ use shoal_core::{
     presets::Preset,
     test_support::{commit, install_test_script, native_cloning, repository},
 };
-use shoal_protocol::{model::Repository, time::UnixTime};
+use shoal_protocol::{model::Repository, protocol::Exit, time::UnixTime};
 use shoal_schedule::warmth::Demand;
 
 use super::{Consumer, DECISION_LIFETIME, Demands, SeedWaits, WorkPlace, awaits_build};
@@ -401,6 +401,44 @@ async fn a_new_worktree_starts_once_its_patience_ends() {
         let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
         builds.release(&repo.id);
         applied.expect("the worktree waited past its patience");
+    };
+    tokio::join!(repositories.refresh_seeds(daemon), preparing);
+
+    assert!(!workspace.path.join("out").exists(), "it took no seed");
+}
+
+#[tokio::test]
+async fn a_new_worktree_starts_once_an_exit_waits_for_its_preparation() {
+    let fixture = Fixture::new().await;
+    let repo = script_seeded(&fixture).await;
+    let (repositories, daemon) = (&fixture.repositories, &*fixture.daemon);
+    let workspace = fixture.record_workspace(&repo, "new", None).await;
+    let settings = repositories.workspace_settings(daemon, &workspace).await;
+    let settings = settings.unwrap();
+
+    let builds = fixture.recorded.seed_builds.clone();
+    builds.hold(&repo.id);
+    let preparing = async {
+        builds.asked_for(1).await;
+        let start = SeedStart::AfterPendingBuild;
+        let applying = repositories.apply_seed(daemon, &repo, &workspace, &settings, start);
+        tokio::pin!(applying);
+        let waiting = async {
+            while repositories
+                .prepares_for_seed_build(&workspace.id)
+                .is_empty()
+            {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        tokio::select! {
+            () = &mut applying => panic!("the worktree did not wait for the seed build"),
+            () = waiting => {}
+        }
+        let _exit = repositories.gates.hold_back(Exit::Restart);
+        let applied = stalls::within(stalls::HANG_LIMIT, applying).await;
+        builds.release(&repo.id);
+        applied.expect("the worktree went on waiting for a build the exit holds back");
     };
     tokio::join!(repositories.refresh_seeds(daemon), preparing);
 
