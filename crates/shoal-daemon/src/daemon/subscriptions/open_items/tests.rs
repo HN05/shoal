@@ -40,7 +40,6 @@ fn listed() -> Vec<(RepositoryId, OpenItems)> {
     )]
 }
 
-/// The chat `id`, which links `issue` as assigned and `pr` as related.
 fn linking(id: &str, issue: &str, pr: &str) -> Space {
     let mut space = shoal_protocol::test_support::chat(id, Some("repo"), "chat", Path::new("/r"));
     let linked = |url: &str| LinkedItem {
@@ -52,8 +51,6 @@ fn linking(id: &str, issue: &str, pr: &str) -> Space {
     space
 }
 
-/// A queued launch `id` of a new space below `parent`, which waits for
-/// `blocker` and for disk space.
 fn entry(id: &str, parent: &str, blocker: &str) -> QueueEntry {
     serde_json::from_value(serde_json::json!({
         "id": id,

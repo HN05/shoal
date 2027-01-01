@@ -113,7 +113,6 @@ async fn seen_records(manager: &Arc<Manager>, caller: &Caller, topics: &[Topic])
         .collect()
 }
 
-/// How many of the user's alerts a snapshot of alerts holds for `caller`.
 async fn users_alerts_seen(manager: &Arc<Manager>, caller: &Caller) -> usize {
     let records = seen_records(manager, caller, &[Topic::Alerts]).await;
     (records.iter())
@@ -131,15 +130,12 @@ async fn a_scoped_snapshot_holds_the_users_alerts_as_notifications_allows() {
     (manager.coordination)
         .notify(&*manager, None, AlertKind::CleanupFailed, "failed")
         .await;
-    // A master session's `notifications` is direct, and a chat's deny.
     let (master, below) = (Caller::of_space(master.id), Caller::of_space(below.id));
     assert_eq!(users_alerts_seen(&manager, &master).await, 1);
     assert_eq!(users_alerts_seen(&manager, &below).await, 0);
     assert_eq!(users_alerts_seen(&manager, Caller::root()).await, 1);
 }
 
-/// A scoped snapshot holds the spaces its caller reads, a sibling among
-/// them, but only the threads of the spaces it controls.
 #[tokio::test]
 async fn a_scoped_snapshot_holds_a_read_sibling_but_not_its_threads() {
     use crate::daemon::{scope::Caller, test_support};
@@ -164,8 +160,6 @@ async fn a_scoped_snapshot_holds_a_read_sibling_but_not_its_threads() {
     assert_eq!(taken(Caller::root()).await, (true, true));
 }
 
-/// The bodies a subscription of `caller` to `topics` sends for the
-/// changes `apply` makes after its snapshot.
 async fn sent_after(
     manager: &Arc<Manager>,
     caller: Caller,
@@ -244,9 +238,6 @@ async fn a_space_that_enters_a_scoped_callers_control_arrives_with_its_threads()
     );
 }
 
-/// A token revoked after the request's check, before the subscription
-/// watches the store, still ends the subscription once its snapshot is
-/// sent.
 #[tokio::test]
 async fn a_token_revoked_before_the_subscription_watches_ends_it() {
     use crate::daemon::{scope::Caller, test_support};
@@ -278,8 +269,6 @@ async fn a_token_revoked_before_the_subscription_watches_ends_it() {
     guard("the revoked subscription's end", run).await.unwrap();
 }
 
-/// A token revoked once the snapshot is sent ends the subscription,
-/// though the revocation changes no record of the view.
 #[tokio::test]
 async fn a_token_revoked_while_subscribed_ends_the_subscription() {
     use crate::daemon::{scope::Caller, test_support};
@@ -307,8 +296,6 @@ async fn a_token_revoked_while_subscribed_ends_the_subscription() {
     let mut client = tokio::io::BufReader::new(client);
     let snapshot: protocol::Response = protocol::read(&mut client).await.unwrap();
     assert!(matches!(snapshot.body, Body::Records(_)), "{snapshot:?}");
-    // The subscription checks its token before it sends a change, so once
-    // the change arrives, only the revocation can wake the next check.
     let status = ProgressChange::Status(Some("Reproduced".into()));
     (manager.spaces.set_progress(&*manager, &selector, status))
         .await
@@ -412,7 +399,6 @@ async fn a_subscription_carries_no_request_once_decided() {
     assert_eq!(manager.shown_approvals(None).await.unwrap().len(), 1);
 }
 
-/// A feed that reads `0` once and then nothing more.
 struct Listed(Vec<shoal_protocol::forge::items::item::Item>);
 
 impl shoal_daemon_base::open_items::Feed for Listed {
@@ -428,8 +414,6 @@ impl shoal_daemon_base::open_items::Feed for Listed {
     }
 }
 
-/// A queued launch's blockers change no record of the view, so the
-/// subscription learns of them through the queue listing's watch.
 #[tokio::test]
 async fn a_queued_launch_s_cleared_blocker_reaches_its_open_item() {
     use crate::daemon::agent_service::tests::queue::{register, request};

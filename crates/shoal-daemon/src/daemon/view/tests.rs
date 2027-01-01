@@ -101,8 +101,6 @@ async fn a_listing_holds_a_space_created_before_it_that_the_caller_controls() {
     assert_eq!(scoped, [own.id, child.id]);
 }
 
-/// A chat whose stopped agent waits in the queue to be restored, so the
-/// view's record of it shows the recovery setting.
 async fn sleeping_chat(manager: &Arc<crate::daemon::Manager>) -> shoal_protocol::model::Space {
     use crate::state::{ExecutionState, QueueKind};
     use shoal_agents::queue::store::seeds::{QueueEntry, queue_entry};
@@ -134,7 +132,6 @@ async fn sleeping_chat(manager: &Arc<crate::daemon::Manager>) -> shoal_protocol:
     chat
 }
 
-/// Turn the recovery setting over, and return what it was.
 fn toggle_recovery(manager: &crate::daemon::Manager) -> bool {
     let mut config = crate::config::Config::default();
     let enabled = manager
@@ -252,7 +249,6 @@ async fn an_approval_listing_keeps_decided_requests_in_the_order_they_were_made(
         request.status = status;
         request
     };
-    // Made in an order that their keys' order is not.
     let (first, second) = (
         request("zebra", DecisionStatus::Approved),
         request("apple", DecisionStatus::Pending),

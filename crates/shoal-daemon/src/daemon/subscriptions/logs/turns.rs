@@ -1,5 +1,3 @@
-//! The first turn after each agent start that a log shows, derived from
-//! the usage of the turn's responses.
 use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
@@ -16,10 +14,8 @@ use shoal_usage::FirstTurn;
 use crate::daemon::Manager;
 
 impl Manager {
-    /// The newest `limit` of the entries `shown` holds, oldest first, and
-    /// of the first turns of the agents whose starts they show, as the
-    /// usage recorded through the same entry of the change log. A turn
-    /// recorded later would come before an event recorded meanwhile, which
+    /// Reads the turns through the same entry of the change log as `shown`: a
+    /// turn recorded later would come before an event recorded meanwhile, which
     /// a followed log, past the turn, would then never print.
     pub(super) async fn with_first_turns(&self, shown: Shown, limit: u32) -> Result<Vec<LogEntry>> {
         let Shown { entries, through } = shown;
@@ -35,15 +31,12 @@ impl Manager {
     }
 }
 
-/// The agents a space's log shows the starts of, by their execution: the
-/// entry of each start, and the space's name it recorded.
 #[derive(Default)]
 struct Started {
     starts: Vec<(ExecutionId, Sequence)>,
     names: HashMap<ExecutionId, SpaceName>,
 }
 
-/// The agents whose starts `entries` show, by their space.
 fn starts(entries: &[LogEntry]) -> BTreeMap<SpaceId, Started> {
     let mut starts: BTreeMap<SpaceId, Started> = BTreeMap::new();
     for entry in entries {
@@ -64,8 +57,6 @@ fn starts(entries: &[LogEntry]) -> BTreeMap<SpaceId, Started> {
     starts
 }
 
-/// The log entry of `first`, the first turn of an agent of the space
-/// `space`, which `name` names.
 fn entry(space: &SpaceId, name: &SpaceName, first: FirstTurn) -> LogEntry {
     LogEntry::Turn(Box::new(TurnEntry {
         id: EventCursor::new(first.sequence.get()),
@@ -76,7 +67,6 @@ fn entry(space: &SpaceId, name: &SpaceName, first: FirstTurn) -> LogEntry {
     }))
 }
 
-/// The newest `limit` of `entries` and `turns`, oldest first.
 fn newest(entries: Vec<LogEntry>, turns: Vec<LogEntry>, limit: u32) -> Vec<LogEntry> {
     let mut all: Vec<LogEntry> = entries.into_iter().chain(turns).collect();
     all.sort_by_key(LogEntry::id);

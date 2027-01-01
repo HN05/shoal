@@ -1,7 +1,3 @@
-//! Which records each subject derived last, and which subjects show each
-//! space's name and each worktree, which tell the view what a change
-//! removes and what a change of a space's name or of a worktree derives
-//! again.
 use std::collections::{BTreeSet, HashMap};
 
 use std::path::PathBuf;
@@ -12,7 +8,6 @@ use shoal_protocol::subscriptions::records::RecordKey;
 
 use super::derive::Derived;
 
-/// What a subject's records show of others.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Shown {
     Name(SpaceId),
@@ -29,10 +24,6 @@ pub(super) struct Subjects {
 }
 
 impl Subjects {
-    /// The subjects to derive again for `affected`: each named, the space's
-    /// records and every subject that shows its name for
-    /// [`Affected::Members`], and every subject that shows the worktree or
-    /// the file for [`Affected::Worktree`] and [`Affected::File`].
     pub fn expand(&self, affected: impl IntoIterator<Item = Affected>) -> BTreeSet<Affected> {
         let mut subjects = BTreeSet::new();
         for affected in affected {
@@ -53,8 +44,6 @@ impl Subjects {
         subjects
     }
 
-    /// Record what `subject` derived now, and return the changes that make
-    /// the records it derived before what it derives now.
     pub fn replace(&mut self, subject: Affected, derived: Derived) -> Vec<Change> {
         let Derived {
             members,
@@ -85,7 +74,6 @@ impl Subjects {
         changes
     }
 
-    /// The subjects that show the number of the thread `id`.
     pub fn showing_thread(&self, id: i64) -> impl Iterator<Item = Affected> + use<'_> {
         self.showing(&Shown::Thread(id))
     }
@@ -116,7 +104,6 @@ impl Subjects {
     }
 }
 
-/// The members of `derived`, every subject's.
 pub(super) fn members(derived: &[(Affected, Derived)]) -> impl Iterator<Item = &Member> {
     derived.iter().flat_map(|(_, derived)| &derived.members)
 }

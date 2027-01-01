@@ -1,5 +1,3 @@
-//! What the daemon knows of a space's agent: running, queued, or stopped
-//! with a session to restore.
 use anyhow::Result;
 use shoal_agents::saved_agents::rows as saved_agents;
 use shoal_protocol::item_numbers::ItemNumber;
@@ -12,9 +10,6 @@ use crate::{
     state::{AgentState, ExecutionState, QueueState},
 };
 
-/// The agent of `space` as `state` records it: running or unconfirmed,
-/// else one reporting its turns untracked, else queued, else stopped with
-/// a session to restore or a wrapper waiting to restore it.
 pub(super) fn activity(state: &State, space: &Space) -> Result<Option<AgentActivity>> {
     let execution = store::executions::agent_execution(state, &space.id);
     if let Some(execution) = (execution.as_ref())
@@ -60,7 +55,6 @@ pub(super) fn activity(state: &State, space: &Space) -> Result<Option<AgentActiv
     )
 }
 
-/// The agent `execution` runs, or may still run after a restart.
 fn running(records: &State, execution: &AgentExecution, space: &Space) -> AgentActivity {
     let (state, since) = match (execution.state, space.agent_state) {
         (ExecutionState::Unknown, _) => (ActivityState::Unconfirmed, None),
@@ -77,7 +71,6 @@ fn running(records: &State, execution: &AgentExecution, space: &Space) -> AgentA
     }
 }
 
-/// The turn the running agent of `space` is in and the thread it works for.
 fn work(state: &State, space: &Space) -> (Option<i64>, Option<ItemNumber>) {
     let (turn, _) = shoal_agents::turn_state::turn_of(state, &space.id);
     let thread = shoal_coordination::edits::current_thread_number(state, &space.id);

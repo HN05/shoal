@@ -13,7 +13,6 @@ fn event(id: i64, space: &str, event: SpaceEvent) -> LogEntry {
     named_event(id, (space, space), event)
 }
 
-/// The event `id` of `space`, which the space's name then named.
 fn named_event(id: i64, (space, name): (&str, &str), event: SpaceEvent) -> LogEntry {
     LogEntry::Event(Box::new(JournaledSpaceEvent {
         id: EventCursor::new(id),

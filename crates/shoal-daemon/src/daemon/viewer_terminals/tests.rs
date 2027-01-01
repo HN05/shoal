@@ -25,8 +25,6 @@ async fn the_worker_runs_with_the_viewer_s_term_on_no_host_s_terminal() {
 #[tokio::test]
 async fn the_viewer_hears_a_report_the_attach_writes_after_its_terminal_closes() -> Result<()> {
     let left = serde_json::to_string(&AttachReport::Left { open: true })?;
-    // The terminal closes well before the report comes, as when the
-    // attach's last step outlasts the host's client.
     let script = "exec 0<&- 1>&- 2>&-; sleep 0.3; printf '%s\\n' \"$1\" >&3";
     let argv = ["sh", "-c", script, "sh", &left].map(std::ffi::OsString::from);
     let home = tempfile::tempdir()?;
@@ -69,7 +67,6 @@ async fn a_pasted_file_reaches_the_terminal_in_order_with_the_keys() -> Result<(
         .add_attached_files(&*manager, &selector, vec![image.into()], &attacher)
         .await?
         .remove(0);
-    // The terminal shows what it is typed, byte for byte, once raw.
     let script = "stty raw -echo; printf raw; exec cat";
     let argv = ["sh", "-c", script].map(std::ffi::OsString::from);
     let mut terminal =
@@ -78,8 +75,6 @@ async fn a_pasted_file_reaches_the_terminal_in_order_with_the_keys() -> Result<(
     let pastes = Pastes::from_space(manager.clone(), viewed.id.clone());
     let mut input = ViewerInput::start(terminal.pty.clone(), relayed.into_split().0, pastes);
     let mut keys = FramedWrite::new(viewer, AttachCodec::<ToSession>::default());
-    // The terminal echoes the keys once `cat` reads them, while a notice
-    // reaches the screen at once, so the two are told apart.
     let mut shown = Shown::default();
     let mut show_until = async |shows: &dyn Fn(&Shown) -> bool| -> Result<()> {
         while !shows(&shown) {
@@ -104,8 +99,6 @@ async fn a_pasted_file_reaches_the_terminal_in_order_with_the_keys() -> Result<(
     Ok(())
 }
 
-/// What a viewer's terminal showed: the terminal's own output, and apart
-/// from it the notices about pasted files.
 #[derive(Debug, Default)]
 struct Shown {
     echoed: String,

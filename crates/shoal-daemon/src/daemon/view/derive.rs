@@ -1,6 +1,3 @@
-//! Deriving protocol records from the store's records: the records of each
-//! subject a stored change affects, with the spaces each belongs to and
-//! the spaces whose names they show.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -16,10 +13,6 @@ use shoal_spaces::SpaceReader;
 
 use crate::model::Space;
 
-/// The records of one subject, with what else they show, whose change
-/// derives them again: the spaces whose names or numbers they show, the
-/// worktrees, the files, and the threads whose numbers or resolutions
-/// they show.
 #[derive(Default)]
 pub(super) struct Derived {
     pub members: Vec<Member>,
@@ -30,7 +23,6 @@ pub(super) struct Derived {
 }
 
 impl Derived {
-    /// Add `record`, which belongs to `spaces`, with every space it names.
     fn add(&mut self, record: Record, spaces: Vec<SpaceId>) -> Result<()> {
         self.names.extend(spaces.iter().cloned());
         named_spaces(&serde_json::to_value(&record)?, &mut self.names);
@@ -39,9 +31,6 @@ impl Derived {
     }
 }
 
-/// Every space `value`, a record's JSON, names: each object's `id` beside
-/// a `name`, as a space's reference holds them, and each `space_id`. An ID
-/// of something else that matches no space derives nothing again.
 fn named_spaces(value: &serde_json::Value, names: &mut Vec<SpaceId>) {
     match value {
         serde_json::Value::Object(fields) => {
@@ -60,8 +49,6 @@ fn named_spaces(value: &serde_json::Value, names: &mut Vec<SpaceId>) {
     }
 }
 
-/// A derivation of records from the store's records as `read` holds them,
-/// with each thread's edit bodies from `bodies`.
 pub(super) struct Deriving<'a> {
     pub spaces: &'a SpaceReader,
     pub read: &'a Read<'a>,
@@ -69,8 +56,6 @@ pub(super) struct Deriving<'a> {
 }
 
 impl Deriving<'_> {
-    /// The records of `subject`, none for one that is gone. `subject` is
-    /// never [`Affected::Members`], which names other subjects.
     pub fn subject(&mut self, subject: &Affected) -> Result<Derived> {
         match subject {
             Affected::Repository(id) => self.repository(id),
@@ -84,7 +69,6 @@ impl Deriving<'_> {
         }
     }
 
-    /// Every subject's records, as a derivation of each would give them.
     pub fn everything(&mut self) -> Result<Vec<(Affected, Derived)>> {
         let state = self.read.state();
         let mut everything = Vec::new();
@@ -124,7 +108,6 @@ impl Deriving<'_> {
         }
     }
 
-    /// The record of `space`, its reported sessions and its links.
     fn space_records(&self, space: Space) -> Result<Derived> {
         let state = self.read.state();
         let mut derived = Derived::default();
@@ -134,7 +117,6 @@ impl Deriving<'_> {
         let agent = super::agents::activity(state, &space)?;
         derived.worktrees.extend(shown_worktrees(&space));
         derived.threads.extend(counted_findings(state, &space));
-        // The record shows the number of the thread its agent works for.
         let working_for = shoal_coordination::edits::current_local_thread(state, &id);
         derived.threads.extend(working_for);
         let record = SpaceRecord { space, agent };
@@ -150,16 +132,11 @@ impl Deriving<'_> {
         Ok(derived)
     }
 
-    /// A numbered thread, which belongs to each space that takes part in it
-    /// and shows the names of the spaces its code and edits come from and
-    /// the files its posts send. It keeps the bodies of its edits for its
-    /// next derivation until it is gone.
     fn thread(&mut self, id: i64) -> Result<Derived> {
         let mut bodies = self.bodies.remove(&id).unwrap_or_default();
         let shown = shoal_coordination::threads::shown(self.read, id, &mut bodies)?;
         let mut derived = Derived::default();
         let Some((thread, parties)) = shown else {
-            // A party that gains a number shows the thread again.
             let parties = shoal_coordination::threads::shown_parties(self.read.state(), id);
             derived.names.extend(parties);
             return Ok(derived);
@@ -177,8 +154,6 @@ impl Deriving<'_> {
         Ok(derived)
     }
 
-    /// A request of any status, which belongs to the spaces that made,
-    /// proposed and decide it.
     fn approval(&self, key: &str) -> Result<Derived> {
         let mut derived = Derived::default();
         if let Some((request, spaces)) = shoal_coordination::approvals::shown(self.read, key)? {
@@ -187,8 +162,6 @@ impl Deriving<'_> {
         Ok(derived)
     }
 
-    /// An alert as each recipient here has it, read or not, which belongs
-    /// to the recipient's space, or to none for the user's.
     fn alert(&self, id: i64) -> Result<Derived> {
         let mut derived = Derived::default();
         let state = self.read.state();
@@ -202,8 +175,6 @@ impl Deriving<'_> {
     }
 }
 
-/// The worktrees the record of `space` shows: the one it works in, the ones
-/// stacked below and on it, whose writers it names, and those it may work in.
 fn shown_worktrees(space: &Space) -> Vec<WorktreeId> {
     let own = space.workdir.worktree().map(|worktree| worktree.id.clone());
     let accessed = space
@@ -218,8 +189,6 @@ fn shown_worktrees(space: &Space) -> Vec<WorktreeId> {
     own.into_iter().chain(accessed).chain(stack).collect()
 }
 
-/// The threads whose resolution the latest review of `space` counts, the
-/// findings it opened and those it reopened, wherever their roles went.
 fn counted_findings(state: &shoal_store::State, space: &Space) -> Vec<i64> {
     let review = space
         .worktree()
@@ -231,14 +200,12 @@ fn counted_findings(state: &shoal_store::State, space: &Space) -> Vec<i64> {
     })
 }
 
-/// The files the posts of `thread` send.
 fn sent_files(thread: &Thread) -> Vec<PathBuf> {
     let files = thread.posts.iter().flat_map(|post| &post.files);
     let kept = files.filter_map(|file| file.copy.path());
     kept.map(Path::to_path_buf).collect()
 }
 
-/// The threads whose numbers the edits `thread`'s posts point at show.
 fn shown_threads(state: &shoal_store::State, thread: &Thread) -> Vec<i64> {
     let edits = thread.posts.iter().flat_map(|post| &post.edits);
     let numbers = edits.filter_map(|diff| diff.edit.thread);

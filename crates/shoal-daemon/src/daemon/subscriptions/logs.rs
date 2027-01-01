@@ -1,5 +1,3 @@
-//! The logs requests read, a space's or Shoal's own, within the caller's
-//! scope.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 
 use anyhow::{Context, Result};
@@ -17,14 +15,9 @@ use crate::daemon::{
 };
 use shoal_daemon_base::{alerts::NewAlert, events::Shown};
 
-/// How far a removed space's log looks up for a space that still exists,
-/// through the spaces removed above it.
 const REMOVED_ANCESTORS: usize = 32;
 
 impl Manager {
-    /// The newest `limit` events of the log of the space `space` names, or
-    /// of Shoal's without one, that `filter` shows, with the first turn
-    /// after each agent start, oldest first.
     pub(crate) async fn log(
         &self,
         space: Option<&SpaceSelector>,
@@ -38,8 +31,6 @@ impl Manager {
         self.with_first_turns(shown, limit).await
     }
 
-    /// The newest `limit` events of the log of the space `selector` names
-    /// that `filter` shows, oldest first.
     pub(crate) async fn space_log(
         &self,
         selector: &SpaceSelector,
@@ -50,9 +41,6 @@ impl Manager {
         space_log::read(&self.store, id, filter, limit).await
     }
 
-    /// Point `selector` at the space whose log a scoped caller reads: one it
-    /// reads, or a removed space that was below one. Shoal's log, without a
-    /// space, holds every space's events, so reading it reads space 0.
     pub(in crate::daemon) async fn narrow_to_log(
         &self,
         caller: &Caller,
@@ -74,8 +62,6 @@ impl Manager {
         Ok(())
     }
 
-    /// `topic` naming its space by ID, so a rename, or a later space taking
-    /// its name, does not change the log a subscription follows.
     pub(in crate::daemon) async fn pin_log(&self, topic: LogTopic) -> Result<LogTopic> {
         let Some(space) = &topic.space else {
             return Ok(topic);
@@ -87,9 +73,6 @@ impl Manager {
         })
     }
 
-    /// The space through which the space `id` is read: itself while it
-    /// exists, else the nearest one that existed above it when it was
-    /// removed, through the spaces removed above it, else space 0.
     pub(in crate::daemon) async fn nearest_existing(&self, id: &SpaceId) -> Result<SpaceId> {
         let mut space = id.clone();
         for _ in 0..REMOVED_ANCESTORS {
@@ -105,8 +88,6 @@ impl Manager {
         Ok(SpaceId::root())
     }
 
-    /// The ID of the space `selector` names: one that exists, else a
-    /// removed one whose events the journal keeps.
     pub(in crate::daemon) async fn log_space(&self, selector: &SpaceSelector) -> Result<SpaceId> {
         let error = match self.spaces.space_with_task(selector).await {
             Ok(space) => return Ok(space.id.clone()),
@@ -121,9 +102,6 @@ impl Manager {
 }
 
 impl Manager {
-    /// Forget the events of each space gone for longer than its retention,
-    /// and Shoal's own events older than the global retention, then drop
-    /// each space's events past the journal's bound.
     pub(crate) async fn expire_events(&self) -> Result<()> {
         let expiry = retention::plan(self.store.state(), self, crate::time::UnixTime::now()).await;
         for space in expiry.spaces {
@@ -142,8 +120,6 @@ impl Manager {
         Ok(())
     }
 
-    /// Tell the user that the journal of a space reached its bound, which
-    /// normal use never does.
     async fn alert_bound(&self, reached: shoal_store::journal::bound::Reached) -> Result<()> {
         let message = format!(
             "The log of this space holds more than {} {} events, which normal use never \
@@ -165,8 +141,6 @@ impl Manager {
         Ok(())
     }
 
-    /// A consistent replay batch from a client's cursor, including an
-    /// explicit expired or future one.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn space_events(
         &self,

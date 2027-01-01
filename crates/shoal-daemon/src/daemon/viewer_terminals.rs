@@ -1,6 +1,3 @@
-//! Terminals the daemon makes for viewers on other machines, or devices,
-//! to see a place here, which run one of Shoal's workers. The viewer
-//! leaving hangs up the terminal and leaves the place running.
 mod attaching;
 mod pasting;
 mod pty;
@@ -41,49 +38,29 @@ use self::{
 };
 use crate::daemon::{Manager, answer::OperationGuard};
 
-/// The most bytes of the terminal's output one frame carries.
 const CHUNK: usize = 64 << 10;
 
-/// How long the terminal's processes may write after the worker exited, as
-/// a host's client that prints a last line, before the viewer hears it
-/// ended.
 const LAST_OUTPUT: Duration = Duration::from_secs(1);
 
-/// How long a worker whose viewer went has to end on the hangup before it
-/// is killed.
 const HANGUP_GRACE: Duration = Duration::from_secs(5);
 
-/// The descriptor a worker that reports writes its [`AttachReport`]s to.
 pub(crate) const REPORT: i32 = 3;
 
-/// A worker running for a viewer on a terminal of its own.
 pub(crate) struct ViewerTerminal {
     pty: Arc<Pty>,
     worker: Child,
-    /// Where an attach reports the session it chose and whether it left it
-    /// open, until it closes it.
     report: Option<Lines<BufReader<UnixStream>>>,
-    /// How the worker exited, while its terminal may still show more.
     exited: Option<ExitStatus>,
     screen: Vec<u8>,
-    /// The space whose attached files the viewer pastes; none for a demo.
     pastes_from: Option<SpaceId>,
 }
 
-/// What a viewer's terminal does next.
 enum Step {
-    /// It shows the viewer this.
     Show(FromSession),
-    /// Its worker ended so.
     Ended(ExitStatus),
 }
 
 impl Manager {
-    /// Answer the request `id` with `answer`, then carry `terminal`'s
-    /// output, and what its worker reports, to the viewer on `stream`, and
-    /// the viewer's keys and size to it, until the worker ends, which sends
-    /// its exit code, or the viewer goes, `until` resolves or a daemon
-    /// restart closes it, which hangs the terminal up.
     pub(crate) async fn relay_viewer_terminal(
         self: Arc<Self>,
         stream: UnixStream,
@@ -127,7 +104,6 @@ impl Manager {
     }
 }
 
-/// Whether a worker reports to [`REPORT`].
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reports {
     Yes,
@@ -135,9 +111,6 @@ pub(crate) enum Reports {
 }
 
 impl ViewerTerminal {
-    /// Start `argv`, a worker, in `dir` as the user on a terminal made for
-    /// `viewer`, with the descriptor [`REPORT`] open for its reports when it
-    /// `reports`.
     pub(crate) fn start(
         argv: &[OsString],
         viewer: &Terminal,
@@ -155,7 +128,6 @@ impl ViewerTerminal {
         let worker = command.spawn().context("start the viewer's terminal")?;
         let report = match pair {
             Some((report, reported)) => {
-                // The worker holds its own.
                 drop(reported);
                 report.set_nonblocking(true)?;
                 Some(BufReader::new(UnixStream::from_std(report)?).lines())
@@ -172,7 +144,6 @@ impl ViewerTerminal {
         })
     }
 
-    /// The terminal, whose viewer pastes the attached files of `space`.
     pub(crate) fn pasting_from(self, space: SpaceId) -> Self {
         Self {
             pastes_from: Some(space),
@@ -180,8 +151,6 @@ impl ViewerTerminal {
         }
     }
 
-    /// What the terminal shows the viewer next; none once the viewer goes,
-    /// as `input` tells.
     async fn next(&mut self, input: &mut ViewerInput) -> Result<Option<Step>> {
         loop {
             tokio::select! {
@@ -212,9 +181,6 @@ impl ViewerTerminal {
         }
     }
 
-    /// The step after the terminal's last output: a report the worker
-    /// wrote before it exited, which the viewer hears before the end, else
-    /// the end.
     async fn last_step(&mut self) -> Result<Step> {
         match self.last_report().await? {
             Some(report) => Ok(Step::Show(shown_report(report))),
@@ -222,9 +188,6 @@ impl ViewerTerminal {
         }
     }
 
-    /// The worker's next report, once its terminal shows no more: none
-    /// once it closes its report, or [`LAST_OUTPUT`] after it exited, as
-    /// when a process it started holds the report open.
     async fn last_report(&mut self) -> Result<Option<AttachReport>> {
         while self.report.is_some() {
             tokio::select! {
@@ -243,7 +206,6 @@ impl ViewerTerminal {
         Ok(None)
     }
 
-    /// How the worker exited.
     async fn ended(&mut self) -> Result<ExitStatus> {
         match self.exited {
             Some(status) => Ok(status),
@@ -251,11 +213,7 @@ impl ViewerTerminal {
         }
     }
 
-    /// Hang up the terminal, whose viewer went, so the host's client on it
-    /// detaches and leaves the place running, and wait for the worker to
-    /// end, killing it once it outlasts [`HANGUP_GRACE`].
     async fn hang_up(self, input: ViewerInput) -> Result<()> {
-        // Once it ends, nothing else holds the terminal open.
         input.stop().await;
         let Self {
             pty, mut worker, ..
@@ -271,7 +229,6 @@ impl ViewerTerminal {
     }
 }
 
-/// The frame that shows the viewer what the attach reported.
 fn shown_report(report: AttachReport) -> FromSession {
     match report {
         AttachReport::Chosen(chosen) => FromSession::Session(chosen),
@@ -281,7 +238,6 @@ fn shown_report(report: AttachReport) -> FromSession {
     }
 }
 
-/// The next report the attach writes on `report`; none once it closes.
 async fn next_report(
     report: &mut Option<Lines<BufReader<UnixStream>>>,
 ) -> Result<Option<AttachReport>> {
@@ -296,9 +252,6 @@ async fn next_report(
     }
 }
 
-/// The command that runs `argv`, a worker, as the user on `terminal`,
-/// with the viewer's `TERM`, `term`, keeping `reported`, when given, open
-/// as its report descriptor.
 fn worker_command(
     argv: &[OsString],
     term: Option<&str>,
@@ -332,9 +285,7 @@ fn worker_command(
     Ok(command)
 }
 
-/// Make the terminal on standard input this new process's controlling
-/// terminal, in a session of its own, and keep `report`, when given, open
-/// across exec as [`REPORT`]. Runs between fork and exec.
+/// Runs between fork and exec.
 fn controlling_terminal(report: Option<RawFd>) -> std::io::Result<()> {
     rustix::process::setsid()?;
     rustix::process::ioctl_tiocsctty(rustix::stdio::stdin())?;
@@ -351,18 +302,14 @@ fn controlling_terminal(report: Option<RawFd>) -> std::io::Result<()> {
     // SAFETY: the number REPORT is this process's to replace, which dup2
     // does, and `ManuallyDrop` never closes the copy it puts there.
     let mut kept = ManuallyDrop::new(unsafe { OwnedFd::from_raw_fd(REPORT) });
-    // dup2's copy is not closed on exec.
     Ok(rustix::io::dup2(report, &mut kept)?)
 }
 
-/// The viewer's keys, sizes and pastes: one task reads them as they come
-/// and ends once the viewer goes, and another types them into the terminal,
-/// so a paste the terminal takes slowly holds up neither what it shows nor
-/// noticing that the viewer went.
+/// Reading and typing are separate tasks, so a paste the terminal takes slowly
+/// holds up neither what it shows nor noticing that the viewer went.
 struct ViewerInput {
     reading: JoinHandle<()>,
     typing: JoinHandle<()>,
-    /// What typing tells the viewer, such as a paste it could not type.
     notices: mpsc::UnboundedReceiver<Vec<u8>>,
 }
 
@@ -384,8 +331,6 @@ impl ViewerInput {
         }
     }
 
-    /// What the viewer hears next from its input: that it went, which
-    /// ends polling, or a notice of typing.
     async fn heard(&mut self) -> Heard {
         tokio::select! {
             _ = &mut self.reading => Heard::Gone,
@@ -393,7 +338,6 @@ impl ViewerInput {
         }
     }
 
-    /// Stop reading and typing, once neither holds the terminal.
     async fn stop(self) {
         self.reading.abort();
         self.typing.abort();
@@ -401,7 +345,6 @@ impl ViewerInput {
     }
 }
 
-/// Pass the viewer's frames on `reader` to `typed` until the viewer goes.
 async fn read_input(reader: OwnedReadHalf, typed: mpsc::UnboundedSender<ToSession>) {
     let mut frames = FramedRead::new(reader, AttachCodec::default());
     while let Some(Ok(frame)) = frames.next().await {
@@ -411,13 +354,11 @@ async fn read_input(reader: OwnedReadHalf, typed: mpsc::UnboundedSender<ToSessio
     }
 }
 
-/// What a viewer's input tells it.
 enum Heard {
     Gone,
     Notice(Vec<u8>),
 }
 
-/// What types the viewer's input into the terminal.
 struct Typist {
     pty: Arc<Pty>,
     pastes: Pastes,
@@ -425,9 +366,6 @@ struct Typist {
 }
 
 impl Typist {
-    /// Type the viewer's keys and pastes into the terminal and give it each
-    /// new size, in turn. A terminal whose processes ended takes no keys,
-    /// which go nowhere then; the relay reports the end.
     async fn type_input(self, mut typed: mpsc::UnboundedReceiver<ToSession>) {
         while let Some(frame) = typed.recv().await {
             let _ = match frame {
@@ -445,21 +383,16 @@ impl Typist {
     }
 }
 
-/// Where a worker's terminal writes for its viewer: the viewer's connection.
 struct Viewing<'a> {
     manager: &'a Manager,
     writer: FramedWrite<OwnedWriteHalf, AttachCodec<FromSession>>,
 }
 
 impl Viewing<'_> {
-    /// Send `frame` under a daemon operation of its own, so a viewer's
-    /// terminal holds off a restart only while it writes; `false` once a
-    /// restart holds operations off, which ends it.
     async fn send(&mut self, frame: FromSession) -> Result<bool> {
         let Some(_operation) = self.manager.gates.try_operation() else {
             return Ok(false);
         };
-        // A viewer that went ends the worker as a hangup does.
         Ok(self.writer.send(frame).await.is_ok())
     }
 }

@@ -12,9 +12,6 @@ use std::path::Path;
 
 mod journal;
 
-/// Record the live workspaces `plan` and `other`, and the journal of `fix`,
-/// which was below `plan` until its removal: created, an agent that worked
-/// and exited, then removed, recorded in `plan`'s log too.
 fn journal(db: &shoal_store::Write<'_>) -> anyhow::Result<()> {
     seeds::ready_workspace(db, "repo", "plan", "plan")?;
     seeds::ready_workspace(db, "repo", "other", "other")?;
@@ -100,7 +97,6 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
     let (_temp, manager) = manager().await;
     manager.store.write(journal).await.unwrap();
     let fix = SpaceSelector::from("fix-id");
-    // A removed space's name selects nothing.
     assert!(
         (manager.space_log(&SpaceSelector::from("fix"), LogFilter::All, 50))
             .await
@@ -150,9 +146,6 @@ async fn a_removed_space_s_log_reads_by_its_id_with_the_default_filter() {
     );
 }
 
-/// A scoped caller reads the logs of the spaces it reads, a removed space's
-/// through the space it was below; under `read_any_space = "deny"`, only its
-/// own space's and those below it.
 #[tokio::test]
 async fn a_scoped_caller_reads_the_logs_of_the_spaces_it_reads() {
     let (_temp, manager) = manager().await;
@@ -186,8 +179,6 @@ async fn a_scoped_caller_reads_the_logs_of_the_spaces_it_reads() {
     assert!(narrowed(&narrow, "plan").await.is_err());
 }
 
-/// Shoal's log as a chat whose agent holds `read_any_space = value` and
-/// `notifications = "deny"` reads it.
 async fn read_shoal_s_log(value: Acting) -> anyhow::Result<()> {
     let (_temp, manager) = manager().await;
     let given = PermissionsConfig {

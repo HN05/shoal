@@ -1,13 +1,9 @@
-//! The link records of a space: each item it links, with what the daemon
-//! last observed of the item on its forge.
 use shoal_forge::updates::Snapshot;
 use shoal_protocol::subscriptions::records::{Check, Link, LookupError};
 use shoal_store::State;
 
 use crate::model::{Relation, Space};
 
-/// Each item `space` links, with what the daemon last observed of it on
-/// its forge, as `state` records it.
 pub(super) fn space_links(state: &State, space: &Space) -> Vec<Link> {
     let links = &space.links;
     let assigned = (links.issues.iter().chain(&links.prs)).map(|item| {
@@ -50,7 +46,6 @@ pub(super) fn space_links(state: &State, space: &Space) -> Vec<Link> {
         .collect()
 }
 
-/// The CI checks of a PR's head, as the daemon last observed them.
 fn checks(observed: &Snapshot) -> Vec<Check> {
     observed
         .head_checks()
@@ -62,7 +57,6 @@ fn checks(observed: &Snapshot) -> Vec<Check> {
         .collect()
 }
 
-/// What the daemon could not read of an item when it last looked.
 fn lookup_errors(observed: &Snapshot) -> Vec<LookupError> {
     observed
         .errors()

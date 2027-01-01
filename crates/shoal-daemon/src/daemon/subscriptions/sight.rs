@@ -1,6 +1,3 @@
-//! What a subscription's caller sees of the view's records: the topics it
-//! asked for, and within them the records of the spaces it reads and
-//! controls.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -14,23 +11,17 @@ use shoal_protocol::subscriptions::replica::Selection;
 
 use crate::daemon::{Manager, scope::Caller};
 
-/// What a caller sees, as of one batch of changes. A space set of none
-/// takes every space.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Sight {
     topics: HashSet<Topic>,
     read: Option<HashSet<SpaceId>>,
     controlled: Option<HashSet<SpaceId>>,
-    /// The repository of a caller that sees its own alone.
     repository: Option<RepositoryId>,
     every_space: bool,
     users_alerts: bool,
 }
 
 impl Sight {
-    /// What `caller` sees now of `topics`, and of the spaces when it
-    /// `follows_items`, whose records name them, read only as far as they
-    /// need.
     pub async fn load(
         manager: &Manager,
         caller: &Caller,
@@ -67,12 +58,10 @@ impl Sight {
         })
     }
 
-    /// Whether the caller sees the user's alerts.
     pub fn users_alerts(&self) -> bool {
         self.users_alerts
     }
 
-    /// The spaces the caller reads; none for every space.
     pub fn read_spaces(&self) -> Option<&HashSet<SpaceId>> {
         self.read.as_ref()
     }
@@ -109,8 +98,6 @@ impl Selection for Sight {
             Record::Space(_) | Record::Sessions(_) | Record::Link(_) => {
                 self.reads_any(&member.spaces)
             }
-            // A subscription carries an open thread once it has a post; a
-            // pending review's comment reaches only the side that writes it.
             Record::Thread(thread) => {
                 thread.resolution.is_none()
                     && !thread.posts.is_empty()
@@ -122,8 +109,6 @@ impl Selection for Sight {
                         (true, None) => self.every_space,
                     }
             }
-            // A subscription carries the requests that wait for a decision
-            // and the unread alerts to spaces' agents.
             Record::Approval(request) => {
                 request.status == DecisionStatus::Pending
                     && (self.every_space || self.controls(&request.space_id))
@@ -135,7 +120,6 @@ impl Selection for Sight {
     }
 }
 
-/// The topic that carries `record`; none for a record the view lacks.
 fn topic(record: &Record) -> Option<Topic> {
     Some(match record {
         Record::Repository(_) => Topic::Repositories,

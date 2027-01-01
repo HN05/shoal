@@ -1,5 +1,3 @@
-//! The listings that read the view: what the subscription topics carry,
-//! for one caller.
 use anyhow::Result;
 use shoal_daemon_base::callers::reach::{Need, Question};
 use shoal_protocol::model::Workdir;
@@ -14,9 +12,6 @@ use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::threads::{Thread, ThreadState};
 
 impl Manager {
-    /// The spaces for which `caller` answers yes to `question`, as the view
-    /// holds them after the latest commit: the workspaces by name, then the
-    /// chats in start order, the caller's own subtree first.
     pub(crate) async fn shown_spaces(
         &self,
         caller: &Caller,
@@ -45,9 +40,6 @@ impl Manager {
 }
 
 impl Manager {
-    /// The threads in `state` that the space `selector` names takes part
-    /// in, or every such thread, oldest first, as the view holds them after
-    /// the latest commit.
     pub(crate) async fn shown_threads(
         &self,
         selector: Option<&SpaceSelector>,
@@ -80,9 +72,6 @@ impl Manager {
 }
 
 impl Manager {
-    /// The requests the space `selector` names made, proposed or decides,
-    /// or every request, in the order they were made, as the view holds
-    /// them after the latest commit.
     pub(crate) async fn shown_approvals(
         &self,
         selector: Option<&SpaceSelector>,
@@ -107,9 +96,6 @@ impl Manager {
         Ok(requests)
     }
 
-    /// This machine's alerts, in the order it recorded them, each with the
-    /// space it is for, none for the user's, as the view holds them after
-    /// the latest commit.
     pub(crate) async fn shown_alerts(&self) -> Result<Vec<(Option<SpaceId>, Alert)>> {
         let current = self.view.current().await?;
         let mut alerts: Vec<(Option<SpaceId>, Alert)> = (current.records.members())
@@ -123,8 +109,6 @@ impl Manager {
     }
 }
 
-/// Where `space` comes in a listing: a workspace by its name, then a chat
-/// by its start.
 fn listed_order(space: &Space) -> (bool, Option<&str>, impl Ord + '_) {
     let workspace = matches!(space.workdir, Workdir::Worktree(_));
     let name = workspace.then(|| space.name.as_str());

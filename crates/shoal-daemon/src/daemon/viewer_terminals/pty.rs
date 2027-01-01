@@ -1,4 +1,3 @@
-//! A pseudo-terminal the daemon makes for a user on another machine.
 use std::{io, os::fd::OwnedFd};
 
 use anyhow::{Context as _, Result};
@@ -11,13 +10,10 @@ use rustix::{
 use shoal_protocol::attaching::TerminalSize;
 use tokio::io::unix::AsyncFd;
 
-/// The controlling side of a pseudo-terminal. Dropping it hangs up the
-/// terminal, which signals the session that runs on it.
+/// Dropping it hangs up the terminal, which signals the session that runs on
+/// it.
 pub(super) struct Pty(AsyncFd<OwnedFd>);
 
-/// Open a pseudo-terminal of `size`, returning its controlling side and its
-/// terminal side, neither of which a process this one starts inherits but
-/// as its standard streams.
 pub(super) fn open(size: Option<TerminalSize>) -> Result<(Pty, OwnedFd)> {
     let controller = controller().context("open a terminal")?;
     let terminal = terminal_side(&controller).context("open a terminal's device")?;
@@ -31,8 +27,8 @@ pub(super) fn open(size: Option<TerminalSize>) -> Result<(Pty, OwnedFd)> {
     Ok((Pty(controller), terminal))
 }
 
-/// A new pseudo-terminal's controlling side, closed on exec and
-/// non-blocking, which `posix_openpt`'s flags cannot ask for everywhere.
+/// `posix_openpt`'s flags cannot ask for close-on-exec and non-blocking
+/// everywhere.
 fn controller() -> rustix::io::Result<OwnedFd> {
     let controller = rustix::pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
     rustix::io::fcntl_setfd(&controller, FdFlags::CLOEXEC)?;
@@ -43,8 +39,6 @@ fn controller() -> rustix::io::Result<OwnedFd> {
     Ok(controller)
 }
 
-/// The terminal side of `controller`, which becomes no controlling terminal
-/// of this process.
 fn terminal_side(controller: &OwnedFd) -> rustix::io::Result<OwnedFd> {
     let name = rustix::pty::ptsname(controller, Vec::new())?;
     let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
@@ -52,7 +46,6 @@ fn terminal_side(controller: &OwnedFd) -> rustix::io::Result<OwnedFd> {
 }
 
 impl Pty {
-    /// What the terminal's processes wrote next; 0 once none has it open.
     pub(super) async fn read(&self, buffer: &mut [u8]) -> io::Result<usize> {
         loop {
             let mut ready = self.0.readable().await?;
@@ -67,7 +60,6 @@ impl Pty {
         }
     }
 
-    /// Type `bytes` into the terminal.
     pub(super) async fn write_all(&self, mut bytes: &[u8]) -> io::Result<()> {
         while !bytes.is_empty() {
             let mut ready = self.0.writable().await?;
@@ -79,7 +71,6 @@ impl Pty {
         Ok(())
     }
 
-    /// Give the terminal `size`, which signals its foreground processes.
     pub(super) fn resize(&self, size: TerminalSize) -> io::Result<()> {
         Ok(rustix::termios::tcsetwinsize(
             self.0.get_ref(),

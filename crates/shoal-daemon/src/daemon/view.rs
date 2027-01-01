@@ -1,7 +1,3 @@
-//! The view subscriptions and listings read: every protocol record of
-//! this machine, derived from the store's records and kept current by the
-//! batches its commits publish, as `docs/design/daemon.md` describes under
-//! Subscriptions.
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,16 +29,10 @@ mod subjects;
 #[cfg(test)]
 mod tests;
 
-/// How long after its last change the view derives again the records of
-/// the spaces whose agents sleep, whose details a deadline or the config
-/// may change.
 pub(super) const ASLEEP_REFRESH: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// How many batches of changes a subscription may fall behind before it
-/// compares what it sent with the view's records instead.
 const KEPT_CHANGES: usize = 256;
 
-/// The view, shared by every request and subscription.
 pub(crate) struct View {
     store: Store,
     spaces: SpaceReader,
@@ -53,8 +43,6 @@ pub(crate) struct View {
     sleeping: AtomicBool,
 }
 
-/// The view's records as of one commit of the store, and the number its
-/// log gave the last batch it applied.
 #[derive(Clone)]
 pub(crate) struct Current {
     pub sequence: Sequence,
@@ -70,22 +58,14 @@ impl Default for Current {
     }
 }
 
-/// What applying batches keeps: the store's batches it has yet to apply,
-/// the state it applied last and what it derived from it.
 struct Applying {
-    /// None until the view first derives its records, and again after a
-    /// failure, which derives them anew.
     batches: Option<broadcast::Receiver<Arc<Batch>>>,
-    /// The batches received and not applied yet, which a cancelled read
-    /// leaves for the next.
+    /// Kept here so that a cancelled read leaves them for the next.
     waiting: VecDeque<Arc<Batch>>,
     state: Option<Arc<State>>,
-    /// The number of the last batch the view applied, in its own log.
     numbered: Sequence,
     records: Replica,
     subjects: Subjects,
-    /// The spaces whose agents sleep, whose records show what time and the
-    /// config decide as well as the store, which every batch derives again.
     asleep: BTreeSet<SpaceId>,
     bodies: HashMap<i64, EditBodies>,
 }
@@ -106,8 +86,8 @@ impl Default for Applying {
 }
 
 impl View {
-    /// A view with a log of its own, so a replica never resumes from a
-    /// batch an earlier view numbered.
+    /// A log of its own keeps a replica from resuming from a batch an earlier
+    /// view numbered.
     pub fn new(store: Store, spaces: SpaceReader) -> Self {
         Self {
             store,
@@ -124,13 +104,10 @@ impl View {
         &self.log
     }
 
-    /// Each later batch of changes the view applies that changes a record.
     pub fn changes(&self) -> broadcast::Receiver<Arc<Changes>> {
         self.changes.subscribe()
     }
 
-    /// The records as of the store's latest commit, once the view applied
-    /// every batch the store published before this call.
     pub async fn current(&self) -> Result<Arc<Current>> {
         let mut applying = self.applying.lock().await;
         applying.catch_up(&self.source()).await?;
@@ -138,13 +115,10 @@ impl View {
         Ok(self.current.lock().unwrap().clone())
     }
 
-    /// Derive again the records of the spaces whose agents sleep, which
-    /// time and the config change without a commit.
     pub async fn refresh(&self) -> Result<()> {
         self.forget_removed(async { Ok(None) }).await.map(|_| ())
     }
 
-    /// Refresh references to a removed space before applying another batch.
     /// Event deletion alone publishes no batch.
     pub async fn forget_removed(
         &self,
@@ -173,13 +147,11 @@ impl View {
         }
     }
 
-    /// Whether the agent of any space the view applied last sleeps.
     fn sleeping(&self) -> bool {
         self.sleeping.load(Ordering::Relaxed)
     }
 }
 
-/// Where the view derives its records from, and where it publishes them.
 struct Source<'a> {
     store: &'a Store,
     spaces: SpaceReader,
@@ -189,9 +161,8 @@ struct Source<'a> {
 }
 
 impl Source<'_> {
-    /// Publish the records `applying` holds and the `changes` that made
-    /// them, before the view awaits anything more, so a cancelled read
-    /// loses no change it applied.
+    /// Runs before the view awaits anything more, so a cancelled read loses no
+    /// change it applied.
     fn publish(&self, applying: &Applying, changes: Changes) {
         let current = Current {
             sequence: applying.numbered,
@@ -206,23 +177,18 @@ impl Source<'_> {
 }
 
 impl Applying {
-    /// The store's sequence number of the state the view applied last.
     fn applied_through(&self) -> Sequence {
         self.state
             .as_ref()
             .map_or(Sequence::START, |state| state.sequence())
     }
 
-    /// The view's number for the next batch it applies, which never
-    /// repeats, as the store's sequence number does across a refresh.
+    /// Never repeats, as the store's sequence number does across a refresh.
     fn number(&mut self) -> Sequence {
         self.numbered = Sequence::new(self.numbered.get() + 1);
         self.numbered
     }
 
-    /// Apply every batch the store published since the last call, and
-    /// publish the changes each made of the records. A failure leaves the
-    /// view to derive its records anew.
     async fn catch_up(&mut self, source: &Source<'_>) -> Result<()> {
         let caught_up = self.apply_published(source).await;
         if caught_up.is_err() {
@@ -258,8 +224,6 @@ impl Applying {
         Ok(())
     }
 
-    /// Take every batch published since into those waiting, and say whether
-    /// none were missed.
     fn receive(&mut self) -> bool {
         let Some(batches) = &mut self.batches else {
             return false;
@@ -273,8 +237,6 @@ impl Applying {
         }
     }
 
-    /// Derive again what `batch` affects, and `also`, from the state it
-    /// left.
     async fn apply(
         &mut self,
         source: &Source<'_>,
@@ -314,7 +276,6 @@ impl Applying {
         })
     }
 
-    /// Keep which spaces of `derived` have agents that sleep.
     fn note_asleep(&mut self, derived: &[(Affected, Derived)]) {
         for (subject, derived) in derived {
             let Affected::Space(id) = subject else {
@@ -330,9 +291,6 @@ impl Applying {
         }
     }
 
-    /// Derive again the records of the spaces whose agents sleep, and what
-    /// `also` affects, from the state the view applied last, as what no
-    /// commit changes changes them.
     async fn refresh(&mut self, source: &Source<'_>, also: Vec<Affected>) -> Result<()> {
         let Some(state) = self.state.clone() else {
             return Ok(());
@@ -349,12 +307,6 @@ impl Applying {
         Ok(())
     }
 
-    /// The subjects whose records show what changed of the subjects
-    /// `derived` holds, but those `subjects` derived already: those that
-    /// show a thread derived again, whose number may have changed, the
-    /// spaces below a space whose name, state or completion changed, which
-    /// their states read, and every subject that names a space whose name
-    /// or branch changed, its parent and children among them.
     fn relatives_of_changed(
         &self,
         state: &State,
@@ -399,8 +351,6 @@ impl Applying {
         relatives
     }
 
-    /// Derive every record from `state`, and return what that changed of
-    /// the records the view held.
     async fn derive_anew(&mut self, source: &Source<'_>, state: Arc<State>) -> Result<Changes> {
         let derived = self.derive(source, state.clone(), None).await?;
         let threads: HashSet<i64> = (derived.iter())
@@ -428,8 +378,6 @@ impl Applying {
         })
     }
 
-    /// The records of `subjects`, or of every subject without them, as
-    /// `state` holds them.
     async fn derive(
         &mut self,
         source: &Source<'_>,
@@ -442,9 +390,6 @@ impl Applying {
         Ok(derived)
     }
 
-    /// Fail, naming the record, when the view's records differ from every
-    /// record derived anew from the state it applied, which a kind whose
-    /// changes miss a record they affect leaves behind.
     #[cfg(any(test, feature = "test-support"))]
     async fn check(&self, source: &Source<'_>) -> Result<()> {
         let Some(state) = self.state.clone() else {
@@ -469,15 +414,11 @@ impl Applying {
     }
 }
 
-/// What a space's state reads of the spaces above it: their names, states
-/// and completions.
 fn read_below(record: &SpaceRecord) -> impl PartialEq + use<'_> {
     let space = &record.space;
     (&space.name, &space.space_state, &space.completion)
 }
 
-/// What its parent's and children's records name of a space: its name and
-/// its branch.
 fn named(record: &SpaceRecord) -> impl PartialEq + use<'_> {
     let worktree = record.space.workdir.worktree();
     (
@@ -486,8 +427,6 @@ fn named(record: &SpaceRecord) -> impl PartialEq + use<'_> {
     )
 }
 
-/// The records of `subjects`, or of every subject, as `state` holds them,
-/// with each thread's edit bodies from `bodies`, which it returns.
 async fn derived_at(
     source: &Source<'_>,
     state: Arc<State>,
@@ -512,14 +451,10 @@ async fn derived_at(
     source.store.read_history_at(state, derive).await
 }
 
-/// Keep the view current, so its subscribers hear each change soon after
-/// its commit.
 pub(super) async fn keep_current(view: Arc<View>) {
     keep_current_while_held(Arc::downgrade(&view)).await;
 }
 
-/// [`keep_current`] until the last handle to the view goes, as a test's
-/// manager drops it to open its state again.
 pub(super) async fn keep_current_while_held(view: std::sync::Weak<View>) {
     let Some(mut log) = view.upgrade().map(|view| view.store.watch_log()) else {
         return;
