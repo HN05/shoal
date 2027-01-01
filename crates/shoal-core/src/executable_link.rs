@@ -13,11 +13,7 @@ pub fn path(state: &Path) -> PathBuf {
 /// installation symlink, rather than the file there, so it follows an upgrade
 /// in place too.
 pub fn point(state: &Path) -> io::Result<()> {
-    let target = match crate::installed::started().path() {
-        Some(path) => path.to_owned(),
-        None => crate::process::executable::invoked_executable()?,
-    };
-    aim(&path(state), &target)
+    aim(&path(state), &crate::installed::started().path()?)
 }
 
 /// A process started through the link keeps the installation it names instead

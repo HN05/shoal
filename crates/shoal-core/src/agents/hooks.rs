@@ -19,24 +19,13 @@ pub const MESSAGE_DAEMON_LIMIT: std::time::Duration = std::time::Duration::from_
 /// a restart to compact the context happens mid-turn.
 pub(crate) const SESSION_START: &str = "startup|resume|clear";
 
-/// This Shoal executable quoted for hook shell text. The hooks inherit the
-/// execution's scope and state directory.
+/// The installed Shoal quoted for hook shell text. The daemon restarts into the
+/// installed release, so hooks that named the binary this process runs would
+/// speak a protocol the daemon refuses. The hooks inherit the execution's scope
+/// and state directory.
 pub(crate) fn shoal() -> std::io::Result<String> {
-    let shoal = executable(crate::installed::started())?;
+    let shoal = crate::installed::started().path()?;
     Ok(crate::shell::quote(&[&shoal.to_string_lossy()]))
-}
-
-/// The path hooks run Shoal through: the one the process that launches the
-/// agent started through, as `started` read it, even after an upgrade
-/// replaced the binary there. The daemon restarts into the installed
-/// release, so hooks that named the binary this process runs, as for an
-/// agent restored in place before its wrapper could continue from the
-/// installed release, would speak a protocol the daemon refuses.
-fn executable(started: &crate::installed::Executable) -> std::io::Result<std::path::PathBuf> {
-    match started.path() {
-        Some(path) => Ok(path.to_owned()),
-        None => crate::process::executable::invoked_executable(),
-    }
 }
 
 /// The groups that deliver messages to an agent with `integration`, which

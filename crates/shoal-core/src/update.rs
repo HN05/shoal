@@ -31,7 +31,7 @@ pub enum Installed {
 
 impl Installed {
     pub fn current() -> Result<Self> {
-        let path = fs::canonicalize(crate::process::executable::invoked_executable()?)
+        let path = fs::canonicalize(crate::installed::started().path()?)
             .context("resolve the shoal executable")?;
         Ok(Self::of(&path))
     }

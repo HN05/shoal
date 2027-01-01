@@ -65,17 +65,6 @@ fn plan_hooks_match_the_plan_tools_and_never_fail() {
 }
 
 #[test]
-fn hooks_run_the_started_path_after_an_upgrade_replaces_its_binary() {
-    let directory = tempfile::tempdir().unwrap();
-    let path = directory.path().join("shoal");
-    fs::write(&path, "old").unwrap();
-    let started = crate::installed::Executable::at(path.clone());
-    fs::remove_file(&path).unwrap();
-    fs::write(&path, "new").unwrap();
-    assert_eq!(executable(&started).unwrap(), path);
-}
-
-#[test]
 fn subagent_hooks_report_starts_stops_and_session_starts_and_never_fail() {
     let directory = tempfile::tempdir().unwrap();
     let log = directory.path().join("calls");

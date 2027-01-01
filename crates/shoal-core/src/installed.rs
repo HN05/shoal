@@ -51,8 +51,13 @@ impl Executable {
         }
     }
 
-    pub(crate) fn path(&self) -> Option<&std::path::Path> {
-        self.path.as_deref()
+    /// The installed path, even after an upgrade replaced the file there or
+    /// when this process runs a release copy.
+    pub(crate) fn path(&self) -> std::io::Result<PathBuf> {
+        match &self.path {
+            Some(path) => Ok(path.clone()),
+            None => crate::process::executable::invoked_executable(),
+        }
     }
 
     pub fn identity(&self) -> Option<FileIdentity> {
