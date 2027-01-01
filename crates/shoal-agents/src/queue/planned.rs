@@ -17,9 +17,14 @@ use crate::model::HeldBy;
 #[derive(Debug, Default)]
 pub struct PlannedStarts {
     /// What each build was forecast to need as it started.
-    started: HashMap<QueueEntryId, Need>,
-    held_up: HashMap<QueueEntryId, HeldUp>,
+    started: HashMap<RequestKey, Need>,
+    held_up: HashMap<RequestKey, HeldUp>,
 }
+
+/// What a build was asked for as, which stays the same where its queue entry
+/// doesn't: a pooled job gets a new one once its machine is granted it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RequestKey(pub String);
 
 #[derive(Debug, Clone)]
 pub struct Conditions {
@@ -33,6 +38,7 @@ pub struct Conditions {
 #[derive(Debug, Clone)]
 pub struct Build {
     pub id: QueueEntryId,
+    pub request: RequestKey,
     /// The command, job or seed build it is a run of.
     pub of: Option<(RepositoryId, RunKey)>,
     /// What it needs from now on.
@@ -114,9 +120,9 @@ impl Build {
 impl PlannedStarts {
     /// Forget all but `present`: every build that is queued, whatever holds it
     /// back, or runs.
-    pub fn keep(&mut self, present: &HashSet<&QueueEntryId>) {
-        self.started.retain(|id, _| present.contains(id));
-        self.held_up.retain(|id, _| present.contains(id));
+    pub fn keep(&mut self, present: &HashSet<RequestKey>) {
+        self.started.retain(|request, _| present.contains(request));
+        self.held_up.retain(|request, _| present.contains(request));
     }
 
     /// What becomes of each of `waiting`, in the queue's order. `refused` names
@@ -154,10 +160,10 @@ impl PlannedStarts {
 
     /// Time in which a build couldn't start anyway doesn't hold it up.
     fn interrupt_others(&mut self, waiting: &[WaitingBuild]) {
-        let eligible: HashSet<&QueueEntryId> =
-            waiting.iter().map(|entry| &entry.build.id).collect();
-        for (id, held_up) in &mut self.held_up {
-            if !eligible.contains(id) {
+        let eligible: HashSet<&RequestKey> =
+            (waiting.iter().map(|entry| &entry.build.request)).collect();
+        for (request, held_up) in &mut self.held_up {
+            if !eligible.contains(request) {
                 held_up.interrupted();
             }
         }
@@ -171,7 +177,7 @@ impl PlannedStarts {
     ) -> plan::Waiting {
         let build = &waiting.build;
         let takes = build.foretold.as_ref().and_then(|foretold| foretold.takes);
-        let held_up = self.held_up.entry(build.id.clone()).or_default();
+        let held_up = self.held_up.entry(build.request.clone()).or_default();
         let overdue_since = held_up.found(conditions.now, takes);
         let late = held_up.late(conditions.now);
         let foreseen = build.foreseen(conditions.assumed);
@@ -193,14 +199,14 @@ impl PlannedStarts {
         outcome: &Outcome,
         now: UnixTime,
     ) {
-        let id = &waiting.build.id;
+        let request = &waiting.build.request;
         match outcome {
             // A paused one goes on by the forecast it started with.
             Outcome::Starts if waiting.paused => {}
-            Outcome::Starts if entry.unfamiliar => drop(self.started.remove(id)),
-            Outcome::Starts => drop(self.started.insert(id.clone(), entry.need)),
+            Outcome::Starts if entry.unfamiliar => drop(self.started.remove(request)),
+            Outcome::Starts => drop(self.started.insert(request.clone(), entry.need)),
             Outcome::Waits(Place::Booked { after, .. }) => {
-                if let Some(held_up) = self.held_up.get_mut(id) {
+                if let Some(held_up) = self.held_up.get_mut(request) {
                     held_up.booked(now + *after);
                 }
             }
@@ -212,7 +218,7 @@ impl PlannedStarts {
     /// together.
     fn shared_misses(&self, running: &[RunningBuild]) -> Shared {
         let misses = running.iter().filter_map(|run| {
-            let memory = &self.started.get(&run.build.id)?.demand.memory;
+            let memory = &self.started.get(&run.build.request)?.demand.memory;
             let step = (run.runs?.for_.as_secs() / PROFILE_STEP.as_secs()) as usize;
             let (likely, high) = (memory.likely.at(step), memory.high.at(step));
             let over = i128::from(run.build.holds) - i128::from(likely);

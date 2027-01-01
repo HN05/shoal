@@ -26,6 +26,7 @@ fn conditions(now: UnixTime) -> Conditions {
 fn waiting(id: &str, gib: u64) -> WaitingBuild {
     let build = Build {
         id: id.into(),
+        request: RequestKey(id.into()),
         of: None,
         foretold: None,
         estimate: None,
@@ -108,7 +109,7 @@ fn time_in_which_a_build_could_not_start_does_not_hold_it_up() {
             starts.pass(&conditions(now), &[], eligible, refuses_none);
         }
         let mut held_up = (starts.held_up)
-            .remove(&QueueEntryId::from("held up"))
+            .remove(&RequestKey("held up".into()))
             .expect("it waited");
         let takes = Some(Duration::from_secs(600));
         let at = NOW + Duration::from_secs(11 * 60);
@@ -125,12 +126,40 @@ fn a_build_that_is_gone_is_forgotten_and_one_that_waits_for_others_is_not() {
     starts.pass(&conditions(NOW), &[], &entries, refuses_none);
     starts.pass(&conditions(NOW), &[], &[], refuses_none);
 
-    let [started, held_up] = ["started", "held up"].map(QueueEntryId::from);
-    starts.keep(&HashSet::from([&started, &held_up]));
+    let [started, held_up] = ["started", "held up"].map(|id| RequestKey(id.into()));
+    starts.keep(&HashSet::from([started.clone(), held_up.clone()]));
     assert!(starts.started.contains_key(&started));
     assert!(starts.held_up.contains_key(&held_up));
 
-    starts.keep(&HashSet::from([&held_up]));
+    starts.keep(&HashSet::from([held_up.clone()]));
     assert!(starts.started.is_empty());
     assert_eq!(starts.held_up.keys().collect::<Vec<_>>(), [&held_up]);
+}
+
+#[test]
+fn a_job_granted_from_the_pool_keeps_the_time_it_was_held_up_there() {
+    let mut starts = PlannedStarts::default();
+    let first = waiting("first", 15);
+    let pooled = waiting("pooled", 15);
+    let granted = WaitingBuild {
+        build: Build {
+            id: "granted".into(),
+            ..pooled.build.clone()
+        },
+        ..pooled.clone()
+    };
+    for (minutes, job) in [(0, &pooled), (5, &granted)] {
+        let now = NOW + Duration::from_secs(minutes * 60);
+        starts.pass(
+            &conditions(now),
+            &[],
+            &[first.clone(), job.clone()],
+            refuses_none,
+        );
+    }
+
+    let held_up = starts.held_up.get_mut(&pooled.build.request).unwrap();
+    let takes = Some(Duration::from_secs(4 * 60));
+    let now = NOW + Duration::from_secs(5 * 60);
+    assert_eq!(held_up.found(now, takes), Some(now));
 }

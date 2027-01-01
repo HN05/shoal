@@ -17,7 +17,7 @@ use super::{Machine, Pass, State, Work};
 use crate::model::HeldBy;
 use crate::queue::foretold::{Forecasts, Foretold, RunOf};
 use crate::queue::planned::{
-    Build, Conditions, Outcome, PlannedStarts, RunningBuild, Runs, WaitingBuild,
+    Build, Conditions, Outcome, PlannedStarts, RequestKey, RunningBuild, Runs, WaitingBuild,
 };
 use crate::queue::waits::WaitKind;
 
@@ -66,9 +66,14 @@ impl Work {
         known.foretold().cloned()
     }
 
+    fn request(&self) -> RequestKey {
+        RequestKey(self.arrival.id.to_string())
+    }
+
     fn planned(&self, foretold: Option<Foretold>) -> Build {
         Build {
             id: self.arrival.id.clone(),
+            request: self.request(),
             of: (self.arrival.run.as_ref()).map(|run| (run.repository.clone(), run.key.clone())),
             foretold,
             estimate: self.expected(),
@@ -125,10 +130,10 @@ impl Machine {
         pass
     }
 
-    fn present_builds(&self) -> HashSet<&QueueEntryId> {
+    fn present_builds(&self) -> HashSet<RequestKey> {
         let gone = |work: &&Work| matches!(work.state, State::Done { .. } | State::TooLarge);
         (self.work.iter().filter(|work| work.build() && !gone(work)))
-            .map(|work| &work.arrival.id)
+            .map(Work::request)
             .collect()
     }
 
