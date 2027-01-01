@@ -17,7 +17,7 @@ use super::{
 use crate::protocol::{Exit, Work};
 
 /// Commands of the new release wait as long for the restart.
-const PATIENCE: Duration = Duration::from_secs(10 * 60);
+const RESTART_REPORTED_AFTER: Duration = Duration::from_secs(10 * 60);
 
 pub(super) const FORCE: &str =
     "`shoal daemon restart --force` restarts it now and cuts that work off";
@@ -156,7 +156,7 @@ impl Update {
 }
 
 fn report_due(found: Instant, reported: bool, now: Instant) -> bool {
-    !reported && now.duration_since(found) >= PATIENCE
+    !reported && now.duration_since(found) >= RESTART_REPORTED_AFTER
 }
 
 async fn report_held_back(manager: &Manager, running: anyhow::Result<Vec<Work>>, holds: bool) {
@@ -181,7 +181,7 @@ fn held_back(work: &[Work], holds: bool) -> String {
     };
     format!(
         "An update replaced Shoal's executable {} minutes ago, and the daemon still runs the old one: it restarts once this work ends: {}. Until then {waits}the daemon may fail to start workers, such as terminals; {FORCE}",
-        PATIENCE.as_secs() / 60,
+        RESTART_REPORTED_AFTER.as_secs() / 60,
         Work::names(work),
     )
 }

@@ -17,7 +17,7 @@ use tokio::{
 
 use super::{Manager, log};
 
-const SETTLED: Duration = Duration::from_secs(60);
+const SETTLED_AFTER: Duration = Duration::from_secs(60);
 
 fn restart_delays() -> ExponentialBuilder {
     ExponentialBuilder::new()
@@ -39,7 +39,7 @@ impl Default for Restarts {
 
 impl Restarts {
     fn after(&mut self, ran: Duration) -> Duration {
-        if ran >= SETTLED {
+        if ran >= SETTLED_AFTER {
             self.delays.reset();
             return Duration::ZERO;
         }

@@ -16,7 +16,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 /// A refusal after this cuts nothing off, so a pass that may run longer, such
 /// as a Git call within its own limit, needs no margin here.
-pub(super) const HUNG_PASSES: Duration = Duration::from_secs(300);
+pub(super) const PASSES_HUNG_AFTER: Duration = Duration::from_secs(300);
 
 pub(super) async fn quiesce(manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
     // Checked first too, so a connected execution does not hold operations
@@ -90,7 +90,7 @@ async fn refuse_for_hung_passes(
     request_id: u64,
     exit: Exit,
 ) -> Result<()> {
-    let waited = log::elapsed(HUNG_PASSES);
+    let waited = log::elapsed(PASSES_HUNG_AFTER);
     log!("exit refused: requests or background passes still running after {waited}");
     let command = match exit {
         Exit::Stop => "shoal daemon stop",
@@ -111,7 +111,7 @@ pub(super) struct Passes {
 impl Passes {
     pub(super) fn hung(&mut self, running: &[Work], now: Instant) -> bool {
         self.alone_since = (running == [Work::Other]).then(|| self.alone_since.unwrap_or(now));
-        (self.alone_since).is_some_and(|since| now.duration_since(since) >= HUNG_PASSES)
+        (self.alone_since).is_some_and(|since| now.duration_since(since) >= PASSES_HUNG_AFTER)
     }
 }
 

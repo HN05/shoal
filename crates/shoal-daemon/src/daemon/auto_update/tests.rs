@@ -9,10 +9,10 @@ fn a_held_back_restart_is_reported_once_after_its_patience() {
     assert!(!report_due(
         found,
         false,
-        found + PATIENCE - Duration::from_secs(1)
+        found + RESTART_REPORTED_AFTER - Duration::from_secs(1)
     ));
-    assert!(report_due(found, false, found + PATIENCE));
-    assert!(!report_due(found, true, found + 2 * PATIENCE));
+    assert!(report_due(found, false, found + RESTART_REPORTED_AFTER));
+    assert!(!report_due(found, true, found + 2 * RESTART_REPORTED_AFTER));
 }
 
 fn preparing() -> Work {
@@ -92,7 +92,7 @@ async fn a_replaced_executable_holds_new_work_back_until_the_running_work_ends()
 async fn new_work_starts_again_once_passes_alone_may_have_hung() {
     let (_root, manager) = crate::daemon::test_support::manager().await;
     let mut pending = Pending::hold_back(&manager);
-    let (found, hung) = (pending.found, exit_wait::HUNG_PASSES);
+    let (found, hung) = (pending.found, exit_wait::PASSES_HUNG_AFTER);
     pending.release_hung(&[Work::Other], found);
     pending.release_hung(&[preparing(), Work::Other], found + hung);
     pending.release_hung(&[Work::Other], found + hung);

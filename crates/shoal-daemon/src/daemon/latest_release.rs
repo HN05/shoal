@@ -11,7 +11,7 @@ use tokio::time::MissedTickBehavior;
 use super::{Manager, auto_update::Executable, log, notifications::AlertKind};
 use shoal_daemon_base::alerts::{About, NewAlert};
 
-const INTERVAL: Duration = Duration::from_secs(60 * 60);
+const CHECK_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 pub(super) async fn run(
     manager: Arc<Manager>,
@@ -19,7 +19,7 @@ pub(super) async fn run(
     http: shoal_http::Client,
 ) {
     let mut alerted = Alerted::default();
-    let mut checks = tokio::time::interval(INTERVAL);
+    let mut checks = tokio::time::interval(CHECK_INTERVAL);
     checks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         checks.tick().await;
@@ -172,7 +172,7 @@ impl Failure {
     fn message(&self) -> String {
         let retry = format!(
             "Shoal tries again every {} minutes",
-            INTERVAL.as_secs() / 60
+            CHECK_INTERVAL.as_secs() / 60
         );
         match self {
             Self::Check(error) => {

@@ -12,9 +12,9 @@ use shoal_protocol::{
 
 use super::Manager;
 
-const POLL: Duration = Duration::from_secs(30);
+const POLL_INTERVAL: Duration = Duration::from_secs(30);
 
-const HUB_RETRY: Duration = Duration::from_secs(5);
+const HUB_RETRY_DELAY: Duration = Duration::from_secs(5);
 
 impl Feed for Manager {
     fn feed(self: Arc<Self>, origin: String, sink: Sink) -> BoxFuture<'static, ()> {
@@ -31,7 +31,7 @@ impl Manager {
                     if let Err(error) = followed {
                         sink.failed(format!("could not follow the hub's read: {error:#}"));
                     }
-                    tokio::time::sleep(HUB_RETRY).await;
+                    tokio::time::sleep(HUB_RETRY_DELAY).await;
                 }
                 Ok(false) => {
                     match self
@@ -42,11 +42,11 @@ impl Manager {
                         Ok(items) => sink.read(items, UnixTime::now()),
                         Err(error) => sink.failed(format!("{error:#}")),
                     }
-                    tokio::time::sleep(POLL).await;
+                    tokio::time::sleep(POLL_INTERVAL).await;
                 }
                 Err(error) => {
                     sink.failed(format!("{error:#}"));
-                    tokio::time::sleep(POLL).await;
+                    tokio::time::sleep(POLL_INTERVAL).await;
                 }
             }
         }

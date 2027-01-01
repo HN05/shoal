@@ -11,6 +11,6 @@ fn a_gateway_that_exits_quickly_waits_longer_each_time_and_a_settled_one_none() 
         "{first:?} then {second:?}"
     );
 
-    assert_eq!(restarts.after(SETTLED), Duration::ZERO);
+    assert_eq!(restarts.after(SETTLED_AFTER), Duration::ZERO);
     assert_eq!(restarts.after(quick), first);
 }

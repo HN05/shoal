@@ -198,7 +198,7 @@ async fn an_exit_refuses_once_requests_and_passes_have_run_too_long() {
     let (_stream, quiet) = wait.await.unwrap();
 
     assert!(quiet.is_none());
-    assert!(started.elapsed() >= HUNG_PASSES);
+    assert!(started.elapsed() >= PASSES_HUNG_AFTER);
     let refusal = protocol::read::<Response>(&mut client).await.unwrap().body;
     let Body::Error { code, message } = refusal else {
         panic!("expected the exit's refusal, got {refusal:?}");
@@ -224,7 +224,7 @@ async fn an_exit_waits_past_that_limit_for_work_it_names() {
     let named = waits(&mut client).await;
     assert!(matches!(named[..], [Work::Command { .. }]), "{named:?}");
 
-    tokio::time::sleep(HUNG_PASSES * 2).await;
+    tokio::time::sleep(PASSES_HUNG_AFTER * 2).await;
 
     assert!(!wait.is_finished());
     wait.abort();

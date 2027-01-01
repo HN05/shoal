@@ -10,10 +10,10 @@ use shoal_store::Write;
 use super::{Manager, log};
 use crate::refusal::{Reason, Refusal};
 
-const EXPIRY_SWEEP: Duration = Duration::from_secs(10 * 60);
+const EXPIRY_SWEEP_INTERVAL: Duration = Duration::from_secs(10 * 60);
 
 pub(super) async fn expire(manager: Arc<Manager>) {
-    let mut interval = tokio::time::interval(EXPIRY_SWEEP);
+    let mut interval = tokio::time::interval(EXPIRY_SWEEP_INTERVAL);
     loop {
         interval.tick().await;
         let _operation = manager.gates.background_pass().await;

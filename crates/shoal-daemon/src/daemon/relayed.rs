@@ -10,7 +10,7 @@ use super::{Manager, answer, hub_service::Incoming};
 mod duplex;
 use crate::refusal::{Reason, Refusal};
 
-const SCOPE_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
+const SCOPE_CHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
 
 pub(super) struct Relayed<'a> {
     pub manager: &'a Manager,
@@ -27,7 +27,7 @@ impl Relayed<'_> {
         mut incoming: Incoming,
     ) -> Result<()> {
         let mut frames = Frames::default();
-        let mut scope_check = tokio::time::interval(SCOPE_CHECK);
+        let mut scope_check = tokio::time::interval(SCOPE_CHECK_INTERVAL);
         loop {
             let bytes = tokio::select! {
                 bytes = incoming.next() => bytes,

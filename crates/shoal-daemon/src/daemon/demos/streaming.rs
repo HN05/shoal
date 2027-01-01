@@ -22,7 +22,7 @@ use crate::{
     workers::{Worker, internal_command},
 };
 
-const SCOPE_CHECK: Duration = Duration::from_secs(1);
+const SCOPE_CHECK_INTERVAL: Duration = Duration::from_secs(1);
 
 pub(crate) struct OpenDemo {
     demo: Running,
@@ -121,7 +121,7 @@ impl Manager {
     }
 
     async fn scope_revoked(&self, scope: Option<&ScopeToken>) {
-        let mut checks = tokio::time::interval(SCOPE_CHECK);
+        let mut checks = tokio::time::interval(SCOPE_CHECK_INTERVAL);
         loop {
             checks.tick().await;
             if let Ok(false) = self.coordination.still_scoped(self, scope).await {

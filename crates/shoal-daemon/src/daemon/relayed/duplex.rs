@@ -57,7 +57,7 @@ impl Relayed<'_> {
     }
 
     async fn scope_revoked(&self) {
-        let mut checks = tokio::time::interval(super::SCOPE_CHECK);
+        let mut checks = tokio::time::interval(super::SCOPE_CHECK_INTERVAL);
         loop {
             checks.tick().await;
             if let Ok(false) = self

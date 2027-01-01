@@ -7,7 +7,7 @@ use relocations::Relocations;
 
 mod relocations;
 
-const RECHECK: Duration = Duration::from_secs(5);
+const RECHECK_INTERVAL: Duration = Duration::from_secs(5);
 
 pub(crate) async fn run(manager: Arc<Manager>) {
     let mut agents = manager.signals.watch_agents();
@@ -18,7 +18,7 @@ pub(crate) async fn run(manager: Arc<Manager>) {
         loop {
             tokio::select! {
                 _ = agents.changed() => break,
-                () = tokio::time::sleep(RECHECK) => break,
+                () = tokio::time::sleep(RECHECK_INTERVAL) => break,
                 again = relocations.ended() => {
                     // What waited for this conversion goes first, so that one
                     // asked for over and over never holds it back.

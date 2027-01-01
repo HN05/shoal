@@ -4,7 +4,7 @@ use shoal_power::presence::{Platform, away, connect};
 
 use super::{Manager, log};
 
-const INTERVAL: Duration = Duration::from_secs(5);
+const READ_INTERVAL: Duration = Duration::from_secs(5);
 
 pub(super) async fn run(manager: Arc<Manager>) {
     if let Some(platform) = connect(&manager.host).await {
@@ -23,7 +23,7 @@ async fn follow(manager: &Manager, mut platform: impl Platform) {
             manager.agents.user_away(manager, acts && away).await;
         };
         manager.slow_record.pass("walked away", read).await;
-        tokio::time::sleep(INTERVAL).await;
+        tokio::time::sleep(READ_INTERVAL).await;
     }
 }
 
