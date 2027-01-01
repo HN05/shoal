@@ -1,6 +1,3 @@
-//! The scope of the daemon's callers. It is cooperative: the daemon checks
-//! every scoped request, but scope is no security boundary against the OS
-//! user.
 use crate::{daemon::Manager, protocol::Operation};
 use anyhow::{Result, ensure};
 use shoal_daemon_base::callers::Requester;
@@ -16,9 +13,6 @@ use shoal_spaces::replicas::locating::Whereabouts;
 pub(crate) use shoal_coordination::scope::ScopedExecution;
 pub use shoal_coordination::scope::{Access, Caller, ScopeRefusal, unreached};
 
-/// The caller `token` stands for: a process of a space here, or one
-/// another machine vouches for, the user's among them. An unknown token
-/// fails.
 pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<Caller> {
     match manager.hub.vouched_caller(token) {
         Some(vouched) => Ok(vouched),
@@ -27,9 +21,6 @@ pub(crate) async fn caller_of(manager: &Manager, token: &ScopeToken) -> Result<C
     }
 }
 
-/// Resolve `token`, which may stand for a caller another machine vouches
-/// for, and confine `method` to the spaces the caller's scope reaches, as
-/// [`confine`] does. A request without a token is the user's.
 pub(crate) async fn authorize(
     manager: &Manager,
     token: Option<&ScopeToken>,
@@ -39,8 +30,6 @@ pub(crate) async fn authorize(
     confine(manager, caller, method).await
 }
 
-/// The caller that sent a request: the device the gateway vouched for,
-/// else the one `token` stands for, the user without one.
 pub(crate) async fn sender(
     manager: &Manager,
     token: Option<&ScopeToken>,
@@ -53,15 +42,11 @@ pub(crate) async fn sender(
     })
 }
 
-/// Confine `method` to the spaces `caller`'s scope reaches, as
-/// `docs/design/spaces.md` defines it. Optional space filters default to
-/// the caller's own; other targets must name one of them.
 pub(crate) async fn confine(
     manager: &Manager,
     caller: Caller,
     method: &mut impl Scoped,
 ) -> Result<Caller> {
-    // A scope that reaches every space confines no request.
     if caller.controls_every_space() {
         return Ok(caller);
     }
@@ -73,8 +58,6 @@ pub(crate) async fn confine(
     Ok(caller)
 }
 
-/// Refuse a request that needs `need` to a caller of `access` that may
-/// not change what it would.
 fn permitted(access: Access, need: Need) -> Result<()> {
     match access {
         Access::Full => Ok(()),
@@ -88,8 +71,6 @@ fn permitted(access: Access, need: Need) -> Result<()> {
     }
 }
 
-/// Refuse a `target` whose request needs `need` there unless `caller`
-/// meets it, and name it by ID.
 pub(in crate::daemon) async fn confine_target(
     manager: &Manager,
     caller: &Caller,
@@ -101,9 +82,6 @@ pub(in crate::daemon) async fn confine_target(
         .await
 }
 
-/// Refuse `caller` giving the space `space` the access `giving` to
-/// `worktree` unless it may, as the decision of giving access says, and name
-/// both by ID. The home of a worktree elsewhere decides about the worktree.
 pub(in crate::daemon) async fn confine_access(
     manager: &Manager,
     caller: &Caller,
@@ -127,19 +105,13 @@ pub(in crate::daemon) async fn confine_access(
     Ok(())
 }
 
-/// A request whose access a scoped caller's scope decides.
 pub(crate) trait Scoped {
-    /// Refuse what `caller`'s scope does not allow and narrow the rest to
-    /// it, returning the space the request targets, for which the caller
-    /// must meet the request's need.
     async fn scope(
         &mut self,
         manager: &Manager,
         caller: &Caller,
     ) -> Result<Option<&mut SpaceSelector>>;
 
-    /// What the request needs of the space it targets, which also says
-    /// whether a read-only scope may send it.
     fn need(&self) -> Need;
 }
 
@@ -243,14 +215,12 @@ impl Scoped for Operation {
     }
 }
 
-/// The refusal of a request no workspace process may send.
 pub(super) fn denied() -> anyhow::Error {
     anyhow::anyhow!(
         "workspace processes can only inspect their worktree, execute or set up there, manage its resources, and sync their repository"
     )
 }
 
-/// Refuse `caller` a record of a workspace outside its scope.
 pub(super) async fn inspect_owner(
     manager: &Manager,
     caller: &Caller,

@@ -1,7 +1,3 @@
-//! The overload tests' fixture: a manager serving its socket, with a
-//! workspace, and on request a chat, whose agents restore through a
-//! configured command, and the tracked agents and commands the tests start
-//! in them.
 use shoal_core::test_support::{stalls::guard, steps::Steps};
 use std::{
     fs::{self, OpenOptions},
@@ -22,21 +18,16 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Replace the fixture's global config with `text`, without disk
-/// protection: no monitor runs here to publish the reading that restores
-/// wait for.
+/// Turns disk protection off: no monitor runs here to publish the reading that
+/// restores wait for.
 pub async fn configure_fixture(manager: &Manager, text: &str) {
     configure_limits(manager, text, "enabled = false\n").await;
 }
 
-/// [`configure_fixture`] with disk protection on, for the tests that feed
-/// its monitor readings.
 pub async fn configure_disk_fixture(manager: &Manager, text: &str) {
     configure_limits(manager, text, "enabled = true\n").await;
 }
 
-/// Replace the fixture's global config with `text`, a count of agents too
-/// high to hold one back, and `disk`, the body of `[machine.overload.disk]`.
 async fn configure_limits(manager: &Manager, text: &str, disk: &str) {
     super::configure(
         manager,
@@ -77,7 +68,6 @@ pub async fn fixture() -> Fixture {
     fixture_reporting(&Steps::unwatched()).await
 }
 
-/// [`fixture`], which tells `steps` each step it reaches.
 pub async fn fixture_reporting(steps: &Steps) -> Fixture {
     workspace_fixture(false, steps).await
 }
@@ -86,15 +76,13 @@ pub async fn seeded_fixture() -> Fixture {
     workspace_fixture(true, &Steps::unwatched()).await
 }
 
-/// The file in the temporary directory whose lock the fixtures take turns
-/// through.
 pub const FIXTURE_LOCK: &str = "shoal-overload-tests.lock";
 
 async fn workspace_fixture(seed: bool, steps: &Steps) -> Fixture {
     // Native ownership scans cover the whole process table. Another fixture's
     // terminating process may have an unreadable environment before it
     // disappears, so fixtures take turns through a file lock, which tests in
-    // other processes see too; .config/nextest.toml groups their tests.
+    // other processes see too.
     let process_file = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -157,8 +145,6 @@ async fn workspace_fixture(seed: bool, steps: &Steps) -> Fixture {
     )
 }
 
-/// Serve `manager` on its socket as the daemon does, replacing a socket left
-/// by an earlier fixture server.
 pub fn serve_fixture(manager: Arc<Manager>) -> tokio::task::JoinHandle<()> {
     let _ = fs::remove_file(&manager.paths.socket);
     let listener = UnixListener::bind(&manager.paths.socket).unwrap();
@@ -174,7 +160,6 @@ pub fn serve_fixture(manager: Arc<Manager>) -> tokio::task::JoinHandle<()> {
     };
     tokio::spawn(async move {
         let mut clients = JoinSet::new();
-        // Restores wait in the agent queue; aborting the server ends it too.
         let manager = server.manager.clone();
         clients.spawn(async move {
             crate::daemon::queued_starts::run(manager.agents.clone(), manager).await;
@@ -198,9 +183,6 @@ pub fn serve_fixture(manager: Arc<Manager>) -> tokio::task::JoinHandle<()> {
     })
 }
 
-/// Record a chat without an agent in the checkout of the fixture's
-/// repository, whose agent restores through the configured command as the
-/// fixture's workspace's does, returning it with the checkout.
 pub async fn chat_fixture(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -239,8 +221,6 @@ pub async fn chat_fixture(
     (chat, checkout)
 }
 
-/// Where a fixture's agent runs: its space, and the directory it starts in,
-/// where it writes its markers.
 #[derive(Clone, Copy)]
 pub struct Site<'a> {
     pub id: &'a SpaceId,
@@ -264,11 +244,8 @@ pub fn wait_started<'a>(
     wait_launched(manager, site.into(), "started", 1)
 }
 
-/// Waits until the child has written `marker`, so its TERM trap is set, and
-/// the daemon has recorded the process groups of `executions` executions. The
-/// marker alone can appear before the wrapper's start report is recorded, and
-/// a stop sent then reaches an execution that never paused and whose launch
-/// is unproven.
+/// The marker alone can appear before the wrapper's start report is recorded,
+/// and a stop sent then reaches an execution whose launch is unproven.
 #[track_caller]
 pub fn wait_launched<'a>(
     manager: &'a Manager,
@@ -298,7 +275,6 @@ pub fn wait_launched<'a>(
     })
 }
 
-/// A pause clears the process group that `wait_started` saw recorded.
 #[track_caller]
 pub fn wait_paused<'a>(
     manager: &'a Manager,
@@ -325,7 +301,6 @@ pub fn wait_paused<'a>(
     })
 }
 
-/// Report `session` from the workspace's running agent, as its hooks do.
 pub async fn report_session(manager: &Manager, workspace: &crate::model::Workspace, session: &str) {
     let execution = manager
         .spaces
@@ -348,7 +323,6 @@ pub async fn report_session(manager: &Manager, workspace: &crate::model::Workspa
         .unwrap();
 }
 
-/// Wait until a committed state change satisfies `reached`.
 pub async fn store_reaches(manager: &Manager, mut reached: impl AsyncFnMut() -> bool) {
     let mut changed = shoal_store::test_support::watches::Commits::new(&manager.store);
     guard("the store's state", async {
@@ -359,7 +333,6 @@ pub async fn store_reaches(manager: &Manager, mut reached: impl AsyncFnMut() -> 
     .await;
 }
 
-/// Set the recorded process group of the workspace's only execution.
 pub async fn record_group(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -380,7 +353,6 @@ pub async fn record_group(
         .unwrap();
 }
 
-/// The agent the daemon recorded for the execution `id`.
 pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate::agent::Agent> {
     manager
         .store
@@ -389,14 +361,12 @@ pub async fn execution_agent(manager: &Manager, id: ExecutionId) -> Option<crate
         .unwrap()
 }
 
-/// Open the state as a restarted daemon does before it serves.
 pub async fn restart(manager: &Manager) -> Arc<Manager> {
     let reopened = super::reopen(manager).await;
     reopened.spaces.interrupted_operations().await.unwrap();
     reopened
 }
 
-/// The executions the daemon records for `workspace`.
 pub async fn executions(manager: &Manager, workspace: &crate::model::Workspace) -> Vec<Execution> {
     manager
         .spaces
@@ -406,12 +376,10 @@ pub async fn executions(manager: &Manager, workspace: &crate::model::Workspace) 
         .executions
 }
 
-/// The recovery record of the execution `id`.
 pub async fn record(manager: &Manager, id: &ExecutionId) -> Option<Record> {
     manager.agents.saved_record(id).await
 }
 
-/// The messages of the notifications that a recovery is blocked.
 pub async fn blocked(manager: &Manager) -> Vec<String> {
     manager
         .notifications

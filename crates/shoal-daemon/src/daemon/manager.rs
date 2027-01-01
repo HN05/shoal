@@ -1,4 +1,3 @@
-//! Opening the daemon's [`Manager`] and keeping its configuration.
 use crate::paths::StateFiles;
 
 use crate::{config::Config, daemon::store::Store, paths::Paths};
@@ -12,10 +11,8 @@ use super::Manager;
 
 mod worker_records;
 
-/// The workers a daemon starts. A test daemon starts fake ones that tests
-/// drive, and discovers none of the machine's terminal hosts. Tests choose
-/// it as they open a daemon, rather than through the `test-support` feature,
-/// which a workspace test build gives the `shoal` binary too.
+/// Chosen as a daemon opens rather than by the `test-support` feature, which a
+/// workspace test build gives the `shoal` binary too.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Workers {
     Real,
@@ -28,9 +25,6 @@ fn acts_on_global_config(paths: &Paths) -> bool {
 }
 
 impl Manager {
-    /// The manager of the daemon's state, for a daemon that inherited
-    /// `inherited`, sending HTTP requests directly and reading a fixed host,
-    /// with its view kept current, for tests.
     #[cfg(any(test, feature = "test-support"))]
     pub async fn open(
         paths: Paths,
@@ -48,18 +42,12 @@ impl Manager {
             python,
         )
         .await?;
-        // Keep the view current after each batch, as a daemon does, so its
-        // check runs in every test.
         tokio::spawn(super::view::keep_current_while_held(Arc::downgrade(
             &manager.view,
         )));
         Ok(manager)
     }
 
-    /// The manager of the daemon's state under `paths`, for a daemon that
-    /// inherited `inherited`, sending its HTTP requests through `http` and
-    /// reading the machine through `host`, and whose agents import the CLI's
-    /// `python` modules.
     pub async fn open_through(
         paths: Paths,
         inherited: shoal_core::env::Environment,
@@ -205,8 +193,6 @@ impl Manager {
             Arc::new(super::agent_service::AgentCompletions(
                 space_records.clone(),
             )),
-            // Tests inject hosts and never discover or close the user's
-            // sessions.
             if operations.fakes() {
                 Vec::new()
             } else {
@@ -333,29 +319,23 @@ impl Manager {
         Ok(manager)
     }
 
-    /// This daemon as the spaces' interface, which their operations that go
-    /// on in the background keep.
     pub fn daemon(self: &Arc<Self>) -> Arc<dyn shoal_spaces::daemon::Daemon> {
         self.clone()
     }
 
-    /// The global config as last loaded; see [`super::config_state::ConfigState::current`].
     pub fn config(&self) -> Arc<Config> {
         self.config_state.current()
     }
 
-    /// Whether this daemon acts on what the global config sets up for the
-    /// machine, such as its triggers, listeners and hub role: a development
-    /// build leaves those of the user's own config to the installed Shoal,
-    /// whose daemon acts on them.
+    /// A development build leaves what the user's own config sets up to the
+    /// installed Shoal.
     pub(crate) fn acts_on_global_config(&self) -> bool {
         acts_on_global_config(&self.paths)
     }
 
-    /// Make `config` the one later operations read. Changed overload
-    /// settings or memory limit withdraw recovery readiness before anything
-    /// can read them, so a waiting agent needs a fresh healthy interval under
-    /// the new thresholds.
+    /// Withdraws recovery readiness before anything can read changed overload
+    /// settings, so a waiting agent needs a fresh healthy interval under the
+    /// new thresholds.
     pub fn publish_config(&self, config: Config) {
         if super::overload::protection_changed(&self.config(), &config) {
             self.agents.overload_recovery().reset();
@@ -364,7 +344,6 @@ impl Manager {
         self.runner.wake_triggers();
     }
 
-    /// Apply usable values from the current global files to later operations.
     pub async fn reload_config(&self) -> Result<()> {
         let _reload = self.config_state.lock_reload().await;
         let paths = self.paths.clone();

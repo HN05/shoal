@@ -75,10 +75,8 @@ impl Sweep {
     }
 }
 
-/// Free space on the filesystem, from what loses nothing to idle workspaces
-/// and unused caches, and whether its reading is current. A failed step ends
-/// the pass with a fresh reading, so a cleanup failure never keeps critical
-/// space from stopping executions.
+/// A failed step ends the pass with a fresh reading, so a cleanup failure never
+/// keeps critical space from stopping executions.
 async fn clean_up(
     manager: &Manager,
     settings: &Disk,
@@ -129,8 +127,6 @@ async fn clean_up(
     }
 }
 
-/// Delete the copies of files fetched from other machines on the
-/// filesystem, which those machines keep, so it goes before any workspace.
 async fn delete_fetched(
     manager: &Manager,
     filesystem: &mut Filesystem,
@@ -146,8 +142,6 @@ async fn delete_fetched(
     Ok(())
 }
 
-/// Delete the Xcode data that removed workspaces left on the filesystem,
-/// which loses nothing, so it goes before any workspace.
 async fn delete_xcode_leftovers(
     manager: &Manager,
     filesystem: &mut Filesystem,
@@ -166,7 +160,6 @@ async fn delete_xcode_leftovers(
     Ok(())
 }
 
-/// Remove cleanup candidates on the filesystem until it has enough space.
 async fn free_space(
     manager: &Manager,
     settings: &Disk,
@@ -217,10 +210,6 @@ async fn free_space(
     Ok(())
 }
 
-/// Delete the `actions/cache` entries on the filesystem that jobs used
-/// least recently, across its repositories, until it has enough space.
-/// Each is disposable, so only the log records it, and an entry that
-/// fails to go leaves the others to try.
 async fn evict_actions_entries(
     manager: &Manager,
     settings: &Disk,
@@ -257,8 +246,6 @@ async fn evict_actions_entries(
     Ok(())
 }
 
-/// Empty shared caches on the filesystem that nothing is using until it has
-/// enough space.
 async fn empty_caches(
     manager: &Manager,
     settings: &Disk,
@@ -286,9 +273,8 @@ async fn empty_caches(
     Ok(())
 }
 
-/// Delete the files kept for removed workspaces and removed chats on the
-/// filesystem, the oldest first, until it has enough space. They go last: unlike what the
-/// steps before delete, they may exist nowhere else.
+/// These go last: unlike what the steps before delete, they may exist nowhere
+/// else.
 async fn delete_results(
     manager: &Manager,
     settings: &Disk,
@@ -336,13 +322,10 @@ async fn delete_results(
     Ok(())
 }
 
-/// Whether the repository keeps its shared caches on the filesystem.
 fn caches_on(repo: &Repository, filesystem: &Filesystem) -> bool {
     filesystem.holds(Layout::of(repo).root())
 }
 
-/// The notification for emptying a repository's caches, if it did anything
-/// worth telling the user.
 fn emptying_notice(
     name: &str,
     emptying: Result<Option<Emptying>>,

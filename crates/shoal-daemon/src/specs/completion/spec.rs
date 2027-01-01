@@ -1,29 +1,21 @@
-//! The parts of `specs/spaces.qnt`'s state that a replay of
-//! `specs/completion.qnt` reads back from the daemon. A Quint sum type is a
-//! `tag` with a `value`; the replay compares only the tags of presence and
-//! agent stages.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 pub const SPACES: [&str; 4] = ["lead", "work", "sub", "solo"];
-/// The spaces the replay maps onto spaces of the daemon.
 pub const COMPLETING: [&str; 2] = ["lead", "work"];
 const MACHINE: &str = "m1";
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "Trace")]
 pub struct Spec {
-    /// The presence of each space of the model on the one machine.
     pub presence: BTreeMap<String, String>,
-    /// Each space of [`COMPLETING`].
     pub spaces: BTreeMap<String, Observed>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Observed {
     pub agent: String,
-    /// Whether the completion asked for cleanup; none while the work is open.
     pub done: Option<bool>,
     pub blocked: bool,
     pub waiting_thread: bool,

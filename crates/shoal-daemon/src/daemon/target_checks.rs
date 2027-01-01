@@ -1,14 +1,8 @@
-//! What each request requires of the space it acts on: every request group
-//! declares its check with no default arm, and the spaces service judges
-//! the space by it before the request's handler.
 use shoal_protocol::protocol::Operation;
 
 pub(crate) use shoal_spaces::target_checks::*;
 
-/// A request that declares the check of the space it acts on.
 pub(crate) trait Checked {
-    /// The check of the space the request names, as its target gives it;
-    /// `None` for a request kind that never names one.
     fn target_check(&self) -> Option<TargetCheck>;
 }
 

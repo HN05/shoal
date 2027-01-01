@@ -1,5 +1,3 @@
-//! What becomes of tracked work as the daemon exits, which
-//! `docs/design/daemon.md` decides for each kind of exit.
 use super::{
     Manager,
     executions::{Save, StopRequest},
@@ -12,17 +10,10 @@ use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::HashSet;
 
-/// What becomes of running work as the daemon exits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Ending {
-    /// Wrappers detach and reattach to the next daemon.
     Detach,
-    /// Work stops as `shoal stop --all` stops it and stays down until
-    /// `shoal resume`, as running chats do.
     Stop,
-    /// Work stops saved first, with restores that need no user queued and
-    /// running chats saved to come back, as before a system shutdown, but
-    /// CI jobs detach.
     Save,
 }
 
@@ -36,11 +27,6 @@ impl From<Exit> for Ending {
 }
 
 impl Manager {
-    /// End running work as the daemon exits with `ending`, refusing new
-    /// executions before the stop lists what runs, and return the spaces
-    /// whose work it stopped. What still runs afterwards, such as work that
-    /// failed to stop, detaches or stops as [`Manager::stop_remaining_work`]
-    /// decides.
     pub(crate) async fn end_work(&self, ending: Ending) -> StoppedSpaces {
         match ending {
             Ending::Detach => StoppedSpaces::none(),
@@ -58,15 +44,11 @@ impl Manager {
         }
     }
 
-    /// Stop what still runs as a shutdown does, and count the spaces of what
-    /// it stopped, which could not reattach, among those `stopped`.
     pub(crate) async fn stop_remaining_work(&self, stopped: &mut StoppedSpaces) {
         let cut_off = self.agents.stop_for_shutdown(self).await;
         self.count_stopped(stopped, cut_off).await;
     }
 
-    /// Add the spaces `ids` to those `stopped`, each once; one that cannot
-    /// be read leaves work stopped where the answer cannot name it.
     async fn count_stopped(&self, stopped: &mut StoppedSpaces, ids: HashSet<SpaceId>) {
         for id in ids {
             if stopped.spaces.iter().any(|space| space.id == id) {
@@ -82,9 +64,6 @@ impl Manager {
         }
     }
 
-    /// Stop what `shoal stop --all` stops, as it does, keeping stopped
-    /// agents down until `shoal resume`, after a stop before a shutdown that
-    /// is under way. Returns the spaces stopped.
     async fn stop_all_for_exit(&self) -> StoppedSpaces {
         let _shutdown_stop = self.agents.shutdown_stopped().lock().await;
         let moment = "before the Shoal daemon stopped";

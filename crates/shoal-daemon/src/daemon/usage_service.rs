@@ -1,5 +1,3 @@
-//! What usage needs of the rest of the daemon, which [`Manager`] gives it,
-//! and what the agents ask of usage.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::{execution_ids::ExecutionId, repository_ids::RepositoryId, space_ids::SpaceId};

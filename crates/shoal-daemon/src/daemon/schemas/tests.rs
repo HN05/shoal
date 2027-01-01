@@ -1,6 +1,3 @@
-//! What holds across the schemas: each table's references and each
-//! migration's writes stay within its own schema, core and the change
-//! log.
 use std::collections::BTreeMap;
 
 use anyhow::Result;
@@ -9,14 +6,12 @@ use shoal_store::{CORE, Schema};
 
 use super::SCHEMAS;
 
-/// Core, then every other schema.
 fn all() -> Vec<&'static Schema> {
     std::iter::once(&CORE)
         .chain(SCHEMAS.iter().copied())
         .collect()
 }
 
-/// The schema that owns each table and view, by its name.
 fn owners() -> Result<BTreeMap<String, &'static str>> {
     let mut owners = BTreeMap::new();
     for schema in all() {
@@ -30,7 +25,6 @@ fn a_new_database_takes_what_every_schema_s_migrations_make() -> Result<()> {
     generated::check_together(&all())
 }
 
-/// The tables of the change log, its snapshots and the schemas' versions.
 const LOG_TABLES: &[&str] = &[
     "dictionaries",
     "log",
@@ -41,9 +35,8 @@ const LOG_TABLES: &[&str] = &[
     "snapshots",
 ];
 
-/// The tables whose rows migrations moved into records, which stay unread
-/// until the floor passes the migrations of other schemas that read them
-/// (#5137, #5223).
+/// Migrations moved these tables' rows into records. They stay unread until the
+/// floor passes the migrations of other schemas that read them.
 const KEPT_FOR_THE_FLOOR: &[&str] = &[
     "access_requests",
     "agent_queue",

@@ -7,8 +7,6 @@ use crate::daemon::{
     test_support::{manager, repository},
 };
 
-/// Ends `relocations` until the conversion of `space` did, and returns
-/// whether it was asked for again.
 async fn ended(relocations: &mut Relocations, space: &SpaceId) -> bool {
     let mut again = false;
     while relocations.spaces().contains(space) {

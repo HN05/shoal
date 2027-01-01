@@ -79,7 +79,6 @@ impl Summaries for Manager {
     }
 }
 
-/// What the facts of every space read alike, outside a space's records.
 struct Around {
     stops: StopCandidates,
     own: OwnAgents,
@@ -90,8 +89,6 @@ struct Around {
 }
 
 impl Around {
-    /// The facts of `space`, none while it has no parent link, as when a
-    /// removal took it after it was listed.
     fn facts(
         &self,
         read: &Read<'_>,
@@ -133,8 +130,6 @@ impl Around {
     }
 }
 
-/// The agent of each running execution whose agent's name is known, but
-/// those Shoal stopped.
 fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
     (agents.into_iter())
         .filter(|running| running.stopped.is_none())
@@ -142,10 +137,6 @@ fn running_agents(agents: Vec<RunningAgent>) -> HashMap<SpaceId, Agent> {
         .collect()
 }
 
-/// Routes each change to the spaces whose facts read the subjects its kind
-/// declares: the space itself, the spaces of a worktree, the parties of a
-/// thread and the space that made an approval request. Repositories take
-/// [`RepositoryChanges`].
 enum Summarized {}
 
 impl Declared for Summarized {
@@ -180,8 +171,8 @@ fn summarized(state: &State, affected: &Affected) -> Vec<SpaceId> {
     }
 }
 
-/// Routes a repository's change to its spaces, unless it only records the
-/// repository's use, which no summary reads but each new workspace writes.
+/// Skips changes that only record the repository's use, which no summary reads
+/// but each new workspace writes.
 enum RepositoryChanges {}
 
 impl Route for RepositoryChanges {
@@ -207,8 +198,6 @@ impl Route for RepositoryChanges {
     }
 }
 
-/// The workspace whose worktree `worktree` is, and each space with access
-/// to it.
 fn worktree_spaces(state: &State, worktree: &WorktreeId) -> Vec<SpaceId> {
     let accessors = shoal_spaces::accesses::records::accessors(state, worktree);
     let owner = shoal_store::spaces::worktree_row(state, worktree)

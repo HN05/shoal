@@ -9,10 +9,6 @@ use shoal_protocol::{
 use super::{Caller, Manager};
 use crate::daemon::requests::acting::acting;
 
-/// `method` with the `[[selector]]` references of the text it writes
-/// resolved here, where `caller`, acting as the space the request names
-/// as `from` as a local request does, wrote them, and written out by whole
-/// selector, since the machine it goes to cannot resolve them.
 pub(super) async fn resolved_here(
     manager: &Manager,
     caller: &Caller,
@@ -33,8 +29,6 @@ pub(super) async fn resolved_here(
     Ok(serde_json::to_value(operation)?)
 }
 
-/// The text a request writes, where it was written, and the space the
-/// request names as `from`.
 struct Written<'a> {
     text: &'a mut String,
     written_in: &'a WrittenIn,

@@ -91,8 +91,6 @@ async fn purge_leftovers(
     Ok(())
 }
 
-/// Delete the seeds' kept snapshots on the filesystem, which only older
-/// branches start from, before resetting any workspace's outputs.
 async fn delete_kept_snapshots(
     manager: &Manager,
     filesystem: &mut Filesystem,

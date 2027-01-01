@@ -22,8 +22,6 @@ async fn restart_waits_for_background_work_and_executions_that_cannot_reattach()
     let quiet = quiesce(&manager).await.unwrap();
     assert!(manager.gates.try_operation().is_none());
     drop(quiet);
-    // A restart leaves disconnected records as they are, including
-    // commands from releases before reattachment.
     let workspace = manager
         .store
         .write(|db| {
@@ -35,7 +33,6 @@ async fn restart_waits_for_background_work_and_executions_that_cannot_reattach()
         .await
         .unwrap();
     assert!(quiesce(&manager).await.is_some());
-    // Connected setup and merges stop with the daemon.
     stopping_with_daemon(&manager, "setup", &workspace.id).await;
     assert!(quiesce(&manager).await.is_none());
 }
@@ -119,7 +116,6 @@ async fn an_exit_with_nothing_named_running_waits_for_requests_and_passes() {
     assert_eq!(work, [Work::Other]);
 }
 
-/// The frames the daemon sends the client of an exit request on `client`.
 async fn waits(client: &mut UnixStream) -> Vec<Work> {
     match protocol::read::<Response>(client).await.unwrap().body {
         Body::ExitWaits(work) => work,
@@ -127,8 +123,6 @@ async fn waits(client: &mut UnixStream) -> Vec<Work> {
     }
 }
 
-/// Wait for the exit as `when` says on a task of its own, with the client's
-/// end of its connection.
 fn waiting(
     manager: &Arc<Manager>,
     when: ExitWhen,
@@ -158,7 +152,6 @@ async fn an_exit_that_waits_holds_back_new_work_until_the_running_work_ends() {
     let (_stream, quiet) = wait.await.unwrap();
     let mut quiet = quiet.expect("the daemon quiesced");
     assert!(manager.gates.try_operation().is_none());
-    // A stop lets operations record what it ends, still holding back new work.
     quiet.release_operations();
     assert!(manager.gates.operation().now_or_never().is_some());
     assert!(manager.gates.background_pass().now_or_never().is_none());
@@ -215,7 +208,6 @@ async fn an_exit_refuses_once_requests_and_passes_have_run_too_long() {
         message.contains("shoal daemon restart --force"),
         "{message}"
     );
-    // The request still runs, and new work starts again.
     assert!(manager.gates.admit().is_ok());
     drop(hung);
 }
@@ -257,7 +249,6 @@ async fn work_stays_held_back_until_every_exit_that_waits_lets_go() {
     let restart = manager.gates.hold_back(Exit::Restart);
     let refused = manager.gates.admit().unwrap_err();
     assert_eq!(refused.code(), ErrorCode::Exiting);
-    // No daemon follows a stop, so its refusal sends nothing to one.
     let stop = manager.gates.hold_back(Exit::Stop);
     let refused = manager.gates.admit().unwrap_err();
     assert_eq!(refused.code(), ErrorCode::OperationFailed);

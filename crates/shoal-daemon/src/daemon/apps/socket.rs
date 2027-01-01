@@ -1,7 +1,3 @@
-//! The app store on the daemon's socket. A write's bytes come as the frames
-//! the client sends after the request. A watch holds an operation guard
-//! only while it writes, so a daemon restart closes it between writes and
-//! the client watches again.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -22,20 +18,13 @@ use tokio::{
 
 use crate::daemon::{Manager, answer, relayed::Relayed};
 
-/// Who keeps the entries a request reaches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Keeper {
-    /// This daemon, as `holder`'s.
     Here(Holder),
-    /// The hub this machine joined: the shared entries, or the own
-    /// entries of the device `device`.
     Hub { device: Option<DeviceId> },
 }
 
 impl Manager {
-    /// Answer the write `request_id` of `writing` to the entries `keeper`
-    /// keeps, from a caller with the scope token `scope`, on `stream`: ask
-    /// for its bytes once it would be taken, then write them.
     pub(crate) async fn answer_write(
         &self,
         stream: UnixStream,
@@ -67,9 +56,6 @@ impl Manager {
         answer::write_frames(&mut writer, Response::new(request_id, body)).await
     }
 
-    /// Take `writing`'s bytes from the client and send them to the hub,
-    /// whose answer goes back to the client as it comes: a shared entry,
-    /// or one of the device `device`'s own.
     async fn write_at_hub(
         &self,
         writer: &mut (impl AsyncWrite + Unpin),
@@ -89,8 +75,6 @@ impl Manager {
             size,
         };
         let sent = async {
-            // The hub checks the write before its bytes come, and again as
-            // it takes them.
             if let Some(refusal) = self.refused_at_hub(method.clone(), device.clone()).await? {
                 return Ok(Err(refusal));
             }
@@ -117,8 +101,6 @@ impl Manager {
     }
 }
 
-/// A watch on the daemon's socket: the request it answers, and the scope
-/// token it came with, which must stay valid while it runs.
 pub(crate) struct Socket {
     pub manager: Arc<Manager>,
     pub reader: OwnedReadHalf,

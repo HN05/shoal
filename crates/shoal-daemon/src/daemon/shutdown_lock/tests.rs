@@ -7,7 +7,6 @@ use tokio::sync::{mpsc, watch};
 use super::*;
 use crate::daemon::test_support::manager;
 
-/// A login manager whose announcements the test sends, counting held locks.
 struct Fake {
     announcements: mpsc::UnboundedReceiver<bool>,
     locks: Arc<watch::Sender<usize>>,
@@ -89,7 +88,6 @@ async fn a_shutdown_releases_the_lock_after_stopping_and_a_cancellation_takes_it
     let mut harness = start(&manager, false);
     harness.held(1).await;
     assert!(!manager.agents.agent_queue().suspended());
-    // A cancellation before any shutdown changes nothing.
     harness.announce.send(false).unwrap();
     harness.announce.send(true).unwrap();
     harness.held(0).await;

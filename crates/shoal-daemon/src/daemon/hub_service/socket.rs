@@ -1,5 +1,3 @@
-//! Answering what another machine forwarded here as this daemon answers
-//! its own callers, with the frames written to the hub's stream.
 use std::path::Path;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -13,11 +11,8 @@ use tokio::{
     },
 };
 
-/// The most bytes of a streamed answer read at once.
 const READ_BYTES: usize = 64 << 10;
 
-/// The frames the daemon at `socket` writes in answer to `request`, until
-/// it closes the connection.
 pub(super) async fn answer(socket: &Path, request: Request) -> Result<Vec<serde_json::Value>> {
     let mut stream = connect(socket).await?;
     protocol::write(&mut stream, &request).await?;
@@ -37,9 +32,6 @@ pub(super) async fn answer(socket: &Path, request: Request) -> Result<Vec<serde_
     }
 }
 
-/// Write what the daemon at `socket` answers `request` with to `out`,
-/// until either ends, running `started` once the answer starts, and pass
-/// what comes `up` to the socket.
 pub(super) async fn stream(
     socket: &Path,
     request: Request,
@@ -63,8 +55,6 @@ async fn connect(socket: &Path) -> Result<UnixStream> {
         .context("could not reach this machine's daemon socket")
 }
 
-/// Write what the daemon answers on `socket` to `out`, until either ends,
-/// running `started` once the answer starts.
 async fn pass_down(
     mut socket: OwnedReadHalf,
     out: &mut Outgoing,
@@ -87,12 +77,8 @@ async fn pass_down(
     }
 }
 
-/// Write what the caller sends `up` a duplex stream to `socket`, closing
-/// its side for writing once the caller ends; with nothing sent up, as on
-/// a stream that is not duplex, never resolves. Fails once the caller
-/// dropped the stream. A socket that no longer takes what comes up, as
-/// once the daemon's answer ended, takes nothing more, and what the daemon
-/// still writes goes down.
+/// A socket that takes no more, as once the daemon's answer ended, ends
+/// nothing: what the daemon still writes goes down.
 async fn pass_up(up: Option<Incoming>, mut socket: OwnedWriteHalf) -> Result<()> {
     let Some(mut up) = up else {
         return std::future::pending().await;

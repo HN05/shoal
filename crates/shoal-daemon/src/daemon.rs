@@ -1,6 +1,7 @@
-//! The per-user daemon, which `docs/design/daemon.md` describes.
 #[cfg(target_os = "linux")]
 pub(crate) use shoal_agents::oom_scores;
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use shoal_agents::places;
 pub(crate) use shoal_agents::{capacity, overload, queue as agent_queue, queued_starts};
 pub(crate) use shoal_agents::{
     control as agents, execution_connection, executions, idle_wakes, lost_reports, messages,
@@ -14,19 +15,15 @@ pub(crate) use shoal_daemon_base::{
     claims, config_state, events, file_access, gates, log, notifications, retention, signals,
 };
 pub(crate) use shoal_leases::{allocation, resources};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use shoal_spaces::chats;
+#[cfg(test)]
+pub(crate) use shoal_spaces::{carried_sessions, lifecycle, quarantine, recovery};
 pub(crate) use shoal_spaces::{
     conversions, hub_moves, imported_sessions, moves, ownership, progress, ready_marks, removing,
     restore, space_processes, spaces, starts, tree,
 };
 pub use shoal_spaces::{workspace, workspace_files};
-// The daemon's tests reach the spaces' modules, and those of the services
-// they test with, as the daemon's own.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use shoal_agents::places;
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use shoal_spaces::chats;
-#[cfg(test)]
-pub(crate) use shoal_spaces::{carried_sessions, lifecycle, quarantine, recovery};
 mod agent_service;
 mod answer;
 mod apps;
@@ -142,8 +139,6 @@ use crate::{
 };
 use shoal_protocol::hub::link::Opening;
 
-/// The daemon's shared state: the store, the gates and each subsystem's
-/// service, which `manager` opens.
 pub struct Manager {
     pub store: store::Store,
     pub gates: Arc<gates::Gates>,
@@ -165,28 +160,19 @@ pub struct Manager {
     pub links: Arc<shoal_links::Links>,
     pub reviews: Arc<shoal_reviews::Reviews>,
     pub gate: Arc<shoal_gate::Gate>,
-    /// Directories whose file access stalls, shared with startup's status answer.
     pub(crate) file_access: Arc<file_access::FileAccess>,
     pub hub: Arc<shoal_hub::Hub>,
     pub apps: shoal_apps::Apps,
     pub devices: shoal_devices::Devices,
-    /// What the gateway this daemon starts presents, which only this
-    /// daemon run knows.
     pub(crate) gateway: shoal_protocol::devices::GatewayCredential,
     pub demos: shoal_demos::Demos,
     pub skills: Arc<shoal_skills::Skills>,
     pub usage: Arc<shoal_usage::Meter>,
     pub(crate) watches: Arc<shoal_watches::Watches>,
     pub forges: Arc<shoal_daemon_base::forge_access::ForgeAccess>,
-    /// The open items of the repositories subscriptions follow.
     pub(crate) open_items: Arc<shoal_daemon_base::open_items::OpenItemLists>,
-    /// What the inventories of this user's processes remember, which every
-    /// subsystem's inventories share.
     pub inventories: crate::process::identity::Inventories,
-    /// The slow units of work the daemon keeps, which every service's
-    /// units join.
     pub slow_record: Arc<slow_record::SlowRecord>,
-    /// The protocol records subscriptions and listings read.
     pub(crate) view: Arc<view::View>,
 }
 
@@ -195,16 +181,12 @@ const ITEM_ACTIVITY_SWEEP_INTERVAL: Duration = Duration::from_secs(30);
 /// Keeps a background loop that panics at once from spinning.
 const RESTART_DELAY: Duration = Duration::from_secs(10);
 
-/// Settings fixed for the daemon's lifetime and shared by every connection.
 #[derive(Clone)]
 struct Server {
     manager: Arc<Manager>,
     started: Instant,
-    /// Running under the OS service manager, which owns shutdown.
     managed: bool,
     mismatches: Arc<protocol_mismatch::Mismatches>,
-    /// Ends the daemon, with what becomes of running work and the client
-    /// that asked.
     exit: mpsc::Sender<requests::daemon::RequestedExit>,
     capacity: Arc<connections::Capacity>,
 }
@@ -563,7 +545,6 @@ pub async fn run(
         "latest release",
         move |manager| latest_release::run(manager, executable.clone(), http.clone()),
     );
-    // A foreground daemon never restarts on a replaced binary.
     let restarts_on_update = update.is_some();
     spawn_supervised(&mut background, &manager, "hub", move |manager| {
         shoal_hub::run(manager.hub.clone(), manager, restarts_on_update)
@@ -617,11 +598,11 @@ pub async fn run(
             }
         }
     };
-    // A daemon that stops accepting connections fails and leaves work
-    // running for the next daemon the service manager starts. Background
-    // loops run on meanwhile, so a stop the shutdown lock started finishes.
-    // An exit that waited and quiesced only now finds no daemon to end,
-    // so its hold on operations goes at once.
+    // A daemon that stops accepting connections leaves work running for the
+    // next daemon the service manager starts. Background loops run on
+    // meanwhile, so a stop the shutdown lock started finishes. An exit that
+    // quiesced only now finds no daemon to end, so its hold on operations goes
+    // at once.
     exit_requested.close();
     while exit_requested.try_recv().is_ok() {}
     let ending = *result.as_ref().unwrap_or(&Ending::Detach);
@@ -654,8 +635,6 @@ pub async fn run(
     result.map(|_| ())
 }
 
-/// Open the daemon's state and reconcile it with what changed while it was
-/// not running.
 async fn start(
     startup: &startup::Startup,
     paths: &Paths,
@@ -796,10 +775,6 @@ async fn start(
     Ok(manager)
 }
 
-/// Install the Python package that agents import, with the modules that
-/// `generate` gives, after the socket is bound, and return those modules.
-/// Agents still start without the package or the modules, so a failure is
-/// only logged.
 async fn install_python(
     startup: &startup::Startup,
     paths: &Paths,
@@ -828,16 +803,12 @@ async fn install_python(
 }
 
 impl Manager {
-    /// Record in Shoal's log that the daemon started.
     async fn record_start(&self) {
         let mut started = ShoalEventDetails::new(ShoalEventKind::DaemonStarted);
         started.version = Some(env!("CARGO_PKG_VERSION").to_owned());
         crate::daemon::events::record_shoal(&self.store, started).await;
     }
 
-    /// Bring the installed service definition up to date with this release,
-    /// as the daemon its service manager started does, telling the user
-    /// when it cannot.
     async fn refresh_service_definition(&self) {
         match crate::service::refresh(&self.paths).await {
             Ok(true) => log!("updated the installed service definition"),
@@ -854,9 +825,6 @@ impl Manager {
         }
     }
 
-    /// Record in Shoal's log that the daemon exits with `ending`, after
-    /// `error` when it failed: a restart where the next daemon takes over
-    /// running work, else a stop.
     async fn record_exit(&self, ending: Ending, error: Option<&anyhow::Error>) {
         let kind = match (ending, error) {
             (Ending::Detach, None) => ShoalEventKind::DaemonRestarted,
@@ -866,7 +834,6 @@ impl Manager {
     }
 }
 
-/// Register a manager-owned loop with panic supervision.
 fn spawn_supervised<F, Fut>(
     background: &mut JoinSet<()>,
     manager: &Arc<Manager>,
@@ -880,15 +847,12 @@ fn spawn_supervised<F, Fut>(
     background.spawn(supervise(name, move || task(manager.clone())));
 }
 
-/// Follow the machine's shutdowns, sleeps and whether its user walked away.
 fn spawn_power_followers(background: &mut JoinSet<()>, manager: &Arc<Manager>) {
     spawn_supervised(background, manager, "shutdown lock", shutdown_lock::run);
     spawn_supervised(background, manager, "sleep lock", sleep_lock::run);
     spawn_supervised(background, manager, "walked away", walked_away::run);
 }
 
-/// Run a background loop again after it panics, so one failure cannot stop it
-/// for the rest of the daemon's life.
 async fn supervise<F, Fut>(name: &'static str, mut task: F)
 where
     F: FnMut() -> Fut,
@@ -929,7 +893,6 @@ async fn poll_item_activity(manager: Arc<Manager>) {
     }
 }
 
-/// Poll the linked items' activity and the blockers once.
 async fn poll_items_once(manager: &Manager) {
     // Blockers are unrelated items; a slow item sweep must not delay them.
     let (items, blockers) = tokio::join!(
@@ -947,9 +910,6 @@ async fn poll_items_once(manager: &Manager) {
     }
 }
 
-/// Serve one connection under `operation`, or under one taken once a
-/// passing attempt to quiesce lets go, or refuse it once an exit that
-/// waited holds operations off until the daemon has exited.
 async fn serve_unless_exiting(
     stream: UnixStream,
     server: Server,
@@ -968,7 +928,6 @@ async fn serve_unless_exiting(
     }
 }
 
-/// Answer one connection's request.
 async fn serve(
     mut stream: UnixStream,
     server: Server,
@@ -986,8 +945,6 @@ async fn serve(
     }
 }
 
-/// Answer a connection's request within its profile span, as a unit of
-/// work for the slow record, in the connection's `encoding`.
 async fn serve_request(
     stream: UnixStream,
     encoding: Encoding,
@@ -1016,9 +973,6 @@ async fn serve_request(
     }
 }
 
-/// Admit a connection's request `name`, resume an execution or accept it,
-/// then answer it in the connection's `encoding`, recording in `learned` the
-/// space its unit acts for.
 async fn answer_request(
     mut stream: UnixStream,
     encoding: Encoding,
@@ -1054,7 +1008,6 @@ async fn answer_request(
             )
             .await;
         }
-        // A hub member's link, which checks the protocol itself.
         Method::HubLink(Opening::HubLink(hello)) => {
             if request.scope.is_some() {
                 let body = Body::error(
@@ -1129,8 +1082,6 @@ async fn answer_request(
     else {
         return Ok(());
     };
-    // A request the hub found no other machine for is handled here without
-    // asking it again.
     let routing = match routed {
         elsewhere::Routed::Here => routing,
         elsewhere::Routed::NoMachine => None,
@@ -1165,7 +1116,6 @@ async fn answer_request(
     {
         learned.set(space);
     }
-    // Its scope narrowed what it names to IDs, which every machine reads.
     let routing = match routes {
         true => elsewhere::Routing::of(&server, &operation, scope, vouched)?,
         false => None,
@@ -1202,9 +1152,8 @@ async fn answer_request(
     }
 }
 
-/// The request's answer, or `None` once its client hung up first on a
-/// request that only reads state, which cancels it. One that changes state
-/// finishes, so a hangup never leaves it half done.
+/// A request that changes state finishes, so a hangup never leaves it half
+/// done.
 async fn unless_abandoned<T>(
     stream: &mut UnixStream,
     name: &str,
@@ -1223,8 +1172,6 @@ async fn unless_abandoned<T>(
     }
 }
 
-/// The client's request, in the encoding its connection chose, or `None`
-/// once an unreadable one was refused.
 async fn read_request(
     stream: &mut UnixStream,
 ) -> Result<Option<(Encoding, protocol_mismatch::Frame)>> {
@@ -1241,8 +1188,7 @@ async fn read_request(
     Ok(None)
 }
 
-/// The request `payload`, a frame in `encoding`, holds. Only a member's hub
-/// link opens in JSON, as every release reads its opening.
+/// Only a member's hub link opens in JSON, as every release reads its opening.
 fn read_frame(encoding: Encoding, payload: &[u8]) -> Result<protocol_mismatch::Frame> {
     let frame = protocol_mismatch::read(encoding, payload)?;
     if let (Encoding::Json, protocol_mismatch::Frame::Request(request)) = (encoding, &frame) {
@@ -1254,8 +1200,6 @@ fn read_frame(encoding: Encoding, payload: &[u8]) -> Result<protocol_mismatch::F
     Ok(frame)
 }
 
-/// A profile span over the request `name`, except one that keeps its
-/// connection.
 fn request_span(request: &Request, name: &str) -> Option<crate::profile::Span> {
     if request.method.holds_connection() {
         None
@@ -1264,7 +1208,6 @@ fn request_span(request: &Request, name: &str) -> Option<crate::profile::Span> {
     }
 }
 
-/// The connection slot the request keeps, or `None` once it was refused.
 async fn admit(
     stream: &mut UnixStream,
     encoding: Encoding,

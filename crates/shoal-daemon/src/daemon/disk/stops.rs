@@ -84,8 +84,6 @@ pub(super) async fn stop_executions(
     Ok(())
 }
 
-/// Tell this machine's owner and the agents that were `running` that the
-/// commands of `workspace` stopped for `cause`.
 async fn tell_stopped(
     manager: &Manager,
     running: TrackedAgents,
@@ -105,8 +103,7 @@ async fn tell_stopped(
     }
 }
 
-/// Workspaces with executions other than agents already stopped by protection.
-/// This inventory is advisory; stopping rechecks protection under its locks.
+/// Advisory: stopping rechecks protection under its locks.
 async fn workspaces_with_unprotected_executions(manager: &Manager) -> Result<Vec<SpaceId>> {
     let state = manager.store.state();
     let jobs: std::collections::HashSet<&SpaceId> =

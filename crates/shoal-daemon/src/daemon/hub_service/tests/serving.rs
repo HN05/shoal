@@ -27,8 +27,6 @@ async fn concurrent_forwarded_requests_of_one_space_are_each_decided_by_their_ow
         .coordination
         .space_permissions(&**manager, &workspace.id, repository);
     let permissions = permissions.await.unwrap();
-    // A space on another machine, whose permissions and priority changed
-    // between two of its requests that run here at once.
     let space = SpaceId::generate();
     let vouch = |push: &str, priority| {
         let given = PermissionsConfig::assigned(&[format!("push={push}")]);
@@ -70,8 +68,6 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
     let daemon = TestDaemon::start().await;
     let manager = &daemon.manager;
     let workspace = daemon.workspace("followed").await;
-    // Its agent reported a session, whose files this machine has none of
-    // yet, so the follow stays open.
     let execution = manager
         .agents
         .begin_execution(
@@ -143,8 +139,6 @@ async fn a_streamed_request_s_vouch_stands_for_its_caller_only_until_its_answer_
         "{}",
         started.body.variant_name()
     );
-    // The follow goes on without the vouch, which later requests of the
-    // space's process bring afresh.
     assert_eq!(manager.hub.vouches_held(), 0);
 }
 
@@ -168,8 +162,6 @@ async fn a_request_whose_answer_goes_on_is_refused_where_answers_are_collected()
     assert!(refused.to_string().contains("stream"), "{refused:#}");
 }
 
-/// The bodies of the frames this daemon answered the forwarded `method`
-/// from `caller` with.
 async fn served(daemon: &TestDaemon, caller: Vouched, method: serde_json::Value) -> Vec<Body> {
     let request = Forwarded {
         caller,
@@ -227,7 +219,6 @@ async fn an_agent_on_another_machine_lists_this_machine_s_skills() {
         .unwrap();
     std::fs::create_dir_all(manager.paths.home.join(".claude")).unwrap();
     manager.skills.install_everywhere().await;
-    // A space on another machine, which this machine has no record of.
     let caller = Vouched::Space(VouchedSpace {
         space: SpaceId::generate(),
         reads_every_space: false,

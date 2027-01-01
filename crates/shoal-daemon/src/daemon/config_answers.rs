@@ -1,6 +1,3 @@
-//! What the daemon answers of a target's resolved settings, so that the CLI
-//! shows or acts on them without resolving the config itself. Each answer
-//! is a pure function over the settings or layers the request read.
 use anyhow::Result;
 use shoal_core::{
     agents,
@@ -11,8 +8,6 @@ use shoal_protocol::{
     config::answers::{AgentAbilities, CommandDefinition, ConfigReport, NamedCommand},
 };
 
-/// Whether `agent` starts from a fork of a session under `settings`, and
-/// the key that cancels its turn.
 pub(super) fn agent_abilities(settings: &Effective, agent: &Agent) -> AgentAbilities {
     AgentAbilities {
         forks: agents::ensure_forks(settings, agent).is_ok(),
@@ -22,8 +17,6 @@ pub(super) fn agent_abilities(settings: &Effective, agent: &Agent) -> AgentAbili
     }
 }
 
-/// The command `name` runs under `settings`, else whether it names an
-/// agent instead.
 pub(super) fn named_command(settings: &Effective, name: &str) -> NamedCommand {
     if let Some(entry) = settings.commands.get(name) {
         let argv = entry.argv.clone();
@@ -38,8 +31,6 @@ pub(super) fn named_command(settings: &Effective, name: &str) -> NamedCommand {
     }
 }
 
-/// The commands of `global` under `layers`, each with the layer that
-/// defines it.
 pub(super) fn command_definitions(
     global: &Config,
     layers: &ConfigLayers,
@@ -55,8 +46,6 @@ pub(super) fn command_definitions(
         .collect())
 }
 
-/// Every setting of `global` under `layers` with its layer, warning of a
-/// worktree file the layers ignore.
 pub(super) fn config_report(global: &Config, layers: &ConfigLayers) -> Result<ConfigReport> {
     let stack = global.stack(layers)?;
     let mut warnings = stack.warnings().to_vec();

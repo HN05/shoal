@@ -1,5 +1,3 @@
-//! Acting on spaces once their agents' turns end: one loop carries out
-//! what Shoal recorded to happen only between turns.
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use shoal_ids::space_ids::SpaceId;
@@ -9,12 +7,8 @@ use relocations::Relocations;
 
 mod relocations;
 
-/// How often the spaces are looked at besides when an agent's state
-/// changes, for what changes without it, such as a workspace whose setup
-/// finished.
 const RECHECK: Duration = Duration::from_secs(5);
 
-/// Act on each space whose agent's turn ended, as long as the daemon runs.
 pub(crate) async fn run(manager: Arc<Manager>) {
     let mut agents = manager.signals.watch_agents();
     let mut relocations = Relocations::default();
@@ -50,9 +44,6 @@ impl Manager {
         self.slow_record.pass("turn ends", acted).await;
     }
 
-    /// Do what waits for the end of an agent's turn, for each space whose
-    /// agent's turn ended but those of `converting`, whose conversions may
-    /// replace their agents now.
     async fn act_on_turn_ends(self: &Arc<Self>, converting: &HashSet<SpaceId>) {
         let daemon: Arc<dyn shoal_agents::daemon::Daemon> = self.clone();
         let restarted = self.agents.restart_finished_turns(&daemon, converting);

@@ -1,6 +1,3 @@
-//! Clearing the blockers of queued launches and spaces, as
-//! `docs/design/progress.md` describes. Each pass looks each blocking item
-//! and workflow up once, however many blockers name it.
 use std::collections::HashSet;
 
 use anyhow::Result;
@@ -18,10 +15,6 @@ mod display;
 mod issue_edits;
 
 impl Manager {
-    /// Look up every forge blocker of the queue, of the pooled starts the
-    /// hub offers this machine and of each space's progress, forget the
-    /// queue's that cleared, keep the pooled starts', and clear the
-    /// spaces'.
     pub(crate) async fn poll_blockers(&self) -> Result<()> {
         let mut targets: HashSet<Target> = self.agents.queued_forge_blockers().await?;
         let pooled = self.agents.pooled_forge_blockers(self).await?;
@@ -47,9 +40,6 @@ impl Manager {
         forgotten
     }
 
-    /// Tell the agent of the space whose blockers `cleared` names what
-    /// cleared and what still blocks it; an agent stopped while blocked
-    /// reads it once it runs again.
     async fn tell_cleared(&self, cleared: &Cleared) {
         let selector = SpaceSelector::id(&cleared.space);
         let progress = match self.spaces.space_progress(&selector).await {
@@ -63,8 +53,6 @@ impl Manager {
             .await;
     }
 
-    /// Tell the agent of the space `id`, restored as `why` says while the
-    /// space is still blocked, what blocks it.
     pub(crate) async fn tell_still_blocked(&self, id: &SpaceId, why: StillBlocked) {
         let selector = SpaceSelector::id(id);
         let progress = match self.spaces.space_progress(&selector).await {
@@ -80,7 +68,6 @@ impl Manager {
         }
     }
 
-    /// Queue `alert` for the agent of the space `selector` names.
     async fn tell(&self, selector: &SpaceSelector, alert: NewAlert) {
         let sent = async {
             let id = self.spaces.select_space_id(selector).await?;
@@ -92,22 +79,17 @@ impl Manager {
     }
 }
 
-/// Shoal's notice about the space's blockers, saying `text`, which waits
-/// for the agent's next activity as its kind does.
 fn blockers_alert(text: String) -> NewAlert {
     let kind = crate::daemon::alerts::AlertKind::BlockersChanged;
     NewAlert::shoal(kind, About::default(), text)
 }
 
-/// The notice of what `cleared` cleared, which wakes the agent: an agent
-/// idle on a step's blocker has work again, though its space was never
-/// blocked as a whole.
+/// Wakes the agent: one idle on a step's blocker has work again, though its
+/// space was never blocked as a whole.
 fn cleared_alert(cleared: &Cleared, progress: Option<&Progress>) -> NewAlert {
     blockers_alert(cleared_message(cleared, progress)).waking(true)
 }
 
-/// What `cleared` cleared, with what cleared each, and what of `progress`
-/// still blocks the space.
 fn cleared_message(cleared: &Cleared, progress: Option<&Progress>) -> String {
     let mut text = String::from("What blocked your work cleared:");
     for event in &cleared.cleared {
@@ -126,8 +108,6 @@ fn cleared_message(cleared: &Cleared, progress: Option<&Progress>) -> String {
     text
 }
 
-/// What the agent of a space restored as `why` says, while `progress`
-/// still blocks it, is told.
 fn still_blocked_message(progress: &Progress, why: StillBlocked) -> String {
     let blockers = open_blockers(progress);
     match why {
@@ -141,7 +121,6 @@ fn still_blocked_message(progress: &Progress, why: StillBlocked) -> String {
     }
 }
 
-/// Each blocker of `progress` on a line of its own, with its step and reason.
 fn open_blockers(progress: &Progress) -> String {
     (progress.all_blockers())
         .map(|(step, blocker)| {

@@ -1,5 +1,3 @@
-//! The conversions the daemon carries on, each in a task of its own, so one
-//! that waits holds back neither another nor what else waits for a turn's end.
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -13,14 +11,10 @@ use crate::daemon::{Manager, log};
 pub(super) struct Relocations {
     tasks: JoinSet<()>,
     running: HashMap<Id, SpaceId>,
-    /// Those asked for again while they run, since what they checked may have
-    /// changed.
     again: HashSet<SpaceId>,
 }
 
 impl Relocations {
-    /// Carry on the conversion of each of `spaces`. One that runs already
-    /// starts again once it ends.
     pub(super) fn start(&mut self, manager: &Arc<Manager>, spaces: Vec<SpaceId>) {
         let running = self.spaces();
         for space in spaces {
@@ -43,13 +37,10 @@ impl Relocations {
         self.running.insert(task.id(), carried);
     }
 
-    /// The spaces whose conversions run.
     pub(super) fn spaces(&self) -> HashSet<SpaceId> {
         self.running.values().cloned().collect()
     }
 
-    /// Wait until one ends, and return its space when it was asked for again
-    /// meanwhile. Never returns while none runs.
     pub(super) async fn ended(&mut self) -> Option<SpaceId> {
         let Some(ended) = self.tasks.join_next_with_id().await else {
             return std::future::pending().await;

@@ -20,8 +20,6 @@ async fn reattachment_is_served_at_every_protocol_version_without_scope() {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    // The spelling an older wrapper sends, with its own protocol version
-    // and a scope token the restarted daemon has never issued.
     let request = serde_json::json!({
         "protocol": 1, "id": 3, "scope": "unknown",
         "method": {"reattach": {
@@ -40,8 +38,6 @@ async fn reattachment_is_served_at_every_protocol_version_without_scope() {
     served.await.unwrap().unwrap();
 }
 
-/// Only a member's hub link opens in JSON; any other request that does is
-/// refused in JSON as unreadable.
 #[tokio::test]
 async fn a_request_in_json_other_than_a_hub_link_is_refused_in_json() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -87,9 +83,6 @@ async fn an_exit_request_is_served_at_every_protocol_version_except_to_scopes() 
     assert_eq!(requested.try_recv().unwrap().ending, Ending::Detach);
 }
 
-/// An exit answers again with the spaces whose work it stopped and left
-/// for `shoal resume`, leaving out stopped work it did not stop, and
-/// names none where some work stopped outside the spaces it stopped.
 #[tokio::test]
 async fn an_exit_answers_again_with_the_spaces_of_the_work_it_stopped() {
     use crate::daemon::{shutdown_stop::StoppedSpaces, test_support};
@@ -134,8 +127,6 @@ async fn an_exit_answers_again_with_the_spaces_of_the_work_it_stopped() {
     }
 }
 
-/// A restart answers with the spaces of the work it cut off, which could
-/// not reattach, and none for older stopped work beside them.
 #[tokio::test]
 async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
     use crate::daemon::test_support;
@@ -169,7 +160,6 @@ async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
     let exited = restart().await;
     assert_eq!(exited["data"]["stopped_work"], false, "{exited}");
     assert_eq!(exited["data"]["spaces"], serde_json::json!([]), "{exited}");
-    // A wrapper of a release before reattachment stops with the daemon.
     crate::daemon::test_support::stopping_with_daemon(&manager, "cut-off-agent", &chats[0].id)
         .await;
     let exited = restart().await;
@@ -181,9 +171,6 @@ async fn a_restart_answers_with_the_spaces_of_the_work_it_cut_off() {
     );
 }
 
-/// Ask `server` to exit with `exit` as a service command of another
-/// release would, under `scope`: its reply and the connection, which hears
-/// the rest.
 async fn ask_exit(
     server: &Server,
     scope: Option<&str>,
@@ -203,12 +190,10 @@ async fn ask_exit(
     (response, client)
 }
 
-/// The next response `client` reads.
 async fn read_response(client: &mut tokio::io::BufReader<UnixStream>) -> serde_json::Value {
     guard("the response", protocol::read(client)).await.unwrap()
 }
 
-/// A server for `manager`, as the daemon runs it unmanaged.
 pub(super) fn server(manager: Arc<Manager>) -> Server {
     Server {
         manager,
@@ -222,8 +207,6 @@ pub(super) fn server(manager: Arc<Manager>) -> Server {
     }
 }
 
-/// The data of each frame `manager` answers `method` with before `ok`,
-/// checking that each fits a frame.
 pub(super) async fn serve_pages(
     manager: &Arc<Manager>,
     method: serde_json::Value,
@@ -238,7 +221,6 @@ pub(super) async fn serve_pages(
     protocol::write(client.get_mut(), &request).await.unwrap();
     let mut pages = Vec::new();
     loop {
-        // A read refuses a frame longer than the limit.
         let mut response: serde_json::Value = protocol::read(&mut client).await.unwrap();
         match response["type"].as_str() {
             Some("ok") => break,

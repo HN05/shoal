@@ -53,7 +53,6 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         crate::daemon::test_support::ask(&manager, &workspace.id, "Which database?").await;
     let socket = &manager.paths.socket.clone();
     let listener = UnixListener::bind(socket).unwrap();
-    // One long-lived slot, which the first wait takes.
     let capacity = Arc::new(Capacity::new(1, 1));
     let server = Server {
         manager: manager.clone(),
@@ -139,7 +138,6 @@ async fn requests_are_served_while_long_lived_capacity_is_full() {
         reports_status: false,
         space_number: None,
     }));
-    // Clients that retry a connection closed unanswered keep waiting.
     for retried in [Method::from(await_answer()), reattach] {
         let mut unanswered = Vec::new();
         guard(
@@ -187,7 +185,6 @@ fn a_pending_restart_leaves_request_capacity_to_the_wrappers_it_restores() {
         restart: Default::default(),
     };
     let _restart = capacity.admit(&restart.into()).unwrap();
-    // The restored wrapper's own requests still find a slot.
     capacity.admit(&ListRepositories.into()).unwrap();
 }
 
@@ -197,7 +194,6 @@ async fn a_request_past_the_limit_is_refused_until_one_finishes() {
     let list = Method::from(ListRepositories);
     let held = capacity.admit(&list).unwrap();
     assert!(capacity.admit(&list).is_err());
-    // Daemon administration needs no slot.
     capacity.admit(&DaemonMethod::Status.into()).unwrap();
     drop(held);
     capacity.admit(&list).unwrap();
@@ -236,12 +232,10 @@ async fn connections_are_accepted_and_answered_while_requests_hold_every_slot() 
             tokio::spawn(serve(stream, server.clone(), operation));
         }
     });
-    // More clients than the slots, each answered rather than left queued.
     for _ in 0..3 {
         let reply = reply(&mut send(socket, ListRepositories).await).await;
         assert!(matches!(reply, Body::Error { .. }), "{reply:?}");
     }
-    // Status still answers, so recovery commands can act on the daemon.
     let status = reply(&mut send(socket, DaemonMethod::Status).await).await;
     assert!(matches!(status, Body::Status(_)), "{status:?}");
     serving.abort();

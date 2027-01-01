@@ -9,7 +9,6 @@ use shoal_protocol::{
 
 use crate::daemon::{Manager, scope::Caller, test_daemon::TestDaemon, workspace::NewWorkspace};
 
-/// Keep a slow unit `subject` acting for `space` in `manager`'s record.
 fn keep(manager: &Manager, subject: &str, space: Option<&SpaceId>) {
     let total = Duration::from_millis(500);
     let space = space.cloned();
@@ -23,7 +22,6 @@ fn keep(manager: &Manager, subject: &str, space: Option<&SpaceId>) {
     manager.slow_record.keep(unit);
 }
 
-/// The subjects of `units` this test kept, newest first.
 fn kept(units: &[SlowUnit]) -> Vec<&str> {
     (units.iter())
         .map(|unit| unit.subject.as_str())
@@ -31,8 +29,6 @@ fn kept(units: &[SlowUnit]) -> Vec<&str> {
         .collect()
 }
 
-/// The workspaces `mine` and `other`, with a slow unit kept for each and
-/// one for no space.
 async fn two_workspaces_with_slow_units(daemon: &TestDaemon) -> [SpaceId; 2] {
     let manager = &daemon.manager;
     let mut ids = Vec::new();
@@ -52,8 +48,6 @@ async fn two_workspaces_with_slow_units(daemon: &TestDaemon) -> [SpaceId; 2] {
     ids.try_into().unwrap()
 }
 
-/// A process of the space `id` that another machine vouches for, as a
-/// request `--machine` forwards here carries it.
 async fn vouched_for(manager: &Manager, id: &SpaceId) -> Caller {
     let permissions = (manager.coordination)
         .space_permissions(manager, id, None)

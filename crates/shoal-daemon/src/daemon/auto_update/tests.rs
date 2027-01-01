@@ -15,7 +15,6 @@ fn a_held_back_restart_is_reported_once_after_its_patience() {
     assert!(!report_due(found, true, found + 2 * PATIENCE));
 }
 
-/// The preparation of workspace 3, `api`.
 fn preparing() -> Work {
     let workspace = WorkPlace {
         id: "ws-1".into(),
@@ -41,8 +40,6 @@ fn a_held_back_restart_names_the_work_it_waits_for() {
     assert!(!released.contains("new work waits"), "{released}");
 }
 
-/// An update monitor of an executable that `replace` later replaces with
-/// another file.
 fn monitored(root: &std::path::Path) -> (Update, impl Fn()) {
     use std::os::unix::fs::PermissionsExt as _;
     let path = root.join("shoal");
@@ -97,7 +94,6 @@ async fn new_work_starts_again_once_passes_alone_may_have_hung() {
     let mut pending = Pending::hold_back(&manager);
     let (found, hung) = (pending.found, exit_wait::HUNG_PASSES);
     pending.release_hung(&[Work::Other], found);
-    // Other work ends the stretch of passes alone.
     pending.release_hung(&[preparing(), Work::Other], found + hung);
     pending.release_hung(&[Work::Other], found + hung);
     assert!(manager.gates.admit().is_err());

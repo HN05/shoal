@@ -40,9 +40,6 @@ use shoal_protocol::{agent, demos, model, protocol, state};
 use shoal_terminal as terminal;
 use shoal_terminal::sessions;
 
-/// A daemon on the socket of a temporary state directory, which other
-/// crates' tests connect to the way the CLI and apps do, with the fixtures
-/// they read.
 #[cfg(feature = "test-support")]
 pub mod test_daemon {
     pub use crate::daemon::alerts::Outgoing;
@@ -67,9 +64,6 @@ pub mod test_daemon {
     pub use shoal_spaces::preparations::under_way as preparation_under_way;
 }
 
-/// Run the daemon in this process, given its state, the environment it
-/// inherited, whether its service manager started it, the handoff from the
-/// daemon it replaces and the CLI's generator of its Python modules.
 pub async fn run(
     paths: paths::Paths,
     inherited: shoal_core::env::Environment,
@@ -80,7 +74,6 @@ pub async fn run(
     daemon::run(paths, inherited, managed, handoff, python).await
 }
 
-/// The version of the state this build's daemon writes.
 pub fn state_version() -> i64 {
     shoal_store::state_version(daemon::schemas::SCHEMAS)
 }

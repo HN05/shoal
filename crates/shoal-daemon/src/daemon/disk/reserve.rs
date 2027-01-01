@@ -13,7 +13,6 @@ use std::{
 use tokio::time::Instant;
 
 const BYTES: u64 = 512 << 20;
-/// A fixed host's free space is not the disk's, so its reserve holds little.
 const FIXED_HOST_BYTES: u64 = 4 << 10;
 
 /// ZFS has counted a reserve's blocks seconds after `fsync` returned.
@@ -29,8 +28,6 @@ pub(crate) struct Reserve {
     written: Arc<Mutex<Option<Written>>>,
 }
 
-/// A reserve this daemon wrote in full and synced, whose block count may
-/// still lag behind its data.
 #[derive(Clone, Copy)]
 struct Written {
     device: u64,
@@ -52,8 +49,6 @@ impl Written {
     }
 }
 
-/// The bytes the filesystem counts as allocated to a file, which may lag
-/// behind its data.
 fn counted_bytes(metadata: &fs::Metadata) -> u64 {
     metadata.blocks() * 512
 }
@@ -66,7 +61,6 @@ enum Verdict {
 }
 
 impl Reserve {
-    /// On a fixed host, a file's length counts as allocated.
     pub(crate) fn new(state: &Path, host: HostReadings) -> Self {
         let allocated_bytes: fn(&fs::Metadata) -> u64 =
             host.read(|| counted_bytes as _, fs::Metadata::len);
@@ -123,8 +117,6 @@ impl Reserve {
         Ok(written.is_none())
     }
 
-    /// Whether the reserve at the path is ready, or `None` when the path
-    /// is vacant.
     fn check_existing(&self, written: &mut Option<Written>) -> io::Result<Option<bool>> {
         let metadata = match fs::symlink_metadata(&self.path) {
             Ok(metadata) if !metadata.is_file() => {
@@ -158,7 +150,6 @@ impl Reserve {
         }
     }
 
-    /// The new reserve, if its block count still lags behind its data.
     fn create(&self) -> io::Result<Option<Written>> {
         let file = File::create_new(&self.path)?;
         let metadata = self
@@ -187,8 +178,6 @@ impl Reserve {
         metadata.len() == self.bytes && (self.allocated_bytes)(metadata) >= self.bytes
     }
 
-    /// The synced reserve's metadata, whose block count may lag behind the
-    /// written data.
     fn allocate(&self, file: &File) -> io::Result<fs::Metadata> {
         match (self.preallocate)(file, self.bytes) {
             Ok(()) => {

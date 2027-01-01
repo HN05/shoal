@@ -25,8 +25,6 @@ pub(super) fn publish(
     manager.disk_status.send_replace(Some(status));
 }
 
-/// Publish what this check found and tell of it, returning whether disk
-/// space has recovered, which waits until the news of it is recorded.
 pub(super) async fn update(
     manager: &Manager,
     settings: &Disk,
@@ -60,8 +58,6 @@ pub(super) async fn update(
     false
 }
 
-/// Tell this machine's owner and agents of `status`, once each until disk
-/// space recovers. A failure waits for the next check.
 async fn tell(manager: &Manager, status: &DiskStatus) {
     if let Err(error) = (manager.coordination)
         .tell_machine(manager, news(status))
@@ -93,8 +89,7 @@ fn news(status: &DiskStatus) -> NewAlert {
     news
 }
 
-/// Tell that disk space recovered, which commits a write, so a store that
-/// still takes none has not recovered.
+/// Commits a write, so a store that still takes none has not recovered.
 async fn tell_recovered(manager: &Manager, settings: &Disk) -> bool {
     let reported = conditions::ended(&manager.store.state(), Condition::DiskProtection, |_| false);
     if manager.disk_status.borrow().is_none() && reported.is_empty() {

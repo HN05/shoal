@@ -22,8 +22,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace running a connected command, and an agent stopped earlier
-/// whose restore waits in the queue.
 struct Running {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -116,15 +114,12 @@ impl Running {
         }
     }
 
-    /// End the daemon's work with `ending`, answering the stop it sends,
-    /// which the returned control was.
     async fn end(mut self, ending: Ending) -> (Self, Control) {
         let ending = tokio::spawn({
             let manager = self.manager.clone();
             async move { manager.end_work(ending).await }
         });
         let control: Control = read(&mut self.connection).await;
-        // No execution starts while the stop runs, to outlive it.
         self.manager
             .agents
             .begin_execution(
@@ -210,7 +205,6 @@ async fn daemon_stop_stops_work_as_stop_all_does() {
         ),
         "{control:?}"
     );
-    // Agents stay down until `shoal resume`.
     assert!(!running.queued_restore().await);
     let saved = running
         .manager
@@ -236,7 +230,6 @@ async fn a_restart_and_a_signal_after_a_system_shutdown_stop_leave_work_alone() 
         running.manager.end_work(Ending::Detach),
     )
     .await;
-    // A signal during a system shutdown's stop waits for that stop.
     let mut stopping = running.manager.agents.shutdown_stopped().lock().await;
     let mut signaled = Box::pin(running.manager.end_work(Ending::Save));
     assert!(signaled.as_mut().now_or_never().is_none());
@@ -244,7 +237,6 @@ async fn a_restart_and_a_signal_after_a_system_shutdown_stop_leave_work_alone() 
     drop(stopping);
     guard("the signal", signaled).await;
     assert!(running.queued_restore().await);
-    // The connection still runs: the next control answers its exit.
     let finished = ExecutionEvent::Finished {
         exit_code: 0,
         error: None,

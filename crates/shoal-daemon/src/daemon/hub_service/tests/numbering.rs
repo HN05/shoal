@@ -38,7 +38,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::task::JoinHandle;
 
-/// Record a chat `id` as a new space is, and its number.
 fn record(
     tx: &Write<'_>,
     records: &dyn shoal_spaces::daemon::Records,
@@ -81,8 +80,6 @@ async fn a_machine_of_a_hub_numbers_new_spaces_from_its_spares() -> Result<()> {
         .write(move |tx| {
             let alone = record(tx, &*records, "alone")?;
             keep_spares(tx, &spares(&[1, 4]))?;
-            // A spare a space here holds is passed over, and once none is
-            // left a space takes the number above the highest here.
             let numbers = [
                 alone,
                 record(tx, &*records, "spare")?,
@@ -139,8 +136,6 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
                 .await
         }
     });
-    // An issue proposal belongs to the repository and names its space as
-    // the proposer.
     let (repository, proposer) = (repo.id.clone(), asker.id.clone());
     (manager.store)
         .write(move |tx| {
@@ -169,7 +164,6 @@ async fn a_renumbered_space_takes_its_threads_and_their_waits_along() -> Result<
         .hub
         .take_numbering(&*manager, renumbering(&asker.id))
         .await?;
-    // A number a space here holds is not taken.
     manager
         .hub
         .take_numbering(&*manager, renumbering(&other.id))
@@ -229,7 +223,6 @@ async fn an_imported_space_keeps_the_number_the_hub_kept_for_it() -> Result<()> 
             Ok(numbers.map(SpaceNumber::get))
         })
         .await?;
-    // A number a space here holds is not kept.
     assert_eq!(numbers, [1, 5, 2]);
     Ok(())
 }
@@ -244,8 +237,6 @@ async fn a_machine_reserves_the_numbers_it_holds_without_a_space() -> Result<()>
                 record(tx, &*records, "gone")?,
                 record(tx, &*records, "here")?,
             );
-            // Issue proposals outlive the space that made them, whose number
-            // they keep.
             for (key, space, number) in [("of-gone", "gone", gone), ("of-here", "here", here)] {
                 let checkout = std::path::Path::new("/").join(key);
                 let repository = shoal_protocol::test_support::repository(key, &checkout);
@@ -305,8 +296,6 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
         }],
         ..Numbering::default()
     };
-    // A number a space here holds is not taken, and a stale answer leaves
-    // the proposals of the space that holds the number now where they are.
     for (from, to) in [(1, 2), (2, 5), (1, 4)] {
         let numbering = moving(from, to);
         manager.hub.take_numbering(&*manager, numbering).await?;
@@ -325,7 +314,6 @@ async fn a_removed_spaces_proposals_take_the_number_the_hub_gives_their_reservat
     Ok(())
 }
 
-/// The spaces `report` lists, each with its number.
 fn listed_in(report: Report) -> impl Iterator<Item = (SpaceId, SpaceNumber)> {
     let (Report::Whole(summaries)
     | Report::Changes {
@@ -334,9 +322,6 @@ fn listed_in(report: Report) -> impl Iterator<Item = (SpaceId, SpaceNumber)> {
     (summaries.into_iter()).map(|summary| (summary.id, summary.number))
 }
 
-/// The numbers a stand-in for the hub answers `report` with: 100 above its
-/// own for each space numbered below 100, as the hub renumbers a space
-/// whose number another machine's space held first.
 fn above_100(report: Report) -> Numbering {
     let renumbered = listed_in(report)
         .filter(|(_, number)| number.get() < 100)
@@ -351,9 +336,6 @@ fn above_100(report: Report) -> Numbering {
     }
 }
 
-/// Join `manager`'s daemon to a stand-in for the hub that answers each
-/// report with the numbers `answer` gives. The link lasts as long as the
-/// returned [`Linked`].
 async fn join_renumbering_hub(
     manager: &Manager,
     (member, answer): (&str, impl Fn(Report) -> Numbering + Send + Sync + 'static),
@@ -370,15 +352,11 @@ async fn join_renumbering_hub(
     join_stand_in(&manager.hub, member, answer).await
 }
 
-/// Report `manager`'s spaces over `link` until the returned task is
-/// aborted.
 fn report_over(manager: &Arc<Manager>, link: &Linked) -> JoinHandle<()> {
     let (manager, calls) = (manager.clone(), link.opener.clone());
     tokio::spawn(async move { keep_reporting(&manager.hub, &*manager, &calls).await })
 }
 
-/// [`report_over`] from when a space of `manager` is open again, so the hub's
-/// answer comes after a restore or import read the number it recorded.
 fn report_once_reopened(manager: &Arc<Manager>, link: &Linked) -> JoinHandle<Result<()>> {
     let (manager, calls) = (manager.clone(), link.opener.clone());
     tokio::spawn(async move {
@@ -436,8 +414,6 @@ async fn a_start_that_waits_on_a_space_answers_with_the_number_the_hub_gives_it(
     assert_kept(&manager, &launched.space).await.unwrap();
 }
 
-/// Asserts that `answered` has the number recorded here, which the stand-in
-/// gave through [`above_100`].
 async fn assert_kept(manager: &Manager, answered: &Space) -> Result<()> {
     let selector = SpaceSelector::id(&answered.id);
     let kept = manager.spaces.space(&selector).await?.number;
@@ -532,7 +508,6 @@ async fn a_forwarded_restore_leaves_the_wait_for_its_number_to_its_answer() -> R
             InspectionPolicy::GitOnly,
         )
         .await?;
-    // Nothing reports over the link, so a wait for the number runs out.
     let _link = join_renumbering_hub(&manager, ("desk", above_100)).await;
 
     let restore = Operation::Removal(RemovalMethod::RestoreSpace {
@@ -631,9 +606,6 @@ async fn a_space_whose_new_number_a_space_here_holds_waits_for_another() {
     let repo = register(&manager, &root, "repo").await;
     let space = create(&manager, &repo, "space").await;
     let holder = create(&manager, &repo, "holder").await;
-    // The hub repeats the space's new number in each answer, as it keeps
-    // it for the space: the number the holder took here, in more answers
-    // than one wait for a report sees, then 101.
     let answers = std::sync::atomic::AtomicUsize::new(0);
     let (id, taken) = (space.id.clone(), holder.number);
     let answer = move |_: Report| {

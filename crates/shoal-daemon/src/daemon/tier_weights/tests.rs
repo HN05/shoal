@@ -9,7 +9,6 @@ fn a_check_logs_the_weights_it_sets_and_those_it_corrects() {
     let mut weighing = Weighing::default();
     let set = weighing.observe(Ok(true)).unwrap();
     assert!(!set.contains("again"), "{set}");
-    // Slices that keep their weights log nothing more.
     assert_eq!(weighing.observe(Ok(false)), None);
     let corrected = weighing.observe(Ok(true)).unwrap();
     assert!(corrected.contains("again"), "{corrected}");

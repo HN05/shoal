@@ -88,7 +88,6 @@ fn held() -> Held {
         related: vec![linked("issue", OTHER, None)],
         ..SpaceLinks::default()
     };
-    // A space linking only a CI run, with nothing assigned.
     let mut watching = space("s6", 6, Some("repo"));
     watching.links.related = vec![linked("ci", RUN, None)];
     let mut hidden = space("s5", 5, Some("repo"));

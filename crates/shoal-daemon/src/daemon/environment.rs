@@ -1,5 +1,3 @@
-//! The daemon's checks of its environment, whose problems it reports as
-//! alerts when it starts and when its config reloads.
 use std::{ffi::OsStr, path::PathBuf};
 
 use anyhow::Result;
@@ -18,7 +16,6 @@ pub(super) enum CheckStatus {
     Error,
 }
 
-/// One finding of a check: whether and why it failed.
 pub(super) struct Check {
     pub(super) status: CheckStatus,
     pub(super) message: String,
@@ -49,8 +46,6 @@ fn dependencies(path: Option<&OsStr>) -> Vec<Check> {
     std::iter::once(git).chain(tools).collect()
 }
 
-/// The check of `program`, which the daemon needs as `needed` says, that
-/// its PATH found at `executable`.
 fn dependency(program: &str, needed: Dependency, executable: Option<PathBuf>) -> Check {
     let (status, message) = match executable {
         Some(path) => (
@@ -74,8 +69,6 @@ fn dependency(program: &str, needed: Dependency, executable: Option<PathBuf>) ->
     Check::new(status, message)
 }
 
-/// Whether the terminal host `default` names is installed, as `installed`
-/// tells, since terminal launches and the daemon's queued starts go there.
 fn default_host(default: HostName, installed: impl FnOnce(HostName) -> Result<()>) -> Check {
     match installed(default) {
         Ok(()) => Check::new(
@@ -91,8 +84,6 @@ fn default_host(default: HostName, installed: impl FnOnce(HostName) -> Result<()
     }
 }
 
-/// The default terminal host the global config sets; a config that does not
-/// load has its own check.
 pub(super) fn configured_default_host(config: &crate::config::Config) -> Option<HostName> {
     config
         .resolve(&crate::config::repo::ConfigLayers::default())
@@ -100,7 +91,6 @@ pub(super) fn configured_default_host(config: &crate::config::Config) -> Option<
         .map(|settings| settings.terminal.default_host)
 }
 
-/// Whether Git can use the working tree of a registered checkout.
 async fn checkout(repo: &crate::model::Repository) -> Check {
     match shoal_git::bare_flag_problem(&repo.path).await {
         Ok(None) => Check::new(CheckStatus::Ok, "Git config does not set core.bare"),
@@ -115,8 +105,6 @@ async fn checkout(repo: &crate::model::Repository) -> Check {
     }
 }
 
-/// Whether the daemon can create files in `root_dir`, where new repositories
-/// and their workspaces go, resolved as registration resolves it.
 async fn root_dir(root: Result<PathBuf>) -> Check {
     let root = root
         .and_then(|root| shoal_daemon_base::ownership::paths::canonical_with_missing_tail(&root));
@@ -138,8 +126,6 @@ async fn root_dir(root: Result<PathBuf>) -> Check {
     }
 }
 
-/// Whether the global files repeat what Shoal already says; `config show`
-/// reports the repository layers too.
 fn global_config_check(paths: &crate::paths::Paths) -> Check {
     let redundant = crate::config::Config::load_with_templates(paths).map(|config| {
         (config.global_layers().iter())
@@ -159,8 +145,6 @@ fn global_config_check(paths: &crate::paths::Paths) -> Check {
     }
 }
 
-/// Check the environment once the daemon has started and again after each
-/// config reload, outside any request so slow checks delay no reply.
 pub async fn watch_environment(manager: std::sync::Arc<Manager>) {
     loop {
         {
@@ -175,8 +159,7 @@ pub async fn watch_environment(manager: std::sync::Arc<Manager>) {
 }
 
 impl Manager {
-    /// Reload the global config and the Rex server's, then recheck the
-    /// environment with it in [`watch_environment`], since the checks can
+    /// Rechecks the environment in [`watch_environment`], since the checks can
     /// outlast a reply's budget.
     pub async fn reload_config_and_recheck(&self) -> Result<()> {
         let reloaded = match self.reload_config().await {
@@ -195,12 +178,6 @@ impl Manager {
         Ok(())
     }
 
-    /// Record an alert for each problem with the daemon's tools, the default
-    /// terminal host, `root_dir`, registered checkouts and the global
-    /// config, and for each recorded host that now serves another forge, as
-    /// the daemon starts or reloads its config. A missing optional tool only
-    /// disables what needs it, so it alerts nobody. Identical unread alerts
-    /// collapse into one.
     pub async fn report_environment(&self) {
         let mut checks: Vec<_> = dependencies(Some(shoal_core::env::inherited_path()))
             .into_iter()

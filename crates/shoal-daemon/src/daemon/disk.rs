@@ -1,6 +1,3 @@
-//! Disk protection, which keeps free space on the filesystems holding
-//! workspaces and daemon state, in the order `docs/design/protection.md`
-//! gives.
 mod cleanup;
 mod outputs;
 mod reserve;
@@ -31,11 +28,10 @@ use crate::{
 use cleanup::Sweep;
 use stops::stop_executions;
 
-/// Each pass inspects every workspace, so a pass that could not free enough
-/// space repeats at the idle sweep's pace.
+/// Each pass inspects every workspace, so one that could not free enough space
+/// repeats at the idle sweep's pace.
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(30);
 
-/// A sampled filesystem, named by the first monitored path on it.
 struct Filesystem {
     device: u64,
     path: PathBuf,
@@ -43,12 +39,10 @@ struct Filesystem {
 }
 
 impl Filesystem {
-    /// Whether `path` exists on this filesystem.
     fn holds(&self, path: &Path) -> bool {
         path.metadata().map(|metadata| metadata.dev()).ok() == Some(self.device)
     }
 
-    /// What tells this filesystem from others, whichever path names it.
     fn identity(&self) -> String {
         self.device.to_string()
     }
@@ -151,7 +145,6 @@ impl Monitor {
             manager.runner.finish_disk_stops(manager).await;
             manager.agents.agent_queue().end_disk_emergency();
             manager.disk_status.send_replace(None);
-            // Re-enabling waits for a fresh reading before recovery.
             manager.config_state.publish_disk_reading(None);
             return Ok(());
         }
@@ -249,9 +242,6 @@ impl Monitor {
     }
 }
 
-/// Warn agents of the filesystem with the least free space among those
-/// below the warning level, and end the warning about each that `complete`
-/// readings find well above it, or no longer find.
 async fn warn_of_low_space(
     manager: &Manager,
     settings: &Overload,

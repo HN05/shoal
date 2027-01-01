@@ -1,6 +1,3 @@
-//! Reading this machine's change log for the user, a page of entries at a
-//! time, each body decoded from MessagePack, and the records its live
-//! state holds.
 use anyhow::{Context, Result, ensure};
 use shoal_protocol::change_log::{
     Entry, EntryClass, EntryQuery, Record, RecordLine, Sequence, StateAt,
@@ -9,7 +6,6 @@ use shoal_store::log;
 
 use super::Manager;
 
-/// The most entries one request returns. A client reads on after the last.
 const LARGEST_PAGE: u32 = 1000;
 
 impl Manager {
@@ -33,8 +29,6 @@ impl Manager {
             .await
     }
 
-    /// The entries of the log that `query` returns, of the space it names
-    /// whether that space exists or was removed.
     pub(super) async fn change_log(&self, query: EntryQuery) -> Result<Vec<Entry>> {
         let space = match &query.space {
             Some(selector) => Some(self.log_space(selector).await?),
@@ -52,7 +46,6 @@ impl Manager {
         read.await?.into_iter().map(entry).collect()
     }
 
-    /// The live state's sequence number, then every record it holds.
     pub(super) fn live_records(&self) -> Result<Vec<RecordLine>> {
         let state = self.store.state();
         let at = RecordLine::State(StateAt {
@@ -69,9 +62,6 @@ impl Manager {
     }
 }
 
-/// Refuse a read of state entries after a cursor that retention passed,
-/// through `forgotten`: the reader missed changes the log no longer keeps,
-/// and resyncs.
 fn refuse_forgotten(query: &log::Query, forgotten: Sequence) -> Result<()> {
     if query.class.is_some_and(|class| class != EntryClass::State) {
         return Ok(());
@@ -86,7 +76,6 @@ fn refuse_forgotten(query: &log::Query, forgotten: Sequence) -> Result<()> {
     Ok(())
 }
 
-/// `read` as the protocol carries it, its body decoded as JSON.
 fn entry(read: log::Entry) -> Result<Entry> {
     let header = read.header;
     let body = read.body.map(|body| body.json()).transpose()?;

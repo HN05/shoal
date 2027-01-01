@@ -24,7 +24,6 @@ async fn space(manager: &Arc<Manager>, name: &str, parent: Option<&SpaceId>) -> 
     recorded_chat(manager, name, "chat", None, parent, Default::default()).await
 }
 
-/// The daemon as it keeps reading the watches, until it is dropped.
 struct Keeping(JoinHandle<()>);
 
 impl Keeping {
@@ -64,7 +63,6 @@ async fn listed(manager: &Arc<Manager>, id: &SpaceId) -> SavedWatch {
     watch
 }
 
-/// What the watches told the space `id` and it has not read.
 fn told(manager: &Manager, id: &SpaceId) -> Vec<String> {
     let state = manager.store.state();
     (alerts::unread_of(&state, Some(id)).into_iter())
@@ -73,7 +71,6 @@ fn told(manager: &Manager, id: &SpaceId) -> Vec<String> {
         .collect()
 }
 
-/// Wait for a commit after which `found` finds something.
 async fn after_commits<T>(manager: &Manager, found: impl AsyncFn() -> Option<T>) -> T {
     let mut commits = manager.store.watch_log();
     let waited = async {
@@ -88,7 +85,6 @@ async fn after_commits<T>(manager: &Manager, found: impl AsyncFn() -> Option<T>)
     guard("a look at the watches", waited).await
 }
 
-/// What `path` reaches for a watch of the space `owner`.
 async fn found(manager: &Arc<Manager>, owner: &SpaceId, path: &str) -> Vec<Found> {
     let wanted = Wanted {
         path: Path::parse_all(path).unwrap().remove(0),
@@ -314,7 +310,6 @@ async fn a_watch_follows_the_turns_of_no_space_that_watches_wake() {
             assert_eq!(found_names(&manager, owner, path).await, ["work"], "{path}");
         }
     }
-    // What a turn does not change by itself stays in sight.
     assert_eq!(found_names(&manager, &lead.id, "s").await, ["peer", "work"]);
     let user = SpaceId::root();
     let every = found_names(&manager, &user, "s:-working").await;

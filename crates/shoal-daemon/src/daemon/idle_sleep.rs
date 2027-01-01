@@ -1,6 +1,3 @@
-//! Put idle agents to sleep within seconds of their wait for the user
-//! ending, which the cleanup sweep's pace would stretch, and at once when
-//! admission displaced one for higher-ranked work.
 use std::{sync::Arc, time::Duration};
 
 use super::{
@@ -10,7 +7,6 @@ use super::{
 };
 use crate::time::UnixTime;
 
-/// How often Shoal looks for idle agents to put to sleep.
 const SWEEP_INTERVAL: Duration = Duration::from_secs(3);
 
 pub(super) async fn run(manager: Arc<Manager>) {
@@ -28,7 +24,6 @@ pub(super) async fn run(manager: Arc<Manager>) {
     }
 }
 
-/// Put the idle agents to sleep, and record how that went.
 async fn sweep(manager: &Manager, logged: &mut LoggedFailures) {
     let mut failures = SweepFailures::default();
     let stopped = manager

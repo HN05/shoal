@@ -7,7 +7,6 @@ use shoal_store::log::{Change, NewEntry, Query};
 
 use super::*;
 
-/// An entry of `change`, of no space.
 fn of_space<'a>(change: Change<'a, Value>) -> NewEntry<'a, Value> {
     NewEntry {
         at: UnixTime::from_seconds(5),

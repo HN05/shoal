@@ -23,7 +23,6 @@ async fn reload_applies_valid_settings_and_drops_invalid_settings() {
         manager.config().machine.simulators.default.as_deref(),
         Some("phone")
     );
-    // A snapshot taken before the reload keeps the settings it started with.
     assert_eq!(before.machine.simulators.default, None);
 }
 

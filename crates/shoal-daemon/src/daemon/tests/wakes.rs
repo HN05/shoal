@@ -9,14 +9,11 @@ use crate::daemon::test_support::{self, consumers::Consumers};
 use crate::model::Space;
 use crate::removal::{InspectionPolicy, UnsavedWork};
 
-/// A changed chat beside `unrelated` others, each with an agent's
-/// terminal status watch, and the watches of the machine-wide consumers.
 struct Spaces {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
     changed: Space,
     others: Vec<Space>,
-    /// The IDs of the changed chat's executions.
     executions: Vec<String>,
     consumers: Consumers,
 }
@@ -48,10 +45,6 @@ async fn spaces(unrelated: usize) -> Spaces {
 }
 
 impl Spaces {
-    /// Each consumer the commits `change` makes wake, with the keys its
-    /// next pass rechecks: the changed space named `changed`, its
-    /// executions `execution`, the root `root` and every other space
-    /// `other`.
     async fn woken_by(
         &mut self,
         change: impl AsyncFnOnce(&Manager, &SpaceSelector),
@@ -127,8 +120,6 @@ async fn a_removal_wakes_its_space_s_consumers_however_many_spaces_exist() {
 
     let woken = alone.woken_by(removal).await;
 
-    // Its execution's slot frees for admission, and its parent's summary
-    // and keep-awake contribution lose it.
     let execution = "execution_registrations execution, executions execution, \
                      saved_work execution, spaces changed";
     assert_eq!(

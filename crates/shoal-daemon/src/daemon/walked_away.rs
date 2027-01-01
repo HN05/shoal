@@ -1,13 +1,9 @@
-//! Read whether the user walked away from this machine, while the
-//! `keep_awake` in effect admits nothing new then or walking away puts it at
-//! risk, as `docs/design/hub.md` describes.
 use std::{sync::Arc, time::Duration};
 
 use shoal_power::presence::{Platform, away, connect};
 
 use super::{Manager, log};
 
-/// How often the platform is read while the user's absence counts.
 const INTERVAL: Duration = Duration::from_secs(5);
 
 pub(super) async fn run(manager: Arc<Manager>) {
@@ -16,9 +12,6 @@ pub(super) async fn run(manager: Arc<Manager>) {
     }
 }
 
-/// Tell the hub at each reading whether the user is away, while that puts
-/// the machine at risk, and the agents while `keep_awake` acts on it; each
-/// hears that they are there otherwise.
 async fn follow(manager: &Manager, mut platform: impl Platform) {
     let mut failure = None;
     loop {
@@ -34,9 +27,6 @@ async fn follow(manager: &Manager, mut platform: impl Platform) {
     }
 }
 
-/// Whether the user walked away as `platform` reads it, as though they
-/// are there when it cannot read it, logging a `failure` once until it
-/// changes or a reading succeeds.
 async fn walked_away(platform: &mut impl Platform, failure: &mut Option<String>) -> bool {
     match away(platform).await {
         Ok(away) => {

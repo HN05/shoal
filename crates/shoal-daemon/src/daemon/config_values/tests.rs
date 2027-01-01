@@ -6,7 +6,6 @@ use shoal_core::config::values::{Remote, Unanswered};
 use super::*;
 use crate::daemon::test_support::{global_config, manager, repository};
 
-/// Another machine, which prints `value` and records what it was asked.
 #[derive(Default)]
 struct Desk {
     asked: Mutex<Vec<(String, String, Vec<String>)>>,
@@ -32,8 +31,6 @@ fn on_desk() -> Value {
     }
 }
 
-/// A daemon whose proxy `gateway` takes its key from `desk`, and a
-/// workspace whose processes ask for it.
 async fn daemon() -> (tempfile::TempDir, Arc<Manager>, Arc<Desk>, SpaceSelector) {
     let (temp, manager) = manager().await;
     manager.publish_config(global_config(

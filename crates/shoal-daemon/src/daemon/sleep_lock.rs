@@ -1,5 +1,3 @@
-//! Tell the hub before the machine sleeps, within the time the platform
-//! waits for it. `docs/design/hub.md` says what a coming sleep stops.
 use std::{sync::Arc, time::Duration};
 
 use tokio::time::Instant;
@@ -8,12 +6,10 @@ use super::{Manager, log};
 use shoal_daemon_base::jobs::JobStop;
 use shoal_power::sleep::{PowerEvent, PowerEvents, connect};
 
-/// The part of a sleep's allowance the daemon leaves the platform, so the
-/// hold drops before the platform gives up waiting for it.
+/// Lets the hold drop before the platform gives up waiting for it.
 const MARGIN: Duration = Duration::from_secs(1);
 
-/// The share of what is left of a sleep's allowance a hand-over before it
-/// may take, so the hub's sleep notice still goes out after it.
+/// Leaves time for the hub's sleep notice after the hand-over.
 const HANDOVER_SHARE: f64 = 0.75;
 
 pub(super) async fn run(manager: Arc<Manager>) {
@@ -23,7 +19,6 @@ pub(super) async fn run(manager: Arc<Manager>) {
     }
 }
 
-/// Act on each announcement of a sleep or wake until announcements end.
 async fn follow(manager: &Arc<Manager>, mut events: impl PowerEvents) {
     while let Some(event) = events.next().await {
         match event {
@@ -40,12 +35,6 @@ async fn follow(manager: &Arc<Manager>, mut events: impl PowerEvents) {
     }
 }
 
-/// Hold the agent queue, and any lock the keep-awake loop would start,
-/// under `keep_awake = "handover"` hand the
-/// spaces with something to do over within [`HANDOVER_SHARE`] of the time
-/// left, and by `deadline` end the running CI jobs to rerun, handing the hub
-/// those cut off, and tell the hub that the machine sleeps, then close its
-/// link until it wakes.
 async fn prepare_for_sleep(manager: &Arc<Manager>, deadline: Instant) {
     log!("sleep lock: the machine goes to sleep");
     manager.agents.machine_asleep(true);
@@ -60,8 +49,6 @@ async fn prepare_for_sleep(manager: &Arc<Manager>, deadline: Instant) {
     manager.hub.slept();
 }
 
-/// End the running CI jobs to rerun, waiting for that until `deadline`; a
-/// stop the sleep interrupts goes on once the machine wakes.
 async fn end_jobs(manager: &Arc<Manager>, deadline: Instant) {
     let manager = manager.clone();
     let ending = tokio::spawn(async move {
@@ -74,8 +61,6 @@ async fn end_jobs(manager: &Arc<Manager>, deadline: Instant) {
     }
 }
 
-/// The deadline of a hand-over before a sleep the platform holds until
-/// `deadline`: [`HANDOVER_SHARE`] of the time left.
 fn handover_deadline(deadline: Instant) -> Instant {
     let now = Instant::now();
     now + deadline
@@ -83,9 +68,6 @@ fn handover_deadline(deadline: Instant) -> Instant {
         .mul_f64(HANDOVER_SHARE)
 }
 
-/// Open the hub link and the agent queue again once the machine woke,
-/// admitting work again after a hand-over before the sleep, and end a
-/// caffeine that lasts until then.
 async fn woke(manager: &Manager) {
     log!("sleep lock: the machine woke");
     // First, so a caffeine requested while the rest waits on the hub is

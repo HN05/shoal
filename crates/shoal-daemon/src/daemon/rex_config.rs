@@ -1,5 +1,3 @@
-//! The Lua layers of Shoal's dedicated Rex server, which the daemon applies
-//! as it starts and as its config reloads.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -15,8 +13,6 @@ use crate::{
 };
 
 impl Manager {
-    /// Point the dedicated Rex server at the Lua layers the global config
-    /// names, and have a running server read them.
     pub(crate) async fn apply_rex_config(&self) -> Result<()> {
         let config = self.config();
         let inherited = self.config_state.inherited();
@@ -26,8 +22,6 @@ impl Manager {
     }
 }
 
-/// Apply the Rex layers once as the daemon starts, alerting the user to an
-/// error the server's previous config outlives.
 pub(super) async fn apply_at_start(manager: Arc<Manager>) {
     let Err(error) = manager.apply_rex_config().await else {
         return;

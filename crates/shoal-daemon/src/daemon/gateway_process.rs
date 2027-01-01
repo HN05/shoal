@@ -1,7 +1,3 @@
-//! The gateway process this daemon runs while `[machine.gateway]` enables
-//! it, as `docs/design/gateway.md` says: started with its settings,
-//! restarted when it exits, and restarted with new settings once a reload
-//! changes them.
 use std::{collections::BTreeSet, process::Stdio, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -21,18 +17,14 @@ use tokio::{
 
 use super::{Manager, log};
 
-/// How long a gateway runs before its exit counts as one of a settled run,
-/// which restarts it at once.
 const SETTLED: Duration = Duration::from_secs(60);
 
-/// The delays before restarting a gateway that exits quickly.
 fn restart_delays() -> ExponentialBuilder {
     ExponentialBuilder::new()
         .with_min_delay(Duration::from_secs(1))
         .with_max_delay(Duration::from_secs(60))
 }
 
-/// The delay before the next start of a gateway that exited.
 struct Restarts {
     delays: Delays,
 }
@@ -46,8 +38,6 @@ impl Default for Restarts {
 }
 
 impl Restarts {
-    /// The wait before starting again a gateway that ran for `ran`: none
-    /// after a settled run, otherwise one that grows with each quick exit.
     fn after(&mut self, ran: Duration) -> Duration {
         if ran >= SETTLED {
             self.delays.reset();
@@ -57,21 +47,17 @@ impl Restarts {
     }
 }
 
-/// How a gateway's run ended.
 enum Ran {
-    /// It exited, or did not start, after running this long.
     Exited(Duration),
-    /// A reload changed its settings, so it stopped.
     Changed,
 }
 
-/// A running gateway, which exits once its standard input closes.
+/// The gateway exits once its standard input closes.
 struct Running {
     child: Child,
     _input: ChildStdin,
 }
 
-/// Run the gateway while the config enables it, until the daemon stops.
 pub(super) async fn run(manager: Arc<Manager>) {
     let mut reloads = manager.config_state.watch();
     let mut restarts = Restarts::default();
@@ -94,8 +80,6 @@ pub(super) async fn run(manager: Arc<Manager>) {
     }
 }
 
-/// Run a gateway with `settings` until it exits, or until a reload in
-/// `reloads` changes its settings.
 async fn run_until_changed(
     manager: &Manager,
     settings: &Settings,
@@ -132,8 +116,6 @@ async fn run_until_changed(
     }
 }
 
-/// Start a gateway with `settings` and the credential this daemon run gave
-/// it, logging what it writes to standard error.
 async fn start(manager: &Manager, settings: Settings) -> Result<Running> {
     let mut child = (gateway_command(manager)?.spawn()).context("start the gateway")?;
     let (Some(mut input), Some(errors)) = (child.stdin.take(), child.stderr.take()) else {
@@ -152,8 +134,6 @@ async fn start(manager: &Manager, settings: Settings) -> Result<Running> {
     })
 }
 
-/// The gateway's command, whose input the daemon writes and holds and
-/// whose errors it logs, and which a drop of its child kills.
 fn gateway_command(manager: &Manager) -> Result<Command> {
     let worker = shoal_core::workers::Worker::Gateway;
     let argv = shoal_core::workers::internal_command(&manager.paths, false, worker)?;
@@ -167,7 +147,6 @@ fn gateway_command(manager: &Manager) -> Result<Command> {
     Ok(command)
 }
 
-/// Log each line the gateway writes to `errors`.
 async fn log_lines(errors: ChildStderr) {
     let mut lines = BufReader::new(errors).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -175,8 +154,6 @@ async fn log_lines(errors: ChildStderr) {
     }
 }
 
-/// The settings the gateway runs with now, none while the config disables
-/// it or its values cannot be read, which the user hears of.
 async fn wanted(manager: &Manager) -> Option<Settings> {
     match settings(manager).await {
         Ok(settings) => settings,
@@ -193,8 +170,6 @@ async fn wanted(manager: &Manager) -> Option<Settings> {
     }
 }
 
-/// `[machine.gateway]` with its values read, none while it is disabled or
-/// the daemon acts on no global config of its own.
 async fn settings(manager: &Manager) -> Result<Option<Settings>> {
     let config = manager.config();
     let gateway = &config.machine.gateway;
@@ -228,8 +203,6 @@ async fn settings(manager: &Manager) -> Result<Option<Settings>> {
     }))
 }
 
-/// The web origins of the forges of the registered repositories, those
-/// the user contributes to aside.
 async fn forge_origins(manager: &Manager) -> BTreeSet<String> {
     let mut origins = BTreeSet::new();
     for repository in manager.repositories.list() {

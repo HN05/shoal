@@ -10,8 +10,6 @@ async fn the_corpus_replays_against_a_temporary_daemon() {
     replay().corpus(&corpus).await.unwrap();
 }
 
-/// Replays the traces of random seeds that CI's fresh-trace job writes
-/// into the directory `SHOAL_REPLAY_TRACES` names.
 #[tokio::test]
 #[ignore = "CI's fresh-trace job runs it on traces it writes"]
 async fn fresh_traces_replay() {
@@ -19,8 +17,6 @@ async fn fresh_traces_replay() {
     replay().dir(Path::new(&directory)).await.unwrap();
 }
 
-/// An undo that withdraws the completion but leaves the threads it closed
-/// closed.
 fn undo_without_reopening<'a>(
     code: &'a mut Code,
     picks: &'a Picks,

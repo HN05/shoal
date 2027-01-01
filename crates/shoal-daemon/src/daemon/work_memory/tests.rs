@@ -39,7 +39,6 @@ fn unread_work_holds_back_starts_only_under_a_limit_protection_reads() {
 fn status_names_a_slice_cap_only_where_it_differs_from_the_limit() {
     assert_eq!(differing(Some(8192), 8192, 4096), None);
     assert_eq!(differing(None, u64::MAX, 4096), None);
-    // The kernel keeps a limit off a page boundary as the page below it.
     assert_eq!(differing(Some(8200), 8192, 4096), None);
     let lower = Some(SliceMemoryCap { bytes: Some(4096) });
     assert_eq!(differing(Some(8192), 4096, 4096), lower);

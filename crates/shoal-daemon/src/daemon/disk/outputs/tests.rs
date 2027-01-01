@@ -379,8 +379,6 @@ async fn a_command_starting_after_planning_blocks_the_reset() -> anyhow::Result<
     Ok(())
 }
 
-/// Record that the runner claimed a CI job in `ws`, whose steps run without
-/// an execution of their own.
 async fn claim_job(manager: &Manager, ws: &Workspace) -> anyhow::Result<()> {
     let job = serde_json::from_value(serde_json::json!({
         "job": {"handle": "h", "id": 1, "run": 1, "name": "rust", "labels": ["shoal"]},

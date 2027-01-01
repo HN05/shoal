@@ -1,4 +1,3 @@
-//! Removing the release copies execution wrappers no longer run from.
 use crate::paths::StateFiles;
 use std::time::SystemTime;
 
@@ -11,7 +10,6 @@ use crate::{
 };
 
 impl Manager {
-    /// Remove the release copies no execution wrapper holds.
     pub(crate) async fn sweep_releases(&self) -> Result<()> {
         let releases = Releases::new(self.paths.releases());
         let removed = off_runtime::run(move || releases.sweep(SystemTime::now())).await?;

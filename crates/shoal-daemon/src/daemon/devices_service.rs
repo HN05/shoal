@@ -1,7 +1,3 @@
-//! The devices subsystem as the daemon serves it: the interfaces it
-//! implements for `shoal-devices` and the hub, and where a request of the
-//! clients and devices goes, to this daemon's records or the hub's, as
-//! `docs/design/devices.md` says.
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::Result;
@@ -14,12 +10,8 @@ use shoal_store::Write;
 use super::{Manager, log};
 use crate::refusal::{Reason, Refusal};
 
-/// How often the daemon removes the devices and access tokens that
-/// expired.
 const EXPIRY_SWEEP: Duration = Duration::from_secs(10 * 60);
 
-/// Remove the devices and access tokens that expired, while this daemon
-/// keeps them: as the hub, or in no network.
 pub(super) async fn expire(manager: Arc<Manager>) {
     let mut interval = tokio::time::interval(EXPIRY_SWEEP);
     loop {
@@ -37,7 +29,6 @@ pub(super) async fn expire(manager: Arc<Manager>) {
     }
 }
 
-/// What other subsystems keep of each device: its own app store entries.
 pub(crate) struct DeviceEntries;
 
 impl shoal_devices::daemon::DeviceRecords for DeviceEntries {
@@ -64,9 +55,6 @@ impl shoal_hub::daemon::Devices for Manager {
 }
 
 impl Manager {
-    /// `keeping` answered where the records are: by the hub once this
-    /// machine joined one, with the link the answer came over, and else by
-    /// this daemon.
     pub(crate) async fn keep_devices(
         &self,
         keeping: Keeping,
@@ -80,7 +68,6 @@ impl Manager {
         Ok((taken(kept)?, Some(calls)))
     }
 
-    /// `keeping` answered by this daemon's records.
     async fn keep_here(&self, keeping: Keeping) -> Result<Kept> {
         let devices = &self.devices;
         Ok(match keeping {
@@ -101,8 +88,6 @@ impl Manager {
     }
 }
 
-/// `answered` as the hub passes it on: a refusal with its reason, which a
-/// link's failure would lose.
 fn passed_on(answered: Result<Kept>) -> Result<Kept> {
     answered.or_else(|error| match Reason::of(&error) {
         Some(reason) => Ok(Kept::Refused {
@@ -113,7 +98,6 @@ fn passed_on(answered: Result<Kept>) -> Result<Kept> {
     })
 }
 
-/// What the hub kept, its refusal as an error.
 fn taken(kept: Kept) -> Result<Kept> {
     match kept {
         Kept::Refused { reason, message } => Err(Refusal::new(reason, message).into()),

@@ -1,5 +1,3 @@
-//! Starts another joined machine sends here, at once or through a claim of
-//! the hub's pool, which keep what made them.
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 use shoal_protocol::hub::routing::{Forwarded, Vouched};
 use shoal_protocol::launches::{Carried, Launch, LaunchSource, PooledSpace, StartTarget};
@@ -15,11 +13,9 @@ fn nightly() -> LaunchSource {
     }
 }
 
-/// A daemon whose agent `claude` starts without limits, on a paused clock.
-///
-/// A start another machine sent waits for the hub to list its space before
-/// it answers, and this daemon reports to no hub, so the wait runs out at
-/// once instead of in real time.
+/// The clock is paused: a start another machine sent waits for the hub to list
+/// its space before it answers, and this daemon reports to no hub, so the wait
+/// runs out at once instead of in real time.
 async fn daemon() -> TestDaemon {
     let daemon = TestDaemon::start().await;
     daemon.manager.publish_config(global_config(
@@ -30,8 +26,6 @@ async fn daemon() -> TestDaemon {
     daemon
 }
 
-/// A chat in this daemon's repository that the trigger `nightly` made on
-/// another machine, as that machine sends it here.
 fn triggered_chat(daemon: &TestDaemon) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(daemon.repository.id.to_string())),
@@ -45,8 +39,6 @@ fn triggered_chat(daemon: &TestDaemon) -> Launch {
     }
 }
 
-/// What this daemon launched for `launch`, which another machine forwarded
-/// as the user's start, for the space `space` where the start names one.
 async fn launched_from_elsewhere(
     daemon: &TestDaemon,
     launch: Launch,
@@ -76,8 +68,6 @@ async fn launched_from_elsewhere(
     launched.unwrap_or_else(|| panic!("the start launched, not {answer}"))
 }
 
-/// The source the agent of `launched` starts with, which its queue entry
-/// carries, and whether its start engaged the user.
 async fn started_by(daemon: &TestDaemon, launched: &Launched) -> (Option<LaunchSource>, bool) {
     let manager = &daemon.manager;
     let space = &launched.space.id;
@@ -128,8 +118,6 @@ async fn a_trigger_s_start_this_machine_claims_from_the_pool_keeps_its_source() 
 #[tokio::test]
 async fn a_start_this_machine_won_from_the_pool_starts_in_the_slot_its_claim_held() {
     let daemon = daemon().await;
-    // The claim took the machine's last slot as it bid, so nothing is left
-    // for the start but that slot.
     daemon.manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 0\n[machine.overload.disk]\nenabled = false\n\
          [agents.profiles.claude]\ncommand = ['sh']\n[modes.chat]\nweight = 'heavy'\n",

@@ -1,5 +1,3 @@
-//! Startup work the daemon does after binding its socket, and what requests
-//! meanwhile receive, as `docs/design/daemon.md` describes.
 use std::{
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
@@ -20,21 +18,16 @@ use crate::protocol::{
     Body, DaemonMethod, Encoding, ErrorCode, Method, Operation, PRIVACY_PROMPT, Response, timing,
 };
 
-/// A check of a path that has run this long is named in a status answer.
 const SLOW_ACCESS: Duration = Duration::from_secs(5);
 
-/// The startup in progress and the task accepting its connections.
 pub(super) struct Startup {
     progress: Arc<Progress>,
-    /// The server once startup has finished, which waiting requests use.
     ready: watch::Sender<Option<Server>>,
     accepting: JoinHandle<(UnixListener, JoinSet<()>)>,
 }
 
-/// What a status request learns while startup runs.
 struct Progress {
     step: Mutex<Step>,
-    /// The file access the steps wait on, once the state is open.
     access: OnceLock<Arc<FileAccess>>,
 }
 
@@ -45,7 +38,6 @@ struct Step {
 }
 
 impl Startup {
-    /// Accept connections on `listener` until [`Self::finish`].
     pub(super) fn begin(listener: UnixListener) -> Self {
         let progress = Arc::new(Progress {
             step: Mutex::new(Step {
@@ -63,13 +55,10 @@ impl Startup {
         }
     }
 
-    /// Name the checks of `access` that wait long in status answers.
     pub(super) fn follow(&self, access: Arc<FileAccess>) {
         let _ = self.progress.access.set(access);
     }
 
-    /// Run the step `name`, such as `auditing worktrees`, which status
-    /// requests report while it runs.
     pub(super) async fn step<T>(&self, name: &'static str, work: impl Future<Output = T>) -> T {
         *lock(&self.progress.step) = Step {
             name,
@@ -79,8 +68,6 @@ impl Startup {
         log::when_slow(&format!("startup step {name}"), work).await
     }
 
-    /// Serve the waiting requests with `server`, and return the listener with
-    /// the connections accepted so far, which go on without holding it up.
     pub(super) async fn finish(mut self, server: Server) -> (UnixListener, JoinSet<()>) {
         self.ready.send_replace(Some(server));
         (&mut self.accepting)
@@ -90,7 +77,6 @@ impl Startup {
 }
 
 impl Drop for Startup {
-    /// A startup that failed stops accepting, which drops its connections.
     fn drop(&mut self) {
         self.accepting.abort();
     }
@@ -119,9 +105,6 @@ async fn accept(
     (listener, connections)
 }
 
-/// Serve a connection's request once startup has finished, after closing a
-/// request its client sends again, or answering a status request with the
-/// running step once startup outlasts [`timing::STARTUP_STATUS_WAIT`].
 async fn connection(
     mut stream: UnixStream,
     progress: Arc<Progress>,
@@ -149,7 +132,6 @@ async fn connection(
     } else {
         ready(server).await
     };
-    // A startup that failed sends no server.
     let Some(server) = server else {
         return;
     };
@@ -159,8 +141,6 @@ async fn connection(
     }
 }
 
-/// Refuse the request `id` of another `protocol` once startup has finished,
-/// so a newer Shoal's request tells the user as it would after startup.
 async fn refuse_once_ready(
     mut stream: UnixStream,
     encoding: Encoding,
@@ -168,7 +148,6 @@ async fn refuse_once_ready(
     id: u64,
     protocol: u32,
 ) {
-    // A startup that failed sends no server.
     let Some(server) = ready(server).await else {
         return;
     };
@@ -181,8 +160,6 @@ async fn refuse_once_ready(
     }
 }
 
-/// Refuse a status request with the startup step running, how long it has
-/// run, and the file access it waits on.
 async fn answer_step(
     mut stream: UnixStream,
     encoding: Encoding,
@@ -201,8 +178,6 @@ async fn answer_step(
     let _ = encoding.write(&mut stream, &response).await;
 }
 
-/// The stalled directory, or else the check that has run longer than
-/// [`SLOW_ACCESS`], with what may hold it up.
 fn waiting(access: &FileAccess) -> Option<String> {
     let waiting = match access.stalls().first() {
         Some(stall) => format!("file access in {} timed out", stall.directory.display()),
@@ -221,7 +196,6 @@ fn waiting(access: &FileAccess) -> Option<String> {
     Some(format!("{waiting}; the system may be slow{prompt}"))
 }
 
-/// The server once startup has finished, or `None` once it failed.
 async fn ready(mut server: watch::Receiver<Option<Server>>) -> Option<Server> {
     let ready = server.wait_for(Option::is_some).await.ok()?;
     ready.clone()

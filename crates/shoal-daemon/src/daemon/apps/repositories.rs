@@ -1,4 +1,3 @@
-//! The config layers apps read their settings in.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_apps::daemon::Repositories;

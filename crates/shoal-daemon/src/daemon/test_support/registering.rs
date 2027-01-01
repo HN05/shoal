@@ -1,4 +1,3 @@
-//! A wrapper's connection to the daemon while it registers an execution.
 use crate::daemon::Manager;
 use crate::daemon::execution_connection::{ExecutionContext, execute};
 use crate::protocol::{self, Body, Control, Response};
@@ -15,8 +14,6 @@ pub(crate) async fn read<T: serde::de::DeserializeOwned>(stream: &mut BufReader<
         .unwrap()
 }
 
-/// A store whose thread does nothing until it is released. Reads wait for it
-/// too, since a write is queued before them.
 pub(crate) struct StalledStore {
     release: std::sync::mpsc::Sender<()>,
     stalled: JoinHandle<Result<()>>,
@@ -47,9 +44,8 @@ impl StalledStore {
     }
 }
 
-/// The daemon's reply to a wrapper that registers an execution, and their
-/// connection. Keep `wrapper_side` until `executing` ends: the daemon's
-/// writes fail without it.
+/// Keep `wrapper_side` until `executing` ends: the daemon's writes fail without
+/// it.
 pub(crate) struct Registered {
     pub(crate) reply: Body,
     pub(crate) wrapper_side: BufReader<UnixStream>,
@@ -57,7 +53,6 @@ pub(crate) struct Registered {
 }
 
 impl Registered {
-    /// The reply, once it ended the execution as the daemon's last message.
     pub(crate) async fn final_reply(mut self) -> Body {
         guard("the execution's end", self.executing)
             .await
@@ -86,7 +81,6 @@ pub(crate) async fn register(
         .await
 }
 
-/// [`register`], for a registration that outlasts a keepalive.
 pub(crate) async fn register_slowly(
     manager: &Arc<Manager>,
     request_id: u64,
@@ -94,7 +88,6 @@ pub(crate) async fn register_slowly(
 ) -> Registered {
     let store = StalledStore::stall(manager).await;
     let mut registering = Registering::start(manager, request_id, context).await;
-    // The paused clock reaches the keepalive while the store stalls.
     tokio::time::pause();
     let first = registering.response().await;
     tokio::time::resume();
@@ -148,8 +141,6 @@ impl Registering {
     }
 }
 
-/// Reads the acknowledgement of the child's start, past the keepalives the
-/// daemon sends while it records the start.
 pub(crate) async fn read_started(wrapper_side: &mut BufReader<UnixStream>) {
     loop {
         match read(wrapper_side).await {

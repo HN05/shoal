@@ -99,7 +99,6 @@ async fn demos_are_recorded_with_their_executions_and_end_with_them() {
     assert_eq!(own.len(), 1);
     assert_eq!(own[0].execution_id, tui.plan.id);
 
-    // A name belongs to one demo until its execution ends.
     manager
         .agents
         .begin_execution_running(
@@ -258,8 +257,6 @@ async fn completion_stops_the_workspaces_demos_unless_it_keeps_them() {
     assert!(*web.stop.borrow_and_update());
 }
 
-/// A completion that fails or that a repeat refuses records no stop, so
-/// no restart stops the demo later.
 #[tokio::test]
 async fn a_refused_or_failed_completion_leaves_the_demos_running() {
     use shoal_store::test_support::refusals::{self, Changes, Refusal};
@@ -440,7 +437,6 @@ async fn a_demo_registers_its_next_run_once_the_exited_one_is_released() {
             .is_err(),
         "a run registers only after the previous one is released"
     );
-    // The next run starts only in the worktree the workspace recorded.
     let moved = first.path.with_extension("moved");
     std::fs::rename(&first.path, &moved).unwrap();
     assert!(
@@ -477,7 +473,6 @@ async fn stopping_a_demo_whose_wrapper_is_away_stops_its_processes() {
         process.kill();
         identity
     };
-    // The wrapper still runs, away from the daemon.
     let mut away = crate::daemon::test_support::ProcessGroup::spawn(
         std::process::Command::new("sleep").arg("600"),
     );
@@ -501,7 +496,6 @@ async fn stopping_a_demo_whose_wrapper_is_away_stops_its_processes() {
         .record_execution_child(id.clone(), Some(child.clone()), child.pid)
         .await
         .unwrap();
-    // As after a daemon restart, before the wrapper reconnects.
     drop(started);
     manager.agents.detach_execution(&*manager, &id).await;
     manager
@@ -541,7 +535,6 @@ async fn stopping_an_away_demo_between_runs_ends_its_record() {
         .await
         .unwrap();
     let id = started.plan.id.clone();
-    // The last run was released, so the record names no child.
     drop(started);
     manager.agents.detach_execution(&*manager, &id).await;
     manager
@@ -560,7 +553,6 @@ async fn stopping_an_away_demo_between_runs_ends_its_record() {
     assert!(away.wait().is_ok_and(|status| !status.success()));
 }
 
-/// The kinds and demos of the workspace's demo events, oldest first.
 async fn demo_events(
     manager: &Manager,
     workspace: &SpaceId,
@@ -651,10 +643,6 @@ async fn demos_journal_their_first_run_and_their_end() {
 
 mod viewers;
 
-/// A daemon that crashes right after `shoal done` commits, before its demo
-/// stops run, stops at its restart the demos that ran at the completion,
-/// even one whose wrapper is away. A demo that ended meanwhile is not
-/// stopped, nor the later demo of its name.
 #[tokio::test]
 async fn a_restart_after_done_commits_stops_only_the_demos_done_recorded() {
     use crate::daemon::test_support::overload::restart;

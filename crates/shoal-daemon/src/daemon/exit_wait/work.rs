@@ -1,5 +1,3 @@
-//! The work in progress that a daemon exit would cut off, named for the
-//! client that asked for the exit.
 use anyhow::Result;
 use shoal_store::Read;
 
@@ -10,11 +8,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_spaces::workspace::preparation_waits;
 
 impl Manager {
-    /// Each workspace in a state an exit would interrupt, except one whose
-    /// preparation has not started and waits for the next daemon too, each
-    /// operation and connected command that would stop in a workspace not
-    /// already listed, or, when none, the requests and background passes that
-    /// keep the daemon from exiting.
     pub(crate) async fn work_an_exit_cuts_off(&self) -> Result<Vec<Work>> {
         let workspaces = self.store.read(workspaces).await?;
         let mut work: Vec<_> = (workspaces.iter())
@@ -51,7 +44,6 @@ impl Manager {
     }
 }
 
-/// The workspace `work` works in.
 fn working_in(work: &Work) -> Option<&SpaceId> {
     match work {
         Work::Workspace { workspace, .. }
@@ -74,7 +66,6 @@ impl Recorded {
     }
 }
 
-/// Every workspace, by number.
 fn workspaces(tx: &Read<'_>) -> Result<Vec<Recorded>> {
     let state = tx.state();
     let mut workspaces: Vec<_> = (shoal_store::spaces::all_facts(state).into_iter())

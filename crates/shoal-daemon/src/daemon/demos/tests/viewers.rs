@@ -1,5 +1,3 @@
-//! The viewers of simulator demos across subsystems: the runs and ends of
-//! the executions that run their demos, and the ports leases reserve.
 use shoal_core::test_support::stalls::guard;
 
 use shoal_core::test_support::{ProcessGroup, ports::free_port};
@@ -30,10 +28,6 @@ use crate::{
     refusal::Reason,
 };
 
-/// A workspace running the simulator demo `app` on device `UDID-1` with
-/// `viewer`, from this process as its wrapper, and the demo as listings
-/// show it. Tests running at once reserve different ports, so they do not
-/// reach each other's viewers.
 async fn running(
     manager: &Manager,
     root: &std::path::Path,
@@ -45,8 +39,6 @@ async fn running(
     (workspace.id, demo)
 }
 
-/// A workspace running the simulator demo `app` with `viewer`, whose port
-/// is not reserved yet, and the demo.
 async fn started(
     manager: &Manager,
     root: &std::path::Path,
@@ -81,13 +73,11 @@ async fn workspace(manager: &Manager, root: &std::path::Path) -> Workspace {
         .create_workspace(&repo.id, "tried".into(), None, None, None)
         .await
         .unwrap();
-    // The device its simulator demos run on, which registration requires.
     let device = ("default", Some("UDID-1"));
     lease_simulator(manager, &workspace.id, device, Acquirer::User).await;
     workspace
 }
 
-/// Reserve the demo's port at one nothing listens on.
 async fn reserve_free_port(manager: &Manager, workspace: &SpaceId) {
     let port = free_port(|port| std::net::TcpListener::bind(("127.0.0.1", port)).is_ok());
     let request = PortRequest {
@@ -103,7 +93,6 @@ async fn reserve_free_port(manager: &Manager, workspace: &SpaceId) {
         .unwrap();
 }
 
-/// The port reserved for `demo`'s viewer, as an open reserves it.
 async fn reserve_viewer_port(manager: &Manager, demo: &Running) -> u16 {
     let request = PortRequest {
         port: None,
@@ -125,7 +114,6 @@ async fn listed(manager: &Manager, workspace: &SpaceId) -> Running {
     demos.unwrap().into_iter().next().expect("the demo runs")
 }
 
-/// What the viewer on `port` writes to a connection.
 async fn read(port: u16) -> String {
     let mut connection = connect(port).await.expect("the viewer takes connections");
     let mut received = String::new();
@@ -133,7 +121,6 @@ async fn read(port: u16) -> String {
     received
 }
 
-/// Record a run of the demo `execution` runs that has exited.
 async fn exited_run(manager: &Manager, execution: &ExecutionId) {
     let child = ProcessGroup::spawn(std::process::Command::new("sleep").arg("30"));
     let identity = process::capture(child.id()).unwrap().unwrap();
@@ -145,11 +132,6 @@ async fn exited_run(manager: &Manager, execution: &ExecutionId) {
         .unwrap();
 }
 
-/// Record for `demo` a serving viewer an earlier daemon started whose
-/// leader exited, leaving a helper of its group without the demo's marker,
-/// as one whose environment cannot be read is: nothing proves the helper
-/// the demo's. Returns the leader and the helper, which runs until the test
-/// ends.
 async fn unprovable_viewer(
     manager: &Manager,
     root: &std::path::Path,
@@ -179,7 +161,6 @@ async fn unprovable_viewer(
     (process, helper)
 }
 
-/// The process of the viewer recorded for `demo`.
 async fn viewer_process(manager: &Manager, demo: &Running) -> Identity {
     let viewer = manager.demos.running_viewer(&demo.execution_id).await;
     viewer.unwrap().expect("the viewer runs").process
@@ -194,8 +175,6 @@ async fn the_viewer_outlives_the_demo_s_runs_and_ends_with_the_demo() {
         .open_viewer(&*manager, &demo, Caller::root())
         .await
         .unwrap();
-    // Between runs the daemon stops what the exited run left, which the
-    // viewer, marked as the demo's execution, is not.
     exited_run(&manager, &demo.execution_id).await;
     manager
         .agents
@@ -203,7 +182,6 @@ async fn the_viewer_outlives_the_demo_s_runs_and_ends_with_the_demo() {
         .await
         .unwrap();
     assert_eq!(read(port).await, "UDID-1");
-    // The demo's end stops it with the rest of its processes.
     let process = viewer_process(&manager, &demo).await;
     manager
         .agents
@@ -236,7 +214,6 @@ async fn a_run_that_ends_while_the_viewer_starts_spares_it() {
                 .await
         })
     };
-    // The viewer runs, recorded, but does not serve until the gate opens.
     while manager
         .demos
         .running_viewer(&demo.execution_id)
@@ -264,7 +241,6 @@ async fn a_run_that_ends_while_the_viewer_spawns_waits_until_it_is_recorded() {
     exited_run(&manager, &demo.execution_id).await;
     let spawning = manager.demos.viewer_spawn_lock(&demo.execution_id);
     let spawning = spawning.lock().await;
-    // A process marked as the demo's, as a viewer is before its record.
     let viewer = ProcessGroup::spawn(
         std::process::Command::new("sleep")
             .arg("30")
@@ -329,7 +305,6 @@ async fn forgetting_a_demo_s_execution_stops_its_viewer() {
         .await
         .unwrap();
     let process = viewer_process(&manager, &demo).await;
-    // As a stop of a demo whose wrapper is away ends it.
     manager
         .agents
         .forget_execution(&*manager, &demo.execution_id)
@@ -348,8 +323,6 @@ async fn a_demo_whose_viewer_cannot_be_proven_stopped_keeps_its_records() {
     let (temp, manager) = manager().await;
     let (workspace, demo) = running(&manager, temp.path(), Some(ECHO_VIEWER)).await;
     let _helper = unprovable_viewer(&manager, temp.path(), &demo).await;
-    // As a stop of a demo whose wrapper is away ends it. Paused, so the
-    // wait for the viewer's group to end reaches its limit at once.
     tokio::time::pause();
     let forgotten = manager
         .agents
@@ -413,8 +386,6 @@ async fn a_demo_that_ends_while_its_viewer_cannot_be_proven_stopped_keeps_its_re
         error: None,
         memory: None,
     };
-    // Paused, so the wait for the viewer's group to end reaches its limit
-    // at once.
     tokio::time::pause();
     crate::protocol::write(wrapper_side.get_mut(), &finished)
         .await
@@ -436,8 +407,6 @@ async fn a_viewer_of_an_earlier_boot_leaves_a_group_that_took_its_number_alone()
     let (temp, manager) = manager().await;
     let (_, demo) = running(&manager, temp.path(), Some(ECHO_VIEWER)).await;
     let port = reserve_viewer_port(&manager, &demo).await;
-    // After a restart of the machine, the viewer's group number names an
-    // unrelated live group.
     let unrelated = ProcessGroup::spawn(std::process::Command::new("sleep").arg("600"));
     let live = process::capture(unrelated.id()).unwrap().unwrap();
     let earlier = Viewer {

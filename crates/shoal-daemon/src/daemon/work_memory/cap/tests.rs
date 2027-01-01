@@ -14,7 +14,6 @@ fn a_check_logs_each_cap_it_sets() {
     let mut capping = Capping::default();
     let set = capping.observe(CAP, Ok(true)).unwrap();
     assert!(set.contains("capped: throttled above 1000"), "{set}");
-    // A slice that keeps the cap logs nothing more.
     assert_eq!(capping.observe(CAP, Ok(false)), None);
     let lifted = capping.observe(None, Ok(true)).unwrap();
     assert!(lifted.contains("lifted"), "{lifted}");
@@ -24,7 +23,6 @@ fn a_check_logs_each_cap_it_sets() {
 fn a_check_names_a_cap_it_corrects() {
     let mut capping = Capping::default();
     assert_eq!(capping.observe(CAP, Ok(false)), None);
-    // Something else changed the cap the slice had from this daemon.
     let corrected = capping.observe(CAP, Ok(true)).unwrap();
     assert!(corrected.contains("again"), "{corrected}");
 }
@@ -35,7 +33,6 @@ fn a_check_logs_a_failure_once_for_each_cap() {
     let failure = capping.observe(CAP, failed()).unwrap();
     assert!(failure.contains("not capped: no user bus"), "{failure}");
     assert_eq!(capping.observe(CAP, failed()), None);
-    // Once a check succeeds, the next failure logs again.
     assert!(capping.observe(CAP, Ok(true)).is_some());
     assert!(capping.observe(CAP, failed()).is_some());
 }

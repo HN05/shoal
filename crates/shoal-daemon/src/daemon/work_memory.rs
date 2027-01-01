@@ -1,6 +1,3 @@
-//! The memory of Shoal's work: the limit `[machine] memory_limit` comes to
-//! on this machine, as `docs/design/protection.md` describes, which caps the
-//! work slice on Linux.
 use std::collections::HashMap;
 
 use shoal_core::host_readings::HostReadings;
@@ -20,18 +17,12 @@ use crate::{
 };
 
 impl Manager {
-    /// Keep what the scope of the ended execution `id` recorded of its
-    /// `memory`: a CI job's runner's raises the job's peak memory and names
-    /// its kills in the job's end, which a failure to record only logs.
     pub(crate) async fn record_scope_memory(&self, id: &ExecutionId, memory: ScopeMemory) {
         if let Err(error) = self.runner.record_job_memory(id, memory).await {
             log!("runner: memory of execution {id}: {error:#}");
         }
     }
 
-    /// The user's limit on Shoal's work, with what the latest usage sample
-    /// counts of it, which protection and admission count as the machine's
-    /// memory; none without a limit.
     pub(crate) fn work_limit(&self) -> Option<WorkLimit> {
         let limit = limit(&self.config(), &self.host)?;
         let now = tokio::time::Instant::now();
@@ -39,8 +30,6 @@ impl Manager {
             .spaces
             .usage
             .with_workspaces(|usages| usages.memory(now));
-        // A seed container that cannot be read leaves the work unread, as a
-        // workspace's container does.
         let seed_containers = self
             .repositories
             .seeds()
@@ -51,16 +40,10 @@ impl Manager {
     }
 }
 
-/// Whether work that cannot be read holds back starts and recovery under
-/// `config`: with a limit, which memory protection reads.
 fn unread_work_holds(config: &Config) -> bool {
     config.machine.overload.memory.enabled && config.machine.work_memory_limit().limit.is_some()
 }
 
-/// Follow a usage sample that could not read the containers `missed` names,
-/// or read them all without it, and the seed build containers that cannot be
-/// read: tell this machine's owner and agents, once each, while the unread
-/// work holds back starts.
 pub(crate) async fn follow_unread(manager: &Manager, missed: Option<Vec<MissedReading>>) {
     let seeds = (manager.repositories.seeds()).unread_containers(std::time::Instant::now());
     let unread = missed.is_some() || !seeds.is_empty();
@@ -90,7 +73,6 @@ pub(crate) async fn follow_unread(manager: &Manager, missed: Option<Vec<MissedRe
     }
 }
 
-/// What `missed` says, naming each workspace by its number while it has one.
 async fn missed_text(manager: &Manager, missed: Vec<MissedReading>) -> String {
     let read = (manager.store).read(move |db| {
         let numbers: HashMap<SpaceId, SpaceNumber> = (shoal_store::spaces::all_facts(db.state()))
@@ -107,8 +89,6 @@ async fn missed_text(manager: &Manager, missed: Vec<MissedReading>) -> String {
     })
 }
 
-/// What the unread seed build containers of `repositories` are, naming each
-/// repository.
 fn seed_containers_text(manager: &Manager, repositories: &[RepositoryId]) -> String {
     let registered = manager.repositories.list();
     let names: Vec<&str> = (repositories.iter())
@@ -120,14 +100,10 @@ fn seed_containers_text(manager: &Manager, repositories: &[RepositoryId]) -> Str
     format!("the seed build container of {}", names.join(", "))
 }
 
-/// The bytes `config` limits Shoal's work to on this machine; none without
-/// a limit, or for a share of RAM that cannot be read, which is logged.
 pub(crate) fn limit(config: &Config, host: &HostReadings) -> Option<u64> {
     in_bytes(config.machine.work_memory_limit().limit?, host)
 }
 
-/// The limit in effect under `config`, as `shoal status` shows it, with
-/// the work slice's cap where it differs.
 pub(crate) fn limit_status(config: &Config, host: &HostReadings) -> WorkMemoryLimit {
     let effect = config.machine.work_memory_limit();
     let bytes = (effect.limit).and_then(|limit| in_bytes(limit, host));
@@ -142,9 +118,6 @@ pub(crate) fn limit_status(config: &Config, host: &HostReadings) -> WorkMemoryLi
     }
 }
 
-/// Above what the kernel throttles the work slice, `u64::MAX` where it
-/// never does; none without a slice, or for one that cannot be read, which
-/// is logged.
 fn slice_throttle() -> Option<u64> {
     let group = process::work_slice::control_group()?;
     (process::control_group::memory_high(&group))
@@ -152,23 +125,18 @@ fn slice_throttle() -> Option<u64> {
         .ok()?
 }
 
-/// The slice's cap, where it throttles above `throttle`, as status shows it
-/// beside the limit of `bytes`; none where the two match. The kernel keeps
-/// the cap in whole pages of `page` bytes, so a limit matches the cap it
-/// rounds down to.
+/// The kernel keeps the cap in whole pages of `page` bytes, so a limit matches
+/// the cap it rounds down to.
 fn differing(bytes: Option<u64>, throttle: u64, page: u64) -> Option<SliceMemoryCap> {
     let cap = (throttle != u64::MAX).then_some(throttle);
     let in_pages = bytes.map(|bytes| bytes - bytes % page.max(1));
     (cap != in_pages).then_some(SliceMemoryCap { bytes: cap })
 }
 
-/// The bytes in a page of memory.
 fn page_size() -> u64 {
     rustix::param::page_size() as u64
 }
 
-/// `limit` in bytes on this machine; none for a share of RAM that cannot be
-/// read, which is logged.
 fn in_bytes(limit: MemoryLimit, host: &HostReadings) -> Option<u64> {
     let ram = match limit {
         MemoryLimit::Bytes(_) => 0,

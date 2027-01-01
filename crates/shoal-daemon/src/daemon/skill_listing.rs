@@ -1,5 +1,3 @@
-//! Listing this machine's content sources and installed skills, or another
-//! joined machine's where the hub carries the request.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
     protocol::{MachineMethod, Operation},
@@ -9,8 +7,6 @@ use shoal_protocol::{
 use super::{Manager, scope::Caller};
 
 impl Manager {
-    /// The content sources and installed skills of the joined machine
-    /// `machine` names, or of this one, which any caller may read.
     pub(super) async fn skill_listing(
         &self,
         caller: &Caller,

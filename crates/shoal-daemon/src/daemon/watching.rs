@@ -1,5 +1,3 @@
-//! The saved watches as the daemon serves them: the interfaces it
-//! implements for `shoal-watches`.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
@@ -23,7 +21,6 @@ pub(super) async fn run(manager: Arc<Manager>) {
     watches.keep(Arc::new(Watched(manager))).await;
 }
 
-/// Who reads for the watches of `owner`.
 pub(super) fn reader(owner: &SpaceId) -> Caller {
     match owner.is_root() {
         true => Caller::root().clone(),
@@ -31,11 +28,8 @@ pub(super) fn reader(owner: &SpaceId) -> Caller {
     }
 }
 
-/// The daemon as the watches read it.
 pub(crate) struct Watched(pub(crate) Arc<Manager>);
 
-/// What the watches read and write of other subsystems in their own
-/// transactions.
 pub(crate) struct WatchRecords;
 
 impl Records for WatchRecords {
@@ -149,8 +143,6 @@ impl Roots for Watched {
 }
 
 impl Manager {
-    /// Where `root` is now; none once it is gone, and an error while that
-    /// cannot be told.
     async fn found(&self, root: &Identity) -> Result<Option<Root>> {
         Ok(match root {
             Identity::Space { id } => self.numbered_space(id).await?.map(Root::Space),
@@ -182,8 +174,6 @@ impl Manager {
         })
     }
 
-    /// The number of the space `id`, here or on another machine; none once
-    /// it is gone, and an error while the hub cannot say.
     pub(super) async fn numbered_space(
         &self,
         id: &SpaceId,

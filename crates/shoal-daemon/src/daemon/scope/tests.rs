@@ -8,8 +8,6 @@ use crate::protocol::{
     AgentMethod, MergingMethod, Operation, RepositoryMethod, SpaceMethod, WorkspaceMethod,
 };
 
-/// A space's process looks up the status of a space outside its subtree as
-/// its `read_any_space` permission lets it, and renames none there.
 #[tokio::test]
 async fn a_scope_reads_a_space_outside_its_subtree_as_read_any_space_allows() {
     let (temp, manager) = manager().await;
@@ -80,9 +78,6 @@ fn caller(space: &SpaceId, access: Access) -> Caller {
     }
 }
 
-/// A read-only scope reads the spaces below its own, and is refused what
-/// the same scope may otherwise do there: a read that changes the agent's
-/// watch, and a change.
 #[tokio::test]
 async fn read_only_scope_reads_without_changing() {
     let (root, manager) = manager().await;
@@ -103,7 +98,6 @@ async fn read_only_scope_reads_without_changing() {
             Operation::Space(SpaceMethod::SpaceStatus {
                 space: space.clone(),
             }),
-            // Listing a space's alerts leaves them unread.
             Operation::Alert(crate::protocol::AlertMethod::ListAlerts {
                 recorded_on: None,
                 to: crate::protocol::AlertsFor::Space {
@@ -120,7 +114,6 @@ async fn read_only_scope_reads_without_changing() {
                 elsewhere: Default::default(),
                 on: None,
             }),
-            // Its review gate may queue a review.
             Operation::Merging(MergingMethod::PreviewMerge {
                 workspace: space,
                 push: Some(false),
@@ -144,8 +137,6 @@ async fn read_only_scope_reads_without_changing() {
     }
 }
 
-/// Every scope lists the repositories it sees, as `shoal repo ls` does,
-/// however little else it may do.
 #[tokio::test]
 async fn every_scope_lists_repositories() {
     let (root, manager) = manager().await;
@@ -167,8 +158,6 @@ async fn every_scope_lists_repositories() {
     }
 }
 
-/// A removal deletes whatever a CI job's record names, so only the job's
-/// wrapper, which sends no scope, reports what the job's runtime creates.
 #[tokio::test]
 async fn a_scoped_process_cannot_report_what_a_job_s_runtime_creates() {
     let (root, manager) = manager().await;

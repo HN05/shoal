@@ -1,7 +1,6 @@
 use super::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// A reserve without preallocation whose block count reads `reported`.
 fn lagging(root: &Path, reported: &Arc<AtomicU64>) -> Reserve {
     let reported = reported.clone();
     Reserve {

@@ -67,7 +67,6 @@ async fn startup_answers_status_with_its_step_and_serves_other_requests_after() 
             message.contains("starting: auditing worktrees for"),
             "{message}"
         );
-        // A request its client sends again is closed unanswered.
         let mut unanswered = Vec::new();
         guard(
             "the retried request's end",
@@ -92,7 +91,6 @@ async fn a_client_that_never_sends_its_request_does_not_hold_up_serving() {
     let socket = manager.paths.socket.clone();
     let startup = Startup::begin(UnixListener::bind(&socket).unwrap());
     let _silent = UnixStream::connect(&socket).await.unwrap();
-    // Accepted after the silent client, so it proves that one was accepted.
     reply(send(&socket, 1, DaemonMethod::Status).await).await;
     let finishing = Instant::now();
     let (_listener, _connections) = startup.finish(crate::daemon::tests::server(manager)).await;

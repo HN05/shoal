@@ -1,5 +1,3 @@
-//! The spaces demos run in, the executions that run them, their stops and
-//! the ports their viewers serve on.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::callers::Caller;
@@ -104,8 +102,6 @@ impl Stops for Manager {
     ) -> BoxFuture<'_, Vec<ExecutionId>> {
         Box::pin(async move {
             let request = StopRequest::requested(cause, Save::Nothing);
-            // Native scans run after the connection map is released, as a
-            // workspace stop runs them.
             let connections = self.agents.executions().connections().await;
             let mut disconnected = Vec::new();
             for id in executions {

@@ -1,7 +1,3 @@
-//! Refuse a request of another protocol, even one whose method this release
-//! cannot read. A newer Shoal's request shows that an update reached the
-//! machine: it waits while this daemon restarts onto the update, and the
-//! user hears once when no restart will.
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -18,15 +14,9 @@ use super::{
 };
 use crate::protocol::{self, Body, Encoding, Envelope, ErrorCode, Request, Response, Work};
 
-/// What this daemon knows of its own restarts, which decides how it refuses
-/// a request of another protocol.
 pub(super) struct Mismatches {
-    /// The executable whose replacement restarts this daemon, when it
-    /// recorded one.
     executable: Option<Arc<Executable>>,
-    /// Running under the OS service manager.
     managed: bool,
-    /// The user heard that no restart brings this daemon to a newer Shoal.
     told: AtomicBool,
 }
 
@@ -39,8 +29,6 @@ impl Mismatches {
         }
     }
 
-    /// Whether this daemon speaks the request's `protocol`; when not, it
-    /// refused the request `request_id` on `stream`.
     pub(super) async fn speaks(
         &self,
         manager: &Manager,
@@ -56,8 +44,6 @@ impl Mismatches {
         Ok(false)
     }
 
-    /// Refuse the request `request_id` of `protocol`, which is not this
-    /// daemon's, on `stream`, in the `encoding` its connection chose.
     pub(super) async fn refuse(
         &self,
         manager: &Manager,
@@ -79,8 +65,6 @@ impl Mismatches {
         Ok(())
     }
 
-    /// What to tell the user of `refusal` of a request of `protocol`: only
-    /// that no restart brings this daemon to a newer Shoal, and only once.
     fn alert(&self, refusal: &Refusal, protocol: u32) -> Option<String> {
         let Refusal::Stranded(stranded) = refusal else {
             return None;
@@ -90,22 +74,14 @@ impl Mismatches {
     }
 }
 
-/// A request's frame as this daemon reads it.
 #[derive(Debug)]
 pub(super) enum Frame {
     Request(Box<Request>),
-    /// A request of another protocol whose method this daemon's release
-    /// does not decode, which it refuses as of that protocol.
-    OtherProtocol {
-        id: u64,
-        protocol: u32,
-    },
+    OtherProtocol { id: u64, protocol: u32 },
 }
 
-/// Read a request from `payload`, a frame in `encoding`. Requests that
-/// every release reads, such as an exit, decode whatever their protocol, so
-/// only one this release cannot read falls back to the envelope every
-/// release's request carries.
+/// Requests that every release reads, such as an exit, decode whatever their
+/// protocol, so only one this release cannot read falls back to the envelope.
 pub(super) fn read(encoding: Encoding, payload: &[u8]) -> Result<Frame> {
     let error = match encoding.decode::<Request>(payload) {
         Ok(request) => return Ok(Frame::Request(Box::new(request))),
@@ -120,33 +96,20 @@ pub(super) fn read(encoding: Encoding, payload: &[u8]) -> Result<Frame> {
     }
 }
 
-/// How this daemon refuses a request of another protocol.
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
-    /// An older Shoal's, which runs on as its release left it.
     Older,
-    /// A newer Shoal's, which runs once this daemon restarts onto the update
-    /// that replaced its executable, which this work holds back.
     Restarting(Vec<Work>),
-    /// A newer Shoal's, which runs once the hub's rollout switches this
-    /// daemon onto the update.
     HeldByRollout,
-    /// A newer Shoal's, which no restart of this daemon's own answers.
     Stranded(Stranded),
 }
 
-/// Why no restart of its own brings this daemon to a newer Shoal.
 #[derive(Debug, PartialEq, Eq)]
 enum Stranded {
-    /// Its service starts an executable that no update replaced, as when the
-    /// update installed Shoal at another path.
     Service,
-    /// It runs in the foreground, which restarts only when told to.
     Foreground,
 }
 
-/// How a daemon `managed` by a service manager, which `restart`s onto its
-/// executable, refuses a request of `protocol`, which is not its own.
 fn refusal(protocol: u32, managed: bool, restart: Restart) -> Refusal {
     if protocol < protocol::VERSION {
         return Refusal::Older;
@@ -160,7 +123,6 @@ fn refusal(protocol: u32, managed: bool, restart: Restart) -> Refusal {
 }
 
 impl Refusal {
-    /// The answer to a request of `protocol`.
     fn body(&self, protocol: u32) -> Body {
         let speaks = format!(
             "the daemon speaks protocol {}, the request {protocol}",
@@ -190,7 +152,6 @@ impl Refusal {
     }
 }
 
-/// What ends the wait for a restart onto the update that `blocking` holds back.
 fn restarting(blocking: &[Work]) -> String {
     match blocking {
         [] => "it restarts onto the installed update once its work allows".into(),
@@ -202,7 +163,6 @@ fn restarting(blocking: &[Work]) -> String {
 }
 
 impl Stranded {
-    /// What the user reads once a Shoal of `protocol` found this daemon.
     fn message(&self, protocol: u32) -> String {
         let why = match self {
             Self::Service => {
@@ -218,7 +178,6 @@ impl Stranded {
     }
 }
 
-/// Tell the user, and the daemon's log, that this daemon waits for them.
 async fn tell_user(manager: &Manager, message: String) {
     log!("{message}");
     (manager.coordination)

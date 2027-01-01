@@ -1,4 +1,3 @@
-//! Sharing a registered repository with the other machines of the hub.
 use anyhow::Result;
 use shoal_protocol::{
     model::Repository,
@@ -8,10 +7,6 @@ use shoal_protocol::{
 use super::Manager;
 
 impl Manager {
-    /// Share the repository `selector` names with the other machines of
-    /// the hub, or stop sharing it, and have the hub hear of it, and of its
-    /// shared config, at once. One that comes to be shared takes the hub's
-    /// copy of its shared config.
     pub(super) async fn share_repository(
         &self,
         selector: impl Into<Selector>,
@@ -28,8 +23,6 @@ impl Manager {
         Ok(repository)
     }
 
-    /// Have `repository`, once shared, take the hub's copy of its local
-    /// config.
     async fn take_shared_repository_config(&self, repository: &Repository) {
         let Some(url) = &repository.shared_url else {
             return;

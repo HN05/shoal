@@ -1,5 +1,3 @@
-//! Answering a request with the frames another daemon writes on a stream
-//! of the hub link, as they come, under the request's own ID.
 use anyhow::Result;
 use shoal_protocol::{
     protocol::{self, Body, ErrorCode, FrameBuffer, Response},
@@ -12,25 +10,16 @@ use super::{Manager, answer, hub_service::Incoming};
 mod duplex;
 use crate::refusal::{Reason, Refusal};
 
-/// How often a relayed answer checks that its caller's scope still holds.
 const SCOPE_CHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
-/// A request whose answer another daemon writes.
 pub(super) struct Relayed<'a> {
     pub manager: &'a Manager,
     pub request_id: u64,
-    /// The scope token it came with.
     pub scope: Option<&'a ScopeToken>,
-    /// Whether its caller holds an operation until it ends, as an answer
-    /// that reports a change does, so it takes none of its own.
     pub held: bool,
 }
 
 impl Relayed<'_> {
-    /// Write the frames another daemon answers with as they come on
-    /// `incoming` to `writer`, until it ends, the client hangs up on
-    /// `reader`, the request's scope token stops acting for a caller, or a
-    /// restart closes it.
     pub(super) async fn relay(
         &self,
         reader: &mut (impl AsyncRead + Unpin),
@@ -60,8 +49,6 @@ impl Relayed<'_> {
                     return self.write(writer, vec![failure]).await.map(drop);
                 }
             };
-            // Its client gets nothing more once its scope token stops
-            // acting, as while it paused reading.
             if !self
                 .manager
                 .coordination
@@ -76,16 +63,12 @@ impl Relayed<'_> {
         }
     }
 
-    /// End the answer, whose scope token no longer acts for a caller.
     async fn refuse_scope(&self, writer: &mut (impl AsyncWrite + Unpin)) -> Result<()> {
         let body = Body::error(ErrorCode::ScopeDenied, "expired or unknown workspace scope");
         let refusal = vec![body_frame(self.request_id, body)];
         self.write(writer, refusal).await.map(drop)
     }
 
-    /// Write `frames` as the answer's, under a daemon operation; `false`
-    /// once a restart holds operations off, which closes the answer for
-    /// its client to ask for again.
     async fn write(
         &self,
         writer: &mut (impl AsyncWrite + Unpin),
@@ -106,17 +89,14 @@ impl Relayed<'_> {
     }
 }
 
-/// The frame of `body` in answer to `request_id`.
 fn body_frame(request_id: u64, body: Body) -> Response {
     Response::new(request_id, body)
 }
 
-/// The frames of an answer as its bytes come.
 #[derive(Default)]
 struct Frames(FrameBuffer);
 
 impl Frames {
-    /// The frames `bytes` complete, keeping the rest for the next.
     fn take(&mut self, bytes: &[u8]) -> Result<Vec<Response>> {
         self.0.extend(bytes);
         let mut frames = Vec::new();

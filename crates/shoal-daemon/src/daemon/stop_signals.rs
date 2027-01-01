@@ -1,5 +1,3 @@
-//! The signals that end the daemon, each with the process that sent it, so
-//! the log of a daemon something else stopped names what did.
 use std::{
     fmt,
     sync::{
@@ -21,8 +19,7 @@ pub(super) struct StopSignals {
 struct Watched {
     name: &'static str,
     received: Signal,
-    /// The PID the kernel gave with the latest delivery, 0 when no process
-    /// sent it, as for a terminal's Ctrl-C.
+    /// 0 when no process sent it, as for a terminal's Ctrl-C.
     sender: Arc<AtomicI32>,
 }
 
@@ -33,9 +30,7 @@ pub(super) struct StopSignal {
 
 struct Sender {
     pid: u32,
-    /// The file it runs, or its name where the kernel hides the file, without
-    /// its arguments, which can carry secrets.
-    /// `None` when it could not be read, as once a short `kill` has exited.
+    /// Without its arguments, which can carry secrets.
     program: Option<String>,
 }
 

@@ -27,7 +27,6 @@ async fn cleanup_deletes_xcode_data_of_removed_workspaces_first() {
         .create_workspace(&repo.id, "live".into(), None, None, None)
         .await
         .unwrap();
-    // A live worktree's project may be missing while it regenerates.
     let project = live.path.join("App.xcodeproj");
     let location = crate::presets::derived_data::location(&manager.paths.home).unwrap();
     let folder =
@@ -53,7 +52,6 @@ async fn cleanup_deletes_xcode_data_of_removed_workspaces_first() {
     let readings = AtomicUsize::new(0);
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
     let available = |_: &Path| {
-        // Deleting the Xcode data frees enough space.
         Ok(if readings.fetch_add(1, Ordering::Relaxed) == 0 {
             low
         } else {
@@ -95,7 +93,6 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
     let readings = AtomicUsize::new(0);
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
     let available = |_: &Path| {
-        // The first removal frees enough space.
         Ok(if readings.fetch_add(1, Ordering::Relaxed) == 0 {
             low
         } else {
@@ -121,15 +118,12 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
         names(manager.spaces.list_workspaces().await.unwrap()),
         ["first", "third"]
     );
-    // That pass freed enough space, so the next low reading starts another.
-    // Space above the stop threshold stops nothing.
     let above_stop = |_: &Path| Ok(manager.config().machine.overload.disk.stop_free_bytes());
     monitor.check(&manager, start, above_stop).await.unwrap();
     assert_eq!(
         names(manager.spaces.list_workspaces().await.unwrap()),
         ["first"]
     );
-    // A pass that could not free enough space waits for the interval.
     crate::daemon::test_support::answer(&manager, question.number, "No").await;
     monitor.check(&manager, start, above_stop).await.unwrap();
     assert_eq!(
@@ -142,7 +136,6 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
         .unwrap();
     assert!(manager.spaces.list_workspaces().await.unwrap().is_empty());
 
-    // Agents recover only once every filesystem has the cleanup threshold.
     let cleanup = manager.config().machine.overload.disk.cleanup_free_bytes();
     let recovered = |manager: &Manager| manager.config_state.disk_space_recovered();
     monitor
@@ -155,8 +148,6 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
         .await
         .unwrap();
     assert!(recovered(&manager));
-    // A reload, even back to the same settings, waits for a new reading,
-    // including one published after the reload from an earlier snapshot.
     let sampled = manager.config_state.generation();
     manager.reload_config().await.unwrap();
     assert!(!recovered(&manager));
@@ -175,8 +166,6 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
         .unwrap();
     assert!(!recovered(&manager));
 
-    // Unreadable daemon state is never a healthy reading, and only a
-    // deleted workspace is skipped without failing the sample.
     let unreadable = |path: &Path| sample(path, |_: &Path| Ok(u64::MAX));
     let (filesystems, complete) = unreadable(&root.path().join("missing"));
     assert!(filesystems.is_empty() && !complete);
@@ -190,7 +179,6 @@ async fn cleanup_removes_candidates_until_enough_space_is_free() {
     let complete = read_path(&mut Vec::new(), &workspace.path, false, &|_| Ok(u64::MAX));
     assert!(!complete);
 
-    // Disabled protection reads nothing and forgets its last reading.
     manager
         .config_state
         .publish_disk_reading(Some(manager.config_state.generation()));
@@ -219,7 +207,6 @@ async fn cleanup_does_not_claim_a_space_another_removal_reserves() {
         .await
         .unwrap();
     let removal = manager.spaces.space_removals.reserve(&idle.id).unwrap();
-    // Above the stop threshold, so only cleanup runs.
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
     let (start, mut monitor) = (Instant::now(), Monitor::default());
     monitor
@@ -258,7 +245,6 @@ async fn cleanup_empties_unused_caches_after_removing_workspaces() {
     )]);
     let go = crate::caches::directories(&repo, &caches, None).unwrap()["go"].clone();
     std::fs::write(go.join("entry"), "cached").unwrap();
-    // Above the stop threshold, so only cleanup runs.
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
     Monitor::default()
         .check(&manager, Instant::now(), |_: &Path| Ok(low))
@@ -322,7 +308,6 @@ async fn cleanup_deletes_the_results_of_removed_workspaces_last() {
         .await
         .unwrap();
     assert!(result.exists(), "removal keeps results");
-    // Above the stop threshold, so only cleanup runs.
     let low = manager.config().machine.overload.disk.cleanup_free_bytes() - 1;
     Monitor::default()
         .check(&manager, Instant::now(), |_: &Path| Ok(low))
@@ -358,13 +343,11 @@ async fn cleanup_reads_space_again_after_purging_leftover_caches() {
         crate::config::repo::Cache::default(),
     )]);
     crate::caches::directories(&repo, &caches, None).unwrap();
-    // A pass interrupted after moving the caches aside.
     let layout = Layout::of(&repo);
     layout.move_aside(&layout.plan().unwrap().unwrap()).unwrap();
     let readings = AtomicUsize::new(0);
     let critical = manager.config().machine.overload.disk.stop_free_bytes() - 1;
     let available = |_: &Path| {
-        // Purging the leftovers frees enough space.
         Ok(if readings.fetch_add(1, Ordering::Relaxed) == 0 {
             critical
         } else {
@@ -447,14 +430,12 @@ async fn failed_cleanup_still_stops_executions_on_critical_space() {
     assert_eq!(remaining().await, 2);
     assert_eq!(stops().await, 1);
     assert!(manager.agents.agent_queue().holds_admission());
-    // The failed pass waits for the interval like one that freed too little.
     monitor
         .check(&manager, start, |_: &Path| Ok(low))
         .await
         .unwrap();
     assert_eq!(remaining().await, 2);
 
-    // A fresh reading after the failure still stops executions.
     let readings = AtomicUsize::new(0);
     let recovered = |_: &Path| match readings.fetch_add(1, Ordering::Relaxed) {
         1 => Err(io::Error::other("unreadable")),
@@ -534,7 +515,6 @@ async fn space_below_32_gib_warns_running_agents_without_stopping_them() {
         messages[0].message
     );
     assert!(!*execution.stop.borrow());
-    // Space above the cleanup threshold removes nothing.
     assert_eq!(manager.spaces.list_workspaces().await.unwrap().len(), 1);
 }
 
@@ -632,7 +612,6 @@ async fn cleanup_deletes_the_least_recently_used_actions_cache_entries_first() {
     };
     let (oldest, newer) = (saved("old", 10), saved("new", 20));
     let enough = manager.config().machine.overload.disk.cleanup_free_bytes();
-    // Space is low until the oldest entry goes.
     Monitor::default()
         .check(&manager, Instant::now(), |_: &Path| {
             Ok(if oldest.exists() { enough - 1 } else { enough })

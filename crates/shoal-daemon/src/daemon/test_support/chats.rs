@@ -1,5 +1,3 @@
-//! Chats whose agents run in the test process, as their wrappers would
-//! register and track them.
 use crate::daemon::scope::Caller;
 use anyhow::{Context as _, Result};
 use shoal_protocol::space_names::{SpaceName, SpaceSelector};
@@ -8,8 +6,6 @@ use shoal_spaces::chats::NewSpaceRecord;
 use crate::{daemon::Manager, model::Space};
 
 impl Manager {
-    /// Record the chat `name` in the repository's checkout, at the top, with
-    /// its agent running.
     pub async fn start_chat(
         self: &std::sync::Arc<Self>,
         repository: crate::repository::Selector,
@@ -35,8 +31,6 @@ impl Manager {
         self.run_chat_agent(chat, origin).await
     }
 
-    /// [`Self::start_chat`] in the repository of the workspace `workspace`
-    /// names, which must be ready, as a reader of its worktree.
     #[cfg(test)]
     pub async fn start_reader(
         self: &std::sync::Arc<Self>,
@@ -67,10 +61,6 @@ impl Manager {
         self.run_chat_agent(chat, origin).await
     }
 
-    /// Run the agent of `chat` as its execution at `origin`, as its wrapper
-    /// registers and tracks it, and return the chat running it. Asked to
-    /// stop, the agent ends its processes and exits, as its wrapper stops
-    /// it, first saving itself for `shoal resume` when the stop asks that.
     pub(crate) async fn run_chat_agent(
         self: &std::sync::Arc<Self>,
         chat: Space,

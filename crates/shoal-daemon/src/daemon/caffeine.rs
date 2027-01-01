@@ -1,5 +1,3 @@
-//! Caffeinating this machine, or another joined machine where the hub
-//! carries the request. `docs/design/power.md` says why only the user does.
 use anyhow::{Context as _, Result};
 use shoal_protocol::{
     caffeine::{Caffeine, CaffeineEnd, KeepAwakeState},
@@ -10,8 +8,6 @@ use shoal_protocol::{
 use super::Manager;
 
 impl Manager {
-    /// Put `level` in effect as the `keep_awake` of the joined machine
-    /// `machine` names, or of this one, until it `ends`.
     pub(super) async fn caffeinate(
         &self,
         machine: Option<&str>,
@@ -31,8 +27,6 @@ impl Manager {
         self.agents.caffeinate(level, ends).await
     }
 
-    /// The `keep_awake` level of the joined machine `machine` names, or of
-    /// this one, and its caffeine.
     pub(super) async fn keep_awake(&self, machine: Option<&str>) -> Result<KeepAwakeState> {
         if let Some(machine) = self.hub.other_machine(self, machine).await? {
             let method = MachineMethod::ReadKeepAwake { machine: None };

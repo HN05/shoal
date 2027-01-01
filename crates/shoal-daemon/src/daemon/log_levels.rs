@@ -1,5 +1,3 @@
-//! Keeps the daemon log's levels those `[machine.log]` sets, from startup
-//! and after each config reload.
 use std::sync::Arc;
 
 use shoal_daemon_base::log::Levels;

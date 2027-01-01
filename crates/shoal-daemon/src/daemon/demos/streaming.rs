@@ -1,7 +1,3 @@
-//! Streams to running demos. After its answer, a client's connection
-//! carries the bytes of one loopback TCP connection to the demo, both ways
-//! and unread, or for a terminal demo a terminal the daemon makes for the
-//! viewer.
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -26,29 +22,19 @@ use crate::{
     workers::{Worker, internal_command},
 };
 
-/// How often a demo stream checks that the scope token it came with still
-/// acts for a caller.
 const SCOPE_CHECK: Duration = Duration::from_secs(1);
 
-/// A running demo a stream opens to, with what shows it.
 pub(crate) struct OpenDemo {
     demo: Running,
     shown: Shown,
 }
 
-/// What a stream to a demo carries.
 enum Shown {
-    /// A connection to its port.
     Port(TcpStream),
-    /// A terminal that shows its place.
     Terminal(Box<ViewerTerminal>),
 }
 
 impl Manager {
-    /// Connect to the running demo `name` of the workspace `selector`
-    /// names, a terminal demo on a terminal made like `terminal`; refused
-    /// for a demo that takes no connection, such as a simulator demo whose
-    /// viewer is off.
     pub(crate) async fn open_demo(
         &self,
         selector: &SpaceSelector,
@@ -74,9 +60,6 @@ impl Manager {
         Ok(OpenDemo { demo, shown })
     }
 
-    /// Connect to the port `demo` serves on, a simulator demo's viewer's,
-    /// which this starts and records in `demo`; refused for a demo that
-    /// serves on none, such as a terminal demo or one whose `PORT` is gone.
     async fn connect_demo(&self, demo: &mut Running, caller: &Caller) -> Result<TcpStream> {
         let name = &demo.launch.name;
         let port = match demo.kind {
@@ -98,8 +81,6 @@ impl Manager {
             .map_err(|error| Refusal::wrap(Reason::NotReady, error))
     }
 
-    /// Start showing the terminal demo `demo`'s place on a terminal made
-    /// like `terminal`, as its host shows a place to another machine.
     async fn show_terminal_demo(
         &self,
         demo: &Running,
@@ -118,10 +99,6 @@ impl Manager {
         ViewerTerminal::start(&argv, terminal, &self.paths.home, Reports::No)
     }
 
-    /// Answer the request `id` with `open`'s demo, then relay what shows
-    /// the demo and what `stream` brings both ways, until both sides end or
-    /// either fails, or the scope token the request came with, `scope`,
-    /// stops acting for a caller.
     pub(crate) async fn relay_demo(
         self: Arc<Self>,
         stream: UnixStream,
@@ -143,8 +120,6 @@ impl Manager {
         }
     }
 
-    /// Resolves once `scope` no longer acts for a caller; never for the
-    /// user's.
     async fn scope_revoked(&self, scope: Option<&ScopeToken>) {
         let mut checks = tokio::time::interval(SCOPE_CHECK);
         loop {
@@ -156,9 +131,6 @@ impl Manager {
     }
 }
 
-/// Answer the request with `answer` on `stream`, then relay its bytes and
-/// `connection`'s both ways, until both sides end or either fails, or
-/// `revoked` resolves.
 async fn relay_port(
     mut stream: UnixStream,
     (id, answer): (u64, Body),
@@ -169,7 +141,6 @@ async fn relay_port(
     protocol::write(&mut stream, &Response::new(id, answer)).await?;
     drop(startup);
     tokio::select! {
-        // A connection either side resets ends as one that closes.
         _ = tokio::io::copy_bidirectional(&mut stream, &mut connection) => {}
         () = revoked => {}
     }

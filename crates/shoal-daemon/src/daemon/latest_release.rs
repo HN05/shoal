@@ -1,6 +1,3 @@
-//! Installing the latest release on its own, when the daemon starts and
-//! hourly after, as `docs/design/distribution.md` decides. The daemon then
-//! restarts onto it through `auto_update`.
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
 use anyhow::Error;
@@ -14,13 +11,8 @@ use tokio::time::MissedTickBehavior;
 use super::{Manager, auto_update::Executable, log, notifications::AlertKind};
 use shoal_daemon_base::alerts::{About, NewAlert};
 
-/// How often the daemon looks for a newer release.
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
 
-/// Look for the latest release now and every [`INTERVAL`] after, and
-/// install it through `http` when it is newer. `executable` is the one a
-/// managed daemon restarts from once it is replaced; none in a foreground
-/// daemon.
 pub(super) async fn run(
     manager: Arc<Manager>,
     executable: Option<Arc<Executable>>,
@@ -48,38 +40,23 @@ pub(super) async fn run(
     }
 }
 
-/// How this daemon takes the latest release.
 #[derive(Debug, PartialEq)]
 enum Taking {
-    /// It installs it over the installation.
     Install(Installation),
-    /// As the hub, it rolls it out to its machines, itself among them.
     RollOut,
 }
 
-/// What this daemon is, as the decision to install the latest release
-/// reads it.
 #[derive(Debug, Clone, Copy)]
 struct Situation {
-    /// The machine joined a hub.
     joined: bool,
-    /// The machine is the hub.
     hub: bool,
-    /// The daemon restarts once its executable is replaced.
     restarts: bool,
-    /// Its executable was replaced, and it waits to restart onto it.
     replaced: bool,
 }
 
-/// How this daemon takes the latest release, when Shoal comes to run
-/// another release the `way` it does, in `situation`.
-///
-/// The hub rolls it out to its machines, which stage it first. A joined
-/// machine follows the hub's rollout instead. A daemon that does not
-/// restart would leave the new release's commands failing until someone
-/// restarts it. One that waits to restart has a release installed already,
-/// which it still reports as the running one, so the check would install
-/// it again.
+/// A daemon that does not restart would leave the new release's commands
+/// failing until someone restarts it. One that waits to restart still reports
+/// the running release, so the check would install the new one again.
 fn target(way: Way, situation: Situation) -> Option<Taking> {
     match way {
         Way::Install(_) if situation.hub && situation.restarts && !situation.replaced => {
@@ -95,8 +72,6 @@ fn target(way: Way, situation: Situation) -> Option<Taking> {
 }
 
 impl Manager {
-    /// How this daemon takes the latest release now, none when it leaves
-    /// it.
     async fn latest_release_target(&self, executable: Option<&Executable>) -> Option<Taking> {
         let installed = (Installed::current())
             .inspect_err(|error| log!("auto update: installation not read: {error:#}"))
@@ -115,9 +90,6 @@ impl Manager {
         target(way, situation)
     }
 
-    /// Install the latest release, which `http` downloads, over
-    /// `installation` when it is newer than the running one, the way
-    /// `shoal update` does, returning its version.
     async fn install_latest(
         &self,
         http: &shoal_http::Client,
@@ -156,8 +128,6 @@ impl Manager {
         Ok(Some(release.version().to_owned()))
     }
 
-    /// As the hub, roll the latest release out to its machines, which
-    /// installs nothing here until its stage ends.
     async fn roll_out_latest(&self) -> Result<Option<String>, Failure> {
         let updated = (self.hub.roll_out(Target::Latest).await).map_err(Failure::Check)?;
         if let Some(rollout) = updated.rollout {
@@ -169,8 +139,6 @@ impl Manager {
         Ok(None)
     }
 
-    /// Tell this machine's owner and agents of `failure`, unless they heard
-    /// of one for its release already.
     async fn report_update_failure(&self, alerted: &mut Alerted, failure: Failure) {
         let message = failure.message();
         log!("auto update: {message}");
@@ -187,17 +155,13 @@ impl Manager {
 const UPDATE_STEP: &str =
     "shoal update tries now, and [machine] auto_update = false stops these updates";
 
-/// Why the latest release is not installed.
 #[derive(Debug)]
 enum Failure {
-    /// Finding it failed.
     Check(Error),
-    /// Downloading or installing release `version` failed.
     Install { version: String, error: Error },
 }
 
 impl Failure {
-    /// The release it concerns, none when none was found.
     fn release(&self) -> Option<&str> {
         match self {
             Self::Check(_) => None,
@@ -221,14 +185,10 @@ impl Failure {
     }
 }
 
-/// The releases whose failure the user heard of, none standing for a check
-/// that found no release. The daemon restarts onto each release it
-/// installs, so it hears of a failure at most once per release it runs.
 #[derive(Default)]
 struct Alerted(HashSet<Option<String>>);
 
 impl Alerted {
-    /// Whether a failure for `release` is the first.
     fn first(&mut self, release: Option<&str>) -> bool {
         self.0.insert(release.map(str::to_owned))
     }

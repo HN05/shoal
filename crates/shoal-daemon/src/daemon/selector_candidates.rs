@@ -13,17 +13,11 @@ use shoal_selectors::{Kind, RepositoryItem, Selector, SpaceItem};
 
 use super::{Manager, scope::Caller};
 
-/// How many of the caller's unread alerts complete, the newest.
 const ALERTS: u32 = 100;
 
-/// How long the repository's origin may take to read, well within the
-/// completion's limit; a later origin completes every linked item.
+/// Well within the completion's own limit.
 const ORIGIN_READ: std::time::Duration = std::time::Duration::from_millis(100);
 
-/// What a selector being typed asks for: entities of `kinds` after
-/// `owner`, else in the context of the space `context`, whose items are
-/// those of the registered repository `repository` where the command
-/// names one.
 pub(crate) struct Asked<'a> {
     pub kinds: &'a [Kind],
     pub owner: Option<Selector>,
@@ -31,25 +25,16 @@ pub(crate) struct Asked<'a> {
     pub repository: Option<RepositoryId>,
 }
 
-/// What the daemon holds of what the caller reads, which candidates come
-/// from: the spaces and repositories, the origin URL of the repository
-/// that numbers items, the threads and approval requests of the space that
-/// numbers them, and the caller's unread alerts.
 #[derive(Default)]
 pub(crate) struct Held {
     pub spaces: Vec<Space>,
     pub repositories: Vec<Repository>,
-    /// None where the checkout names no origin, or did not answer in time.
     pub origin: Option<String>,
     pub threads: Vec<Thread>,
     pub approvals: Vec<ApprovalRequest>,
     pub alerts: Vec<Alert>,
 }
 
-/// Where the items asked for are numbered: the space numbering threads
-/// and approval requests and the repository numbering issues, PRs and CI
-/// runs. An owner names one; without one, the context space and its
-/// repository number them.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Numbering {
     pub space: Option<Space>,
@@ -57,8 +42,6 @@ pub(crate) struct Numbering {
 }
 
 impl Manager {
-    /// The entities that complete what `asked` asks for, from the view and
-    /// the records this machine keeps, without asking the forge or the hub.
     pub(crate) async fn selector_candidates(
         &self,
         caller: &Caller,
@@ -94,9 +77,6 @@ impl Manager {
 }
 
 impl Manager {
-    /// The open threads `space` takes part in that `caller` reads: without
-    /// a pending review's comments, which stay with the spaces that read
-    /// them.
     async fn readable_threads(
         &self,
         caller: &Caller,
@@ -114,7 +94,6 @@ impl Manager {
         Ok(readable)
     }
 
-    /// The newest of `caller`'s unread alerts.
     async fn unread_alerts(&self, caller: &Caller) -> Result<Vec<Alert>> {
         let kept = self.shown_alerts().await?;
         let unread = (AlertsFor::Every, true, ALERTS);
@@ -124,16 +103,12 @@ impl Manager {
     }
 }
 
-/// The origin URL of the checkout `source`, or none where it names none or
-/// does not answer within [`ORIGIN_READ`].
 async fn origin_in_time(source: &str) -> Option<String> {
     let origins = shoal_git::origins();
     let origin = tokio::time::timeout(ORIGIN_READ, origins.source_url(source)).await;
     origin.ok().and_then(Result::ok).flatten()
 }
 
-/// Where `asked`'s items are numbered, among the `spaces` the caller
-/// reads and the `repositories` registered here.
 pub(crate) fn numbering(spaces: &[Space], repositories: &[Repository], asked: &Asked) -> Numbering {
     let space = |found: Option<&Space>| found.filter(|space| !space.hidden).cloned();
     match asked.owner {
@@ -158,8 +133,6 @@ pub(crate) fn numbering(spaces: &[Space], repositories: &[Repository], asked: &A
     }
 }
 
-/// The entities of `held` that complete `asked`, each by its selector as
-/// the caller types it: with the owner it typed, else without one.
 pub(crate) fn candidates(held: &Held, numbering: &Numbering, asked: &Asked) -> Vec<Candidate> {
     let mut found: Vec<Candidate> = (asked.kinds.iter())
         .flat_map(|kind| of_kind(held, numbering, asked.owner, *kind))
@@ -207,7 +180,6 @@ fn candidate(selector: Selector, name: String) -> Candidate {
     Candidate { selector, name }
 }
 
-/// `alerts` without the repeats of one that several recipients have.
 fn once_each(alerts: &[Alert]) -> Vec<&Alert> {
     let mut seen = std::collections::HashSet::new();
     let once = alerts.iter().filter(|alert| seen.insert(alert.id));
@@ -218,14 +190,10 @@ fn alert_line(alert: &Alert) -> String {
     alert.message.lines().next().unwrap_or_default().to_owned()
 }
 
-/// Whether the forge numbers entities of `kind` in a repository.
 fn numbers_items(kind: &Kind) -> bool {
     matches!(kind, Kind::Issue | Kind::Pr | Kind::Ci)
 }
 
-/// The issues, PRs or CI runs of `kind` that the spaces of `repository`
-/// link, of its origin where it is known, since a space may also link
-/// another repository's.
 fn items(
     held: &Held,
     repository: &RepositoryId,
@@ -266,9 +234,6 @@ fn item_candidate(
     candidate(item.kind().item_selector(number), name)
 }
 
-/// The open threads or pending approval requests `space` numbers, with
-/// its number, which a thread or approval request needs wherever the
-/// command runs.
 fn numbered_in(held: &Held, space: &Space, kind: Kind) -> Vec<Candidate> {
     let item = |number: u32| SpaceItem {
         space: Some(space.number),

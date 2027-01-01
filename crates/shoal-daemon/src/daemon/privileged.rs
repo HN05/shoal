@@ -1,5 +1,3 @@
-//! What the daemon learns of the machine's privileged service, whose absence
-//! or failure leaves every other operation as it is.
 use std::sync::Arc;
 
 use shoal_core::host_readings::HostReadings;
@@ -7,15 +5,11 @@ use shoal_privileged_protocol::{Client, Status, Unavailable};
 
 use super::{Manager, log};
 
-/// The service of this machine. A development build leaves it to the
-/// installed Shoal.
 fn installed(host: &HostReadings) -> Option<Client> {
     let ours = shoal_core::build::changes_user_files();
     host.read(|| ours.then(Client::installed), None)
 }
 
-/// Log what the service offers as the daemon starts. Each later use of it
-/// learns its state anew, since the service stops while nobody needs it.
 pub(super) async fn report(manager: Arc<Manager>) {
     let Some(client) = installed(&manager.host) else {
         return;
@@ -28,14 +22,12 @@ pub(super) async fn report(manager: Arc<Manager>) {
     }
 }
 
-/// The service's answer, awaited apart from the runtime's threads, which its
-/// client would block.
+/// Its client would block the runtime's threads.
 async fn status(client: Client) -> Result<Status, Unavailable> {
     let asked = tokio::task::spawn_blocking(move || client.status()).await;
     asked.unwrap_or_else(|error| Err(Unavailable::Lost(error.to_string())))
 }
 
-/// The log's line, or `None` on a machine without the service.
 fn finding(status: &Result<Status, Unavailable>) -> Option<String> {
     let operations = match status {
         Ok(status) => &status.operations,

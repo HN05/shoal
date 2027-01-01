@@ -1,5 +1,3 @@
-//! Reading the daemon's slow record for a caller, or another joined
-//! machine's where the hub carries the request.
 use shoal_daemon_base::callers::reach::{Need, Reading};
 use std::collections::HashSet;
 
@@ -15,9 +13,6 @@ use super::{Manager, scope::Caller};
 use shoal_daemon_base::callers::Requester;
 
 impl Manager {
-    /// The slow units of the joined machine `machine` names, or of this
-    /// one, that ended at or after `since`, the newest first, as far as
-    /// `caller`'s scope reaches there.
     pub(super) async fn slow_units(
         &self,
         caller: &Caller,
@@ -39,9 +34,6 @@ impl Manager {
         Vec::try_from(body)
     }
 
-    /// This machine's slow units that ended at or after `since`, the newest
-    /// first: the user reads every unit, and a space's process those for
-    /// the spaces it sees and those for none.
     async fn own_slow_units(
         &self,
         caller: &Caller,

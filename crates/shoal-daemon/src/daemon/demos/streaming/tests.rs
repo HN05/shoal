@@ -21,7 +21,6 @@ use crate::{
     refusal::Reason,
 };
 
-/// A workspace running the demo `name` with `preset`, served on `port`.
 async fn running(
     manager: &Manager,
     root: &std::path::Path,
@@ -81,8 +80,6 @@ async fn a_web_demo_s_stream_carries_one_connection_both_ways() {
     assert_eq!(answer.id, 7);
     let demo = Box::<shoal_protocol::demos::Running>::try_from(answer.body).unwrap();
     assert_eq!(demo.launch.name, "site");
-    // The client's end of its bytes reaches the demo, whose reply then
-    // comes back.
     client.write_all(b"ping").await.unwrap();
     client.get_mut().shutdown().await.unwrap();
     let mut received = Vec::new();
@@ -99,7 +96,6 @@ async fn a_web_demo_s_stream_carries_one_connection_both_ways() {
 #[tokio::test]
 async fn a_demo_that_takes_no_connection_is_refused_a_stream() {
     let (temp, manager) = manager().await;
-    // Bound without listening, so connections to it are refused.
     let refusing = tokio::net::TcpSocket::new_v4().unwrap();
     refusing.bind(([127, 0, 0, 1], 0).into()).unwrap();
     let port = refusing.local_addr().unwrap().port();

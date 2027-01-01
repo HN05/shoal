@@ -1,4 +1,3 @@
-//! The sampler of what each space's processes and containers use.
 use std::sync::Arc;
 
 use shoal_spaces::workspace_usage::{CONTAINER_READ_LIMIT, SAMPLE_INTERVAL, sample};

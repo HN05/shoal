@@ -1,5 +1,3 @@
-//! Callers that read a workspace outside their subtree but control none of
-//! it, as tests of the read question send requests from them.
 use crate::config::permissions::{Acting, PermissionsConfig};
 use crate::daemon::{
     Manager,
@@ -9,16 +7,9 @@ use crate::model::Workspace;
 use crate::protocol::Operation;
 use std::sync::Arc;
 
-/// The scope token of a chat beside the workspace, which reads every space
-/// as its mode's `read_any_space` lets it, and controls none outside its
-/// own subtree.
 pub(crate) const READING: &str = "reading";
-/// The scope token of a chat beside the workspace whose `read_any_space`
-/// is `deny`.
 pub(crate) const NARROW: &str = "narrow";
 
-/// A top-level workspace, with the chats beside it whose processes hold
-/// the scope tokens [`READING`] and [`NARROW`].
 pub(crate) async fn workspace_beside_readers(
     manager: &Arc<Manager>,
     root: &std::path::Path,
@@ -55,12 +46,10 @@ pub(crate) async fn workspace_beside_readers(
     workspace
 }
 
-/// Whether the process holding `token` may send `method`.
 pub(crate) async fn allowed(manager: &Manager, token: &str, method: impl Into<Operation>) -> bool {
     refusal(manager, token, method).await.is_none()
 }
 
-/// Why the process holding `token` may not send `method`, none where it may.
 pub(crate) async fn refusal(
     manager: &Manager,
     token: &str,

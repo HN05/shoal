@@ -1,8 +1,3 @@
-//! Answering a request for a space this machine does not have, through the
-//! hub, which routes it to the machine that has the space, as
-//! `docs/design/hub.md` describes. A request another machine forwarded here
-//! is never forwarded again.
-
 mod listings;
 mod written;
 
@@ -24,22 +19,12 @@ use super::{
 };
 use crate::refusal::Refusal;
 
-/// Where a request goes before this machine handles it.
 pub(super) enum Routed {
-    /// This machine handles it: it has the space the request targets, or
-    /// the request targets none another machine could have.
     Here,
-    /// The hub has no other machine with the space it targets, so this
-    /// machine handles it without asking the hub again.
     NoMachine,
-    /// Another machine's answer, through the hub, or why it has none.
     Elsewhere(Result<Elsewhere>),
 }
 
-/// Where `operation` goes: through the hub, which finds the machine that
-/// has the space it targets, when this machine has none of that space. A
-/// request whose scope token this machine does not know stays, for its
-/// scope check to refuse.
 pub(super) async fn route(
     manager: &Manager,
     routing: Option<&Routing<'_>>,
@@ -81,8 +66,6 @@ pub(super) async fn route(
     }
 }
 
-/// The space `target` is in, for a request from `scope`; none where a
-/// space's process acts in its own.
 fn target_space(target: Target<'_>, scope: Option<&ScopeToken>) -> Option<SpaceSelector> {
     match target {
         Target::Space(space)
@@ -95,8 +78,6 @@ fn target_space(target: Target<'_>, scope: Option<&ScopeToken>) -> Option<SpaceS
     }
 }
 
-/// The answer the machine the hub routes `routing`'s request for `space` to
-/// gives `caller`; none when no other machine has the space.
 async fn ask_elsewhere(
     manager: &Manager,
     routing: &Routing<'_>,
@@ -117,9 +98,6 @@ async fn ask_elsewhere(
         .await
 }
 
-/// What a request for a space elsewhere goes on with: its method as its
-/// caller sent it, before its scope narrowed it, and its scope token or the
-/// device the gateway vouched for.
 pub(super) struct Routing<'a> {
     method: serde_json::Value,
     forwarding: Forwarding,
@@ -128,8 +106,6 @@ pub(super) struct Routing<'a> {
 }
 
 impl<'a> Routing<'a> {
-    /// How `operation`, sent under `scope` or by `device`, goes to another
-    /// machine; none for a request another machine forwarded here.
     pub(super) fn of(
         server: &Server,
         operation: &Operation,
@@ -152,9 +128,6 @@ impl<'a> Routing<'a> {
     }
 }
 
-/// The caller that sent a request: `device`, else the one `scope` stands
-/// for, the user's without one; none for a token this daemon does not
-/// know, such as an expired one.
 async fn sent_by(
     manager: &Manager,
     scope: Option<&ScopeToken>,
@@ -167,22 +140,14 @@ async fn sent_by(
     }
 }
 
-/// A request that failed here, which another machine may answer instead.
 pub(super) struct Failed<'a> {
     pub error: &'a anyhow::Error,
-    /// The answer it got here.
     pub refused: Body,
-    /// How it goes to another machine; none once the hub was asked.
     pub routing: Option<Routing<'a>>,
-    /// Its caller, when its scope accepted it.
     pub caller: Option<Caller>,
-    /// The daemon operation it holds while it is answered.
     pub operation: OperationGuard,
 }
 
-/// Answer the request `request_id`, which failed with `error`, from the
-/// machine that has the space `error` names when another one does, else
-/// with `refused`, the answer it got here.
 pub(super) async fn answer(
     mut stream: UnixStream,
     server: &Server,
@@ -203,7 +168,6 @@ pub(super) async fn answer(
         Some(caller) => caller,
         None => match routing.caller(&server.manager).await? {
             Some(caller) => caller,
-            // A token this daemon does not know vouches for no one.
             None => return reply(&mut stream, request_id, refused).await,
         },
     };
@@ -216,9 +180,6 @@ pub(super) async fn answer(
     }
 }
 
-/// Write `answered`, another machine's answer to the request `request_id`
-/// sent under `scope`, or why it has none. The request holds `operation`
-/// while its answer is written.
 pub(super) async fn write(
     mut stream: UnixStream,
     server: &Server,
@@ -264,8 +225,6 @@ async fn reply(
     shoal_daemon_base::frames::write_frames(stream, Response::new(request_id, body)).await
 }
 
-/// Write the frames another machine's daemon answered with, as the answer
-/// to `request_id`.
 async fn relay(
     stream: &mut UnixStream,
     request_id: u64,

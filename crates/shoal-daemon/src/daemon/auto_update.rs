@@ -1,4 +1,3 @@
-//! Restart a managed daemon after its installed executable is replaced.
 use crate::fsutil::FileIdentity;
 use std::{
     path::PathBuf,
@@ -17,27 +16,19 @@ use super::{
 };
 use crate::protocol::{Exit, Work};
 
-/// How long a restart onto a replaced executable may wait for work in
-/// progress before the user hears what holds it back. Commands of the new
-/// release wait as long for it.
+/// Commands of the new release wait as long for the restart.
 const PATIENCE: Duration = Duration::from_secs(10 * 60);
 
-/// How the user ends the wait for the work that holds back a restart.
 pub(super) const FORCE: &str =
     "`shoal daemon restart --force` restarts it now and cuts that work off";
 
-/// The executable a managed daemon was started from, whose replacement
-/// restarts it.
 pub(super) struct Executable {
     pub(super) path: PathBuf,
     original: FileIdentity,
-    /// The work that last held back the restart onto a replacement.
     blocking: Mutex<Vec<Work>>,
 }
 
 impl Executable {
-    /// The file there as this process was started through it, so a replacement
-    /// during startup is already pending.
     fn started() -> Option<Self> {
         Some(Self {
             path: crate::service::executable(None).ok()?,
@@ -51,7 +42,6 @@ impl Executable {
             && self.original.replaced_at(&self.path)
     }
 
-    /// When the daemon restarts onto this executable.
     pub(super) fn restart(&self, manager: &Manager) -> Restart {
         if !self.replaced() {
             Restart::Unneeded
@@ -71,16 +61,10 @@ impl Executable {
     }
 }
 
-/// When a managed daemon restarts onto its executable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Restart {
-    /// No update replaced the executable.
     Unneeded,
-    /// An update replaced it, and the work in progress decides when: the work
-    /// that holds it back, none before the first look.
     OnceWorkAllows(Vec<Work>),
-    /// An update replaced it, and the hub's rollout holds the restart until
-    /// every machine of the hub switches.
     AtRolloutSwitch,
 }
 
@@ -88,26 +72,16 @@ pub(super) struct Update {
     pub(super) executable: Arc<Executable>,
     pending: Option<Pending>,
     reported: bool,
-    /// Whether the hub heard of the replacement, which a Homebrew hub
-    /// rolls out.
     told_hub: bool,
 }
 
-/// A restart onto the replaced executable that waits for the work in
-/// progress.
 struct Pending {
-    /// When this daemon found its executable replaced.
     found: Instant,
-    /// New work held back so that the work in progress can end, until
-    /// requests and background passes alone have run so long that they may
-    /// have hung, as an exit that waits stops waiting for them.
     held_back: Option<HeldBack>,
     passes: Passes,
 }
 
 impl Pending {
-    /// Hold new work back for the restart onto the executable an update
-    /// replaced just now.
     fn hold_back(manager: &Manager) -> Self {
         log!("daemon executable was updated; holding back new work until the restart");
         Self {
@@ -117,8 +91,8 @@ impl Pending {
         }
     }
 
-    /// Let new work start again once `running` shows that requests or
-    /// background passes may have hung, so they never hold it back for good.
+    /// Requests or background passes that run this long may have hung, so they
+    /// never hold new work back for good.
     fn release_hung(&mut self, running: &[Work], now: Instant) {
         if self.passes.hung(running, now) && self.held_back.take().is_some() {
             log!("requests or background passes may hang; new work starts again until the restart");
@@ -127,7 +101,6 @@ impl Pending {
 }
 
 impl Update {
-    /// Record the executable this daemon was started from.
     pub(super) fn new(managed: bool) -> Option<Self> {
         if !managed {
             return None;
@@ -140,9 +113,6 @@ impl Update {
         })
     }
 
-    /// Operations held off for a restart onto the replaced executable, once
-    /// nothing the restart would cut off runs. A rollout's stage holds every
-    /// machine's restart until its switch.
     pub(super) async fn quiesce(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
         if !self.told_hub && self.executable.replaced() {
             self.told_hub = true;
@@ -162,11 +132,8 @@ impl Update {
         }
     }
 
-    /// Operations held off once the work in progress ends. From the
-    /// replacement on, new work waits for the next daemon, as during any
-    /// restart, so work that keeps starting never holds the restart back.
-    /// While work in progress holds it back past [`PATIENCE`], the user
-    /// hears once what that work is.
+    /// From the replacement on, new work waits for the next daemon, so work
+    /// that keeps starting never holds the restart back.
     async fn quiesce_work(&mut self, manager: &Manager) -> Option<OwnedRwLockWriteGuard<()>> {
         let pending = self
             .pending
@@ -188,15 +155,10 @@ impl Update {
     }
 }
 
-/// Whether a restart that has waited since `found` has waited long enough
-/// to tell the user, unless it `reported` already.
 fn report_due(found: Instant, reported: bool, now: Instant) -> bool {
     !reported && now.duration_since(found) >= PATIENCE
 }
 
-/// Tell the user, and the daemon's log, what holds back its restart onto
-/// the replaced executable: the `running` work, and whether it still
-/// `holds` new work back.
 async fn report_held_back(manager: &Manager, running: anyhow::Result<Vec<Work>>, holds: bool) {
     let work = match running {
         Ok(work) => work,
@@ -212,8 +174,6 @@ async fn report_held_back(manager: &Manager, running: anyhow::Result<Vec<Work>>,
         .await;
 }
 
-/// What the user reads while `work` holds back the restart, which `holds`
-/// new work back unless requests or background passes may have hung.
 fn held_back(work: &[Work], holds: bool) -> String {
     let waits = match holds {
         true => "new work waits for the restart, and ",

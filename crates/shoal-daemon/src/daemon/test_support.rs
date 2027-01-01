@@ -1,5 +1,3 @@
-//! Daemon test fixtures: a [`Manager`] in a temporary state directory,
-//! beside the crate's own fixtures, which this module re-exports.
 use crate::daemon::scope::Access;
 use crate::daemon::scope::Caller;
 use rustix::process::{Pid, Signal};
@@ -29,8 +27,6 @@ pub(crate) mod readers;
 pub(crate) mod registering;
 pub(crate) mod seeds;
 
-/// Add the remote `origin` at `url`, which no test reaches, and record its
-/// default branch `main` at `repo`'s HEAD as a fetch would.
 #[cfg(test)]
 pub(crate) fn add_origin(repo: &std::path::Path, url: &str) {
     git(repo, &["remote", "add", "origin", url]);
@@ -39,8 +35,6 @@ pub(crate) fn add_origin(repo: &std::path::Path, url: &str) {
     git(repo, &["symbolic-ref", head[0], head[1]]);
 }
 
-/// Panics if a cleanup claims to have removed or retained a space, in an alert
-/// or in the run it records.
 #[cfg(test)]
 pub(crate) async fn assert_no_cleanup_outcome(manager: &Manager) {
     use crate::daemon::events::{EventItem, ShoalEventKind};
@@ -62,9 +56,6 @@ pub(crate) async fn assert_no_cleanup_outcome(manager: &Manager) {
     );
 }
 
-/// Record the simulator lease `name` of `workspace` on the device `udid`,
-/// which `acquirer` acquired, as a simulator demo's preset leases it.
-/// Releasing one with a device reads it with simctl.
 pub(crate) async fn lease_simulator(
     manager: &Manager,
     workspace: &SpaceId,
@@ -89,8 +80,6 @@ pub(crate) async fn lease_simulator(
     manager.leases.record_simulator(&sim).await.unwrap();
 }
 
-/// Import the package `bytes` as `shoal restore --from` asks the daemon to,
-/// into `repository` or the one with its origin.
 pub async fn import_file(
     manager: &Manager,
     repository: Option<&crate::model::Repository>,
@@ -99,7 +88,6 @@ pub async fn import_file(
     import_file_as(manager, repository, bytes, Caller::root()).await
 }
 
-/// [`import_file`] as `caller` asks for it.
 pub async fn import_file_as(
     manager: &Manager,
     repository: Option<&crate::model::Repository>,
@@ -123,14 +111,10 @@ pub async fn import_file_as(
         .await
 }
 
-/// Keep the temporary root alive until all manager operations have finished.
-/// Its global config removes eligible workspaces on their first sweep, as
-/// reopened managers also read; grace period tests set their own.
 pub async fn manager() -> (tempfile::TempDir, Arc<Manager>) {
     manager_inheriting(Default::default()).await
 }
 
-/// [`manager`] whose process inherited the environment `inherited`.
 pub async fn manager_inheriting(
     inherited: shoal_core::env::Environment,
 ) -> (tempfile::TempDir, Arc<Manager>) {
@@ -144,9 +128,6 @@ pub async fn manager_inheriting(
     (root, manager)
 }
 
-/// The manager a restarted daemon opens on the state of `manager`, which
-/// commits nothing more: a store refuses a database that a live store
-/// holds.
 pub async fn reopen(manager: &Manager) -> Arc<Manager> {
     manager.store.shutdown().await;
     Manager::open(
@@ -158,8 +139,8 @@ pub async fn reopen(manager: &Manager) -> Arc<Manager> {
     .unwrap()
 }
 
-/// [`manager`] in a home whose name Spotlight indexes, unlike `tempfile`'s
-/// `.tmp` directories, so the excluded root layout has something to change.
+/// Spotlight indexes this home's name, unlike `tempfile`'s `.tmp` directories,
+/// so the excluded root layout has something to change.
 pub async fn indexed_manager() -> (tempfile::TempDir, Arc<Manager>) {
     let root = tempfile::Builder::new()
         .prefix("indexed")
@@ -173,8 +154,6 @@ pub async fn indexed_manager() -> (tempfile::TempDir, Arc<Manager>) {
     (root, manager)
 }
 
-/// Start the chat `name` in `mode`, of `repository` or without one, below
-/// `parent`, with its agent running as its execution.
 pub async fn chat(
     manager: &Arc<Manager>,
     name: &str,
@@ -186,7 +165,6 @@ pub async fn chat(
     given_chat(manager, name, mode, repository, parent, given).await
 }
 
-/// [`chat`], whose agent `--permission` gives `given`.
 pub async fn given_chat(
     manager: &Arc<Manager>,
     name: &str,
@@ -199,7 +177,6 @@ pub async fn given_chat(
     manager.run_chat_agent(chat, None).await.unwrap()
 }
 
-/// [`given_chat`], recorded without starting its agent.
 pub(crate) async fn recorded_chat(
     manager: &Manager,
     name: &str,
@@ -227,13 +204,10 @@ pub(crate) async fn recorded_chat(
         .unwrap()
 }
 
-/// Save a last session of the space `id`, as an agent that `shoal resume`
-/// restores leaves when it stops.
 pub(crate) async fn save_last_session(manager: &Manager, id: &SpaceId) {
     save_last_session_of(manager, id, "claude").await;
 }
 
-/// The session the agent `agent` last ran in the space `id`.
 pub(crate) async fn save_last_session_of(manager: &Manager, id: &SpaceId, agent: &str) {
     let last = crate::execution::recovery::LastSession {
         narrowing: Default::default(),
@@ -257,7 +231,6 @@ pub(crate) async fn save_last_session_of(manager: &Manager, id: &SpaceId, agent:
         .unwrap();
 }
 
-/// The last sessions the space `id` keeps.
 pub async fn last_sessions(
     manager: &Manager,
     id: &SpaceId,
@@ -271,8 +244,6 @@ pub async fn last_sessions(
         .collect()
 }
 
-/// Record a connected execution `id` of the space `space` whose wrapper
-/// stops with the daemon, as a setup's or a merge's does.
 pub(crate) async fn stopping_with_daemon(manager: &Manager, id: &str, space: &SpaceId) {
     use shoal_agents::executions::registrations::{self, Registration};
     let (id, space) = (id.to_owned(), space.clone());
@@ -291,8 +262,6 @@ pub(crate) async fn stopping_with_daemon(manager: &Manager, id: &str, space: &Sp
         .unwrap();
 }
 
-/// Discard the stopped agent of the space `id`, as
-/// `shoal restore --discard-agent` does.
 pub(crate) async fn discard_agent(manager: &Manager, id: &SpaceId) {
     (manager.agents)
         .discard_space_agent(
@@ -304,8 +273,6 @@ pub(crate) async fn discard_agent(manager: &Manager, id: &SpaceId) {
         .unwrap();
 }
 
-/// Run a tracked agent in `workspace`, which coordinates the spaces below
-/// it; the execution it runs as.
 pub(crate) async fn track_agent(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -347,9 +314,6 @@ pub(crate) async fn track_agent(
     id
 }
 
-/// Keep `session` as the one the agent running in the space `id` reported,
-/// as its hooks' report with its execution keeps it, leaving its turn state
-/// as it is.
 pub async fn report_session(manager: &Manager, id: &SpaceId, session: &str) {
     let executions = manager.spaces.workspace_executions(id).await.unwrap();
     let mut agents = executions
@@ -365,8 +329,6 @@ pub async fn report_session(manager: &Manager, id: &SpaceId, session: &str) {
     .unwrap();
 }
 
-/// Run a sleep as the process of the agent running in the space `id`,
-/// recorded as the child of its execution, which a stop of it signals.
 pub async fn agent_process(manager: &Manager, id: &SpaceId) -> ProcessGroup {
     let process = ProcessGroup::spawn(std::process::Command::new("sleep").arg("600"));
     let executions = manager.spaces.workspace_executions(id).await.unwrap();
@@ -382,8 +344,6 @@ pub async fn agent_process(manager: &Manager, id: &SpaceId) -> ProcessGroup {
     process
 }
 
-/// Create the workspace `name` of `repository` below `parent`, recording
-/// `mode` as its agent's.
 pub async fn workspace_below(
     manager: &Manager,
     repository: &crate::model::Repository,
@@ -409,8 +369,6 @@ pub async fn workspace_below(
     workspace
 }
 
-/// The workspace `name` of `repository` below `parent`, its agent working
-/// in `mode`.
 pub async fn working_below(
     manager: &Manager,
     repository: &crate::model::Repository,
@@ -429,20 +387,15 @@ pub async fn working_below(
     workspace
 }
 
-/// Replace the global config with `text` and reload it.
 pub async fn configure(manager: &Manager, text: &str) {
     write_global_config(&manager.paths, text);
     manager.reload_config().await.unwrap();
 }
 
-/// Make the daemon the hub, with the chat `away`, number 90, below
-/// `parent`, on its offline member machine `desk`.
 pub async fn away_on_offline_machine(manager: &Manager, parent: Option<&SpaceId>) {
     away_with_worktree_on_offline_machine(manager, parent, false).await;
 }
 
-/// [`away_on_offline_machine`], with `away` owning a worktree as
-/// `worktree` says.
 pub async fn away_with_worktree_on_offline_machine(
     manager: &Manager,
     parent: Option<&SpaceId>,
@@ -463,7 +416,6 @@ pub async fn away_with_worktree_on_offline_machine(
         .unwrap();
 }
 
-/// The requests the hub holds for offline machines, as their JSON.
 pub async fn held_calls(manager: &Manager) -> Vec<String> {
     let held = shoal_hub::test_support::held_calls(&manager.store.state());
     (held.iter())
@@ -472,8 +424,6 @@ pub async fn held_calls(manager: &Manager) -> Vec<String> {
 }
 
 impl Manager {
-    /// Create the workspace `name` of `repository` on a new branch from
-    /// `base`, with an optional Git profile and path.
     pub async fn create_workspace(
         &self,
         repository: impl Into<crate::repository::Selector>,
@@ -492,8 +442,6 @@ impl Manager {
             .await
     }
 
-    /// Open the removed workspace `selector` names again for the user, as
-    /// `shoal resume` does.
     pub async fn restore_workspace(
         &self,
         selector: &shoal_protocol::space_names::SpaceSelector,
@@ -505,9 +453,6 @@ impl Manager {
         Ok(restored)
     }
 
-    /// The selector of the space named `name`, as tests name the spaces
-    /// they make: a workspace, a chat, else a removed workspace, by its ID,
-    /// since a name never selects one. A name no space has selects nothing.
     pub async fn named(&self, name: &str) -> shoal_protocol::space_names::SpaceSelector {
         let spaces = self.spaces.present_spaces(self).await.unwrap();
         let removed = self.spaces.removed_workspaces().await.unwrap();
@@ -523,9 +468,6 @@ impl Manager {
         shoal_protocol::space_names::SpaceSelector::Id(id)
     }
 
-    /// The ID of the queue entry named `name`, as tests name the entries
-    /// they queue, since a name never selects one, else the ID of the space
-    /// of that name, whose agents a queue command may act on.
     pub async fn queued(&self, name: &str) -> String {
         let entries = self.agents.queue_entries(self).await.unwrap();
         match entries.into_iter().find(|entry| entry.name == name) {
@@ -534,7 +476,6 @@ impl Manager {
         }
     }
 
-    /// Write the repository's local config file, or remove it for `None`.
     pub async fn write_local_config(
         &self,
         id: &RepositoryId,
@@ -558,9 +499,6 @@ impl Manager {
     }
 }
 
-/// The names of the spaces a message's result lists, as tests compare them.
-/// A process of the space `selector` names by its ID, as alerts it sends
-/// come from it.
 pub(crate) fn caller_in(
     selector: &shoal_protocol::space_names::SpaceSelector,
 ) -> crate::daemon::scope::Caller {
@@ -577,9 +515,6 @@ pub(crate) fn caller_in(
     }
 }
 
-/// A process of a space on another machine, which vouches for it with the
-/// request it forwards: its scope reaches every space, and its permissions
-/// are those of the space `like` here but its `admin` permission, `admin`.
 pub(crate) async fn vouched_admin(
     manager: &Manager,
     like: &SpaceId,
@@ -617,9 +552,6 @@ pub(crate) async fn vouched_admin(
     }
 }
 
-/// Have the space `id` ask `text` in a question thread it opens with its
-/// coordinator, else the user, as its agent does with `shoal thread open`
-/// and `shoal send`.
 pub(crate) async fn ask(
     manager: &Manager,
     id: &shoal_ids::space_ids::SpaceId,
@@ -656,7 +588,6 @@ pub(crate) async fn ask(
     .unwrap()
 }
 
-/// Have the user reply `text` in the thread `number`, as the holder.
 pub(crate) async fn answer(
     manager: &Manager,
     number: crate::daemon::item_numbers::ItemNumber,
@@ -681,7 +612,6 @@ pub(crate) async fn answer(
     .unwrap()
 }
 
-/// A pending request of `space`, stored under `key`, to take an action.
 pub(crate) fn action_request(
     space: &shoal_ids::space_ids::SpaceId,
     key: &str,
@@ -700,7 +630,6 @@ pub(crate) fn action_request(
     request
 }
 
-/// The names of the spaces an alert reached, in order.
 pub fn names(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&str> {
     let mut names: Vec<&str> = (spaces.iter())
         .map(|reached| reached.space.name.as_str())
@@ -709,11 +638,8 @@ pub fn names(spaces: &[shoal_protocol::alerts::ReachedSpace]) -> Vec<&str> {
     names
 }
 
-/// A process of `chat` outside its executions, as an agent Shoal did not
-/// start under a wrapper is, with the chat's identity, in its temporary
-/// directory, which ties it to the chat where a platform binary hides that
-/// identity. This test, which runs the daemon, did not start it, so it is
-/// not the daemon's own. Its ID, which [`ended`] waits on.
+/// Its temporary directory ties it to the chat where a platform binary hides
+/// its environment.
 pub async fn chat_process(manager: &Manager, chat: &crate::model::Space) -> u32 {
     let repository = manager
         .spaces
@@ -737,7 +663,6 @@ pub async fn chat_process(manager: &Manager, chat: &crate::model::Space) -> u32 
         .unwrap()
 }
 
-/// Whether the process `pid` ends within a hang guard.
 pub fn ended(pid: u32) -> bool {
     let pid = i32::try_from(pid).ok().and_then(Pid::from_raw);
     let pid = pid.expect("a process ID");
@@ -754,8 +679,6 @@ pub fn ended(pid: u32) -> bool {
     true
 }
 
-/// The launches the daemon of `manager` queued in its chats, oldest first,
-/// as their plans hold them, while they wait or start.
 #[cfg_attr(
     not(feature = "test-support"),
     expect(dead_code, reason = "the launch tests in `shoal-client` read it")
@@ -769,8 +692,6 @@ pub async fn chat_launches(manager: &Manager) -> Vec<crate::protocol::operations
     starts.into_iter().map(|start| start.launch).collect()
 }
 
-/// The start the launch `entry` of the daemon of `manager` plans, while
-/// it waits or starts.
 #[cfg(test)]
 pub(crate) async fn planned_start(
     manager: &Manager,
@@ -785,10 +706,6 @@ pub(crate) async fn planned_start(
         .unwrap()
 }
 
-/// Move the space `selector` names, with the spaces below it that
-/// `carrying` carries, to the new file `file`, as `shoal move -o` does:
-/// pack it, letting its end delete the `unsaved` work, then end it here,
-/// or forget the move when packing fails.
 pub async fn move_to_file(
     manager: &Manager,
     selector: &shoal_protocol::space_names::SpaceSelector,
@@ -827,8 +744,6 @@ pub async fn move_to_file(
     Ok((exported, removal))
 }
 
-/// The ID of an operation that moves the space `id`, which the daemon
-/// counts as a worker it started, for a test that takes its steps itself.
 #[cfg_attr(
     not(feature = "test-support"),
     expect(dead_code, reason = "the move tests in `shoal-workers` read it")
@@ -838,8 +753,6 @@ pub fn move_worker(manager: &Manager, id: &SpaceId) -> String {
     manager.operations.running_for_test(id.clone(), kind)
 }
 
-/// Record the move of the space `id` to `destination` under `ticket`, and
-/// write its package, as a worker the daemon started would.
 #[cfg_attr(
     not(feature = "test-support"),
     expect(dead_code, reason = "the move tests in `shoal-workers` read it")
@@ -863,12 +776,10 @@ pub async fn export_moving(
         .unwrap();
 }
 
-/// The alert numbered `id` that `manager` keeps, as a request names it.
 pub async fn marked(manager: &Manager, id: i64) -> shoal_protocol::alerts::MarkedAlert {
     shoal_daemon_base::alerts::marked(&manager.store.state(), id).unwrap()
 }
 
-/// Record that `workspace` becomes `chat` once its agent's turn ends.
 pub(crate) async fn record_chat_conversion(
     manager: &Manager,
     workspace: &crate::model::Workspace,

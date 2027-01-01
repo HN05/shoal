@@ -1,5 +1,3 @@
-//! What the hub needs of the rest of the daemon, which [`Manager`] gives
-//! it.
 use shoal_daemon_base::callers::reach::{Need, Question, Reach};
 use shoal_spaces::worktree_numbers;
 use shoal_store::{
@@ -655,8 +653,6 @@ impl GlobalConfig for Manager {
     }
 }
 
-/// The spaces' records, as the hub reads and renumbers them in its own
-/// connections and transactions.
 pub(crate) struct HubRecords;
 
 mod waiting;
@@ -683,8 +679,6 @@ impl Records for HubRecords {
     }
 }
 
-/// The spaces that come, go or change their number, which is all the holds
-/// read of a space.
 enum HeldSpaces {}
 
 impl Route for HeldSpaces {

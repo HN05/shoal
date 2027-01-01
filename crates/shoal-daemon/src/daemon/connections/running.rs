@@ -1,6 +1,3 @@
-//! The requests running now, so the daemon can keep each method to its share
-//! of the request capacity and say what holds it.
-
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::{Arc, Mutex},
@@ -11,7 +8,6 @@ use tokio::time::Instant;
 use crate::daemon::log::elapsed;
 
 pub(super) struct Running {
-    /// Most requests of one method running at once.
     share: usize,
     requests: Mutex<Requests>,
 }
@@ -20,17 +16,13 @@ pub(super) struct Running {
 struct Requests {
     next: u64,
     started: BTreeMap<u64, (String, Instant)>,
-    /// Methods refused at their share since one of theirs last started.
     full: BTreeSet<String>,
 }
 
-/// A request refused because its method holds its whole share.
 pub(super) struct AtShare {
-    /// The first refusal since the method last started a request.
     pub first: bool,
 }
 
-/// A running request's record, removed when it is dropped.
 pub(super) struct Entry {
     running: Arc<Running>,
     id: u64,
@@ -67,8 +59,6 @@ impl Running {
         })
     }
 
-    /// The running requests by method, most first, each with how long the
-    /// oldest has run, such as `120 agent_updates (oldest 2h 3m)`.
     pub(super) fn summary(&self) -> String {
         let now = Instant::now();
         let mut methods = BTreeMap::<&str, (usize, Instant)>::new();

@@ -1,6 +1,3 @@
-//! The app store across the hub, as `docs/design/apps.md` describes it. The
-//! hub answers a member's request on a stream of its link with the frames
-//! its own socket would write.
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result};
@@ -24,8 +21,6 @@ use shoal_hub::{
 };
 
 impl Manager {
-    /// Whether this daemon's callers reach the shared entries through the
-    /// hub: it joined one, and is not it.
     pub(crate) async fn shares_through_hub(&self) -> Result<bool> {
         if self.hub.is_hub(self) {
             return Ok(false);
@@ -33,8 +28,6 @@ impl Manager {
         Ok(membership::load(&self.store.state()).is_some())
     }
 
-    /// The stream the hub answers `method` on, for the device `device`,
-    /// a write with `bytes`.
     pub(crate) async fn app_request_at_hub(
         &self,
         method: AppMethod,
@@ -54,9 +47,6 @@ impl Manager {
         (opened.await).map_err(|error| Refusal::wrap(Reason::MachineUnreachable, error))
     }
 
-    /// The hub's refusal of the write `method` names, of the device
-    /// `device`'s or a shared entry, before its bytes go; none once the hub
-    /// would take it.
     pub(crate) async fn refused_at_hub(
         &self,
         method: AppMethod,
@@ -80,10 +70,6 @@ impl Manager {
         })
     }
 
-    /// Answer `method`, a request of the entries the hub keeps from a
-    /// caller with the scope token `scope`, or of the device `device`'s
-    /// own, on `stream` with the hub's answer as it comes; `held` while the
-    /// caller holds an operation until it ends.
     pub(crate) async fn relay_from_hub(
         &self,
         stream: UnixStream,
@@ -108,9 +94,6 @@ impl Manager {
         relayed.relay(&mut reader, &mut writer, incoming).await
     }
 
-    /// As the hub, answer a member's `method`, for the device `device` it
-    /// vouches for, a write with `data`, on `out`. A machine keeps its own
-    /// entries, so the hub answers only for the shared ones and devices'.
     pub(crate) fn serve_app_request(
         self: &Arc<Self>,
         method: AppMethod,
@@ -129,8 +112,6 @@ impl Manager {
         Ok(())
     }
 
-    /// Write the answer to `method` of `holder`'s entries, a write of
-    /// `bytes`, on `out` as this daemon's socket would, then end it.
     async fn answer_on_link(
         &self,
         holder: Holder,
@@ -165,7 +146,6 @@ impl Manager {
     }
 }
 
-/// Write the frames of `bodies` on `out`, as the socket writes them.
 async fn write_bodies(out: &mut Outgoing, bodies: Vec<Body>) -> Result<()> {
     for body in bodies {
         out.write(&frames(body)?).await?;
@@ -173,7 +153,6 @@ async fn write_bodies(out: &mut Outgoing, bodies: Vec<Body>) -> Result<()> {
     Ok(())
 }
 
-/// A watch a member asked for, answered on a stream of its link.
 struct Link<'a> {
     manager: &'a Manager,
     out: Outgoing,
@@ -181,12 +160,9 @@ struct Link<'a> {
 
 impl Watcher for Link<'_> {
     async fn send(&mut self, body: Body) -> Result<bool> {
-        // A restarting daemon ends the watch instead, which its watcher
-        // starts again.
         let Some(_operation) = self.manager.gates.try_operation() else {
             return Ok(false);
         };
-        // Its reader stopped reading it, or the link closed.
         Ok(self.out.write(&frames(body)?).await.is_ok())
     }
 

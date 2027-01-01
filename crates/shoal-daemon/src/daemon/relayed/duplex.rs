@@ -1,8 +1,3 @@
-//! Relaying a request another machine answers on a duplex stream, such as
-//! a demo stream. The first frame that machine writes is the answer, which
-//! goes to the caller under its own request's ID. After it, the bytes both
-//! ways are relayed unread, until the other machine ends them, the caller
-//! hangs up, or the request's scope token stops acting for a caller.
 use anyhow::{Result, bail};
 use tokio::{
     io::{AsyncReadExt as _, AsyncWriteExt as _},
@@ -23,13 +18,9 @@ use crate::{
     refusal::{Reason, Refusal},
 };
 
-/// The most bytes of the caller's read at once.
 const READ_BYTES: usize = 64 << 10;
 
 impl Relayed<'_> {
-    /// Relay `stream`, the caller's connection, to and from the other
-    /// machine's daemon: its answer comes on `incoming`, then the
-    /// connection's bytes, and the caller's go on `outgoing`.
     pub(in crate::daemon) async fn relay_duplex(
         &self,
         stream: UnixStream,
@@ -40,10 +31,7 @@ impl Relayed<'_> {
         let Some(after) = self.answer(&mut incoming, &mut writer).await? else {
             return Ok(());
         };
-        // What comes down decides when the connection ends; the caller's
-        // bytes end it only by failing.
         tokio::select! {
-            // A connection either side breaks off ends as one that closes.
             _ = pass_down(after, incoming, writer) => {}
             Err(_) = pass_up(reader, outgoing) => {}
             () = self.scope_revoked() => {}
@@ -51,11 +39,6 @@ impl Relayed<'_> {
         Ok(())
     }
 
-    /// Write the answer `incoming` brings first to `writer`, under the
-    /// caller's request's ID and a daemon operation, and return the bytes
-    /// that came after it; none once it broke off, which the caller hears
-    /// instead, or while a restart holds operations off, which closes the
-    /// connection unanswered for the caller to ask again.
     async fn answer(
         &self,
         incoming: &mut Incoming,
@@ -73,8 +56,6 @@ impl Relayed<'_> {
         }
     }
 
-    /// Resolves once the request's scope token no longer acts for a
-    /// caller; never for the user's.
     async fn scope_revoked(&self) {
         let mut checks = tokio::time::interval(super::SCOPE_CHECK);
         loop {
@@ -91,7 +72,6 @@ impl Relayed<'_> {
     }
 }
 
-/// The first frame `incoming` brings, with the bytes that came after it.
 async fn answer_frame(incoming: &mut Incoming) -> Result<(Response, Vec<u8>)> {
     let mut read = FrameBuffer::default();
     loop {
@@ -105,8 +85,6 @@ async fn answer_frame(incoming: &mut Incoming) -> Result<(Response, Vec<u8>)> {
     }
 }
 
-/// Write `after`, then what `incoming` brings, to the caller's `writer`,
-/// until it ends.
 async fn pass_down(
     after: Vec<u8>,
     mut incoming: Incoming,
@@ -119,10 +97,8 @@ async fn pass_down(
     Ok(())
 }
 
-/// Write what the caller sends to `outgoing`, ending it once the caller
-/// ends its side; then never resolves. Once the other machine's side of
-/// the stream ended, it passes nothing more up and leaves what still comes
-/// down to end the connection.
+/// Never resolves once the caller ends its side: what still comes down ends the
+/// connection.
 async fn pass_up(mut reader: OwnedReadHalf, mut outgoing: Outgoing) -> Result<()> {
     let mut bytes = vec![0; READ_BYTES];
     loop {

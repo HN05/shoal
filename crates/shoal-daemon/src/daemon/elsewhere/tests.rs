@@ -50,10 +50,8 @@ async fn a_token_this_daemon_does_not_know_vouches_for_no_one() {
             .unwrap()
             .is_none()
     );
-    // The user's request carries no token and goes as the user's.
     let user = sent_by(manager, None, None).await.unwrap();
     assert!(user.is_some_and(|caller| caller.space_id.is_root()));
-    // A device's request goes as the device the gateway vouched for.
     let phone = VouchedDevice {
         id: "phone".to_owned().into(),
         grant: shoal_protocol::devices::DeviceGrant::User,
@@ -62,15 +60,12 @@ async fn a_token_this_daemon_does_not_know_vouches_for_no_one() {
     assert_eq!(device.and_then(|caller| caller.device), Some(phone));
 }
 
-/// How many calls of each kind a stand-in for the hub answered.
 #[derive(Default)]
 struct Asked {
     directory: AtomicUsize,
     route: AtomicUsize,
 }
 
-/// Join the daemon as the machine `laptop` to a stand-in for the hub, which
-/// routes each request for a space with `routed` and counts the calls.
 async fn join_routing(daemon: &TestDaemon, routed: Reply) -> (Linked, Arc<Asked>) {
     let asked = Arc::new(Asked::default());
     let counted = asked.clone();
@@ -89,7 +84,6 @@ async fn join_routing(daemon: &TestDaemon, routed: Reply) -> (Linked, Arc<Asked>
     (link, asked)
 }
 
-/// The answer the daemon gives the status of space 90.
 async fn status_of_away(daemon: &TestDaemon) -> Body {
     let mut stream = daemon.raw().await;
     let status = SpaceMethod::SpaceStatus {
@@ -127,9 +121,6 @@ async fn a_space_no_machine_has_is_refused_here_after_one_call() {
     assert_eq!(asked.route.load(Ordering::SeqCst), 1);
 }
 
-/// Join the daemon as the machine `laptop` to a stand-in for the hub whose
-/// pool holds a CI job in space 12, run for no space of this machine, and
-/// which answers each routed request with `Ok`, counting them.
 async fn join_with_pooled_job(daemon: &TestDaemon) -> (Linked, Arc<Asked>) {
     let mut task = shoal_protocol::test_support::pooled_task("job", 12, "laptop", (None, 10));
     let job = serde_json::json!({
@@ -163,7 +154,6 @@ async fn join_with_pooled_job(daemon: &TestDaemon) -> (Linked, Arc<Asked>) {
     (link, asked)
 }
 
-/// The answer the daemon gives a start now of pooled space 12 under `scope`.
 async fn start_pooled_job(daemon: &TestDaemon, scope: Option<ScopeToken>) -> Body {
     let mut stream = daemon.raw().await;
     let grant = protocol::QueueMethod::GrantPooled {
@@ -195,7 +185,6 @@ async fn a_pooled_job_s_start_now_is_refused_here_to_a_scope_that_reaches_none_o
         0,
         "the hub never hears it"
     );
-    // The user reaches every job, so the hub answers the user's start.
     let body = start_pooled_job(&daemon, None).await;
     assert!(matches!(body, Body::Ok), "{body:?}");
     assert_eq!(asked.route.load(Ordering::SeqCst), 1);

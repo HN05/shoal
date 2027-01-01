@@ -1,6 +1,3 @@
-//! The requests the gateway makes or relays: who sends one, by the pass it
-//! carries; the gateway's own requests; and the end of a device's
-//! connection once the device is revoked, as `docs/design/devices.md` says.
 use std::{future::Future, sync::Arc};
 
 use anyhow::{Result, ensure};
@@ -16,43 +13,28 @@ use tokio::net::UnixStream;
 use super::{Manager, answer, log};
 use crate::refusal::{Reason, Refusal};
 
-/// Who sent a request, as its pass and scope token say.
 pub(super) enum Sender {
-    /// A space's process with its scope token, or the user's without one.
     Scoped,
-    /// A device the gateway relays for.
     Device(Box<Device>),
-    /// The gateway itself.
     Gateway,
 }
 
-/// A device whose request the gateway relays, with what ends its
-/// connection.
 pub(super) struct Device {
     pub(super) vouched: VouchedDevice,
-    /// The revocations from before its token was checked.
     revocations: Revocations,
-    /// The link to the hub the token was checked over, whose end this
-    /// machine cannot hear a revocation past.
+    /// Once this link ends, the machine cannot hear a revocation.
     link: Option<Arc<Calls>>,
-    /// The connection under the gateway's key, open until its latest token
-    /// expires.
     connection: OpenConnection,
 }
 
-/// Why a device's connection ended before its answer did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Ended {
     Revoked,
-    /// Its access token expired without a renewal.
     Expired,
-    /// The link to the hub its token was checked over ended.
     Unheard,
 }
 
 impl Device {
-    /// Wait until the device is revoked, its token expires, or this machine
-    /// can no longer tell.
     async fn gone(&mut self, manager: &Manager) -> Ended {
         let link = async {
             match &self.link {
@@ -68,9 +50,6 @@ impl Device {
     }
 }
 
-/// Who sent a request with the scope token `scope` and the gateway pass
-/// `pass`: refused for a pass this daemon gave no gateway, a pass beside a
-/// scope token, or a device's access token the records refuse.
 pub(super) async fn sender(
     manager: &Manager,
     scope: Option<&ScopeToken>,
@@ -103,8 +82,6 @@ pub(super) async fn sender(
     })))
 }
 
-/// The device `access` stands for, with when it expires and the link to the
-/// hub it was checked over.
 async fn checked_access(
     manager: &Manager,
     access: &AccessToken,
@@ -116,10 +93,6 @@ async fn checked_access(
     Ok((checked, link))
 }
 
-/// Run `answering`, which writes the answer to a request, while its
-/// device stays, as [`while_present`] runs a handler: once the device
-/// goes, the connection closes, and an answer that changes state, such as
-/// a streamed import, finishes.
 pub(super) async fn until_closed(
     manager: &Manager,
     present: Option<(&mut Device, Closer)>,
@@ -133,8 +106,6 @@ pub(super) async fn until_closed(
     (while_present(manager, present, reads_only, answering).await).unwrap_or(Ok(()))
 }
 
-/// What closes a device's connection while its request is answered
-/// elsewhere: the connection's socket, under a descriptor of its own.
 pub(super) struct Closer(std::os::unix::net::UnixStream);
 
 impl Closer {
@@ -148,16 +119,13 @@ impl Closer {
     }
 }
 
-/// The device whose end closes the connection of its request
-/// `operation`: none for its own sign-out, which ends it, and which it
-/// hears the answer to however the news of its end arrives.
+/// None for the device's own sign-out, which ends the device and whose answer
+/// it hears however the news of its end arrives.
 pub(super) fn watched(device: Option<Box<Device>>, operation: &Operation) -> Option<Box<Device>> {
     let signs_out = matches!(operation, Operation::Device(DeviceMethod::SignOutDevice));
     device.filter(|_| !signs_out)
 }
 
-/// `device`, when there is one, with what closes `stream`, its
-/// connection.
 pub(super) fn presence<'a>(
     device: Option<&'a mut Device>,
     stream: &UnixStream,
@@ -167,10 +135,6 @@ pub(super) fn presence<'a>(
         .transpose()
 }
 
-/// `answering`, the answer to a request, unless its device goes first, as
-/// `docs/design/devices.md` says under Callers. The connection then closes:
-/// a request that only reads is cancelled, and one that changes state
-/// finishes without its answer, as a hangup leaves it.
 pub(super) async fn while_present<T>(
     manager: &Manager,
     device: Option<(&mut Device, Closer)>,
@@ -189,9 +153,6 @@ pub(super) async fn while_present<T>(
     unless_gone(gone, &closer, reads_only, answering).await
 }
 
-/// `answering`, unless `gone` comes first, which closes the connection with
-/// `closer`, cancels `answering` when it `reads_only`, and lets it finish
-/// unanswered otherwise.
 async fn unless_gone<T>(
     gone: impl Future<Output = ()>,
     closer: &Closer,
@@ -222,7 +183,6 @@ impl Ended {
     }
 }
 
-/// Answer the gateway's own request `operation` on `stream`.
 pub(super) async fn answer(
     mut stream: UnixStream,
     manager: &Manager,
@@ -236,8 +196,6 @@ pub(super) async fn answer(
     answer::reply(&mut stream, request_id, body).await
 }
 
-/// What the gateway's request `operation` answers with, refused for any
-/// request but the gateway's own.
 async fn own_request(manager: &Manager, operation: Operation) -> Result<Body> {
     let Operation::Device(method) = operation else {
         return Err(gateway_only());
@@ -275,14 +233,11 @@ async fn own_request(manager: &Manager, operation: Operation) -> Result<Body> {
     })
 }
 
-/// The refusal of a request with a gateway pass that only the machine's own
-/// processes send, such as a hub link or a daemon's exit.
 pub(super) fn only_operations() -> anyhow::Error {
     let message = "through the gateway, a device sends only the daemon's operations, never a hub link, a reattachment or an exit";
     Refusal::new(Reason::NotReady, message).into()
 }
 
-/// The refusal of a request the gateway makes for no device, but its own.
 fn gateway_only() -> anyhow::Error {
     let message = "the gateway makes only its own requests, such as a sign-in, without a device's access token";
     Refusal::new(Reason::NotReady, message).into()

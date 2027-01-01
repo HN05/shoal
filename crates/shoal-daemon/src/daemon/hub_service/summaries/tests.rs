@@ -11,8 +11,6 @@ use shoal_store::watches::Changes;
 use super::*;
 use crate::daemon::test_support::{caller_in, manager, repository, track_agent};
 
-/// A workspace whose agent runs, a workspace below it and one beside it,
-/// with a thread the one below opened towards it.
 struct Machine {
     _root: tempfile::TempDir,
     manager: std::sync::Arc<Manager>,
@@ -138,8 +136,6 @@ async fn a_post_wakes_the_summaries_of_the_thread_parties_alone() {
     assert!(!spaces.contains(machine.beside.as_str()), "{spaces:?}");
 }
 
-/// The spaces whose summaries the changes `watch` took since its last
-/// drain reach.
 fn woken(watch: &mut shoal_store::watches::Watch) -> BTreeSet<SpaceId> {
     match watch.drain() {
         Some(Changes::Keys(keys)) => (keys.iter())

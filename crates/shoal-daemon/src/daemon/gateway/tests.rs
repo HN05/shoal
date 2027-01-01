@@ -10,8 +10,6 @@ use tokio::net::UnixStream;
 use super::*;
 use crate::daemon::test_daemon::TestDaemon;
 
-/// A request of `method` from the gateway, for the device whose access
-/// token is `access` on a connection of its own, or its own without one.
 fn from_gateway(
     daemon: &TestDaemon,
     method: impl Into<Method>,
@@ -21,9 +19,6 @@ fn from_gateway(
     relayed(daemon, method, access, &connection)
 }
 
-/// A request of `method` from the gateway, for the device whose access
-/// token is `access` on its connection `connection`, or its own without a
-/// token.
 fn relayed(
     daemon: &TestDaemon,
     method: impl Into<Method>,
@@ -42,7 +37,6 @@ fn relayed(
     }
 }
 
-/// The stream that sent `request`.
 async fn sent(daemon: &TestDaemon, request: &Request) -> UnixStream {
     let mut stream = UnixStream::connect(&daemon.manager.paths.socket)
         .await
@@ -51,15 +45,12 @@ async fn sent(daemon: &TestDaemon, request: &Request) -> UnixStream {
     stream
 }
 
-/// The first answer to `request`.
 async fn answer(daemon: &TestDaemon, request: Request) -> Body {
     let mut stream = sent(daemon, &request).await;
     let read = protocol::read::<Response>(&mut stream);
     guard("the daemon's answer", read).await.unwrap().body
 }
 
-/// A device of the approved client `https://quay.example.com`, signed in
-/// through the gateway.
 async fn signed_in(daemon: &TestDaemon, name: &str) -> DeviceTokens {
     let client: shoal_protocol::devices::ClientId = "https://quay.example.com".parse().unwrap();
     let approve = DeviceMethod::ApproveClient {
@@ -89,7 +80,6 @@ fn quay_entries() -> AppMethod {
     }
 }
 
-/// Write `key` among the own entries of `holder`.
 async fn write_own(daemon: &TestDaemon, holder: Holder, key: &str) {
     let write = AppMethod::WriteAppEntry {
         app: "quay".parse().unwrap(),
@@ -107,7 +97,6 @@ async fn write_own(daemon: &TestDaemon, holder: Holder, key: &str) {
         .unwrap();
 }
 
-/// The keys of the own entries the device with `access` lists.
 async fn listed_keys(daemon: &TestDaemon, access: &AccessToken) -> Vec<String> {
     match answer(daemon, from_gateway(daemon, quay_entries(), Some(access))).await {
         Body::AppEntries(entries) => (entries.into_iter())
@@ -256,7 +245,6 @@ fn watch_entries() -> AppMethod {
     }
 }
 
-/// The gateway's renewal of `connection` with `access`.
 async fn renew(daemon: &TestDaemon, connection: &ConnectionKey, access: &AccessToken) -> Body {
     let renew = DeviceMethod::RenewConnection {
         connection: connection.clone(),
@@ -299,7 +287,6 @@ async fn only_the_device_of_an_open_connection_renews_it() {
     guard("the watch's close", closed).await;
 }
 
-/// A handler that stalls until `release`, then records that it finished.
 async fn stalled(
     release: tokio::sync::oneshot::Receiver<()>,
     finished: &std::sync::atomic::AtomicBool,

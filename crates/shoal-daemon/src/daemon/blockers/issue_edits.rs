@@ -1,6 +1,3 @@
-//! Changes of an issue's own blockers, which `shoal issue edit` and
-//! `shoal issue open` ask for: the links service names the issue and its
-//! items, and the spaces service records them.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::blockers::{ChangedBlockers, IssueBlockerEdit};
@@ -23,8 +20,6 @@ impl shoal_links::daemon::IssueBlockers for Manager {
 }
 
 impl Manager {
-    /// Add and remove the blockers `changes` names of the issue `item`
-    /// names in `target`, or of the space's linked issue.
     pub(crate) async fn edit_issue_blockers(
         &self,
         target: &RepoTarget,
@@ -64,7 +59,6 @@ impl Manager {
             add: blockers,
             remove: Vec::new(),
         };
-        // The new issue's URL names its repository.
         let target = RepoTarget {
             context: target.context.clone(),
             repository: None,

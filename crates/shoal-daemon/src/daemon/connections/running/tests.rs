@@ -28,7 +28,6 @@ fn a_method_at_its_share_is_refused_while_others_start() {
     let first = running.start("inspect_workspace".into()).ok();
     let _second = running.start("inspect_workspace".into()).ok();
     let refusals = [(), ()].map(|()| running.start("inspect_workspace".into()).err());
-    // Only the first refusal since the method last started is news.
     assert!(matches!(
         refusals,
         [

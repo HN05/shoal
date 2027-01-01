@@ -1,4 +1,3 @@
-//! One read of everything a space watches, as that space may read it.
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -33,12 +32,8 @@ use shoal_watches::{Member, Position, turns};
 use super::super::requests::overviews;
 use super::Manager;
 
-/// Events that one read takes of a space's log. The next read goes on where
-/// it stopped.
 const EVENTS: u32 = 500;
-/// Entries that one read takes of the log of a space another machine runs.
 const EVENTS_ELSEWHERE: u32 = 200;
-/// Items whose activity is read from a forge at once.
 const ITEMS_AT_ONCE: usize = 4;
 const POST_BYTES: usize = 300;
 
@@ -83,25 +78,18 @@ fn shown(row: &ViewRow) -> Shown<'_> {
     }
 }
 
-/// Everything a path reaches.
 #[derive(Default)]
 struct Rows {
     rows: Vec<ViewRow>,
     partial: Vec<String>,
 }
 
-/// Reads each entity once, so that overlapping watches see the same.
 struct Reader<'a> {
     manager: &'a Arc<Manager>,
     owner: &'a SpaceId,
     caller: Caller,
-    /// The newest event here before anything was read, from which the
-    /// history of what the watches newly found starts; none where it could
-    /// not be read.
     started: Option<i64>,
-    /// The places of the alerts the watches found.
     alerts: HashMap<u64, i64>,
-    /// Whether watches start turns of the agent of each space.
     woken: HashMap<SpaceId, bool>,
     items: HashMap<ItemRef, Option<Box<Snapshot>>>,
     access: HashMap<String, Access>,
@@ -123,8 +111,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// What a watch may tell of, without what its own alerts could change
-    /// again and again.
     async fn rows(&mut self, path: &Path) -> Result<Rows> {
         let mut read = self.every_row(path).await?;
         let own_alerts = self.watch_alerts(&read.rows).await?;
@@ -143,7 +129,6 @@ impl<'a> Reader<'a> {
         Ok(read)
     }
 
-    /// The numbers of the alerts among `rows` that watches sent.
     async fn watch_alerts(&mut self, rows: &[ViewRow]) -> Result<Vec<u64>> {
         if !(rows.iter()).any(|row| matches!(row.entity, Entity::Alert { .. })) {
             return Ok(Vec::new());
@@ -158,14 +143,11 @@ impl<'a> Reader<'a> {
             .collect())
     }
 
-    /// Whether `path` follows turns that watches start in the space `id`.
     async fn leaves_out(&mut self, path: &Path, id: &SpaceId) -> bool {
         turns::follows(path) && self.woken(id).await
     }
 
-    /// Whether watches start turns of the agent of the space `id`, which
-    /// could start turns of the watches' own space in return. An alert to
-    /// the user starts none.
+    /// Such a turn could start turns of the watches' own space in return.
     async fn woken(&mut self, id: &SpaceId) -> bool {
         if self.owner.is_root() {
             return false;
@@ -190,8 +172,6 @@ impl<'a> Reader<'a> {
         woken
     }
 
-    /// An entity that is gone, or that the space may not read, is no row,
-    /// as it is no member of a set.
     async fn every_row(&mut self, path: &Path) -> Result<Rows> {
         let mut read = Rows::default();
         let mut page = Page::default();
@@ -222,7 +202,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// Whether the space reads what `path` starts from.
     async fn root_access(&mut self, path: &Path) -> Access {
         let Some(Root::Space(number)) = path.root() else {
             return Access::Reads;
@@ -233,8 +212,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The items whose own activity tells what happened to them: those a
-    /// path names whole, and those that left it, such as a PR that merged.
     fn watched_items(&self, wanted: &[Wanted], rows: &[Result<Rows>]) -> Vec<Lookup> {
         let mut lookups: HashMap<&ItemRef, Option<&Member>> = HashMap::new();
         for (wanted, rows) in wanted.iter().zip(rows) {
@@ -303,7 +280,6 @@ impl<'a> Reader<'a> {
                 Access::Reads | Access::Unknown => self.access(&held.identity).await,
             };
             let access = match &held.identity {
-                // It stays, though nothing tells of it.
                 Identity::Space { id }
                     if access == Access::Reads && self.leaves_out(&path, id).await =>
                 {
@@ -360,7 +336,6 @@ impl<'a> Reader<'a> {
                 })
             }
             Some(Named::Property(_)) => row.error.is_none().then(|| Facts::of_fields(&row.fields)),
-            // Its entries are events.
             Some(Named::Section(Section::Log)) => Some(Facts::default()),
             Some(Named::Section(section)) => {
                 let content = self.section(row.selector, *section).await.ok()?;
@@ -384,7 +359,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// The entry `name` of a section; none where it holds none of that name.
     async fn entry(
         &self,
         selector: Selector,
@@ -399,8 +373,6 @@ impl<'a> Reader<'a> {
         overviews::section(self.manager, &self.caller, selector, section, None).await
     }
 
-    /// What the history of an entity tells since the watch `held` it. An
-    /// entity that left the path has no `selector`.
     async fn activity(
         &mut self,
         path: &Path,
@@ -444,7 +416,6 @@ impl<'a> Reader<'a> {
         match (here, selector) {
             (true, _) => self.events_here(id, follow, held).await,
             (false, Some(selector)) => self.events_elsewhere(id, selector, follow, held).await,
-            // Its log outlives a removed space here for a while.
             (false, None) => self.events_here(id, follow, held).await,
         }
     }
@@ -603,8 +574,6 @@ impl<'a> Reader<'a> {
         Ok(id)
     }
 
-    /// Whether the space reads everything `watches` name and `untold` now,
-    /// after the reads that found it.
     async fn access_to_all(
         &mut self,
         watches: &[Result<Reading>],
@@ -633,8 +602,6 @@ impl<'a> Reader<'a> {
             Identity::Alert { seq } => self.reads_alert(*seq).await,
             identity => match identity.space() {
                 Some(space) => self.reads_space(space).await,
-                // Every space reads the machines, the repositories and
-                // their items.
                 None => Access::Reads,
             },
         };
@@ -678,7 +645,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// How far the watch read the history `source` of the entity.
 fn position(held: &Member, source: &str) -> Option<i64> {
     match &held.position {
         Some(Position::Event { source: read, last }) if read == source => Some(*last),

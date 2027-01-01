@@ -1,6 +1,5 @@
 use super::*;
 
-/// The environment with `variables` set.
 fn environment(variables: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let variables: Vec<(String, String)> = (variables.iter())
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))

@@ -5,8 +5,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// Admit what the agent queue admits, seed builds among it, as the daemon's
-/// dispatcher does, until the returned task is dropped.
 pub(crate) fn admitting(manager: &std::sync::Arc<Manager>) -> AbortOnDrop {
     let dispatching = crate::daemon::queued_starts::run(manager.agents.clone(), manager.clone());
     AbortOnDrop(tokio::spawn(dispatching))
@@ -23,7 +21,6 @@ impl Drop for AbortOnDrop {
 pub(crate) const NO_PRESSURE: &str =
     "[machine.overload.memory]\nenabled = false\n[machine.overload.disk]\nenabled = false\n";
 
-/// Warms the copy cache `out` by running `seed.sh`.
 pub(crate) const SEED: &str = "setup.caches = ['out']\n[caches.out]\naccess = 'copy'\nwarm = ['./seed.sh']\npaths = ['out']\n";
 
 pub(crate) async fn output_seed(manager: &std::sync::Arc<Manager>, root: &Path) -> Repository {
@@ -34,7 +31,6 @@ pub(crate) async fn output_seed(manager: &std::sync::Arc<Manager>, root: &Path) 
     repo
 }
 
-/// A repository whose checkout configures `script` as its seed.
 pub(crate) async fn seeded(manager: &Manager, root: &Path, script: &str) -> (PathBuf, Repository) {
     let checkout = repository(root, "repo");
     let path = checkout.join("seed.sh");

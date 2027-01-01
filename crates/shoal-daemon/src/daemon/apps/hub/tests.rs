@@ -9,8 +9,6 @@ use shoal_protocol::{
 use crate::daemon::{Manager, test_support};
 use shoal_hub::test_support::linked;
 
-/// The frames the hub answers a member's `method` with, for the device
-/// `device` it vouches for, a write of `bytes`.
 async fn answered(
     manager: &Arc<Manager>,
     (method, device): (AppMethod, Option<&DeviceId>),
@@ -50,8 +48,6 @@ async fn each_device_s_own_entries_on_the_hub_are_its_own_and_shared_ones_everyo
         let first = answered(&manager, (write(scope), Some(&phone)), Some(b"{}")).await;
         let first = first.into_iter().next().unwrap().body.into_result();
         assert!(first.is_ok(), "{first:?}");
-        // The same new entry from the other device: its own is new, the
-        // shared one is there already.
         let second = answered(&manager, (write(scope), Some(&tablet)), Some(b"[]")).await;
         let second = second.into_iter().next().unwrap().body.into_result();
         assert_eq!(second.is_err(), scope == AppScope::Shared, "{second:?}");
@@ -74,8 +70,6 @@ async fn a_write_without_its_bytes_is_only_checked() {
     let checked = checked.into_iter().next().unwrap().body.into_result();
     assert!(matches!(checked, Ok(Body::Ok)), "{checked:?}");
     answered(&manager, (write(AppScope::Shared), None), Some(b"{}")).await;
-    // The entry exists now, so a write that names no revision is refused
-    // before its bytes come.
     let refused = answered(&manager, (write(AppScope::Shared), None), None).await;
     let refused = refused.into_iter().next().unwrap().body.into_result();
     let refused = refused.unwrap_err();

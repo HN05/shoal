@@ -1,5 +1,3 @@
-//! What sets read of spaces and repositories, from this machine's records
-//! and the hub's directory.
 use shoal_ids::member_ids::MemberId;
 use shoal_ids::repository_ids::RepositoryNumber;
 use shoal_protocol::hub::directory::{HubView, Listed, ListedRepository, RepositoryOrigin};
@@ -10,8 +8,6 @@ use shoal_resolver::daemon::{
     FoundRepository, RegisteredRepository, Reported, SpaceFacts, TaskFacts,
 };
 
-/// A space of this machine, which runs on `machine` and whose repository is
-/// one of `repositories`.
 pub(super) fn here(
     state: &shoal_store::State,
     space: &Space,
@@ -48,9 +44,6 @@ pub(super) fn here(
     })
 }
 
-/// The task's space `space` of this machine, with the status of the
-/// queued entry or running build that names it; none for a space without
-/// a task.
 pub(super) fn task_here(
     space: &Space,
     queued: &[QueueEntry],
@@ -64,8 +57,6 @@ pub(super) fn task_here(
     })
 }
 
-/// The task's space that another machine reported to the hub, or that
-/// waits in the hub's pool; none for a space without a task.
 pub(super) fn task_elsewhere(listed: &Listed) -> Option<TaskFacts> {
     let space = &listed.space;
     Some(TaskFacts {
@@ -76,9 +67,6 @@ pub(super) fn task_elsewhere(listed: &Listed) -> Option<TaskFacts> {
     })
 }
 
-/// The spaces of the other machines that `view` lists, with the starts
-/// that wait in the hub's pool, which listings show as spaces too, and
-/// without hidden task spaces, which they leave out.
 pub(super) fn listed(view: &HubView) -> Vec<SpaceFacts> {
     let repositories = &view.directory.repositories;
     let directory = view.directory.spaces.iter().chain(&view.directory.pooled);
@@ -87,8 +75,6 @@ pub(super) fn listed(view: &HubView) -> Vec<SpaceFacts> {
         .collect()
 }
 
-/// A space another machine reported to the hub, whose repository is one
-/// the hub lists in `repositories`.
 pub(super) fn elsewhere(listed: &Listed, repositories: &[ListedRepository]) -> SpaceFacts {
     let space = &listed.space;
     let repository = (space.repository.as_ref()).and_then(|origin| numbered(origin, repositories));
@@ -131,7 +117,6 @@ fn blockers(progress: Option<&Progress>) -> Vec<RecordedBlocker> {
     all.map(|(_, blocker)| blocker.clone()).collect()
 }
 
-/// The number the hub gave the repository of `origin`.
 fn numbered(
     origin: &RepositoryOrigin,
     repositories: &[ListedRepository],
@@ -142,9 +127,6 @@ fn numbered(
     Some(found.repository.number)
 }
 
-/// The repositories this machine registers, each with the URL it is cloned
-/// from, and those the hub lists on `own` and other machines, each once by
-/// its number with every machine that registers it.
 pub(super) fn registered(
     local: Vec<(Repository, Option<String>)>,
     own: &MemberId,

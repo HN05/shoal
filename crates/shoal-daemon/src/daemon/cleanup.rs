@@ -1,7 +1,3 @@
-//! The cleanup sweep: one pass of every automatic cleanup across the
-//! daemon's subsystems, every [`SWEEP_INTERVAL`] and whenever something
-//! wakes it. The spaces' own cleanups, and the reports of how the sweep
-//! went, are the spaces service's.
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -13,11 +9,8 @@ pub use shoal_spaces::cleanup::*;
 use super::{Manager, log};
 use crate::process::DirectoryUsers;
 
-/// One pass of every automatic cleanup. A failed step does not skip the
-/// steps after it; the error names each step that failed, in the workspace
-/// it failed in where it concerns one. The spaces' stand-in runs the
-/// spaces' steps in this order too, so a change to them changes its
-/// `sweep`.
+/// The spaces' stand-in runs the spaces' steps in this order too, so a change
+/// to them changes its `sweep`.
 pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFailures> {
     let spaces = &manager.spaces;
     manager.agents.cleanup_orphan_sessions(manager).await;
@@ -50,7 +43,6 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
         "replicas without a home",
         spaces.end_homeless_replicas(manager).await,
     );
-    // Every step that asks which processes use a worktree reads one listing.
     let users = DirectoryUsers::default();
     step("idle cleanup", sweep_idle(manager, timers, &users).await);
     step(
@@ -109,7 +101,6 @@ pub async fn sweep(manager: &Manager, timers: &mut Timers) -> Result<(), SweepFa
     failed.into_result()
 }
 
-/// Sweep once, logging and recording how it went.
 async fn sweep_and_record(manager: &Manager, timers: &mut Timers, logged: &mut LoggedFailures) {
     let result = sweep(manager, timers).await;
     let failed = logged.new_failures(&result);
@@ -120,8 +111,6 @@ async fn sweep_and_record(manager: &Manager, timers: &mut Timers, logged: &mut L
     manager.spaces.record_cleanup_run(failed).await;
 }
 
-/// Sweep every [`SWEEP_INTERVAL`], or at once when something wakes the
-/// sweep, logging each failure once while it repeats.
 pub async fn run(manager: Arc<Manager>) {
     let mut timers = Timers::default();
     let mut logged = LoggedFailures::default();

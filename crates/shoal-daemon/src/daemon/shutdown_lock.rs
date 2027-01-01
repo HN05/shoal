@@ -1,5 +1,3 @@
-//! Hold off a system shutdown with the login manager's delay lock until
-//! tracked work is saved and stopped, as `docs/design/power.md` describes.
 use std::sync::Arc;
 
 use shoal_power::shutdown::{LoginManager, connect};
@@ -13,8 +11,6 @@ pub(super) async fn run(manager: Arc<Manager>) {
     }
 }
 
-/// Delay each shutdown until tracked work is stopped, and delay the next
-/// one once a shutdown is cancelled, until announcements end.
 async fn hold(manager: &Manager, mut login: impl LoginManager) {
     loop {
         let lock = delay_shutdown(manager, &login).await;
@@ -32,8 +28,6 @@ async fn hold(manager: &Manager, mut login: impl LoginManager) {
     }
 }
 
-/// Take the delay lock, telling the user when the login manager refuses it,
-/// since shutdowns then stop work only through their signals.
 async fn delay_shutdown<L: LoginManager>(manager: &Manager, login: &L) -> Option<L::Lock> {
     match login.delay_shutdown().await {
         Ok(lock) => Some(lock),
@@ -50,7 +44,6 @@ async fn delay_shutdown<L: LoginManager>(manager: &Manager, login: &L) -> Option
     }
 }
 
-/// Wait for the announcement `starting`; false if announcements end first.
 async fn announced(login: &mut impl LoginManager, starting: bool) -> bool {
     loop {
         match login.announcement().await {

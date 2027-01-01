@@ -1,5 +1,3 @@
-//! Replays the traces of `specs/completion.qnt` against a temporary daemon,
-//! as `docs/design/states.md#replaying-completion-through-the-daemon` says.
 use std::{collections::BTreeMap, sync::Arc};
 
 use anyhow::{Context, Result, bail};
@@ -47,8 +45,6 @@ pub fn actions() -> [(&'static str, AwaitedAction<Code>); 7] {
     ]
 }
 
-/// A temporary daemon, with the daemon's space of each space of the model
-/// and the threads each opened.
 pub struct Code {
     _root: tempfile::TempDir,
     manager: Arc<Manager>,
@@ -64,8 +60,6 @@ impl Code {
         Ok((name, id.clone()))
     }
 
-    /// Each space's blocker is a PR of its own, so clearing one leaves the
-    /// other's.
     fn blocker(name: &str) -> String {
         format!("https://github.com/team/{name}/pull/1")
     }
@@ -98,7 +92,6 @@ fn start() -> LocalBoxFuture<'static, Result<Code>> {
     .boxed_local()
 }
 
-/// The lead chat and the workspace below it, recorded without agents.
 fn init<'a>(code: &'a mut Code, _: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
     async move {
         let (manager, repository) = (&code.manager, Some(&code.repository));
@@ -119,8 +112,6 @@ fn init<'a>(code: &'a mut Code, _: &'a Picks) -> LocalBoxFuture<'a, Result<()>> 
     .boxed_local()
 }
 
-/// The space's agent records the blocker, as `shoal progress --add-blocker`
-/// asks.
 fn blocker_added<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
     async move {
         let (name, id) = code.space(picks)?;
@@ -138,7 +129,6 @@ fn blocker_added<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a,
     .boxed_local()
 }
 
-/// The blocker's PR merges, as the blocker pass finds it.
 fn blockers_clear<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
     async move {
         let (name, _) = code.space(picks)?;
@@ -153,7 +143,6 @@ fn blockers_clear<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a
     .boxed_local()
 }
 
-/// The space's agent asks its coordinator, here the user.
 fn thread_opens<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
     async move {
         let (name, id) = code.space(picks)?;
@@ -178,8 +167,7 @@ fn thread_opens<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, 
     .boxed_local()
 }
 
-/// The space resolves every thread it opened that waits, as answered: the
-/// model keeps one flag for the space's waiting threads.
+/// The model keeps one flag for the space's waiting threads.
 fn thread_answered<'a>(code: &'a mut Code, picks: &'a Picks) -> LocalBoxFuture<'a, Result<()>> {
     async move {
         let (name, id) = code.space(picks)?;
@@ -267,8 +255,6 @@ impl Code {
         })
     }
 
-    /// Whether completion closed a thread the space opened, read from the
-    /// thread's resolution.
     async fn closed_by_done(&self, name: &str) -> Result<bool> {
         let completion = Outcome::Closed {
             cause: CloseCause::Completion,

@@ -1,5 +1,3 @@
-//! What resolving a selector reads of the subsystems that own each kind's
-//! records.
 use std::path::Path;
 
 use anyhow::Result;
@@ -68,8 +66,6 @@ impl Daemon for Manager {
     }
 }
 
-/// What `found` gave, or none where it refused what it looked for as
-/// absent.
 fn unless_absent<T>(found: Result<T>) -> Result<Option<T>> {
     match found {
         Ok(found) => Ok(Some(found)),
@@ -78,8 +74,6 @@ fn unless_absent<T>(found: Result<T>) -> Result<Option<T>> {
     }
 }
 
-/// A space found here or on another machine; one there has no
-/// repository of this machine's.
 fn found_space(located: Located) -> FoundSpace {
     match located {
         Located::Here(space) => FoundSpace {
@@ -120,8 +114,6 @@ fn found_machine(member: Member) -> FoundMachine {
     }
 }
 
-/// The hub's view `asked` gave, and why it gave none where the hub could
-/// not be asked.
 fn reached(asked: Result<Option<HubView>>) -> (Option<HubView>, Option<String>) {
     match asked {
         Ok(view) => (view, None),
@@ -129,14 +121,11 @@ fn reached(asked: Result<Option<HubView>>) -> (Option<HubView>, Option<String>) 
     }
 }
 
-/// The repository `id` of this machine, as a request names it.
 fn checkout(id: &RepositoryId) -> RepoTarget {
     RepoTarget::from(ItemContext::Checkout(id.clone()))
 }
 
 impl Manager {
-    /// Every space `caller` reads here, and those the hub lists on the
-    /// other machines; only this machine's while the hub cannot be asked.
     async fn readable_spaces(&self, caller: &Caller) -> Result<Reached<SpaceFacts>> {
         let here = (self.spaces)
             .listed_spaces(self, caller, Question::Read)
@@ -144,8 +133,6 @@ impl Manager {
         let (view, unreachable) = reached(self.hub.hub_view(self, caller, Question::Read).await);
         let repositories = self.repositories.list();
         let own = self.own_machine().await?;
-        // A hidden task space, such as a seed build's, is in no set, as in
-        // no listing.
         let state = self.store.state();
         let mut found: Vec<SpaceFacts> = (here.iter())
             .filter(|space| !space.hidden)
@@ -158,8 +145,6 @@ impl Manager {
         })
     }
 
-    /// This machine's ID among the machines that selectors number, which
-    /// holds while the hub cannot be reached.
     async fn own_machine(&self) -> Result<MemberId> {
         self.hub.selectable_here(self).await
     }
@@ -187,7 +172,6 @@ impl Manager {
         Ok(located.map(found_space))
     }
 
-    /// The task's space `selector` names, here or on another machine.
     async fn task_space(&self, selector: SpaceSelector) -> Result<Option<TaskFacts>> {
         let located = self.spaces.space_with_task_anywhere(self, &selector).await;
         Ok(match unless_absent(located)? {

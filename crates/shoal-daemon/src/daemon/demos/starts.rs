@@ -1,6 +1,3 @@
-//! What starting a demo needs of the rest of the daemon: the space's
-//! settings, its simulator, its coordinator and the worker that places the
-//! demo through a terminal host.
 use shoal_coordination::alerts::Outgoing;
 use std::process::Stdio;
 
@@ -56,7 +53,6 @@ impl Alerts for Manager {
 }
 
 impl Hosts for Manager {
-    /// A test daemon's faked workers place nothing.
     fn place_demo(&self, placement: Placement) -> Result<()> {
         if self.operations.fakes() {
             return Ok(());
