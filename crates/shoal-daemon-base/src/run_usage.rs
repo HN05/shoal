@@ -176,7 +176,7 @@ impl StoredRun {
 }
 
 /// What tells runs apart whose peaks one estimate reads.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RunKey {
     /// A CI job, by its workflow, its job name and the labels it asked its

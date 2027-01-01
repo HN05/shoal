@@ -1,10 +1,10 @@
 use shoal_daemon_base::run_usage::{RunHistory, RunKey, RunUsage};
 use shoal_protocol::{priority::Priority, rank::Tier};
-use shoal_schedule::{feedback::Action, ranking::Ranking};
+use shoal_schedule::{feedback::Action, plan::Kind, ranking::Ranking};
 
 use super::reacting::Leave;
 use super::*;
-use crate::queue::replay::{Estimates, RunOf, STEP, Swap};
+use crate::queue::replay::{Estimates, Policy, Reaction, RunOf, STEP, Swap};
 
 const GIB: u64 = 1 << 30;
 
@@ -430,7 +430,9 @@ fn a_paused_build_is_planned_for_what_is_left_of_its_run() {
     };
     let mut machine = machine_after(minutes(20), curve, build);
     let planned = |machine: &Machine| {
-        let need = (machine.waiting(&machine.work[0], &mut Default::default())).need;
+        let mut planned = Default::default();
+        machine.make_forecasts(&[], &mut planned);
+        let need = machine.waiting(&machine.work[0], &mut planned).need;
         let peak = need.demand.memory.likely.highest();
         (need.lasts.expect("a foretold end"), peak)
     };
@@ -445,4 +447,67 @@ fn a_paused_build_is_planned_for_what_is_left_of_its_run() {
 
     assert!(rest < whole, "{rest:?} of {whole:?}");
     assert!(peak_left < peak, "{peak_left} of {peak}");
+}
+
+#[test]
+fn a_job_this_machine_bids_for_keeps_its_forecast_until_it_runs() {
+    let key = RunKey::CiJob {
+        workflow: "ci.yml".into(),
+        name: "rust".into(),
+        labels: vec!["shoal".into()].into(),
+    };
+    let curve = curve_of(later_peak(20));
+    let run = RunOf {
+        repository: "repo".into(),
+        key,
+        arguments: None,
+    };
+    let job = Arrival {
+        kind: WaitKind::Job,
+        run: Some(run.clone()),
+        curve: RunCurve::of(&curve),
+        peak: 4 * GIB,
+        estimate: Some(8 * GIB),
+        pooled: true,
+        ..command(State::queued(UnixTime::EPOCH)).arrival
+    };
+    let id = job.id.clone();
+    let reaction = Reaction {
+        forecasting: 2 * STEP,
+        ..Reaction::default()
+    };
+    let machine = machine_after(Duration::from_secs(20 * 60), curve, job.clone());
+    let mut machine = Machine {
+        ahead: Default::default(),
+        ..machine
+    }
+    .under(Policy::Planned, reaction);
+    machine.offer(job, 2);
+    // What the bid counts at, and whether a forecast says so.
+    let counts = |machine: &Machine| {
+        let planned = machine.planned.as_ref().expect("planned starts");
+        let running = machine.planned_running(&Default::default(), planned);
+        let [bid] = running.as_slice() else {
+            panic!("{running:?}");
+        };
+        (bid.need.demand.memory.likely.highest(), bid.kind)
+    };
+
+    machine.step(&Ranking, STEP);
+    assert!(machine.bids().contains_key(&id));
+    let (without, kind) = counts(&machine);
+    assert_eq!(kind, Kind::Unfamiliar);
+    assert!(without >= 4 * GIB, "{without}");
+
+    for _ in 0..3 {
+        machine.step(&Ranking, STEP);
+    }
+    assert!(machine.bids().contains_key(&id));
+    assert_eq!(counts(&machine).1, Kind::Build);
+
+    machine.grant(&id, Some(Duration::from_secs(20 * 60)));
+    machine.step(&Ranking, STEP);
+    machine.step(&Ranking, STEP);
+    let planned = machine.planned.as_ref().expect("planned starts");
+    assert!(!planned.keeps(&run));
 }

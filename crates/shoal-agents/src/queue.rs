@@ -19,6 +19,7 @@ pub mod expiry;
 pub mod failures;
 pub(crate) mod firings;
 mod forecast;
+pub mod foretold;
 pub mod gate;
 pub mod givers;
 pub mod held_jobs;

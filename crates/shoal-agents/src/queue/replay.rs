@@ -1,7 +1,7 @@
 use std::{collections::HashMap, time::Duration};
 
 use serde::Serialize;
-use shoal_daemon_base::run_usage::{Asked, RunHistory, RunKey};
+use shoal_daemon_base::run_usage::RunHistory;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId, space_ids::SpaceId};
 use shoal_protocol::{
     priority::Priority,
@@ -23,6 +23,7 @@ pub mod recording;
 pub mod report;
 mod seeds;
 
+pub use super::foretold::RunOf;
 pub use curve::RunCurve;
 pub use reaction::{Follows, Policy, Reaction};
 pub use report::{
@@ -198,22 +199,6 @@ impl Arrival {
             .zip(reached)
             .and_then(|(curve, reached)| curve.cpu_at(reached));
         cpu.map_or(0, u64::from)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunOf {
-    pub repository: RepositoryId,
-    pub key: RunKey,
-    pub arguments: Option<bool>,
-}
-
-impl RunOf {
-    fn asked(&self) -> Asked<'_> {
-        Asked {
-            key: &self.key,
-            arguments: self.arguments,
-        }
     }
 }
 

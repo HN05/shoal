@@ -515,7 +515,7 @@ pub(super) struct Machine {
     reaction: Reaction,
     learned: Option<Learned>,
     /// What `Policy::Planned` places the waiting builds by.
-    forecasts: Option<planned::Forecasts>,
+    planned: Option<planned::Planned>,
     following: HashMap<QueueEntryId, Vec<(Duration, Arrival)>>,
 }
 
@@ -547,7 +547,7 @@ impl Machine {
             overlapping: overlap::Overlapping::default(),
             reaction: Reaction::default(),
             learned: None,
-            forecasts: None,
+            planned: None,
             following: HashMap::new(),
         }
         .holding_followers()
@@ -557,7 +557,7 @@ impl Machine {
         Self {
             reaction,
             learned: (policy == Policy::Feedback).then(Learned::default),
-            forecasts: (policy == Policy::Planned).then(planned::Forecasts::default),
+            planned: (policy == Policy::Planned).then(planned::Planned::default),
             ..self
         }
     }
@@ -614,10 +614,12 @@ impl Machine {
             None => {
                 self.end_long_pauses();
                 self.protect(scheduler);
-                let pass = match self.forecasts.take() {
-                    Some(mut forecasts) => {
-                        let pass = self.planned_pass(scheduler, &mut forecasts);
-                        self.forecasts = Some(forecasts);
+                let ended = self.estimator.take_recorded();
+                let pass = match self.planned.take() {
+                    Some(mut planned) => {
+                        planned.recorded(&ended, self.now);
+                        let pass = self.planned_pass(scheduler, &mut planned);
+                        self.planned = Some(planned);
                         pass
                     }
                     None => self.pass(scheduler),

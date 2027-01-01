@@ -15,12 +15,14 @@ use shoal_protocol::{
 
 use crate::capacity::JobCost;
 
-use super::{Arrival, Estimates};
+use super::{Arrival, Estimates, RunOf};
+use crate::queue::foretold::Foretold;
 
 pub(super) struct Estimator {
     estimates: Estimates,
     history: HashMap<RepositoryId, RunHistory>,
     ran: HashSet<QueueEntryId>,
+    recorded: Vec<RunOf>,
 }
 
 /// A stopped arrival runs again from its start as the same request.
@@ -61,6 +63,7 @@ impl Estimator {
             estimates,
             history,
             ran: HashSet::new(),
+            recorded: Vec::new(),
         }
     }
 
@@ -97,6 +100,11 @@ impl Estimator {
     pub(super) fn forecast(&self, arrival: &Arrival) -> Option<Forecast> {
         let run = arrival.run.as_ref()?;
         Some(self.history.get(&run.repository)?.forecast(run.asked()))
+    }
+
+    pub(super) fn foretold(&self, run: &RunOf) -> Option<Foretold> {
+        let forecast = self.history.get(&run.repository)?.forecast(run.asked());
+        Foretold::before_start(&forecast.outlook())
     }
 
     pub(super) fn runs_of(&self, repository: &RepositoryId) -> Option<&RunHistory> {
@@ -150,5 +158,11 @@ impl Estimator {
         let history = self.history.entry(run.repository.clone()).or_default();
         let lesson = history.lesson(&run.key, &usage);
         history.record(&run.key, &RunUsage { lesson, ..usage });
+        self.recorded.push(run.clone());
+    }
+
+    /// The runs recorded since the last call.
+    pub(super) fn take_recorded(&mut self) -> Vec<RunOf> {
+        std::mem::take(&mut self.recorded)
     }
 }

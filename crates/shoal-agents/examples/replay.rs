@@ -197,6 +197,9 @@ fn options(mut args: impl Iterator<Item = String>) -> Result<Options> {
                     bail!("--pause-frees is a share between 0 and 1");
                 }
             }
+            "--forecasting-seconds" => {
+                reaction.forecasting = Duration::from_secs(value()?.parse()?);
+            }
             "--tokens" => reaction.tokens = true,
             "--ramped" => ramped = true,
             "--follow" => follow = true,

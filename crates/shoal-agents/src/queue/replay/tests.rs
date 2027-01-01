@@ -1,7 +1,7 @@
 use super::*;
 use crate::queue::waits::{Hold, QueueWait, Started, WaitRank};
 use proptest::prelude::*;
-use shoal_daemon_base::run_usage::RunUsage;
+use shoal_daemon_base::run_usage::{RunKey, RunUsage};
 use shoal_protocol::runs::CommandKey;
 use shoal_schedule::exclusive::WhenBusy;
 use std::collections::BTreeMap;

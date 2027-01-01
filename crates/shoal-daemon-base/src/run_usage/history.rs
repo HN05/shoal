@@ -103,11 +103,6 @@ impl RunHistory {
         self.followed.iter().map(|(key, _)| key.clone()).collect()
     }
 
-    /// How many runs of `key` it holds.
-    pub fn runs_of(&self, key: &RunKey) -> usize {
-        self.followed(key).count()
-    }
-
     /// How many runs it holds, which grows as runs end.
     pub fn runs(&self) -> usize {
         self.followed.iter().map(|(_, runs)| runs.len()).sum()

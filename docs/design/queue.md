@@ -731,6 +731,18 @@ still follows [Bookings](#bookings) above.
   fits. One whose likely demand is larger than the machine starts once no
   other build runs. From its due time on, and while there is none, nothing
   passes it.
+- **Forecasts ahead of the pass.** A pass reads what was foretold before it
+  and waits for none. Forecasts are made for the waiting builds one after
+  another: first those that have none, in the queue's order, then those whose
+  own runs ended, then those of other runs in the repository. Runs that end
+  within five seconds renew a forecast once. An old one counts until the new
+  one is there, also where making that fails, which is tried again after a
+  minute. Nothing stores them, since the recorded runs give them again after a
+  restart. A new one has admission plan again only if an amount in some step
+  or a time changed by more than a twentieth.
+- **No forecast yet.** The entry counts at its estimate, without a known end,
+  under the rule for builds without a forecast. A bid for a pooled CI job
+  counts the same, and its forecast is kept until the bid is settled.
 - **Renewals of overdue work.** They move no due time. A demand within a
   twentieth of the one planned before changes nothing. Once it rises further,
   what already passed the entry may hold it up. From then on, unless its due
@@ -787,6 +799,8 @@ They ask for each forecast at the jobs admission counts: one before a build
 starts, and those it has once it runs.
 
 A job that the CPU holds back leaves its planned room to other builds.
+
+`--forecasting-seconds` sets how long each forecast takes to make.
 
 A stop counts as foreseen when the estimates of the running work, without
 margins, already passed the machine's memory as the stopped run started.

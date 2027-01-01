@@ -80,7 +80,7 @@ fn a_stream_of_later_jobs_leaves_a_booked_build_its_start() {
 /// no more do, and it starts when the two that did have ended.
 #[test]
 fn a_stream_of_later_jobs_delays_a_build_only_until_it_is_overdue() {
-    let mut arrivals = vec![build("large", 60, 17, minutes(10))];
+    let mut arrivals = vec![build("large", 60, 18, minutes(10))];
     arrivals.extend((0..6_i64).map(|n| Arrival {
         tier: Tier::Finishing,
         runs_for: Some(minutes(20)),
@@ -209,6 +209,53 @@ fn a_run_s_own_figures_say_nothing_before_it_starts() {
         long[0] >= minutes(30).as_secs() && long == [long[0]; 3],
         "{long:?}"
     );
+}
+
+fn forecasting_for(forecasting: Duration, recording: Recording) -> Recording {
+    Recording {
+        reaction: Reaction {
+            forecasting,
+            ..Reaction::default()
+        },
+        ..recording
+    }
+}
+
+/// As after a restart: every build waits, and none has a forecast yet.
+#[test]
+fn builds_wait_no_longer_for_forecasts_than_those_take_to_make() {
+    let builds = || (0..6).map(|n| build(&format!("build {n}"), 0, 3, minutes(10)));
+    let each = Duration::from_secs(20);
+    let waits = |forecasting| {
+        let recording = forecasting_for(forecasting, foretold(20, builds().collect()));
+        planned(recording).waits.by_kind[&WaitKind::Command]
+    };
+
+    assert_eq!(waits(Duration::ZERO).max, 0);
+    let late = waits(each);
+    assert!(late.max <= 6 * each.as_secs(), "{late:?}");
+}
+
+/// The forecast of the large build takes an hour to make. Until then it counts
+/// at its estimate, so it waits for the running build to end rather than start
+/// as if it needed nothing.
+#[test]
+fn a_build_without_a_forecast_yet_counts_at_its_estimate() {
+    let arrivals = vec![
+        build("lint", 0, 12, minutes(30)),
+        build("large", 60, 18, minutes(10)),
+    ];
+    let recording = forecasting_for(minutes(60), foretold(20, arrivals));
+
+    let report = planned(recording);
+
+    let waited = longest_wait(&report, WaitKind::Command);
+    assert!(
+        (minutes(28).as_secs()..=minutes(30).as_secs()).contains(&waited),
+        "{}",
+        report.render()
+    );
+    assert_eq!((report.stops, report.finished), (0, 2));
 }
 
 /// Memory outside Shoal leaves too little for the build's estimate for an

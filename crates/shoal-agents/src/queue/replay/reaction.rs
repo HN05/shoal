@@ -20,6 +20,8 @@ pub struct Reaction {
     pub paging: Option<u64>,
     pub pause_frees: f64,
     pub tokens: bool,
+    /// How long each forecast takes to make, one after another.
+    pub forecasting: Duration,
 }
 
 impl Default for Reaction {
@@ -29,6 +31,7 @@ impl Default for Reaction {
             paging: None,
             pause_frees: 1.0,
             tokens: false,
+            forecasting: Duration::ZERO,
         }
     }
 }

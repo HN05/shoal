@@ -44,6 +44,8 @@ def replay_command(copy, options):
         command += ["--policy", options.policy]
     if options.delay_seconds is not None:
         command += ["--delay-seconds", str(options.delay_seconds)]
+    if options.forecasting_seconds is not None:
+        command += ["--forecasting-seconds", str(options.forecasting_seconds)]
     if options.paging_mib is not None:
         command += ["--paging-mib", str(options.paging_mib)]
     if options.pause_frees is not None:
@@ -96,6 +98,8 @@ def add_reaction_options(parser):
     does at once."""
     parser.add_argument("--delay-seconds", type=int,
                         help="how long a pause or stop takes to free memory")
+    parser.add_argument("--forecasting-seconds", type=int,
+                        help="how long planned starts take to make each forecast, one after another")
     parser.add_argument("--paging-mib", type=int,
                         help="the MiB a second that move between RAM and swap; "
                              "without it a pause moves all at once")

@@ -87,6 +87,7 @@ const COLD: Shared = Shared {
         paging: None,
         pause_frees: 1.0,
         tokens: false,
+        forecasting: Duration::ZERO,
     },
 };
 
@@ -187,6 +188,7 @@ fn judging_an_overlap_saves_time_or_loses_a_bounded_amount_of_work() {
                     paging,
                     pause_frees,
                     tokens: false,
+                    forecasting: Duration::ZERO,
                 },
                 ..COLD
             };
