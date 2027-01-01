@@ -1,6 +1,3 @@
-//! The slow record: the daemon's last slow units of work, kept in memory,
-//! each also written to the log. `docs/design/daemon.md` says what it
-//! keeps and why.
 use std::{collections::VecDeque, sync::Mutex, time::Duration};
 
 use shoal_ids::space_ids::SpaceId;
@@ -24,11 +21,8 @@ mod running;
 pub(crate) mod test_support;
 mod units;
 
-/// How many slow units the record keeps, dropping the oldest.
 const KEPT: usize = 1000;
 
-/// The last slow units, oldest first, and how their log lines are limited.
-/// The daemon keeps one, which every service that times its work shares.
 #[derive(Default)]
 pub struct SlowRecord {
     units: Mutex<VecDeque<SlowUnit>>,
@@ -37,7 +31,6 @@ pub struct SlowRecord {
 }
 
 impl SlowRecord {
-    /// Keep `unit` and log it when `total` passes the threshold.
     fn finish(&self, unit: Unit, space: Option<SpaceId>, total: Duration, tally: &Tally) {
         if total <= THRESHOLD {
             return;
@@ -49,7 +42,6 @@ impl SlowRecord {
         self.push(slow);
     }
 
-    /// Keep `slow`, as a slow unit of work is kept.
     #[cfg(any(test, feature = "test-support"))]
     pub fn keep(&self, slow: SlowUnit) {
         self.push(slow);
@@ -63,19 +55,14 @@ impl SlowRecord {
         units.push_back(slow);
     }
 
-    /// The units that act for `space` now and take long, the oldest first,
-    /// except the one that asks.
     pub fn running_for(&self, space: &SpaceId) -> Vec<RunningUnit> {
         self.running.of_space(space)
     }
 
-    /// The units it keeps, the newest first.
     pub fn newest_first(&self) -> Vec<SlowUnit> {
         self.read(None, |_| true)
     }
 
-    /// The units that ended at or after `since`, the newest first, of
-    /// those that act for no space or for a space `reaches` accepts.
     pub fn read(
         &self,
         since: Option<UnixTime>,

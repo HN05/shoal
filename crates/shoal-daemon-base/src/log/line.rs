@@ -1,4 +1,3 @@
-//! A log line: the event's local time, level and message, with its fields.
 use std::fmt;
 
 use tracing::{Event, Subscriber};
@@ -10,12 +9,8 @@ use tracing_subscriber::{
 
 use crate::time::UnixTime;
 
-/// The prefix of the targets of Shoal's own events, which each of its
-/// crates' names starts with.
 pub(super) const OWN_TARGETS: &str = "shoal";
 
-/// Writes an event as `<local time> <LEVEL> <message> <field>=<value>…`,
-/// naming the target of a library's event before its message.
 pub(super) struct Line;
 
 impl<S, N> FormatEvent<S, N> for Line

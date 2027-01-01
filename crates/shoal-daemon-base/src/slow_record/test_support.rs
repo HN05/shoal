@@ -5,9 +5,6 @@ use shoal_protocol::{running_units::UnitWait, slow_units::UnitKind};
 
 use super::{SlowRecord, THRESHOLD, Unit};
 
-/// What the record shows a request that runs `waits` to wait for, once it ran
-/// for long after `ready`, beside the pass `removal`, which runs `holds` and
-/// starts first.
 pub(crate) async fn waits_beside(
     holds: impl Future<Output = Infallible>,
     waits: impl Future<Output = Infallible>,

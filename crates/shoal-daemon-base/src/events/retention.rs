@@ -32,7 +32,6 @@ pub async fn plan(state: Arc<State>, retention: &dyn Retention, now: UnixTime) -
     }
 }
 
-/// Return the space whose events changed so the view can refresh its name.
 pub async fn forget_batch(store: &Store, space: &Expired) -> Result<Option<SpaceId>> {
     let space = space.clone();
     store
@@ -55,9 +54,6 @@ pub async fn expire_shoal(store: &Store, kept_from: UnixTime) -> Result<()> {
     Ok(())
 }
 
-/// Drop each space's events past the journal's bound, a batch in each
-/// write, and return the spaces whose user has not heard yet that they
-/// reached it. Each pass that drops events logs it.
 pub async fn bound(store: &Store) -> Result<Vec<bound::Reached>> {
     let past = store
         .read_log(|db| bound::past_bound(db, bound::BOUND))
@@ -77,7 +73,6 @@ pub async fn bound(store: &Store) -> Result<Vec<bound::Reached>> {
     Ok(bound::unalerted(&store.state()))
 }
 
-/// Record that the user heard that the space `id` reached the bound.
 pub async fn alerted(store: &Store, id: SpaceId) -> Result<()> {
     store
         .write(move |tx| {

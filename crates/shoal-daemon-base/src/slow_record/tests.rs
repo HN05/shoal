@@ -11,7 +11,6 @@ fn millis(ms: u64) -> Duration {
     Duration::from_millis(ms)
 }
 
-/// The units `record` keeps whose subject is `subject`.
 fn kept(record: &SlowRecord, subject: &str) -> Vec<SlowUnit> {
     (record.newest_first().into_iter())
         .filter(|unit| unit.subject == subject)

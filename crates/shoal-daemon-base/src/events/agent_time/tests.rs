@@ -4,7 +4,6 @@ use crate::store::Store;
 use shoal_protocol::state::ExecutionState;
 use shoal_store::test_support::seeds;
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -14,8 +13,6 @@ async fn store() -> (tempfile::TempDir, Store) {
     (temp, store)
 }
 
-/// Record that the agent of `execution` in the space `space`, of `mode`,
-/// started or ended as `kind` says, at the second `at`.
 fn journal(
     db: &shoal_store::Write<'_>,
     space: &str,
@@ -38,20 +35,15 @@ fn journal(
     shoal_store::test_support::journal::retime_newest(db, at).unwrap();
 }
 
-/// Record that the execution `id` of the space `space` runs now.
 fn runs(db: &shoal_store::Write<'_>, space: &str, id: &str) {
     seeds::bare_execution(db, id, &SpaceId::from(space), ExecutionState::Running).unwrap();
 }
 
-/// How long `time` says agents of `repository` ran in `mode`.
 fn ran(time: &AgentTime, repository: &str, mode: &str) -> Option<u64> {
     let key = (RepositoryId::from(repository), Some(ModeName::from(mode)));
     time.get(&key).map(Duration::as_secs)
 }
 
-/// How long agents ran between the seconds 1000 and 2000, of the agent
-/// events `journaled` records in the workspaces `a` and `b` of `repo` and
-/// `c` of `other`.
 async fn running(journaled: impl FnOnce(&shoal_store::Write<'_>) + Send + 'static) -> AgentTime {
     let (_temp, store) = store().await;
     store

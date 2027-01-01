@@ -13,7 +13,6 @@ use shoal_store::{
 use std::path::Path;
 use std::time::Duration;
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -25,7 +24,6 @@ async fn store() -> (tempfile::TempDir, Store) {
     )
 }
 
-/// The spaces with events, in the order of their first one.
 fn spaces(db: &Connection) -> Result<Vec<String>> {
     let mut spaces = Vec::new();
     for entry in shoal_store::test_support::journal::entries(db)? {
@@ -164,7 +162,6 @@ async fn expiry_resumes_after_a_snapshot_and_restart() -> Result<()> {
     Ok(())
 }
 
-/// The events of `space` after `cursor`, and whether others may be deleted.
 async fn unwatched(store: &Store, space: &str, cursor: i64) -> Result<(Vec<i64>, bool)> {
     let kinds = vec![EventKind::Renamed];
     let cursor = EventCursor::new(cursor);
@@ -203,8 +200,6 @@ async fn a_watch_may_lack_events_only_where_retention_deleted_some_after_its_cur
             "{at}"
         );
     }
-    // It kept the event at the first cursor. Nothing tells of the second,
-    // where the space has none.
     assert_eq!(
         unwatched(&store, "live", live[0]).await?,
         (vec![live[1]], false)

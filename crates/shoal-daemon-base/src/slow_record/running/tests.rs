@@ -15,8 +15,6 @@ fn request() -> Unit {
     Unit::new(UnitKind::Request, "convert").acting_for(Some(space()))
 }
 
-/// What the record shows for the space after a while in which `work`, a
-/// request for it, still runs.
 async fn shown_during(
     record: &SlowRecord,
     unit: Unit,

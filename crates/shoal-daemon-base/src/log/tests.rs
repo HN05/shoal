@@ -10,7 +10,6 @@ use super::{Levels, SLOW, subscriber::subscriber};
 use crate::slow_record::{SlowRecord, Unit, waits_for};
 use shoal_protocol::{running_units::UnitName, slow_units::UnitKind};
 
-/// What a subscriber wrote, shared with the writers it makes.
 #[derive(Clone, Default)]
 struct Written(Arc<Mutex<Vec<u8>>>);
 
@@ -26,7 +25,6 @@ impl Write for Written {
 }
 
 impl Written {
-    /// Each line without its local date and time.
     fn lines(&self) -> Vec<String> {
         let text = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
         (text.lines())
@@ -47,7 +45,6 @@ impl Write for Full {
     }
 }
 
-/// Run `log` under a subscriber at `levels`, returning the lines it wrote.
 fn logged(levels: DaemonLog, log: impl FnOnce(&Levels)) -> Vec<String> {
     let written = Written::default();
     let out = written.clone();

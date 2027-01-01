@@ -5,7 +5,6 @@ use anyhow::{Context, Result};
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -32,7 +31,6 @@ async fn an_agent_ends_once_whether_a_stop_or_its_exit_reports_it() {
     let recorded = [
         (EventKind::AgentStarted, agent("e1", None)),
         (EventKind::AgentStopped, agent("e1", None)),
-        // The wrapper of the stopped agent then ends.
         (EventKind::AgentStopped, agent("e1", None)),
         (EventKind::AgentExited, agent("e1", Some(0))),
         (EventKind::AgentStarted, agent("e1", None)),
@@ -345,7 +343,6 @@ fn each_writer_s_events_decode_and_round_trip() -> Result<()> {
     Ok(())
 }
 
-/// The record of the journal's first event of `kind`, as JSON.
 fn recorded(db: &rusqlite::Connection, kind: &str) -> Result<serde_json::Value> {
     let entries = shoal_store::test_support::journal::entries(db)?;
     let entry = (entries.into_iter())
@@ -354,7 +351,6 @@ fn recorded(db: &rusqlite::Connection, kind: &str) -> Result<serde_json::Value> 
     Ok(serde_json::to_value(&entry.record)?)
 }
 
-/// Every event of a space the journal keeps, oldest first.
 fn space_events(db: &rusqlite::Connection) -> Result<Vec<EventDetails>> {
     let entries = shoal_store::test_support::journal::entries(db)?;
     Ok((entries.iter())

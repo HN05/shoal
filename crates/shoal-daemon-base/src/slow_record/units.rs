@@ -1,5 +1,3 @@
-//! Units of work: timing each, with the space it acts for, and keeping
-//! the slow ones in the record.
 pub use shoal_protocol::profile::ActsFor;
 
 use futures_util::future::BoxFuture;
@@ -12,31 +10,22 @@ use tokio::time::Instant;
 
 use super::SlowRecord;
 
-/// A unit of work about to run.
 pub struct Unit {
     pub kind: UnitKind,
     pub subject: String,
     pub counted: Counted,
-    /// The space it acts for, when known before it runs.
     pub space: Option<SpaceId>,
-    /// The space it acts for, once its work learns it.
     pub learned: ActsFor,
     waits: UnitWaits,
-    /// Who it acts for when nothing names its space, such as its scoped
-    /// caller, read only once it was slow.
     pub owner: Option<Owner>,
 }
 
-/// The lookup of the space a unit acts for when nothing named it.
 pub type Owner = BoxFuture<'static, Option<SpaceId>>;
 
-/// Which time of a unit counts toward the threshold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Counted {
-    /// The time it took.
     Elapsed,
-    /// Only the time of its own steps, for a unit that keeps a connection
-    /// open, such as a wait or a stream.
+    /// For a unit that keeps a connection open, such as a wait or a stream.
     OwnSteps,
 }
 
@@ -63,7 +52,6 @@ impl Unit {
         }
     }
 
-    /// A pass of the background loop `name`.
     pub fn pass(name: &str) -> Self {
         Self::new(UnitKind::Pass, name)
     }
@@ -100,8 +88,6 @@ pub struct Timing {
 }
 
 impl Timing {
-    /// Each part of the unit contributes to the same tally. Elapsed time
-    /// includes the interval between parts.
     pub async fn run<F: Future>(&mut self, span: &Option<Span>, work: F) -> F::Output {
         // Boxing the work keeps nested units within a debug worker's stack.
         let tally = std::mem::take(&mut self.tally);
@@ -114,7 +100,6 @@ impl Timing {
 
 impl SlowRecord {
     pub async fn timed<F: Future>(&self, unit: Unit, span: &Option<Span>, work: F) -> F::Output {
-        // Boxed as the timed work is.
         let work = Box::pin(self.running.run(&unit, work));
         let mut timing = unit.start();
         let output = timing.run(span, work).await;
@@ -140,7 +125,6 @@ impl SlowRecord {
         self.finish(unit, space, total, &tally);
     }
 
-    /// [`Self::timed`] for a pass of the background loop `name`, without a span.
     pub async fn pass<F: Future>(&self, name: &str, work: F) -> F::Output {
         self.timed(Unit::pass(name), &None, work).await
     }

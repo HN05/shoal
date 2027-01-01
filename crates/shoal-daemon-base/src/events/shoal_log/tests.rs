@@ -11,8 +11,6 @@ use shoal_protocol::state::AgentState;
 use shoal_protocol::test_support;
 use shoal_store::{journal, test_support::seeds};
 
-/// Record the live workspace `plan`, and the journal of `fix`, removed by
-/// cleanup and restored, between Shoal's own events.
 fn journal(db: &shoal_store::Write<'_>) -> anyhow::Result<()> {
     seeds::ready_workspace(db, "repo", "plan", "plan")?;
     let shoal = |kind, change: fn(&mut ShoalEventDetails)| {
@@ -59,7 +57,6 @@ fn created() -> SpaceEvent {
     }
 }
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -71,7 +68,6 @@ async fn store() -> (tempfile::TempDir, Store) {
     )
 }
 
-/// Each entry as its space's name and kind, or Shoal's kind alone.
 fn lines(entries: &[LogEntry]) -> Vec<String> {
     entries
         .iter()

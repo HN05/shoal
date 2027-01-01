@@ -1,5 +1,3 @@
-//! The journal of events, which `docs/design/daemon.md` describes.
-
 use crate::model::EventCause;
 use anyhow::{Context as _, Result, bail, ensure};
 use rusqlite::Connection;
@@ -18,10 +16,6 @@ use shoal_protocol::events::{ItemActivityEvent, ItemActivityUpdate, ItemEvent, L
 use shoal_store::journal::{self, JournalRecord};
 use shoal_store::log::{self as change_log, EntryClass, Query, Sequence};
 
-/// The event a journal entry of the log holds, with its sequence number as
-/// its journal ID and its time. Its kind says which record it holds: file
-/// events carry the space's identity in place of its fields, and Shoal's
-/// own events no space.
 fn decode(entry: change_log::Entry) -> Result<EventItem> {
     let id = EventCursor::new(entry.header.sequence.get());
     let created_at = entry.header.at;
@@ -48,8 +42,6 @@ fn decode(entry: change_log::Entry) -> Result<EventItem> {
     })
 }
 
-/// `query` narrowed to the journal's entries, of the space `space` where
-/// one is named, and of `kinds` where they are given.
 fn journal_query(space: Option<&SpaceId>, kinds: Option<&[EventKind]>, query: Query) -> Query {
     let kinds = kinds.map(|kinds| {
         (kinds.iter())
@@ -64,20 +56,17 @@ fn journal_query(space: Option<&SpaceId>, kinds: Option<&[EventKind]>, query: Qu
     }
 }
 
-/// The events `query` reads of the journal.
 fn read_events(db: &Connection, query: &Query) -> Result<Vec<EventItem>> {
     (change_log::entries(db, query)?.into_iter())
         .map(decode)
         .collect()
 }
 
-/// The newest event of the space `id`, of `kinds` where they are given.
 fn newest(db: &Connection, id: &SpaceId, kinds: Option<&[EventKind]>) -> Result<Option<EventItem>> {
     let query = journal_query(Some(id), kinds, Query::newest(1));
     Ok(read_events(db, &query)?.pop())
 }
 
-/// The log entry of the journal's `item`; a gap is none.
 fn log_entry(item: EventItem) -> Option<shoal_protocol::log::LogEntry> {
     use shoal_protocol::log::LogEntry;
     Some(match item {
@@ -88,8 +77,6 @@ fn log_entry(item: EventItem) -> Option<shoal_protocol::log::LogEntry> {
     })
 }
 
-/// The events after `cursor`, after a gap where the journal lost some of
-/// them.
 fn replay(
     db: &Connection,
     cursor: Option<EventCursor>,
@@ -103,8 +90,6 @@ fn replay(
     Ok((items, bounds.pruned))
 }
 
-/// What the journal holds: its oldest and newest IDs, and the highest ID
-/// retention deleted.
 struct Bounds {
     oldest: EventCursor,
     latest: EventCursor,
@@ -123,11 +108,9 @@ impl Bounds {
         })
     }
 
-    /// Where a replay from `cursor` goes on, and the gap to report first:
-    /// for a cursor outside the journal, or one retention deleted events
-    /// after. Per-space retention deletes events anywhere, so for the
-    /// client's own cursor (`known_pruned` none) any deletion above it is a
-    /// gap, and for a later batch only one since the batch before.
+    /// Per-space retention deletes events anywhere, so for the client's own
+    /// cursor any deletion above it is a gap, and for a later batch only one
+    /// since the batch before.
     fn resume_after(
         &self,
         cursor: Option<EventCursor>,
@@ -152,22 +135,17 @@ impl Bounds {
     }
 }
 
-/// The first `limit` events after `cursor`.
 fn events_after(db: &Connection, cursor: EventCursor, limit: u32) -> Result<Vec<EventItem>> {
     let after = Query::after(Sequence::new(cursor.id()), limit);
     read_events(db, &journal_query(None, None, after))
 }
 
-/// The events of one space that a watch of it has yet to read.
 #[derive(Debug)]
 pub struct Unwatched {
-    /// The oldest first.
     pub events: Vec<shoal_protocol::log::LogEntry>,
-    /// Whether retention may have deleted others.
     pub deleted: bool,
 }
 
-/// The first `limit` events of the space `id`, of `kinds`, after `cursor`.
 pub async fn of_space_after(
     store: &Store,
     id: SpaceId,
@@ -201,7 +179,6 @@ fn log_entries(db: &Connection, query: &Query) -> Result<Vec<shoal_protocol::log
     Ok(events.into_iter().filter_map(log_entry).collect())
 }
 
-/// The newest event of any space, after which a new watch reads on.
 pub async fn latest(store: &Store) -> Result<EventCursor> {
     store
         .read_log(|db| Ok(EventCursor::new(change_log::last_sequence(db)?.get())))
@@ -216,7 +193,6 @@ pub fn record(
     cause: EventCause,
     error: Option<&str>,
 ) -> Result<()> {
-    // Repeated cleanup failures are unchanged state, even when notifications are read.
     let repeated = newest_event(db, id)?.is_some_and(|newest| {
         newest.kind() == event.kind()
             && newest.cause == Some(cause)
@@ -228,7 +204,6 @@ pub fn record(
     journal::append_caused(db, id, event, Some(cause), error)
 }
 
-/// The newest event of the space `id`; none when the newest is a file's.
 fn newest_event(db: &Connection, id: &SpaceId) -> Result<Option<EventDetails>> {
     Ok(match newest(db, id, None)? {
         Some(EventItem::Event(event)) => Some(event.details),
@@ -236,7 +211,6 @@ fn newest_event(db: &Connection, id: &SpaceId) -> Result<Option<EventDetails>> {
     })
 }
 
-/// The newest event of the space `id` of one of `kinds`.
 pub fn newest_of(
     db: &Connection,
     id: &SpaceId,
@@ -248,7 +222,6 @@ pub fn newest_of(
     })
 }
 
-/// Record a link mutation in the transaction that changes its association.
 pub fn record_link(
     db: &Write<'_>,
     id: &SpaceId,
@@ -270,7 +243,6 @@ pub fn record_link(
     journal::append(db, id, event)
 }
 
-/// Record a change Shoal made to one of the space's issues or PRs.
 pub fn record_item(
     db: &Write<'_>,
     id: &SpaceId,
@@ -286,7 +258,6 @@ pub fn record_item(
     journal::append(db, id, SpaceEvent::ItemChanged { item })
 }
 
-/// Record activity observed on an issue or PR by the background poller.
 pub fn record_item_activity(
     db: &Write<'_>,
     id: &SpaceId,
@@ -305,8 +276,6 @@ pub fn record_item_activity(
     journal::append(db, id, SpaceEvent::ItemActivity { item_activity })
 }
 
-/// Record that no CI run of the default branch started for `merge`, which
-/// the space `id` watched, while Shoal looked for one.
 pub fn record_no_merge_runs(
     db: &Write<'_>,
     id: &SpaceId,
@@ -316,8 +285,6 @@ pub fn record_no_merge_runs(
     journal::append(db, id, SpaceEvent::NoMergeRuns { merge })
 }
 
-/// Record the CI runs `cancel` names, which Shoal cancelled at the space
-/// `id`'s conflicting PR head.
 pub fn record_ci_cancelled(
     db: &Write<'_>,
     id: &SpaceId,
@@ -327,7 +294,6 @@ pub fn record_ci_cancelled(
     journal::append(db, id, SpaceEvent::CiCancelled { cancel })
 }
 
-/// Record the new `progress` of the space `id`.
 pub fn record_progress(
     db: &Write<'_>,
     id: &SpaceId,
@@ -337,7 +303,6 @@ pub fn record_progress(
     journal::append(db, id, SpaceEvent::ProgressChanged { progress })
 }
 
-/// Record that a blocker of the space `id` was added, removed or cleared.
 pub fn record_blocker(
     db: &Write<'_>,
     id: &SpaceId,
@@ -354,8 +319,6 @@ pub fn record_blocker(
     journal::append(db, id, event)
 }
 
-/// Record one side of an absorb for the space `id`: that it was absorbed,
-/// or that it absorbed another.
 pub fn record_absorb(
     db: &Write<'_>,
     id: &SpaceId,
@@ -371,9 +334,6 @@ pub fn record_absorb(
     journal::append(db, id, event)
 }
 
-/// Record that the agent of the space `id` started, stopped or exited. An
-/// execution's agent ends once: a stop that saved it for a restore, then its
-/// wrapper's end, records one stop.
 fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent) -> Result<()> {
     if kind != EventKind::AgentStarted && agent_ended(db, id, agent.execution_id.as_ref())? {
         return Ok(());
@@ -391,8 +351,6 @@ fn insert_agent(db: &Write<'_>, id: &SpaceId, kind: EventKind, agent: AgentEvent
     journal::append(db, id, event)
 }
 
-/// When the agent of the space `id` last stopped or exited, as its log
-/// records; none before it did.
 pub fn agent_stopped_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime>> {
     let ended = [EventKind::AgentStopped, EventKind::AgentExited];
     let query = journal_query(Some(id), Some(&ended), Query::newest(1));
@@ -401,8 +359,6 @@ pub fn agent_stopped_at(db: &Connection, id: &SpaceId) -> Result<Option<UnixTime
         .map(|header| header.at))
 }
 
-/// Each stop or exit of an agent since `since`, with its space, the
-/// earliest first, as the journal keeps them.
 pub fn agent_ends(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, UnixTime)>> {
     agent_events(
         db,
@@ -411,14 +367,10 @@ pub fn agent_ends(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, Unix
     )
 }
 
-/// Each start of an agent since `since`, with its space, the earliest
-/// first, as the journal keeps them.
 pub fn agent_starts(db: &Connection, since: UnixTime) -> Result<Vec<(SpaceId, UnixTime)>> {
     agent_events(db, since, &[EventKind::AgentStarted])
 }
 
-/// Each event of `kinds` since `since`, with its space, the earliest
-/// first.
 fn agent_events(
     db: &Connection,
     since: UnixTime,
@@ -433,8 +385,6 @@ fn agent_events(
         .collect())
 }
 
-/// The removal of the space `id`, which no space has any longer, while the
-/// journal keeps it.
 pub fn removal(db: &Read<'_>, id: &SpaceId) -> Result<Option<EventDetails>> {
     if shoal_store::spaces::exists(db.state(), id) {
         return Ok(None);
@@ -442,7 +392,6 @@ pub fn removal(db: &Read<'_>, id: &SpaceId) -> Result<Option<EventDetails>> {
     newest_of(db, id, &[EventKind::Removed])
 }
 
-/// Whether the space's newest agent event is the end of `execution`'s agent.
 fn agent_ended(db: &Connection, id: &SpaceId, execution: Option<&ExecutionId>) -> Result<bool> {
     let kinds = [
         EventKind::AgentStarted,
@@ -460,8 +409,6 @@ fn agent_ended(db: &Connection, id: &SpaceId, execution: Option<&ExecutionId>) -
     }))
 }
 
-/// Record that the request's space asked for it, or that it was decided,
-/// in the transaction that stores it.
 pub fn record_approval(
     db: &Write<'_>,
     kind: EventKind,
@@ -481,8 +428,6 @@ pub fn record_approval(
     journal::append(db, &request.space_id, event)
 }
 
-/// Record the gate's verdict on the request's space's request, in the
-/// transaction that records it.
 pub fn record_gate(
     db: &Write<'_>,
     request: &shoal_protocol::approvals::ApprovalRequest,
@@ -492,9 +437,6 @@ pub fn record_gate(
     journal::append(db, &request.space_id, SpaceEvent::GateDecided { gate })
 }
 
-/// Record an agent's start, stop or exit in the space `id`'s log, and a
-/// stop's cause in the daemon's; a failure is logged, never returned, as it
-/// must not fail the agent's lifecycle.
 pub async fn record_agent(store: &Store, id: &SpaceId, kind: EventKind, agent: AgentEvent) {
     let space = id.clone();
     let recorded = store
@@ -505,9 +447,6 @@ pub async fn record_agent(store: &Store, id: &SpaceId, kind: EventKind, agent: A
     }
 }
 
-/// Record an agent's start, stop or exit in the space `id`'s log, in the
-/// transaction that records what ended it, and a stop's cause in the
-/// daemon's.
 pub fn append_agent(
     db: &Write<'_>,
     id: &SpaceId,
@@ -522,9 +461,6 @@ pub fn append_agent(
     insert_agent(db, id, kind, agent)
 }
 
-/// Record in the space `id`'s log that the restore of `agent` failed, with
-/// the wrapper's `error` when it reported one, in the transaction that
-/// records the restore's end.
 pub fn append_restore_failed(
     db: &Write<'_>,
     id: &SpaceId,
@@ -542,8 +478,6 @@ pub fn append_restore_failed(
     journal::append_caused(db, id, event, None, error)
 }
 
-/// Record `details`, an event of Shoal itself, in Shoal's log; a failure
-/// is logged, never returned, as it must not fail what Shoal did.
 pub async fn record_shoal(store: &Store, details: ShoalEventDetails) {
     let kind = details.kind;
     let recorded = store
@@ -554,7 +488,6 @@ pub async fn record_shoal(store: &Store, details: ShoalEventDetails) {
     }
 }
 
-/// Record `kind` in Shoal's log, with `error` when what it records failed.
 pub async fn record_shoal_outcome(
     store: &Store,
     kind: ShoalEventKind,
@@ -565,8 +498,6 @@ pub async fn record_shoal_outcome(
     record_shoal(store, details).await;
 }
 
-/// Record the alerts `alerts` the space `id` sent with `message`, up to its
-/// coordinator or the user or down to the agents below it.
 pub async fn record_alert(store: &Store, id: &SpaceId, message: String, alerts: Vec<i64>) {
     let space = id.clone();
     let recorded = store
@@ -580,8 +511,6 @@ pub async fn record_alert(store: &Store, id: &SpaceId, message: String, alerts: 
     }
 }
 
-/// Record that Shoal ended the CI job of the workspace `id`, which outlived
-/// its run on the forge.
 pub async fn record_job_ended(store: &Store, id: &SpaceId, job: JobEndedEvent) {
     let space = id.clone();
     let recorded = store
@@ -595,7 +524,6 @@ pub async fn record_job_ended(store: &Store, id: &SpaceId, job: JobEndedEvent) {
     }
 }
 
-/// Record that the `shoal run` command of `ran` ended in the space `id`.
 pub fn record_command_ran(
     db: &Write<'_>,
     id: &SpaceId,
@@ -605,16 +533,11 @@ pub fn record_command_ran(
     journal::append(db, id, SpaceEvent::CommandRan { command })
 }
 
-/// The sequence number of the log's last entry, which no event of the
-/// journal comes after.
 pub async fn latest_id(store: &Store) -> Result<EventCursor> {
     let last = store.read_log(|db| change_log::last_sequence(db)).await?;
     Ok(EventCursor::new(last.get()))
 }
 
-/// A replay batch after `cursor` and the highest ID retention had deleted,
-/// `pruned`, when the previous batch read it; none for the client's own
-/// cursor. Returns that ID as of this batch, for the next.
 pub async fn page(
     store: &Store,
     cursor: Option<EventCursor>,
@@ -630,10 +553,6 @@ pub async fn page(
         .await
 }
 
-/// Record that a removal of the space `id` for `cause` started, unless it
-/// retries one for the same cause that just failed, so a cleanup that fails
-/// on every sweep leaves one failure in the log rather than a pair for each
-/// attempt.
 pub async fn record_removal_start(store: &Store, id: &SpaceId, cause: EventCause) -> Result<()> {
     let id = id.to_owned();
     store
@@ -649,8 +568,6 @@ pub async fn record_removal_start(store: &Store, id: &SpaceId, cause: EventCause
         .await
 }
 
-/// Record that the space `id`, whose removal for `cause` failed with
-/// `error`, stays.
 pub async fn record_retained(
     store: &Store,
     id: &SpaceId,

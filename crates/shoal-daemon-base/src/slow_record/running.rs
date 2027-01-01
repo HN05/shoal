@@ -1,4 +1,3 @@
-//! The units of work that run now, with what each waits for.
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Duration;
 
@@ -22,8 +21,6 @@ struct Running {
 }
 
 impl Running {
-    /// Whether it says why its space's work takes long: a unit that keeps a
-    /// connection open does so only while it waits.
     fn explains(&self, wait: Option<&UnitWait>, elapsed: Duration) -> bool {
         let works = self.counted == Counted::Elapsed || wait.is_some();
         works && elapsed > THRESHOLD && !self.activity.waits.are_current()
@@ -31,7 +28,6 @@ impl Running {
 }
 
 impl RunningUnits {
-    /// Run `work` as `unit`, listed until it ends.
     pub(super) fn run<F: Future>(
         &self,
         unit: &Unit,
@@ -61,8 +57,6 @@ impl RunningUnits {
         units.iter().filter_map(Weak::upgrade).collect()
     }
 
-    /// The units that act for `space` and take long, the oldest first,
-    /// except the one that asks.
     pub(super) fn of_space(&self, space: &SpaceId) -> Vec<RunningUnit> {
         (self.all().iter())
             .filter(|unit| unit.activity.space().as_ref() == Some(space))

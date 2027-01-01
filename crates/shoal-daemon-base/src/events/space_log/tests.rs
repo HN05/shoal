@@ -7,7 +7,6 @@ use shoal_protocol::state::AgentState;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 
-/// A store in a temporary state directory.
 async fn store() -> (tempfile::TempDir, Store) {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("state.db");
@@ -19,7 +18,6 @@ async fn store() -> (tempfile::TempDir, Store) {
     )
 }
 
-/// Journal `event` for the workspace `id` and return its journal ID.
 fn record(db: &rusqlite::Connection, id: &str, event: SpaceEvent) -> anyhow::Result<EventCursor> {
     let details = test_support::workspace_event(id, id, Path::new("/fix"), event);
     Ok(EventCursor::new(seeds::space_event(db, &details)?))
@@ -88,8 +86,6 @@ async fn a_restore_shows_as_restored_rather_than_created_again() {
     assert_eq!(all.len(), 5);
 }
 
-/// The journal IDs of the entries and of every event that `fix` records,
-/// between another space's events, in a history longer than a batch.
 async fn long_history(store: &Store) -> (Vec<EventCursor>, Vec<EventCursor>) {
     store
         .write(|db| {
@@ -99,7 +95,6 @@ async fn long_history(store: &Store) -> (Vec<EventCursor>, Vec<EventCursor>) {
             every.push(created);
             for turn in 0..1200 {
                 record(db, "other", SpaceEvent::Restored)?;
-                // Ready is no entry, so a batch holds rows that do not show.
                 every.push(record(db, "fix", SpaceEvent::Ready)?);
                 let entry = record(db, "fix", SpaceEvent::Restored)?;
                 entries.push(entry);

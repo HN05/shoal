@@ -1,6 +1,3 @@
-//! The daemon log: its events, which a subscriber writes to stderr, and
-//! work that logs itself once it runs long. `docs/design/daemon.md`, under
-//! Log, says what the log holds.
 use std::time::Duration;
 
 use tokio::time::Instant;
@@ -17,12 +14,10 @@ pub use tracing;
 mod line;
 mod subscriber;
 
-/// Work running this long is logged, once, and again when it ends.
 const SLOW: Duration = Duration::from_secs(60);
 
-/// Log an event at the info level, its message formatted as `format!`
-/// does. The subscriber drops a line it cannot write: a full disk must not
-/// end the task that logs, as `eprintln!` would.
+/// The subscriber drops a line it cannot write: a full disk must not end the
+/// task that logs, as `eprintln!` would.
 #[macro_export]
 macro_rules! log {
     ($($arg:tt)*) => {
@@ -30,9 +25,6 @@ macro_rules! log {
     };
 }
 
-/// Run `work`, logging it once it has run for [`SLOW`] and again when it
-/// ends, so work that hangs leaves a trace. `what` names it, such as
-/// `request status`.
 pub async fn when_slow<T>(what: &str, work: impl Future<Output = T>) -> T {
     let started = Instant::now();
     let mut work = std::pin::pin!(work);
@@ -50,7 +42,6 @@ pub async fn when_slow<T>(what: &str, work: impl Future<Output = T>) -> T {
     output
 }
 
-/// A duration in its two largest units, such as `2h 3m` or `45s`.
 pub fn elapsed(duration: Duration) -> String {
     let seconds = duration.as_secs();
     match (seconds / 3600, seconds / 60 % 60, seconds % 60) {
