@@ -1,4 +1,3 @@
-//! A continuing trigger's review requests of the reviewers it started.
 use std::sync::Arc;
 
 use shoal_protocol::config::modes::ModeName;
@@ -14,7 +13,6 @@ use crate::daemon::{
 };
 use crate::model::Workspace;
 
-/// Commit an empty change named `name` in `workspace`; its new HEAD.
 fn commit(workspace: &Workspace, name: &str) -> String {
     let path = &workspace.path;
     shoal_core::test_support::git(path, &["commit", "--allow-empty", "-qm", name]);
@@ -23,8 +21,6 @@ fn commit(workspace: &Workspace, name: &str) -> String {
         .to_owned()
 }
 
-/// The latest review of `workspace`'s work, once cancelled, so the next
-/// request may move its reviewer.
 async fn cancel_latest(manager: &Arc<Manager>, workspace: &Workspace) -> Review {
     let selector = SpaceSelector::id(&workspace.id);
     let latest = manager.reviews.latest(&**manager, &selector).await.unwrap();

@@ -1,5 +1,3 @@
-//! A CI job whose steps run in containers without `shoal`, which runs in
-//! its task space without a worktree.
 use shoal_core::test_support::stalls::guard;
 use std::{collections::HashSet, time::Duration};
 
@@ -17,8 +15,6 @@ use crate::{
     protocol::QueuedLaunches,
 };
 
-/// A rootless Docker API on a socket of its own, which lists no
-/// containers.
 struct Runtime {
     _dir: tempfile::TempDir,
     socket: std::path::PathBuf,
@@ -44,8 +40,6 @@ impl Runtime {
     }
 }
 
-/// Answer the one request `stream` sends, if any: the check that the
-/// socket is reachable sends none.
 async fn answer(mut stream: tokio::net::UnixStream) {
     let mut request = Vec::new();
     let mut buffer = [0; 1024];
@@ -73,8 +67,6 @@ async fn answer(mut stream: tokio::net::UnixStream) {
     let _ = stream.write_all(response.as_bytes()).await;
 }
 
-/// Run 3's job 7, which asks for Docker alone, on a runner with the runner
-/// settings `runner`.
 async fn docker_job(runtime: &Runtime, runner: &str) -> Fixture {
     let job = json!({"handle": "h3", "id": 7, "run_id": 3, "name": "rust", "runs_on": ["docker"], "status": "waiting"});
     let settings = format!("{runner}[machine.containers]\nruntime = \"docker\"\n");
@@ -116,7 +108,6 @@ async fn a_docker_job_runs_in_its_task_space_through_a_restart_until_it_ends() {
         "{argv:?}"
     );
 
-    // A restart's sweep keeps the space a claimed job runs in.
     (manager.spaces.remove_leftover_tasks(HashSet::new()))
         .await
         .unwrap();
@@ -175,8 +166,6 @@ async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
     manager.agents.dispatch_queue(&**manager).await.unwrap();
     let admitted = admitted_jobs(manager).await;
 
-    // The claim takes its permit, then waits for the admission gate the
-    // pause wins.
     let gate = manager.agents.claim_admission().await.unwrap();
     let (claiming, entry) = (manager.clone(), admitted[0].clone());
     let claim = tokio::spawn(async move { claim_job(&claiming, &entry).await });
@@ -198,13 +187,11 @@ async fn a_docker_job_paused_after_taking_its_permit_waits_without_it() {
     assert!(waiting.hidden);
     let permits = permits(manager).await;
     assert!(permits.is_empty(), "{permits:?}");
-    // An unpause waits for the pause's stop.
     let stop = stop.unwrap();
     (manager.agents).stop_for_pause(&**manager, stop).await;
     manager.agents.unpause(&**manager).await.unwrap();
 }
 
-/// The resource leases every space holds.
 async fn permits(manager: &Manager) -> Vec<ResourceLease> {
     manager.leases.list_resources(manager, None).await.unwrap()
 }
@@ -218,8 +205,6 @@ async fn a_docker_jobs_task_space_outlasts_its_entry_while_its_claim_runs() {
     manager.agents.dispatch_queue(&**manager).await.unwrap();
     let admitted = admitted_jobs(manager).await;
 
-    // The claim records itself, then waits for the admission gate while the
-    // job's entry leaves the queue, as when the runner is turned off.
     let gate = manager.agents.claim_admission().await.unwrap();
     let (claiming, entry) = (manager.clone(), admitted[0].clone());
     let claim = tokio::spawn(async move { claim_job(&claiming, &entry).await });
@@ -243,9 +228,6 @@ async fn a_docker_jobs_task_space_outlasts_its_entry_while_its_claim_runs() {
     LAUNCHED.lock().unwrap().remove(&space);
 }
 
-/// The runner reaches the runtime through the socket its wrapper serves,
-/// while the wrapper and the job's record keep the runtime's own socket,
-/// which removals list the job's containers on.
 #[tokio::test]
 async fn a_docker_job_s_runner_reaches_its_runtime_through_its_wrapper() {
     let runtime = Runtime::serve();

@@ -1,4 +1,3 @@
-//! Claims of admitted jobs that would wait without an end.
 use futures_util::FutureExt as _;
 use shoal_core::test_support::stalls::guard;
 use shoal_repositories::seed::state::Progress;
@@ -11,7 +10,6 @@ use super::{
 };
 use crate::daemon::{notifications::AlertKind, test_support::reopen};
 
-/// The seed build waits in the queue for memory the job may hold.
 #[tokio::test]
 async fn a_job_claimed_after_a_restart_starts_while_a_seed_build_waits() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
@@ -56,7 +54,6 @@ async fn a_claim_that_hangs_ends_and_gives_its_memory_back() {
     let manager = &fixture.manager;
     let entry = the_admitted_job(manager).await;
 
-    // The claim waits for the admission gate once its workspace is checked out.
     let gate = manager.agents.claim_admission().await.unwrap();
     let (claiming, claimed) = (manager.clone(), entry.clone());
     let claim = tokio::spawn(async move { claim_job(&claiming, &claimed).await });
@@ -90,7 +87,6 @@ async fn a_claim_that_hangs_ends_and_gives_its_memory_back() {
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
     let space = entry.space_id.unwrap();
     assert!(manager.spaces.workspace_by_id(&space).await.is_err());
-    // The forge still lists it, but the runner leaves it to others.
     refresh_waiting_jobs(manager).await;
     assert!(job_entries(manager).await.is_empty());
 }

@@ -1,7 +1,3 @@
-//! Triggers across the daemon's subsystems: a scoped caller's run, which
-//! its `triggers` permission decides and the launch `shoal start` uses
-//! starts, and the issues spaces work on and wait for, which
-//! `unowned_issue` triggers read.
 use crate::daemon::scope::Access;
 use std::sync::Arc;
 
@@ -29,8 +25,6 @@ use crate::{
 const HOURLY: &str = "[triggers.check]\non = 'timer'\nevery = '1h'\nmode = 'chat'\n\
                       agent = 'claude'\ntask = 'Check since {{ previous_at }}'\n";
 
-/// A manager with a registered repository whose local config defines
-/// `triggers`.
 async fn with_triggers(triggers: &str) -> (tempfile::TempDir, Arc<Manager>, Repository) {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
@@ -45,7 +39,6 @@ async fn with_triggers(triggers: &str) -> (tempfile::TempDir, Arc<Manager>, Repo
     (temp, manager, repo)
 }
 
-/// How many runs the repository's trigger `name` recorded.
 async fn run_count(manager: &Manager, repo: &Repository, name: &str) -> usize {
     let state = manager.store.state();
     shoal_runner::test_support::trigger_runs(&state, repo.id.as_str(), name)
@@ -66,7 +59,6 @@ async fn a_scoped_run_follows_the_triggers_permission() {
     let context = || Some(ItemContext::Checkout(repo.id.clone()));
     let daemon: Arc<dyn Daemon> = manager.clone();
 
-    // The built-in modes propose it: an approval request, and no run.
     let error = (manager.runner)
         .run_trigger(&daemon, context(), "check", None, &caller)
         .await
@@ -89,7 +81,6 @@ async fn a_scoped_run_follows_the_triggers_permission() {
         (run.outcome, run.origin),
         (RunOutcome::Started, RunOrigin::Manual)
     );
-    // The launch opened the chat the run names.
     let chats = manager.spaces.chats().await.unwrap();
     assert!(
         chats

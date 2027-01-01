@@ -1,23 +1,19 @@
-//! PR jobs whose PR moved on, as the daemon's polls and claims meet them.
 use super::{
     Fixture, admit_and_claim, admitted_jobs, claim_job, fixture, hold_the_builds_permit, job,
     job_entries, refresh_waiting_jobs,
 };
 use crate::{daemon::alerts::AlertKind, state::QueueState};
 
-/// Move PR 12 past the commit its runs wait at.
 fn move_pull_on(fixture: &Fixture) {
     *fixture.pull_head.lock().unwrap() = "new".into();
 }
 
-/// How many requests `fixture`'s forge received for `line`.
 fn received(fixture: &Fixture, line: &str) -> usize {
     (fixture.server.received().iter())
         .filter(|request| request.line == line)
         .count()
 }
 
-/// Whether the user heard that cancelling a superseded run failed.
 async fn cancel_failed(fixture: &Fixture) -> bool {
     let notifications = fixture.manager.notifications.list(false, 50).await.unwrap();
     notifications
@@ -25,7 +21,6 @@ async fn cancel_failed(fixture: &Fixture) -> bool {
         .any(|notification| notification.kind == AlertKind::RunnerFailed)
 }
 
-/// Admit the queued jobs and claim each.
 async fn claim_admitted(manager: &crate::daemon::Manager) {
     manager.agents.dispatch_queue(manager).await.unwrap();
     for entry in admitted_jobs(manager).await {
@@ -54,7 +49,6 @@ async fn a_claimed_job_whose_pr_moved_on_has_its_run_cancelled_without_a_workspa
             .iter()
             .all(|workspace| !workspace.name.starts_with("ci-"))
     );
-    // The forge still lists it, but the runner leaves it to others.
     refresh_waiting_jobs(manager).await;
     assert!(job_entries(manager).await.is_empty());
     assert!(!cancel_failed(&fixture).await);
@@ -76,7 +70,6 @@ async fn a_queued_job_held_back_whose_pr_moved_on_leaves_the_queue_at_the_next_p
     let head = "GET /api/v1/repos/team/repo/pulls/12";
     let heads_read = received(&fixture, head);
     refresh_waiting_jobs(manager).await;
-    // One read of the PR's head and one cancel of the run serve both jobs.
     assert_eq!(received(&fixture, head) - heads_read, 1);
     let cancel = "POST /api/v1/repos/team/repo/actions/runs/2/cancel";
     assert_eq!(received(&fixture, cancel), 1);
@@ -102,7 +95,6 @@ async fn a_queued_job_whose_run_the_forge_does_not_cancel_is_passed_over_with_a_
         }),
         "{notifications:?}"
     );
-    // The forge still lists it, but the runner leaves it to others.
     refresh_waiting_jobs(manager).await;
     assert!(job_entries(manager).await.is_empty());
 }

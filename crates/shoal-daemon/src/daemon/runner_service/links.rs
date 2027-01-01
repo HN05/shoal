@@ -1,5 +1,3 @@
-//! The activity of the items spaces follow, which the runner adds to.
-
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

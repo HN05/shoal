@@ -1,5 +1,3 @@
-//! The containers of the runner's CI jobs, which the leases' runtimes run
-//! and the daemon's state directory marks as its own.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_daemon_base::containers::{
@@ -60,7 +58,6 @@ impl JobContainers for Manager {
 }
 
 impl Manager {
-    /// The owner of the containers of this daemon's CI jobs.
     pub(crate) fn container_owner(&self) -> ContainerOwner {
         ContainerOwner::of_state(&self.paths.state)
     }

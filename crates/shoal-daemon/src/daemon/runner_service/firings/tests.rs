@@ -8,16 +8,12 @@ enum Holder {
     Local,
 }
 
-/// When a machine's claim moves the launch from the pool to it, relative to
-/// the answer of the first holder the lookup asks.
 #[derive(Clone, Copy)]
 enum Claimed {
     BeforeTheAnswer,
     AfterTheAnswer,
 }
 
-/// A launch from the firing `nightly` in the space `work`, which a claim
-/// moves from the pool to this machine while the lookup runs.
 struct Moving {
     held_by: Mutex<Holder>,
     claimed: Claimed,
@@ -68,7 +64,6 @@ async fn a_launch_claimed_after_the_first_answer_is_found_in_the_pool() {
     assert_eq!(found(Claimed::AfterTheAnswer).await, Some("work".into()));
 }
 
-/// A pool that cannot answer, beside this machine's launch in `local`.
 struct Unreachable {
     local: Option<SpaceId>,
 }

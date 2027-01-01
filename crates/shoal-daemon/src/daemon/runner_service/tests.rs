@@ -32,20 +32,15 @@ use shoal_protocol::resources::ResourceRequest;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_runner::daemon::{JobWrapper, Workspaces as _};
 
-/// A test launch's command and the execution standing in for it.
 type Launched = (JobCommand, StartedExecution);
 
-/// Each test launch, by workspace.
 static LAUNCHED: LazyLock<Mutex<HashMap<SpaceId, Launched>>> = LazyLock::new(Default::default);
 
-/// What each job launch's wrapper holds, by workspace.
 static LAUNCHED_WRAPPERS: LazyLock<Mutex<HashMap<SpaceId, JobWrapper>>> =
     LazyLock::new(Default::default);
 
-/// The spaces whose job launch waits until the test takes them out.
 static HELD_LAUNCHES: LazyLock<Mutex<HashSet<SpaceId>>> = LazyLock::new(Default::default);
 
-/// Record the job launch of `command` under `wrapper` in `space`.
 pub(super) async fn launch_with(
     manager: &Manager,
     space: &SpaceId,
@@ -62,7 +57,6 @@ pub(super) async fn launch_with(
     launch(manager, space, command).await
 }
 
-/// Record `command` as run in `workspace` by an execution the test ends.
 pub(super) async fn launch(
     manager: &Manager,
     space: &SpaceId,
@@ -91,23 +85,14 @@ pub(super) async fn launch(
     Ok(id)
 }
 
-/// A repository whose origin is a Forgejo that lists `jobs` as waiting:
-/// run 1 pushed `main` at its head and runs 2 and 8 wait for PR 12 at that
-/// head, until `pull_head` moves the PR on, and the forge refuses to cancel
-/// run 8; run 9 waits for PR 13, whose head cannot be read; run 3 runs, and
-/// run 6 has a cancelled job and a waiting job.
 pub(super) struct Fixture {
-    /// The jobs the forge lists as waiting.
     pub waiting: Arc<Mutex<Vec<Value>>>,
-    /// What the forge answers to requests by their line, before its own
-    /// answers.
     pub answers: Arc<Mutex<HashMap<String, String>>>,
     _root: tempfile::TempDir,
     pub manager: Arc<Manager>,
     pub repository: RepositoryId,
     pub head: String,
     pub server: Server,
-    /// The head PR 12 has now.
     pub pull_head: Arc<Mutex<String>>,
 }
 
@@ -115,7 +100,6 @@ pub(super) async fn fixture(jobs: Vec<Value>, settings: &str) -> Fixture {
     fixture_inheriting(jobs, settings, Default::default()).await
 }
 
-/// [`fixture`] over a daemon whose environment is `inherited`.
 pub(super) async fn fixture_inheriting(
     jobs: Vec<Value>,
     settings: &str,
@@ -197,7 +181,6 @@ pub(super) async fn fixture_inheriting(
         } else if line == "GET /api/v1/repos/team/repo/actions/jobs/8" {
             json!({"id": 8, "name": "rust", "run_id": 6, "task_id": 31})
         } else if line == "GET /api/v1/repos/team/repo/actions/jobs/8/logs?step=0" {
-            // The repository's runner took job 8's task.
             let log = "Runner runner-uuid (version:v13.2.1) received task 31 of job rust\n";
             return (200, Vec::new(), log.into());
         } else if line == "POST /api/actions/runner.v1.RunnerService/UpdateTask" {
@@ -220,7 +203,6 @@ pub(super) async fn fixture_inheriting(
     let origin = format!("http://{}/team/repo", server.host);
     git(&path, &["remote", "add", "origin", &origin]);
     manager.repositories.read_origins().await;
-    // The cached remote HEAD names the default branch without a fetch.
     git(&path, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
     git(
         &path,
@@ -270,7 +252,6 @@ pub(super) async fn fixture_inheriting(
     }
 }
 
-/// A directory holding an executable `program`.
 pub(super) fn runner_program(root: &std::path::Path, program: &str) -> OsString {
     let bin = root.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -291,32 +272,21 @@ pub(super) fn job(handle: &str, id: u64, run: u64) -> Value {
     json!({"handle": handle, "id": id, "run_id": run, "name": "rust", "runs_on": ["shoal"], "status": "waiting"})
 }
 
-/// What a GitHub fixture's server answers and saw.
 #[derive(Default)]
 pub(super) struct GitHubState {
-    /// The queued jobs of run 1, which `push`ed `main` at the head.
     pub queued: Vec<Value>,
-    /// Whether runner 77 runs a job; `None` once it is gone.
     pub busy: Option<bool>,
-    /// The job each run lists as taken by runner 77.
     pub taken: HashMap<u64, Value>,
-    /// The labels runner 77 takes jobs for.
     pub labels: Vec<&'static str>,
-    /// The runners deleted.
     pub deleted: Vec<String>,
-    /// The runs cancelled.
     pub cancelled: Vec<String>,
 }
 
-/// A repository whose origin is a GitHub that registers runner 77 for each
-/// job, with an `actions/runner` installation on the daemon's `PATH`.
 pub(super) struct GitHubFixture {
     pub _root: tempfile::TempDir,
     pub _server: Server,
     pub manager: Arc<Manager>,
     pub head: String,
-    /// A commit only runs 2 and 5, pushed to `topic`, are at; run 4's
-    /// commit is on no remote, and run 5's jobs cannot be listed.
     pub topic: String,
     pub state: Arc<Mutex<GitHubState>>,
 }
@@ -464,17 +434,14 @@ pub(super) async fn github_fixture() -> GitHubFixture {
     }
 }
 
-/// A queued job of GitHub's run `run` for the label `shoal`.
 pub(super) fn github_job(id: u64, run: u64) -> Value {
     json!({"id": id, "run_id": run, "name": "rust", "status": "queued", "labels": ["shoal"], "runner_id": null})
 }
 
-/// The command launched in `workspace`, and the execution standing in for it.
 pub(super) fn launched(workspace: &str) -> Launched {
     LAUNCHED.lock().unwrap().remove(workspace).unwrap()
 }
 
-/// Queue the forge's waiting jobs, admit them and claim each admitted one.
 pub(super) async fn admit_and_claim(manager: &Manager) -> Vec<QueueEntry> {
     refresh_waiting_jobs(manager).await;
     manager.agents.dispatch_queue(manager).await.unwrap();
@@ -503,7 +470,6 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
 
     let admitted = admit_and_claim(manager).await;
     assert_eq!(admitted.len(), 1);
-    // The forge lists the job until its runner takes it, which queues it no more.
     refresh_waiting_jobs(manager).await;
     assert!(job_entries(manager).await.is_empty());
     let claimed = manager.runner.claimed_jobs().await.unwrap();
@@ -570,10 +536,8 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
         0o600
     );
     assert!(job_variable(&command, "CARGO_INCREMENTAL").is_none());
-    // Without an estimate, nothing sizes its jobs.
     assert!(!config.contains("MAKEFLAGS"), "{config}");
 
-    // A running job keeps its workspace.
     finish_ended_jobs(manager).await;
     assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_ok());
 
@@ -588,8 +552,6 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
         )
         .await
         .unwrap();
-    // Its end wakes the runner, which removes the workspace without waiting
-    // for its next poll.
     assert!(manager.runner.jobs().take_wake());
     finish_ended_jobs(manager).await;
     assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_err());
@@ -597,8 +559,6 @@ async fn a_claimed_job_runs_the_forges_runner_in_its_own_workspace_until_it_ends
     assert!(!directory.exists());
 }
 
-/// Record whole runs of the job each waiting entry holds, so its estimate
-/// is known.
 async fn record_waiting_job_runs(manager: &Manager, repository: &RepositoryId) {
     refresh_waiting_jobs(manager).await;
     for entry in job_entries(manager).await {
@@ -660,7 +620,6 @@ async fn a_job_whose_jobs_shoal_sizes_names_its_fifo_in_cargo_makeflags_alone() 
     assert!(!config.contains("\"MAKEFLAGS\""), "{config}");
 }
 
-/// The value `command` gives its runner for `name`.
 fn job_variable<'a>(command: &'a JobCommand, name: &str) -> Option<&'a str> {
     command
         .env
@@ -669,9 +628,6 @@ fn job_variable<'a>(command: &'a JobCommand, name: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
-/// A wrapper inside an admitted command leaves its command in that
-/// command's scope, so a job's wrapper, which the job's command takes the
-/// marker from, starts without it.
 #[tokio::test]
 async fn a_jobs_wrapper_starts_outside_an_admitted_command() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
@@ -701,7 +657,6 @@ async fn the_cargo_presets_jobs_build_incrementally_as_its_seed_did() {
 async fn a_job_whose_checkout_fails_is_passed_over_and_its_workspace_removed() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let manager = &fixture.manager;
-    // The commit is there, but its tree cannot be read.
     let checkout = manager
         .repositories
         .repository(&fixture.repository)
@@ -729,12 +684,10 @@ async fn a_job_whose_checkout_fails_is_passed_over_and_its_workspace_removed() {
         workspaces.iter().all(|workspace| !workspace.disposable),
         "{workspaces:?}"
     );
-    // The forge still lists it, but the runner leaves it to others.
     refresh_waiting_jobs(manager).await;
     assert!(job_entries(manager).await.is_empty());
 }
 
-/// A workspace holding the one permit of the fixture's `builds` pool.
 pub(super) async fn hold_the_builds_permit(fixture: &Fixture) -> crate::model::Workspace {
     let manager = &fixture.manager;
     let other = manager
@@ -763,7 +716,6 @@ pub(super) async fn hold_the_builds_permit(fixture: &Fixture) -> crate::model::W
     other
 }
 
-/// `shoal queue` numbers a waiting job by its task space.
 #[tokio::test]
 async fn a_waiting_job_s_task_space_names_its_entry() {
     let fixture = fixture(
@@ -806,7 +758,6 @@ async fn a_job_waits_while_its_permit_pool_is_full() {
     assert_eq!(waiting.len(), 1);
     assert_eq!(waiting[0].state, QueueState::Queued);
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
-    // The job waits in its own space again, under the number it had.
     let space = waiting[0]
         .space_id
         .clone()
@@ -820,7 +771,6 @@ async fn a_job_waits_while_its_permit_pool_is_full() {
             .await
             .is_err()
     );
-    // It waits a while before admission tries it again, held by the pool.
     manager.agents.dispatch_queue(&**manager).await.unwrap();
     assert!(admitted_jobs(manager).await.is_empty());
     assert_eq!(
@@ -828,7 +778,6 @@ async fn a_job_waits_while_its_permit_pool_is_full() {
         Some(crate::model::HeldBy::Permits)
     );
 
-    // Once the pool has a permit, the job holds it while it runs.
     manager.runner.jobs().forget_permits_busy();
     manager
         .leases
@@ -869,8 +818,6 @@ async fn a_restart_during_a_claim_keeps_a_started_command_and_removes_the_rest()
             shoal_runner::test_support::amend_claim(tx, &id, |claim| claim.job.execution_id = None)
         })
     };
-    // As if the daemon stopped after the command started but before its
-    // execution was recorded: the running command is kept.
     forget_execution().await.unwrap();
     finish_ended_jobs(manager).await;
     let kept = manager.runner.claimed_jobs().await.unwrap();
@@ -879,7 +826,6 @@ async fn a_restart_during_a_claim_keeps_a_started_command_and_removes_the_rest()
         Some(started.plan.id.as_str())
     );
 
-    // As if it stopped before the command started.
     manager
         .agents
         .finish_execution(
@@ -925,7 +871,6 @@ async fn turning_the_runner_off_withdraws_its_jobs_without_claiming_them() {
     let manager = &fixture.manager;
     refresh_waiting_jobs(manager).await;
     manager.agents.dispatch_queue(&**manager).await.unwrap();
-    // Low free disk space admits one of them, more room both.
     let admitted = admitted_jobs(manager).await;
     assert!(!admitted.is_empty());
     let id = fixture.repository.clone();
@@ -934,7 +879,6 @@ async fn turning_the_runner_off_withdraws_its_jobs_without_claiming_them() {
         .await
         .unwrap();
 
-    // An admitted job leaves the queue unclaimed, and every other with it.
     claim_job(manager, &admitted[0]).await;
     assert!(job_entries(manager).await.is_empty());
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
@@ -945,7 +889,6 @@ async fn turning_the_runner_off_withdraws_its_jobs_without_claiming_them() {
             .all(|notification| notification.kind != AlertKind::RunnerFailed),
         "{notifications:?}"
     );
-    // So do waiting ones once the runners are checked.
     refresh_waiting_jobs(manager).await;
     manager
         .write_local_config(&id, Some("[runner]\nenabled = true\n".into()))
@@ -984,7 +927,6 @@ async fn a_jobs_workspace_names_its_job_and_lists_with_its_branchs_workspace() {
         .unwrap();
     let named = job.job.as_ref().unwrap();
     assert_eq!(named.job.name, "rust");
-    // The workspace takes the job's name, and its directory the entry's.
     assert_eq!(job.name, "rust");
     assert!(
         job.directory_name().starts_with("ci-rust-"),
@@ -1030,7 +972,6 @@ async fn a_waiting_job_lists_with_its_branchs_workspace_and_what_holds_it() {
     );
 }
 
-/// Record `space` as watching the PR `url`, or as watching none.
 async fn watch_pull(manager: &Manager, space: &SpaceId, url: Option<String>) {
     let space = space.clone();
     manager
@@ -1085,8 +1026,6 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     };
     assert!(chat_status().await.waiting_jobs.is_empty());
 
-    // Linked after the job queued, the chat lists it waiting with what
-    // holds it, after each workspace that links the PR too.
     watch_pull(manager, &chat.id, Some(url)).await;
     let status = chat_status().await;
     assert_eq!(status.waiting_jobs.len(), 1);
@@ -1101,8 +1040,6 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     );
     assert!(status.jobs.is_empty());
 
-    // Running, it lists there with its workspace, which stays outside the
-    // chat's scope.
     manager.runner.jobs().forget_permits_busy();
     manager
         .leases
@@ -1129,7 +1066,6 @@ async fn every_space_that_links_a_jobs_pr_lists_the_job_waiting_and_running() {
     let above: Vec<_> = above.into_iter().map(|space| space.id).collect();
     assert_eq!(above, [SpaceId::system(), SpaceId::root()]);
 
-    // Unlinked, the chat lists it no more, and the workspace still does.
     watch_pull(manager, &chat.id, None).await;
     assert!(chat_status().await.jobs.is_empty());
     let linked = manager
@@ -1151,7 +1087,6 @@ async fn stopping_a_jobs_workspace_cancels_its_run_and_leaves_the_end_to_the_for
         .unwrap()
         .remove(&claimed[0].space_id)
         .unwrap();
-    // A running job stays cancellable once its runner is turned off.
     manager
         .write_local_config(
             &fixture.repository,
@@ -1193,7 +1128,6 @@ async fn stopping_a_jobs_workspace_cancels_its_run_and_leaves_the_end_to_the_for
     );
     assert_eq!(logged_stops(manager), [JobStop::Stop]);
     assert_eq!(cut_short(manager).await, [true]);
-    // The job runs until the forge's runner stops it.
     finish_ended_jobs(manager).await;
     assert_eq!(manager.runner.claimed_jobs().await.unwrap().len(), 1);
     manager
@@ -1230,8 +1164,6 @@ async fn a_system_shutdown_ends_a_job_alone_and_reruns_it() {
     assert!(told[0].contains("the system shutting down"), "{told:?}");
 }
 
-/// The machine going to sleep cancels a running job alone on its forge and
-/// stops its runner, and the job reruns, as before a shutdown.
 #[tokio::test]
 async fn the_machine_going_to_sleep_ends_a_job_alone_and_reruns_it() {
     use crate::protocol::{self, Control, ExecutionEvent};
@@ -1274,7 +1206,6 @@ async fn the_machine_going_to_sleep_ends_a_job_alone_and_reruns_it() {
 
 #[tokio::test]
 async fn the_daemon_exiting_stops_a_jobs_runner_when_the_forge_refuses_to_cancel_its_run() {
-    // The forge finds no run 1 to cancel.
     let fixture = daemon_exit_with_runner(job("h1", 4, 1), Cancelling::DaemonStop).await;
     let failures = alerts(&fixture.manager, AlertKind::RunnerFailed).await;
     assert_eq!(failures.len(), 1, "{failures:?}");
@@ -1294,8 +1225,6 @@ async fn a_signal_to_the_daemon_leaves_a_jobs_runner_running_for_the_next_daemon
     } = connect_runner(manager, &claimed[0].space_id, true).await;
 
     manager.end_work(Ending::Save).await;
-    // The exit's last step detaches what the signal's stop left running,
-    // the first control the runner hears.
     manager.agents.stop_for_shutdown(&**manager).await;
     let control: Control = read(&mut connection).await;
     assert!(matches!(control, Control::Detach), "{control:?}");
@@ -1319,7 +1248,6 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
     let (_, started) = (LAUNCHED.lock().unwrap())
         .remove(&claimed[0].space_id)
         .unwrap();
-    // The job's wrapper tells the daemon of a signal before it stops.
     assert!(started.plan.reports_signals);
     let wrapper = Caller {
         space_id: claimed[0].space_id.clone(),
@@ -1333,8 +1261,6 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         vouched: None,
         device: None,
     };
-    // A step's command, which inherits the job's scope, neither reports
-    // signals nor cancels the run with one.
     let step = manager
         .agents
         .begin_execution(
@@ -1347,8 +1273,6 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
         .await
         .unwrap();
     assert!(!step.plan.reports_signals);
-    // Nor does a command the user runs there, which the runner did not
-    // launch.
     let users = manager
         .agents
         .begin_execution(
@@ -1395,20 +1319,16 @@ async fn a_signal_to_a_jobs_wrapper_cancels_its_job_alone_to_rerun() {
     assert!(told[0].contains("SIGTERM"), "{told:?}");
 }
 
-/// What stopped each job whose stop Shoal's log recorded.
 pub(super) fn logged_stops(manager: &Manager) -> Vec<JobStop> {
     let stops = manager.runner.jobs().stops.lock().unwrap();
     stops.iter().map(|(_, cause)| cause.clone()).collect()
 }
 
-/// Whether the forge was asked, through its runner protocol, to cancel a
-/// job alone.
 fn cancelled_alone(fixture: &Fixture) -> bool {
     (fixture.server.received().iter())
         .any(|request| request.line.ends_with("RunnerService/UpdateTask"))
 }
 
-/// How often the forge was asked to rerun the job `id`.
 fn reruns(fixture: &Fixture, id: u64) -> usize {
     let rerun = format!("POST /api/v1/repos/team/repo/actions/jobs/{id}/rerun");
     (fixture.server.received().iter())
@@ -1416,7 +1336,6 @@ fn reruns(fixture: &Fixture, id: u64) -> usize {
         .count()
 }
 
-/// The messages of the user's alerts of `kind`.
 async fn alerts(manager: &Manager, kind: AlertKind) -> Vec<String> {
     (manager
         .notifications
@@ -1429,7 +1348,6 @@ async fn alerts(manager: &Manager, kind: AlertKind) -> Vec<String> {
     .collect()
 }
 
-/// Whether the forge was asked to cancel `run`.
 fn cancelled(fixture: &Fixture, run: u64) -> bool {
     let cancel = format!("POST /api/v1/repos/team/repo/actions/runs/{run}/cancel");
     fixture
@@ -1439,23 +1357,17 @@ fn cancelled(fixture: &Fixture, run: u64) -> bool {
         .any(|request| request.line == cancel)
 }
 
-/// How the daemon's exit ends a running job and stops its runner.
 #[derive(Clone, Copy)]
 enum Cancelling {
-    /// `shoal daemon stop`.
     DaemonStop,
-    /// The stop before a system shutdown.
     SystemShutdown,
 }
 
-/// The runner of the job claimed in `workspace`, connected to the daemon
-/// as its wrapper runs it, and the daemon's side of that connection.
 struct ConnectedRunner {
     connection: tokio::io::BufReader<tokio::net::UnixStream>,
     executing: tokio::task::JoinHandle<anyhow::Result<()>>,
 }
 
-/// `reattach` as a job's wrapper does, which outlives the daemon.
 async fn connect_runner(
     manager: &Arc<Manager>,
     workspace: &SpaceId,
@@ -1471,7 +1383,6 @@ async fn connect_runner(
 
     let workspace = workspace.clone();
     let (_, started) = LAUNCHED.lock().unwrap().remove(&workspace).unwrap();
-    // The runner as its wrapper runs it: connected to the daemon.
     manager
         .agents
         .finish_execution(
@@ -1546,9 +1457,6 @@ async fn connect_runner(
     }
 }
 
-/// End the daemon's work as `cancelling` does while `job` runs, connected
-/// as its wrapper runs it, checking the daemon stops the runner rather than
-/// waiting for it to see its run cancelled.
 async fn daemon_exit_with_runner(job: Value, cancelling: Cancelling) -> Fixture {
     use crate::protocol::{self, Control, ExecutionEvent};
 
@@ -1577,7 +1485,6 @@ async fn daemon_exit_with_runner(job: Value, cancelling: Cancelling) -> Fixture 
             }
         }
     });
-    // A daemon stop saves what it stops; a job ended to rerun keeps nothing.
     let control: Control = read(&mut connection).await;
     match cancelling {
         Cancelling::DaemonStop => assert!(matches!(&control, Control::Pause { .. }), "{control:?}"),
@@ -1598,8 +1505,6 @@ async fn daemon_exit_with_runner(job: Value, cancelling: Cancelling) -> Fixture 
     fixture
 }
 
-/// A process a test started that no process of the test waits for, killed
-/// when the test ends however it ends.
 struct Leftover(crate::process::identity::Identity);
 
 impl Drop for Leftover {
@@ -1628,9 +1533,6 @@ async fn a_runner_that_outlives_its_run_is_stopped_after_what_its_steps_left() {
         mut connection,
         executing,
     } = connect_runner(manager, &workspace.id, false).await;
-    // What a cancelled step left behind, holding the runner's output open:
-    // its parent gone, in a process group of its own, as a test's script
-    // runs once the test is killed.
     let started = crate::daemon::test_support::unmarked("sh")
         .args(["-c", "sleep 600 >/dev/null 2>&1 & echo $!"])
         .current_dir(&workspace.path)
@@ -1663,7 +1565,6 @@ async fn a_runner_that_outlives_its_run_is_stopped_after_what_its_steps_left() {
     });
     let control: Control = read(&mut connection).await;
     assert!(matches!(&control, Control::Stop { .. }), "{control:?}");
-    // The runner is stopped only once the processes its steps left are.
     assert!(!identity::alive(&left.0).unwrap());
     let event = ExecutionEvent::Finished {
         exit_code: 143,
@@ -1688,7 +1589,6 @@ async fn a_runner_that_outlives_its_run_is_stopped_after_what_its_steps_left() {
     assert_eq!(logged_stops(manager), [JobStop::Overrun]);
 }
 
-/// The `job_ended` events of every space.
 async fn ended_jobs(manager: &Manager) -> Vec<shoal_protocol::events::JobEndedEvent> {
     use crate::daemon::events::EventItem;
     (manager.space_events(None, 1000).await.unwrap().into_iter())
@@ -1716,8 +1616,6 @@ async fn a_job_that_ended_stops_what_its_steps_left_and_names_it() {
         .await
         .unwrap();
     let (_, started) = LAUNCHED.lock().unwrap().remove(&workspace.id).unwrap();
-    // What a step left running once its runner ended: its parent gone, in
-    // a process group of its own.
     let output = crate::daemon::test_support::unmarked("sh")
         .args(["-c", "sleep 600 >/dev/null 2>&1 & echo $!"])
         .current_dir(&workspace.path)
@@ -1829,8 +1727,6 @@ async fn load_protection_retries_the_stopped_job_while_another_job_waits() {
     assert!(told[0].contains("load protection"), "{told:?}");
 }
 
-/// A stop another lifecycle operation of the job's workspace refuses
-/// interrupts nothing, so it leaves the job no rerun of protection's.
 #[tokio::test]
 async fn a_refused_load_stop_leaves_a_job_no_rerun() {
     let fixture = fixture(vec![job("h6", 8, 6)], "").await;
@@ -1922,8 +1818,6 @@ async fn disk_stop_keeps_the_rerun_when_the_runner_exits_before_persistence() {
     assert_eq!(reruns(&fixture, 8), 1);
 }
 
-/// A job whose runner's execution ended, while its workspace's removal
-/// waits, holds nothing, so load stops nothing of it.
 #[tokio::test]
 async fn load_protection_passes_over_a_job_whose_runner_ended() {
     let fixture = fixture(vec![job("h6", 8, 6)], "").await;
@@ -1977,7 +1871,6 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
     let manager = &fixture.manager;
     let entry = &the_admitted_job(manager).await;
     let job = entry.job.as_deref().unwrap();
-    // As if the daemon stopped once the claim's workspace held the permit.
     let forge = crate::forge::ForgeRepo::resolve(
         &format!("http://{}/team/repo", fixture.server.host),
         &manager.forges.hosts(),
@@ -2008,9 +1901,6 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
         .await
         .unwrap();
 
-    // The cut-short claim's workspace goes with its permit, and with the
-    // job's space and entry; the next poll queues the job again, and its
-    // claim takes the permit.
     finish_ended_jobs(manager).await;
     assert!(manager.spaces.workspace_by_id(&workspace.id).await.is_err());
     admit_and_claim(manager).await;
@@ -2026,9 +1916,6 @@ async fn a_claim_a_restart_cut_short_gives_its_permit_back_before_the_job_is_cla
     LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
 }
 
-/// The job workspace of the fixture's one job as a restart leaves it when
-/// it comes before the claim checked the workspace out, recorded and claimed
-/// but still preparing.
 async fn workspace_a_restart_caught_preparing(fixture: &Fixture) -> Workspace {
     let manager = &fixture.manager;
     let entry = &the_admitted_job(manager).await;
@@ -2070,7 +1957,6 @@ async fn workspace_a_restart_caught_preparing(fixture: &Fixture) -> Workspace {
     workspace
 }
 
-/// Whether the cut-short claim of `workspace` went with it.
 async fn removed_with_its_claim(manager: &Manager, workspace: &Workspace) -> bool {
     finish_ended_jobs(manager).await;
     manager.spaces.workspace_by_id(&workspace.id).await.is_err()
@@ -2084,7 +1970,6 @@ async fn a_jobs_workspace_a_restart_caught_before_its_checkout_is_removed() {
     assert!(removed_with_its_claim(&fixture.manager, &workspace).await);
 }
 
-/// Add the worktree of `workspace` as Git does before Shoal records it.
 async fn add_worktree(fixture: &Fixture, workspace: &Workspace) {
     let manager = &fixture.manager;
     let checkout = manager
@@ -2113,8 +1998,6 @@ async fn a_jobs_workspace_a_restart_caught_adding_its_worktree_is_removed() {
 async fn a_jobs_workspace_a_restart_caught_seeding_is_removed() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let workspace = workspace_a_restart_caught_preparing(&fixture).await;
-    // As if the daemon stopped during the seed clone, once Shoal had
-    // recorded the worktree Git added.
     add_worktree(&fixture, &workspace).await;
     let manager = &fixture.manager;
     manager
@@ -2126,10 +2009,6 @@ async fn a_jobs_workspace_a_restart_caught_seeding_is_removed() {
     assert!(!workspace.path.exists());
 }
 
-/// The workspace of the fixture's one job as a removal leaves it that
-/// stopped once Git deleted the worktree's `.git` link, after a `worktree
-/// prune` deleted the admin directory no link named: what Git did not
-/// delete, failed with that removal's error.
 async fn workspace_whose_removal_stopped_after_its_admin_directory_went(
     fixture: &Fixture,
 ) -> Workspace {
@@ -2173,8 +2052,6 @@ async fn a_jobs_workspace_whose_removal_stopped_after_its_admin_directory_went_i
     assert!(!workspace.path.exists());
 }
 
-/// A directory that replaced such a leftover is not the one the removal
-/// began deleting, so it stays with what it holds.
 #[tokio::test]
 async fn a_directory_that_replaced_a_stopped_removals_leftover_stays() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
@@ -2186,7 +2063,6 @@ async fn a_directory_that_replaced_a_stopped_removals_leftover_stays() {
     assert!(workspace.path.join("kept").exists());
 }
 
-/// Nor is a symbolic link that replaced it, whose target stays whole.
 #[tokio::test]
 async fn a_symbolic_link_that_replaced_a_stopped_removals_leftover_stays() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
@@ -2241,7 +2117,6 @@ async fn removing_a_job_whose_execution_is_not_recorded_yet_cancels_its_run() {
     let claimed = manager.runner.claimed_jobs().await.unwrap();
     LAUNCHED.lock().unwrap().remove(&claimed[0].space_id);
     let id = claimed[0].id.clone();
-    // As if removal came between the runner's start and its record.
     manager
         .store
         .write(move |tx| {
@@ -2283,7 +2158,6 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
             Ok(())
         })
     };
-    // A process that ended, standing for the lost wrapper and runner.
     let mut ended = std::process::Command::new("sleep")
         .arg("30")
         .process_group(0)
@@ -2293,16 +2167,13 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
     ended.kill().unwrap();
     ended.wait().unwrap();
 
-    // A wrapper still alive may reattach, so the job keeps running.
     let alive = capture(std::process::id()).unwrap().unwrap();
     mark(&alive, &gone).await.unwrap();
     finish_ended_jobs(manager).await;
     assert_eq!(manager.runner.claimed_jobs().await.unwrap().len(), 1);
 
-    // A descendant carrying the execution's marker keeps it too, and is
-    // stopped.
-    // It runs this test binary, whose environment the scan can read where a
-    // system binary's may be hidden.
+    // Runs this test binary, whose environment the scan can read where a system
+    // binary's may be hidden.
     let mut marked = crate::daemon::test_support::marked_child();
     marked
         .env_clear()
@@ -2316,7 +2187,6 @@ async fn a_runner_gone_while_the_daemon_was_away_gives_its_job_up_once_nothing_o
     assert_eq!(manager.runner.claimed_jobs().await.unwrap().len(), 1);
     survivor.wait().await.unwrap();
 
-    // Once nothing of it runs, the job ends here.
     finish_ended_jobs(manager).await;
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
     assert!(
@@ -2384,18 +2254,14 @@ async fn removing_a_repository_deletes_its_runner_on_the_forge() {
     );
 }
 
-/// Bring the job entries in line with the jobs the forge lists as waiting.
 pub(super) async fn refresh_waiting_jobs(manager: &Manager) {
     manager.runner.refresh_waiting_jobs(manager).await.unwrap();
 }
 
-/// The job entries admission admitted.
 pub(super) async fn admitted_jobs(manager: &Manager) -> Vec<QueueEntry> {
     manager.runner.admitted_jobs(manager).unwrap()
 }
 
-/// Queue the forge's waiting jobs and dispatch the queue, which must
-/// admit exactly one of them, and return its entry.
 async fn the_admitted_job(manager: &Manager) -> QueueEntry {
     refresh_waiting_jobs(manager).await;
     manager.agents.dispatch_queue(manager).await.unwrap();
@@ -2410,17 +2276,14 @@ async fn the_admitted_job(manager: &Manager) -> QueueEntry {
     admitted.remove(0)
 }
 
-/// Claim the admitted job `entry`.
 pub(super) async fn claim_job(manager: &Manager, entry: &QueueEntry) {
     manager.runner.claim_job(manager, entry).await;
 }
 
-/// End the claimed jobs whose runner ended.
 pub(super) async fn finish_ended_jobs(manager: &Manager) {
     manager.runner.finish_ended_jobs(manager).await.unwrap();
 }
 
-/// Have a usage sample see every claimed job's runner reach 6 MB.
 pub(super) async fn sample_peaks(manager: &Manager) {
     manager
         .store
@@ -2436,18 +2299,15 @@ pub(super) async fn sample_peaks(manager: &Manager) {
         .unwrap();
 }
 
-/// Whether each claimed job's run is cut short.
 pub(super) async fn cut_short(manager: &Manager) -> Vec<bool> {
     let claims = shoal_runner::test_support::claims(&manager.store.state());
     claims.iter().map(|claim| claim.stop.is_some()).collect()
 }
 
-/// How many runs of jobs the costs keep.
 pub(super) async fn usage_runs(manager: &Manager) -> usize {
     shoal_daemon_base::run_usage::kept_runs(&manager.store.state())
 }
 
-/// End the runner launched in `workspace` on its own, as it exits.
 pub(super) async fn runner_exits(manager: &Arc<Manager>, workspace: &SpaceId) {
     let (_, started) = launched(workspace.as_str());
     manager

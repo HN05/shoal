@@ -1,5 +1,3 @@
-//! The executions of the runner's jobs: launching a job's runner, the
-//! process proof of whether it still runs, and stopping its processes.
 use shoal_protocol::agent_ends::EndCause;
 use std::collections::HashSet;
 
@@ -97,14 +95,9 @@ impl Stops for Manager {
 }
 
 impl Manager {
-    /// Whether the execution `id` of a job's runner at `place` may still run.
-    /// One whose wrapper has not reattached since a daemon restart, which
-    /// restart recovery leaves to its owner since a job's runner has no agent
-    /// record, counts as ended, and is forgotten, once the shared process
-    /// proof finds nothing of it: no wrapper, and no process carrying its
-    /// marker or in its process group. Verified survivors are stopped and
-    /// checked again on the next pass; a launch whose identity was never
-    /// recorded proves nothing and keeps the job.
+    /// Restart recovery leaves a job's runner to its owner, since it has no
+    /// agent record. A launch whose identity was never recorded proves nothing
+    /// and keeps the job.
     pub(super) async fn job_execution_runs(
         &self,
         place: &JobPlace,
@@ -141,10 +134,6 @@ impl Manager {
 }
 
 impl Manager {
-    /// Run `command` at `place` as a tracked execution that outlives the
-    /// daemon, and the service it runs as, with its output in `log`, under
-    /// a jobserver at `jobserver` where one is named, returning the
-    /// execution's ID.
     #[cfg(not(test))]
     pub(super) async fn launch_job_command(
         &self,
@@ -183,7 +172,6 @@ impl Manager {
         Ok(execution.detach().execution_id)
     }
 
-    /// Tests run no command; they record it with an execution they end.
     #[cfg(test)]
     pub(super) async fn launch_job_command(
         &self,

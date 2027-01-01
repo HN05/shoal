@@ -1,5 +1,3 @@
-//! The review requests a continuing trigger makes of the reviewers it
-//! started.
 use std::sync::Arc;
 
 use anyhow::Result;

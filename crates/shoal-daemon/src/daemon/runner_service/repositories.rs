@@ -1,6 +1,3 @@
-//! The registered repositories and their config, and the repository a
-//! request acts in.
-
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_ids::repository_ids::RepositoryId;
@@ -71,9 +68,6 @@ impl Settings for Manager {
 }
 
 impl Manager {
-    /// The registered repository `context` acts in: a workspace's or a
-    /// chat's, or the checkout's; none without a context or for a chat
-    /// without a repository.
     async fn context_repository(
         &self,
         context: Option<ItemContext>,

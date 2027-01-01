@@ -1,4 +1,3 @@
-//! The job a runner registered for one job took, as the daemon follows it.
 use serde_json::json;
 
 use super::*;
@@ -12,15 +11,11 @@ use shoal_forge::ci::runner::RunnerRequests;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_runner::jobs::ClaimedJob;
 
-/// Claim GitHub's job 11 of run 1 and report, as its runner's hook does,
-/// that the runner took a job of `run`, returning the claim and the job's
-/// directory.
 async fn report(manager: &Manager, run: u64) -> (ClaimedJob, std::path::PathBuf) {
     admit_and_claim(manager).await;
     let job = manager.runner.claimed_jobs().await.unwrap().remove(0);
     launched(job.space_id.as_str());
     let directory = manager.runner.job_directory(&job.id);
-    // The hook holds a job of another run than the claimed one back.
     if run != 1 {
         std::fs::write(directory.join("awaits"), "").unwrap();
     }
@@ -90,7 +85,6 @@ async fn a_workspace_that_cannot_move_fails_the_job() {
     let (job, directory) = report(manager, 3).await;
     manager.runner.follow_taken_jobs(&**manager).await.unwrap();
     assert!(directory.join("refused").exists());
-    // Run 3 cannot be read, and stopping the job still cancels it.
     let claimed = manager.runner.claimed_jobs().await.unwrap().remove(0);
     assert!(claimed.job.run.url.url().ends_with("/actions/runs/3"));
     let workspace = manager.spaces.workspace_by_id(&job.space_id).await.unwrap();
@@ -127,7 +121,6 @@ async fn a_job_whose_commit_cannot_be_fetched_still_names_its_run() {
     let (job, directory) = report(manager, 4).await;
     manager.runner.follow_taken_jobs(&**manager).await.unwrap();
     assert!(directory.join("refused").exists());
-    // Stopping the job cancels the run it took, not the claimed one.
     let claimed = manager.runner.claimed_jobs().await.unwrap().remove(0);
     assert!(claimed.job.run.url.url().ends_with("/actions/runs/4"));
     let workspace = manager.spaces.workspace_by_id(&job.space_id).await.unwrap();
@@ -165,7 +158,6 @@ async fn a_report_recorded_before_a_restart_still_moves_the_workspace() {
         state.taken.insert(2, taken(21, 2, "rust"));
     }
     let (job, directory) = report(manager, 2).await;
-    // A restart cut the follow short after it recorded run 2's job.
     let mut recorded = job.job.clone();
     let forge = manager.forges.item_forge(&job.job.run.url).await.unwrap();
     recorded.run = forge
@@ -213,8 +205,6 @@ async fn a_stop_holding_the_claim_from_before_the_follow_cancels_the_reported_ru
         state.taken.insert(2, taken(21, 2, "rust"));
     }
     let (stale, _) = report(manager, 2).await;
-    // The follow records run 2 and answers while the stop holds the claim
-    // it read before.
     manager.runner.follow_taken_jobs(&**manager).await.unwrap();
     let cancelled = manager.runner.cancel_job_run(&stale).await.unwrap();
     assert!(cancelled.url().ends_with("/actions/runs/2"));

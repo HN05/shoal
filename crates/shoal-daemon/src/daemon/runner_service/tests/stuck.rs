@@ -14,8 +14,6 @@ use shoal_runner::daemon::{
 use super::{LAUNCHED, admit_and_claim, alerts, fixture, job, runner_exits, the_admitted_job};
 use crate::daemon::{Manager, notifications::AlertKind};
 
-/// The daemon, except that whether one space's job runs cannot be told, as
-/// when a dead mount keeps its processes from stopping.
 struct Stuck {
     manager: Arc<Manager>,
     space: SpaceId,
@@ -148,8 +146,6 @@ impl Daemon for Stuck {
     }
 }
 
-/// A job whose end cannot be read keeps its claim and its slot, and each
-/// pass still ends the other jobs and claims those admission admitted.
 #[tokio::test]
 async fn a_job_that_cannot_end_holds_back_no_other_job_and_is_told_once() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;

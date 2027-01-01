@@ -1,4 +1,3 @@
-//! The forge's waiting jobs as the daemon's polls queue them.
 use crate::daemon::scope::Caller;
 use crate::forge::{
     ci::runner::{JobRun, Trigger},
@@ -23,13 +22,10 @@ use shoal_agents::queue::store::seeds;
 use shoal_forge::test_support::Server;
 use shoal_runner::jobs::queue_job;
 
-/// The records the runner writes in its own transactions.
 fn runner_records(manager: &Manager) -> RunnerRecords {
     RunnerRecords(manager.spaces.records.clone())
 }
 
-/// A Forgejo whose waiting jobs are `jobs`, each in the run its `run_id`
-/// names: run 1 for PR 12, run 2 on branch `topic`.
 fn forgejo(jobs: Arc<Mutex<Vec<Value>>>) -> Server {
     Server::start(move |request| {
         let line = request.line.as_str();
@@ -142,7 +138,6 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
         .await
         .unwrap();
 
-    // Jobs arrive in the order the forge queued them, each with its run.
     refresh_waiting_jobs(&manager).await;
     let queued = jobs(&manager).await;
     assert_eq!(handles(&queued), ["a", "b"]);
@@ -158,11 +153,9 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     let second = queued[1].job.as_ref().unwrap();
     assert_eq!(second.space_ids, std::slice::from_ref(&topic.id));
 
-    // Polling again queues nothing twice.
     refresh_waiting_jobs(&manager).await;
     assert_eq!(handles(&jobs(&manager).await), ["a", "b"]);
 
-    // A passed-over job stays with the forge for other runners.
     manager
         .agents
         .queue_remove(
@@ -175,7 +168,6 @@ async fn waiting_jobs_join_the_queue_linked_to_their_workspace_until_the_forge_d
     refresh_waiting_jobs(&manager).await;
     assert_eq!(handles(&jobs(&manager).await), ["b"]);
 
-    // Jobs another runner took leave the queue, and so does what was passed over.
     listed.lock().unwrap().clear();
     refresh_waiting_jobs(&manager).await;
     assert!(jobs(&manager).await.is_empty());
@@ -218,7 +210,6 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
         })
         .await
         .unwrap();
-    // A settled forge relinks each job without asking the host.
     configure(
         &manager,
         "[machine.forges.\"forge.example\"]\ntype = \"forgejo\"\n",
@@ -264,8 +255,6 @@ async fn a_job_ranks_with_its_workspace_ahead_of_that_workspaces_restore() {
         .into_iter()
         .map(|entry| entry.name.into())
         .collect();
-    // The job ranks with the started workspace it serves, ahead of that
-    // workspace's agent; the job serving none is new work.
     let place = |name: &str| order.iter().position(|entry| entry == name).unwrap();
     assert!(place("ci-linked-1") < place("restore"));
     assert_eq!(order.last().map(String::as_str), Some("ci-unlinked-1"));
@@ -310,8 +299,6 @@ async fn a_job_on_a_pr_head_reported_conflicting_ranks_conflicting_after_other_w
         default_branch: false,
         lower_bound: None,
     };
-    // The PR's poll reported its head `abc` conflicting; an earlier head's
-    // job, and another PR's, ran on heads it did not report.
     let reported: shoal_forge::updates::Snapshot = serde_json::from_value(json!({
         "kind": "pr", "comments": {}, "checks": {}, "errors": {}, "head": "abc",
         "conflict": true, "conflict_at": {"head": "abc", "base": "def"},
@@ -362,7 +349,6 @@ async fn a_waiting_job_serves_the_workspace_that_links_its_pr_after_it_queued() 
         ),
     )
     .await;
-    // Created before the remote, so it starts from the local default branch.
     let pull = manager
         .create_workspace(&repo.id, "pull".into(), None, None, None)
         .await

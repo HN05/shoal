@@ -1,5 +1,3 @@
-//! The agent queue's rows, and the executions, that the runner reads or
-//! changes in its own transactions.
 use shoal_store::{State, Write};
 use std::collections::HashSet;
 
@@ -20,8 +18,6 @@ use crate::daemon::agent_queue::jobs::{self, JobEntry};
 use crate::daemon::agent_service::AgentRecords;
 use crate::{model::QueuedJob, state::QueueState};
 
-/// The agent queue's rows, executions and spaces the runner changes in its
-/// own transactions, with the records the spaces' own writers need.
 pub(crate) struct RunnerRecords(pub(crate) Arc<dyn shoal_spaces::daemon::Records>);
 
 impl shoal_runner::daemon::Records for RunnerRecords {
@@ -157,7 +153,6 @@ impl ExecutionRecords for RunnerRecords {
     }
 }
 
-/// `repository`'s job entries in `state`, as the runner reads them.
 fn entries_in(records: &State, state: QueueState, repository: &RepositoryId) -> Vec<WaitingEntry> {
     let entries = jobs::in_state(records, state, Some(repository));
     (entries.into_iter())
@@ -170,7 +165,6 @@ fn entries_in(records: &State, state: QueueState, repository: &RepositoryId) -> 
         .collect()
 }
 
-/// Every repository's job entries in `state`, as the runner reads them.
 fn jobs_in(records: &State, state: QueueState) -> Vec<(QueueEntryId, RepositoryId, QueuedJob)> {
     let entries = jobs::in_state(records, state, None);
     (entries.into_iter())

@@ -1,5 +1,3 @@
-//! The agents a trigger's launch meets and starts, the agent queue the
-//! runner's jobs wait in, and the load they count for at admission.
 use crate::daemon::scope::Caller;
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -111,7 +109,6 @@ impl Launches for Manager {
 }
 
 impl Manager {
-    /// The load of each job starting or running, as admission counts it.
     pub(crate) async fn job_activities(&self) -> Result<Vec<JobActivity>> {
         let loads = self.runner.job_loads(self).await?;
         Ok((loads.into_iter())

@@ -1,5 +1,3 @@
-//! The CI jobs this machine claims from the hub's pool, as its runner
-//! queues them in the pool's space and gives them back.
 use shoal_protocol::{
     hub::pool::{PooledTask, PooledWork},
     model::QueuedJob,
@@ -11,7 +9,6 @@ use shoal_runner::jobs::ClaimedHere;
 use super::*;
 use shoal_protocol::repository::OriginKey;
 
-/// The job `handle` of run 1, which runs on `labels`.
 fn queued(handle: &str, labels: &[&str]) -> QueuedJob {
     serde_json::from_value(json!({
         "job": {"handle": handle, "id": 4, "run": 1, "name": "rust", "labels": labels},
@@ -20,14 +17,12 @@ fn queued(handle: &str, labels: &[&str]) -> QueuedJob {
     .unwrap()
 }
 
-/// The origin other machines know the fixture's repository by.
 async fn origin(fixture: &Fixture) -> OriginKey {
     let repositories = &fixture.manager.repositories;
     let repository = repositories.repository(&fixture.repository).await;
     repository.unwrap().origin_key().unwrap()
 }
 
-/// The pooled task of `job` in the space `space` numbered `number`.
 async fn pooled(fixture: &Fixture, job: QueuedJob, (space, number): (&str, u32)) -> PooledTask {
     PooledTask {
         space: space.into(),
@@ -171,7 +166,6 @@ async fn the_runner_runs_a_job_whose_labels_it_has_whatever_its_room() {
 async fn a_claimed_job_keeps_the_lower_bound_it_carried_into_its_claim() {
     let fixture = fixture(vec![job("h1", 4, 1)], "").await;
     let manager = &fixture.manager;
-    // The job as the fixture's forge lists it, which the pool hands on.
     refresh_waiting_jobs(manager).await;
     let listed = job_entries(manager).await.remove(0);
     let space = listed.space_id.clone().unwrap();

@@ -1,5 +1,3 @@
-//! The messages a continuing trigger sends to the agents of the spaces it
-//! started.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

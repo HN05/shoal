@@ -1,5 +1,3 @@
-//! What `shoal-runner` needs of the rest of the daemon for its triggers and
-//! the CI jobs it runs, which the daemon implements here.
 use std::sync::Arc;
 
 use shoal_daemon_base::notifications::Coordinators;

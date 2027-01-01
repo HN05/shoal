@@ -1,6 +1,3 @@
-//! The hub the runner hands the CI jobs this machine cut off, and reports
-//! the waiting ones to.
-
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_ids::space_ids::SpaceId;

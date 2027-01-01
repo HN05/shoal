@@ -1,6 +1,3 @@
-//! The spaces the runner's jobs are for and run in, and the issues spaces
-//! are assigned and wait for.
-
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;

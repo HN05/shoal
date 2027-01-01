@@ -1,9 +1,6 @@
-//! Claimed jobs whose runner never takes them.
 use super::*;
 use crate::protocol::{self, Control, ExecutionEvent};
 
-/// Claim job 11 of run 3, whose runner peaked at 6 MB, returning its
-/// workspace.
 async fn claimed(fixture: &Fixture) -> SpaceId {
     let manager = &fixture.manager;
     admit_and_claim(manager).await;
@@ -14,8 +11,6 @@ async fn claimed(fixture: &Fixture) -> SpaceId {
     workspace
 }
 
-/// Have the forge list job 11 no longer as waiting, and name the runner
-/// with `uuid` in the log of the task it runs as.
 fn taken_by(fixture: &Fixture, uuid: &str) {
     fixture.waiting.lock().unwrap().clear();
     let job = json!({"id": 11, "handle": "h11", "status": "running", "task_id": 40});
@@ -66,7 +61,6 @@ async fn a_runner_whose_job_another_runner_took_is_stopped_and_counts_no_run() {
     assert!(manager.runner.claimed_jobs().await.unwrap().is_empty());
     assert!(manager.spaces.workspace_by_id(&workspace).await.is_err());
     assert_eq!(usage_runs(manager).await, 0);
-    // The job runs on the other runner, which a cancel would end.
     assert!(!cancelled(&fixture, 3) && !cancelled_alone(&fixture));
 }
 
@@ -93,7 +87,6 @@ async fn a_runner_that_exits_without_its_job_counts_no_run() {
     let fixture = fixture(vec![job("h11", 11, 3)], "").await;
     let manager = &fixture.manager;
     let workspace = claimed(&fixture).await;
-    // It found its job taken already and exited before a poll saw it go.
     taken_by(&fixture, "other-uuid");
     runner_exits(manager, &workspace).await;
 
@@ -115,8 +108,6 @@ async fn a_runner_that_ran_its_job_counts_its_run_though_no_poll_saw_it_take_it(
     assert_eq!(usage_runs(manager).await, 1);
 }
 
-/// Load-stop the claim of job 11, which the forge lists as `listed` with
-/// `log` as its first step's log.
 async fn load_stop(fixture: &Fixture, listed: Value, log: &str) {
     let manager = &fixture.manager;
     let workspace = claimed(fixture).await;
@@ -159,9 +150,6 @@ async fn load_stop(fixture: &Fixture, listed: Value, log: &str) {
     assert!(shoal_runner::test_support::stopped_jobs(&manager.store.state()).is_empty());
 }
 
-/// A load stop of a claim whose runner took no job cut nothing off: the job
-/// still waits for any runner, so the stop records no retry that a cancel of
-/// its run would set off, and cancels nothing.
 #[tokio::test]
 async fn a_load_stop_before_its_runner_took_the_job_records_no_retry() {
     let fixture = fixture(vec![job("h11", 11, 3)], "").await;
@@ -172,9 +160,6 @@ async fn a_load_stop_before_its_runner_took_the_job_records_no_retry() {
     assert!(alerts.is_empty(), "{alerts:?}");
 }
 
-/// A runner holds the job's task, but the forge names none yet, which may be
-/// this machine's runner just after it took the job: the stop guesses
-/// nothing and tells the user it reran nothing.
 #[tokio::test]
 async fn a_load_stop_of_a_task_the_forge_names_no_runner_of_tells_of_no_retry() {
     let fixture = fixture(vec![job("h11", 11, 3)], "").await;

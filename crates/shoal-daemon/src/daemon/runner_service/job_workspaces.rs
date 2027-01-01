@@ -1,5 +1,3 @@
-//! What the runner's claims need of the daemon's workspaces and leases.
-
 use crate::daemon::scope::Caller;
 use anyhow::{Result, bail};
 use futures_util::future::BoxFuture;
@@ -112,7 +110,6 @@ impl Leases for Manager {
     }
 }
 
-/// A job workspace recorded and not yet checked out.
 struct Recorded<'a> {
     manager: &'a Manager,
     recorded: commits::RecordedJobWorkspace,
