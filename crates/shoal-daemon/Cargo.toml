@@ -14,7 +14,6 @@ workspace = true
 doctest = false
 
 [features]
-# What other crates' tests drive a daemon with: `test_daemon`.
 test-support = [
     "shoal-agents/test-support",
     "shoal-core/test-support",

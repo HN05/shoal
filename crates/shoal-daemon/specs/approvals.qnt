@@ -1,62 +1,27 @@
-// An approval request, from the command that records it to the use its
-// approval lets: routed to the space above or given to the gate, escalated,
-// withdrawn, outdated by a new commit and carried out, across daemon
-// crashes. It spans coordination, which records and routes requests, links,
-// which runs an approved push, and reviews, whose gate decides them.
-// docs/design/permissions.md says what an approval promises, and
-// docs/design/spaces.md where a request goes.
-//
-// One workspace's agent runs one kind of command, which the trace picks: an
-// action a permission holds back, a merge, or a push. Its parent may have an
-// agent, which may hold the permission that governs the command, and the
-// user decides what no space above may. The parent may run on another
-// machine, which may refuse an announcement after the routing committed.
-// Resource grants, which a workspace keeps for later acquisitions by design,
-// issue and PR proposals, the `decide` permission, the hub's other routes
-// and the gate's limit of three denials are left out. A reparent moves the
-// workspace to the top level, away from its parent, once.
 module approvals {
-  // ---- The command and who decides it
 
-  // What the agent asks to do: an action, which binds no commit, or a merge
-  // or a push of the commit it binds.
   type Kind = Action | Merge | Push
 
   type Status = Pending | Approved | Denied | Outdated | Withdrawn
 
-  // Whom a routed request waits for: the parent's agent, or the user, for
-  // whom space 0 holds a request no space above may decide.
   type Decider = ParentDecides | UserDecides
 
-  // Who approved a request, which lets its command proceed.
   type Approver = Nobody | TheGate | TheParent | TheUser
 
-  // Whom the latest announcement of a request reached.
   type Notice = Unannounced | ToldParent | ToldUser
 
-  // The gate's step, `GateStep`, or none for a request the gate never had.
+  // Models `GateStep`.
   type Gate = NoGate | Deciding | Allowed | Unapplied | Unjudged | Escalated
 
   type Request = {
-    // The commit it binds. An action's is the head it was asked at, which
-    // binds nothing.
     commit: int,
     status: Status,
-    // The command finds it again: `current` reads only active requests.
     active: bool,
     routed: bool,
     decider: Decider,
-    // The parent's stop released it to the user, and its record names where
-    // the walk for a new decider goes on, until it passes on.
     released: bool,
     gate: Gate,
-    // The worker of the push its approval started, which its record names,
-    // or -1 for none.
     operation: int,
-    // Ghosts: who approved it, how often its command proceeded, whether one
-    // of those uses was at another commit, whether it ever left pending,
-    // whom it was announced to, and whether its decision was told to the
-    // requester.
     approver: Approver,
     uses: int,
     usedElsewhere: bool,
@@ -71,36 +36,19 @@ module approvals {
 
   type State = {
     kind: Kind,
-    // The requesting space's permission for the command is `gate`.
     gated: bool,
     parentAgent: bool,
-    // The parent holds the permission that governs the command at `direct`.
     parentDirect: bool,
-    // A reparent moved the workspace to the top level, so its parent is no
-    // longer above it, and recorded the work of passing its requests on,
-    // which the store keeps until the work ends.
     moved: bool,
     passingOn: bool,
-    // The parent runs on another machine, so its announcements go through
-    // the hub.
     parentElsewhere: bool,
-    // The workspace's head, and the commit the remote's ref holds, -1 for
-    // none. Commits follow one another, so a push of a lower commit than the
-    // remote holds is no fast-forward.
     head: int,
     remote: int,
-    // By key, in the order they were made.
     requests: int -> Request,
     workers: int -> Worker,
-    // What the daemon keeps in memory, which a crash forgets: the requests a
-    // command will announce, the gate's allows it will carry out, the push
-    // operations it knows, including reservations.
     announcing: Set[int],
     carrying: Set[int],
     pushing: Set[int],
-    // The announcements to the parent on another machine that the outbox
-    // or the hub still holds, which survive a crash. Its machine may yet
-    // refuse them.
     inFlight: Set[int],
   }
 
@@ -160,39 +108,33 @@ module approvals {
     st' = started(kind, gated, parentAgent, parentDirect, parentElsewhere)
   }
 
-  // ---- Reading the state
 
   pure def made(s: State, k: int): bool = s.requests.keys().contains(k)
 
   pure def pending(s: State, k: int): bool =
     made(s, k) and s.requests.get(k).status == Pending
 
-  // `current`: the request the command finds again.
   pure def current(s: State): Set[int] =
     s.requests.keys().filter(k => s.requests.get(k).active)
 
-  // `ensure_not_pushing`: the record names a push this daemon knows runs.
+  // Models `ensure_not_pushing`.
   pure def runsPush(s: State, k: int): bool =
     s.pushing.contains(s.requests.get(k).operation)
 
-  // A push request's decision, withdrawal or replacement, and a push's end,
-  // wait while an approval holds the space's item claim.
   pure def awaitingLaunch(stage: Stage): bool = stage == Reserved or stage == Recorded
 
   pure def claimFree(s: State): bool =
     not(s.workers.keys().exists(w => awaitingLaunch(s.workers.get(w).stage)))
 
-  // ---- Changing the state
 
   pure def change(s: State, k: int, r: Request): State =
     { ...s, requests: s.requests.set(k, r) }
 
-  // `RequestLifecycle`: `close` moves a request out of pending, or a
-  // decided one to outdated, and leaves it no longer current.
+  // Models `close`.
   pure def closed(s: State, k: int, status: Status): State =
     change(s, k, { ...s.requests.get(k), status: status, active: false, left: true })
 
-  // `retire`: a request that binds a commit that no longer applies.
+  // Models `retire`.
   pure def retired(s: State, k: int): State = {
     val r = s.requests.get(k)
     if (r.status == Pending or r.status == Approved or r.status == Denied)
@@ -200,23 +142,19 @@ module approvals {
     else s
   }
 
-  // `check` records a new request, which the command then announces. The
-  // model makes no more than `MAX_REQUESTS`.
+  // Models `check`.
   pure def recorded(s: State): State = {
     val k = s.requests.keys().size()
     if (k >= MAX_REQUESTS) s
     else { ...s, requests: s.requests.put(k, asked(s.head)), announcing: s.announcing.union(Set(k)) }
   }
 
-  // The command proceeds under request `k`'s approval, at commit `at`.
   pure def used(s: State, k: int, at: int): State = {
     val r = s.requests.get(k)
     change(s, k, { ...r, uses: r.uses + 1, usedElsewhere: r.usedElsewhere or r.commit != at })
   }
 
-  // `routing::decide`: the lifecycle moves a pending request to its
-  // decision, which leaves it current, so the command finds a denial. The
-  // same write tells the requester.
+  // Models `routing::decide`.
   pure def decided(s: State, k: int, status: Status, by: Approver): State = {
     val r = s.requests.get(k)
     change(s, k, { ...r, status: status, left: true, decisionTold: true,
@@ -236,38 +174,29 @@ module approvals {
 
   pure def workerRoom(s: State): bool = s.workers.keys().size() < MAX_WORKERS
 
-  // An approval, the user's, a coordinator's or the gate's through
-  // `decide_approval`: a merge whose branch moved since the request is
-  // outdated instead (`ensure_merge_current`), and a push starts.
+  // Models `decide_approval`, `ensure_merge_current`.
   pure def approved(s: State, k: int, by: Approver): State =
     if (s.kind == Push) reservePush(s, k, by)
     else if (s.kind == Merge and s.head != s.requests.get(k).commit) retired(s, k)
     else decided(s, k, Approved, by)
 
-  // A denial: a push's request is a proposal, which goes once decided.
   pure def denied(s: State, k: int): State =
     if (s.kind == Push) closed(s, k, Denied) else decided(s, k, Denied, Nobody)
 
-  // What a decision of a push's request needs: the item claim, and no push
-  // of its own that this daemon knows runs.
   pure def mayDecide(s: State, k: int): bool =
     s.kind != Push or (claimFree(s) and not(runsPush(s, k)))
 
-  // `nearest_holder`: the parent's agent where it is above the workspace
-  // and holds the permission, else the user.
+  // Models `nearest_holder`.
   pure def nearest(s: State): Decider =
     if (not(s.moved) and s.parentAgent and s.parentDirect) ParentDecides else UserDecides
 
   pure def noticeOf(decider: Decider): Notice =
     if (decider == ParentDecides) ToldParent else ToldUser
 
-  // `routing::route`: the write that routes a request announces it to its
-  // decider.
+  // Models `routing::route`.
   pure def routedTo(r: Request, decider: Decider): Request =
     { ...r, routed: true, decider: decider, told: noticeOf(decider) }
 
-  // Route request `k` to `decider`: an announcement to the parent on
-  // another machine waits in the outbox, in the same write.
   pure def routed(s: State, k: int, decider: Decider): State = {
     val sent = change(s, k, routedTo(s.requests.get(k), decider))
     if (decider == ParentDecides and s.parentElsewhere)
@@ -275,10 +204,8 @@ module approvals {
     else sent
   }
 
-  // ---- The agent's command
 
-  // `request_action`, which takes an approval for the action: an approved
-  // one is released, so the action proceeds once.
+  // Models `request_action`.
   pure def actionAsks(s: State): State = {
     val cur = current(s)
     if (cur.exists(k => s.requests.get(k).status == Approved)) {
@@ -290,13 +217,11 @@ module approvals {
     else recorded(s)
   }
 
-  // `release` and `use_up`: the command used the approval, so it no longer
-  // finds the request.
+  // Models `release`, `use_up`.
   pure def usedUp(s: State, k: int): State =
     change(s, k, { ...s.requests.get(k), active: false })
 
-  // `request_merge`: a request for another commit is retired, and the
-  // approval of the same merge lets it proceed once.
+  // Models `request_merge`.
   pure def mergeAsks(s: State): State = {
     val cur = current(s)
     val stale = cur.filter(k => s.requests.get(k).commit != s.head)
@@ -311,8 +236,7 @@ module approvals {
     else recorded(kept)
   }
 
-  // `propose_push`: the same push waits for its request; any other push of
-  // the ref retires the request before it.
+  // Models `propose_push`.
   pure def pushAsks(s: State): State = {
     val cur = current(s)
     val same = cur.filter(k => s.requests.get(k).commit == s.head)
@@ -320,9 +244,7 @@ module approvals {
     else recorded(cur.fold(s, (t, k) => retired(t, k)))
   }
 
-  // The agent runs the command again, which asks for approval or proceeds
-  // under one. A push asks under the item claim, and only while no push of
-  // its own runs (`ensure_workspace_not_pushing`).
+  // Models `ensure_workspace_not_pushing`.
   action agentAsks = all {
     if (st.kind == Push)
       all {
@@ -339,20 +261,15 @@ module approvals {
     st' = { ...st, head: st.head + 1 },
   }
 
-  // `record_withdrawal`: only a pending request, and not while its push
-  // runs.
+  // Models `record_withdrawal`.
   action agentWithdraws(k: int): bool = all {
     pending(st, k),
     mayDecide(st, k),
     st' = closed(st, k, Withdrawn),
   }
 
-  // ---- Where a request goes
 
-  // `notify_approval`, after the command that recorded or found the
-  // request: one still pending goes to the gate where the space's
-  // permission is `gate`, else to the nearest party that may decide it. A
-  // routed one is announced again where it is (`announce_again`).
+  // Models `notify_approval`, `announce_again`.
   pure def announced(s: State, k: int): State = {
     val r = s.requests.get(k)
     val rest = { ...s, announcing: s.announcing.exclude(Set(k)) }
@@ -367,8 +284,7 @@ module approvals {
     st' = announced(st, k),
   }
 
-  // `escalate_approval`: the parent passes a request routed to it on, to
-  // the party above it, which is the user.
+  // Models `escalate_approval`.
   action parentEscalates(k: int): bool = all {
     pending(st, k),
     st.parentAgent,
@@ -377,16 +293,12 @@ module approvals {
     st' = change(st, k, routedTo(st.requests.get(k), UserDecides)),
   }
 
-  // The parent's machine takes an announcement the hub carried.
   action parentMachineTakes(k: int): bool = all {
     st.inFlight.contains(k),
     st' = { ...st, inFlight: st.inFlight.exclude(Set(k)) },
   }
 
-  // `hand_back_refused`, once the hub returns an announcement the parent's
-  // machine refused: only a request that still waits for the parent goes
-  // to the user, so a refusal after a decision, a withdrawal or a pass-on
-  // changes nothing.
+  // Models `hand_back_refused`.
   action parentMachineRefuses(k: int): bool = all {
     st.inFlight.contains(k),
     val rest = { ...st, inFlight: st.inFlight.exclude(Set(k)) }
@@ -396,9 +308,7 @@ module approvals {
       else rest,
   }
 
-  // `release_decided_by`: the parent's agent stops, and the write gives the
-  // requests it had not decided to the user, each recording that it waits
-  // to pass on.
+  // Models `release_decided_by`.
   action parentStops = all {
     st.parentAgent,
     val released = st.requests.keys().mapBy(k => {
@@ -410,10 +320,7 @@ module approvals {
     st' = { ...st, parentAgent: false, requests: released },
   }
 
-  // `pass_on_released`, after the commit, or `pass_on_left_released`, from
-  // the daemon's start: the walk goes on from above the parent, which leaves
-  // the user, who stands for every party there, and the routing ends the
-  // record.
+  // Models `pass_on_released`, `pass_on_left_released`.
   action releasedPassesOn(k: int): bool = all {
     pending(st, k),
     st.requests.get(k).released,
@@ -425,17 +332,13 @@ module approvals {
     st' = { ...st, parentAgent: true },
   }
 
-  // `tree::reparent`: the write that moves the workspace records the work of
-  // passing its requests on.
+  // Models `tree::reparent`.
   action reparents = all {
     not(st.moved),
     st' = { ...st, moved: true, passingOn: true },
   }
 
-  // `pass_on_moved`, after the commit or from the daemon's start: a request
-  // still pending with the parent, which is no longer above, passes on to
-  // the user, and the work ends. A run that fails keeps the record and runs
-  // again, so the spec models only the run that succeeds.
+  // Models `pass_on_moved`.
   action movedRequestsPassOn = all {
     st.passingOn,
     val passed = st.requests.keys().mapBy(k => {
@@ -445,9 +348,8 @@ module approvals {
     st' = { ...st, passingOn: false, requests: passed },
   }
 
-  // ---- Decisions
 
-  // `decide_approval`: the user decides any pending request.
+  // Models `decide_approval`.
   action userDecides(k: int, approve: bool): bool = all {
     pending(st, k),
     mayDecide(st, k),
@@ -455,8 +357,7 @@ module approvals {
     st' = if (approve) approved(st, k, TheUser) else denied(st, k),
   }
 
-  // `decide_routed_approval`: the parent's agent decides a request routed
-  // to it, and approves only what it holds the permission for.
+  // Models `decide_routed_approval`.
   action parentDecides(k: int, approve: bool): bool = all {
     pending(st, k),
     mayDecide(st, k),
@@ -468,7 +369,6 @@ module approvals {
     st' = if (approve) approved(st, k, TheParent) else denied(st, k),
   }
 
-  // ---- The gate
 
   pure def withGate(s: State, k: int): bool = and {
     pending(s, k),
@@ -476,30 +376,27 @@ module approvals {
     s.kind == Push implies claimFree(s),
   }
 
-  // `gated::allow`; carrying the approval out is a step of its own.
+  // Models `gated::allow`.
   action gateAllows(k: int): bool = all {
     withGate(st, k),
     st' = { ...change(st, k, { ...st.requests.get(k), gate: Allowed }),
       carrying: st.carrying.union(Set(k)) },
   }
 
-  // `gated::deny`, for a verdict or a failed run: the request is no longer
-  // current, so asking again makes a new one.
+  // Models `gated::deny`.
   action gateDenies(k: int): bool = all {
     withGate(st, k),
     st' = closed(st, k, Denied),
   }
 
-  // `gated::escalate`, after which the request is announced again.
+  // Models `gated::escalate`.
   action gateEscalates(k: int): bool = all {
     withGate(st, k),
     st' = { ...change(st, k, { ...st.requests.get(k), gate: Escalated }),
       announcing: st.announcing.union(Set(k)) },
   }
 
-  // `carry_out_allow`: the allow is approved as the user's approval would
-  // be. One that fails while the request is pending, as when its push
-  // still runs, is `unapplied` and announced; one decided meanwhile is not.
+  // Models `carry_out_allow`.
   action gateCarriesOut(k: int): bool = all {
     st.carrying.contains(k),
     st.kind == Push implies (claimFree(st) and workerRoom(st)),
@@ -511,7 +408,6 @@ module approvals {
       else approved(rest, k, TheGate),
   }
 
-  // ---- The push an approval starts
 
   pure def staged(s: State, w: int, stage: Stage): State =
     { ...s, workers: s.workers.set(w, { ...s.workers.get(w), stage: stage }) }
@@ -543,16 +439,13 @@ module approvals {
     st' = staged(st, w, Started),
   }
 
-  // `push_approved` reports `PushStarted` before it pushes, which a daemon
-  // that does not know the operation refuses, ending the worker.
+  // Models `push_approved`, `PushStarted`.
   action pushStarts(w: int): bool = all {
     st.workers.keys().contains(w),
     st.workers.get(w).stage == Started,
     st' = staged(st, w, if (st.pushing.contains(w)) Pushing else Ended),
   }
 
-  // Git pushes the commit the request binds, where it fast-forwards the
-  // remote's ref. A push that moves the ref is a use of the approval.
   action pushLands(w: int): bool = all {
     st.workers.keys().contains(w),
     st.workers.get(w).stage == Pushing,
@@ -571,12 +464,7 @@ module approvals {
     st' = staged(st, w, Failed),
   }
 
-  // `finish_approved_push`, under the item claim, for the push the
-  // request's record names: a landed push approves its pending request,
-  // which goes as a decided proposal does; a failed one leaves it pending
-  // without its push. A landed push first reports `Pushed`, which a daemon
-  // that does not know the operation refuses, so that worker ends without
-  // a report.
+  // Models `Pushed`.
   action pushReports(w: int): bool = all {
     claimFree(st),
     st.workers.keys().contains(w),
@@ -596,12 +484,8 @@ module approvals {
     },
   }
 
-  // ---- The daemon
 
-  // A crash forgets what the daemon keeps in memory, and workers go on. The
-  // daemon that starts forgets the pushes pending requests name, since it
-  // runs none of them (`forget_pushes`), then carries out the allows the
-  // gate made whose approval started no push (`carry_out_stranded_allows`).
+  // Models `forget_pushes`, `carry_out_stranded_allows`.
   action daemonRestarts = all {
     val forgotten = st.requests.keys().mapBy(k => {
       val r = st.requests.get(k)
@@ -647,28 +531,20 @@ module approvals {
       pushStarts(w), pushLands(w), pushFails(w), pushReports(w) },
   }
 
-  // ---- Invariants
 
   pure def every(s: State, holds: Request => bool): bool =
     s.requests.keys().forall(k => holds(s.requests.get(k)))
 
-  // An approval lets its command proceed once: an action or a merge runs
-  // once, and a push moves the remote's ref once.
   val approvalUsedOnce = every(st, r => r.uses <= 1)
 
-  // It proceeds only at the commit it binds.
   val usedAtItsCommit = every(st, r => not(r.usedElsewhere))
 
-  // Only an approval lets a command proceed: the parent's only where it
-  // holds the permission, and the gate's only where the space's permission
-  // is `gate`.
   val usedOnlyWhenApproved = every(st, r => r.uses > 0 implies and {
     r.approver != Nobody,
     r.approver == TheParent implies st.parentDirect,
     r.approver == TheGate implies st.gated,
   })
 
-  // The remote's ref holds only a commit an approval bound.
   val pushesOnlyApprovedCommits =
     st.remote == -1
       or st.requests.keys().exists(k => {
@@ -676,50 +552,30 @@ module approvals {
         r.commit == st.remote and r.approver != Nobody
       })
 
-  // The command finds one request at most.
   val oneCurrentRequest = current(st).size() <= 1
 
-  // A decided, withdrawn or outdated request never waits again.
   val decidedStaysDecided = every(st, r => r.left implies r.status != Pending)
 
-  // The gate decides a request before any party sees it.
   val gateDecidesFirst = every(st, r => r.gate == Deciding implies not(r.routed))
 
-  // A request routed to the parent waits for its agent.
   val routedToAnAgent = every(st, r =>
     (r.status == Pending and r.routed and r.decider == ParentDecides) implies st.parentAgent)
 
-  // The parent's agent was told of every request that waits for it, in the
-  // write that routed the request there, so no crash loses the notice. A
-  // request the parent's stop released waits for the user to hear of it
-  // once it is announced again.
   val announcedToItsDecider = every(st, r =>
     (r.status == Pending and r.routed and r.decider == ParentDecides) implies r.told == ToldParent)
 
-  // A decision the user or the parent made tells the requester in the same
-  // write. The gate tells of its denials itself, and a push's request is a
-  // proposal, whose decision the push's worker reports.
   val decisionsAreTold = every(st, r =>
     (r.status == Approved or r.status == Denied) and st.kind != Push and r.gate != Deciding
       implies r.decisionTold)
 
-  // While this daemon knows a push runs, nothing decides its request. A push
-  // whose worker outlived a crash can still land after its request was
-  // decided, as permissions.md says.
   val aRunningPushKeepsItsRequest = st.pushing.forall(w => pending(st, st.workers.get(w).request))
 
-  // The gate decides no request whose push runs or may still end, which
-  // would decide it or leave it to the user.
   val aPushLeavesTheGate = every(st, r =>
     (r.status == Pending and r.gate == Deciding) implies r.operation == -1)
 
-  // Once a move's work ends, no request waits for the parent the workspace
-  // left.
   val aMoveLeavesNoRequestWithTheOldParent = (st.moved and not(st.passingOn)) implies
     every(st, r => (r.status == Pending and r.routed) implies r.decider != ParentDecides)
 
-  // A released request waits for the user until it passes on, and its pass-on
-  // never takes it back to the parent it left.
   val aReleasedRequestWaitsAboveItsParent = every(st, r =>
     (r.status == Pending and r.released) implies r.decider == UserDecides)
 
@@ -746,10 +602,7 @@ module approvals {
     aPushLeavesTheGate,
   }
 
-  // ---- Scenarios
 
-  // The parent's machine refuses an announcement it never delivered: the
-  // request goes to the user.
   run aRefusedAnnouncementGoesToTheUserTest =
     (st' = started(Action, false, true, true, true))
       .then(agentAsks)
@@ -758,8 +611,6 @@ module approvals {
       .then(parentMachineRefuses(0))
       .expect(st.requests.get(0).decider == UserDecides and st.requests.get(0).told == ToldUser)
 
-  // A refusal that arrives after the agent withdrew its request leaves it
-  // withdrawn, with no notice for the user.
   run aLateRefusalLeavesAWithdrawnRequestTest =
     (st' = started(Action, false, true, true, true))
       .then(agentAsks)
@@ -768,8 +619,6 @@ module approvals {
       .then(parentMachineRefuses(0))
       .expect(st.requests.get(0).status == Withdrawn and st.requests.get(0).told == ToldParent)
 
-  // An approved merge lets one merge proceed: the same merge at the same
-  // commit, as after an unmerge, asks again.
   run anApprovedMergeMergesOnceTest =
     initWith(Merge, false, true, true)
       .then(agentAsks)
@@ -781,8 +630,6 @@ module approvals {
       .then(agentAsks)
       .expect(st.requests.get(0).uses == 1 and pending(st, 1) and invariants)
 
-  // A new commit outdates the merge request before it, approved or not, and
-  // the merge asks for the new commit.
   run aNewCommitOutdatesAMergeTest =
     initWith(Merge, false, false, false)
       .then(agentAsks)
@@ -817,9 +664,6 @@ module approvals {
       .then(daemonRestarts)
       .expect(st.workers.get(0).stage == Ended and mayDecide(st, 0) and invariants)
 
-  // The user approves a push the gate is deciding. The gate's verdict then
-  // waits for the claim, and finds a request whose push runs, which it no
-  // longer decides.
   run theGateLeavesAPushTheUserStartedTest =
     initWith(Push, true, false, false)
       .then(agentAsks)
@@ -835,8 +679,6 @@ module approvals {
       .then(pushReports(0))
       .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
 
-  // The user approves a push the gate is deciding, which takes it off the
-  // gate. The push fails, so the request waits for the user again.
   run aFailedPushTheUserStartedWaitsForTheUserTest =
     initWith(Push, true, false, false)
       .then(agentAsks)
@@ -850,8 +692,6 @@ module approvals {
       .expect(pending(st, 0) and st.requests.get(0).gate == Unjudged)
       .expect(not(withGate(st, 0)) and mayDecide(st, 0) and invariants)
 
-  // The user approves a push before its announcement, which then leaves the
-  // request whose push runs off the gate.
   run aLateAnnouncementLeavesAPushOffTheGateTest =
     initWith(Push, true, false, false)
       .then(agentAsks)
@@ -860,8 +700,6 @@ module approvals {
       .then(announce(0))
       .expect(st.requests.get(0).gate == NoGate and not(withGate(st, 0)) and invariants)
 
-  // The gate allows a push, and the daemon crashes while it runs. The
-  // daemon that starts forgets the push and carries out the allow again.
   run aRestartCarriesOutAnAllowWhosePushItForgotTest =
     initWith(Push, true, false, false)
       .then(agentAsks)
@@ -881,9 +719,6 @@ module approvals {
       .then(pushReports(1))
       .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
 
-  // A crash loses a running push, whose request the user approves again.
-  // The lost push's failure then leaves the new push alone, which still
-  // keeps the request from a withdrawal.
   run aLostPushLeavesTheNewPushTest =
     initWith(Push, false, false, false)
       .then(agentAsks)
@@ -904,8 +739,6 @@ module approvals {
       .then(pushReports(1))
       .expect(st.requests.get(0).status == Approved and st.remote == 0 and invariants)
 
-  // The gate allows a merge, and the daemon stops before carrying out the
-  // allow. The daemon that starts carries it out, and the merge proceeds.
   run aStrandedAllowIsCarriedOutAfterARestartTest =
     initWith(Merge, true, true, true)
       .then(agentAsks)
@@ -918,8 +751,6 @@ module approvals {
       .then(agentAsks)
       .expect(st.requests.get(0).uses == 1 and invariants)
 
-  // The gate passes a request on to the parent, which passes it up to the
-  // user, who decides it.
   run anEscalationReachesTheUserTest =
     initWith(Action, true, true, true)
       .then(agentAsks)
@@ -933,8 +764,6 @@ module approvals {
       .then(agentAsks)
       .expect(st.requests.get(0).uses == 1 and not(st.requests.get(0).active) and invariants)
 
-  // A parent whose agent stops passes the requests it had not decided on to
-  // the user.
   run aStoppedParentPassesItsRequestsOnTest =
     initWith(Action, false, true, true)
       .then(agentAsks)
@@ -944,9 +773,6 @@ module approvals {
       .then(parentStarts)
       .expect(st.requests.get(0).decider == UserDecides)
 
-  // A move whose daemon restarts before it passes the requests on passes
-  // them on at the start. Until then the parent still decides them, as
-  // their decider.
   run aMovedRequestPassesOnAfterARestartTest =
     initWith(Action, false, true, true)
       .then(agentAsks)
@@ -957,8 +783,6 @@ module approvals {
       .then(movedRequestsPassOn)
       .expect(st.requests.get(0).decider == UserDecides and st.requests.get(0).told == ToldUser and invariants)
 
-  // A stop whose daemon crashes before the requests it released pass on
-  // passes them on at the start, from above the parent.
   run aReleasedRequestPassesOnAfterARestartTest =
     initWith(Action, false, true, true)
       .then(agentAsks)

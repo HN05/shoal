@@ -1,4 +1,3 @@
-// One launch waiting for its preparation. queue.qnt models admission.
 module seedWait {
   type Phase = Creating | SettingUp | Hook | Released | Failed | CreationFailed
   type State = {
@@ -12,7 +11,6 @@ module seedWait {
     exiting: false
   }
 
-  // An elapsed request deadline no longer ends the worker's Create step.
   action deadline = all { s.waiting, s' = s }
   action block = s' = s.with("blocked", not(s.blocked))
   val canAsk = not(s.blocked) and s.phase.in(Set(Creating, SettingUp, Hook))
@@ -24,14 +22,11 @@ module seedWait {
     s.phase == Creating,
     s' = s.with("cancelled", true).with("waiting", false),
   }
-  // An exit waits for the preparation and holds the warming back, so the
-  // worktree starts without it. The hold can lapse before the daemon exits.
+  // Models `Gates::exit_begins`.
   action exitBegins = s' = s.with("exiting", true).with("waiting", false)
   action exitEnds = s' = s.with("exiting", false)
   action warmed = all { s.waiting, s' = s.with("waiting", false) }
 
-  // The worker reports the result after the creator returns. A recorded
-  // cancellation prevents the next step even when creation succeeded.
   action created = all {
     s.phase == Creating, not(s.waiting),
     s' = s.with("phase", if (s.cancelled) Failed else SettingUp),

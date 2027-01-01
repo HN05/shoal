@@ -7,11 +7,6 @@ module diskEmergency {
   var reserve: bool
   var sample: Sample
 
-  // An agent the disk signal stops, which stands while `held` does. Its
-  // wrapper waits for the restore after the stop it holds, which the store
-  // may lack: a full disk refuses the record, and an idle stop that loses to
-  // the signal forgets the one it wrote. Only a stop request cancels the
-  // restore.
   type Agent = Active | Awaiting | Halted
 
   var agent: Agent
@@ -86,8 +81,6 @@ module diskEmergency {
     keepAgent,
   }
 
-  // The relay pauses a working agent while the signal stands, and the
-  // store records the stop or not.
   action signalStop(record: bool): bool = all {
     held,
     agent == Active,
@@ -97,9 +90,6 @@ module diskEmergency {
     keepDisk,
   }
 
-  // Each disk pass while the signal stands stops an agent whose stop has no
-  // record, and records it when the store can. A pass the store refuses
-  // leaves the agent to the signal, without a stop request.
   action diskPass(writable: bool): bool = all {
     held,
     agent != Halted,
@@ -110,8 +100,6 @@ module diskEmergency {
     keepDisk,
   }
 
-  // An idle stop records itself and stops the working agent, or finds the
-  // agent stopping already and forgets its record.
   action idleStop = all {
     agent != Halted,
     agent' = Awaiting,
@@ -120,7 +108,6 @@ module diskEmergency {
     keepDisk,
   }
 
-  // `shoal stop` records the user's request, which cancels the restore.
   action stopRequest = all {
     agent' = Halted,
     recorded' = false,
@@ -128,8 +115,6 @@ module diskEmergency {
     keepDisk,
   }
 
-  // The queue admits the waiting restore once the signal ends. It resumes
-  // after the stop the wait holds, whatever the store recorded.
   action restore = all {
     not(held),
     agent == Awaiting,
@@ -139,8 +124,6 @@ module diskEmergency {
     keepDisk,
   }
 
-  // An agent start without a queue entry, such as `shoal resume --focus`,
-  // is refused while the signal stands, which would stop the agent at once.
   action startUnqueued = all {
     not(held),
     agent == Halted,

@@ -1,8 +1,3 @@
-// The completion of a ready chat and the workspace below it, on one machine
-// and without agents: a blocker, a thread that waits, `shoal done`
-// and its undo, with the guards and transitions of `spaces.qnt`. Its traces
-// replay against a temporary daemon, as docs/design/states.md (Replaying
-// completion through the daemon) describes.
 module completion {
   import spaces as S from "./spaces"
 
@@ -23,8 +18,6 @@ module completion {
     }
   }
 
-  // Completion closes the waiting thread and clears the blocker; its undo
-  // reopens the thread and leaves the blocker cleared.
   run undoReopensTheThreadWithoutTheBlockerTest =
     init
       .then(S::threadOpens("work"))

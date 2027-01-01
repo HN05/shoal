@@ -86,9 +86,13 @@ orders of commands, reports, moves and restarts on a small tree across
 two machines. Check `step` for possible transitions, `invariants` for
 rules that must always hold and the named tests for specific outcomes.
 
-The model omits files and forge data. It moves a top-level space without
-children and assumes the hub settles imports. During a move only the copy
-with the agent carries work and claims. For finer ordering questions use
+The model omits files and forge data. It also omits proposals, pushes,
+conversions and merge runs as reasons to keep a space, scoped callers of a
+restore, and a launch that a move leaves queued at its source. It moves a
+top-level space without children and assumes the hub settles imports.
+During a move only the copy with the agent carries work and claims. Each
+execution runs in the worktree its space works in. Task spaces of seed
+builds are counted apart from the tree. For finer ordering questions use
 the [move protocol](moves.md#the-spec) or the model for the operation
 you are changing.
 
@@ -109,6 +113,15 @@ you are changing.
 - For coordination see [assignment delivery](../../crates/shoal-links/specs/assignment.qnt),
   [review requests](../../crates/shoal-reviews/specs/requests.qnt) and
   [attestation](../../crates/shoal-reviews/specs/attestation.qnt).
+- For a request's decisions see [approvals](../../crates/shoal-daemon/specs/approvals.qnt),
+  which leaves out resource grants, issue and PR proposals, the `decide`
+  permission, the hub's other routes and the gate's limit of denials. Of
+  passing requests on after a reparent it models only the run that succeeds.
+- For reads that machines share see [polls](../../crates/shoal-daemon/specs/polls.qnt),
+  which assumes that the machines' clocks agree.
+- For the daemon's restart onto an update see
+  [updates](../../crates/shoal-daemon/specs/updates.qnt), which leaves out
+  requests and background passes.
 - For what a space hears of its [saved watches](watches.md) see
   [suspension and catch-up](../../crates/shoal-watches/specs/saved_watches.qnt).
 - For operations that run as root see

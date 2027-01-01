@@ -10,8 +10,7 @@ module worker_loss {
     cancelled: false, advanced: false, losses: 0, waiting: false
   }
 
-  // The owner commits a step or a terminal decision before the worker
-  // relays its result. Run::record rejects a previous worker.
+  // Models `Run::record`, which rejects a previous worker.
   action advance = all {
     op.running, not(op.decided),
     op' = { ...op, advanced: true }
@@ -25,13 +24,13 @@ module worker_loss {
     op' = op
   }
 
-  // Run::lost follows revocation and the last admitted request.
+  // Models `Run::lost`.
   action lose = all {
     op.running,
     op' = { ...op, running: false, finished: op.decided }
   }
 
-  // Run::cancel wakes recovery even between attempts.
+  // Models `Run::cancel`.
   action cancel = all {
     not(op.cancelled), not(op.finished),
     op' = { ...op, cancelled: true, waiting: false }
@@ -39,8 +38,6 @@ module worker_loss {
 
   val recovering = not(op.running) and not(op.finished) and not(op.waiting)
 
-  // The owner either finishes cancellation or assigns a worker for
-  // unfinished work, including cleanup. Run::retry sets the delay.
   action finishCancel = all {
     recovering, op.cancelled,
     op' = { ...op, finished: true }
@@ -49,6 +46,7 @@ module worker_loss {
     recovering, not(op.advanced),
     op' = { ...op, advanced: true }
   }
+  // Models `Run::retry`.
   action retry = all {
     recovering,
     op' = { ...op, losses: if (op.advanced) 1 else op.losses + 1,

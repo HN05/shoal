@@ -11,8 +11,6 @@ license.workspace = true
 workspace = true
 
 [features]
-# What the daemon's tests use of the types here, and the `Absent` stand-in
-# of each interface.
 test-support = ["shoal-core/test-support", "shoal-store/test-support"]
 
 [dependencies]
