@@ -24,8 +24,6 @@ pub trait UnmergeRecords: Send + Sync {
 }
 
 impl Operations {
-    /// Reserve the worker of the unmerge `id` in `workspace`, which this
-    /// run holds `claim` for, and record it as the unmerge's.
     pub async fn record_unmerge<'a>(
         self: &'a Arc<Self>,
         workspace: SpaceId,

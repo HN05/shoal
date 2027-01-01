@@ -13,7 +13,6 @@ use shoal_protocol::{
 use super::{Entry, Operations, RETAIN, fake};
 use shoal_core::test_support::stalls::guard;
 
-/// The operations of a daemon whose workers are fakes.
 async fn operations(root: &tempfile::TempDir) -> Arc<Operations> {
     let paths = Paths::for_test(root.path());
     let store = shoal_store::test_support::unsynced_store(root.path().join("state.db"))
@@ -31,8 +30,6 @@ fn merge(workspace: &SpaceId) -> OperationSpec {
     }
 }
 
-/// Start the setup of a new workspace, returning the workspace, the
-/// operation's ID and its entry.
 async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) {
     let workspace = SpaceId::generate();
     let spec = merge(&workspace);
@@ -42,7 +39,6 @@ async fn started(operations: &Arc<Operations>) -> (SpaceId, String, Arc<Entry>) 
     (workspace, id, entry)
 }
 
-/// Wait until `entry`'s events and end satisfy `done`.
 async fn until(entry: &Entry, done: impl Fn(&[Progress], bool) -> bool) {
     let mut changed = entry.watch();
     guard("the operation's progress", async {

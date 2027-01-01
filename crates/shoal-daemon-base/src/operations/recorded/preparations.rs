@@ -28,9 +28,6 @@ pub trait PreparationRecords: Send + Sync {
 }
 
 impl Operations {
-    /// Reserve the worker that takes `steps` of the preparation `id` in
-    /// `workspace`, or in the worktree `worktree` that space writes, and
-    /// record it as that preparation's.
     pub async fn record_preparation<'a>(
         self: &'a Arc<Self>,
         (workspace, worktree): (SpaceId, Option<WorktreeId>),

@@ -1,4 +1,3 @@
-//! A worker tests drive: they write its output and choose its exit.
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::scope_tokens::ScopeToken;
 use shoal_protocol::space_names::SpaceSelector;
@@ -17,7 +16,6 @@ use crate::protocol::operations::Order;
 
 static STARTED: LazyLock<Mutex<HashMap<String, Fake>>> = LazyLock::new(Default::default);
 
-/// A started fake worker, by its operation's ID.
 pub struct Fake {
     pub order: Order,
     pub env: Option<BTreeMap<String, String>>,
@@ -57,13 +55,10 @@ pub(in crate::operations) fn start(
     }
 }
 
-/// The fake worker of operation `id`.
 pub fn take(id: &str) -> Fake {
     try_take(id).expect("the operation started a worker")
 }
 
-/// The fake worker started under the ID `id`, or else the one an operation
-/// `id` that replaces its workers runs.
 pub fn try_take(id: &str) -> Option<Fake> {
     let mut started = STARTED.lock().unwrap();
     let replacement = |worker: &&String| {
@@ -77,8 +72,6 @@ pub fn try_take(id: &str) -> Option<Fake> {
     started.remove(&worker)
 }
 
-/// The fake worker of the operation that works in the workspace
-/// `workspace`.
 pub fn take_in(workspace: &SpaceId) -> Fake {
     let mut started = STARTED.lock().unwrap();
     let selector = SpaceSelector::id(workspace);
@@ -108,7 +101,6 @@ impl Fake {
             .unwrap();
     }
 
-    /// Exit with `code`, closing its streams.
     pub fn exit(self, code: i32) {
         let _ = self.exit.send(code);
     }

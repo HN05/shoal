@@ -26,9 +26,6 @@ pub trait MergeRecords: Send + Sync {
 }
 
 impl Operations {
-    /// Reserve the worker that merges `workspace`'s branch as `options`
-    /// say for the merge `id`, which this run holds `claim` for, and record
-    /// it as that merge's.
     pub async fn record_merge<'a>(
         self: &'a Arc<Self>,
         workspace: SpaceId,

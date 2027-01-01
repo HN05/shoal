@@ -24,8 +24,6 @@ use crate::{
 
 #[interface]
 pub trait PushRecords: Send + Sync {
-    /// Records `worker` as the approved push's, and its operation as the
-    /// one its approval request names.
     fn assign_push(
         &self,
         tx: &Write<'_>,
@@ -123,9 +121,6 @@ impl Recorded<'_, Claim> {
 }
 
 impl Operations {
-    /// Reserve the worker of the approved push `id` in the space
-    /// `workspace`, which this run holds `claim` for, and record it as the
-    /// push's. The push acts with the root's scope, as the approval lets it.
     pub async fn record_approved_push(
         self: &Arc<Self>,
         workspace: SpaceId,
@@ -169,8 +164,6 @@ impl Operations {
         })
     }
 
-    /// Reserve the worker of the PR opening `id` in the space `workspace`,
-    /// which this run holds `claim` for, and record it as the opening's.
     pub async fn record_pull_opening<'a>(
         self: &'a Arc<Self>,
         workspace: SpaceId,

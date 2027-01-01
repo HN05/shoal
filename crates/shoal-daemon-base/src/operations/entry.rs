@@ -15,16 +15,11 @@ use crate::protocol::operations::{
     Ended, Failure, OperationEvent, OperationKind, Progress, Report, Step, Stream,
 };
 
-/// The most events an operation keeps; older output goes first.
 const KEPT_EVENTS: usize = 10_000;
 
-/// One operation's progress, as its followers read it.
 pub struct Entry {
-    /// The ID of the workspace it works in.
     pub workspace: SpaceId,
     pub kind: OperationKind,
-    /// The space of the scoped caller that started it, whose processes
-    /// follow it whatever became of the space it works in.
     starter: Option<SpaceId>,
     state: Mutex<State>,
     changed: watch::Sender<()>,
@@ -35,9 +30,7 @@ struct State {
     run: Option<Run>,
     events: VecDeque<OperationEvent>,
     next: u64,
-    /// Interrupts the worker, until it exits.
     interrupt: Option<worker::Interrupt>,
-    /// The end the worker reported, which takes effect once it exits.
     reported: Option<Ended>,
     ended: Option<Ended>,
 }
@@ -105,7 +98,6 @@ impl Entry {
         self.update(|state| state.push(progress));
     }
 
-    /// Record a line the worker's processes wrote to `stream`.
     pub(super) fn output(&self, stream: Stream, line: &[u8]) {
         let line = line.strip_suffix(b"\n").unwrap_or(line);
         let line = line.strip_suffix(b"\r").unwrap_or(line);
@@ -113,7 +105,6 @@ impl Entry {
         self.push(Progress::Output { stream, line });
     }
 
-    /// Whether a process of `caller`'s space started it.
     pub fn started_by(&self, caller: &Caller) -> bool {
         self.starter.as_ref() == Some(&caller.space_id)
     }
@@ -158,8 +149,6 @@ impl Entry {
         });
     }
 
-    /// End the operation as its worker reported, or, when it exited with
-    /// `code` without a report, as failed.
     pub(super) fn end(&self, code: i32) {
         self.update(|state| {
             let ended = state.reported.take().unwrap_or_else(|| {
@@ -172,19 +161,16 @@ impl Entry {
         });
     }
 
-    /// How it ended, or how its worker reported it ends, once either came.
     pub fn ending(&self) -> Option<Ended> {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.ended.clone().or_else(|| state.reported.clone())
     }
 
-    /// Whether its worker has yet to end it.
     pub fn running(&self) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.ended.is_none()
     }
 
-    /// The kept events from the `after`th on, and the end once it came.
     pub fn events_from(&self, after: u64) -> (Vec<OperationEvent>, Option<Ended>) {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let events = state
@@ -196,7 +182,6 @@ impl Entry {
         (events, state.ended.clone())
     }
 
-    /// Notified on each change.
     pub fn watch(&self) -> watch::Receiver<()> {
         self.changed.subscribe()
     }

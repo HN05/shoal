@@ -1,6 +1,3 @@
-//! An operation's worker, which runs this binary detached from the daemon
-//! and reads its order on standard input. What it and its processes write
-//! becomes the operation's output.
 use shoal_protocol::scope_tokens::ScopeToken;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
@@ -14,18 +11,14 @@ use shoal_protocol::paths::Paths;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 
-/// How long output keeps arriving after the worker exited, from processes
-/// it left behind, before the operation ends without it.
+/// Processes the worker left behind may hold its output open.
 const DRAIN: Duration = Duration::from_secs(1);
-/// The longest output line an event holds, so every event fits a frame.
+/// Short enough that every event fits a frame.
 const LINE_BYTES: usize = 8 * 1024;
 
 type Output = Box<dyn AsyncRead + Send + Unpin>;
-/// Interrupts a worker that has not exited.
 pub(super) type Interrupt = Box<dyn Fn() + Send + Sync>;
 
-/// A started worker: its standard output and error, its exit status, and
-/// what interrupts it.
 pub(super) struct Worker {
     stdout: Output,
     stderr: Output,
@@ -33,9 +26,6 @@ pub(super) struct Worker {
     pub interrupt: Option<Interrupt>,
 }
 
-/// Start the worker of `order` in a new session, in `env` instead of the
-/// daemon's environment when given, as the user or, with `token`, with that
-/// scope.
 pub(super) fn spawn(
     paths: &Paths,
     order: &Order,
@@ -84,8 +74,6 @@ pub(super) fn spawn(
         .flatten()
         .context("the operation's worker cannot be identified")?;
     let order = serde_json::to_vec(order)?;
-    // The worker reads its order, then its processes find standard input at
-    // its end.
     tokio::spawn(async move {
         let _ = stdin.write_all(&order).await;
     });
@@ -126,9 +114,6 @@ pub(super) async fn wait(entry: Arc<Entry>, worker: Worker) -> i32 {
     code
 }
 
-/// Record each line `output` holds as written to `stream`, until it closes.
-/// A line longer than [`LINE_BYTES`] arrives in parts of that size, so an
-/// unterminated one cannot grow without bound.
 async fn relay(entry: Arc<Entry>, output: Output, stream: Stream) {
     let mut output = BufReader::new(output);
     let mut line = Vec::new();
