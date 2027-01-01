@@ -16,6 +16,7 @@ pub mod output;
 mod progress;
 mod python_package;
 pub mod recent;
+mod runtime;
 pub mod shell;
 pub mod status_lines;
 mod supervision;

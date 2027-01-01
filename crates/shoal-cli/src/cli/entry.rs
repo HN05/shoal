@@ -2,10 +2,12 @@ use crate::paths::StateFiles;
 use futures_util::future::LocalBoxFuture;
 use shoal_core::python::GenerateCommands;
 
-use crate::cli::{self, Cli};
+use crate::cli::{
+    self, Cli,
+    runtime::{self, Runs},
+};
 use crate::{
-    WORKER_STACK, build, client, daemon_handoff::Handoff, env, installed, paths::Paths, profile,
-    releases, stdout,
+    build, client, daemon_handoff::Handoff, env, installed, paths::Paths, profile, releases, stdout,
 };
 
 pub type RunDaemon = fn(
@@ -89,19 +91,13 @@ pub fn run(daemon: DaemonBuild) {
     run_cli(cli, env, daemon);
 }
 
-/// The worker threads of a command's runtime. A command mostly waits, and a
-/// machine keeps dozens of them running, each thread with a stack and
-/// allocator pages of its own. Two let a task go on while another computes.
-const COMMAND_WORKERS: usize = 2;
-
 fn run_cli(cli: Cli, env: env::Environment, daemon: DaemonBuild) {
-    let mut runtime = tokio::runtime::Builder::new_multi_thread();
-    if !cli.command.as_ref().is_some_and(cli::Command::runs_daemon) {
-        runtime.worker_threads(COMMAND_WORKERS);
-    }
-    runtime
-        .enable_all()
-        .thread_stack_size(WORKER_STACK)
+    let runs = if cli.command.as_ref().is_some_and(cli::Command::runs_daemon) {
+        Runs::Daemon
+    } else {
+        Runs::Command
+    };
+    runtime::builder(runs)
         .build()
         .expect("build the Tokio runtime")
         .block_on(run_commands(cli, env, daemon));

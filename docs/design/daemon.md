@@ -129,6 +129,22 @@ items and remote alerts from their own sources.
 On restart `shoal_client` subscribes again and delivers a fresh snapshot.
 `LogStream` skips entries through the last delivered ID to avoid duplicates.
 
+## Blocking jobs
+
+Run file access and other blocking work on Tokio's blocking pool, so a
+stalled volume holds no runtime thread. Most requests submit several short
+jobs, so a burst of requests starts many threads.
+
+Each thread has its own mimalloc heap, with pages for every size class it
+allocates, and returns them only when it exits. Tokio wakes the thread that
+has waited longest, so a little traffic reaches every thread before its idle
+timeout and none exits. The daemon therefore retires idle threads after
+100 ms instead of Tokio's 10 seconds. About as many threads stay as jobs
+arrive within the timeout. The pool keeps Tokio's limit of 512 threads,
+since a job may wait for another and a low limit could leave both waiting.
+[Measure the memory kept after bursts](../profiling.md#memory-after-bursts)
+before changing either.
+
 ## Log
 
 Send diagnostics to stderr through `tracing`. Dropping an unwritable line
