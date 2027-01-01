@@ -103,7 +103,9 @@ you are changing.
 - For the agent queue see [launches](../../crates/shoal-agents/specs/queue.qnt),
   which counts every agent as heavy and leaves the order of the entries open, and
   [memory](../../crates/shoal-agents/specs/displacement.qnt), which omits
-  protection, the stagger, slots, readings and the guard of young work.
+  protection, the stagger, slots, readings and the guard of young work. See
+  [due times](../../crates/shoal-agents/specs/due_times.qnt) for how those of
+  planned starts outlast a crash.
 - For coordination see [assignment delivery](../../crates/shoal-links/specs/assignment.qnt),
   [review requests](../../crates/shoal-reviews/specs/requests.qnt) and
   [attestation](../../crates/shoal-reviews/specs/attestation.qnt).

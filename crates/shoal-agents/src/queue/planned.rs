@@ -4,11 +4,15 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use shoal_curves::{Band, Demand, PROFILE_STEP, Profile};
 use shoal_daemon_base::run_usage::RunKey;
 use shoal_ids::{queue_entry_ids::QueueEntryId, repository_ids::RepositoryId};
 use shoal_protocol::time::UnixTime;
-use shoal_schedule::plan::{self, Change, HeldUp, Kind, Need, Place, Room, Shared, plan};
+use shoal_schedule::plan::{
+    self, Change, HeldUp, Kind, Need, Place, Room, Shared, TimeHeldUp, plan,
+};
 
 use super::foretold::Foretold;
 use crate::model::HeldBy;
@@ -19,11 +23,31 @@ pub struct PlannedStarts {
     /// What each build was forecast to need as it started.
     started: HashMap<RequestKey, Need>,
     held_up: HashMap<RequestKey, HeldUp>,
+    /// What the store has of `held_up`.
+    stored: HashMap<RequestKey, TimeHeldUp>,
+    /// Those the store had as the daemon started that haven't asked again.
+    awaited: Option<Awaited>,
 }
+
+#[derive(Debug)]
+struct Awaited {
+    requests: HashSet<RequestKey>,
+    until: UnixTime,
+}
+
+/// How long after a restart waiting work may take to ask again. A command
+/// does so within a minute, a warming once its repository is looked at.
+const ASKS_AGAIN: Duration = Duration::from_secs(10 * 60);
+
+/// Held-up time that a crash may cost a build.
+const STORED_EVERY: Duration = Duration::from_secs(60);
+
+/// What the store is to have of a request, none to have nothing.
+pub type ToStore = (RequestKey, Option<TimeHeldUp>);
 
 /// What a build was asked for as, which stays the same where its queue entry
 /// doesn't: a pooled job gets a new one once its machine is granted it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct RequestKey(pub String);
 
 #[derive(Debug, Clone)]
@@ -118,11 +142,62 @@ impl Build {
 }
 
 impl PlannedStarts {
+    /// Go on from what the store had as the daemon started at `now`.
+    pub fn restored(stored: HashMap<RequestKey, TimeHeldUp>, now: UnixTime) -> Self {
+        Self {
+            started: HashMap::new(),
+            held_up: (stored.iter())
+                .map(|(request, time)| (request.clone(), HeldUp::from(*time)))
+                .collect(),
+            awaited: Some(Awaited {
+                requests: stored.keys().cloned().collect(),
+                until: now + ASKS_AGAIN,
+            }),
+            stored,
+        }
+    }
+
+    /// What to store before the next pass, so that no restart gives a build a
+    /// later due time than one that was acted on.
+    pub fn to_store(&self) -> Vec<ToStore> {
+        let changed = (self.held_up.iter()).filter_map(|(request, held_up)| {
+            let (time, stored) = (held_up.time(), self.stored.get(request));
+            let before = stored.copied().unwrap_or_default();
+            let moved = (time.overdue_since, time.due) != (before.overdue_since, before.due);
+            let later = time.total >= before.total + STORED_EVERY;
+            (moved || later).then(|| (request.clone(), Some(time)))
+        });
+        let gone = (self.stored.keys()).filter(|request| !self.held_up.contains_key(request));
+        changed
+            .chain(gone.map(|request| (request.clone(), None)))
+            .collect()
+    }
+
+    /// The store has these of [`to_store`](Self::to_store) now.
+    pub fn stored(&mut self, stored: Vec<ToStore>) {
+        for (request, time) in stored {
+            match time {
+                Some(time) => drop(self.stored.insert(request, time)),
+                None => drop(self.stored.remove(&request)),
+            }
+        }
+    }
+
     /// Forget all but `present`: every build that is queued, whatever holds it
-    /// back, or runs.
-    pub fn keep(&mut self, present: &HashSet<RequestKey>) {
-        self.started.retain(|request, _| present.contains(request));
-        self.held_up.retain(|request, _| present.contains(request));
+    /// back, or runs. One that may still ask again after a restart is kept too.
+    pub fn keep(&mut self, present: &HashSet<RequestKey>, now: UnixTime) {
+        self.awaited = (self.awaited.take()).filter(|awaited| now < awaited.until);
+        if let Some(awaited) = &mut self.awaited {
+            awaited
+                .requests
+                .retain(|request| !present.contains(request));
+        }
+        let awaited = self.awaited.as_ref().map(|awaited| &awaited.requests);
+        let present = |request: &RequestKey| {
+            present.contains(request) || awaited.is_some_and(|awaited| awaited.contains(request))
+        };
+        self.started.retain(|request, _| present(request));
+        self.held_up.retain(|request, _| present(request));
     }
 
     /// What becomes of each of `waiting`, in the queue's order. `refused` names
@@ -158,12 +233,15 @@ impl PlannedStarts {
             .collect()
     }
 
-    /// Time in which a build couldn't start anyway doesn't hold it up.
+    /// Time in which a build couldn't start anyway doesn't hold it up. One that
+    /// may still ask again after a restart keeps its due time until it does.
     fn interrupt_others(&mut self, waiting: &[WaitingBuild]) {
         let eligible: HashSet<&RequestKey> =
             (waiting.iter().map(|entry| &entry.build.request)).collect();
+        let awaited = self.awaited.as_ref().map(|awaited| &awaited.requests);
         for (request, held_up) in &mut self.held_up {
-            if !eligible.contains(request) {
+            let awaited = awaited.is_some_and(|awaited| awaited.contains(request));
+            if !awaited && !eligible.contains(request) {
                 held_up.interrupted();
             }
         }
@@ -306,6 +384,8 @@ fn placed(
         }
     }
 }
+
+pub mod records;
 
 #[cfg(test)]
 mod tests;

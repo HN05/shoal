@@ -11,40 +11,60 @@ use super::{
 /// How long work may be held up where nothing says how long it takes.
 const WITHOUT_DURATION: Duration = Duration::from_secs(10 * 60);
 
+/// What must outlast the process that plans.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TimeHeldUp {
+    pub total: Duration,
+    pub overdue_since: Option<UnixTime>,
+    /// The first start it was booked for once it was overdue.
+    pub due: Option<UnixTime>,
+}
+
 /// The time one piece of work spent held up, through its retries. Time in
 /// which it waits for something it needs, or runs, doesn't count.
 #[derive(Debug, Clone, Default)]
 pub struct HeldUp {
-    total: Duration,
+    time: TimeHeldUp,
     /// The latest pass that found it held up, none since it last ran.
     seen: Option<UnixTime>,
-    overdue_since: Option<UnixTime>,
-    /// The first start it was booked for once it was overdue.
-    due: Option<UnixTime>,
     /// What it is planned to need since it was overdue.
     planned: Option<Need>,
     grown: bool,
 }
 
+impl From<TimeHeldUp> for HeldUp {
+    /// The time nothing planned doesn't count.
+    fn from(time: TimeHeldUp) -> Self {
+        Self {
+            time,
+            ..Self::default()
+        }
+    }
+}
+
 impl HeldUp {
+    pub fn time(&self) -> TimeHeldUp {
+        self.time
+    }
+
     /// Count a pass at `now` that finds the work eligible but waiting. Gives
     /// since when it is overdue: from when it was held up for longer than it
     /// is expected to take.
     pub fn found(&mut self, now: UnixTime, takes: Option<Duration>) -> Option<UnixTime> {
         if let Some(seen) = self.seen.replace(now) {
-            self.total += now.duration_since(seen);
+            self.time.total += now.duration_since(seen);
         }
-        if self.total > takes.unwrap_or(WITHOUT_DURATION) {
-            self.overdue_since.get_or_insert(now);
+        if self.time.total > takes.unwrap_or(WITHOUT_DURATION) {
+            self.time.overdue_since.get_or_insert(now);
         }
-        self.overdue_since
+        self.time.overdue_since
     }
 
     /// What to plan it for where its newest forecast says `need`. Once it is
     /// overdue, a demand much like the one planned before changes nothing, so
     /// that small renewals never push it back.
     pub fn plans(&mut self, need: Need) -> Need {
-        if self.overdue_since.is_none() {
+        if self.time.overdue_since.is_none() {
             return need;
         }
         let planned = match self.planned.take() {
@@ -69,21 +89,21 @@ impl HeldUp {
     /// Its start was planned for `at`. The first such start since it became
     /// overdue stays the one it is due at, whatever moves later plans.
     pub fn booked(&mut self, at: UnixTime) {
-        if self.overdue_since.is_some() {
-            self.due.get_or_insert(at);
+        if self.time.overdue_since.is_some() {
+            self.time.due.get_or_insert(at);
         }
     }
 
     /// Whether it still waits though it was due to start.
     pub fn late(&self, now: UnixTime) -> bool {
-        self.due.is_some_and(|due| now >= due)
+        self.time.due.is_some_and(|due| now >= due)
     }
 
     /// The work started, or waits for something it needs.
     pub fn interrupted(&mut self) {
         self.seen = None;
-        self.overdue_since = None;
-        self.due = None;
+        self.time.overdue_since = None;
+        self.time.due = None;
         self.planned = None;
         self.grown = false;
     }
@@ -179,5 +199,37 @@ mod tests {
         assert_eq!(pass(90, 800, 600), (800, false, true));
         assert_eq!(pass(95, 1000, 600), (1000, true, true));
         assert_eq!(pass(99, 500, 600), (500, true, true));
+    }
+
+    #[test]
+    fn a_due_time_outlasts_a_restart_whose_downtime_does_not_count() {
+        let mut held = HeldUp::default();
+        let takes = Some(Duration::from_secs(60));
+        held.found(at(0), takes);
+        held.found(at(50), takes);
+        let mut restarted = HeldUp::from(held.time());
+        assert_eq!(restarted.found(at(500), takes), None);
+        assert_eq!(restarted.found(at(511), takes), Some(at(511)));
+        restarted.booked(at(600));
+
+        let mut restarted = HeldUp::from(restarted.time());
+        assert_eq!(restarted.found(at(590), takes), Some(at(511)));
+        restarted.booked(at(900));
+        assert!(restarted.late(at(600)));
+    }
+
+    #[test]
+    fn a_restart_lets_one_rise_of_an_overdue_forecast_go_unnoticed() {
+        let mut held = HeldUp::default();
+        held.found(at(0), None);
+        held.found(at(601), None);
+        held.plans(needing(4, 600));
+
+        let mut restarted = HeldUp::from(held.time());
+        restarted.found(at(700), None);
+        restarted.plans(needing(8, 600));
+        assert!(!restarted.grown());
+        restarted.plans(needing(12, 600));
+        assert!(restarted.grown());
     }
 }

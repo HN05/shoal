@@ -724,6 +724,14 @@ still follows [Bookings](#bookings) above.
   still hold the entry up. A due time may also lie hours ahead. Time spent
   waiting for a dependency or running doesn't count as held up, and a retry
   keeps the time from before.
+- **Over a restart.** The daemon stores how long each build was held up, since
+  when it is overdue and its due time. A pass begins only once the store has
+  what the one before it found, so no crash gives a build a later due time than
+  one that was acted on. Held-up time alone is stored at most once a minute.
+  The time the daemon is down doesn't count. A build that doesn't ask again
+  within ten minutes of a restart is forgotten.
+  The records come a release before the daemon writes any, since a release
+  that doesn't know them refuses the store.
 - **No forecast.** One such build starts at a time. The next waits for its
   readings. One booked for later holds up no other.
 - **All that agents leave.** An entry that may need all of it, or more, has the

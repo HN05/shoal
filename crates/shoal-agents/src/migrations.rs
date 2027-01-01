@@ -23,6 +23,7 @@ use crate::places::OwnedKind;
 use crate::queue::blockers::records::BlockerRecordKind;
 use crate::queue::failures::stored::FailedLaunchKind;
 use crate::queue::firings::FiringKind;
+use crate::queue::planned::records::HeldUpKind;
 use crate::queue::started::StartedKind;
 use crate::saved_agents::rows::SavedWorkKind;
 use crate::saved_agents::sessions::SessionKind;
@@ -77,6 +78,7 @@ pub static SCHEMA: Schema = Schema {
         RetryKind::INFO,
         BlockerRecordKind::INFO,
         FailedLaunchKind::INFO,
+        HeldUpKind::INFO,
         SavedWorkKind::INFO,
         SessionKind::INFO,
         EmptyPromptKind::INFO,

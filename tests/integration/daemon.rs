@@ -422,6 +422,31 @@ fn failed_startup_recovery_never_serves() {
 }
 
 #[test]
+fn a_daemon_that_stores_no_due_times_starts_with_those_of_a_later_release() {
+    use shoal_agents::queue::planned::{RequestKey, records};
+    use shoal_protocol::time::UnixTime;
+    const DUE_TIMES: shoal_store::Schemas = &[&shoal_agents::SCHEMA];
+    let time = shoal_schedule::plan::TimeHeldUp {
+        total: Duration::from_secs(900),
+        overdue_since: Some(UnixTime::from_seconds(1_798_000_600)),
+        due: Some(UnixTime::from_seconds(1_798_001_200)),
+    };
+    let request = RequestKey("build".into());
+    let mut fixture = support::fixture::Base::start(Home::new(), "", "repo", &[]);
+
+    fixture.edit_database(|mut db| {
+        let tx = shoal_store::test_support::write_with(&mut db, DUE_TIMES).unwrap();
+        records::store(&tx, &[(request.clone(), Some(time))]);
+        tx.commit().unwrap();
+    });
+
+    let kept = shoal_store::test_support::read_with(&fixture.database(), DUE_TIMES)
+        .map(|read| records::held_up(read.state()))
+        .unwrap();
+    assert_eq!(kept, [(request, time)].into());
+}
+
+#[test]
 fn install_preview_does_not_install_a_service() {
     let root = Home::new();
     let output = command(root.path())

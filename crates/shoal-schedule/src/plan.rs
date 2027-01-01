@@ -12,7 +12,7 @@ mod held_up;
 mod ledger;
 mod renewed;
 
-pub use held_up::HeldUp;
+pub use held_up::{HeldUp, TimeHeldUp};
 pub use renewed::times_differ;
 
 use claim::Claim;

@@ -111,7 +111,7 @@ impl Machine {
             room: self.planned_room(&starting),
             assumed: self.assumed(),
         };
-        (planned.starts).keep(&self.present_builds());
+        (planned.starts).keep(&self.present_builds(), self.now);
         let outcomes = (planned.starts).pass(&conditions, &running, &waiting, |starting| {
             self.refused_jobs(starting)
         });
