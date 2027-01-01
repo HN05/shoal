@@ -854,49 +854,57 @@ fn a_second_read_after_the_process_exited_is_not_its_environment() -> Result<()>
     Ok(())
 }
 
-#[test]
-fn a_process_that_exits_before_its_signature_is_checked_is_not_hidden() -> Result<()> {
+/// A `cat` with an empty environment, which runs until its stdin closes. Linux
+/// can refuse its environment while it execs, even after `spawn` returns, so
+/// this waits for it to echo a byte.
+fn running_cat_without_environment() -> Result<std::process::Child> {
+    use std::io::{Read as _, Write as _};
     let mut child = std::process::Command::new("cat")
         .env_clear()
         .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
         .spawn()?;
+    child.stdin.as_mut().context("stdin")?.write_all(b"\n")?;
+    let stdout = child.stdout.as_mut().context("stdout")?;
+    stdout.read_exact(&mut [0])?;
+    Ok(child)
+}
+
+#[test]
+fn a_process_that_exits_before_its_signature_is_checked_is_not_hidden() -> Result<()> {
+    let mut child = running_cat_without_environment()?;
     let deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
+    let mut exited = None;
     let observed = observe_with(child.id(), deadline, |_| {
         // It exits before the check, which then fails as for a hidden one.
         drop(child.stdin.take());
-        let _ = child.wait();
+        exited = Some(child.wait());
         true
     });
     drop(child.stdin.take());
     let _ = child.wait();
-    ensure!(observed?.is_none());
+    let observed = observed?;
+    exited.context("the signature was never checked")??;
+    ensure!(observed.is_none());
     Ok(())
 }
 
 #[tokio::test]
-async fn settled_empty_environment_is_readable_and_has_no_execution_marker() {
-    let mut child = tokio::process::Command::new("cat")
-        .env_clear()
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .unwrap();
-    let identity = capture(child.id().unwrap()).unwrap().unwrap();
+async fn settled_empty_environment_is_readable_and_has_no_execution_marker() -> Result<()> {
+    let mut child = running_cat_without_environment()?;
+    let identity = capture(child.id())?.context("child")?;
     let deadline = std::time::Instant::now() + timing::PROCESS_SETTLE_TIMEOUT;
-    assert!(matches!(
-        visibility(&identity, deadline).unwrap(),
-        Visibility::Empty
-    ));
+    let visibility = visibility(&identity, deadline);
     let scan = Inventories::default()
         .scan(HashSet::from(["unrelated-execution".into()]))
-        .await
-        .unwrap();
+        .await;
+    drop(child.stdin.take());
+    child.wait()?;
+    assert!(matches!(visibility?, Visibility::Empty));
+    let scan = scan?;
     assert!(scan.unreadable.iter().all(|u| u.identity != identity));
     assert!(scan.processes.iter().all(|p| p.identity != identity));
-    child.kill().await.unwrap();
-    child.wait().await.unwrap();
+    Ok(())
 }
 
 #[tokio::test]

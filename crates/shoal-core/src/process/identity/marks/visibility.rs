@@ -47,12 +47,12 @@ pub(in crate::process::identity) fn settle<T>(
     mut read: impl FnMut() -> Result<Visibility<T>>,
 ) -> Result<Visibility<T>> {
     use Visibility::{Empty, Environment, Gone, Unreadable};
-    let retry_refusal = || platform::REFUSED_WHILE_LOADING && Instant::now() < deadline;
+    let retry_refusal = || platform::RETRY_REFUSAL && Instant::now() < deadline;
     loop {
         match read()? {
             visible @ (Environment(_) | Gone) => return Ok(visible),
-            // Without CAP_SYS_PTRACE, Linux refuses an exiting process's
-            // environment. A refusal also hides env_end, so never wait on it.
+            // Without CAP_SYS_PTRACE, Linux refuses the environment of an
+            // exiting process, and for a moment that of one in exec.
             Unreadable => match platform::image(pid)? {
                 Image::Ended => return Ok(Gone),
                 _ if retry_refusal() => {}

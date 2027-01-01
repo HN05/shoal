@@ -11,7 +11,7 @@ use std::{
 
 /// macOS refuses the arguments of a process whose exec has not published them
 /// yet, often right after reading them as empty.
-pub(super) const REFUSED_WHILE_LOADING: bool = true;
+pub(super) const RETRY_REFUSAL: bool = true;
 
 /// Unique IDs tell the processes launchd adopted from those it started, so
 /// launchd's children are not all detached.

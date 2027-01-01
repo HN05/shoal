@@ -4,9 +4,9 @@ use rustix::io::Errno;
 use stat::{Field, Stat};
 use std::{path::PathBuf, time::Duration};
 
-/// Linux reads the environment of a process whose exec has not published it
-/// yet as empty instead of refusing it.
-pub(super) const REFUSED_WHILE_LOADING: bool = false;
+/// Linux can refuse an environment during exec, but a refusal also hides
+/// `env_end`, so loading cannot be told from a lasting refusal.
+pub(super) const RETRY_REFUSAL: bool = false;
 
 /// Linux cannot tell init's own children from those it adopted, so every one
 /// counts as detached.
