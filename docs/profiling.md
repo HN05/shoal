@@ -102,6 +102,40 @@ another machine's daemon. Run it at the daemon's start, after an hour and
 after a day: a region that keeps rising is growth, and one that levels off is
 a plateau.
 
+### Unused memory on heap pages
+
+On 64-bit Linux, `python3 scripts/profile_pages.py --pid PID` shows how much
+of the arenas' resident memory no block uses. It only reads `/proc`, and
+counts resident OS pages before it reads any block.
+
+- `occupied` is the smaller of a page's resident bytes and its used blocks.
+  It includes block rounding and `deferred_frees`, the blocks that another
+  thread freed and the owner has not collected yet.
+- `unused_on_partial` and `unused_on_empty` are the rest, on pages with and
+  without used blocks.
+- `unused_abandoned` is the part on pages whose thread has exited, which
+  any thread can take over.
+- `inconsistent_pages` counts the pages it skipped because they changed while
+  it read them.
+- `heaps` counts the threads that own pages. Many heaps with much unused
+  memory point at idle threads.
+
+The script reads the structures of the mimalloc version it names. Update it
+with libmimalloc-sys. The daemon keeps running, so compare several samples.
+
+### Memory after bursts
+
+```sh
+shoal run -- python3 scripts/profile_retention.py --shoal before=PATH --shoal after=PATH
+```
+
+The script drives a sandboxed daemon of each static musl build through
+bursts of requests, light traffic and silence, and reports threads, heap
+pages, latency and CPU time for each phase. Every run sends the same
+requests to the same fixture, and writes replace values, so the live records
+stay the same. Compare the end of the light phase, where idle threads show.
+Pass `--rate 0` for a control without light traffic.
+
 ### Sparse allocations
 
 On x86_64 Linux, run the allocator test in isolation with
@@ -115,24 +149,6 @@ alive. All frees happen on the allocating thread. A forced collection
 purges empty pages before the test compares anonymous memory plus swap
 with the starting value. The 16 live blocks account for 1.75 MiB. No
 store runs, so changes in record count cannot affect this measurement.
-
-For a daemon comparison, hold the records and worker count fixed. Repeat
-the same reads in bursts and sample after each burst and again after idle.
-Use the matching mimalloc sources to interpret the arena's active page
-bitmap and page metadata. Count resident OS pages with Linux
-`/proc/PID/pagemap` before reading block contents. For each allocator page:
-
-- Subtract the length of the cross-thread free list from `used` to estimate
-  live blocks. Local frees already reduce `used`.
-- Bound occupied resident bytes by the smaller of page residency and
-  `used * block_size`. Repeat with the live count to see the effect of
-  deferred frees.
-- Sum excess residency separately for pages with used blocks and pages
-  with none. Count resident slices outside active pages separately,
-  excluding the arena metadata.
-
-These bounds include block rounding. Concurrent updates can skew a sample.
-Compare several samples with the store's record counts and JSON sizes.
 
 ### Target for records in memory
 
