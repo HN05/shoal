@@ -17,8 +17,6 @@ use crate::{
 use shoal_protocol::protocol::AlertTarget;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// An agent in `workspace` whose new session opens as `opened`, which its
-/// session start reports idle.
 async fn opened_agent(manager: &Manager, workspace: &Workspace, opened: NewSession) -> ExecutionId {
     let selector = SpaceSelector::id(&workspace.id);
     let execution = manager
@@ -57,11 +55,9 @@ async fn message(manager: &Manager, workspace: &Workspace) {
         .unwrap();
 }
 
-/// Wait until whether a wake is `due` for the agent `hooked` runs.
 async fn wake(manager: &Manager, workspace: &Workspace, hooked: &ExecutionId, due: bool) {
     let selector = SpaceSelector::id(&workspace.id);
     let wait = manager.wait_agent_wake(&selector, due, Some(hooked));
-    // A hang guard only: each wait answers the state it is given.
     guard("the agent wake wait", wait).await.unwrap();
 }
 
@@ -107,7 +103,6 @@ async fn an_agent_at_its_empty_prompt_is_due_a_wake_until_its_first_turn() {
         .await
         .unwrap();
     message(&manager, &workspace).await;
-    // Its hook wakes it after a turn.
     wake(&manager, &workspace, &id, false).await;
 }
 
@@ -120,8 +115,6 @@ async fn a_prompted_launch_leaves_waking_the_agent_to_its_hooks() {
     wake(&manager, &workspace, &id, false).await;
 }
 
-/// Send a message down to the agent of `workspace` without `--wake`, saying
-/// whether it wakes the agent.
 async fn sent_wakes(manager: &Manager, workspace: &Workspace) -> bool {
     let to = AlertTarget::Space {
         space: SpaceSelector::id(&workspace.id),
@@ -146,8 +139,7 @@ async fn sent_wakes(manager: &Manager, workspace: &Workspace) -> bool {
     woken
 }
 
-/// Queue the launch of `agent` in `workspace`, without the check that it
-/// is on PATH, which CI lacks.
+/// Skips the check that `agent` is on PATH, which CI lacks.
 async fn queue_launch(manager: &Manager, workspace: &Workspace, agent: &str) {
     let launch = crate::protocol::operations::QueuedLaunch::new(agent.into());
     let request = shoal_agents::queue::agents::queued_agent_request(
@@ -171,7 +163,6 @@ async fn a_message_wakes_an_agent_that_waits_in_the_queue_to_launch() {
 async fn a_message_waits_for_a_queued_agent_shoal_cannot_prompt() {
     let (temp, manager) = manager().await;
     let workspace = workspace(&manager, temp.path()).await;
-    // A tool without an integration takes no wake prompt.
     queue_launch(&manager, &workspace, "my-tool").await;
     assert!(!sent_wakes(&manager, &workspace).await);
 }
@@ -205,6 +196,5 @@ async fn a_message_wakes_an_agent_that_has_taken_no_turn_without_being_asked_to(
         .mark_agent_messages_delivered(&*manager, &selector, delivered)
         .await
         .unwrap();
-    // Once it took a turn, a message waits for its next activity.
     assert!(!sent_wakes(&manager, &workspace).await);
 }

@@ -12,7 +12,6 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The stopped `agents`, without waiting launches.
 fn stopped_of(agents: &[SavedAgent]) -> PermissionTargets<'_> {
     PermissionTargets {
         agents,
@@ -39,8 +38,6 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         .unwrap();
     let talk = chat(&manager, "talk", "chat", Some(&repo), None).await;
     manager.agents.end_executions(&*manager, &talk.id).await;
-    // A stopped workspace agent and a stopped chat agent, and one the
-    // running workspace never saved.
     let mut agents = Vec::new();
     for (space, name) in [
         (&workspace.id, "stopped"),
@@ -66,7 +63,6 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
     }
     let change = PermissionChange::assigned("merge=direct").unwrap();
 
-    // The running workspace saved no agent, so the others keep their own.
     let changed = manager.agents.change_stopped_permissions(
         &*manager,
         stopped_of(&agents),
@@ -78,8 +74,6 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         stopped(&manager, &talk.id).await,
         PermissionsConfig::default()
     );
-    // A space's process gives only what it holds: no workspace's mode merges
-    // directly here.
     let giver = Caller::of_space(running.id.clone());
     let changed = manager.agents.change_stopped_permissions(
         &*manager,
@@ -92,7 +86,6 @@ async fn a_permission_change_changes_no_agent_when_one_is_refused() {
         stopped(&manager, &workspace.id).await,
         PermissionsConfig::default()
     );
-    // The user gives any, to a stopped chat's agent as to a workspace's.
     (manager.agents.change_stopped_permissions(
         &*manager,
         stopped_of(&agents[..2]),
@@ -134,8 +127,6 @@ async fn saved_work_larger_than_a_frame_is_read_whole() {
     assert_eq!(saved.commands[0].argv, argv);
 }
 
-/// A chat's stopped agent is its saved work, as a workspace's is, which
-/// listings summarize and `shoal resume` reads.
 #[tokio::test]
 async fn a_chats_stopped_agent_is_its_saved_work() {
     let (root, manager) = manager().await;

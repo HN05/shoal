@@ -65,7 +65,6 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
         )
         .await
         .expect_err("a wrapper that never completes must time out");
-    // Each execution the stop waited on is named with the step it was on.
     let message = error.to_string();
     for expected in [
         format!("execution {}: command not started", unstarted.plan.id),
@@ -95,10 +94,6 @@ async fn stopping_still_bounds_a_wrapper_that_never_completes() -> Result<()> {
     Ok(())
 }
 
-/// An agent wrapper that a disconnected execution's process started, as a
-/// scoped `start --here` runs one, carries that execution's marker but is
-/// another execution's: the stop leaves it running and counts it as no
-/// survivor.
 #[tokio::test]
 async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Result<()> {
     let (_root, manager, workspace) = fixture("true").await;
@@ -155,16 +150,11 @@ async fn a_disconnected_stop_leaves_an_agent_wrapper_its_process_started() -> Re
     Ok(())
 }
 
-/// A stop of an agent whose wrapper went without saving it, as while it
-/// reattached to a restarting daemon, saves the agent for `shoal resume`
-/// before its execution goes.
 #[tokio::test]
 async fn a_disconnected_stop_saves_its_agent_for_resume() -> Result<()> {
     disconnected_stop_saves_its_agent(StopPolicy::Acknowledged).await
 }
 
-/// A removal's stop saves it too, so the removal record keeps it for
-/// `shoal restore`.
 #[tokio::test]
 async fn a_disconnected_removal_saves_its_agent_for_the_removal_record() -> Result<()> {
     disconnected_stop_saves_its_agent(StopPolicy::ForRemoval).await

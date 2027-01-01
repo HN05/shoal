@@ -1,5 +1,3 @@
-//! What the agents read and write of other subsystems' records in their own
-//! transactions, which the daemon implements in one module per subsystem.
 use shoal_agents::daemon::{
     ApprovalRecords, DemoRecords, EditRecords, JobRecords, LeaseRecords, LinkRecords, PoolRecords,
     Records, ScopeRecords, SetupRecords, SpaceRecords, ThreadRecords, UsageRecords,

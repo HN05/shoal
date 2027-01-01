@@ -1,5 +1,3 @@
-//! Tests of the agents' behaviour across subsystems: what the daemon's
-//! spaces, chats, alerts, executions and queue do with the agents' service.
 mod control;
 mod engagement;
 mod execution_connection;

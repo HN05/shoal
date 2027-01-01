@@ -8,8 +8,6 @@ use crate::daemon::{
 use crate::model::{QueueEntry, QueueRequest, QueuedStart, Workspace};
 use crate::protocol::operations::QueuedLaunch;
 
-/// Queue the launch of an agent in `workspace` with the queued start
-/// `start`, which the queue admits at once.
 async fn starting(manager: &Manager, workspace: &Workspace, start: QueuedStart) -> QueueEntry {
     let request = QueueRequest {
         start,
@@ -24,7 +22,6 @@ async fn starting(manager: &Manager, workspace: &Workspace, start: QueuedStart) 
         .unwrap()
 }
 
-/// The start of an agent told to fix the login.
 fn fix_the_login() -> QueuedStart {
     let launch = QueuedLaunch {
         prompt: Some("Fix the login".into()),
@@ -52,13 +49,11 @@ async fn an_admitted_agent_starts_on_its_untouched_branch_brought_up_to_date() {
             .await
             .unwrap();
         assert_eq!(opened.start.launch.prompt.as_deref(), Some("Fix the login"));
-        // The entry is the workspace's, so its agent takes it over.
         let entries = manager.agents.queue_entries(&*manager).await.unwrap();
         let taken = entries.iter().find(|queued| queued.id == entry.id).unwrap();
         assert_eq!(taken.space_id.as_ref(), Some(&workspace.id));
     }
     assert!(untouched.path.join("later").exists());
-    // Work of its own keeps a branch as it is.
     assert!(!touched.path.join("later").exists());
     assert!(touched.path.join("own").exists());
 }

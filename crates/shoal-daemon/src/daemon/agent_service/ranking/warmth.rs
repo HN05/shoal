@@ -1,5 +1,3 @@
-//! The warmings each waiting entry waits for, as the caches it needs and its
-//! patience say.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -22,7 +20,6 @@ use shoal_store::State;
 
 use super::Settings;
 
-/// A waiting entry with what decides its warmings.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Consumer {
     entry: QueueEntryId,
@@ -34,18 +31,12 @@ pub(super) struct Consumer {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Needs {
-    /// The preparation of its worktree waits for these already.
     Preparing(Vec<AwaitedWarming>),
-    /// The caches new worktrees start from, for one that will check this out.
     Worktree(SeededRevision),
-    /// The caches a CI job starts from.
     Job { commit: String, place: WorkPlace },
-    /// Those a command or warming named.
     Named(CacheNeeds),
 }
 
-/// The waiting entries, the queue's and `oneshots`, that may wait for
-/// warmings.
 pub(super) fn consumers(
     state: &State,
     oneshots: &[WaitingOneShot],
@@ -64,7 +55,6 @@ pub(super) fn consumers(
                 match (preparing.is_empty(), seeded_revision(state, &space)?) {
                     (false, _) => Needs::Preparing(preparing),
                     (true, Some(revision)) => Needs::Worktree(revision),
-                    // Its worktree exists, or starts from no seed.
                     (true, None) => continue,
                 }
             }
@@ -80,9 +70,6 @@ pub(super) fn consumers(
     Ok(consumers)
 }
 
-/// Give each entry of `snapshot` the warmings its consumer waits for `now`,
-/// under its repository's `settings`. One whose settings do not resolve
-/// waits for none.
 pub(super) fn place(
     snapshot: &mut Snapshot,
     consumers: Vec<Consumer>,
@@ -115,8 +102,6 @@ pub(super) fn place(
     }
 }
 
-/// The warmings `awaited` for their outputs with those `behind` which the
-/// work waits for an exclusive cache, which no patience ends.
 fn with_holders(
     mut awaited: Vec<AwaitedWarming>,
     behind: Vec<AwaitedWarming>,
@@ -126,15 +111,10 @@ fn with_holders(
     awaited
 }
 
-/// What a consumer asks of its repository's warmings.
 #[derive(Debug, PartialEq, Eq)]
 enum Demanded {
-    /// It waits for these.
     Awaited(Vec<AwaitedWarming>),
-    /// It waits for those of these caches that bring its revision, the default
-    /// branch's tip where none, useful outputs where it runs.
     Open(Vec<Demand>, Option<String>, WorkPlace),
-    /// It waits for every one of these caches that is about to warm.
     Newest(Vec<Demand>),
 }
 

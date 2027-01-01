@@ -13,7 +13,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The waiting entries' names in queue order.
 async fn waiting(manager: &Manager) -> Vec<String> {
     manager
         .agents
@@ -57,8 +56,6 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
     let later = add(&manager, &repo, "later").await.entry.unwrap();
     assert_eq!(waiting(&manager).await, ["child", "later"]);
 
-    // `shoal stop --all` stops the workspaces, the starting launch's too;
-    // `shoal daemon stop` leaves them.
     let targets = async |launches| {
         manager
             .agents
@@ -108,12 +105,9 @@ async fn a_stop_cancels_the_launches_waiting_to_open_its_workspace() {
         .map(|entry| entry.id)
         .collect();
     assert_eq!(cancelled, [launch.id]);
-    // The launch in another workspace stays queued.
     assert_eq!(waiting(&manager).await, ["later"]);
 }
 
-/// `shoal stop` cancels a launch whose worker is starting its agent, which
-/// the queue's spec shows registering after the stop otherwise.
 #[tokio::test]
 async fn a_stop_cancels_a_starting_launch_before_its_agent_registers() {
     let (temp, manager) = manager().await;
@@ -189,7 +183,6 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
     let other = add(&manager, &repo, "other").await.entry.unwrap();
     let caller = &caller;
 
-    // Every caller sees every entry, and what holds each waiting one back.
     let visible = manager.coordination.visible_queue(&*manager).await.unwrap();
     let names: Vec<_> = visible
         .iter()
@@ -224,8 +217,6 @@ async fn workspace_processes_see_the_whole_queue_and_act_only_below_theirs() {
         .unwrap();
     assert_eq!(waiting(&manager).await, ["two", "other"]);
 
-    // A start of an entry beyond its scope is refused before it asks for
-    // approval; one within asks.
     manager
         .agents
         .executions()

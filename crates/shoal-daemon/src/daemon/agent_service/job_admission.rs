@@ -1,4 +1,3 @@
-//! The CI jobs waiting for the agent queue to admit them.
 use crate::daemon::Manager;
 use crate::model::QueuedJob;
 use anyhow::Result;

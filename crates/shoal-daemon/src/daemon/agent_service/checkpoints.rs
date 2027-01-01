@@ -1,4 +1,3 @@
-//! The checkpoints spaces keep.
 use crate::daemon::Manager;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Checkpoints;

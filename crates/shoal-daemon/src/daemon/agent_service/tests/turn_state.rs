@@ -63,7 +63,6 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
     };
 
     let working = report(AgentState::Working).await.unwrap();
-    // A repeated state keeps its start time and records no change.
     manager
         .store
         .write({
@@ -116,8 +115,6 @@ async fn changes_record_events_and_end_with_the_reporting_execution() {
         [Some(AgentState::Working), Some(AgentState::Waiting), None]
     );
 
-    // A report from outside a tracked execution stays until replaced, and
-    // removal takes it without an event.
     manager
         .agents
         .set_agent_state(
@@ -173,7 +170,6 @@ async fn workspaces_show_no_state_while_the_reporting_execution_is_unknown() {
         None
     );
 
-    // A wrapper that reattaches brings its state back.
     (manager.store)
         .write(|db| lifecycle::mark_reattached(db, &"agent".into()).map(drop))
         .await
@@ -238,8 +234,6 @@ async fn scoped_callers_report_only_for_their_own_workspace() {
             allowed
         );
     }
-    // A failed turn is the agent's own; only an unscoped wrapper names the
-    // execution it reports for.
     for (execution, allowed) in [(None, true), (Some(ExecutionId::from("another")), false)] {
         let mut method = AgentMethod::ReportTurnFailure {
             workspace: SpaceSelector::id(&own.id),
@@ -257,8 +251,6 @@ async fn scoped_callers_report_only_for_their_own_workspace() {
             allowed
         );
     }
-    // The refused report leaves the child without an agent of its own, so
-    // the coordinating agent still receives its activity.
     let delegated = manager
         .spaces
         .delegated_spaces(&*manager, &own.id)

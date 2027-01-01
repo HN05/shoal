@@ -1,4 +1,3 @@
-//! The approval requests whose decider an agent's start or end changes.
 use crate::daemon::Manager;
 use crate::daemon::approvals::{ApprovalRequest, Released};
 use futures_util::future::BoxFuture;

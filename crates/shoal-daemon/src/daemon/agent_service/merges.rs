@@ -1,4 +1,3 @@
-//! The merges an execution runs.
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::model::MergeOptions;

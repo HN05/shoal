@@ -1,11 +1,8 @@
-//! The removals under way, which the daemon reserves a space for before its
-//! final checks and which the transactions that record new work read.
 use crate::daemon::removing::Removing;
 use anyhow::Result;
 use shoal_agents::daemon::Removals;
 use shoal_ids::space_ids::SpaceId;
 
-/// The removals under way, as agents ask them whether a space takes work.
 pub(crate) struct SpaceRemovals(pub(crate) Removing);
 
 impl Removals for SpaceRemovals {

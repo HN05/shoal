@@ -37,9 +37,8 @@ pub(crate) async fn register(
         .unwrap()
 }
 
-/// Limit the machine to `limit` agents, admitted by the count alone: host
-/// disk must not decide the test, and without memory readings no start
-/// waits out the stagger.
+/// Admits by the count alone: host disk must not decide the test, and without
+/// memory readings no start waits out the stagger.
 pub(crate) fn limit_globally(manager: &Manager, limit: u32) {
     manager.publish_config(global_config(&format!(
         "[machine]\nmax_heavy_agents = {limit}\n[machine.overload.disk]\nenabled = false\n\
@@ -47,7 +46,6 @@ pub(crate) fn limit_globally(manager: &Manager, limit: u32) {
     )));
 }
 
-/// The launch of an agent in a new workspace of `repository` named `name`.
 pub(crate) async fn request(
     manager: &Manager,
     repository: &Repository,
@@ -57,17 +55,14 @@ pub(crate) async fn request(
     launch_in(&create(manager, repository, name).await, now)
 }
 
-/// The launch of an agent in `workspace`, which the daemon starts.
 pub(crate) fn launch_in(workspace: &Workspace, now: bool) -> QueueRequest {
     queued_in(workspace, QueuedLaunch { now, ..claude() })
 }
 
-/// The launch of Claude with nothing else to say.
 pub(crate) fn claude() -> QueuedLaunch {
     QueuedLaunch::new("claude".into())
 }
 
-/// The request of `launch` in `workspace`, from a terminal in Herdr.
 pub(crate) fn queued_in(workspace: &Workspace, launch: QueuedLaunch) -> QueueRequest {
     QueueRequest {
         name: workspace.name.clone(),
@@ -78,19 +73,15 @@ pub(crate) fn queued_in(workspace: &Workspace, launch: QueuedLaunch) -> QueueReq
     }
 }
 
-/// Queue the launch of an agent in a new workspace of `repository` named
-/// `name`.
 pub(crate) async fn add(manager: &Manager, repository: &Repository, name: &str) -> QueueAdmission {
     let request = request(manager, repository, name, false).await;
     manager.agents.queue_add(manager, request).await.unwrap()
 }
 
-/// Whether `admission` admitted its launch, which the daemon starts.
 pub(super) fn admitted(admission: &QueueAdmission) -> bool {
     (admission.entry.as_ref()).is_some_and(|entry| entry.state == QueueState::Starting)
 }
 
-/// Whether the daemon started `id`, passing the queuing terminal's Herdr variables.
 pub(super) fn started(id: &QueueEntryId) -> bool {
     STARTED.lock().unwrap().iter().any(|(started, env)| {
         id == started && env.get("HERDR_ENV").map(String::as_str) == Some("1")
@@ -130,8 +121,6 @@ async fn completed_workspaces_and_registered_agents_release_starting_slots() {
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&second.id));
 
-    // Only the queued launch's own agent takes over its entry, whose
-    // workspace stays known once it left the queue.
     manager
         .agents
         .consume_queue_entry(&second.id, &workspace.id)
@@ -153,8 +142,6 @@ async fn completed_workspaces_and_registered_agents_release_starting_slots() {
         .agents
         .consume_queue_entry(&first.id, &workspace.id)
         .await;
-    // Recorded in the transaction that took the entry out, in the store,
-    // so neither a poll in between nor a daemon restart misses it.
     assert_eq!(
         manager.agents.started_launch(&first.id).await.unwrap(),
         Some(workspace.id.clone())
@@ -175,16 +162,12 @@ async fn memory_admission_staggers_starts() {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     manager.host.lag_behind_starts();
-    // An idle machine starts the first agent whatever its CPU reads.
     assert!(admitted(&add(&manager, &repo, "first").await));
-    // The next waits for the stagger even with room.
     let second = add(&manager, &repo, "second").await;
     assert!(!admitted(&second));
     assert_eq!(second.waiting, 1);
 }
 
-/// An agent connected in `workspace`, which protection may stop, and the
-/// receiver that keeps its connection open.
 pub(crate) async fn connected_agent(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -226,8 +209,6 @@ pub(crate) async fn create(
         .unwrap()
 }
 
-/// The restore of `execution` waiting for admission over its wrapper's link,
-/// once the link counts.
 pub(super) async fn await_restore(
     manager: &std::sync::Arc<Manager>,
     execution: &ExecutionId,
@@ -258,8 +239,6 @@ pub(super) fn publish_recovery(manager: &Manager) {
     manager.agents.overload_recovery().publish(Some(epoch));
 }
 
-/// Each entry's name, kind and state in queue order, without the failed
-/// launches, which wait for nothing.
 pub(super) async fn queue(manager: &Manager) -> Vec<(String, QueueKind, QueueState)> {
     live(manager)
         .await
@@ -268,7 +247,6 @@ pub(super) async fn queue(manager: &Manager) -> Vec<(String, QueueKind, QueueSta
         .collect()
 }
 
-/// The entries that wait or start, without the failed launches.
 pub(super) async fn live(manager: &Manager) -> Vec<crate::model::QueueEntry> {
     let mut entries = manager.agents.queue_entries(manager).await.unwrap();
     entries.retain(|entry| entry.state != QueueState::Failed);
@@ -301,7 +279,6 @@ async fn launches_in_an_existing_workspace_start_from_the_daemon() {
         )
         .await
         .unwrap();
-    // Without a limit the daemon still starts it rather than the caller.
     let admission = manager
         .agents
         .queue_add(&*manager, launch_in(&child, false))
@@ -312,7 +289,6 @@ async fn launches_in_an_existing_workspace_start_from_the_daemon() {
     assert_eq!(entry.space_id.as_ref(), Some(&child.id));
     assert_eq!(entry.state, QueueState::Starting);
     assert!(started(&entry.id));
-    // A launch that has yet to start keeps its workspace from cleanup.
     assert_eq!(
         manager
             .spaces
@@ -320,7 +296,6 @@ async fn launches_in_an_existing_workspace_start_from_the_daemon() {
             .await,
         crate::model::CleanupReason::QueuedAgent
     );
-    // Its worker may attach only the workspace it opens.
     manager
         .agents
         .queue_attach(&*manager, &entry.id, &SpaceSelector::id(&parent.id))
@@ -424,7 +399,6 @@ async fn workspace_processes_start_agents_only_below_their_workspace() {
             },
         )
         .await;
-    // It queues the worker of a workspace below its own, and only there.
     let worker = |workspace: &shoal_ids::space_ids::SpaceId, now: bool| {
         crate::protocol::QueueMethod::QueueAgent {
             workspace: SpaceSelector::id(workspace),
@@ -442,7 +416,6 @@ async fn workspace_processes_start_agents_only_below_their_workspace() {
             crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method).await;
         assert_eq!(authorized.is_ok(), allowed, "{workspace:?}");
     }
-    // Only the user starts one regardless of the limits.
     let mut method = worker(&child.id, true);
     let authorized =
         crate::daemon::scope::authorize(&manager, Some(&"scope".into()), &mut method).await;
@@ -457,8 +430,6 @@ async fn a_workspace_reserved_for_removal_refuses_queued_launches() {
         .create_workspace(&repo.id, "child".into(), None, None, None)
         .await
         .unwrap();
-    // Removal reserves the workspace before its final checks; the queue
-    // insertion then refuses the launch in the same transaction.
     let _held = manager
         .spaces
         .reserve_lifecycle(&child.id, crate::state::WorkspaceState::Removing)
@@ -513,7 +484,6 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .queue_agent_restore(&*manager, &execution)
         .await
         .unwrap();
-    // Until its processes are proven stopped the agent keeps its slot.
     let held = add(&manager, &repo, "held").await;
     assert!(!admitted(&held));
     manager
@@ -522,7 +492,6 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         .await
         .unwrap();
     let restoring = await_restore(&manager, &execution).await;
-    // Healthy readings do not restore it, and its slot is free for a launch.
     publish_recovery(&manager);
     let launch = add(&manager, &repo, "later").await;
     assert!(admitted(&launch));
@@ -559,7 +528,6 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         ))
     );
 
-    // An update makes it due; it waits for the launch's slot like a launch.
     manager
         .coordination
         .send_space_message(
@@ -592,7 +560,6 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
         Grant::Update
     );
     assert_eq!(queue(&manager).await, [("idle".into(), Restore, Starting)]);
-    // The update's admission holds through later stops.
     manager.agents.overload_recovery().reset();
     assert!(
         manager
@@ -603,8 +570,6 @@ async fn an_idle_stopped_agent_frees_its_slot_until_an_update_restores_it() {
     );
 }
 
-/// A working agent load stopped names the limit that holds back its restore
-/// once healthy readings came, and nothing before them.
 #[tokio::test]
 async fn a_recovered_load_stopped_agent_names_what_holds_its_restore() {
     let (temp, manager) = manager().await;
@@ -718,9 +683,6 @@ async fn a_waking_message_to_a_set_restores_an_idle_stopped_member() {
     );
 }
 
-/// An agent restored after a load stop mid-turn reports its turns again:
-/// the turn it ends leaves it idle, and activity on its PR then reaches the
-/// wait that wakes it.
 #[tokio::test]
 async fn a_restored_agent_ends_its_turn_and_an_update_reaches_it() {
     let (temp, manager) = manager().await;
@@ -840,7 +802,6 @@ async fn an_update_restores_an_idle_agent_only_once_disk_space_recovered() {
         )
         .await
         .unwrap();
-    // No reading has found the cleanup threshold free yet.
     manager.config_state.publish_disk_reading(None);
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert_eq!(queue(&manager).await, [("idle".into(), Restore, Queued)]);
@@ -894,14 +855,11 @@ async fn a_oneshot_run_starts_beside_the_agents_without_a_slot() {
         .await
         .unwrap();
 
-    // The run starts, and holds no slot, so the launch takes the one free
-    // slot beside it.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     guard("the one-shot run's admission", review.admitted()).await;
     assert!(started(&launch.id), "the run holds no slot");
 }
 
-/// What a one-shot run of `space`'s work serves, queued after everything.
 pub(super) fn serving(
     space: &shoal_ids::space_ids::SpaceId,
 ) -> crate::daemon::agent_queue::Serving {
@@ -911,8 +869,6 @@ pub(super) fn serving(
     }
 }
 
-/// A failed `child` workspace in `repo` with a launch waiting there, and the
-/// manager without an agent limit.
 async fn launch_waiting_for_setup() -> (tempfile::TempDir, Arc<Manager>, Workspace, QueueEntry) {
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
@@ -933,7 +889,6 @@ async fn launch_waiting_for_setup() -> (tempfile::TempDir, Arc<Manager>, Workspa
         .await
         .unwrap();
     let launch = |now| launch_in(&child, now);
-    // One that would start now needs the workspace ready.
     manager
         .agents
         .queue_add(&*manager, launch(true))
@@ -951,8 +906,6 @@ async fn launch_waiting_for_setup() -> (tempfile::TempDir, Arc<Manager>, Workspa
     (temp, manager, child, entry)
 }
 
-/// Start a preparation of `workspace` that sets it up and runs its
-/// post-setup hook, as a retried setup does, readying it.
 async fn retry_setup(manager: &Arc<Manager>, workspace: &Workspace) -> String {
     manager
         .spaces
@@ -980,7 +933,6 @@ async fn a_launch_in_a_workspace_whose_setup_failed_waits_until_its_hook_ran() {
     let (_temp, manager, child, entry) = launch_waiting_for_setup().await;
     let operation = retry_setup(&manager, &child).await;
     let worker = crate::daemon::operations::fake::take(&operation);
-    // A ready workspace whose post-setup hook has yet to run holds it back.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&entry.id));
 
@@ -1043,7 +995,6 @@ async fn a_launch_left_waiting_for_setup_frees_the_slot_of_the_start_that_failed
     let (temp, manager) = manager().await;
     let repo = register(&manager, &temp, "repo").await;
     limit_globally(&manager, 1);
-    // The start in `child` holds the only slot.
     let child = create(&manager, &repo, "child").await;
     let starting = manager
         .agents
@@ -1065,7 +1016,6 @@ async fn a_launch_left_waiting_for_setup_frees_the_slot_of_the_start_that_failed
         )
         .await
         .unwrap();
-    // Its agent, left waiting for the setup, takes its place.
     let waiting = manager
         .agents
         .queue_add(&*manager, launch_in(&child, false))
@@ -1092,7 +1042,6 @@ async fn a_start_gives_its_queue_entry_the_workspace_it_reopens() {
         .queue_add(&*manager, launch_in(&child, false))
         .await;
     let starting = starting.unwrap().entry.unwrap();
-    // No caller attaches the entry: the start alone gives it the workspace.
     let opening = Opening {
         start: WorkspaceStart::Workspace(SpaceSelector::id(&child.id)),
         base: None,
@@ -1138,8 +1087,6 @@ async fn a_launch_waits_for_a_setup_the_daemon_never_started() {
         .create_workspace(&repo.id, "child".into(), None, None, None)
         .await
         .unwrap();
-    // Its setup was refused before it registered, so it stays preparing
-    // with nothing running.
     manager
         .spaces
         .set_state(&child.id, WorkspaceState::Preparing, None)

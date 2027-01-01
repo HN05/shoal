@@ -1,4 +1,3 @@
-//! The links' records.
 use shoal_agents::daemon::LinkRecords;
 
 use super::AgentRecords;
@@ -69,8 +68,6 @@ impl LinkRecords for AgentRecords {
     }
 }
 
-/// The space `id` and the spaces below it whose activity its agent receives
-/// while the spaces `own` have agents of their own.
 fn received(db: &Read<'_>, id: &SpaceId, own: &OwnAgents) -> Result<Vec<SpaceId>> {
     let children = tree::delegated(db, id, own)?.into_iter();
     Ok(std::iter::once(id.to_owned())

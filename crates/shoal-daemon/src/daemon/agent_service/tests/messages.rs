@@ -118,7 +118,6 @@ async fn messages_wait_until_delivered_and_repeats_collapse() {
         .await
         .unwrap();
     assert_eq!(remaining, messages[1..]);
-    // A delivered message may be sent again.
     manager
         .coordination
         .send_space_message(
@@ -180,7 +179,6 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
             allowed
         );
     }
-    // A process sends its own space's agent nothing: its alerts go up.
     let mut method = AlertMethod::SendAlert {
         from: None,
         to: AlertTarget::Space {
@@ -198,8 +196,6 @@ async fn workspace_processes_read_their_own_messages_but_cannot_send() {
     );
 }
 
-/// Start a tracked agent in `workspace`; it runs while the returned
-/// execution lives.
 async fn run_agent(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -289,7 +285,6 @@ async fn a_message_to_one_space_says_when_its_agent_reads_it() {
     );
     let reached = send(&chat.id).await;
     assert_eq!(names(&reached.reached.now), ["planning"]);
-    // The space without an agent holds the message for one that starts.
     let messages = manager
         .agents
         .agent_messages(&*manager, &SpaceSelector::id(&without.id))
@@ -335,15 +330,12 @@ async fn a_message_to_a_set_reaches_the_members_below_the_sender_but_its_own() {
     for workspace in [&parent, &child, &sibling, &outside] {
         running.push(run_agent(&manager, workspace).await);
     }
-    // The user reaches every member; a workspace's process only those below
-    // its own, and never its own.
     let members = [&parent, &child, &sibling, &outside].map(|workspace| workspace.id.clone());
     let reached = send_to_set(&manager, Caller::root(), &members).await;
     assert_eq!(
         names(&reached.reached.now),
         ["child", "outside", "parent", "sibling"]
     );
-    // The repeat collapses into the unread message.
     send_to_set(&manager, Caller::root(), &members).await;
     for workspace in [&parent, &child, &sibling, &outside] {
         let messages = manager
@@ -367,7 +359,6 @@ async fn a_message_to_a_set_reaches_the_members_below_the_sender_but_its_own() {
         .map(|refused| refused.space.name.as_str())
         .collect();
     assert_eq!(refused, ["sibling", "outside"]);
-    // A member removed since the set resolved leaves the others theirs.
     let members = [SpaceId::from("removed"), child.id.clone()];
     let reached = send_to_set(&manager, Caller::root(), &members).await;
     assert_eq!(names(&reached.reached.now), ["child"]);
@@ -377,7 +368,6 @@ async fn a_message_to_a_set_reaches_the_members_below_the_sender_but_its_own() {
     assert_eq!(missing, ["removed"]);
 }
 
-/// Send a message from `caller` to the members of a set, `members`.
 async fn send_to_set(
     manager: &Manager,
     caller: &Caller,
@@ -444,7 +434,6 @@ async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting
     let stopped = create("stopped").await.unwrap();
     let queued = create("queued").await.unwrap();
     let without = create("without").await.unwrap();
-    // Its agent's wrapper waits to reattach, as after a daemon restart.
     let reattaching = create("reattaching").await.unwrap();
     let execution = manager
         .agents
@@ -468,12 +457,8 @@ async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting
         })
         .await
         .unwrap();
-    // The user stopped its agent, which `shoal resume` restores.
     crate::daemon::test_support::save_last_session(&manager, &stopped.id).await;
-    // Its queued agent has not read the messages that fill its queue, and
-    // it comes first, so the spaces after it show the broadcast goes on.
     let full = create("full").await.unwrap();
-    // Queued without the check that claude is on PATH, which CI lacks.
     for workspace in [&queued, &full] {
         let launch = crate::protocol::operations::QueuedLaunch::new("claude".into());
         let request = shoal_agents::queue::agents::queued_agent_request(
@@ -513,7 +498,6 @@ async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting
         manager.agents.end_executions(&*manager, &stopped.id).await;
         crate::daemon::test_support::save_last_session(&manager, &stopped.id).await;
     }
-    // Its agent reaches nobody once discarded, as a workspace's does.
     crate::daemon::test_support::discard_agent(&manager, &chat("discarded").id).await;
     let mut members: Vec<_> = [&running, &stopped, &queued, &without, &reattaching, &full]
         .map(|workspace| workspace.id.clone())
@@ -540,7 +524,6 @@ async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting
         names(&reached.reached.on_start),
         ["paused", "queued", "reattaching", "stopped"]
     );
-    // A member without an agent holds it for one that starts there.
     assert_eq!(
         names(&reached.reached.without_agent),
         ["discarded", "without"]
@@ -553,7 +536,6 @@ async fn a_message_to_a_set_waits_for_stopped_and_queued_agents_without_starting
             .unwrap();
         assert_eq!(messages.len(), unread, "{}", workspace.name);
     }
-    // Only the launches queued before wait in the queue.
     assert_eq!(
         manager.agents.queued_agent_workspaces(),
         [queued.id.clone(), full.id.clone()].into()
@@ -694,7 +676,6 @@ async fn an_attached_send_waits_for_the_files_gate() {
     let workspace = workspace(&temp, &manager, "receiver").await;
     let file = temp.path().join("crash.log");
     std::fs::write(&file, "panic").unwrap();
-    // Another send, a removal or a move holds the gate.
     let held = manager
         .gates
         .lock_message_files(workspace.repository_id())
@@ -852,7 +833,6 @@ async fn attachments_must_be_files() {
 
 mod coordination;
 
-/// A caller scoped to the space `id`.
 fn scoped(id: SpaceId) -> crate::daemon::scope::Caller {
     crate::daemon::scope::Caller {
         space_id: id,
@@ -864,8 +844,6 @@ fn scoped(id: SpaceId) -> crate::daemon::scope::Caller {
     }
 }
 
-/// Queue alerts for `workspace` with the text `text` gives each and the
-/// files `files` until the space refuses one; how many it took.
 async fn queue_until_refused(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -889,8 +867,6 @@ async fn queue_until_refused(
     sent
 }
 
-/// Check that what the agent of `workspace` receives of its unread alerts
-/// stays within their limit.
 async fn assert_fits_one_delivery(manager: &Manager, workspace: &crate::model::Workspace) {
     let unread = manager
         .agents
@@ -907,13 +883,10 @@ async fn assert_fits_one_delivery(manager: &Manager, workspace: &crate::model::W
     );
 }
 
-/// Twenty files, each with a long name and the longest title of
-/// four-byte characters.
 fn long_titled_files(temp: &tempfile::TempDir) -> Vec<crate::daemon::workspace_files::NewFile> {
     titled_files(temp, &"🦀".repeat(crate::validate::MAX_FILE_TITLE_LEN))
 }
 
-/// Twenty files, each with a long name and the title `title`.
 fn titled_files(
     temp: &tempfile::TempDir,
     title: &str,
@@ -996,7 +969,6 @@ async fn an_upward_alert_s_longer_titles_count_toward_its_coordinator_s_queue() 
         )
         .await
         .unwrap();
-    // Both run agents, so the child's alerts go to its coordinator.
     for space in [&parent, &child] {
         let working = crate::state::AgentState::Working;
         (manager.agents.set_agent_state(

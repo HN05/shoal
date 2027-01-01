@@ -1,4 +1,3 @@
-//! The lifecycles of workspaces, which an execution waits out and holds.
 use crate::daemon::Manager;
 use crate::model::Workspace;
 use crate::state::WorkspaceState;

@@ -1,5 +1,3 @@
-//! What spaces record of their work: its completion, progress and
-//! blockers.
 use crate::daemon::Manager;
 use crate::model::Completion;
 use anyhow::Result;

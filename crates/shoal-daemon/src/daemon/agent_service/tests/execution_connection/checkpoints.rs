@@ -1,4 +1,3 @@
-//! The checkpoint between proving an agent stopped and letting its wrapper resume.
 use super::super::queue;
 use super::*;
 use crate::daemon::links::wait::test_support::comment_on_watched_pr;
@@ -112,7 +111,6 @@ async fn a_stalled_git_gate_does_not_strand_an_idle_wrappers_restore() -> Result
     assert!(saved.is_empty(), "{saved:?}");
     assert_eq!(fs::read_to_string(&scratch)?, "pending edits");
 
-    // The next ordinary exit still waits for Git and saves the resumed agent's work.
     fs::write(scratch, "after resume")?;
     let gate = manager.gates.git_gate(workspace.repository_id());
     let owners = Arc::strong_count(&gate);

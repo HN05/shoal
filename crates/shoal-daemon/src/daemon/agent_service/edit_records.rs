@@ -1,4 +1,3 @@
-//! The records of the commands agents run.
 use shoal_agents::daemon::EditRecords;
 
 use super::AgentRecords;

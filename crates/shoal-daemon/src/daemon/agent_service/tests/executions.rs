@@ -87,8 +87,6 @@ async fn registration_rolls_back_setup_reservation_when_insertion_fails() {
         .unwrap();
 }
 
-/// A second workspace of `workspace`'s repository, with `access` to
-/// `workspace`'s worktree, and the execution of `kind` it registers there.
 async fn registered_by_another_space(
     manager: &Arc<Manager>,
     workspace: &Workspace,
@@ -103,8 +101,6 @@ async fn registered_by_another_space(
     (other, started)
 }
 
-/// Give the space `space` `access` to `workspace`'s worktree, which a writer
-/// holds.
 async fn grant(
     manager: &Manager,
     space: &SpaceId,
@@ -122,8 +118,6 @@ async fn grant(
         .unwrap();
 }
 
-/// The execution of `kind` the space `space` registers in `workspace`'s
-/// worktree, which `access` gives it.
 async fn registered_by(
     manager: &Arc<Manager>,
     space: &SpaceId,
@@ -305,7 +299,6 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
     let held = manager.gates.lock_git(workspace.repository_id()).await;
     let git_gate = manager.gates.git_gate(workspace.repository_id());
     drop(held);
-    // Pause publication after persistence, with registration still in flight.
     let scopes = manager.agents.executions().scopes().await;
     let starting = {
         let manager = manager.clone();
@@ -376,8 +369,6 @@ async fn registration_publishes_atomically_and_preserves_stop_during_pre_setup()
     let stopping = {
         let manager = manager.clone();
         let id = workspace.id.clone();
-        // Setup's reservation already excludes new executions. Exercise the
-        // notification path directly while the wrapper still awaits its plan.
         tokio::spawn(async move {
             manager
                 .agents
@@ -467,8 +458,6 @@ async fn pre_setup_failure_and_identity_change_close_registration() {
     }
 }
 
-/// A process waiting in `directory`, carrying the marker of `execution` when
-/// one is given.
 fn waiting_process(directory: &Path, execution: Option<&str>) -> tokio::process::Child {
     let mut command = tokio::process::Command::new("sh");
     command
@@ -672,7 +661,6 @@ async fn recorded_child_and_unverified_group_block_completion_without_markers() 
         );
         child.kill().await.unwrap();
         child.wait().await.unwrap();
-        // The reporting wrapper is still alive but its command/group is gone.
         assert!(
             manager
                 .agents
@@ -745,7 +733,6 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
         .await
         .unwrap();
     drop(started);
-    // A restart forgets connections and scopes and marks the record unknown.
     manager.agents.detach_execution(&*manager, &id).await;
     manager.spaces.interrupted_operations().await.unwrap();
     assert!(
@@ -836,7 +823,6 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
         .await
         .unwrap();
     assert_eq!(inspection.executions[0].state, ExecutionState::Running);
-    // Its connection holds it, so the wrapper tries again later.
     let undecided = manager.agents.reattach_execution(&*manager, &request).await;
     assert!(
         matches!(undecided, Err(ReattachFailure::Undecided(_))),
@@ -844,8 +830,6 @@ async fn reattachment_requires_the_recorded_identities_and_scope_token() {
     );
 }
 
-/// A wrapper waiting to restore its stopped agent reattaches after the daemon
-/// forgot the stopped child, and the agent stays stopped for the restore.
 #[tokio::test]
 async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten() {
     let (_root, manager, workspace) = fixture("true").await;
@@ -880,8 +864,6 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
         space_number: None,
     };
     drop(started);
-    // The record names no child, as after a proven pause, and a restart
-    // marks it unknown.
     manager.agents.detach_execution(&*manager, &id).await;
     manager.spaces.interrupted_operations().await.unwrap();
     let refused = manager.agents.reattach_execution(&*manager, &request).await;
@@ -907,7 +889,6 @@ async fn a_wrapper_awaiting_a_restore_reattaches_after_its_child_was_forgotten()
     assert_eq!(manager.agents.agent_overload(&id).await, Some(protection));
 }
 
-/// What a command's registration decides for its workspace in `state`.
 async fn command_reservation(
     manager: &Manager,
     workspace: &Workspace,
@@ -941,8 +922,6 @@ async fn a_command_waits_only_for_a_state_that_passes() {
     }
 }
 
-/// A command's start in `workspace`, begun while `held` holds it, once the
-/// start waits for that to end or has given up.
 async fn command_started_during(
     manager: &Arc<Manager>,
     workspace: &Workspace,
@@ -984,8 +963,6 @@ async fn command_started_during(
     start
 }
 
-/// Start a command in `workspace` while an update holds it, then end the
-/// update in `after`, returning the command's start.
 async fn command_started_during_update(
     manager: &Arc<Manager>,
     workspace: &Workspace,
@@ -1026,7 +1003,6 @@ async fn a_command_started_during_an_update_that_fails_is_refused() {
 #[tokio::test]
 async fn a_command_started_while_a_repair_has_its_worktree_away_runs_once_it_ends() {
     let (root, manager, workspace) = fixture("exit 0").await;
-    // A reclamation holds the workspace while its worktree does not verify.
     let away = root.path().join("away");
     fs::rename(&workspace.path, &away).unwrap();
     let start = command_started_during(&manager, &workspace, WorkspaceState::Reconciling).await;
@@ -1048,7 +1024,6 @@ async fn an_agent_registering_during_an_update_is_refused_instead_of_waiting() {
         .reserve_lifecycle(&workspace.id, WorkspaceState::Updating)
         .await
         .unwrap();
-    // Its registration holds the queue's admission, which a stop needs.
     let refused = guard(
         "the refusal",
         manager
@@ -1065,7 +1040,6 @@ async fn an_agent_registering_during_an_update_is_refused_instead_of_waiting() {
     );
 }
 
-/// The error of a registration whose worktree did not verify.
 fn unverified() -> anyhow::Error {
     anyhow::anyhow!("workspace directory is missing")
 }
@@ -1093,7 +1067,6 @@ async fn a_registration_failing_while_an_operation_that_passes_holds_it_waits() 
             .reservation_refused(&*manager, &error, Some(&looked))
     };
     assert!(!refused().await.unwrap());
-    // As when a move reserves the workspace after the start's first look.
     let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Reconciling)
@@ -1106,8 +1079,6 @@ async fn a_registration_failing_while_an_operation_that_passes_holds_it_waits() 
 async fn a_registration_failing_after_an_operation_came_and_went_retries() {
     let (_root, manager, workspace) = fixture("exit 0").await;
     let looked = first_look(&manager, &workspace).await;
-    // As when a checkpoint restore begins after the start's first look and
-    // returns the workspace to the same state before its registration fails.
     let _held = manager
         .spaces
         .reserve_lifecycle(&workspace.id, WorkspaceState::Restoring)

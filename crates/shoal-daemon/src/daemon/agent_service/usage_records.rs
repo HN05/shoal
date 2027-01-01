@@ -1,4 +1,3 @@
-//! The usage records the agents write in their transactions.
 use shoal_agents::daemon::UsageRecords;
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,

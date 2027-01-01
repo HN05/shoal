@@ -11,7 +11,6 @@ use crate::{
 use shoal_protocol::{protocol::RetryStart, space_names::SpaceSelector};
 use shoal_selectors::Selector;
 
-/// The entries of the queue with their state.
 async fn states(manager: &Manager) -> Vec<(String, QueueState)> {
     (manager
         .agents
@@ -23,8 +22,6 @@ async fn states(manager: &Manager) -> Vec<(String, QueueState)> {
     .collect()
 }
 
-/// The admitted launch of an agent in a new workspace `name`, failed
-/// with `error`.
 async fn failed_workspace_launch(manager: &Manager, repo: &Repository, name: &str) -> QueueEntry {
     let entry = add(manager, repo, name).await.entry.unwrap();
     assert_eq!(entry.state, QueueState::Starting);
@@ -36,9 +33,6 @@ async fn failed_workspace_launch(manager: &Manager, repo: &Repository, name: &st
     entry
 }
 
-/// A launch whose start fails stays on its workspace as a failed entry
-/// with its error, which admission passes over, and its starter hears of
-/// it with what starts it again and what removes the workspace.
 #[tokio::test]
 async fn a_failed_launch_stays_on_its_space_with_its_error() {
     let (temp, manager) = manager().await;
@@ -54,7 +48,6 @@ async fn a_failed_launch_stays_on_its_space_with_its_error() {
     assert_eq!((&failed.id, failed.state), (&entry.id, QueueState::Failed));
     assert_eq!(failed.error.as_deref(), Some("the place did not open"));
     assert_eq!(failed.space(), entry.space());
-    // It holds no slot.
     let next = add(&manager, &repo, "next").await.entry.unwrap();
     assert_eq!(next.state, QueueState::Starting);
     let workspace = manager
@@ -85,8 +78,6 @@ async fn a_failed_launch_stays_on_its_space_with_its_error() {
     );
 }
 
-/// A new launch in the space replaces its failed one, and removing the
-/// space drops it.
 #[tokio::test]
 async fn a_new_launch_or_the_spaces_removal_ends_its_failed_launch() {
     let (temp, manager) = manager().await;
@@ -126,8 +117,6 @@ async fn a_new_launch_or_the_spaces_removal_ends_its_failed_launch() {
     assert_eq!(names, ["replaced"]);
 }
 
-/// A chat whose launch fails stays, with its failed launch, as a workspace
-/// does, and restoring it starts its agent from the queue.
 #[tokio::test]
 async fn a_chats_failed_launch_keeps_the_chat() {
     let (temp, manager) = manager().await;
@@ -187,9 +176,6 @@ async fn a_chats_failed_launch_keeps_the_chat() {
     assert_eq!(retried.space(), Some(&chat.id));
 }
 
-/// The permissions a restore gives its launches change together: a failed
-/// launch gone since refuses the change, and the launch waiting for a
-/// failed setup beside it keeps what it had.
 #[tokio::test]
 async fn a_permission_change_refused_for_one_launch_changes_none() {
     let (temp, manager) = manager().await;
@@ -222,8 +208,6 @@ async fn a_permission_change_refused_for_one_launch_changes_none() {
     assert!(kept.narrowing.is_empty());
 }
 
-/// A coordinator changes the permissions of the failed launch of a chat
-/// below it, as of a workspace's.
 #[tokio::test]
 async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
     use crate::daemon::scope::Scoped as _;
@@ -264,10 +248,6 @@ async fn a_coordinator_changes_the_permissions_of_a_failed_chat_below_it() {
     method.scope(&manager, &caller).await.unwrap();
 }
 
-/// A space whose launch failed keeps it in its removal record, so a
-/// restore, here or on another machine, shows it failed with its error
-/// rather than a space without an agent, queues nothing, and tells the
-/// space's coordinator again.
 #[tokio::test]
 async fn a_restored_space_keeps_its_failed_launch_and_tells_its_coordinator() {
     let (temp, manager) = manager().await;

@@ -1,4 +1,3 @@
-//! The CI runner's records.
 use shoal_agents::daemon::JobRecords;
 
 use super::AgentRecords;

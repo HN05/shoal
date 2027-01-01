@@ -8,7 +8,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// The request of a start of an agent told to fix the login in `workspace`.
 fn opening(workspace: &Workspace) -> QueueRequest {
     let launch = QueuedLaunch {
         prompt: Some("Fix the login".into()),
@@ -17,9 +16,6 @@ fn opening(workspace: &Workspace) -> QueueRequest {
     queued_in(workspace, launch)
 }
 
-/// A start of the `plan` of a new `child` workspace of `repository`,
-/// admitted to the only slot, which took its entry and then failed its
-/// setup.
 async fn failed_start(
     manager: &Manager,
     repository: &Repository,

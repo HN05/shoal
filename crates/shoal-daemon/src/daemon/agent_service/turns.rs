@@ -1,4 +1,3 @@
-//! What else ends with an agent's turn.
 use crate::daemon::Manager;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Turns;

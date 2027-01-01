@@ -1,5 +1,3 @@
-//! A daemon restart in the middle of an agent's restart, which the next
-//! daemon carries out from the restart's record.
 use super::*;
 use crate::config::permissions::PermissionChange;
 use crate::daemon::claims::ClaimKind;
@@ -10,15 +8,10 @@ use shoal_agents::restarts::steps::RestartState;
 use shoal_core::test_support::stalls::guard;
 use shoal_ids::execution_ids::ExecutionId;
 
-/// The change the restart makes to the agent's permissions.
 fn change() -> PermissionChange {
     PermissionChange::assigned("push=direct").unwrap()
 }
 
-/// An agent that runs in a new workspace, with this test's process as its
-/// wrapper and child when it `reattaches`, whose restart `in_place` the
-/// daemon began: it asked the wrapper to stop the agent. Returns the
-/// request, which waits for the agent to run again.
 async fn restarting(
     manager: &Arc<Manager>,
     root: &std::path::Path,
@@ -71,7 +64,6 @@ async fn restarting(
             ..Default::default()
         };
         async move {
-            // The request ends with the daemon that took it.
             let _ = (manager.agents)
                 .restart_space(&*manager, Caller::root(), &space, None, restart)
                 .await;
@@ -95,9 +87,6 @@ fn own_process() -> crate::process::identity::Identity {
         .unwrap()
 }
 
-/// Reattach this test's process to `manager` as the wrapper of `plan`,
-/// which waits to restore the agent its restart stopped, returning what
-/// the wrapper's connection receives its stop and resume on.
 async fn reattach_waiting(
     manager: &Arc<Manager>,
     plan: &ExecutionPlan,
@@ -126,18 +115,14 @@ async fn reattach_waiting(
         .stop
 }
 
-/// Where the restart of the agent that runs as `id` stands.
 async fn standing(manager: &Manager, id: &ExecutionId) -> Option<RestartState> {
     let under_way = manager.agents.restart_under_way(id).await;
     under_way.map(|under_way| under_way.state)
 }
 
-/// Resume the agent of `id` in its wrapper, as the wrapper's connection
-/// does for its restart, and start it, which ends the restart.
 async fn resume_in_place(manager: &Arc<Manager>, id: &ExecutionId) {
     let (in_place, change) = manager.agents.settle_restart(&**manager, id).await.unwrap();
     assert!(in_place);
-    // The new daemon starts the agent with the change the request asked for.
     assert_eq!(change, Some(self::change()));
     let resumed = manager.agents.resume_agent_execution(&**manager, id, None);
     assert!(resumed.await.unwrap());
@@ -182,7 +167,6 @@ async fn a_daemon_restart_after_the_wrapper_settled_a_restart_keeps_how_it_settl
         standing(&reopened, &plan.id).await,
         Some(RestartState::Settled)
     );
-    // A newer request waits for the agent the settled restart starts.
     let newer = AgentRestart {
         in_place: false,
         ..Default::default()
@@ -224,7 +208,6 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
         .hand_over_restart(&*manager, &plan.id, change))
     .await
     .unwrap();
-    // The wrapper finished; the daemon exits before it starts the new one.
     let finished = (manager.agents).finish_execution(
         &*manager,
         plan.id.clone(),
@@ -235,7 +218,6 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
 
     let reopened = restart(&manager).await;
     requested.abort();
-    // As the daemon that starts does.
     (reopened.agents)
         .continue_interrupted_renewals(&*reopened)
         .await;
@@ -248,7 +230,6 @@ async fn a_daemon_restart_after_the_wrapper_finished_starts_the_agent_in_a_new_o
     };
     let entry = renewal.entry.clone().expect("the new wrapper's start");
 
-    // The new wrapper registers the agent from the entry that started it.
     let new = (reopened.agents)
         .begin_execution(
             &*reopened,

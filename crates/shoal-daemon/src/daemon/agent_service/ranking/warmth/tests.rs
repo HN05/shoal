@@ -3,8 +3,6 @@ use std::time::Duration;
 use super::*;
 use crate::daemon::test_support::global_config;
 
-/// A repository whose worktrees start from `target` without a limit and from
-/// `frontend` within 30 seconds.
 fn settings() -> Settings {
     let config = global_config(
         "setup.caches = ['target', { name = 'frontend', patience = '30s' }]\n\

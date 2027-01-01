@@ -29,7 +29,6 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
     )
     .unwrap();
     let (client, server) = UnixStream::pair().unwrap();
-    // The wrapper gave up before the daemon registered its setup.
     drop(client);
     let context = ExecutionContext {
         worktree: None,
@@ -89,7 +88,6 @@ async fn a_setup_its_wrapper_never_received_fails_as_not_started() {
     assert!(!manager.agents.executions().has_connections().await);
 }
 
-/// A registered repository with a chat in its checkout.
 async fn chat_fixture() -> (tempfile::TempDir, Arc<Manager>, crate::model::Space) {
     let (root, manager) = manager().await;
     let path = repository(root.path(), "repo");
@@ -102,13 +100,10 @@ async fn chat_fixture() -> (tempfile::TempDir, Arc<Manager>, crate::model::Space
         .start_chat(repo.id.into(), "talk".into(), "claude".into(), None)
         .await
         .unwrap();
-    // Stopped, so the wrapper below registers its agent.
     manager.agents.end_executions(&*manager, &chat.id).await;
     (root, manager, chat)
 }
 
-/// What a wrapper in this process asks to run `agent`, or a plain command,
-/// in the space `space`.
 fn context(space: &shoal_ids::space_ids::SpaceId, agent: Option<&str>) -> ExecutionContext {
     ExecutionContext {
         worktree: None,
@@ -174,7 +169,6 @@ async fn a_chats_agent_runs_as_an_execution_of_its_chat_with_the_chats_scope() {
     assert!(manager.agents.caller_agent(&caller).await.is_some());
 }
 
-/// `[env]` values for what a chat fills and what only a workspace does.
 const CHAT_ENV: &str = "[env]\nPROJECT = '{repo}'\nPROFILE = '{path}/profile'\n\
                         SESSION = '{worktree}'\nBRANCH = '{branch}'\n";
 
@@ -205,7 +199,6 @@ async fn a_chats_agent_runs_with_its_repositorys_env_without_a_worktrees() {
     assert_eq!(environment["PROFILE"], checkout.join("profile").as_os_str());
     assert!(!environment.contains_key("SESSION"), "{environment:?}");
     assert!(!environment.contains_key("BRANCH"), "{environment:?}");
-    // A process an external caller starts there gets the same.
     let exported = (manager
         .spaces
         .space_environment(&*manager, &SpaceSelector::id(&chat.id)))
@@ -248,7 +241,6 @@ async fn a_chat_without_a_repository_runs_with_the_global_env() {
 #[tokio::test]
 async fn a_stop_ends_a_new_sessions_wait_for_its_spaces_watches() {
     let (_root, manager, chat) = chat_fixture().await;
-    // As a removal holds it while it waits for the space's agent to stop.
     let gate = manager.claims.space_items([&chat.id]).await.unwrap();
     let mut starting = context(&chat.id, Some("claude"));
     if let Some(agent) = starting.agent.as_mut() {

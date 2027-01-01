@@ -1,4 +1,3 @@
-//! The records of workspaces' setups and preparations.
 use shoal_agents::daemon::SetupRecords;
 
 use super::AgentRecords;

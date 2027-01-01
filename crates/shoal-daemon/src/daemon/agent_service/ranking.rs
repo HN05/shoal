@@ -1,5 +1,3 @@
-//! The snapshot the agent queue's policy ranks, built from the store, what
-//! the daemon keeps in memory and the repositories' settings.
 use crate::{
     config::Effective,
     daemon::{Manager, approvals::Target},
@@ -24,9 +22,6 @@ mod spaces;
 mod warmth;
 
 impl Manager {
-    /// What ranking reads now: this machine's own entries and the pooled
-    /// starts and CI jobs the hub offers it, which its queue ranks among
-    /// them.
     pub(super) async fn ranking_snapshot(&self) -> Result<Snapshot> {
         let jobs = self.runner.waiting_job_spaces(self).await?;
         let pooled = self.pooled_offers().await?;
@@ -58,9 +53,6 @@ impl Manager {
         Ok(snapshot)
     }
 
-    /// The rank the work of `space` carries to another machine, as this
-    /// machine's queue ranks the space: its priority, its own tier and when
-    /// it was created.
     pub(crate) async fn carried_rank(&self, space: &SpaceId) -> Result<CarriedRank> {
         let id = space.clone();
         let (mut ranked, labelled) = (self.store)
@@ -82,9 +74,8 @@ impl Manager {
         })
     }
 
-    /// The settings of each of `repositories`, none for one whose settings
-    /// do not resolve, so that its config, which every command there
-    /// reports, holds up no other repository's work.
+    /// None for a repository whose settings do not resolve, so that its config
+    /// holds up no other repository's work.
     async fn settings_of(&self, repositories: Vec<RepositoryId>) -> Settings {
         let mut settings = Settings::new();
         for repository in repositories {
@@ -101,13 +92,8 @@ impl Manager {
     }
 }
 
-/// The settings of the repositories ranking reads, none for one whose
-/// settings do not resolve.
 type Settings = HashMap<RepositoryId, Option<Effective>>;
 
-/// What ranking reads now, with the spaces each waiting job serves now by
-/// its entry's ID in `jobs`, the `pooled` offers, the `oneshots` waiting for admission and the spaces waiting
-/// for the `leases` they queue for.
 fn snapshot(
     tx: &Read<'_>,
     (jobs, pooled): (&HashMap<QueueEntryId, Vec<SpaceId>>, &[PooledOffer]),
@@ -137,8 +123,6 @@ fn snapshot(
     })
 }
 
-/// Whether `run` is on a PR head that a space's poll reported conflicting
-/// with its base.
 fn conflicting(state: &State, run: &JobRun) -> Result<bool> {
     let Some(pull) = run.pull_item()? else {
         return Ok(false);

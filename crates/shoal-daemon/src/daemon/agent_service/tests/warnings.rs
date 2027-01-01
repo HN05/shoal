@@ -34,7 +34,6 @@ async fn running_agents_are_warned_once_per_signal_until_it_clears() {
                 )
                 .await
                 .unwrap();
-            // The execution's stop receiver keeps the agent connected.
             agents.push((workspace, execution));
         }
     }
@@ -85,8 +84,6 @@ async fn running_agents_are_warned_once_per_signal_until_it_clears() {
         )
         .await
         .unwrap();
-    // While pressure lasts, only an agent started since is warned, and each
-    // signal is news of its own.
     track(1).await;
     warn(
         &manager.agents,
@@ -105,7 +102,6 @@ async fn running_agents_are_warned_once_per_signal_until_it_clears() {
     assert_eq!(count("first").await, 1);
     assert_eq!(count("second").await, 2);
     assert_eq!(count("idle").await, 0);
-    // Once memory pressure clears, its return is news again.
     assert!(reported(&manager.agents, Signal::Memory));
     clear(&manager.agents, Signal::Memory, |_| false).await;
     assert!(!reported(&manager.agents, Signal::Memory));

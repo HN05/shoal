@@ -452,7 +452,6 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
             Duration::ZERO,
         )
         .await;
-    // Reattached after a restart, the first agent keeps its earlier launch.
     manager
         .agents
         .track_agent(
@@ -491,7 +490,6 @@ async fn overload_stops_only_one_agent_and_preserves_work_and_leases() {
         std::fs::read_to_string(workspace.path.join("unfinished")).unwrap(),
         "work in progress"
     );
-    // Already stopping and disconnected agents cannot be selected again.
     drop(first.stop);
     assert!(
         !manager
@@ -585,7 +583,6 @@ async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() 
             .unwrap();
         agents.push((workspace, execution));
     }
-    // The agent idle longest ranks higher, so it goes after the working one.
     manager
         .spaces
         .set_space(
@@ -598,8 +595,6 @@ async fn overload_stops_the_lowest_rank_first_and_idle_agents_first_within_it() 
         )
         .await
         .unwrap();
-    // The working agent started last, so the newest-first order alone would
-    // stop it first; at its rank the idle one goes before it.
     let stopped = |index: usize| *agents[index].1.stop.borrow();
     for (index, turn) in [
         (2, AgentState::Idle),
@@ -695,8 +690,6 @@ async fn overload_stops_the_idle_agent_the_user_interacted_with_longest_ago_firs
         }
         executions.push(execution);
     }
-    // Idle agents stop before the working one, which the user never
-    // interacted with, and of them the one interacted with longest ago.
     for index in [1, 0, 2] {
         assert!(
             manager
@@ -760,7 +753,6 @@ async fn a_turn_reported_after_protection_read_the_turns_counts_as_working() {
     report(AgentState::Idle).await.unwrap();
     let turns = manager.agents.agent_turns().await.unwrap();
     assert!(turns[&id].idle());
-    // The agent starts a turn while protection scans its processes.
     report(AgentState::Working).await.unwrap();
     let stopped = manager
         .agents
@@ -837,7 +829,6 @@ async fn an_agent_records_its_mode_with_its_execution_workspace_and_last_session
         executions[0].mode.as_ref().map(|mode| mode.as_str()),
         Some("plan")
     );
-    // The session a restore continues keeps the mode.
     let tracked = manager
         .agents
         .executions()
@@ -851,7 +842,6 @@ async fn an_agent_records_its_mode_with_its_execution_workspace_and_last_session
     .unwrap();
     let saved = manager.agents.saved_last_session(&id).await.unwrap();
     assert_eq!(saved.mode, "plan");
-    // One saved before modes started in the default mode.
     let earlier: crate::execution::recovery::LastSession = serde_json::from_value(
         serde_json::json!({"execution": "e", "agent": "claude", "mode": "worker"}),
     )

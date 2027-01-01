@@ -1,5 +1,3 @@
-//! What the agents' service needs of the rest of the daemon, which the
-//! daemon implements here, in one module per interface.
 use std::sync::Arc;
 
 use shoal_agents::daemon::{

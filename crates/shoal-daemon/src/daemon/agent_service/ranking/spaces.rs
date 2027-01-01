@@ -1,6 +1,3 @@
-//! The spaces as ranking sees them: each one's priority and own tier, its
-//! plan steps and when it was created, and the labels of the issues of
-//! those without a priority set.
 use std::collections::HashMap;
 
 use anyhow::Result;
@@ -20,18 +17,15 @@ use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::{priority::Priority, rank::Tier, time::UnixTime};
 use shoal_schedule::snapshot::{Space, Steps};
 
-/// A space as the store records it.
 struct Row {
     id: SpaceId,
     number: Option<shoal_ids::space_ids::SpaceNumber>,
     name: String,
     priority: Option<Priority>,
-    /// Whether an agent has worked in it.
     started: bool,
     created_at: UnixTime,
 }
 
-/// Every space, by ID.
 pub(super) fn ranked(db: &Read) -> Result<HashMap<SpaceId, Space>> {
     let mut spaces = HashMap::new();
     for mut row in rows(db)? {
@@ -56,7 +50,6 @@ fn rows(db: &Read) -> Result<Vec<Row>> {
         .collect())
 }
 
-/// The space `row` records, with its PRs and plan steps.
 fn space(db: &Read, row: &Row) -> Result<Space> {
     let tier = tier(&seen_prs(db.state(), &row.id)?, row.started);
     let steps = progress::current(db.state(), &row.id).map(|progress| Steps {
@@ -75,8 +68,6 @@ fn space(db: &Read, row: &Row) -> Result<Space> {
     })
 }
 
-/// The spaces without a priority set whose issues have labels, each with
-/// the labels of all its issues.
 pub(super) fn labelled(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
     let rows = (shoal_store::spaces::all_facts(db.state()).into_iter())
         .filter_map(|space| Some((space.id, space.repository?)));
@@ -97,9 +88,6 @@ pub(super) fn labelled(db: &Read) -> Result<Vec<Labelled<SpaceId>>> {
     Ok(labelled)
 }
 
-/// The priority each of the `labelled` spaces takes from its issue's
-/// labels under its repository's `[priority.labels]` in `settings`, where
-/// one maps; a repository without settings maps none.
 pub(super) fn label_priorities(
     labelled: Vec<Labelled<SpaceId>>,
     settings: &Settings,
@@ -115,7 +103,6 @@ pub(super) fn label_priorities(
     priorities
 }
 
-/// Give each space of `priorities` its priority.
 pub(super) fn prioritize(
     spaces: &mut HashMap<SpaceId, Space>,
     priorities: Vec<(SpaceId, Priority)>,
@@ -127,8 +114,6 @@ pub(super) fn prioritize(
     }
 }
 
-/// The PRs the space `id` opened or was assigned, each as the space last
-/// saw it, or `None` before a watch or poll read it.
 fn seen_prs(records: &State, id: &SpaceId) -> Result<Vec<Option<Snapshot>>> {
     let links = shoal_links::linked::space_links(records, id)?;
     let opened = (links.opened.iter()).filter(|item| item.kind() == LinkKind::Pr);
@@ -137,8 +122,6 @@ fn seen_prs(records: &State, id: &SpaceId) -> Result<Vec<Option<Snapshot>>> {
         .collect())
 }
 
-/// A space's own tier: `finishing` with a PR ready to merge among its
-/// `prs`, else `started` once an agent has worked there, else `new`.
 pub(super) fn tier(prs: &[Option<Snapshot>], started: bool) -> Tier {
     if prs.iter().flatten().any(ready_to_merge) {
         Tier::Finishing
@@ -149,7 +132,6 @@ pub(super) fn tier(prs: &[Option<Snapshot>], started: bool) -> Tier {
     }
 }
 
-/// Whether the last read of `pr` showed it open and out of draft.
 fn ready_to_merge(pr: &Snapshot) -> bool {
     pr.state() == Some(SnapshotState::Open) && pr.draft() == Some(false)
 }

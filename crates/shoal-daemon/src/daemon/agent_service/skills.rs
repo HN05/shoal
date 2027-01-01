@@ -1,4 +1,3 @@
-//! The skills the AI tools read, which the skills subsystem installs.
 use std::{collections::BTreeMap, ffi::OsString};
 
 use crate::daemon::Manager;

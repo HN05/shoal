@@ -1,4 +1,3 @@
-//! The stops of the CI jobs this machine runs.
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;

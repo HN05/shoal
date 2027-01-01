@@ -1,5 +1,3 @@
-//! The runners of the `shoal run` commands callers hand over, which run in
-//! sessions of their own with their callers' environments.
 use std::{ffi::OsString, future::Future, process::Stdio, sync::Arc, time::Duration};
 
 use anyhow::{Context as _, Result};
@@ -46,17 +44,11 @@ impl Runners for Manager {
     }
 }
 
-/// How often a daemon checks whether a runner an earlier daemon started
-/// still runs.
 const EARLIER_RUNNER_CHECK: Duration = Duration::from_secs(5);
 
-/// The waits between attempts to end a run whose runner exited, while the
-/// end cannot be recorded.
 const END_RETRY: Backoff = Backoff::new(Duration::from_secs(1), Duration::from_secs(60));
 
 impl Manager {
-    /// End `run` once `exit` completes as its runner exits, unless the
-    /// runner reported the end, trying again until it is recorded.
     pub(crate) fn watch_runner(
         self: &Arc<Self>,
         run: RunId,
@@ -73,9 +65,6 @@ impl Manager {
         });
     }
 
-    /// Start the runs packages brought here, now and after each change of
-    /// the store, once their worktrees are ready, and watch their runners,
-    /// until the manager goes.
     pub(crate) fn start_carried_runs(self: &Arc<Self>) {
         let (manager, mut changed) = (Arc::downgrade(self), self.store.watch_log());
         tokio::spawn(async move {
@@ -94,9 +83,6 @@ impl Manager {
         });
     }
 
-    /// Watch the runners of the runs an earlier daemon started, which no
-    /// process of this one waits on. A run whose runner is gone, or was
-    /// never recorded, ends at once.
     pub(crate) fn watch_earlier_runners(self: &Arc<Self>) {
         for (run, runner) in self.agents.unended_runs() {
             self.watch_runner(run, async move {
@@ -114,7 +100,6 @@ fn output_file(path: &std::path::Path) -> Result<std::fs::File> {
         .with_context(|| format!("open {}", path.display()))
 }
 
-/// The runner of `start`, which runs this binary detached from the daemon.
 fn runner_command(manager: &Manager, start: &RunnerStart<'_>) -> Result<tokio::process::Command> {
     let handed = start.handed;
     let key = serde_json::to_string(&handed.key)?;
@@ -141,8 +126,6 @@ fn runner_command(manager: &Manager, start: &RunnerStart<'_>) -> Result<tokio::p
     )?))
 }
 
-/// A test daemon's runner, which runs nothing until a cancel or the test's
-/// end stops it.
 fn fake_runner() -> tokio::process::Command {
     let mut command = tokio::process::Command::new("/bin/sleep");
     command.arg("3600").kill_on_drop(true);

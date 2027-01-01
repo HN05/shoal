@@ -1,5 +1,3 @@
-//! The completions the agents withdraw in their own transactions, through
-//! the spaces' writers and records.
 use std::sync::Arc;
 
 use anyhow::Result;

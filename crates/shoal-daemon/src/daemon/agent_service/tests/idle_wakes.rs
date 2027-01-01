@@ -14,7 +14,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// The unread messages of the space `id`.
 async fn messages(manager: &Manager, id: &SpaceId) -> Vec<String> {
     (manager.agents)
         .agent_messages(manager, &SpaceSelector::id(id))

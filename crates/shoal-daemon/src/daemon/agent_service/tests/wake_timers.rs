@@ -32,7 +32,6 @@ async fn workspace(manager: &Manager, repo: &Repository, name: &str) -> SpaceSel
     SpaceSelector::id(&workspace.id)
 }
 
-/// A timer `minutes` from now with `message`.
 fn timer(minutes: u32, message: Option<&str>) -> WakeTimer {
     WakeTimer {
         at: UnixTime::now() + MINUTE * minutes,
@@ -40,7 +39,6 @@ fn timer(minutes: u32, message: Option<&str>) -> WakeTimer {
     }
 }
 
-/// The unread messages of the space `selector` names.
 async fn messages(manager: &Manager, selector: &SpaceSelector) -> Vec<String> {
     (manager
         .agents
@@ -52,7 +50,6 @@ async fn messages(manager: &Manager, selector: &SpaceSelector) -> Vec<String> {
     .collect()
 }
 
-/// Fire the timers due `minutes` from now.
 async fn fire_in(manager: &Manager, minutes: u32) -> Option<UnixTime> {
     let later = UnixTime::now() + MINUTE * minutes;
     manager
@@ -93,7 +90,6 @@ async fn waking_the_agent_and_finishing_the_work_cancel_its_timer() {
     for selector in [&woken, &done] {
         assert!(messages(&manager, selector).await.is_empty());
     }
-    // Waking the agent sets no timer.
     let refused = manager
         .agents
         .sleep(&*manager, &woken, None, Some(timer(20, None)))

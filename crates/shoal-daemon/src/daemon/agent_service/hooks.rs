@@ -1,4 +1,3 @@
-//! The hooks spaces run around their agents.
 use crate::agent::Agent;
 use crate::daemon::Manager;
 use crate::hooks::HookKind;

@@ -1,4 +1,3 @@
-//! The demos' records.
 use shoal_agents::daemon::DemoRecords;
 
 use super::AgentRecords;

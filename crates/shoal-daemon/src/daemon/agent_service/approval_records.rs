@@ -1,4 +1,3 @@
-//! The approval requests spaces make and decide.
 use shoal_agents::daemon::ApprovalRecords;
 
 use super::AgentRecords;

@@ -41,7 +41,6 @@ async fn a_launch_in_a_child_ranks_with_its_finishing_parent_ahead_of_earlier_la
         .write(move |db| {
             let (parent, child) = &ids;
             seeds::parent(db, child, parent)?;
-            // A PR ready to merge makes the parent's work finishing.
             let pr = "https://forge.example/team/repo/pulls/3";
             let opened = (Relation::Opened, LinkKind::Pr, pr);
             shoal_links::records::items::record(db, parent, opened, None, UnixTime::now())?;
@@ -195,7 +194,6 @@ async fn waits_come_from_blockers_threads_stacks_and_leases() {
     assert_eq!(edges, expected);
 }
 
-/// What a poll or a watch saw of an issue or PR labelled `labels`.
 fn item_labelled(labels: &[&str]) -> Snapshot {
     let snapshot = serde_json::json!({
         "comments": {}, "checks": {}, "conflict": null, "errors": {},
@@ -204,16 +202,12 @@ fn item_labelled(labels: &[&str]) -> Snapshot {
     serde_json::from_value(snapshot).unwrap()
 }
 
-/// Who saw an item's labels.
 #[derive(Clone, Copy)]
 enum Seen {
-    /// The space's background poll.
     Polled,
-    /// The space's watch.
     Watched,
 }
 
-/// Keep `labels` as what `seen` saw of the item at `url` for the space `id`.
 fn record_labels(
     tx: &shoal_store::Write<'_>,
     seen: Seen,
@@ -230,7 +224,6 @@ fn record_labels(
     }
 }
 
-/// What a poll or a watch saw of a PR in `state`, in draft or out of it.
 fn pr_seen(state: SnapshotState, draft: bool) -> Snapshot {
     let details = serde_json::json!({
         "title": "PR", "body": "", "labels": [], "assignees": [], "draft": draft,
@@ -253,7 +246,6 @@ fn only_an_open_pr_out_of_draft_makes_a_space_finishing() {
         spaces::tier(&[draft.clone(), ready], false),
         Tier::Finishing
     );
-    // A PR no watch or poll has read yet may still be a draft.
     for prs in [vec![draft], vec![merged, closed], vec![None]] {
         assert_eq!(spaces::tier(&prs, true), Tier::Started, "{prs:?}");
         assert_eq!(spaces::tier(&prs, false), Tier::New, "{prs:?}");
@@ -285,7 +277,6 @@ async fn a_space_finishes_while_the_pr_it_opened_is_ready_to_merge() {
     assert_eq!(tier(None, ready()).await.unwrap(), Tier::Finishing);
     let draft = pr_seen(SnapshotState::Open, true);
     assert_eq!(tier(None, draft).await.unwrap(), Tier::New);
-    // The poll saw it merge while the watch's cursor still says open.
     let merged = pr_seen(SnapshotState::Merged, false);
     assert_eq!(tier(Some(merged), ready()).await.unwrap(), Tier::New);
 }
@@ -354,12 +345,9 @@ async fn queued_launches_rank_with_the_priority_set_on_their_spaces() {
     );
 }
 
-/// The labels config, with the machine limited to one agent.
 const LABELS: &str = "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
      [priority.labels]\nurgent = 75\nlater = 25\n";
 
-/// Queue a launch in a new workspace `name` of `repo`, whose issue
-/// `number` is labelled `later` and `urgent` as `seen` saw it.
 async fn queue_labelled(
     manager: &Manager,
     repo: &crate::model::Repository,
@@ -385,7 +373,6 @@ async fn queue_labelled(
     SpaceSelector::id(&workspace.id)
 }
 
-/// The waiting entries' names and priorities, in queue order.
 async fn waiting_priorities(manager: &Manager) -> Vec<(String, Priority)> {
     (manager
         .agents
@@ -404,8 +391,6 @@ async fn a_space_without_a_priority_set_takes_the_highest_its_issues_labels_map_
     let repo = register(&manager, &temp, "repo").await;
     manager.publish_config(global_config(LABELS));
     add(&manager, &repo, "running").await;
-    // Labels as the background poll read them, as a watch read them, and
-    // under a priority set on the space.
     queue_labelled(&manager, &repo, ("polled", 1), Seen::Polled).await;
     queue_labelled(&manager, &repo, ("watched", 2), Seen::Watched).await;
     let set = queue_labelled(&manager, &repo, ("set", 3), Seen::Polled).await;
@@ -539,12 +524,9 @@ async fn a_launch_in_a_space_without_a_priority_ranks_with_the_highest_its_issue
     );
 }
 
-/// The machine limited to one agent, with area labels prefixed `area/`.
 const AREAS: &str = "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
      [issue]\narea_prefix = 'area/'\n";
 
-/// Assign `workspace` the issue `number` and watch its PR `number`, whose
-/// labels the background poll read as `issue` and `pr`.
 async fn assign_labelled(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -575,7 +557,6 @@ async fn assign_labelled(
         .unwrap();
 }
 
-/// Queue a launch of a new workspace `name` whose issue has `labels`.
 async fn queue_in_areas(
     manager: &Manager,
     repo: &crate::model::Repository,
@@ -586,7 +567,6 @@ async fn queue_in_areas(
     manager.agents.queue_add(manager, request).await.unwrap();
 }
 
-/// `request` on an issue with `labels`.
 fn labelled(mut request: QueueRequest, labels: &[&str]) -> QueueRequest {
     request.start.launch.issue = Some(crate::protocol::operations::LaunchIssue {
         url: "https://forge.example/team/repo/issues/1".parse().unwrap(),
@@ -596,7 +576,6 @@ fn labelled(mut request: QueueRequest, labels: &[&str]) -> QueueRequest {
     request
 }
 
-/// The waiting entries' names and shared areas, in queue order.
 async fn waiting_areas(manager: &Manager) -> Vec<(String, Vec<SharedArea>)> {
     (manager
         .agents
@@ -619,7 +598,6 @@ async fn a_launch_shares_the_areas_of_existing_workspaces_issues_and_prs() {
     assign_labelled(&manager, &daemon, 1, (&["area/daemon", "type/bug"], &[])).await;
     let cli = create(&manager, &repo, "cli").await;
     assign_labelled(&manager, &cli, 2, (&[], &["area/cli", "area/daemon"])).await;
-    // A chat working on an issue occupies nothing.
     let chat = (manager.start_chat(repo.id.clone().into(), "talk".into(), "claude".into(), None))
         .await
         .unwrap();

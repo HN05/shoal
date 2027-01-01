@@ -13,7 +13,6 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::progress::Blocker;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// Queue `name` blocked by `blockers` in a repository without agent limits.
 async fn add_blocked(
     manager: &Manager,
     repository: &Repository,
@@ -59,7 +58,6 @@ async fn launches_start_once_a_blocker_is_done_at_its_head() {
          [machine.overload.memory]\nenabled = false",
     ));
     let api = create(&manager, &repo, "api").await;
-    // Without a limit a launch that waits for other work still queues.
     let ui = add_blocked(&manager, &repo, "ui", vec![space(&manager, "api").await]).await;
     assert_eq!(ui.blockers, [format!("api ({})", api.id)]);
 
@@ -75,7 +73,6 @@ async fn launches_start_once_a_blocker_is_done_at_its_head() {
         .unwrap();
     std::fs::write(api.path.join("more"), "more\n").unwrap();
     commit(&api.path, "more");
-    // A commit after completion is work in progress again.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(!started(&ui.id));
     assert_eq!(
@@ -189,7 +186,6 @@ async fn issue_blockers_wait_for_closure_or_a_done_workspace_linking_them() {
         .forget_cleared_launch_blockers(&lookups)
         .await
         .unwrap();
-    // Several workspaces may link the issue; any one done completes it.
     let fix = create(&manager, &repo, "fix").await;
     let pending = create(&manager, &repo, "pending").await;
     for workspace in [&fix, &pending] {
@@ -259,7 +255,6 @@ async fn done_blockers_on_separate_branches_let_a_launch_start() {
             .await
             .unwrap();
     }
-    // A blocker only holds the launch, which builds on none of them.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(started(&apart.id));
 }

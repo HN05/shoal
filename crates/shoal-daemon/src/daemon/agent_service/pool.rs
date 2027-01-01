@@ -1,6 +1,3 @@
-//! The hub's pool as the agent queue reads it: the starts and CI jobs the
-//! hub offers this machine, each in this machine's repository of its
-//! origin, and the claims that hold room for those its admission bid for.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::{
@@ -22,8 +19,6 @@ use super::AgentRecords;
 use crate::daemon::{Manager, log};
 
 impl Manager {
-    /// The pooled starts and CI jobs the hub last offered this machine that
-    /// it has not bid for, each in this machine's repository of its origin.
     pub(super) async fn pooled_offers(&self) -> Result<Vec<PooledOffer>> {
         let offers = self.hub.pool_offers().await?;
         if offers.is_empty() {
@@ -59,10 +54,6 @@ impl Manager {
         Ok(pooled)
     }
 
-    /// The mode the start `task` takes here once claimed, in `repository`:
-    /// the one it names, else the one the item labels it carries call for
-    /// under this machine's modes, as its start here chooses it. None for
-    /// the default mode, and for a CI job.
     async fn offered_mode(
         &self,
         task: &PooledTask,
@@ -98,17 +89,13 @@ impl Manager {
     }
 }
 
-/// The mode the agent of the space handed over in `task` runs in, as the
-/// machine it left resolved it into the start's request.
 fn handed_over_mode(task: &PooledTask) -> Option<ModeName> {
     let agent = task.request.agent.as_ref()?;
     agent.mode.as_deref().map(ModeName::from)
 }
 
-/// What the start `task` waits for, as its caller's machine named each
-/// blocker in a form every machine reads. One that reads as no blocker
-/// would hold the start for good, so it is left out, as the daemon's log
-/// says.
+/// A blocker this machine cannot read would hold the start for good, so it is
+/// left out.
 fn offered_blockers(task: &PooledTask) -> Vec<Blocker> {
     let PooledWork::Start { launch, .. } = &task.work else {
         return Vec::new();
@@ -128,8 +115,6 @@ fn offered_blockers(task: &PooledTask) -> Vec<Blocker> {
 }
 
 impl Manager {
-    /// The bids this machine holds room for, each with what admission
-    /// counts for it.
     pub(in crate::daemon) async fn pool_bids(&self) -> Result<Vec<PoolBid>> {
         let bids = self.hub.open_bids();
         if bids.is_empty() {
@@ -205,9 +190,6 @@ impl PoolRecords for AgentRecords {
     }
 }
 
-/// The step of a pooled claim at `step`, none for one that holds no room:
-/// an expired bid's, a returned grant's, or that of a CI job this machine queued itself, which
-/// counts toward job room through its own entry.
 fn held_step(step: ClaimStep) -> Option<PooledStep> {
     match step {
         ClaimStep::Bidding => Some(PooledStep::Bidding),
@@ -217,7 +199,6 @@ fn held_step(step: ClaimStep) -> Option<PooledStep> {
     }
 }
 
-/// The hub's record of what a claim holds room for, of `claimed`.
 fn hub_work(claimed: ClaimedWork) -> HubWork {
     match claimed {
         ClaimedWork::Start => HubWork::Start,
@@ -228,7 +209,6 @@ fn hub_work(claimed: ClaimedWork) -> HubWork {
     }
 }
 
-/// What the claim the hub records as `work` holds room for in the queue.
 fn queue_work(work: HubWork) -> ClaimedWork {
     match work {
         HubWork::Start | HubWork::Handover => ClaimedWork::Start,

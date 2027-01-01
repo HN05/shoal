@@ -1,4 +1,3 @@
-//! The spaces agents run in.
 use crate::agent::Agent;
 use crate::daemon::Manager;
 use crate::model::QueueRequest;

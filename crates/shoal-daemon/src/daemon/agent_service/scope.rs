@@ -1,4 +1,3 @@
-//! The spaces and queue entries a caller's scope reaches.
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::model::QueueEntry;

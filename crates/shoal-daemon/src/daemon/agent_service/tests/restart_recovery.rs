@@ -1,5 +1,3 @@
-//! Daemon interruptions of stopped agents: a restart quarantines their
-//! executions, and startup reconciles them from their recovery records.
 use crate::daemon::Manager;
 use crate::daemon::test_support::overload::{blocked, executions, fixture, record, restart};
 use crate::{
@@ -12,7 +10,6 @@ use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::test_support;
 use shoal_store::test_support::seeds;
 
-/// A process whose identity stays verifiable until it is killed.
 fn sleeper() -> (tokio::process::Child, Identity) {
     let child = tokio::process::Command::new("sleep")
         .arg("60")
@@ -31,7 +28,6 @@ async fn exited() -> Identity {
     identity
 }
 
-/// Record an execution as a restart leaves it, with the stop's handoff saved.
 async fn interrupted(
     manager: &Manager,
     workspace: &Workspace,
@@ -72,7 +68,6 @@ async fn interrupted(
 async fn restart_forgets_a_stopped_agent_whose_wrapper_exited_and_keeps_its_record() {
     let (_root, manager, workspace, serving) = fixture().await;
     let wrapper = exited().await;
-    // A paused agent's daemon already forgot its stopped child.
     interrupted(
         &manager,
         &workspace,
@@ -122,7 +117,6 @@ async fn restart_keeps_uncertain_stopped_agents_and_notifies_once() {
         Some(Stage::Stopped),
     )
     .await;
-    // Only the wrapper proves that a stop it never acknowledged took effect.
     interrupted(
         &manager,
         &workspace,
@@ -161,7 +155,6 @@ async fn restart_keeps_uncertain_stopped_agents_and_notifies_once() {
     assert_eq!(kept, ["reattaching", "survivor", "unproven"]);
     let messages = blocked(&reopened).await;
     assert_eq!(messages.len(), 2, "{messages:?}");
-    // Each blocked execution is named, and a survivor by its process.
     for id in ["survivor", "unproven"] {
         assert!(messages.iter().any(|m| m.contains(id)), "{messages:?}");
     }

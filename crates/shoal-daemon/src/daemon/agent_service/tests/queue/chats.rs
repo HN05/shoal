@@ -16,16 +16,11 @@ use shoal_protocol::{
     protocol::Started,
 };
 
-/// Whether the daemon started the queued `id` itself, wherever it runs.
 fn started_launch(id: &QueueEntryId) -> bool {
     let started = crate::daemon::queued_starts::fake::STARTED.lock().unwrap();
     started.iter().any(|(started, _)| started == id)
 }
 
-/// A machine of one heavy slot with a heavy chat mode `pair` and a light
-/// one `chat`, and the workspace launch `busy` holding the slot. Its
-/// `claude` is a program every runner has, since a chat's launch checks
-/// that its agent is installed.
 async fn full_machine(manager: &Manager, repo: &Repository) {
     manager.publish_config(global_config(
         "[machine]\nmax_heavy_agents = 1\n[machine.overload.disk]\nenabled = false\n\
@@ -35,8 +30,6 @@ async fn full_machine(manager: &Manager, repo: &Repository) {
     assert!(admitted(&add(manager, repo, "busy").await));
 }
 
-/// The launch of the chat `name` of `repo` in the heavy mode `pair`,
-/// started `now` when asked.
 fn heavy_chat(repo: &Repository, name: &str, now: bool) -> Launch {
     Launch {
         target: Some(StartTarget::Repository(repo.id.to_string())),
@@ -48,8 +41,6 @@ fn heavy_chat(repo: &Repository, name: &str, now: bool) -> Launch {
     }
 }
 
-/// A launched chat whose heavy agent must wait is recorded at once, and
-/// the answer names the chat and its agent's entry, which waits there.
 #[tokio::test]
 async fn a_launched_chat_whose_agent_waits_is_recorded_with_its_entry() {
     let (temp, manager) = manager().await;
@@ -80,8 +71,6 @@ async fn a_launched_chat_whose_agent_waits_is_recorded_with_its_entry() {
     assert!(!started_launch(&queued.id));
 }
 
-/// A launched chat asked to start now has its agent start past the full
-/// machine, still taking a slot.
 #[tokio::test]
 async fn a_launched_chat_started_now_runs_past_the_limits() {
     let (temp, manager) = manager().await;
@@ -104,8 +93,6 @@ async fn a_launched_chat_started_now_runs_past_the_limits() {
     assert!(started_launch(&entry.id));
 }
 
-/// `shoal stop --all` reaches a chat whose agent's launch starts, and the
-/// stop cancels the launch before its agent registers, as for a workspace.
 #[tokio::test]
 async fn a_stop_cancels_a_chats_starting_launch() {
     let (temp, manager) = manager().await;
@@ -148,9 +135,6 @@ async fn a_stop_cancels_a_chats_starting_launch() {
     assert!(refusal.contains("cancelled"), "{refusal}");
 }
 
-/// A recorded chat's agent queues through the same request as a
-/// workspace's, waiting for a slot as one does, and a second launch there
-/// is refused while it waits.
 #[tokio::test]
 async fn a_recorded_chats_agent_queues_as_a_workspaces_does() {
     let (temp, manager) = manager().await;

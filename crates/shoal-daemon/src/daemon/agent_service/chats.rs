@@ -1,4 +1,3 @@
-//! Where chats run, and the repositories they belong to.
 use crate::daemon::Manager;
 use crate::model::Repository;
 use crate::model::Space;

@@ -1,4 +1,3 @@
-//! The end of an agent whose space's removal stopped it.
 use super::{RunningAgent, read, running_agent_in};
 use crate::daemon::lifecycle::Removal;
 use crate::daemon::notifications::AlertKind;
@@ -14,8 +13,6 @@ use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 use std::sync::Arc;
 
-/// A tracked agent in `workspace` that runs while the returned execution
-/// lives, without a wrapper.
 async fn tracked_agent(
     manager: &Manager,
     workspace: &crate::model::Workspace,
@@ -44,7 +41,6 @@ async fn tracked_agent(
     execution
 }
 
-/// A workspace of a new repository.
 async fn workspace(manager: &Manager, root: &std::path::Path) -> crate::model::Workspace {
     let path = repository(root, "repo");
     let repo = (manager.repositories)
@@ -75,7 +71,6 @@ async fn mark_done(manager: &Manager, space: &SpaceSelector) {
         .unwrap();
 }
 
-/// Runs a completion sweep, whose stop the reviewer's command dies of.
 async fn sweep_killing(manager: &Arc<Manager>, reviewer: RunningAgent) {
     let sweeping = tokio::spawn({
         let manager = manager.clone();
@@ -84,8 +79,6 @@ async fn sweep_killing(manager: &Arc<Manager>, reviewer: RunningAgent) {
     dies_of_the_stop(reviewer, sweeping).await;
 }
 
-/// The reviewer's command dies of the stop `removing` asks before its
-/// wrapper saves it, and `removing` then ends.
 async fn dies_of_the_stop<T>(
     mut reviewer: RunningAgent,
     removing: tokio::task::JoinHandle<anyhow::Result<T>>,
@@ -119,9 +112,6 @@ fn exits(alerts: &[Alert]) -> usize {
         .count()
 }
 
-/// The incident of #6258: cleanup took the reviewer workspace below a done
-/// workspace, whose agent its reviewer's exit then woke. An unsaved file keeps
-/// the done workspace while cleanup takes the one below, as its closed PR did.
 #[tokio::test]
 async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
     let (root, manager) = manager().await;
@@ -142,7 +132,6 @@ async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
         .unwrap();
     assert_eq!(woken, []);
 
-    // Once its agent stops and the file goes, the next sweep takes it.
     drop(parent_agent);
     std::fs::remove_file(draft).unwrap();
     guard(
@@ -156,8 +145,6 @@ async fn cleanup_below_a_done_space_wakes_nothing_and_the_space_goes_after() {
     assert_eq!(exits(&alerts), 0, "{alerts:?}");
 }
 
-/// The incident of #6292: cleanup took an agentless done workspace with its
-/// reviewer, whose exit then woke the coordinator above.
 #[tokio::test]
 async fn cleanup_of_an_agentless_done_space_leaves_its_coordinator_asleep() {
     let (root, manager) = manager().await;
@@ -179,8 +166,6 @@ async fn cleanup_of_an_agentless_done_space_leaves_its_coordinator_asleep() {
     assert_eq!(exits(&woken), 0, "{woken:?}");
 }
 
-/// Shoal announces none of the removals someone asks for, so the end of the
-/// agent a user's `shoal rm` stops still tells the coordinator above.
 #[tokio::test]
 async fn a_manual_removal_still_alerts_the_coordinator_of_the_agent_it_stops() {
     let (root, manager) = manager().await;

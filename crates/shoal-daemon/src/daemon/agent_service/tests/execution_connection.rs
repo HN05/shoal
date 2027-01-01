@@ -94,7 +94,6 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    // A capable wrapper from before the restart.
     let started = manager
         .agents
         .begin_execution(
@@ -144,7 +143,6 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     let mut capable = BufReader::new(client);
     let response: Response = read(&mut capable).await;
     assert!(matches!(response.body, Body::Ok) && response.id == 7);
-    // A wrapper that cannot reattach, registered over the same protocol.
     let context = ExecutionContext {
         worktree: None,
         space: SpaceSelector::id(&workspace.id),
@@ -225,7 +223,6 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
         .unwrap();
     guard("the shutdown", shutdown).await.unwrap();
     assert!((manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
-    // The detached execution awaits reattachment; the stopped one is gone.
     let executions = manager
         .spaces
         .inspect_workspace(&*manager, &SpaceSelector::id(&workspace.id))
@@ -237,13 +234,10 @@ async fn shutdown_detaches_reattached_wrappers_and_stops_older_ones() {
     assert_ne!(executions[0].id, plan.id);
 }
 
-/// A command's execution in a new workspace, with the wrapper's side of
-/// its connection, once the daemon registered it.
 struct RegisteredCommand {
     workspace: crate::model::Workspace,
     wrapper_side: BufReader<UnixStream>,
     executing: tokio::task::JoinHandle<Result<()>>,
-    /// What the wrapper reports starting.
     started: ExecutionEvent,
 }
 
@@ -302,7 +296,6 @@ async fn registered_command(manager: &Arc<Manager>, root: &std::path::Path) -> R
     }
 }
 
-/// Finish the command with exit code 0.
 async fn finish(wrapper_side: &mut BufReader<UnixStream>) {
     let finished = ExecutionEvent::Finished {
         exit_code: 0,
@@ -323,15 +316,12 @@ async fn running_executions_leave_daemon_operations_idle() {
         executing,
         started,
     } = registered_command(&manager, root.path()).await;
-    // Until its child is recorded, the wrapper cannot reattach.
     assert!(manager.gates.try_quiesce().is_none());
     protocol::write(wrapper_side.get_mut(), &started)
         .await
         .unwrap();
     read_started(&mut wrapper_side).await;
-    // An update can take every operation while the command still runs.
     let update = guard("the gates' quiescence", manager.gates.quiesce()).await;
-    // A command exiting meanwhile reports to the replacement daemon.
     finish(&mut wrapper_side).await;
     guard("the execution's end", executing)
         .await
@@ -370,7 +360,6 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
         .unwrap();
-    // A wrapper of an earlier release reported no place.
     let context = ExecutionContext {
         worktree: None,
         space: SpaceSelector::id(&workspace.id),
@@ -440,8 +429,6 @@ async fn a_wrapper_registers_again_from_where_it_runs() {
         .unwrap();
 }
 
-/// The refusal of an agent's start in `workspace`, which leaves it no new
-/// execution.
 async fn refused_agent(manager: &Arc<Manager>, workspace: &crate::model::Workspace) -> String {
     let selector = SpaceSelector::id(&workspace.id);
     let ids = |executions: Vec<crate::model::Execution>| -> Vec<_> {
@@ -508,7 +495,6 @@ async fn no_agent_starts_in_a_workspace_that_becomes_a_chat() {
         .create_workspace(&repo.id, "fix-login".into(), None, None, None)
         .await
         .unwrap();
-    // Its agent stopped, and the relocation has yet to make it the chat.
     let chat = crate::daemon::conversions::pending::ConvertedChat {
         agent: "claude".into(),
         execution: shoal_ids::execution_ids::ExecutionId::generate(),
@@ -548,7 +534,6 @@ async fn no_agent_starts_in_a_workspace_a_chats_agent_moves_to() {
         chat: talk,
         mode: crate::config::modes::ModeName::DEFAULT,
     };
-    // The chat's agent works on where it ran, its turn not yet ended.
     let workspace = manager
         .spaces
         .create_converted_workspace(
@@ -566,8 +551,6 @@ async fn no_agent_starts_in_a_workspace_a_chats_agent_moves_to() {
     assert!(refused.contains("moves to its worktree"), "{refused}");
 }
 
-/// A command in `workspace` whose wrapper cannot reattach, as `shoal setup`
-/// and merges register.
 fn unattachable(workspace: &crate::model::Workspace) -> ExecutionContext {
     let wrapper = crate::process::identity::capture(std::process::id())
         .unwrap()
@@ -607,7 +590,6 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
         .await
         .unwrap();
     let _held = manager.gates.hold_back(crate::protocol::Exit::Restart);
-    // The refusal waits for no slow work, so no keepalive comes first.
     let reply = register(&manager, 9, unattachable(&workspace))
         .await
         .final_reply()
@@ -618,7 +600,6 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
     assert_eq!(code, ErrorCode::Exiting);
     assert!((manager.agents.spaces_an_exit_cuts_off().await.unwrap()).is_empty());
 
-    // The setup of an operation the exit waits for still registers.
     let spec = crate::protocol::operations::OperationSpec::Prepare {
         worktree: None,
         workspace: SpaceSelector::id(&workspace.id),
@@ -637,8 +618,6 @@ async fn an_exit_that_waits_refuses_commands_that_would_stop_with_it() {
     crate::daemon::operations::fake::take(&operation).exit(0);
 }
 
-/// The next status report `wrapper` receives, past its start's
-/// acknowledgement and the keepalives before it.
 async fn next_status(
     wrapper: &mut BufReader<UnixStream>,
 ) -> shoal_protocol::program_status::ProgramStatus {
@@ -725,7 +704,6 @@ async fn a_wrapper_whose_terminal_reads_status_reports_hears_the_spaces_status()
         ProgramState::Done
     );
 
-    // The space asks the user, which blocks it on them.
     let asking = crate::daemon::test_support::caller_in(&SpaceSelector::id(&workspace.id));
     let thread = manager
         .coordination
@@ -819,9 +797,6 @@ mod removals;
 mod restart_steps;
 mod restarts;
 
-/// A wrapper waits for its start's acknowledgement under a time limit, so
-/// a store too busy to read the execution's records keeps it waiting with
-/// keepalives rather than leaving it silent.
 #[tokio::test]
 async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
     let (root, manager) = manager().await;
@@ -832,7 +807,6 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
         ..
     } = registered_command(&manager, root.path()).await;
     let store = StalledStore::stall(&manager).await;
-    // The paused clock reaches the keepalive while the store stays busy.
     tokio::time::pause();
     protocol::write(wrapper_side.get_mut(), &started)
         .await
@@ -848,8 +822,6 @@ async fn a_busy_store_sends_a_starting_wrapper_keepalives() {
         .unwrap();
 }
 
-/// An agent's execution in a new workspace, with the wrapper's side of its
-/// connection, once the daemon acknowledged its start.
 struct RunningAgent {
     execution: shoal_ids::execution_ids::ExecutionId,
     workspace: crate::model::Workspace,
@@ -861,8 +833,6 @@ async fn running_agent(manager: &Arc<Manager>, root: &std::path::Path) -> Runnin
     running_agent_from(manager, root, None, true).await
 }
 
-/// A running agent that restored from the stop `record` of the execution
-/// `stopped`, when given, which its resume's claim holds while `claimed`.
 async fn running_agent_from(
     manager: &Arc<Manager>,
     root: &std::path::Path,
@@ -882,7 +852,6 @@ async fn running_agent_from(
     running_agent_in(manager, workspace, record, claimed).await
 }
 
-/// A running agent in `workspace`, restored as [`running_agent_from`] says.
 async fn running_agent_in(
     manager: &Arc<Manager>,
     workspace: crate::model::Workspace,
@@ -898,7 +867,6 @@ async fn running_agent_in(
             .seed_saved_json(&**manager, &run.workspace.id, &stopped, record))
         .await
         .unwrap();
-        // The restore that starts it claimed it first.
         if claimed {
             manager.agents.claim_saved_for_test(&stopped).await.unwrap();
         }
@@ -980,8 +948,6 @@ impl RunningAgent {
             .unwrap();
     }
 
-    /// Report the pause `paused`, and return what the daemon answers
-    /// restores the agent.
     async fn pause(&mut self, paused: &ExecutionEvent) -> shoal_protocol::executions::Restorer {
         self.send(paused).await;
         match read(&mut self.wrapper_side).await {
@@ -990,9 +956,6 @@ impl RunningAgent {
         }
     }
 
-    /// Finish the run, its pause already reported, and return what the
-    /// space's log records of each stop or exit of its agent: the event's
-    /// kind, its kills and its cause.
     async fn finish(
         mut self,
         manager: &Manager,
@@ -1051,8 +1014,6 @@ async fn an_agents_pause_records_the_kills_of_the_run_it_stopped() {
         "{}",
         alerts[0].message
     );
-    // The stop's event records no exit code, but its alert reads the
-    // wrapper's.
     assert!(
         alerts[0].message.contains("exited with code 143"),
         "{}",
@@ -1060,7 +1021,6 @@ async fn an_agents_pause_records_the_kills_of_the_run_it_stopped() {
     );
 }
 
-/// A stop the daemon sends names its cause on the agent's stop.
 #[tokio::test]
 async fn an_agents_stop_records_the_cause_the_daemon_stopped_it_for() {
     let (root, manager) = manager().await;
@@ -1091,8 +1051,6 @@ async fn an_agents_stop_records_the_cause_the_daemon_stopped_it_for() {
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
 }
 
-/// A stop that reaches a wrapper whose command already exited on its own
-/// saves nothing, so the exit stays the agent's and keeps its session.
 #[tokio::test]
 async fn a_stop_that_crosses_the_agents_exit_keeps_its_session() {
     let (root, manager) = manager().await;
@@ -1114,8 +1072,6 @@ async fn a_stop_that_crosses_the_agents_exit_keeps_its_session() {
     guard("the stop", stopping).await.unwrap().unwrap();
 }
 
-/// A protection stop that crosses the agent's exit leaves the handoff it
-/// saved unused, whose discard keeps the session the exit leaves.
 #[tokio::test]
 async fn a_protection_stop_that_crosses_the_agents_exit_keeps_its_session() {
     let (root, manager) = manager().await;
@@ -1130,9 +1086,6 @@ async fn a_protection_stop_that_crosses_the_agents_exit_keeps_its_session() {
     finish_keeping_the_session(run, &manager).await;
 }
 
-/// Finish `run`, whose wrapper ignored the stop it was sent since its
-/// command had exited, and check that the exit is the agent's own and
-/// leaves its last session.
 async fn finish_keeping_the_session(run: RunningAgent, manager: &Manager) {
     let workspace = run.workspace.id.clone();
     let ends = run.finish(manager).await;
@@ -1141,8 +1094,6 @@ async fn finish_keeping_the_session(run: RunningAgent, manager: &Manager) {
     assert_eq!(sessions.len(), 1, "{sessions:?}");
 }
 
-/// A wrapper that paused for the signal that ended its session, which the
-/// daemon did not send, has its agent's stop name that signal.
 #[tokio::test]
 async fn an_agents_pause_records_the_signal_that_ended_its_session() {
     let (root, manager) = manager().await;
@@ -1163,8 +1114,6 @@ async fn an_agents_pause_records_the_signal_that_ended_its_session() {
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
 }
 
-/// A hangup of a place the user closed, which its host confirmed, names
-/// the close rather than the signal.
 #[tokio::test]
 async fn an_agents_pause_records_a_place_the_user_closed() {
     let (root, manager) = manager().await;
@@ -1184,9 +1133,6 @@ async fn an_agents_pause_records_a_place_the_user_closed() {
     assert_eq!(ends, [("agent_stopped".to_owned(), None, Some(cause))]);
 }
 
-/// A SIGKILL while the agent's scope counted an OOM kill is the OOM
-/// killer's: its stop names it, the kill counts toward its backoff, and
-/// healthy readings taken before it no longer admit a restore.
 #[tokio::test]
 async fn an_agents_pause_after_an_oom_kill_counts_the_kill() {
     let (root, manager) = manager().await;
@@ -1215,9 +1161,6 @@ async fn an_agents_pause_after_an_oom_kill_counts_the_kill() {
     assert_eq!(recovery.published(), None);
 }
 
-/// An agent that restores from the record of a stop the OOM killer ended
-/// unheard, as with `shoal resume --focus`, counts that kill as it starts,
-/// before its wrapper consumes the record.
 #[tokio::test]
 async fn a_restore_from_an_uncounted_oom_kill_counts_it_as_it_starts() {
     let (root, manager) = manager().await;
@@ -1229,10 +1172,6 @@ async fn a_restore_from_an_uncounted_oom_kill_counts_it_as_it_starts() {
     assert_eq!(kills.map(|kills| kills.kills), Some(1));
 }
 
-/// A daemon restart between a resume's claim and its restore's start
-/// releases the claim. The start, by a caller that may restore the space,
-/// still takes what it restores, so the saved agent does not stay
-/// resumable beside the running one.
 #[tokio::test]
 async fn a_restore_whose_claim_a_restart_released_takes_its_saved_agent() {
     let (root, manager) = manager().await;
@@ -1247,10 +1186,6 @@ async fn a_restore_whose_claim_a_restart_released_takes_its_saved_agent() {
     assert!(saved.is_empty(), "{saved:?}");
 }
 
-/// A paused agent the store refuses to save, as once the disk is full,
-/// fails its execution's connection rather than answering that it was
-/// saved, so the execution stays recorded for reconciliation to save once
-/// its processes are proven stopped.
 #[tokio::test]
 async fn a_paused_agent_the_store_refuses_keeps_its_execution() {
     let (root, manager) = manager().await;

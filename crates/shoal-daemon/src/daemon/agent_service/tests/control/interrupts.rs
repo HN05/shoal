@@ -16,7 +16,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A tracked agent `name` in `workspace`.
 async fn agent(manager: &Manager, workspace: &Workspace, name: &str) -> ExecutionId {
     let id = manager
         .agents
@@ -86,7 +85,6 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
         )
         .await
         .unwrap();
-    // A hang guard only: each wait answers the state it is given.
     let selected = SpaceSelector::id(&workspace.id);
     let wait = |due| {
         guard(
@@ -94,7 +92,6 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
             manager.wait_agent_wake(&selected, due, Some(&id)),
         )
     };
-    // Its hook wakes an agent whose turn ended normally.
     wait(false).await.unwrap();
     manager
         .agents
@@ -119,7 +116,6 @@ async fn an_interrupted_agent_alone_is_due_a_wake_for_its_interruption() {
 async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
     let (temp, manager) = manager().await;
     let workspace = workspace(&manager, temp.path(), "fix").await;
-    // Messages wake at once, so only the interrupt decides whether one is due.
     let unheld = "[alerts]\nsettle_seconds = 0\n".to_owned();
     (manager.write_local_config(workspace.repository_id(), Some(unheld)))
         .await
@@ -138,7 +134,6 @@ async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
         let execution = Some(id.clone());
         (manager.agents).end_agent_turn(&*manager, &selected, execution, None, interrupt)
     };
-    // A hang guard only: each wait answers the state it is given.
     let wait = |due| {
         guard(
             "the agent wake wait",
@@ -159,14 +154,12 @@ async fn only_shoals_own_interrupt_makes_an_agent_due_its_wrappers_wake() {
         .await
         .unwrap();
 
-    // The user's own interrupt: the user may be typing in its terminal.
     wait(false).await.unwrap();
     working().await.unwrap();
     (manager.agents)
         .interrupt_turn(&*manager, &selected, id.clone())
         .await
         .unwrap();
-    // The hook also reports the interrupt key Shoal typed.
     hook_reports_interrupt().await.unwrap();
     wait(true).await.unwrap();
 }
@@ -201,15 +194,12 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
         )
         .await
         .unwrap();
-    // A hang guard only: each wait answers the state it is given.
     let wait = |due, hooked| {
         guard(
             "the agent wake wait",
             manager.wait_agent_wake(&selected, due, hooked),
         )
     };
-    // Its hook wakes an agent whose turn ended normally, while an agent
-    // without one is due its wrapper's prompt.
     wait(false, Some(&id)).await.unwrap();
     wait(true, None).await.unwrap();
     manager
@@ -228,8 +218,6 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
         .interrupt_turn(&*manager, &selected, id.clone())
         .await
         .unwrap();
-    // After an interrupt, which its hook does not follow, the wrapper
-    // prompts it, until it takes the message.
     wait(true, Some(&id)).await.unwrap();
     let messages = manager
         .agents
@@ -250,7 +238,6 @@ async fn a_chats_interrupted_agent_is_due_its_wrappers_wake_for_a_message() {
     wait(false, Some(&id)).await.unwrap();
 }
 
-/// A running chat with a Claude Code agent in a repository under `root`.
 async fn chat(manager: &std::sync::Arc<Manager>, root: &std::path::Path) -> Space {
     let checkout = repository(root, "chat-repo");
     let repo = manager
@@ -264,8 +251,6 @@ async fn chat(manager: &std::sync::Arc<Manager>, root: &std::path::Path) -> Spac
         .unwrap()
 }
 
-/// The turn state, interruption and listed execution of the space's only
-/// agent.
 async fn listed(manager: &Manager, space: &SpaceId) -> (Option<AgentState>, bool, ExecutionId) {
     let agents = manager
         .agents
@@ -301,8 +286,6 @@ async fn an_interrupt_leaves_a_chats_agent_idle_until_a_turn_starts() {
         .await
         .unwrap();
     assert_eq!(status.state, AgentState::Idle);
-    // The chat's state shows, which a report from an execution it does not
-    // run would hide.
     let recorded = manager.spaces.chats().await.unwrap();
     assert_eq!(
         recorded[0].agent_state.as_ref().map(|status| status.state),

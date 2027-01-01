@@ -1,4 +1,3 @@
-//! The processes of spaces that Shoal does not track as executions.
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;

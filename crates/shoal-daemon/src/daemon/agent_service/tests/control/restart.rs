@@ -67,8 +67,6 @@ async fn a_shared_workspace_keeps_the_turn_of_the_agent_that_reported_last() {
         track(&manager, &workspace, &execution.plan.id, name, true).await;
         ids.push(execution.plan.id);
     }
-    // The workspace keeps only the later report, which leaves the other
-    // agent's turn unknown, as one that never reported.
     for (id, state) in ids.iter().zip([AgentState::Idle, AgentState::Working]) {
         manager
             .agents

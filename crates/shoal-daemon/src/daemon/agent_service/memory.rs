@@ -1,4 +1,3 @@
-//! The memory agents' work takes.
 use crate::daemon::Manager;
 use crate::process::load::WorkLimit;
 use crate::protocol::ScopeMemory;

@@ -15,13 +15,11 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::executions::TrackedAgent;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace `name` of a new repository.
 async fn workspace(manager: &Manager, root: &tempfile::TempDir, name: &str) -> Workspace {
     let repo = register(manager, root, &format!("{name}-repo")).await;
     create(manager, &repo, name).await
 }
 
-/// Resume the agent of `workspace` as `resume` says, for the user.
 async fn resume(
     manager: &Manager,
     workspace: &Workspace,
@@ -34,7 +32,6 @@ async fn resume(
     .await
 }
 
-/// The entries `outcome` queued, refusing any other outcome.
 fn queued(outcome: ResumeOutcome) -> Vec<QueueEntry> {
     match outcome {
         ResumeOutcome::Queued { entries, .. } => entries,
@@ -42,7 +39,6 @@ fn queued(outcome: ResumeOutcome) -> Vec<QueueEntry> {
     }
 }
 
-/// Save the record of a claude agent stopped as `execution` in `workspace`.
 async fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
     (manager
@@ -52,7 +48,6 @@ async fn stop(manager: &Manager, workspace: &Workspace, execution: &str) {
     .unwrap();
 }
 
-/// Save a stopped command of `workspace` that runs `argv`.
 async fn stop_command(manager: &Manager, workspace: &Workspace, argv: &[&str]) {
     (manager
         .agents
@@ -61,7 +56,6 @@ async fn stop_command(manager: &Manager, workspace: &Workspace, argv: &[&str]) {
     .unwrap();
 }
 
-/// A claude agent of `workspace` running in the zmx session `session`.
 async fn placed_agent(manager: &Manager, workspace: &Workspace, session: &str) -> ExecutionId {
     let origin = Origin::created(HostName::Zmx, session.into());
     let request = crate::daemon::executions::ExecutionRequest {
@@ -93,9 +87,6 @@ async fn placed_agent(manager: &Manager, workspace: &Workspace, session: &str) -
     id
 }
 
-/// An interrupted turn continues with a message that wakes its agent,
-/// which the agent's wrapper prompts it with, and refuses a permission
-/// change first, since the running agent keeps the launch it runs under.
 #[tokio::test]
 async fn an_interrupted_turn_continues_with_a_message_that_wakes_its_agent() {
     let (root, manager) = manager().await;
@@ -142,8 +133,6 @@ async fn an_interrupted_turn_continues_with_a_message_that_wakes_its_agent() {
     );
 }
 
-/// A launch that failed to start queues again as it was under a new entry,
-/// waiting for the queue, or starting at once with `now`.
 #[tokio::test]
 async fn a_failed_launch_queues_again() {
     let (root, manager) = manager().await;
@@ -167,8 +156,6 @@ async fn a_failed_launch_queues_again() {
             ..AgentResume::default()
         };
         let entries = queued(resume(&manager, space.unwrap(), resume_it).await.unwrap());
-        // A new entry ID, so that the failed start's worker acts on none
-        // of it.
         assert_ne!(entries[0].id, entry.id);
         states.push(entries[0].state);
     }
@@ -176,8 +163,6 @@ async fn a_failed_launch_queues_again() {
     assert_eq!(states, [QueueState::Queued, QueueState::Starting]);
 }
 
-/// A stopped agent's restore queues as the limits allow, or starts at once
-/// with `now`, under the permissions the resume changes.
 #[tokio::test]
 async fn a_stopped_agent_queues_its_restore() {
     let (root, manager) = manager().await;
@@ -216,14 +201,11 @@ async fn a_stopped_agent_queues_its_restore() {
     assert_eq!(record.narrowing, change.set);
 }
 
-/// Whether updates wait that open the restored session of the agent of
-/// `workspace` with a prompt.
 async fn opens_with_updates(manager: &Manager, workspace: &Workspace) -> bool {
     let space = SpaceSelector::id(&workspace.id);
     manager.updates_waiting(&space).await.unwrap()
 }
 
-/// Stop the agent of `workspace` idle, then queue it `alert`.
 async fn stop_idle_with(
     manager: &Manager,
     workspace: &Workspace,
@@ -243,8 +225,6 @@ fn now() -> AgentResume {
     }
 }
 
-/// A message sent without `--wake` leaves an agent that stopped idle asleep,
-/// and starts its turn once a resume restores it.
 #[tokio::test]
 async fn a_resumed_agent_opens_with_a_message_sent_while_it_was_stopped() {
     let (root, manager) = manager().await;
@@ -262,7 +242,6 @@ async fn a_resumed_agent_opens_with_a_message_sent_while_it_was_stopped() {
     assert!(opens_with_updates(&manager, &workspace).await);
 }
 
-/// Whether a message sent to `workspace` without `--wake` wakes its agent.
 async fn sent_wakes(manager: &Manager, workspace: &Workspace) -> bool {
     let to = shoal_protocol::protocol::AlertTarget::Space {
         space: SpaceSelector::id(&workspace.id),
@@ -277,7 +256,6 @@ async fn sent_wakes(manager: &Manager, workspace: &Workspace) -> bool {
         .wakes
 }
 
-/// Save the record of an agent of `workspace` stopped between turns.
 async fn stop_idle(manager: &Manager, workspace: &Workspace) {
     let record = r#"{"agent":"claude","mode":"worker","stage":"stopped","turn":"idle"}"#;
     (manager.agents)
@@ -307,7 +285,6 @@ async fn a_message_leaves_a_stopped_agent_asleep() {
     assert!(!sent_wakes(&manager, &workspace).await);
 }
 
-/// Shoal's routine notices wait for the resumed agent's next turn.
 #[tokio::test]
 async fn a_resumed_agent_opens_without_a_routine_notice() {
     let (root, manager) = manager().await;
@@ -319,7 +296,6 @@ async fn a_resumed_agent_opens_without_a_routine_notice() {
     assert!(!opens_with_updates(&manager, &workspace).await);
 }
 
-/// A notice of Shoal's that wakes no agent.
 fn passive_notice() -> shoal_daemon_base::alerts::NewAlert {
     use shoal_daemon_base::alerts::{About, AlertKind, NewAlert};
     NewAlert::shoal(
@@ -330,8 +306,6 @@ fn passive_notice() -> shoal_daemon_base::alerts::NewAlert {
     .waking(false)
 }
 
-/// A resume that names executions, as a move's restore of the agents it
-/// stopped does, queues only their restores.
 #[tokio::test]
 async fn a_resume_of_named_executions_restores_only_theirs() {
     let (root, manager) = manager().await;
@@ -353,8 +327,6 @@ async fn a_resume_of_named_executions_restores_only_theirs() {
     assert_eq!(restored, [ExecutionId::from("also-moved"), "moved".into()]);
 }
 
-/// A last session continues at once when its space resumes alone, since
-/// it holds no heavy slot, and otherwise waits in the queue.
 #[tokio::test]
 async fn a_last_session_resumed_alone_continues_at_once() {
     let (root, manager) = manager().await;
@@ -385,8 +357,6 @@ async fn a_last_session_resumed_alone_continues_at_once() {
     assert_eq!(states, [QueueState::Starting, QueueState::Queued]);
 }
 
-/// Stopped commands without an agent go to the user once, and then
-/// nothing of the space resumes.
 #[tokio::test]
 async fn stopped_commands_alone_are_reported_once() {
     let (root, manager) = manager().await;
@@ -401,8 +371,6 @@ async fn stopped_commands_alone_are_reported_once() {
     assert!(matches!(second.unwrap(), ResumeOutcome::Nothing { .. }));
 }
 
-/// A workspace whose setup failed is refused, naming `shoal setup`, even
-/// with a stopped agent to restore.
 #[tokio::test]
 async fn a_workspace_whose_setup_failed_is_refused() {
     let (root, manager) = manager().await;
@@ -427,9 +395,6 @@ async fn a_workspace_whose_setup_failed_is_refused() {
     );
 }
 
-/// A scoped process resumes the agents of the spaces below its own, not
-/// its own, starting nothing past the limits its permission does not let
-/// it.
 #[tokio::test]
 async fn a_scoped_process_resumes_only_the_spaces_below_its_own() {
     let (root, manager) = manager().await;
@@ -457,8 +422,6 @@ async fn a_scoped_process_resumes_only_the_spaces_below_its_own() {
         let authorized = crate::daemon::scope::authorize(&manager, Some(&token), &mut request);
         allowed.push(authorized.await.is_ok());
     }
-    // Its `skip_queue` permission does not let it start a last session past
-    // the limits without asking, so its resume of one space alone queues.
     let mut alone = crate::protocol::AgentMethod::ResumeAgent {
         space: SpaceSelector::id(&child.id),
         resume: AgentResume {
@@ -477,8 +440,6 @@ async fn a_scoped_process_resumes_only_the_spaces_below_its_own() {
     assert!(!resume.alone);
 }
 
-/// A discard of a space's agent takes its failed launch with its stopped
-/// agent, so neither resumes any longer.
 #[tokio::test]
 async fn a_discard_takes_the_failed_launch_with_the_stopped_agent() {
     let (root, manager) = manager().await;
@@ -509,8 +470,6 @@ async fn a_discard_takes_the_failed_launch_with_the_stopped_agent() {
     assert!(matches!(outcome.unwrap(), ResumeOutcome::Nothing { .. }));
 }
 
-/// A discard leaves an agent its waiting wrapper restores, and discards
-/// nothing in a space with only such an agent.
 #[tokio::test]
 async fn a_discard_leaves_an_agent_its_wrapper_waits_to_restore() {
     let (root, manager) = manager().await;
@@ -582,7 +541,6 @@ async fn editing_a_stopped_space_leaves_its_agent_down_and_keeps_the_wait_on_res
     assert_eq!(progress.blockers[0].target, run);
 }
 
-/// Mark `workspace` done for the user.
 async fn mark_done(manager: &Manager, workspace: &Workspace) {
     let selector = SpaceSelector::id(&workspace.id);
     let attacher = &crate::daemon::workspace_files::Attacher::User;
@@ -592,15 +550,11 @@ async fn mark_done(manager: &Manager, workspace: &Workspace) {
         .unwrap();
 }
 
-/// What the record of the agent stopped as `execution` names as its end.
 async fn end_cause(manager: &Manager, execution: &str) -> Option<EndCause> {
     let record = manager.agents.saved_record(&execution.into()).await;
     record.and_then(|record| record.cause)
 }
 
-/// `shoal done` cancels an admitted restore with its completion, and the
-/// agent stays to a resume, which withdraws the completion as it queues the
-/// restore again.
 #[tokio::test]
 async fn done_cancels_an_admitted_restore_and_a_resume_withdraws_it() {
     let (root, manager) = manager().await;
@@ -628,8 +582,6 @@ async fn done_cancels_an_admitted_restore_and_a_resume_withdraws_it() {
     assert_eq!(completion, None);
 }
 
-/// Record the completion of `workspace` alone, as `shoal done` does once
-/// its checks passed.
 async fn record_done(manager: &Manager, workspace: &Workspace) {
     let id = workspace.id.clone();
     (manager.store)
@@ -638,8 +590,6 @@ async fn record_done(manager: &Manager, workspace: &Workspace) {
         .unwrap();
 }
 
-/// A resume of a done space waits for the space's item claim, which work on
-/// the space, such as `shoal done --undo`, holds.
 #[tokio::test]
 async fn a_resume_of_a_done_space_waits_for_its_item_claim() {
     let (root, manager) = manager().await;
@@ -662,9 +612,6 @@ async fn a_resume_of_a_done_space_waits_for_its_item_claim() {
     assert_eq!(completion, None);
 }
 
-/// A resume of unfinished work takes no item claim, so `shoal done` can
-/// commit while the resume waits for the queue gate. The restore's
-/// transaction withdraws that completion.
 #[tokio::test]
 async fn a_completion_recorded_while_a_resume_waits_for_the_gate_is_withdrawn() {
     use shoal_daemon_base::claims::{ClaimKind, Wanted};
@@ -688,15 +635,12 @@ async fn a_completion_recorded_while_a_resume_waits_for_the_gate_is_withdrawn() 
     assert_eq!(completion, None);
 }
 
-/// Refuse the removal of a completion, which a withdrawal makes.
 async fn refuse_withdrawals(manager: &Manager) {
     use shoal_store::test_support::refusals::{Changes, Refusal};
     let refusal = Refusal::of(&["space_completion"], "disk full").only(Changes::Removals);
     refusal.impose_in(&manager.store).await.unwrap();
 }
 
-/// A resume whose withdrawal fails queues no restore, and the completion
-/// and the stopped agent both stay.
 #[tokio::test]
 async fn a_failed_withdrawal_leaves_the_restore_unqueued() {
     let (root, manager) = manager().await;
@@ -716,16 +660,11 @@ async fn a_failed_withdrawal_leaves_the_restore_unqueued() {
     assert!(saved.is_some());
 }
 
-/// The connection of a wrapper that restores, with no queue entry, the agent
-/// of a workspace that another execution saved.
 struct UnqueuedRestore {
     executing: tokio::task::JoinHandle<anyhow::Result<()>>,
     wrapper: tokio::io::BufReader<tokio::net::UnixStream>,
 }
 
-/// Register a wrapper in `workspace` with no queue entry, as one that runs
-/// a restore in the terminal it was asked in, and report that it restored
-/// the agent `saved` saved.
 async fn restore_unqueued(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
@@ -768,7 +707,6 @@ async fn restore_unqueued(
     .await;
     assert!(matches!(reply, Body::Execution(_)), "{reply:?}");
     let saved = ExecutionId::from(saved);
-    // The restore that starts it claimed it first.
     manager.agents.claim_saved_for_test(&saved).await.unwrap();
     let started = ExecutionEvent::Started {
         account: None,
@@ -788,12 +726,10 @@ async fn restore_unqueued(
 }
 
 impl UnqueuedRestore {
-    /// The next control the daemon sends the wrapper.
     async fn control(&mut self) -> crate::protocol::Control {
         crate::protocol::read(&mut self.wrapper).await.unwrap()
     }
 
-    /// Report that the agent exited, and wait for the execution to end.
     async fn finish(mut self) {
         use crate::protocol::{self, Control, ExecutionEvent};
         let finished = ExecutionEvent::Finished {
@@ -815,8 +751,6 @@ impl UnqueuedRestore {
     }
 }
 
-/// A wrapper that restores the agent of a done workspace without the queue
-/// withdraws the completion as it records the agent's start.
 #[tokio::test]
 async fn an_unqueued_restore_withdraws_the_completion_with_its_start() {
     let (root, manager) = manager().await;
@@ -834,8 +768,6 @@ async fn an_unqueued_restore_withdraws_the_completion_with_its_start() {
     restore.finish().await;
 }
 
-/// An unqueued restore whose withdrawal fails records no start, and the
-/// completion and the stopped agent both stay.
 #[tokio::test]
 async fn a_failed_withdrawal_leaves_an_unqueued_restore_unrecorded() {
     let (root, manager) = manager().await;
@@ -853,8 +785,6 @@ async fn a_failed_withdrawal_leaves_an_unqueued_restore_unrecorded() {
     assert!(saved.is_some(), "{ended:?}");
 }
 
-/// The completion change that the hub learns of for `workspace`, last
-/// issued.
 async fn completion_notice(
     manager: &Manager,
     workspace: &Workspace,
@@ -866,10 +796,6 @@ async fn completion_notice(
         .unwrap()
 }
 
-/// A daemon that crashes right after `shoal done` commits, before its
-/// follow-ups run, restarts with the requested, queued and admitted
-/// restores cancelled, the notice recorded and the completion's change
-/// queued for other machines.
 #[tokio::test]
 async fn a_restart_after_done_commits_runs_no_cancelled_restore() {
     use crate::daemon::notifications::AlertKind;
@@ -922,9 +848,6 @@ async fn a_restart_after_done_commits_runs_no_cancelled_restore() {
     reopened.store.shutdown().await;
 }
 
-/// A daemon that crashes right after a resume queued a done space's
-/// restore, before its follow-ups run, restarts with the restore queued, the
-/// completion withdrawn and the withdrawal queued for other machines.
 #[tokio::test]
 async fn a_restart_after_a_resume_commits_keeps_the_withdrawal() {
     use crate::daemon::test_support::overload::restart;

@@ -1,5 +1,3 @@
-//! What waits on what, from the waiting work to the work it waits on, for
-//! the queue's ranking.
 use anyhow::Result;
 use shoal_store::{Read, State};
 use std::collections::BTreeSet;
@@ -18,7 +16,6 @@ use shoal_leases::resources;
 use shoal_protocol::rank::Dependency;
 use shoal_schedule::snapshot::{Carries, Edge, Node};
 
-/// Every edge, with the spaces queued for `leases`.
 pub(super) fn waits(db: &Read<'_>, leases: &[(Target, SpaceId)]) -> Result<Vec<Edge>> {
     let state = db.state();
     let blocking = Blocking::read(state);
@@ -31,11 +28,7 @@ pub(super) fn waits(db: &Read<'_>, leases: &[(Target, SpaceId)]) -> Result<Vec<E
     Ok(edges)
 }
 
-/// What a blocker stands for in the graph: its space, its queued launch, the
-/// spaces working on its issue or owning its PR, or the queued jobs of its
-/// CI run and of that run's workflow on the default branch.
 struct Blocking {
-    /// The waiting jobs' entries.
     jobs: Vec<(QueueEntryId, QueuedJob)>,
 }
 
@@ -48,7 +41,6 @@ impl Blocking {
         }
     }
 
-    /// The nodes the blocker `target` of `kind` stands for.
     fn nodes(&self, state: &State, kind: BlockerKind, target: &str) -> Result<Vec<Node>> {
         Ok(match kind {
             BlockerKind::Space => vec![Node::Space(target.to_owned().into())],
@@ -60,13 +52,10 @@ impl Blocking {
                 .map(Node::Space)
                 .collect(),
             BlockerKind::CiRun => self.run_jobs(target),
-            // The launch waits on its own workspace's setup, no other work.
             BlockerKind::Setup => Vec::new(),
         })
     }
 
-    /// The waiting jobs of the run at `url`, and those on the default branch
-    /// of its workflow when a job of it shows which that is.
     fn run_jobs(&self, url: &str) -> Vec<Node> {
         let workflow = (self.jobs.iter())
             .find(|(_, job)| job.run.url.url() == url)
@@ -82,7 +71,6 @@ impl Blocking {
             .collect()
     }
 
-    /// An edge for each node `target` of `kind` stands for, from `waiting`.
     fn edges(
         &self,
         state: &State,
@@ -101,13 +89,11 @@ impl Blocking {
     }
 }
 
-/// The spaces that link the issue at `url`.
 fn issue_spaces(state: &State, url: &str) -> Vec<SpaceId> {
     let linked = shoal_links::issue::details::of_issue(state, url).into_iter();
     linked.map(|linked| linked.key).collect()
 }
 
-/// The spaces assigned the PR at `url`, or that opened it.
 fn pr_spaces(state: &State, url: &str) -> Result<Vec<SpaceId>> {
     let ids: BTreeSet<SpaceId> = (shoal_links::pr::registered(state))
         .chain(shoal_links::records::items::spaces(state))
@@ -122,8 +108,6 @@ fn pr_spaces(state: &State, url: &str) -> Result<Vec<SpaceId>> {
     Ok(spaces)
 }
 
-/// Queued launches on what blocks them, from their space once they opened
-/// one.
 fn queue_blockers(state: &State, blocking: &Blocking) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
     for blocker in agent_queue::blockers::waiting_on(state) {
@@ -135,8 +119,6 @@ fn queue_blockers(state: &State, blocking: &Blocking) -> Result<Vec<Edge>> {
     Ok(edges)
 }
 
-/// Spaces on the blockers of their progress, those of steps not done among
-/// them.
 fn progress_blockers(state: &State, blocking: &Blocking) -> Result<Vec<Edge>> {
     let mut edges = Vec::new();
     for (id, progress) in progress::of_every_space(state) {
@@ -151,9 +133,8 @@ fn progress_blockers(state: &State, blocking: &Blocking) -> Result<Vec<Edge>> {
     Ok(edges)
 }
 
-/// Each space on its children, whose work its own waits on. A chat passes
-/// on only a priority of its own, so that its children compete with every
-/// other worker.
+/// A chat passes on only a priority of its own, so that its children compete
+/// with every other worker.
 fn children(state: &State) -> Vec<Edge> {
     let mut edges = Vec::new();
     for link in shoal_store::parent_records::links(state) {
@@ -173,7 +154,6 @@ fn children(state: &State) -> Vec<Edge> {
     edges
 }
 
-/// Each space with a thread it opened that waits, on that thread's holder.
 fn threads(db: &Read<'_>) -> Result<Vec<Edge>> {
     Ok((threads::waiting_on_spaces(db)?.into_iter())
         .map(|(opener, holder)| Edge {
@@ -185,7 +165,6 @@ fn threads(db: &Read<'_>) -> Result<Vec<Edge>> {
         .collect())
 }
 
-/// Each stacked workspace on the workspace it builds on.
 fn bases(state: &State) -> Vec<Edge> {
     (shoal_store::spaces::bases(state).into_iter())
         .map(|(stacked, base)| Edge {
@@ -197,7 +176,6 @@ fn bases(state: &State) -> Vec<Edge> {
         .collect()
 }
 
-/// Each space queued for a lease on the other spaces holding one of it.
 fn lease_holders(state: &State, leases: &[(Target, SpaceId)]) -> Vec<Edge> {
     let mut edges = Vec::new();
     for (target, waiting) in leases {

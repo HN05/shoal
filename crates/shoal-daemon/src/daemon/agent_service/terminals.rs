@@ -1,4 +1,3 @@
-//! The terminal hosts that keep the places agents run in.
 use anyhow::Result;
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Terminals;

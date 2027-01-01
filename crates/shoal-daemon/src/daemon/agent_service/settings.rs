@@ -1,5 +1,3 @@
-//! The settings of spaces and repositories, as their config layers
-//! resolve them.
 use crate::config::Effective;
 use crate::daemon::Manager;
 use crate::model::Space;

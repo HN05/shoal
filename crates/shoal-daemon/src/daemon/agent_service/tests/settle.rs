@@ -8,7 +8,6 @@ use crate::model::Workspace;
 use shoal_core::test_support::stalls::guard;
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace whose repository holds messages for `settle` seconds.
 async fn settling_workspace(temp: &tempfile::TempDir, manager: &Manager, settle: u64) -> Workspace {
     let checkout = repository(temp.path(), "repo");
     let repo = manager
@@ -27,7 +26,6 @@ async fn settling_workspace(temp: &tempfile::TempDir, manager: &Manager, settle:
         .unwrap()
 }
 
-/// Move the workspace's messages `seconds` into the past.
 async fn age_messages(manager: &Manager, workspace: &Workspace, seconds: i64) {
     let id = workspace.id.clone();
     manager
@@ -45,20 +43,14 @@ async fn age_messages(manager: &Manager, workspace: &Workspace, seconds: i64) {
         .unwrap();
 }
 
-/// Return once a wake prompt is due for the workspace's agent.
 async fn wake_due(manager: &Manager, workspace: &Workspace) {
-    // A hang guard only: the wake settles within two seconds.
     let selected = SpaceSelector::id(&workspace.id);
     let wait = manager.wait_agent_wake(&selected, true, None);
     guard("the due wake", wait).await.unwrap();
 }
 
-/// Settle the run on the stopped settle clock once `wait` holds it, then
-/// return what `wait` returns. A wait that does not hold the run leaves
-/// nothing to advance the clock past.
 async fn settle_while<T>(manager: &Manager, wait: impl std::future::Future<Output = T>) -> T {
     let settled = async { tokio::join!(wait, manager.agents.settle_clock().advance()).0 };
-    // A hang guard only: the clock moves as soon as the wait sleeps.
     guard("the wait to hold the run until it settled", settled).await
 }
 
@@ -109,7 +101,6 @@ async fn hooks_and_wake_prompts_deliver_a_run_once_it_settles() {
         .await
         .unwrap();
     assert!(delivered.alerts.is_empty(), "{delivered:?}");
-    // `shoal alert list` reads a run before it settles.
     assert_eq!(
         manager
             .agents
@@ -161,7 +152,6 @@ async fn a_wake_prompt_follows_a_run_that_settles_while_it_waits() {
     idle_agent(&manager, &workspace).await;
     manager.agents.settle_clock().stop();
     send(&manager, &workspace, &["Request 1 approved"]).await;
-    // No signal announces that the run settles.
     let selected = SpaceSelector::id(&workspace.id);
     let wake = manager.wait_agent_wake(&selected, true, None);
     settle_while(&manager, wake).await.unwrap();
@@ -174,7 +164,6 @@ async fn a_wake_prompt_does_not_wait_for_the_pr_gate() {
     idle_agent(&manager, &workspace).await;
     send(&manager, &workspace, &["Request 1 approved"]).await;
     age_messages(&manager, &workspace, 60).await;
-    // Cleanup or an item change holds the gate for minutes.
     let _held = manager.claims.space_items([&workspace.id]).await.unwrap();
     wake_due(&manager, &workspace).await;
 }

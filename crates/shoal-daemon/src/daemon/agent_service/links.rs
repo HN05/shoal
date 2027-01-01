@@ -1,4 +1,3 @@
-//! The links and watches that follow an agent's work.
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;
 use crate::forge::items::issue::IssueDetails;

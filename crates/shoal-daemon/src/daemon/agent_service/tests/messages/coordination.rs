@@ -13,8 +13,6 @@ use shoal_protocol::references::WrittenIn;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_selectors::Selector;
 
-/// A repository with a workspace named `worker` and a chat whose process is
-/// this test.
 async fn chat_and_worker(
     temp: &tempfile::TempDir,
     manager: &std::sync::Arc<Manager>,
@@ -47,7 +45,6 @@ async fn received(manager: &Manager, chat: &Space) -> Vec<String> {
         .agent_messages(manager, &SpaceSelector::id(&chat.id))
         .await
         .unwrap();
-    // As the agent reads them, after the space each names.
     (messages.into_iter())
         .map(|m| match m.space_label() {
             Some(space) => format!("{space}: {}", m.message),
@@ -79,8 +76,6 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         )
         .await
         .unwrap();
-    // Without an agent of its own, the worker is the chat's or the user's
-    // own work, which the user hears about.
     manager
         .coordination
         .send_alert(
@@ -123,7 +118,6 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         )
         .await
         .unwrap();
-    // The worker's agent coordinates the helper below it, not the chat.
     manager
         .coordination
         .send_alert(
@@ -152,8 +146,6 @@ async fn a_chat_coordinates_the_workspaces_it_owns_below_their_agents() {
         [(Some("worker".into()), AlertKind::Message, "first".into())]
     );
 
-    // Once the worker's agent has gone, the chat that owns the worker
-    // coordinates the helper too.
     let id = worker.id.clone();
     manager
         .store
@@ -249,8 +241,6 @@ async fn delivery_deletes_chat_messages_and_replaces_a_running_wait() {
         (unread.iter()).all(|alert| alert.recipient.as_ref().is_none_or(|to| to.id != chat.id))
     );
 
-    // A hook delivery replaces a wait still running, which leaves the next
-    // messages to the delivery.
     let waiting = tokio::spawn({
         let (manager, chat) = (manager.clone(), chat.id.clone());
         async move {
@@ -325,7 +315,6 @@ async fn the_user_messages_a_chat_without_naming_a_workspace() {
     let woken = waiting.await.unwrap().unwrap();
     assert_eq!(woken.alerts[0].message, "Pick a new name");
 
-    // Sent again before the chat reads it, by ID this time, it collapses.
     manager
         .coordination
         .send_space_message(
@@ -391,7 +380,6 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         )
         .await
         .unwrap();
-    // Ready marks reach only a coordinator, never the user.
     let sent = (manager.coordination)
         .tell_coordinator(
             &*manager,
@@ -414,7 +402,6 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
     );
     assert!(user(&manager).await.is_empty());
 
-    // A stopped chat keeps them for its restore.
     manager.agents.end_executions(&*manager, &chat.id).await;
     assert_eq!(
         received(&manager, &chat).await,
@@ -438,7 +425,6 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         .read(crate::daemon::messages::every_unread)
         .await
         .unwrap();
-    // The removed chat keeps the ready mark for its restore.
     let kept: Vec<_> = (unread.iter())
         .filter(|alert| alert.recipient.as_ref().is_some_and(|to| to.id == chat.id))
         .map(|alert| alert.message.as_str())
@@ -450,7 +436,6 @@ async fn a_removed_chat_gives_the_user_the_events_it_had_not_received() {
         "unread".to_owned(),
     );
     assert_eq!(user(&manager).await, [unread]);
-    // The worker went first, with the chat it was below.
     assert!(manager.spaces.workspace_by_id(&worker.id).await.is_err());
 }
 
@@ -501,7 +486,6 @@ async fn a_removed_workspace_gives_the_user_the_events_it_had_not_received() {
         )
         .await
         .unwrap();
-    // Shoal's own messages stand for no notification.
     manager
         .agents
         .queue_agent_message(
@@ -574,8 +558,6 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
         )
         .await
         .unwrap();
-    // The worker is renamed and a new workspace takes its name before the
-    // chat is removed.
     manager
         .spaces
         .rename_branch(&*manager, &SpaceSelector::id(&worker.id), "renamed", None)
@@ -593,8 +575,6 @@ async fn a_removed_chat_keeps_who_sent_the_events_it_hands_over() {
         .unwrap();
 
     manager.agents.end_executions(&*manager, &chat.id).await;
-    // Opened outside the chat, the worker is the user's and stays when the
-    // chat is removed.
     manager
         .spaces
         .assign_parent(&*manager, &worker.id, shoal_ids::space_ids::SpaceId::root())
@@ -696,8 +676,6 @@ async fn an_ended_chat_hands_over_the_files_sent_with_its_events_where_they_move
     };
     assert_eq!(std::fs::read_to_string(copy).unwrap(), "png");
 
-    // The worker's repository directory moves, as a chat of another
-    // repository may coordinate it.
     let repo = manager
         .repositories
         .repository(worker.repository_id())
@@ -731,7 +709,6 @@ async fn an_ended_chat_hands_over_the_files_sent_with_its_events_where_they_move
         destination.join(copy.strip_prefix(&source).unwrap())
     );
 
-    // Removed with nothing below it, the chat hands the files to the user.
     manager.agents.end_executions(&*manager, &chat.id).await;
     manager
         .spaces
@@ -785,7 +762,6 @@ async fn same_named_spaces_reach_their_own_coordinators() {
         .assign_parent(&*manager, &other.id, other_chat.id.clone())
         .await
         .unwrap();
-    // Both take the same name, which identifies neither.
     for workspace in [&worker, &other] {
         let selector = SpaceSelector::id(&workspace.id);
         (manager
@@ -866,7 +842,6 @@ async fn same_named_siblings_send_the_same_message_apart() {
             .await
             .unwrap();
     }
-    // Identical text from two spaces is two messages, each naming its own.
     assert_eq!(
         received(&manager, &chat).await,
         [

@@ -1,4 +1,3 @@
-//! The registered repositories, whose paths agents trust.
 use crate::daemon::{Manager, log};
 use crate::model::{Repository, Space};
 use anyhow::Result;
@@ -42,7 +41,6 @@ impl Repositories for Manager {
             let taking = async {
                 let workspaces =
                     shoal_store::spaces::workspaces_among(&self.store.state(), Some(among))?;
-                // A chat has no worktree to take them into.
                 let Some(workspace) = workspaces.first() else {
                     return Ok(());
                 };

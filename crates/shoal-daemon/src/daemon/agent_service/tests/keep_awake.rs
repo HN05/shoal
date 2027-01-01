@@ -14,8 +14,6 @@ use crate::{
     time::UnixTime,
 };
 
-/// Whether agents have work, as `following` keeps it, which a full read
-/// of every space must match.
 async fn has_work(manager: &Manager, following: &mut Following) -> bool {
     let agents = &manager.agents;
     let kept = following.current(agents).await.unwrap().clone();
@@ -78,7 +76,6 @@ async fn an_idle_agent_has_work_while_its_watched_pr_is_open() {
     let workspace = workspace(&manager, &temp).await;
     report(&manager, &workspace, AgentState::Idle).await;
     watch_pr(&manager, &workspace).await;
-    // A PR no poll has seen yet is open.
     assert!(has_work(&manager, &mut following).await);
     use crate::forge::updates::SnapshotState;
     for (state, work) in [(SnapshotState::Open, true), (SnapshotState::Merged, false)] {
@@ -95,7 +92,6 @@ async fn an_idle_agent_has_work_while_its_watched_pr_is_open() {
             .unwrap();
         assert_eq!(has_work(&manager, &mut following).await, work, "{state}");
     }
-    // An agent waiting for the user cannot take the PR's activity.
     report(&manager, &workspace, AgentState::Waiting).await;
     let id = workspace.id.clone();
     manager
@@ -129,12 +125,10 @@ async fn an_idle_agent_has_work_from_a_child_without_its_own_agent() {
     report(&manager, &parent, AgentState::Idle).await;
     watch_pr(&manager, &child).await;
     assert!(has_work(&manager, &mut following).await);
-    // Once the child reports its own agent, that agent receives the PR.
     report(&manager, &child, AgentState::Waiting).await;
     assert!(!has_work(&manager, &mut following).await);
 }
 
-/// Record the space `child` below `parent`.
 async fn place_below(manager: &Manager, child: &SpaceId, parent: &SpaceId) {
     let (child, parent) = (child.clone(), parent.clone());
     (manager.store)
@@ -198,7 +192,6 @@ async fn a_chats_agent_has_work_as_a_workspaces_does() {
     }
 }
 
-/// A heavy agent, which sleeps once it stays idle while the user is away.
 fn worker() -> shoal_protocol::executions::TrackedAgent {
     shoal_protocol::executions::TrackedAgent {
         mode: "worker".into(),
@@ -206,8 +199,6 @@ fn worker() -> shoal_protocol::executions::TrackedAgent {
     }
 }
 
-/// Run an agent that Shoal restores in the space `id` named `name`, which
-/// reports `state`.
 async fn run_agent(
     manager: &Manager,
     id: &SpaceId,
@@ -240,10 +231,6 @@ async fn run_agent(
     execution
 }
 
-/// The incident of #6135: a workspace below a chat, with a reviewer
-/// workspace of its own below it, waits on its assigned PR while the user
-/// is away, until Shoal puts its idle agent to sleep and the session of
-/// the wrapper that waits to restore it ends.
 #[tokio::test]
 async fn an_agent_put_to_sleep_keeps_the_machine_awake_for_its_open_pr() {
     let (temp, manager) = manager().await;
@@ -313,8 +300,6 @@ async fn an_agent_put_to_sleep_keeps_the_machine_awake_for_its_open_pr() {
     assert!(has_work(&manager, &mut following).await, "its wrapper gone");
 }
 
-/// Save the agent that `execution` runs in `workspace`, and queue its
-/// restore, as its wrapper does once an idle sleep stopped it.
 async fn pause(
     manager: &Manager,
     workspace: &crate::model::Workspace,

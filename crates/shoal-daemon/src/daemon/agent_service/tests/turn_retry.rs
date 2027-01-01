@@ -18,9 +18,6 @@ use crate::{
 };
 use shoal_protocol::space_names::SpaceSelector;
 
-/// A workspace whose connected `claude` agent runs in the returned
-/// execution, with `config` as the global config, and the receiver that
-/// keeps the agent's connection open.
 async fn agent(config: &str) -> Running {
     let (temp, manager) = manager().await;
     manager.publish_config(global_config(config));
@@ -34,8 +31,6 @@ async fn agent(config: &str) -> Running {
     (temp, manager, workspace, execution, connection)
 }
 
-/// Another workspace `name` of the repository with a connected `claude`
-/// agent, its execution and the receiver keeping its connection open.
 async fn another_agent(
     manager: &Manager,
     name: &str,
@@ -121,8 +116,6 @@ async fn report(manager: &Manager, workspace: &Workspace, execution: &str, state
         .unwrap();
 }
 
-/// Make the pending retry due now and deliver it.
-/// Deliver every pending retry, however far off it is due.
 async fn deliver_now(manager: &Manager) -> Option<UnixTime> {
     manager
         .agents
@@ -171,7 +164,6 @@ async fn a_finished_assignment_cancels_its_retry() {
         .await
         .unwrap();
     assert_eq!(retry(&manager, &workspace).await, None);
-    // Withdrawing completion does not bring the old retry back.
     manager
         .spaces
         .undo_space_done(&*manager, &SpaceSelector::id(&workspace.id))
@@ -249,11 +241,8 @@ async fn a_chats_failed_turn_waits_past_its_reset_until_the_chat_is_done() {
     assert_eq!(pending(), None);
 }
 
-/// Disk space left out of a restore's wait, as the restores of agents
-/// asleep while the user is away leave it in their own tests.
 const DISK_OFF: &str = "[machine.overload.disk]\nenabled = false\n";
 
-/// End the execution `id`, as once its wrapper leaves without restoring it.
 async fn end_execution(manager: &Manager, id: &ExecutionId) {
     let id = id.clone();
     (manager.store)
@@ -265,9 +254,6 @@ async fn end_execution(manager: &Manager, id: &ExecutionId) {
         .unwrap();
 }
 
-/// An agent put to sleep while its turn retry waits for a usage limit's
-/// reset sleeps for the limit and is restored to continue once the reset
-/// passes, its retry kept through the end of its execution.
 #[tokio::test]
 async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets() {
     let (_temp, manager, workspace, execution, connection) = agent(DISK_OFF).await;
@@ -341,7 +327,6 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
     let restored = state(manager.agents.queue_entries(&*manager).await.unwrap());
     assert_eq!(restored, crate::state::QueueState::Starting);
 
-    // The restored agent's turn failing again backs off further.
     let (restored, _restored_connection) = rerun(&manager, &workspace).await;
     report(&manager, &workspace, restored.as_str(), AgentState::Working).await;
     fail(
@@ -355,9 +340,6 @@ async fn an_agent_asleep_while_its_usage_limit_stands_is_restored_once_it_resets
     assert_eq!((again.attempt, again.delivered), (2, false));
 }
 
-/// `shoal resume` queues the restore of an agent asleep while its usage
-/// limit stands, whose wrapper waits to restore it, for a slot rather than
-/// an update, instead of refusing it as active, as in #5121.
 #[tokio::test]
 async fn resume_restores_an_agent_asleep_for_its_usage_limit() {
     let (_temp, manager, workspace, execution, connection) = agent(DISK_OFF).await;
@@ -398,7 +380,6 @@ async fn resume_restores_an_agent_asleep_for_its_usage_limit() {
     assert_eq!(restored, [(Some(execution), false)]);
 }
 
-/// The key a proxy with its own upstream and key reports for opus.
 fn gateway_opus() -> shoal_protocol::executions::LimitKey {
     shoal_protocol::executions::LimitKey {
         account: Some(shoal_protocol::executions::UpstreamAccount {
@@ -409,14 +390,9 @@ fn gateway_opus() -> shoal_protocol::executions::LimitKey {
     }
 }
 
-/// An agent put to sleep while its turn retry waits for its key's limit,
-/// as in #4491, gets neither its retry nor its restore while the key
-/// stands, and both once another agent's answer lifts it before its end.
 #[tokio::test]
 async fn an_agent_asleep_for_its_keys_limit_is_restored_once_the_key_lifts() {
     use shoal_protocol::executions::{ServiceLimit, UpstreamLimit};
-    // Without memory readings, the restore waits out no stagger after the
-    // other agent's start.
     let config = format!(
         "[machine]\nmax_heavy_agents = 2\n{DISK_OFF}[machine.overload.memory]\nenabled = false\n"
     );
@@ -487,8 +463,6 @@ async fn an_agent_asleep_for_its_keys_limit_is_restored_once_the_key_lifts() {
     assert_eq!(state().await, crate::state::QueueState::Starting);
 }
 
-/// A new execution of the connected `claude` agent in `workspace`, as a
-/// restore runs it, and the receiver keeping its connection open.
 async fn rerun(
     manager: &Manager,
     workspace: &Workspace,

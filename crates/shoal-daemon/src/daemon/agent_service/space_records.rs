@@ -1,4 +1,3 @@
-//! The spaces' records.
 use shoal_agents::daemon::{Done, Ready, SpaceRecords, SpaceStatus, Steps, Waiting};
 
 use super::AgentRecords;

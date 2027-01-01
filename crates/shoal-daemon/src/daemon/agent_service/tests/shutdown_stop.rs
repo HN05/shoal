@@ -78,7 +78,6 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         .unwrap();
     read_started(&mut connection).await;
 
-    // An agent stopped earlier whose restore is already in the queue.
     (manager.agents.seed_stopping(
         &*manager,
         &workspace.id,
@@ -120,7 +119,6 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         manager.gates.try_quiesce().is_none(),
         "an update must wait for the stop"
     );
-    // The wrapper saves its agent and requests the restore.
     (manager.agents.seed_stopping(
         &*manager,
         &workspace.id,
@@ -159,7 +157,6 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         .map(|n| n.message.as_str())
         .collect();
     assert_eq!(stopped.len(), 1, "{stopped:?}");
-    // The stopped agent stays stopped work with its request, not a last session.
     let saved = manager.agents.saved(&workspace.id).await.unwrap();
     assert_eq!(saved.agents.len(), 2);
     assert!(saved.sessions.is_empty());
@@ -169,8 +166,6 @@ async fn a_shutdown_stops_running_work_and_restores_it_only_once_cancelled() {
         "{requested:?}"
     );
 
-    // Both restores queue, but the queue starts them only once the shutdown
-    // is cancelled, the earlier first.
     let restores = async || {
         manager.agents.dispatch_queue(&*manager).await.unwrap();
         let entries = manager.agents.queue_entries(&*manager).await.unwrap();

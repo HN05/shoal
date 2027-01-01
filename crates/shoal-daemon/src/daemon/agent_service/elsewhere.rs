@@ -1,4 +1,3 @@
-//! The other machines' spaces, as the hub lists them.
 use anyhow::{Context as _, Result};
 use futures_util::future::BoxFuture;
 use shoal_agents::daemon::Elsewhere;
@@ -34,8 +33,6 @@ impl Elsewhere for Manager {
 }
 
 impl Manager {
-    /// What the machine that runs `listed` answers, as the user's, when
-    /// asked whether it is done as a blocker.
     async fn done_on_its_machine(&self, listed: &Listed) -> Result<bool> {
         let machine = (self.hub.other_machine(self, Some(listed.machine.as_str())))
             .await?

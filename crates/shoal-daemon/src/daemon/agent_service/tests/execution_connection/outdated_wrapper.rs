@@ -1,4 +1,3 @@
-//! The wake of an agent whose wrapper an upgrade left on another protocol.
 use super::restarts::{reattached_speaking, running};
 use super::*;
 use crate::daemon::test_support::overload::restart;
@@ -6,8 +5,6 @@ use crate::state::AgentState;
 use shoal_protocol::agent_ends::EndCause;
 use std::time::Duration;
 
-/// A message to the idle `agent` of a wrapper that reattached with an older
-/// protocol, once the daemon stopped the wrapper for it.
 struct Stopped {
     _root: tempfile::TempDir,
     upgraded: Arc<Manager>,
@@ -18,7 +15,6 @@ struct Stopped {
     cause: EndCause,
 }
 
-/// Its wrapper `asks` for the wake, or is stuck on an earlier one.
 async fn stopped_for_a_message((agent, resumable): (&str, bool), asks: bool) -> Stopped {
     let (root, manager) = manager().await;
     let (workspace, started, child) = running(&manager, root.path()).await;
@@ -120,7 +116,6 @@ async fn a_message_leaves_an_idle_acp_agent_under_an_outdated_wrapper_to_the_que
     let requested = agents.restore_requests_of(&stopped.workspace.id).await;
     let requested: Vec<_> = requested.into_iter().map(|(id, _)| id).collect();
     assert_eq!(requested, [stopped.execution]);
-    // Shoal undoes the stop on its own.
     let alerts = stopped.upgraded.notifications.list(false, 10).await;
     let alerts = alerts.unwrap();
     assert!(

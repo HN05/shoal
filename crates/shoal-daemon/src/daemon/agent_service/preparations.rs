@@ -1,4 +1,3 @@
-//! The preparations of workspaces that wait for what clears.
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;

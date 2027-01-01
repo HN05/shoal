@@ -1,4 +1,3 @@
-//! The permissions a caller gives the agents it starts.
 use crate::config::modes::ModeName;
 use crate::daemon::Manager;
 use crate::daemon::scope::Caller;

@@ -1,4 +1,3 @@
-//! The conversions that hand a space's agent over to its new place.
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;

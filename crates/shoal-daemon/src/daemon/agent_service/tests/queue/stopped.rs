@@ -19,12 +19,10 @@ use shoal_protocol::assignments::Done;
 use shoal_protocol::space_names::SpaceSelector;
 use std::collections::BTreeMap;
 
-/// The variables the restores of these tests start with.
 fn herdr() -> BTreeMap<String, String> {
     BTreeMap::from([("HERDR_ENV".into(), "1".into())])
 }
 
-/// Save the record of an agent stopped as `execution` in the space `id`.
 async fn stop(manager: &Manager, id: &SpaceId, execution: &str, record: &str) {
     let execution = ExecutionId::from(execution);
     (manager
@@ -34,7 +32,6 @@ async fn stop(manager: &Manager, id: &SpaceId, execution: &str, record: &str) {
     .unwrap();
 }
 
-/// Forget what `execution` saved, as a restore that took it does.
 async fn restored(manager: &Manager, execution: &str) {
     let execution = ExecutionId::from(execution);
     (manager.agents.forget_saved_for_test(manager, &[execution]))
@@ -44,7 +41,6 @@ async fn restored(manager: &Manager, execution: &str) {
 
 const STOPPED: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped"}"#;
 
-/// Save the record and restore request a signal stop leaves.
 async fn signal_stop(manager: &Manager, id: &SpaceId, execution: &str) {
     stop(manager, id, execution, STOPPED).await;
     (manager
@@ -54,7 +50,6 @@ async fn signal_stop(manager: &Manager, id: &SpaceId, execution: &str) {
     .unwrap();
 }
 
-/// The variables the restore requested for `execution` starts with.
 async fn requested(
     manager: &Manager,
     workspace: &Workspace,
@@ -92,7 +87,6 @@ async fn signal_stops_queue_their_restore_once_the_execution_has_ended() {
 
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
-    // Without a limit the daemon starts it at once, as its terminal would.
     assert_eq!(entries.len(), 1);
     assert_eq!(
         entries[0].execution.as_ref().map(ExecutionId::as_str),
@@ -100,7 +94,6 @@ async fn signal_stops_queue_their_restore_once_the_execution_has_ended() {
     );
     assert!(started(&entries[0].id));
     assert_eq!(requested(&manager, &open, "ended").await, None);
-    // The running execution, like a done workspace's agent, keeps its request.
     assert_eq!(
         requested(&manager, &open, running.as_str()).await,
         Some(herdr())
@@ -108,10 +101,8 @@ async fn signal_stops_queue_their_restore_once_the_execution_has_ended() {
     assert_eq!(requested(&manager, &done, "finished").await, Some(herdr()));
 }
 
-/// The record of an agent stopped between turns.
 const IDLE: &str = r#"{"agent":"claude","mode":"worker","stage":"stopped","turn":"idle"}"#;
 
-/// The queued entry restoring `execution`.
 async fn entry(manager: &Manager, execution: &str) -> QueueEntry {
     manager
         .agents
@@ -123,14 +114,11 @@ async fn entry(manager: &Manager, execution: &str) -> QueueEntry {
         .unwrap()
 }
 
-/// Why the agent of the workspace `name` is asleep and what wakes it.
 async fn asleep(manager: &Manager, name: &str) -> Option<Asleep> {
     let id = manager.named(name).await;
     manager.spaces.workspace(&id).await.unwrap().asleep
 }
 
-/// Restoring a done chat's agent withdraws the chat's completion, as it
-/// does a workspace's, so completion cleanup leaves the restored chat.
 #[tokio::test]
 async fn queueing_a_done_chats_restore_withdraws_its_completion() {
     let (temp, manager) = manager().await;
@@ -166,7 +154,6 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         stop(&manager, &workspace.id, execution.as_str(), record).await;
         workspaces.push(workspace);
     }
-    // The idle agents hold no slot, so the one stopped mid-turn takes it.
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     let working = entry(&manager, "working-agent").await;
     assert!(started(&working.id) && !working.waits_for_update());
@@ -175,7 +162,6 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         assert!(waiting.waits_for_update() && waiting.state == Queued);
     }
 
-    // Resuming one keeps its place, and it waits only for a slot.
     manager
         .agents
         .queue_stopped_restore(
@@ -187,8 +173,6 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
         .await
         .unwrap();
     assert!(!entry(&manager, "resumed-agent").await.waits_for_update());
-    // Shoal brings the idle one back on its own; the resumed one waits for
-    // its slot because the user asked for it.
     assert_eq!(
         asleep(&manager, "idle")
             .await
@@ -206,7 +190,6 @@ async fn a_signal_stopped_idle_agent_waits_for_an_update_unless_resumed() {
     assert!(started(&resumed.id));
     assert_eq!(entry(&manager, "idle-agent").await.state, Queued);
 
-    // An update for the idle agent restores it once a slot is free.
     manager
         .agents
         .consume_queue_entry(&resumed.id, &workspaces[1].id)
@@ -255,8 +238,6 @@ async fn a_queued_restore_of_an_idle_agent_keeps_its_workspace_from_no_cleanup()
         Err(crate::model::CleanupReason::Recovering)
     );
 
-    // An update gives the agent work, though no reading has found free disk
-    // space for the new configuration, which holds its restore back.
     manager.publish_config(global_config(""));
     manager
         .coordination
@@ -288,7 +269,6 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
     limit_globally(&manager, 1);
     let busy = create(&manager, &repo, "busy").await;
     let (_running, _connection) = connected_agent(&manager, &busy).await;
-    // A signal stop's request that dispatch has not queued yet.
     let signalled = create(&manager, &repo, "signalled").await;
     signal_stop(&manager, &signalled.id, "requested").await;
     manager
@@ -303,10 +283,8 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
     manager.agents.dispatch_queue(&*manager).await.unwrap();
     assert!(queue(&manager).await.is_empty());
     assert_eq!(requested(&manager, &signalled, "requested").await, None);
-    // The record stays, naming the stop that cancelled its restore.
     assert_eq!(cause(&manager, "requested").await, Some(EndCause::UserStop));
 
-    // A restore waiting when its assignment is done is cancelled.
     let finished = create(&manager, &repo, "finished").await;
     stop(&manager, &finished.id, "waiting", STOPPED).await;
     manager
@@ -333,8 +311,6 @@ async fn a_stop_or_completion_keeps_stopped_agents_down() {
     assert_eq!(cause(&manager, "waiting").await, Some(EndCause::WorkDone));
 }
 
-/// Cancelling a stopped agent's restore in the queue names that
-/// cancellation in its record.
 #[tokio::test]
 async fn a_restore_cancelled_in_the_queue_names_its_cancellation() {
     let (temp, manager) = manager().await;
@@ -358,14 +334,10 @@ async fn a_restore_cancelled_in_the_queue_names_its_cancellation() {
     );
 }
 
-/// The cause the record of the agent stopped as `execution` names; none
-/// without a record.
 async fn cause(manager: &Manager, execution: &str) -> Option<EndCause> {
     manager.agents.saved_record(&execution.into()).await?.cause
 }
 
-/// Whether the view shows the sleeping agent of the space `id` waiting for
-/// healthy readings.
 async fn viewed_readings(manager: &Manager, id: &SpaceId) -> Option<bool> {
     let current = manager.view.current().await.unwrap();
     (current.records.members()).find_map(|member| match &member.record {
@@ -376,8 +348,6 @@ async fn viewed_readings(manager: &Manager, id: &SpaceId) -> Option<bool> {
     })
 }
 
-/// A config change commits nothing, so the view derives a sleeping agent's
-/// record again on its own, a while after its last change.
 #[tokio::test]
 async fn the_view_shows_a_sleeping_agent_under_the_recovery_config_it_takes() {
     let (temp, manager) = manager().await;

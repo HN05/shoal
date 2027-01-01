@@ -1,4 +1,3 @@
-//! What opens a workspace for an agent the queue admits.
 use crate::daemon::Manager;
 use crate::model::OpenedWorkspace;
 use crate::model::Space;

@@ -1,4 +1,3 @@
-//! The scope tokens of spaces' agents.
 use shoal_agents::daemon::ScopeRecords;
 
 use super::AgentRecords;

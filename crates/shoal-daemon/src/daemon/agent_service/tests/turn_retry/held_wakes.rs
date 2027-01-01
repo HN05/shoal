@@ -4,8 +4,6 @@ use shoal_protocol::links::Updates;
 
 use super::*;
 
-/// An agent whose rate-limited turn waits to be retried past `reset`,
-/// with Shoal's alert queued meanwhile.
 async fn limited_with_alert(reset: UnixTime) -> Running {
     let running = agent("").await;
     let (_, manager, workspace, execution, _) = &running;
@@ -18,12 +16,10 @@ async fn limited_with_alert(reset: UnixTime) -> Running {
     running
 }
 
-/// A reset an hour off, past any wait of the test.
 fn in_an_hour() -> UnixTime {
     now() + secs(60 * 60)
 }
 
-/// A reset too near for a usage limit, past any wait of the test.
 fn in_ten_minutes() -> UnixTime {
     now() + secs(10 * 60)
 }
@@ -32,8 +28,6 @@ async fn queue(manager: &Manager, workspace: &Workspace, sender: Sender, text: &
     queue_about(manager, workspace, sender, About::default(), text).await;
 }
 
-/// Queue `text` from `sender`, about the space `about` names, to wake the
-/// agent.
 async fn queue_about(
     manager: &Manager,
     workspace: &Workspace,
@@ -51,8 +45,6 @@ async fn queue_about(
         .unwrap();
 }
 
-/// The wake hook's wait for the agent of `workspace`, which a newer wait
-/// or delivery would supersede.
 fn wake_wait(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
@@ -60,7 +52,6 @@ fn wake_wait(
     let (manager, selector) = (manager.clone(), SpaceSelector::id(&workspace.id));
     tokio::spawn(async move {
         let wait = manager.links.wait_space_updates(&*manager, &selector);
-        // A hang guard, never the behavior tested.
         guard("the wake wait", wait).await.unwrap()
     })
 }
@@ -95,8 +86,6 @@ async fn an_alert_waits_for_the_retry_of_a_rate_limited_turn() {
     );
 }
 
-/// A message from `sender`, about the space `about` names, wakes an agent
-/// whose retry waits for its limit, with the alert the retry held.
 async fn a_message_wakes_an_agent_whose_retry_waits(
     running: Running,
     sender: Sender,
@@ -116,8 +105,6 @@ async fn a_user_message_wakes_an_agent_whose_retry_waits() {
     a_message_wakes_an_agent_whose_retry_waits(running, Sender::User, About::default()).await;
 }
 
-/// No other profile may take the agent, so a turn would meet the usage
-/// limit again.
 #[tokio::test]
 async fn a_user_message_waits_out_a_usage_limit_no_other_profile_can_take() {
     let (_temp, manager, workspace, _execution, _connection) =
@@ -132,7 +119,6 @@ async fn a_user_message_waits_out_a_usage_limit_no_other_profile_can_take() {
     assert!(!waiting(&manager, &workspace).await);
 }
 
-/// A coordinator's message wakes it as the user's does, as in #5121.
 #[tokio::test]
 async fn a_coordinators_message_wakes_an_agent_whose_retry_waits() {
     let running = limited_with_alert(in_an_hour()).await;

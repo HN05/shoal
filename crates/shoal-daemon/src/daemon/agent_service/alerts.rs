@@ -1,4 +1,3 @@
-//! The alerts that tell of agents.
 use crate::daemon::Manager;
 use crate::daemon::alerts::About;
 use crate::daemon::notifications::AlertKind;

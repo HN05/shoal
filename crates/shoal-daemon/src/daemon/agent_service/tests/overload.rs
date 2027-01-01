@@ -1,9 +1,3 @@
-//! A reload's change to overload protection, which the daemon's config
-//! publication makes the agents' recovery start over for.
-
-/// Publish a calm config, then `tighten` it once recovery is ready: the
-/// reload withdraws readiness before any agent can use it. The monitor's
-/// tests cover the new window it then waits for.
 async fn a_reload_withdraws_readiness(tighten: fn(&mut crate::config::Config)) {
     let (_root, manager) = crate::daemon::test_support::manager().await;
     let calm = || {

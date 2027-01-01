@@ -1,4 +1,3 @@
-//! The threads spaces open.
 use shoal_agents::daemon::ThreadRecords;
 
 use super::AgentRecords;

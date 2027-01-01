@@ -64,7 +64,6 @@ impl Host for FakeHost {
     }
     fn sessions<'a>(&'a self, _: &'a Path) -> BoxFuture<'a, Result<Vec<Session>>> {
         Box::pin(async {
-            // Herdr labels no panes, so discovery finds none.
             if self.name == Some(HostName::Herdr) {
                 return Ok(Vec::new());
             }
@@ -99,8 +98,6 @@ impl Host for FakeHost {
             {
                 return Ok(());
             }
-            // A Rex block or a Herdr pane carries no labels: the daemon's
-            // record proves it Shoal's.
             let owned = matches!(self.name, Some(HostName::Rex | HostName::Herdr))
                 || match owner {
                     crate::sessions::Owner::Space(space) => self
@@ -148,8 +145,6 @@ async fn fixture_for(
     Ok((root, manager, workspace, hosts.remove(0)))
 }
 
-/// A workspace whose daemon closes sessions through a fake host of each
-/// of `names`.
 async fn fixture_with(
     names: &[&'static str],
 ) -> Result<(
@@ -316,13 +311,11 @@ async fn demos_close_their_session_after_completion_or_verified_forgetting() -> 
             if disconnected {
                 let execution = started.plan.id.clone();
                 drop(started);
-                // Disconnected stop paths call this after proving processes stopped.
                 manager
                     .agents
                     .forget_execution(&*manager, &execution)
                     .await?;
             } else {
-                // Unknown process state must leave the session open for recovery.
                 assert!(
                     !manager
                         .agents
@@ -588,8 +581,6 @@ async fn failed_execution_deletion_does_not_commit_a_pending_close() -> Result<(
     Ok(())
 }
 
-/// A Rex host whose `remaining` blocks are open, with `owned` recorded as
-/// Shoal's for the workspace.
 async fn rex_fixture(
     owned: &[&str],
 ) -> Result<(tempfile::TempDir, Arc<Manager>, Workspace, Arc<FakeHost>)> {
@@ -607,8 +598,6 @@ async fn rex_fixture(
     Ok((root, manager, workspace, host))
 }
 
-/// Start the chat `name` of `workspace`'s repository running in `place`,
-/// with a sleep standing in for its agent.
 async fn chat_in(
     manager: &std::sync::Arc<Manager>,
     workspace: &Workspace,
@@ -635,8 +624,6 @@ async fn a_chats_removal_closes_the_places_shoal_created_that_it_runs_in() -> Re
         host.add(block, workspace.id.as_str())?;
     }
     let mut chats = Vec::new();
-    // Shoal opened one block for its chat, and a workspace's block and the
-    // user's own each run another.
     for (name, block, owned) in [
         ("opener", "opened", true),
         ("taker", "taken", false),
@@ -648,7 +635,6 @@ async fn a_chats_removal_closes_the_places_shoal_created_that_it_runs_in() -> Re
         };
         chats.push(chat_in(&manager, &workspace, name, place).await?);
     }
-    // The workspace's end leaves the block its chat took.
     manager
         .agents
         .close_owned_places(&*manager, Some(workspace.id.clone()))
@@ -675,7 +661,6 @@ async fn a_chat_that_fails_to_start_leaves_its_place_as_it_found_it() -> Result<
     let (_root, manager, workspace, host) = rex_fixture(&["taken"]).await?;
     host.add("taken", workspace.id.as_str())?;
     host.add("opened", workspace.id.as_str())?;
-    // A temporary directory Shoal does not own keeps chats from starting.
     let directory = (manager
         .repositories
         .repository(workspace.repository_id())

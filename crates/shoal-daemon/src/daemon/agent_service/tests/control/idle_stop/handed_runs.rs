@@ -5,17 +5,13 @@ use shoal_ids::run_ids::RunId;
 use shoal_protocol::handed_runs::{RunOutput, RunResult};
 use shoal_store::test_support::refusals::{self, Refusal};
 
-/// A run its runner holds, the files of its output, and the runner's exit.
 type Handed = (RunId, RunOutput, RunnerExit);
 
-/// What a runner of a command that succeeded reports.
 const PASSED: RunResult = RunResult {
     code: 0,
     seconds: 1,
 };
 
-/// Offer a run of `true` in `target` to a fake runner, which runs until
-/// stopped, as a process of the agent `execution` runs in `workspace` asks.
 async fn offer_run(
     manager: &Manager,
     (workspace, execution): (&Workspace, &StartedExecution),
@@ -47,8 +43,6 @@ async fn offer_run(
     handed.map(|(started, exit)| (started.run, started.output, exit))
 }
 
-/// Hand a run of `true` in `workspace` to a fake runner, as a process of
-/// the agent `execution` runs asks.
 async fn handed_run(
     manager: &Manager,
     workspace: &Workspace,
@@ -58,17 +52,14 @@ async fn handed_run(
         .expect("an agent's run goes to a runner")
 }
 
-/// Once a stop ends a fake runner.
 async fn stopped(exit: RunnerExit) {
     guard("the runner's stop", exit).await;
 }
 
-/// End `run` in `workspace` as its runner reports.
 async fn end_handed_run(manager: &Manager, workspace: &Workspace, run: RunId) {
     report_end(manager, workspace, run).await.unwrap();
 }
 
-/// Report the end of `run` in `workspace` as its runner does.
 async fn report_end(manager: &Manager, workspace: &Workspace, run: RunId) -> anyhow::Result<()> {
     let runner = Caller::of_space(workspace.id.clone());
     (manager.agents)
@@ -76,7 +67,6 @@ async fn report_end(manager: &Manager, workspace: &Workspace, run: RunId) -> any
         .await
 }
 
-/// The messages that report a command's end, once one arrives.
 async fn first_command_ends(manager: &Manager, workspace: &Workspace) -> Vec<String> {
     let ended = async {
         loop {
@@ -90,7 +80,6 @@ async fn first_command_ends(manager: &Manager, workspace: &Workspace) -> Vec<Str
     guard("the run's end", ended).await
 }
 
-/// The unread messages of `workspace`'s agent that report a command's end.
 async fn command_ends(manager: &Manager, workspace: &Workspace) -> Vec<String> {
     let selector = SpaceSelector::id(&workspace.id);
     let messages = manager.agents.agent_messages(manager, &selector).await;
@@ -100,7 +89,6 @@ async fn command_ends(manager: &Manager, workspace: &Workspace) -> Vec<String> {
         .collect()
 }
 
-/// Whether the restore of `workspace`'s agent starts.
 async fn restore_starts(manager: &Manager, workspace: &Workspace) -> bool {
     manager.agents.dispatch_queue(manager).await.unwrap();
     let entries = manager.agents.queue_entries(manager).await.unwrap();
@@ -143,7 +131,6 @@ async fn an_agent_asleep_while_its_command_waits_is_restored_by_the_command_s_en
         *execution.stop.borrow(),
         "an agent its command keeps waiting sleeps"
     );
-    // The agent's stop ends the client it ran, which cancels nothing.
     drop(leave);
     assert_eq!(follower.await.unwrap(), None);
     manager
@@ -151,7 +138,6 @@ async fn an_agent_asleep_while_its_command_waits_is_restored_by_the_command_s_en
         .queue_agent_restore(&*manager, &execution.plan.id)
         .await
         .unwrap();
-    // Its wrapper went without restoring it, and its execution ended.
     let ended = execution.plan.id.clone();
     (manager.store)
         .write(move |db| {
@@ -192,7 +178,6 @@ async fn a_result_its_client_received_after_the_turn_reaches_the_agent_put_to_sl
                 .unwrap()
         })
     };
-    // The client follows before the run ends, so the result goes to it.
     while !manager.agents.handed_run_followed(&run) {
         tokio::task::yield_now().await;
     }
@@ -297,7 +282,6 @@ async fn a_starting_daemon_ends_a_run_whose_runner_is_gone_without_a_result() {
         .await
         .unwrap();
     let (workspace, execution) = agent(&manager, &repo.id, "earlier", IDLE).await;
-    // The fake runner dies with the daemon that waited on it.
     let (_run, _output, exit) = handed_run(&manager, &workspace, &execution).await;
     drop(exit);
 
@@ -317,8 +301,6 @@ async fn a_starting_daemon_ends_a_run_with_the_result_its_runner_wrote() {
         .await
         .unwrap();
     let (workspace, execution) = agent(&manager, &repo.id, "earlier", IDLE).await;
-    // The command passed while the daemon was away, and its runner gave up
-    // reporting it.
     let (_run, output, exit) = handed_run(&manager, &workspace, &execution).await;
     shoal_core::run_results::write(&output.result(), PASSED).unwrap();
     drop(exit);
@@ -343,8 +325,6 @@ async fn a_run_whose_end_the_store_refused_ends_once_the_store_takes_it() {
     let full = Refusal::of(&["handed_runs"], "disk full");
     full.impose_in(&manager.store).await.unwrap();
 
-    // The runner writes its result, the store refuses its report, and it
-    // exits.
     shoal_core::run_results::write(&output.result(), PASSED).unwrap();
     let reported = report_end(&manager, &workspace, run.clone()).await;
     assert!(reported.is_err());

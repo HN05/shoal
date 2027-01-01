@@ -22,12 +22,10 @@ use shoal_protocol::space_names::SpaceSelector;
 use std::collections::HashMap;
 use std::time::Duration;
 
-/// How a test workspace keeps its agent.
 #[derive(Clone, Copy)]
 struct Setup {
     state: AgentState,
     recover: bool,
-    /// The mode its agent runs in.
     mode: &'static str,
 }
 
@@ -37,19 +35,14 @@ const IDLE: Setup = Setup {
     mode: "worker",
 };
 
-/// A time once the wait of an agent the user is not engaged with has
-/// passed, whose wait is seconds.
 fn later() -> UnixTime {
     UnixTime::now() + Duration::from_secs(60)
 }
 
-/// When the turn of the agent `execution` runs ended, as its idle report
-/// recorded it.
 async fn turn_end(manager: &Manager, execution: &StartedExecution) -> UnixTime {
     manager.agents.reported_turns().await.unwrap()[&execution.plan.id].since
 }
 
-/// A workspace named `name` whose agent `setup` describes.
 async fn agent(
     manager: &Manager,
     repository_id: &RepositoryId,
@@ -188,8 +181,6 @@ async fn a_turn_that_starts_between_the_choice_and_the_stop_keeps_the_agent() {
     let id = execution.plan.id.clone();
     let chosen = chosen_away(&manager, &id).await;
     let turns = manager.agents.agent_turns().await.unwrap();
-    // A whole turn passes after the turns were read, so they show the agent
-    // idle as it was when it was chosen.
     for state in [AgentState::Working, AgentState::Idle] {
         manager
             .agents
@@ -231,8 +222,6 @@ async fn an_interaction_between_the_choice_and_the_stop_keeps_the_agent() {
     assert!(manager.agents.agent_overload(&id).await.is_none());
 }
 
-/// Report `change` to the subagents of the agent `execution` runs in
-/// `workspace`.
 async fn subagent(
     manager: &Manager,
     workspace: &Workspace,
@@ -325,7 +314,6 @@ async fn a_wake_after_an_idle_stop_leaves_its_update_for_the_restore() {
         .await
         .unwrap();
     assert!(*execution.stop.borrow());
-    // An update restores it, not recovery.
     assert!(!manager.agents.saved_record(&id).await.unwrap().for_load);
     let woken = manager
         .agents
@@ -347,7 +335,6 @@ async fn a_wake_after_a_recorded_stop_records_no_turn() {
     let (workspace, execution) = agent(&manager, &repo.id, "held", IDLE).await;
     let id = execution.plan.id.clone();
     let before = manager.agents.reported_turns().await.unwrap()[&id];
-    // The stop is recorded but has not reached the wrapper yet.
     let protection = Protection::idle(EndCause::IdleSleep);
     assert!(
         manager
@@ -392,8 +379,6 @@ async fn an_idle_stop_after_a_wake_keeps_the_agent() {
     assert!(!*execution.stop.borrow());
 }
 
-/// The sweep's choice to stop `execution` as idle with the user away, in
-/// the turn it reports now.
 async fn chosen_away(manager: &Manager, execution: &ExecutionId) -> HashMap<ExecutionId, Chosen> {
     let stop = Chosen {
         protection: Protection::idle(EndCause::IdleSleep),
@@ -485,8 +470,6 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .await
             .unwrap()
     );
-    // A message waits for its restore, which starts its turn however the
-    // space clears.
     let waiting = manager
         .agents
         .agent_messages(&*manager, &selector)
@@ -497,8 +480,6 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .iter()
             .any(|message| message.message == shoal_agents::queue::blockers::STOPPED_BLOCKED)
     );
-    // Its waiting restore keeps the workspace from cleanup, unlike an idle
-    // agent's, even with no update left waiting for it.
     let ids = waiting
         .iter()
         .map(shoal_protocol::alerts::MarkedAlert::of)
@@ -527,8 +508,6 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .is_empty()
     );
     drop(link);
-    // Neither its stop's own notice nor an idle reminder makes its restore
-    // due; a waking alert does, while the space is still blocked.
     manager.publish_config(crate::daemon::test_support::global_config(
         "[machine.overload.disk]\nenabled = false",
     ));
@@ -569,7 +548,6 @@ async fn a_blocked_agent_stops_once_its_turn_ends_and_waits_for_the_space_to_cle
             .await
             .unwrap()
     );
-    // `shoal resume` restores it now, telling it what still blocks it.
     let entries = manager.agents.queue_entries(&*manager).await.unwrap();
     assert_eq!(entries[0].blockers, ["https://github.com/team/app/pull/8"]);
     manager
@@ -616,8 +594,6 @@ async fn a_restored_blocked_agent_answers_its_waking_alert_before_it_stops_again
         .register(repo.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    // Restored, it reports itself idle before its first prompt reads the
-    // alert that restored it.
     let (workspace, execution) = agent(&manager, &repo.id, "blocked", IDLE).await;
     let selector = SpaceSelector::id(&workspace.id);
     let change = ProgressChange::AddBlocker {
@@ -659,8 +635,6 @@ async fn a_restored_blocked_agent_answers_its_waking_alert_before_it_stops_again
     );
 }
 
-/// An idle chat whose agent runs in `mode`, in a repository under `root`
-/// with a heavy chat mode `pair`, and its agent's execution.
 async fn idle_chat(
     manager: &std::sync::Arc<Manager>,
     root: &std::path::Path,
@@ -683,7 +657,6 @@ async fn idle_chat(
         .start_chat(repo.id.into(), "talk".into(), "claude".into(), None)
         .await
         .unwrap();
-    // Stopped, so the execution registered below is its agent.
     manager.agents.end_executions(&**manager, &chat.id).await;
     let execution = manager
         .agents
@@ -720,8 +693,6 @@ async fn idle_chat(
     (chat, execution)
 }
 
-/// A blocked chat's idle agent stops as a workspace's does, its wrapper
-/// waiting to restore it in place once the space clears.
 #[tokio::test]
 async fn a_blocked_chats_idle_agent_stops_until_its_space_clears() {
     use shoal_protocol::progress::ProgressChange;
@@ -757,13 +728,11 @@ async fn a_blocked_chats_idle_agent_stops_until_its_space_clears() {
     );
 }
 
-/// Why Shoal stopped the agent of `execution`, while it waits to restore.
 async fn stop_reason(manager: &Manager, execution: &StartedExecution) -> Option<EndCause> {
     let protection = manager.agents.agent_overload(&execution.plan.id).await;
     protection.map(|protection| protection.cause)
 }
 
-/// Report a turn of the agent `execution` runs in `workspace`, ending now.
 async fn turn(manager: &Manager, workspace: &Workspace, execution: &StartedExecution) {
     for state in [AgentState::Working, AgentState::Idle] {
         let id = Some(execution.plan.id.clone());
@@ -779,9 +748,6 @@ async fn turn(manager: &Manager, workspace: &Workspace, execution: &StartedExecu
     }
 }
 
-/// An agent the user is engaged with waits for them as long as
-/// `[sleep] max_wait_minutes` allows without a reply time to go by, then
-/// sleeps; a turn after that without them waits only seconds.
 #[tokio::test]
 async fn an_engaged_user_keeps_the_agent_until_they_stop_replying() {
     let (root, manager) = manager().await;
@@ -811,7 +777,6 @@ async fn an_engaged_user_keeps_the_agent_until_they_stop_replying() {
         .unwrap();
     assert!(*execution.stop.borrow());
 
-    // A turn an update starts finds the user still away.
     let (workspace, execution) = agent(&manager, &repo.id, "updated", IDLE).await;
     (manager.agents.record_interaction(&workspace.id, earlier))
         .await
@@ -826,7 +791,6 @@ async fn an_engaged_user_keeps_the_agent_until_they_stop_replying() {
     assert!(*execution.stop.borrow(), "the user stopped replying");
 }
 
-/// `[sleep] enabled = false` keeps idle agents running.
 #[tokio::test]
 async fn sleep_can_be_disabled() {
     let (root, manager) = manager().await;
@@ -848,9 +812,6 @@ async fn sleep_can_be_disabled() {
     assert!(!*execution.stop.borrow());
 }
 
-/// An asleep agent's timer keeps its waiting restore from counting as an
-/// idle agent's, which keeps the workspace from cleanup, and makes the
-/// restore due once it fires.
 #[tokio::test]
 async fn an_asleep_agents_timer_keeps_its_workspace_and_restores_it() {
     let (root, manager) = manager().await;
@@ -910,7 +871,6 @@ async fn an_asleep_agents_timer_keeps_its_workspace_and_restores_it() {
     assert!(due.await.unwrap());
 }
 
-/// A light workspace agent that sleeps only stops its idle wakes.
 #[tokio::test]
 async fn a_light_agent_that_sleeps_keeps_running() {
     let (root, manager) = manager().await;
@@ -957,7 +917,6 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
         .register(repo.to_str().unwrap().into(), None, None)
         .await
         .unwrap();
-    // Sleep is off, so only making room puts agents to sleep.
     (manager.write_local_config(&repo.id, Some("[sleep]\nenabled = false\n".into())))
         .await
         .unwrap();
@@ -983,7 +942,6 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
         .record_interaction(&engaged.id, UnixTime::now()))
     .await
     .unwrap();
-    // Without queued work, nothing sleeps for room.
     manager
         .agents
         .stop_idle_agents(&*manager, later())
@@ -1023,9 +981,6 @@ async fn an_agent_the_user_is_away_from_sleeps_to_make_room_for_queued_work() {
     assert!(!*with_user.stop.borrow(), "the user is engaged with it");
 }
 
-/// An idle agent with a working agent below it stays running when queued
-/// work waits for room, so a coordinator never sleeps while its children
-/// work.
 #[tokio::test]
 async fn an_agent_with_a_working_agent_below_it_does_not_sleep_for_room() {
     let (root, manager) = manager().await;
@@ -1072,8 +1027,6 @@ async fn an_agent_with_a_working_agent_below_it_does_not_sleep_for_room() {
     assert!(!*worker.stop.borrow());
 }
 
-/// A restore that waits for a heavy slot on a machine that has none puts no
-/// idle agent to sleep, since no sleep frees one.
 #[tokio::test]
 async fn no_agent_sleeps_for_a_slot_the_machine_does_not_have() {
     let (root, manager) = manager().await;
@@ -1105,9 +1058,6 @@ async fn no_agent_sleeps_for_a_slot_the_machine_does_not_have() {
     assert!(!*away.stop.borrow());
 }
 
-/// The agent of a new workspace `name`, put to sleep as idle while the user
-/// is away, its restore queued as its wrapper queues it, with disk space
-/// left out of the restore's wait.
 async fn asleep_while_away(
     manager: &Manager,
     repository_id: &RepositoryId,
@@ -1131,8 +1081,6 @@ async fn asleep_while_away(
     (workspace, execution)
 }
 
-/// A comment on the PR of an agent asleep while the user is away restores
-/// it, handed to its waiting wrapper over the wrapper's link.
 #[tokio::test]
 async fn a_pr_comment_restores_an_agent_asleep_while_away_through_its_wrapper() {
     let (root, manager) = manager().await;
@@ -1164,8 +1112,6 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_through_its_wrapper() 
     assert_eq!(grant.unwrap(), crate::daemon::agent_queue::Grant::Update);
 }
 
-/// Once the wrapper of an agent asleep while the user is away is gone, a
-/// comment on its PR has the daemon restore it in a new place.
 #[tokio::test]
 async fn a_pr_comment_restores_an_agent_asleep_while_away_whose_wrapper_is_gone() {
     let (root, manager) = manager().await;
@@ -1176,7 +1122,6 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_whose_wrapper_is_gone(
         .await
         .unwrap();
     let (workspace, execution) = asleep_while_away(&manager, &repo.id, "away").await;
-    // Its wrapper went without restoring it, and its execution ended.
     let ended = execution.plan.id.clone();
     (manager.store)
         .write(move |db| {
@@ -1200,7 +1145,6 @@ async fn a_pr_comment_restores_an_agent_asleep_while_away_whose_wrapper_is_gone(
     assert_eq!(started.0, crate::state::QueueState::Starting);
 }
 
-/// Set when the workspace's prompt cache expires, `offset` seconds from now.
 async fn cache_expires_in(manager: &Manager, workspace: &Workspace, offset: i64) {
     let id = workspace.id.clone();
     manager

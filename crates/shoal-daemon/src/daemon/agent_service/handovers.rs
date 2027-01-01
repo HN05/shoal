@@ -1,5 +1,3 @@
-//! The hub, through which the user walking away or pausing the machine hands
-//! this machine's spaces over, and which a shutdown tells it goes dark.
 use std::collections::HashSet;
 
 use futures_util::future::BoxFuture;
@@ -22,7 +20,6 @@ impl Handovers for Manager {
         leaving: Leaving,
     ) -> BoxFuture<'_, Vec<(Space, Handed)>> {
         Box::pin(async move {
-            // A CI job's space belongs to this machine's runner.
             let jobs = self.runner.job_spaces().await;
             let handing = (&handing, &jobs);
             let handed = self.hub.hand_over(self, deadline, handing, leaving).await;

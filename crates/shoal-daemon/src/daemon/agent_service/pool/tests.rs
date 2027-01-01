@@ -3,7 +3,6 @@ use shoal_protocol::launches::Launch;
 use super::*;
 use crate::daemon::test_support::{configure, manager, repository};
 
-/// A start pooled on an issue labelled `hotfix`, which names no mode.
 fn labelled_start() -> PooledTask {
     let mut task = shoal_protocol::test_support::pooled_task("start", 4, "laptop", (None, 10));
     task.work = PooledWork::Start {
@@ -39,9 +38,6 @@ async fn a_pooled_start_takes_the_mode_its_labels_call_for_under_this_machine_s_
     assert_eq!(mode, Some(ModeName::from("hotfix")));
 }
 
-/// A space handed over weighs as the mode its agent ran in on the machine
-/// it left, so a heavy agent takes a heavy slot where the default mode is
-/// light.
 #[tokio::test]
 async fn a_space_handed_over_takes_the_mode_its_start_names() {
     let (_root, manager) = manager().await;

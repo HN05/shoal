@@ -1,4 +1,3 @@
-//! The leases executions and agents hold.
 use crate::daemon::Manager;
 use anyhow::Result;
 use futures_util::future::BoxFuture;

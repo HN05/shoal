@@ -21,7 +21,6 @@ fn ended_turn() -> Report {
     }
 }
 
-/// How many failed state reports Shoal told the user of.
 async fn failures(manager: &Manager) -> usize {
     let notifications = manager.notifications.list(true, 50).await.unwrap();
     (notifications.into_iter())
@@ -68,7 +67,6 @@ async fn a_chats_lost_report_counts_only_from_the_agent_it_runs() {
     Sending::keep(&manager.paths, &chat.id, ended_turn(), first)
         .unwrap()
         .failed("refused".into());
-    // A restore runs another agent.
     manager.agents.end_executions(&*manager, &chat.id).await;
     let chat = manager.spaces.find_space(&chat.id).await.unwrap().unwrap();
     assert!(chat.worktree().is_none());
@@ -77,8 +75,6 @@ async fn a_chats_lost_report_counts_only_from_the_agent_it_runs() {
     manager.run_chat_agent(restored, None).await.unwrap();
     manager.agents.recover_lost_reports(&*manager).await;
 
-    // The state ended with the agent, and the earlier agent's report does
-    // not count for the one running now.
     assert_eq!(current(manager.clone(), chat.id.clone()).await, None);
     assert_eq!(failures(&manager).await, 2);
 }
