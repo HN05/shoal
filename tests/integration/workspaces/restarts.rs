@@ -1,6 +1,7 @@
 use super::chats::start_test_chat;
 use super::zmx::{wait_zmx_sessions_ended, zmx_calls};
 use super::*;
+use serde_json::json;
 
 #[test]
 fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
@@ -41,7 +42,7 @@ fn restart_starts_the_agent_in_a_new_wrapper_where_the_old_one_could_not() {
     wait_until("agent to start", || path.join("agent-started").exists());
     let old = wait_registered_execution(&fixture, "renewed")["id"].clone();
 
-    let restarted = fixture.ok(&["restart", &fixture.id("renewed")]);
+    let restarted = fixture.ok(&["restart", &fixture.id("renewed"), "--now"]);
     let [agent_restarted] = restarted["restarted"].as_array().unwrap().as_slice() else {
         panic!("expected one restarted agent: {restarted}");
     };
@@ -137,6 +138,226 @@ fn restart_restores_a_chat_in_a_new_place() {
     wait_zmx_sessions_ended(&home);
 }
 
+/// Each launch counts itself in `launches`, leaves its arguments in
+/// `args-<number>` and reports the session it resumes or one of its own, then
+/// each state written to `report`.
+const COUNTED_AGENT: &str = r#"n=$(($(cat "$HOME/launches" 2>/dev/null || echo 0) + 1))
+session="session-$n"
+resumes=
+for arg in "$@"; do
+    [ -z "$resumes" ] || session=$arg
+    resumes=
+    [ "$arg" != --resume ] || resumes=1
+done
+printf '%s\n' "$@" > "$HOME/args-$n"
+printf '{"session_id":"%s"}' "$session" | 'SHOAL' internal agent-state idle >/dev/null || exit 3
+echo "$n" > "$HOME/launches"
+trap 'exit 0' TERM
+while :; do
+    if [ -e "$HOME/report" ]; then
+        printf '{"session_id":"%s"}' "$session" | 'SHOAL' internal agent-state "$(cat "$HOME/report")" >/dev/null || exit 4
+        rm "$HOME/report"
+    fi
+    sleep 0.1
+done
+"#;
+
+/// The arguments of an agent's launch, once it has reported its session.
+fn counted_launch(home: &Path, number: usize) -> String {
+    wait_until("the agent's launch", || {
+        let launches = fs::read_to_string(home.join("launches")).unwrap_or_default();
+        launches.trim() == number.to_string()
+    });
+    fs::read_to_string(home.join(format!("args-{number}"))).unwrap()
+}
+
+fn report_state(home: &Path, state: &str) {
+    fs::write(home.join("next-report"), state).unwrap();
+    fs::rename(home.join("next-report"), home.join("report")).unwrap();
+    wait_until("the agent's report", || !home.join("report").exists());
+}
+
+#[test]
+fn a_restart_waits_for_the_turn_until_it_ends_or_another_replaces_it() {
+    let mut fixture = Fixture::with_config(Some(&format!(
+        "{UNLIMITED_AGENTS}[agents.profiles.claude]\ncommand = ['sh', './agent.sh']\n",
+    )));
+    let home = fixture.root.path().to_owned();
+    install_test_script(home.join("bin/zmx"), PASSTHROUGH_ZMX);
+    let workspace = fixture.add("busy");
+    let path = Path::new(workspace["path"].as_str().unwrap()).to_owned();
+    fs::write(
+        path.join("agent.sh"),
+        COUNTED_AGENT.replace("SHOAL", support::shoal_binary()),
+    )
+    .unwrap();
+    let busy = fixture.id("busy");
+    let mut agent = fixture
+        .command()
+        .args(["start", "--in", &busy, "--here", "--agent", "claude"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    counted_launch(&home, 1);
+    let restart =
+        |fixture: &Fixture, args: &[&str]| fixture.ok(&[&["restart", &busy][..], args].concat());
+    let waits_for_turn = |answer: &Value| {
+        assert_eq!(answer["restarted"], json!([]), "{answer}");
+        assert_eq!(answer["pending"][0]["waits"]["kind"], "turn", "{answer}");
+    };
+    let task = json!({"fresh": true, "prompt": "Check disk usage"});
+
+    report_state(&home, "working");
+    let mut asked = fixture
+        .command()
+        .args(["--json", "restart", &busy, "--fresh", "--prompt", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(&mut asked.stdin.take().unwrap(), b"Check disk usage").unwrap();
+    let asked = asked.wait_with_output().unwrap();
+    assert!(asked.status.success(), "{}", printed(&asked));
+    waits_for_turn(&serde_json::from_slice(&asked.stdout).unwrap());
+
+    fixture.restart();
+    wait_until("the agent to reattach", || {
+        let executions = fixture.section(&busy, "usage")["executions"].clone();
+        (executions.as_array().unwrap().iter()).any(|execution| execution["state"] == "running")
+    });
+    report_state(&home, "waiting");
+    let ordinary = restart(&fixture, &[]);
+    waits_for_turn(&ordinary);
+    assert_eq!(ordinary["pending"][0]["superseded"], task, "{ordinary}");
+    let cancelled = restart(&fixture, &["--cancel"]);
+    assert_eq!(cancelled["cancelled"][0]["space"], "busy", "{cancelled}");
+    let none = restart(&fixture, &["--cancel"]);
+    assert_eq!(none["unrecorded"][0]["space"], "busy", "{none}");
+
+    report_state(&home, "working");
+    waits_for_turn(&restart(
+        &fixture,
+        &["--fresh", "--prompt", "Check disk usage"],
+    ));
+    report_state(&home, "idle");
+    let fresh = counted_launch(&home, 2);
+    assert!(!fresh.contains("--resume"), "{fresh}");
+    assert!(fresh.contains("Check disk usage"), "{fresh}");
+    agent.wait().unwrap();
+
+    report_state(&home, "working");
+    waits_for_turn(&restart(
+        &fixture,
+        &["--fresh", "--prompt", "Check disk usage"],
+    ));
+    let interrupted = restart(&fixture, &["--now"]);
+    let [restarted] = interrupted["restarted"].as_array().unwrap().as_slice() else {
+        panic!("expected one restarted agent: {interrupted}");
+    };
+    assert_eq!(restarted["superseded"], task, "{interrupted}");
+    let resumed = counted_launch(&home, 3);
+    assert!(resumed.contains("--resume\nsession-2\n"), "{resumed}");
+    assert!(!resumed.contains("Check disk usage"), "{resumed}");
+
+    fixture.ok(&["stop", &busy]);
+    wait_zmx_sessions_ended(&home);
+}
+
+#[test]
+fn a_fresh_restart_leaves_the_conversation_behind_and_gives_its_prompt_once() {
+    let fixture = Fixture::with_config(Some(
+        "[agents.profiles.claude]\ncommand = ['sh', './chat-agent.sh']\n",
+    ));
+    let home = fixture.root.path().to_owned();
+    fs::write(
+        fixture.repo.join("chat-agent.sh"),
+        COUNTED_AGENT.replace("SHOAL", support::shoal_binary()),
+    )
+    .unwrap();
+    install_test_script(home.join("bin").join("zmx"), terminal_zmx());
+    let launched = |number| counted_launch(&home, number);
+    let talk = || fixture.id("talk");
+    let restart = |args: &[&str]| {
+        let restarted = fixture.ok(&[&["restart", &talk()][..], args].concat());
+        assert_eq!(restarted["restarted"][0]["space"], "talk", "{restarted}");
+    };
+    let mut first = String::new();
+    std::thread::scope(|scope| {
+        let chat = scope.spawn(|| {
+            fixture.interactive_command(
+                fixture.command().current_dir(&fixture.repo).args([
+                    "start",
+                    "--mode",
+                    "chat",
+                    "--here",
+                    "--agent",
+                    "claude",
+                    "--name",
+                    "talk",
+                    "--prompt",
+                    "The first task",
+                ]),
+                "",
+            )
+        });
+        first = launched(1);
+        restart(&["--fresh", "--prompt", "Check disk usage"]);
+        let (output, transcript) = chat.join().unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{transcript}",
+            printed(&output)
+        );
+    });
+    assert!(first.contains("The first task"), "{first}");
+    let fresh = launched(2);
+    assert!(!fresh.contains("--resume"), "{fresh}");
+    assert!(!fresh.contains("The first task"), "{fresh}");
+    assert!(fresh.contains("Check disk usage"), "{fresh}");
+
+    restart(&[]);
+    let resumed = launched(3);
+    assert!(resumed.contains("--resume\nsession-2\n"), "{resumed}");
+    assert!(!resumed.contains("Check disk usage"), "{resumed}");
+
+    restart(&["--prompt", "Check the logs"]);
+    let prompted = launched(4);
+    assert!(prompted.contains("--resume\nsession-2\n"), "{prompted}");
+    assert!(prompted.contains("Check the logs"), "{prompted}");
+
+    for number in [5, 6] {
+        restart(&["--fresh"]);
+        let cleared = launched(number);
+        for earlier in ["--resume", "Check", "The first task"] {
+            assert!(!cleared.contains(earlier), "{cleared}");
+        }
+    }
+
+    let sessions = fixture.section(&talk(), "sessions");
+    let listed: Vec<_> = (sessions["transcripts"].as_array().unwrap().iter())
+        .map(|listed| {
+            (
+                listed["session"].as_str().unwrap(),
+                listed["current"] == true,
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("session-6", true),
+            ("session-5", false),
+            ("session-2", false),
+            ("session-1", false)
+        ],
+        "{sessions}"
+    );
+    fixture.ok(&["rm", "--wait", &talk(), "--yes"]);
+    wait_zmx_sessions_ended(&home);
+}
+
 #[test]
 fn restart_gives_a_workspaces_agent_permissions() {
     let fixture = parent_fixture();
@@ -162,7 +383,7 @@ fn restart_gives_a_workspaces_agent_permissions() {
     ];
     for (args, given) in steps {
         let _ = fs::remove_file(running.path.join("restored"));
-        fixture.ok(&[&["restart", &fixture.id("narrowed")][..], args].concat());
+        fixture.ok(&[&["restart", &fixture.id("narrowed"), "--now"][..], args].concat());
         wait_until("agent to restore", || {
             running.path.join("restored").exists()
         });
@@ -295,7 +516,7 @@ fn a_workspaces_agent_resumes_the_agents_below_whoever_stopped_them() {
     let agent = Running::start(&fixture, "child", &child);
     let restored = agent.path.join("restored");
     install_test_script(&zmx, "#!/bin/sh\nexit 1\n");
-    let output = fixture.run(&["restart", &fixture.id("child")]);
+    let output = fixture.run(&["restart", &fixture.id("child"), "--now"]);
     assert!(!output.status.success(), "{}", printed(&output));
     install_test_script(&zmx, terminal_zmx());
 
@@ -386,12 +607,10 @@ fn restarts_the_agents_below(fixture: &Fixture, parent: &Parent) {
     ]);
     fixture.add("other");
     let mut agent = Running::start(fixture, "child", &child);
-    for refused in [parent.name(), "other"] {
-        let output = parent.run(fixture, &["restart", &fixture.id(refused)]);
-        assert!(!output.status.success(), "{refused}: {}", printed(&output));
-    }
+    let output = parent.run(fixture, &["restart", &fixture.id("other")]);
+    assert!(!output.status.success(), "{}", printed(&output));
 
-    let restarted = parent.ok(fixture, &["restart", "--all"]);
+    let restarted = parent.ok(fixture, &["restart", "--all", "--now"]);
     assert_eq!(
         restarted["restarted"].as_array().unwrap().len(),
         1,

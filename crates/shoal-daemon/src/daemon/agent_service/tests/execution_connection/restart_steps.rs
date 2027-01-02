@@ -66,6 +66,7 @@ async fn restarting(
     let requested = tokio::spawn({
         let (manager, space) = (manager.clone(), SpaceSelector::id(&workspace.id));
         let restart = AgentRestart {
+            now: true,
             in_place,
             change: Some(change()),
             ..Default::default()
@@ -184,7 +185,7 @@ async fn a_daemon_restart_after_the_wrapper_settled_a_restart_keeps_how_it_settl
     );
     // A newer request waits for the agent the settled restart starts.
     let newer = AgentRestart {
-        in_place: false,
+        now: true,
         ..Default::default()
     };
     let newer_request = tokio::spawn({

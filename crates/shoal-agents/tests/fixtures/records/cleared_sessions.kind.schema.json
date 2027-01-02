@@ -1,0 +1,45 @@
+{
+  "$defs": {
+    "Agent": {
+      "type": "string"
+    },
+    "AgentSessionId": {
+      "type": "string"
+    },
+    "ExecutionId": {
+      "type": "string"
+    },
+    "SpaceId": {
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/Agent"
+    },
+    "execution_id": {
+      "$ref": "#/$defs/ExecutionId"
+    },
+    "number": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "session": {
+      "$ref": "#/$defs/AgentSessionId"
+    },
+    "space_id": {
+      "$ref": "#/$defs/SpaceId"
+    }
+  },
+  "required": [
+    "execution_id",
+    "space_id",
+    "agent",
+    "session",
+    "number"
+  ],
+  "title": "StoredCleared",
+  "type": "object"
+}

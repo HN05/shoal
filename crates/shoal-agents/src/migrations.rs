@@ -25,6 +25,7 @@ use crate::queue::failures::stored::FailedLaunchKind;
 use crate::queue::firings::FiringKind;
 use crate::queue::planned::records::HeldUpKind;
 use crate::queue::started::StartedKind;
+use crate::saved_agents::cleared::ClearedKind;
 use crate::saved_agents::rows::SavedWorkKind;
 use crate::saved_agents::sessions::SessionKind;
 use crate::sessions::pending::CloseKind;
@@ -89,6 +90,7 @@ pub static SCHEMA: Schema = Schema {
         RunKind::INFO,
         SettingsKind::INFO,
         ClaimedKind::INFO,
+        ClearedKind::INFO,
     ],
 };
 

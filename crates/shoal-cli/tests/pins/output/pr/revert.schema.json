@@ -85,13 +85,22 @@
             }
           ]
         },
+        "fresh": {
+          "type": "boolean"
+        },
         "in_place": {
           "type": "boolean"
         },
-        "sequential": {
+        "now": {
           "type": "boolean"
         },
-        "wait": {
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sequential": {
           "type": "boolean"
         }
       },

@@ -1,4 +1,4 @@
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, ensure};
 use shoal_daemon_base::claims::{Claim, ClaimKind, Wanted};
 use shoal_ids::{execution_ids::ExecutionId, space_ids::SpaceId};
 
@@ -9,6 +9,7 @@ use crate::control::Requested;
 use crate::daemon::Daemon;
 use crate::log;
 use crate::model::AgentRestart;
+use crate::model::RestartAnswer;
 use crate::model::RestartOutcome;
 use crate::model::RestartWait;
 use crate::model::Space;
@@ -17,6 +18,7 @@ use record::Recorded;
 use shoal_daemon_base::callers::Caller;
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_store::operations::OperationId;
+use steps::RestartState;
 use waiters::{RecordedAnswer, Waiter, answer_all};
 
 pub mod agent;
@@ -24,6 +26,7 @@ pub mod answers;
 pub mod decide;
 pub mod deferred;
 pub mod failures;
+mod launchable;
 pub mod line;
 pub mod record;
 pub mod steps;
@@ -57,11 +60,16 @@ struct BegunNow {
     waiting: Vec<Waiter>,
 }
 
+#[derive(Default)]
+struct KeptRestart {
+    earlier: Option<Recorded>,
+    waiting: Vec<Waiter>,
+    adopted: answers::Adopted,
+}
+
 /// `waiting` waits for the restart once kept, which the newer one answers, and
 /// `adopted` for it once begun, which the newer one adopts.
-#[derive(Default)]
 struct Superseded {
-    earlier: Option<Recorded>,
     waiting: Vec<Waiter>,
     adopted: answers::Adopted,
 }
@@ -82,7 +90,11 @@ impl Agents {
         space: &SpaceSelector,
         wanted: Option<&Agent>,
         restart: AgentRestart,
-    ) -> Result<RestartOutcome> {
+    ) -> Result<RestartAnswer> {
+        ensure!(
+            !(restart.fresh && restart.in_place),
+            "a fresh restart opens a new terminal; restart without in_place"
+        );
         let space = daemon.spaces().space(space).await?;
         if let Some(change) = &restart.change {
             let repository = space.repository_id();
@@ -92,19 +104,23 @@ impl Agents {
             .await?;
         }
         let asked_by = caller.space_id.clone().unless_root();
-        match self
+        let (decision, superseded) = self
             .decide_restart(daemon, &space, wanted, restart, asked_by)
-            .await?
-        {
-            Decision::Answered(outcome) => Ok(outcome),
-            Decision::Restarting(begun) => self.restarted_now(begun).await,
-            Decision::Recorded(answer) => recorded_outcome(answer).await,
-        }
+            .await?;
+        let outcome = match decision {
+            Decision::Answered(outcome) => outcome,
+            Decision::Restarting(begun) => self.restarted_now(begun).await?,
+            Decision::Recorded(answer) => recorded_outcome(answer).await?,
+        };
+        Ok(RestartAnswer {
+            outcome,
+            superseded,
+        })
     }
 
-    /// Decides under the space's decision claim. A space where no agent of
-    /// `wanted` runs keeps its recorded restart. A restart recorded until the
-    /// turn ends or in the line answers at once, since a long wait is the
+    /// Decides under the space's decision claim, naming the restart it
+    /// replaces. One it refuses leaves that as it was. A restart recorded until
+    /// the turn ends or in the line answers at once, since a long wait is the
     /// daemon's to keep.
     async fn decide_restart(
         &self,
@@ -113,70 +129,114 @@ impl Agents {
         wanted: Option<&Agent>,
         restart: AgentRestart,
         asked_by: Option<SpaceId>,
-    ) -> Result<Decision> {
+    ) -> Result<(Decision, Option<AgentRestart>)> {
         let deciding = self.claim_restart_decision(&space.id).await?;
-        let found = self.restartable_agent(space, wanted).await?;
-        if let Err(absent @ RestartOutcome::Absent { .. }) = found {
-            return Ok(Decision::Answered(absent));
-        }
-        let Superseded {
-            earlier,
-            waiting,
-            adopted,
-        } = self.supersede_kept_restart(daemon, &space.id).await?;
+        let found = self.restartable_agent(space, wanted, restart.fresh).await?;
         let (agent, execution) = match found {
             Ok(found) => found,
-            Err(skipped) => {
-                if let RestartOutcome::Skipped { reason, .. } = &skipped {
-                    adopted.fail(reason);
-                }
-                return Ok(answered(waiting, skipped));
-            }
+            Err(refused) => return Ok((Decision::Answered(refused), None)),
         };
-        let earlier = self.of_agent(earlier, &execution).await?;
-        let recorded = Recorded {
+        let mut recorded = Recorded {
             space_id: space.id.clone(),
-            execution: execution.clone(),
-            restart: superseding(earlier, restart),
+            execution,
+            restart,
             asked_by,
             begun: false,
         };
-        // A restart under way stopped the agent, whose turn is over.
-        if !self.restarting(&execution).await {
-            if recorded.restart.wait && !self.agent_turn_ended(&space.id).await? {
-                let generation = self.record_restart(daemon, &recorded).await?;
-                self.restarts.answers.adopt(generation, adopted);
-                return Ok(answered(waiting, waits(agent, RestartWait::Turn)));
-            }
-            if recorded.restart.sequential {
-                let generation = self.line_up(daemon, recorded).await?;
-                self.restarts.answers.adopt(generation, adopted);
-                return Ok(answered(waiting, waits(agent, RestartWait::Line)));
-            }
-        }
-        match self
-            .restart_now(daemon, &recorded, &deciding, adopted)
-            .await?
+        self.ensure_starts(daemon, space, (&agent, &recorded))
+            .await?;
+        let under_way = self.restart_under_way(&recorded.execution).await;
+        if under_way.is_none()
+            && let Some(reason) = self.unknown_turn_end(daemon, space, &recorded).await?
         {
-            Requested::Answers(answer) => Ok(Decision::Restarting(BegunNow {
-                agent,
-                answer,
-                waiting,
-            })),
-            Requested::Settled(adopted) => {
-                let generation = self.record_restart(daemon, &recorded).await?;
-                self.restarts.answers.adopt(generation, adopted);
-                Ok(match recorded.restart.wait {
-                    true => answered(waiting, waits(agent, RestartWait::Turn)),
-                    false => Decision::Recorded((self.restarts.waiters).wait(
-                        &space.id,
-                        generation,
-                        recorded.asked_by,
-                        waiting,
-                    )),
-                })
-            }
+            let agent = Some(agent);
+            let refused = RestartOutcome::Skipped { agent, reason };
+            return Ok((Decision::Answered(refused), None));
         }
+        let kept = self.supersede_kept_restart(daemon, &space.id).await?;
+        let earlier = self.of_agent(kept.earlier, &recorded.execution).await?;
+        let earlier = earlier.map(|earlier| earlier.restart);
+        let joined = (under_way.as_ref())
+            .filter(|under_way| under_way.state == RestartState::Begun)
+            .map(|under_way| under_way.restart.clone());
+        let superseded = earlier.clone().or(joined);
+        recorded.restart = superseding(earlier, recorded.restart);
+        let replaced = Superseded {
+            waiting: kept.waiting,
+            adopted: kept.adopted,
+        };
+        // A restart under way stopped the agent, whose turn is over.
+        let decided = match under_way {
+            None => (self.restart_or_wait(daemon, (agent, recorded), &deciding, replaced)).await,
+            Some(_) => (self.restart_at_once(daemon, (agent, recorded), &deciding, replaced)).await,
+        };
+        Ok((decided?, superseded))
+    }
+
+    async fn restart_or_wait(
+        &self,
+        daemon: &dyn Daemon,
+        (agent, recorded): (Agent, Recorded),
+        deciding: &Claim,
+        replaced: Superseded,
+    ) -> Result<Decision> {
+        if !recorded.restart.now && !self.agent_turn_ended(&recorded.space_id).await? {
+            return (self.keep_restart(daemon, (agent, recorded), RestartWait::Turn, replaced))
+                .await;
+        }
+        if recorded.restart.sequential {
+            let id = recorded.space_id.clone();
+            let kept =
+                (self.keep_restart(daemon, (agent, recorded), RestartWait::Line, replaced)).await?;
+            self.restarts.line.join(&id);
+            return Ok(kept);
+        }
+        (self.restart_at_once(daemon, (agent, recorded), deciding, replaced)).await
+    }
+
+    async fn restart_at_once(
+        &self,
+        daemon: &dyn Daemon,
+        (agent, recorded): (Agent, Recorded),
+        deciding: &Claim,
+        Superseded { waiting, adopted }: Superseded,
+    ) -> Result<Decision> {
+        let requested = self.restart_now(daemon, &recorded, deciding, adopted);
+        let adopted = match requested.await? {
+            Requested::Answers(answer) => {
+                return Ok(Decision::Restarting(BegunNow {
+                    agent,
+                    answer,
+                    waiting,
+                }));
+            }
+            Requested::Settled(adopted) if recorded.restart.now => adopted,
+            Requested::Settled(adopted) | Requested::TurnStarted(adopted) => {
+                let replaced = Superseded { waiting, adopted };
+                let kept = (agent, recorded);
+                return (self.keep_restart(daemon, kept, RestartWait::Turn, replaced)).await;
+            }
+        };
+        let generation = self.record_restart(daemon, &recorded).await?;
+        self.restarts.answers.adopt(generation, adopted);
+        Ok(Decision::Recorded((self.restarts.waiters).wait(
+            &recorded.space_id,
+            generation,
+            recorded.asked_by,
+            waiting,
+        )))
+    }
+
+    async fn keep_restart(
+        &self,
+        daemon: &dyn Daemon,
+        (agent, recorded): (Agent, Recorded),
+        wait: RestartWait,
+        Superseded { waiting, adopted }: Superseded,
+    ) -> Result<Decision> {
+        let generation = self.record_restart(daemon, &recorded).await?;
+        self.restarts.answers.adopt(generation, adopted);
+        Ok(answered(waiting, waits(agent, wait)))
     }
 
     pub async fn cancel_restart(
@@ -187,7 +247,7 @@ impl Agents {
         let space = daemon.spaces().space(space).await?;
         let _deciding = self.claim_restart_decision(&space.id).await?;
         let id = space.id.clone();
-        let Superseded {
+        let KeptRestart {
             earlier: cancelled,
             waiting,
             adopted,
@@ -221,28 +281,6 @@ impl Agents {
 
     async fn agent_turn_ended(&self, id: &SpaceId) -> Result<bool> {
         self.turn_ended(id, |agent| agent.space_id == *id).await
-    }
-
-    async fn line_up(
-        &self,
-        daemon: &dyn crate::daemon::Daemon,
-        recorded: Recorded,
-    ) -> Result<OperationId> {
-        let id = recorded.space_id.clone();
-        let restart = AgentRestart {
-            wait: false,
-            ..recorded.restart
-        };
-        let generation = (self.record_restart(
-            daemon,
-            &Recorded {
-                restart,
-                ..recorded
-            },
-        ))
-        .await?;
-        self.restarts.line.join(&id);
-        Ok(generation)
     }
 
     /// Requires the space's decision claim, `deciding`. The user's restart is
@@ -289,17 +327,17 @@ impl Agents {
         &self,
         daemon: &dyn crate::daemon::Daemon,
         id: &SpaceId,
-    ) -> Result<Superseded> {
+    ) -> Result<KeptRestart> {
         let space = id.to_owned();
         let (taken, follow_ups) = self.store.write(move |tx| record::take(tx, &space)).await?;
         let Some((recorded, generation)) = taken else {
             self.follow_up(daemon, follow_ups).await;
-            return Ok(Superseded::default());
+            return Ok(KeptRestart::default());
         };
         // Before the follow-ups, which answer whoever still waits for it.
         let adopted = self.restarts.answers.supersede(generation);
         self.follow_up(daemon, follow_ups).await;
-        Ok(Superseded {
+        Ok(KeptRestart {
             earlier: Some(recorded),
             waiting: self.restarts.waiters.take(id, generation),
             adopted,
@@ -350,8 +388,8 @@ async fn recorded_outcome(answer: RecordedAnswer) -> Result<RestartOutcome> {
 
 /// Merges the permission changes of both, `restart`'s winning on a key both
 /// set.
-fn superseding(earlier: Option<Recorded>, restart: AgentRestart) -> AgentRestart {
-    let earlier = earlier.and_then(|earlier| earlier.restart.change);
+fn superseding(earlier: Option<AgentRestart>, restart: AgentRestart) -> AgentRestart {
+    let earlier = earlier.and_then(|earlier| earlier.change);
     let change = PermissionChange::then(earlier, restart.change.clone());
     AgentRestart { change, ..restart }
 }

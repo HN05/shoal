@@ -1,6 +1,54 @@
 {
   "$defs": {
+    "Acting": {
+      "enum": [
+        "deny",
+        "propose",
+        "direct"
+      ],
+      "type": "string"
+    },
     "Agent": {
+      "type": "string"
+    },
+    "AgentRestart": {
+      "properties": {
+        "change": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PermissionChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fresh": {
+          "type": "boolean"
+        },
+        "in_place": {
+          "type": "boolean"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sequential": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Allowed": {
+      "enum": [
+        "deny",
+        "direct"
+      ],
       "type": "string"
     },
     "CancelledRestarts": {
@@ -56,6 +104,15 @@
       ],
       "type": "string"
     },
+    "Opening": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
+    },
     "Origin": {
       "properties": {
         "data": {
@@ -104,6 +161,15 @@
       ],
       "type": "object"
     },
+    "OtherRepositories": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
+    },
     "PendingAgent": {
       "properties": {
         "agent": {
@@ -118,6 +184,16 @@
         "space": {
           "$ref": "#/$defs/SpaceName"
         },
+        "superseded": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentRestart"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "waits": {
           "$ref": "#/$defs/RestartWait"
         }
@@ -128,6 +204,260 @@
         "waits"
       ],
       "type": "object"
+    },
+    "PermissionChange": {
+      "properties": {
+        "dropped": {
+          "items": {
+            "$ref": "#/$defs/PermissionKey"
+          },
+          "type": "array"
+        },
+        "set": {
+          "$ref": "#/$defs/PermissionsConfig"
+        }
+      },
+      "type": "object"
+    },
+    "PermissionKey": {
+      "enum": [
+        "issue_open",
+        "pr_open",
+        "issue_other_repositories",
+        "merge",
+        "push",
+        "api_writes",
+        "daemon",
+        "admin",
+        "skip_queue",
+        "notifications",
+        "decide",
+        "ci_approve",
+        "pr_review",
+        "triggers",
+        "skills",
+        "labels",
+        "read_any_space",
+        "control_any_space",
+        "agent_tool_calls",
+        "read_store"
+      ],
+      "type": "string"
+    },
+    "PermissionsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "admin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "agent_tool_calls": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolCalls"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "api_writes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ci_approve": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "control_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "daemon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "decide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Allowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue_open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opening"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "issue_other_repositories": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OtherRepositories"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "labels": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "merge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opening"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notifications": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Allowed"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr_open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opening"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "pr_review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "push": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pushes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_any_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read_store": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skills": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "skip_queue": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "triggers": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Acting"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Pushes": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
+      "type": "string"
     },
     "RestartSpace": {
       "properties": {
@@ -257,6 +587,16 @@
         },
         "space": {
           "$ref": "#/$defs/SpaceName"
+        },
+        "superseded": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentRestart"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -298,6 +638,15 @@
       "type": "object"
     },
     "SpaceName": {
+      "type": "string"
+    },
+    "ToolCalls": {
+      "enum": [
+        "deny",
+        "propose",
+        "gate",
+        "direct"
+      ],
       "type": "string"
     }
   },

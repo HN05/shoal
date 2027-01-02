@@ -40,5 +40,23 @@
   {
     "execution_id": "session-4",
     "space_id": "space"
+  },
+  {
+    "carried": {
+      "restart": {
+        "fresh": true
+      }
+    },
+    "execution_id": "session-5",
+    "space_id": "space"
+  },
+  {
+    "carried": {
+      "restart": {
+        "prompt": "Check disk usage"
+      }
+    },
+    "execution_id": "session-6",
+    "space_id": "space"
   }
 ]

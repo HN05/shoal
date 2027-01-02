@@ -329,6 +329,7 @@ fn a_hand_off_into_a_chat_records_the_agent_that_carries_on() {
         origin: None,
         model: Default::default(),
         untold: None,
+        restart: None,
     };
     let decision = decide(
         &Step::ToChat(HandingOff),

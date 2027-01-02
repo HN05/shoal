@@ -44,7 +44,11 @@ pub(in crate::cli::commands) async fn run(ctx: Context, command: SessionsCommand
                 return restart::cancel(&ctx, targets).await;
             }
             let restart = crate::model::AgentRestart {
-                wait: args.wait,
+                now: args.now,
+                fresh: args.fresh,
+                prompt: (args.prompt.as_deref())
+                    .map(super::super::prompts::read)
+                    .transpose()?,
                 sequential: args.sequential,
                 in_place: args.in_place,
                 change: change(&args.permissions),

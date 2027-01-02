@@ -482,6 +482,7 @@ async fn a_hand_off_into_a_chat_keeps_the_leaving_agent_for_its_restart() {
         origin: None,
         model: Default::default(),
         untold: None,
+        restart: None,
     };
     let recorded = leaving.clone();
     let to = to_chat();

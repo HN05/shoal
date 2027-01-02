@@ -9,7 +9,7 @@ use shoal_protocol::{
     config::permissions::PermissionChange,
     item_numbers::ItemNumber,
     model::{
-        AgentRestart, AgentResume, AgentSession, InterruptedTurns, RestartOutcome, ResumeOutcome,
+        AgentRestart, AgentResume, AgentSession, InterruptedTurns, RestartAnswer, ResumeOutcome,
         RunningAgent,
     },
     protocol::{ErrorCode, ExpectedTurn},
@@ -158,12 +158,16 @@ impl Method for Session {
 
 /// Restart the agent running in the space `space`, else the caller's own,
 /// resuming its session with the agent's current binary; with `agent`, only
-/// while that agent runs there. With `wait`, once its turn ends, which the
-/// daemon keeps so the call returns at once; with `sequential`, one at a
-/// time with the other sequential restarts; with `in_place`, in the
-/// terminal it runs in. `permissions` changes the permissions it was given,
-/// within those the caller holds; a newer restart of the space supersedes
-/// this one, keeping them unless it changes them again.
+/// while that agent runs there. An agent in a turn restarts once it ends,
+/// which the daemon keeps so the call returns at once; `now` interrupts the
+/// turn instead. With `fresh`, the agent starts a new session without the
+/// conversation so far; `prompt` is its next task, in place of continuing an
+/// interrupted turn; with `sequential`, one at a time with the other
+/// sequential restarts; with `in_place`, in the terminal it runs in.
+/// `permissions` changes the permissions it was given, within those the
+/// caller holds. A newer restart of the space replaces the pending one, whose
+/// options the answer names as `superseded`, keeping its permissions unless it
+/// changes them again.
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Restart {
@@ -172,7 +176,11 @@ pub struct Restart {
     #[serde(default)]
     pub agent: Option<Agent>,
     #[serde(default)]
-    pub wait: bool,
+    pub now: bool,
+    #[serde(default)]
+    pub fresh: bool,
+    #[serde(default)]
+    pub prompt: Option<String>,
     #[serde(default)]
     pub sequential: bool,
     #[serde(default)]
@@ -186,17 +194,19 @@ impl Declaration for Restart {
     const CLIENT: Option<&'static str> = Some("shoal_client::agents::restart");
     const EFFECT: Effect = Effect::Write;
     const ERRORS: &'static [ErrorCode] = ERRORS;
-    type Result = RestartOutcome;
+    type Result = RestartAnswer;
 }
 
 impl Method for Restart {
     async fn call<D: Daemon + Clone + Send + Sync + 'static>(
         self,
         context: &Context<D>,
-    ) -> anyhow::Result<RestartOutcome> {
+    ) -> anyhow::Result<RestartAnswer> {
         let space = current::own_space(context, self.space).await?;
         let restart = AgentRestart {
-            wait: self.wait,
+            now: self.now,
+            fresh: self.fresh,
+            prompt: self.prompt,
             in_place: self.in_place,
             sequential: self.sequential,
             change: self.permissions,

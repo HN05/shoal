@@ -78,6 +78,10 @@ async fn record(
         Some(_) => (agents.left_places(&space.id, execution_id, &child.restored_from)).await,
         None => Vec::new(),
     };
+    let reports = match &agent {
+        Some(agent) => reports_sessions(daemon, space, agent.tracked).await,
+        None => false,
+    };
     let takes = Takes {
         reopen: child.restored
             && agent
@@ -90,6 +94,7 @@ async fn record(
         unclaimed: restores_unclaimed && agent.is_some(),
         session: agent.as_ref().map(|_| SessionStart {
             restored: child.restored,
+            reports,
             account: child.account.clone(),
         }),
     };
@@ -98,6 +103,18 @@ async fn record(
         record_agent_start(agents, daemon, execution_id, space, agent).await;
     }
     Ok(Recorded { update_hold, left })
+}
+
+/// Counted as reporting when its settings cannot be read, which at worst tells
+/// it its task again.
+async fn reports_sessions(daemon: &dyn Daemon, space: &Space, agent: &TrackedAgent) -> bool {
+    match daemon.settings().space_settings(space).await {
+        Ok(settings) => settings.integration(&agent.name).reports_sessions(),
+        Err(error) => {
+            crate::log!("integration of {} not read: {error:#}", agent.name);
+            true
+        }
+    }
 }
 
 struct Takes {
@@ -110,6 +127,8 @@ struct Takes {
 
 struct SessionStart {
     restored: bool,
+    /// The agent's hooks report the session it starts or resumes.
+    reports: bool,
     account: Option<shoal_protocol::usage::Account>,
 }
 
@@ -165,7 +184,8 @@ async fn record_child(
                     .usage()
                     .account_reported(tx, &space, &execution, session.account);
                 if session.restored {
-                    sessions::carry_restored(tx, (&space, &execution), &restored_from)?;
+                    let started = (&space, &execution);
+                    sessions::carry_restored(tx, started, &restored_from, session.reports)?;
                 } else {
                     follow_ups = follow_ups.and(rows::forget_last_sessions(tx, &space)?);
                 }

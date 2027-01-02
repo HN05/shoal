@@ -2130,9 +2130,11 @@
       "parent": null,
       "repository_id": null,
       "restart": {
+        "fresh": true,
         "in_place": true,
-        "sequential": true,
-        "wait": true
+        "now": true,
+        "prompt": "prompt 0",
+        "sequential": true
       },
       "sleep": "permanent",
       "space_state": {
@@ -4261,9 +4263,11 @@
       "parent": null,
       "repository_id": null,
       "restart": {
+        "fresh": true,
         "in_place": true,
-        "sequential": true,
-        "wait": true
+        "now": true,
+        "prompt": "prompt 0",
+        "sequential": true
       },
       "sleep": "permanent",
       "space_state": {
@@ -6268,9 +6272,11 @@
       "parent": null,
       "repository_id": null,
       "restart": {
+        "fresh": true,
         "in_place": true,
-        "sequential": true,
-        "wait": true
+        "now": true,
+        "prompt": "prompt 0",
+        "sequential": true
       },
       "sleep": "permanent",
       "space_state": {
@@ -13026,9 +13032,11 @@
       "parent": null,
       "repository_id": null,
       "restart": {
+        "fresh": true,
         "in_place": true,
-        "sequential": true,
-        "wait": true
+        "now": true,
+        "prompt": "prompt 0",
+        "sequential": true
       },
       "sleep": "permanent",
       "space_state": {

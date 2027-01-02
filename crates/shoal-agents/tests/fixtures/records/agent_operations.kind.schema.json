@@ -401,8 +401,17 @@
             }
           ]
         },
+        "fresh": {
+          "type": "boolean"
+        },
         "in_place": {
           "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "sequential": {
           "type": "boolean"

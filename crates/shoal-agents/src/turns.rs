@@ -91,8 +91,7 @@ impl Agents {
         id: &SpaceId,
         runs: impl Fn(&RunningAgent) -> bool,
     ) -> Result<bool> {
-        let state = crate::turn_state::current(&self.store.state(), id);
-        if state.is_some_and(|status| status.state == AgentState::Idle) {
+        if crate::first_turns::between_turns(&self.store.state(), id) {
             return Ok(true);
         }
         let running = self.running_agents().await?;

@@ -104,6 +104,7 @@ impl Agents {
 }
 
 pub mod claims;
+pub mod cleared;
 pub mod pauses;
 pub mod rows;
 pub mod saving;

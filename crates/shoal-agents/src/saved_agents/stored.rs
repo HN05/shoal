@@ -8,6 +8,7 @@ use shoal_protocol::agent::{Agent, ModelChoice};
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::config::{modes::ModeName, permissions::PermissionsConfig};
 use shoal_protocol::executions::{Copied, HandoffBrief, LastSession, Record, Stage, Stop};
+use shoal_protocol::model::RestartBrief;
 use shoal_protocol::processes::Identity;
 use shoal_protocol::sessions::Origin;
 use shoal_protocol::state::AgentState;
@@ -58,6 +59,8 @@ pub struct AgentDetails {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<HandoffBrief>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<RestartBrief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<AgentState>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_load: bool,
@@ -85,6 +88,7 @@ impl AgentDetails {
             copied: record.copied,
             converted: record.converted,
             handoff: record.handoff,
+            restart: record.restart,
             turn: record.turn,
             for_load: record.for_load,
             waiting: record.waiting,
@@ -111,6 +115,7 @@ impl AgentDetails {
             copied: last.copied,
             converted: last.converted,
             handoff: last.handoff,
+            restart: last.restart,
             turn: last.turn,
             for_load: false,
             waiting: None,
@@ -130,6 +135,7 @@ impl AgentDetails {
             copied: self.copied,
             converted: self.converted,
             handoff: self.handoff.clone(),
+            restart: self.restart.clone(),
             turn: self.turn,
             model: self.model.clone(),
             mode: self.mode.clone(),
@@ -147,6 +153,7 @@ impl AgentDetails {
             copied: self.copied,
             converted: self.converted,
             handoff: self.handoff.clone(),
+            restart: self.restart.clone(),
             origin: self.origin.clone(),
             stop: (!self.exited).then(|| Stop {
                 cause: self.cause.clone(),
@@ -159,10 +166,34 @@ impl AgentDetails {
         }
     }
 
+    /// A prompt the agent was never told stays unless `brief` names another.
+    pub fn restarted_with(self, brief: RestartBrief) -> Self {
+        let untold = self.restart.clone().unwrap_or_default();
+        let brief = RestartBrief {
+            fresh: brief.fresh || untold.fresh,
+            prompt: brief.prompt.or(untold.prompt),
+        };
+        let briefed = Self {
+            restart: Some(brief.clone()),
+            ..self
+        };
+        match brief.fresh {
+            true => Self {
+                session: None,
+                moved: false,
+                copied: None,
+                converted: false,
+                handoff: None,
+                ..briefed
+            },
+            false => briefed,
+        }
+    }
+
     /// A later save without a field, such as shutdown racing an overload stop,
     /// keeps the value saved first.
     pub fn over(self, earlier: &Self) -> Self {
-        Self {
+        let saved = Self {
             cause: self.cause.or_else(|| earlier.cause.clone()),
             origin: self.origin.or_else(|| earlier.origin.clone()),
             waiting: self.waiting.or_else(|| earlier.waiting.clone()),
@@ -174,6 +205,10 @@ impl AgentDetails {
                 false => self.environment,
             },
             ..self
+        };
+        match &earlier.restart {
+            Some(brief) => saved.restarted_with(brief.clone()),
+            None => saved,
         }
     }
 }

@@ -276,18 +276,17 @@ impl Taking {
     /// what `leaving` was still to be told.
     fn saved(self, execution: ExecutionId, leaving: Option<Leaving>, told: String) -> LastSession {
         // One a new session was to start with has no session to fork.
-        let forks = (leaving.as_ref())
-            .and_then(|leaving| leaving.untold.as_ref())
-            .is_none_or(|untold| untold.forks);
+        let forks = (leaving.as_ref()).is_none_or(Leaving::forks);
         let left = leaving.as_ref();
         let untold = left.and_then(|left| Some((&left.agent, left.untold.clone()?)));
         let brief = self.brief(untold, told);
-        let (session, origin, ran_with, untold) = match leaving {
+        let (session, origin, ran_with, untold, restart) = match leaving {
             Some(leaving) => (
                 leaving.session,
                 leaving.origin,
                 leaving.model,
                 leaving.untold,
+                leaving.restart,
             ),
             None => Default::default(),
         };
@@ -312,6 +311,7 @@ impl Taking {
             copied: None,
             converted,
             handoff,
+            restart,
             origin,
             stop: None,
             turn: None,

@@ -96,7 +96,10 @@
         "execution": "run-3",
         "record": {
           "agent": "codex",
-          "mode": "worker"
+          "mode": "worker",
+          "restart": {
+            "fresh": true
+          }
         },
         "stopped_at": 22
       }
@@ -160,6 +163,9 @@
         "mode": "worker",
         "origin": {
           "host": "zellij"
+        },
+        "restart": {
+          "prompt": "Check disk usage"
         }
       }
     ],

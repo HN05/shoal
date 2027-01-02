@@ -463,6 +463,16 @@
             }
           ]
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestartBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session": {
           "anyOf": [
             {
@@ -1734,6 +1744,20 @@
       "required": [
         "execution"
       ],
+      "type": "object"
+    },
+    "RestartBrief": {
+      "properties": {
+        "fresh": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "SpaceAgentSettings": {

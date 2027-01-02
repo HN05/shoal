@@ -24,6 +24,7 @@ use shoal_protocol::model::{LinkedItem, Relation, SpaceLinks};
 use shoal_protocol::reviews::ReviewStatus;
 use shoal_protocol::space_state::{HeldLeases, PendingStart};
 use shoal_protocol::state::{BlockerKind, ExecutionState};
+use shoal_protocol::transcripts::ReportedSession;
 use shoal_protocol::transfer::PackedWatches;
 use shoal_spaces::daemon::{
     AgentRecord, AgentSettingsRecords, AgentTurn, AlertRecords, DemoRecords, Dropped,
@@ -425,6 +426,10 @@ impl SavedRecords for SpaceRecords {
 
     fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId> {
         shoal_agents::saved_agents::sessions::of_space(state, id)
+    }
+
+    fn cleared_sessions(&self, state: &State, id: &SpaceId) -> Vec<ReportedSession> {
+        shoal_agents::saved_agents::cleared::of_space(state, id)
     }
 
     fn finish_agents(&self, tx: &Write<'_>, id: &SpaceId) -> Result<ForeignFollowUps> {

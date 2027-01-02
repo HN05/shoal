@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use anyhow::Result;
 use shoal_ids::space_ids::{SpaceId, SpaceNumber};
 
-use super::target::Target;
+use super::{selection::Selection, target::Target};
 use crate::cli::commands::space_selection::on_machine;
 use crate::client::output::agents::{PendingAgent, Restarted, RestartedAgent, Skipped};
 use crate::{
@@ -14,7 +14,7 @@ use crate::{
         output::{Palette, Style},
         ui,
     },
-    model::{RestartOutcome, RestartWait},
+    model::{AgentRestart, RestartAnswer, RestartOutcome, RestartWait},
     sessions::{Origin, OriginExt as _},
     terminal,
 };
@@ -29,14 +29,15 @@ pub(super) struct Progress<'a> {
     places: HashMap<SpaceId, Vec<Origin>>,
     /// Whether to report a space where no agent of the filter runs.
     report_absent: bool,
+    asked: &'a AgentRestart,
 }
 
 impl<'a> Progress<'a> {
     pub(super) fn new(
         ctx: &'a CommandContext<RestartArgs>,
         total: usize,
-        places: HashMap<SpaceId, Vec<Origin>>,
-        report_absent: bool,
+        selection: &Selection,
+        asked: &'a AgentRestart,
     ) -> Self {
         Self {
             ctx,
@@ -45,8 +46,9 @@ impl<'a> Progress<'a> {
             skipped: Vec::new(),
             position: 0,
             total,
-            places,
-            report_absent,
+            places: selection.places.clone(),
+            report_absent: selection.named,
+            asked,
         }
     }
 
@@ -65,18 +67,27 @@ impl<'a> Progress<'a> {
         self.skipped.push(skipped);
     }
 
-    pub(super) fn ended(&mut self, space: &Target, outcome: Result<RestartOutcome>) {
+    pub(super) fn ended(&mut self, space: &Target, answer: Result<RestartAnswer>) {
         let (name, shown, machine) = (&space.name, space.shown(), space.machine_name());
+        let (outcome, superseded) = match answer {
+            Ok(answer) => (Ok(answer.outcome), answer.superseded),
+            Err(error) => (Err(error), None),
+        };
+        let replaced = (superseded.as_ref())
+            .map(|superseded| format!("\n  {}", replaced(superseded)))
+            .unwrap_or_default();
         match outcome {
             Ok(RestartOutcome::Restarted { agent, place }) => {
                 let position = self.next();
                 let before = self.places.get(&space.id).map_or(&[][..], Vec::as_slice);
                 let line = restarted((name, &shown), &position, before, place.as_ref());
+                let line = format!("{line}{replaced}");
                 let restarted = RestartedAgent {
                     space: name.clone(),
                     agent: Some(agent),
                     machine,
                     place,
+                    superseded,
                 };
                 self.report.done(self.ctx, &line, restarted);
             }
@@ -84,8 +95,8 @@ impl<'a> Progress<'a> {
                 let position = self.next();
                 if !self.ctx.json {
                     outln!(
-                        "Pending {shown} {position}: {}",
-                        waiting(&waits, space.number)
+                        "Pending {shown} {position}: {}{replaced}",
+                        waiting(&waits, self.asked, space.number)
                     );
                 }
                 let space = name.clone();
@@ -94,6 +105,7 @@ impl<'a> Progress<'a> {
                     agent,
                     machine,
                     waits,
+                    superseded,
                 });
             }
             Ok(RestartOutcome::Absent { .. }) if !self.report_absent => self.total -= 1,
@@ -156,22 +168,55 @@ fn restarted(
     }
 }
 
-fn waiting(waits: &RestartWait, number: SpaceNumber) -> String {
+fn waiting(waits: &RestartWait, restart: &AgentRestart, number: SpaceNumber) -> String {
+    let number = Selector::from(number);
+    let restarts = starting(restart);
     match waits {
-        RestartWait::Turn => {
-            format!(
-                "restarts once its turn ends; shoal restart --cancel {number} cancels it",
-                number = Selector::from(number)
-            )
-        }
+        RestartWait::Turn => format!(
+            "{restarts} once its turn ends; shoal restart {number} --now replaces this restart and interrupts the turn, shoal restart {number} --cancel cancels it"
+        ),
         RestartWait::Line => format!(
-            "restarts in turn with the other sequential restarts; shoal restart --cancel {number} cancels it",
-            number = Selector::from(number)
+            "{restarts} in turn with the other sequential restarts; shoal restart {number} --cancel cancels it"
         ),
         RestartWait::Processes { issue } => format!(
-            "restarts once its remaining processes exit: {issue}; shoal stop {number} cancels the restart",
-            number = Selector::from(number)
+            "{restarts} once its remaining processes exit: {issue}; shoal stop {number} cancels the restart"
         ),
+    }
+}
+
+fn starting(restart: &AgentRestart) -> &'static str {
+    match (restart.fresh, restart.prompt.is_some()) {
+        (false, false) => "restarts",
+        (false, true) => "restarts with the prompt",
+        (true, false) => "starts a new session",
+        (true, true) => "starts a new session with the prompt",
+    }
+}
+
+/// The options that went with the restart. Its permissions carry over.
+fn replaced(superseded: &AgentRestart) -> String {
+    let AgentRestart {
+        now,
+        fresh,
+        prompt,
+        in_place,
+        sequential,
+        change: _,
+    } = superseded;
+    let flags = [
+        (*now, "--now"),
+        (*fresh, "--fresh"),
+        (*in_place, "--in-place"),
+        (*sequential, "--sequential"),
+    ];
+    let options: Vec<String> = (flags.into_iter())
+        .filter(|(given, _)| *given)
+        .map(|(_, flag)| flag.to_owned())
+        .chain(prompt.as_ref().map(|prompt| format!("--prompt {prompt:?}")))
+        .collect();
+    match options.is_empty() {
+        true => "Replaced the pending restart".into(),
+        false => format!("Replaced the pending restart with {}", options.join(" ")),
     }
 }
 

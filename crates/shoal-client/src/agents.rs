@@ -10,7 +10,7 @@ use shoal_protocol::{
     agent::Agent,
     executions::FailedTurn,
     model::{
-        AgentRestart, AgentResume, AgentSession, AgentStatus, InterruptedTurns, RestartOutcome,
+        AgentRestart, AgentResume, AgentSession, AgentStatus, InterruptedTurns, RestartAnswer,
         ResumeOutcome, RunningAgent,
     },
     protocol::{AgentMethod, ExpectedTurn, SubagentChange, TurnEnd, WakeEnd, WokenTurn},
@@ -126,7 +126,7 @@ pub fn restart(
     space: SpaceSelector,
     agent: Option<Agent>,
     restart: AgentRestart,
-) -> Prepared<RestartOutcome> {
+) -> Prepared<RestartAnswer> {
     Prepared::new(AgentMethod::RestartAgent {
         space,
         agent,

@@ -33,6 +33,7 @@ async fn request(
         space_id: workspace.id.clone(),
         execution: id.clone(),
         restart: crate::model::AgentRestart {
+            now: true,
             in_place,
             change,
             ..Default::default()
@@ -869,7 +870,10 @@ async fn a_request_between_wrappers_is_kept_for_the_agent_the_new_one_runs() {
                     Caller::root(),
                     &space,
                     None,
-                    Default::default(),
+                    crate::model::AgentRestart {
+                        now: true,
+                        ..Default::default()
+                    },
                 )
                 .await
         }

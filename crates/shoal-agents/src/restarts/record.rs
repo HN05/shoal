@@ -23,7 +23,7 @@ use super::steps::{RestartState, RestartSteps};
 use crate::agent::Agent;
 use crate::agent_operations::{AgentOperation, AgentOperationKind, AgentOperations};
 use crate::follow_ups::FollowUps;
-use crate::model::AgentRestart;
+use crate::model::{AgentRestart, RestartBrief};
 use shoal_daemon_base::signals::Wake;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -134,6 +134,10 @@ struct StoredRestart {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     wait: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fresh: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     in_place: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     sequential: bool,
@@ -144,13 +148,17 @@ struct StoredRestart {
 impl From<&AgentRestart> for StoredRestart {
     fn from(restart: &AgentRestart) -> Self {
         let AgentRestart {
-            wait,
+            now,
+            fresh,
+            prompt,
             in_place,
             sequential,
             change,
         } = restart.clone();
         Self {
-            wait,
+            wait: !now,
+            fresh,
+            prompt,
             in_place,
             sequential,
             change,
@@ -162,12 +170,16 @@ impl From<StoredRestart> for AgentRestart {
     fn from(stored: StoredRestart) -> Self {
         let StoredRestart {
             wait,
+            fresh,
+            prompt,
             in_place,
             sequential,
             change,
         } = stored;
         Self {
-            wait,
+            now: !wait,
+            fresh,
+            prompt,
             in_place,
             sequential,
             change,
@@ -394,12 +406,16 @@ pub enum Taken {
     /// The restart under way settled how it starts the agent already, so the
     /// request waits for the agent to run first, and so do those it adopted.
     Settled(Adopted),
+    /// The agent started a turn first, which the restart waits for. The record
+    /// waits, or none is kept yet.
+    TurnStarted(Adopted),
 }
 
 /// The restart under way takes the request until it settles, replacing the
 /// restart of `generation` that the daemon kept, if any. Otherwise the restart
-/// of `generation`, or else a new record, begins. `waiter` and `adopted` are
-/// added to `answers` in the transaction.
+/// of `generation`, or else a new record, begins, unless it waits for a turn
+/// that started since. `waiter` and `adopted` are added to `answers` in the
+/// transaction.
 pub fn request(
     tx: &Write<'_>,
     recorded: &Recorded,
@@ -420,6 +436,9 @@ pub fn request(
         };
         return Ok((taken, joined.and(replaced)));
     }
+    if waits_for_turn(&tx.state(), recorded) {
+        return Ok((Taken::TurnStarted(adopted), FollowUps::default()));
+    }
     let (generation, put) = match generation {
         Some(generation) => (generation, FollowUps::default()),
         None => put(tx, recorded)?,
@@ -434,6 +453,10 @@ pub fn request(
         answers.wait(generation, waiter, recorded.asked_by.clone()),
     );
     Ok((taken, put.and(begun)))
+}
+
+fn waits_for_turn(state: &State, recorded: &Recorded) -> bool {
+    !recorded.restart.now && !crate::first_turns::between_turns(state, &recorded.space_id)
 }
 
 pub fn take(db: &Write<'_>, id: &SpaceId) -> Result<(Option<(Recorded, OperationId)>, FollowUps)> {
@@ -486,6 +509,32 @@ pub fn end_kept(
     }
 }
 
+/// From here on the agent starts only as its restart asked. A retry would
+/// continue the turn that leaves behind.
+fn take_brief(tx: &Write<'_>, restart: &Restart) -> Result<FollowUps> {
+    let options = AgentRestart::from(restart.record.restart.clone());
+    let Some(brief) = options.brief() else {
+        return Ok(FollowUps::default());
+    };
+    crate::turn_retry::cancel(tx, &restart.space_id);
+    crate::saved_agents::rows::restart_with(tx, &restart.record.execution, &brief)
+}
+
+/// One that stopped the agent leaves it saved as the restart would have
+/// started it, so `shoal resume` carries out the rest.
+fn end_broken(
+    tx: &Write<'_>,
+    restart: &Restart,
+    reason: &str,
+    failures: &Failures,
+) -> Result<FollowUps> {
+    let briefed = match restart.state {
+        RestartState::Begun => take_brief(tx, restart)?,
+        _ => FollowUps::default(),
+    };
+    Ok(briefed.and(end_failed(tx, restart, reason, failures)?))
+}
+
 fn end_failed(
     tx: &Write<'_>,
     restart: &Restart,
@@ -507,7 +556,7 @@ pub fn fail(
     failures: &Failures,
 ) -> Result<FollowUps> {
     match of_generation(&tx.state(), generation)? {
-        Some(restart) => end_failed(tx, &restart, reason, failures),
+        Some(restart) => end_broken(tx, &restart, reason, failures),
         None => Ok(FollowUps::default()),
     }
 }
@@ -519,7 +568,7 @@ pub fn fail_execution(
     failures: &Failures,
 ) -> Result<FollowUps> {
     match under_way_of(&tx.state(), execution)? {
-        Some(restart) => end_failed(tx, &restart, reason, failures),
+        Some(restart) => end_broken(tx, &restart, reason, failures),
         None => Ok(FollowUps::default()),
     }
 }
@@ -562,7 +611,10 @@ pub fn reattached(
     let recorded = Recorded {
         space_id: space_id.to_owned(),
         execution: execution.to_owned(),
-        restart: AgentRestart::default(),
+        restart: AgentRestart {
+            now: true,
+            ..AgentRestart::default()
+        },
         asked_by: None,
         begun: false,
     };
@@ -586,7 +638,10 @@ pub fn under_way(state: &State, execution: &ExecutionId) -> Result<Option<UnderW
 pub const CANCELLED: &str = "the restart was cancelled";
 
 pub fn cancel(tx: &Write<'_>, execution: &ExecutionId, failures: &Failures) -> Result<FollowUps> {
-    fail_execution(tx, execution, CANCELLED, failures)
+    match under_way_of(&tx.state(), execution)? {
+        Some(restart) => end_failed(tx, &restart, CANCELLED, failures),
+        None => Ok(FollowUps::default()),
+    }
 }
 
 pub fn settle(
@@ -596,8 +651,15 @@ pub fn settle(
     let Some(restart) = under_way_of(&tx.state(), execution)? else {
         return Ok(None);
     };
-    let follow_ups = change(tx, &restart, &Event::Settle)?;
+    let follow_ups = change(tx, &restart, &Event::Settle)?.and(take_brief(tx, &restart)?);
     Ok(Some((restart.record.restart.into(), follow_ups)))
+}
+
+/// How the restart under way would have started the agent, until it did.
+pub fn brief_to_start(state: &State, execution: &ExecutionId) -> Result<Option<RestartBrief>> {
+    Ok(under_way_of(state, execution)?
+        .filter(|restart| matches!(restart.state, RestartState::Begun | RestartState::Settled))
+        .and_then(|restart| AgentRestart::from(restart.record.restart).brief()))
 }
 
 pub fn undelivered(db: &Write<'_>, attempt: Attempt) -> Result<FollowUps> {
@@ -621,7 +683,7 @@ pub fn execution_ended(
 ) -> Result<FollowUps> {
     match under_way_of(&tx.state(), execution)? {
         Some(restart) if restart.state != RestartState::Renewing => {
-            end_failed(tx, &restart, "the agent did not start again", failures)
+            end_broken(tx, &restart, "the agent did not start again", failures)
         }
         _ => Ok(FollowUps::default()),
     }

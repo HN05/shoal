@@ -136,8 +136,10 @@ pub(super) fn save_ended(
         stage: Some(Stage::Stopped),
         ..record
     };
-    let resumable =
-        record.session.is_some() || (sessions::continued(&tx.state(), id).session).is_some();
+    let carried = sessions::continued(&tx.state(), id);
+    let resumable = record.session.is_some()
+        || carried.session.is_some()
+        || sessions::starts_fresh(record.restart.as_ref().or(carried.restart.as_ref()));
     let restore = match queues && resumable {
         true => Restore::Queue(detached_start_environment(
             record.origin.as_ref(),

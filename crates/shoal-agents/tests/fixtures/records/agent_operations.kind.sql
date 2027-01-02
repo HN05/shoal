@@ -14,6 +14,7 @@ INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (9,
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (10,'space-9','restart','begun','{"attempt":2,"execution":"run-waits","restart":{},"waits":"PID 7 survives"}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (11,'space-10','restart','renewing','{"execution":"run-handed","renewal":{"agent":"claude"},"restart":{}}',1796480545);
 INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (12,'space-11','restart','renewing','{"execution":"run-renewed","renewal":{"agent":"codex","earlier":["run-first"],"entry":"entry-1"},"restart":{}}',1796480545);
+INSERT INTO agent_operations(id,subject,kind,state,record,created_at) VALUES (13,'space-12','restart','waiting','{"execution":"run-fresh","restart":{"fresh":true,"prompt":"Check disk usage","wait":true}}',1796480545);
 INSERT INTO spaces(id,disposable,record) VALUES ('space-0',0,'{"name":"space-0","created_at":0}');
 INSERT INTO spaces(id,disposable,record) VALUES ('space-1',0,'{"name":"space-1","created_at":0}');
 INSERT INTO spaces(id,disposable,record) VALUES ('space-2',0,'{"name":"space-2","created_at":0}');
@@ -26,4 +27,5 @@ INSERT INTO spaces(id,disposable,record) VALUES ('space-8',0,'{"name":"space-8",
 INSERT INTO spaces(id,disposable,record) VALUES ('space-9',0,'{"name":"space-9","created_at":0}');
 INSERT INTO spaces(id,disposable,record) VALUES ('space-10',0,'{"name":"space-10","created_at":0}');
 INSERT INTO spaces(id,disposable,record) VALUES ('space-11',0,'{"name":"space-11","created_at":0}');
+INSERT INTO spaces(id,disposable,record) VALUES ('space-12',0,'{"name":"space-12","created_at":0}');
 COMMIT;

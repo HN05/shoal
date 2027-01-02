@@ -53,10 +53,7 @@ async fn a_due_wake_restarts_the_agent_of_an_outdated_wrapper_once() {
     let restart = Recorded {
         space_id: workspace.id.clone(),
         execution: execution.plan.id.clone(),
-        restart: AgentRestart {
-            wait: true,
-            ..Default::default()
-        },
+        restart: AgentRestart::default(),
         asked_by: None,
         begun: false,
     };

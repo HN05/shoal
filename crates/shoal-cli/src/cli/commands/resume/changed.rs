@@ -44,9 +44,15 @@ pub(super) async fn start_changed<C: Prints<Started>>(
         }
         None => None,
     };
+    let handoff = session.ending().with_prompt(handoff);
     reports::starting_changed(&session.agent, &change, fork.is_some());
     let start = ChangedStart {
-        told: change.told(space, fork.is_some(), session.ending().mid_turn(), handoff),
+        told: change.told(
+            space,
+            fork.is_some(),
+            session.ending().mid_turn(),
+            handoff.as_deref(),
+        ),
         session,
         change,
         fork,

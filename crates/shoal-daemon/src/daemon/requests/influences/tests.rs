@@ -60,26 +60,39 @@ fn a_start_in_a_space_influences_its_agent_only_when_it_tells_it_something() {
 }
 
 #[test]
-fn a_restart_or_resume_influences_only_by_changing_permissions() {
+fn a_restart_or_resume_influences_by_what_it_changes_for_the_agent() {
     let change = Some(PermissionChange {
         dropped: vec![PermissionKey::Push],
         ..PermissionChange::default()
     });
-    let restart = |change| {
+    let restart = |restart| {
         Operation::Agent(AgentMethod::RestartAgent {
             space: reviewer(),
             agent: None,
-            restart: AgentRestart {
-                change,
-                ..AgentRestart::default()
-            },
+            restart,
         })
     };
-    assert_eq!(kind(&restart(None)), None);
-    assert_eq!(
-        kind(&restart(change.clone())),
-        Some(InfluenceKind::Permissions)
-    );
+    let now = AgentRestart {
+        now: true,
+        ..AgentRestart::default()
+    };
+    assert_eq!(kind(&restart(AgentRestart::default())), None);
+    assert_eq!(kind(&restart(now)), None);
+    let changed = AgentRestart {
+        change: change.clone(),
+        ..AgentRestart::default()
+    };
+    assert_eq!(kind(&restart(changed)), Some(InfluenceKind::Permissions));
+    let fresh = AgentRestart {
+        fresh: true,
+        ..AgentRestart::default()
+    };
+    assert_eq!(kind(&restart(fresh)), Some(InfluenceKind::Task));
+    let prompted = AgentRestart {
+        prompt: Some("Check the disk".into()),
+        ..AgentRestart::default()
+    };
+    assert_eq!(kind(&restart(prompted)), Some(InfluenceKind::Task));
     let resume = Operation::Agent(AgentMethod::ResumeAgent {
         space: reviewer(),
         resume: AgentResume {

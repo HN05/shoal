@@ -53,6 +53,66 @@ async fn an_agents_exit_commits_its_alert_before_any_follow_up() {
     assert_eq!(exited.len(), 1, "{exited:?}");
 }
 
+/// Both where the restart had saved the agent already and where its exit came
+/// first.
+#[tokio::test]
+async fn an_exit_that_crosses_a_fresh_restart_keeps_its_brief_and_no_conversation() {
+    use crate::execution::recovery::SavedValue;
+    use crate::model::AgentRestart;
+    use crate::restarts::{answers, record};
+    use crate::saved_agents::{cleared, rows, sessions};
+    for saved in [true, false] {
+        let (fixture, space, mut exiting, end) = exited_agent().await;
+        exiting.ending.started = true;
+        let id = exiting.id.clone();
+        if saved {
+            let stopped =
+                r#"{"agent":"claude","mode":"worker","stage":"stopped","session":"conversation"}"#;
+            (fixture.agents)
+                .seed_saved_json(&*fixture.daemon, &space, &id, stopped)
+                .await
+                .unwrap();
+        }
+        let restart = AgentRestart {
+            now: true,
+            fresh: true,
+            prompt: Some("Check disk usage".into()),
+            ..AgentRestart::default()
+        };
+        let brief = restart.brief();
+        let recorded = record::Recorded {
+            space_id: space.clone(),
+            execution: id.clone(),
+            restart,
+            asked_by: None,
+            begun: false,
+        };
+        let begun = (fixture.agents.store)
+            .write(move |tx| {
+                let key = (&recorded.space_id, &recorded.execution);
+                sessions::report(tx, key, &"conversation".into())?;
+                let answers = answers::Answers::default();
+                let request = (&answers, answers::Waiter::Request, Default::default());
+                Ok(record::request(tx, &recorded, None, None, request)?.0)
+            })
+            .await
+            .unwrap();
+        assert!(matches!(begun, record::Taken::Begun(..)), "{begun:?}");
+        write_end(&fixture, exiting, end).await;
+
+        let state = fixture.agents.store.state();
+        let kept = rows::of_execution(&state, &id).map(|(_, entry)| entry.value);
+        let Some(SavedValue::LastSession(last)) = kept else {
+            panic!("saved {saved}: expected a last session, not {kept:?}");
+        };
+        assert_eq!(last.session, None, "saved {saved}");
+        assert_eq!(last.restart, brief, "saved {saved}");
+        let listed = cleared::of_space(&state, &space);
+        assert_eq!(listed.len(), 1, "saved {saved}: {listed:?}");
+        assert_eq!(listed[0].session.as_str(), "conversation");
+    }
+}
+
 #[tokio::test]
 async fn a_requeued_failed_restore_commits_its_alert_instead_of_the_exit() {
     let (fixture, space, mut exiting, end) = exited_agent().await;

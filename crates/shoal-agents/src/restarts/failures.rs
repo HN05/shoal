@@ -64,7 +64,9 @@ impl Failures {
         let message = format!(
             "The agent of {name} did not restart: {reason}. Run `shoal restart {shown}` if it still runs, or `shoal resume {shown}` if it stopped."
         );
-        if let Some(asker) = &recorded.asked_by
+        // An agent that restarts itself is not there to hear of it.
+        let asker = recorded.asked_by.as_ref().filter(|asker| *asker != id);
+        if let Some(asker) = asker
             && let Some(alerted) = (self.alerts).tell_space(tx, asker, kind, message.clone())?
         {
             return Ok(FollowUps::alerted(alerted));

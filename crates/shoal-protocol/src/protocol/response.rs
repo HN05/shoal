@@ -260,7 +260,7 @@ response_bodies! {
     QueuesEverywhere(Vec<crate::model::QueuePart>),
     StoppedSpace(crate::model::StoppedSpace),
     RunningAgents(Vec<crate::model::RunningAgent>),
-    Restart(crate::model::RestartOutcome),
+    Restart(crate::model::RestartAnswer),
     CancelledRestart(Option<crate::model::AgentRestart>),
     Resume(crate::model::ResumeOutcome),
     OwnedPlaces(Vec<crate::model::OwnedPlace>),

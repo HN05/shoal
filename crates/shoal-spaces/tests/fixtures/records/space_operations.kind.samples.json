@@ -6523,6 +6523,9 @@
         "effort": "high",
         "execution": "e14",
         "model": "opus",
+        "restart": {
+          "prompt": "Check disk usage"
+        },
         "session": "s1",
         "untold": {
           "brief": {
@@ -6580,6 +6583,9 @@
       "leaving": {
         "agent": "codex",
         "execution": "e15",
+        "restart": {
+          "fresh": true
+        },
         "untold": {
           "brief": {
             "told": "Codex takes over."

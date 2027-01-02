@@ -83,6 +83,16 @@
             }
           ]
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestartBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "saved_at": {
           "$ref": "#/$defs/UnixTime"
         },
@@ -1131,6 +1141,20 @@
         "direct"
       ],
       "type": "string"
+    },
+    "RestartBrief": {
+      "properties": {
+        "fresh": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "Restorer": {
       "enum": [

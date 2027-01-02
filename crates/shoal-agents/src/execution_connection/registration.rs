@@ -17,6 +17,7 @@ use crate::places::ExecutionPlace;
 use crate::protocol::Body;
 use crate::protocol::ErrorCode;
 use crate::queue::state::JobserverKnown;
+use crate::saved_agents::rows;
 use shoal_core::ai::SkillDirectory;
 use shoal_daemon_base::gates::Gate;
 use shoal_protocol::approvals::Undecided;
@@ -182,6 +183,7 @@ pub async fn register(
         && agent
             .as_ref()
             .is_some_and(|agent| agent.new_session.is_some())
+        && !rows::starts_fresh_in(&agents.store.state(), &space.id)
     {
         restart_watches(daemon, &space, stop.clone()).await;
     }
@@ -229,7 +231,8 @@ async fn forget_untracked(
 }
 
 /// What the space's items held before the agent's new session is history, which
-/// its first message points it to. A `stop` meanwhile ends the restart, so the
+/// its first message points it to. One that starts fresh still has to hear what
+/// waited for the agent it replaces. A `stop` meanwhile ends the restart, so the
 /// connection relays it.
 async fn restart_watches(
     daemon: &dyn Daemon,

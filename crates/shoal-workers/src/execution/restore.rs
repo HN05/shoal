@@ -269,7 +269,7 @@ pub async fn resolve(
     let message = match resumed_prompt(ending, handoff) {
         Some(message) => Some(message),
         // A configured command runs without the hooks that deliver them.
-        None if configured.is_none() => waking_prompt(paths, home, &settings, &name).await,
+        None if configured.is_none() => restored_updates(paths, home, &settings, &name).await,
         None => None,
     };
     let restore = RestoreCommand {
@@ -313,7 +313,7 @@ pub async fn resolve(
 /// settle, when its agent has the hook that acknowledges them; otherwise
 /// nothing, so that it waits for them, as it does when the daemon cannot say,
 /// which a later wake makes up for.
-async fn waking_prompt(
+pub async fn restored_updates(
     paths: &CommandPaths,
     home: AgentHome<'_>,
     settings: &crate::config::Effective,
@@ -380,6 +380,13 @@ pub(super) async fn restore_command(
     let space = SpaceSelector::id(&plan.space.id);
     let session = saved.session.as_ref();
     let environment = &plan.environment;
+    // Its restore command would resume the conversation its restart left
+    // behind, the latest in its directory.
+    if let Some(first_launch) = first_launch
+        && saved.starts_fresh()
+    {
+        return (first_launch.to_vec(), recovery.proxy.clone());
+    }
     if let Some(first_launch) = first_launch
         && RestoreFrom::look_up(
             caller,

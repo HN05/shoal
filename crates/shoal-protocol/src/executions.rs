@@ -150,6 +150,8 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<HandoffBrief>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<crate::model::RestartBrief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<AgentState>,
     #[serde(default, flatten)]
     pub model: ModelChoice,
@@ -211,6 +213,8 @@ pub struct LastSession {
     pub converted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<HandoffBrief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<crate::model::RestartBrief>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

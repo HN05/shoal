@@ -15,6 +15,7 @@ fn last_session(session: Option<&str>) -> LastSession {
         turn: None,
         converted: false,
         handoff: None,
+        restart: None,
     }
 }
 

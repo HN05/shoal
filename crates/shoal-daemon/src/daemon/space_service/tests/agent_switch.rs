@@ -74,6 +74,7 @@ async fn stopped_workspace(root: &Path, manager: &Arc<Manager>) -> Workspace {
         copied: None,
         converted: false,
         handoff: None,
+        restart: None,
         origin: None,
         stop: None,
         turn: None,

@@ -400,10 +400,11 @@ pub fn asleep_label(asleep: &Asleep, sleep: Option<crate::state::Sleep>) -> Stri
 /// once its turn ends, in turn with the other sequential restarts, or once
 /// the restart under way started it.
 pub fn restart_label(restart: &AgentRestart) -> &'static str {
-    match (restart.wait, restart.sequential) {
-        (true, _) => "restarts once its turn ends",
-        (false, true) => "restarts in turn",
-        (false, false) => "restarts once it runs again",
+    match (restart.now, restart.sequential) {
+        (false, false) => "restarts once its turn ends",
+        (false, true) => "restarts in turn once it is idle",
+        (true, true) => "restarts in turn",
+        (true, false) => "restarts once it runs again",
     }
 }
 

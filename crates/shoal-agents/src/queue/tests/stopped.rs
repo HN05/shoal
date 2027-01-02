@@ -766,6 +766,7 @@ async fn a_last_session_queues_and_takes_a_slot_once_admitted() {
             stop: None,
             converted: false,
             handoff: None,
+            restart: None,
         };
         (fixture
             .agents

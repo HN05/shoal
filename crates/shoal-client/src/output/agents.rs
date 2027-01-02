@@ -74,6 +74,9 @@ pub struct RestartedAgent {
     pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<shoal_protocol::sessions::Origin>,
+    /// The options of the pending restart this one replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded: Option<shoal_protocol::model::AgentRestart>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -98,6 +101,9 @@ pub struct PendingAgent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
     pub waits: shoal_protocol::model::RestartWait,
+    /// The options of the pending restart this one replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded: Option<shoal_protocol::model::AgentRestart>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

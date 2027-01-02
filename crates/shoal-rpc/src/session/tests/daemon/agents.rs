@@ -8,8 +8,10 @@ async fn a_space_without_an_agent_has_none_to_restart_or_resume() {
 
     let running = user.result("shoal/agents/running", space.clone()).await;
     let restart = user.result("shoal/agents/restart", space.clone()).await;
-    let waits = json!({"space": fixture.space(), "wait": true});
-    let waiting = user.result("shoal/agents/restart", waits).await;
+    let options = json!({
+        "space": fixture.space(), "now": true, "fresh": true, "prompt": "Check disk usage",
+    });
+    let fresh = user.result("shoal/agents/restart", options).await;
     let cancelled = (user.result("shoal/agents/cancel_restart", space.clone())).await;
     let resumed = user.result("shoal/agents/resume", space.clone()).await;
     let session = user.call("shoal/agents/session", space).await;
@@ -20,7 +22,7 @@ async fn a_space_without_an_agent_has_none_to_restart_or_resume() {
     assert_eq!(running, json!([]));
     conforms(&restart, "shoal/agents/restart");
     assert_eq!(restart["outcome"], "absent", "{restart}");
-    conforms(&waiting, "shoal/agents/restart");
+    conforms(&fresh, "shoal/agents/restart");
     conforms(&cancelled, "shoal/agents/cancel_restart");
     conforms(&resumed, "shoal/agents/resume");
     assert_eq!(resumed["outcome"], "nothing", "{resumed}");

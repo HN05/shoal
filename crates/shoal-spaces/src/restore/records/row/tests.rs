@@ -69,7 +69,7 @@ fn agents() -> Value {
         "stopped_at": 21,
     }, {
         "execution": "run-3",
-        "record": {"agent": "codex", "mode": "worker"},
+        "record": {"agent": "codex", "mode": "worker", "restart": {"fresh": true}},
         "stopped_at": 22,
     }])
 }
@@ -90,7 +90,7 @@ fn last_sessions() -> Value {
             "api_writes": "propose", "pr_open": "direct", "agent_tool_calls": "direct"},
     }, {
         "execution": "run-6", "agent": "codex", "mode": "worker",
-        "origin": {"host": "zellij"},
+        "origin": {"host": "zellij"}, "restart": {"prompt": "Check disk usage"},
     }])
 }
 

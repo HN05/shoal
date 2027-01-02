@@ -26,7 +26,7 @@ use shoal_terminal::sessions::Origin;
 pub mod renewal;
 use crate::Agents;
 
-type AgentStop = (Protection, SpaceSelector);
+pub(crate) type AgentStop = (Protection, SpaceSelector);
 
 impl Agents {
     /// Lists every execution whose wrapper is gone, since it may have run an
@@ -103,6 +103,7 @@ impl Agents {
             space_id,
             execution: execution.to_owned(),
             restart: crate::model::AgentRestart {
+                now: true,
                 in_place,
                 change,
                 ..Default::default()
@@ -146,8 +147,13 @@ impl Agents {
             Taken::Begun(attempt, answer) => (attempt, answer),
             Taken::Joined(answer) => return Ok(Requested::Answers(answer)),
             Taken::Settled(adopted) => return Ok(Requested::Settled(adopted)),
+            Taken::TurnStarted(adopted) => return Ok(Requested::TurnStarted(adopted)),
         };
-        match (self.stop_for_restart(daemon, id, stopped, connection.as_ref())).await {
+        let stop = StopFor {
+            stopped,
+            fresh: recorded.restart.fresh,
+        };
+        match (self.stop_for_restart(daemon, id, stop, connection.as_ref())).await {
             Ok(Delivery::Sent) => Ok(Requested::Answers(answer)),
             Ok(Delivery::Reconnected) => {
                 self.reset_undelivered(daemon, id, attempt).await;
@@ -176,18 +182,21 @@ impl Agents {
         &self,
         daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
-        stopped: Option<AgentStop>,
+        StopFor { stopped, fresh }: StopFor,
         connection: Option<&tokio::sync::watch::Sender<bool>>,
     ) -> Result<Delivery> {
         let turn = self.reported_turn(id).await;
-        let handoff = (self.save_restart_handoff(daemon, id, stopped.as_ref(), turn)).await?;
+        let handoff = match stopped {
+            Some(_) => false,
+            None => self.save_restart_handoff(daemon, id, fresh, turn).await?,
+        };
         let sent = (self.executions)
             .with_agent(id, |agent| {
                 if connection.is_none_or(|connection| !agent.stop.same_channel(connection)) {
                     return Ok(Delivery::Reconnected);
                 }
                 ensure!(
-                    agent.recover,
+                    agent.recover || fresh,
                     "{} has no command to resume its session; configure its [agents.profiles.<name>] resume_command",
                     agent.name
                 );
@@ -208,16 +217,16 @@ impl Agents {
         &self,
         daemon: &dyn crate::daemon::Daemon,
         id: &ExecutionId,
-        stopped: Option<&AgentStop>,
+        fresh: bool,
         turn: Option<AgentState>,
     ) -> Result<bool> {
         let restartable = (self.executions)
             .with_agent(id, |agent| {
-                (agent.recover).then(|| (agent.workspace_id.clone(), agent.tracked()))
+                (agent.recover || fresh).then(|| (agent.workspace_id.clone(), agent.tracked()))
             })
             .await
             .flatten();
-        let Some((space, tracked)) = restartable.filter(|_| stopped.is_none()) else {
+        let Some((space, tracked)) = restartable else {
             return Ok(false);
         };
         let id = id.clone();
@@ -344,6 +353,9 @@ impl Agents {
 
     /// A turn that starts now would not outlast such a stop.
     pub async fn agent_stopping(&self, id: &ExecutionId) -> bool {
+        if self.restart_requested(id).await {
+            return true;
+        }
         (self.executions.with_agent(id, |agent| !agent.running()))
             .await
             .unwrap_or(false)
@@ -504,8 +516,18 @@ pub enum Delivery {
     Reconnected,
 }
 
+/// What a restart finds of its agent, and whether that starts without its
+/// session.
+#[derive(Default)]
+pub(crate) struct StopFor {
+    pub(crate) stopped: Option<AgentStop>,
+    pub(crate) fresh: bool,
+}
+
 pub enum Requested {
     Answers(Receiver),
+    /// The agent started a turn first, which the restart waits for.
+    TurnStarted(Adopted),
     /// The restart under way settled how it starts the agent already, so
     /// another can begin only once the agent runs again.
     Settled(Adopted),
@@ -516,6 +538,7 @@ impl Requested {
     pub fn answers(self) -> Result<Receiver> {
         match self {
             Self::Answers(answer) => Ok(answer),
+            Self::TurnStarted(_) => anyhow::bail!("the agent started a turn first"),
             Self::Settled(_) => anyhow::bail!("the restart under way started the agent already"),
         }
     }

@@ -11,4 +11,8 @@ impl IntegrationKind {
     pub fn reports_turn_ends(self) -> bool {
         self != Self::None
     }
+
+    pub fn reports_sessions(self) -> bool {
+        self != Self::None
+    }
 }

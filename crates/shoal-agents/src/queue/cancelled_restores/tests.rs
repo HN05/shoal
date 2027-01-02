@@ -24,6 +24,7 @@ fn last_session(execution: &str) -> LastSession {
         turn: None,
         converted: false,
         handoff: None,
+        restart: None,
     }
 }
 

@@ -4,6 +4,12 @@ use crate::{
     state::WorkspaceState,
 };
 
+const ANY: Asked<'static> = Asked {
+    agent: None,
+    named: false,
+    own: None,
+};
+
 fn space(name: &str) -> Space {
     Space::from(Workspace::new_record(
         "repository".into(),
@@ -55,7 +61,7 @@ fn listed(name: &str, running: Option<&str>, machine: &Member) -> (Listed, Membe
 }
 
 fn elsewhere(elsewhere: Vec<(Listed, Member)>, agent: Option<&str>, named: bool) -> Selection {
-    let mut selection = select(Vec::new(), &[], None, false);
+    let mut selection = select(Vec::new(), &[], ANY);
     let agent = agent.map(Agent::from);
     select_elsewhere(&mut selection, elsewhere, agent.as_ref(), named);
     selection
@@ -131,7 +137,14 @@ fn without_names_only_spaces_that_may_run_the_agent_shoal_did_not_stop_are_selec
         running(&mixed, Some("codex")),
     ];
     let spaces = vec![claude, codex, idle, stopped, gone, mixed];
-    let selection = select(spaces, &agents, Some(&"claude".into()), false);
+    let selection = select(
+        spaces,
+        &agents,
+        Asked {
+            agent: Some(&"claude".into()),
+            ..ANY
+        },
+    );
     assert_eq!(names(&selection.spaces), ["claude", "gone", "mixed"]);
     assert!(selection.skipped.is_empty());
 }
@@ -146,8 +159,11 @@ fn named_spaces_go_to_the_daemon_whatever_agent_they_run() {
     let only = select(
         vec![claude, codex, idle],
         &agents,
-        Some(&"claude".into()),
-        true,
+        Asked {
+            agent: Some(&"claude".into()),
+            named: true,
+            own: None,
+        },
     );
     assert_eq!(names(&only.spaces), ["claude", "codex", "idle"]);
     assert!(only.skipped.is_empty());
@@ -162,6 +178,17 @@ fn a_space_keeps_the_places_of_all_its_agents() {
     gone.origin = Some(place("old"));
     let mut codex = running(&mixed, Some("codex"));
     codex.origin = Some(place("new"));
-    let selection = select(vec![mixed.clone()], &[gone, codex], None, false);
+    let selection = select(vec![mixed.clone()], &[gone, codex], ANY);
     assert_eq!(selection.places[&mixed.id], [place("old"), place("new")]);
+}
+
+#[test]
+fn an_agent_s_own_space_goes_to_the_daemon_though_no_agent_is_listed_there() {
+    let [own, other] = ["own", "other"].map(space);
+    let asked = Asked {
+        own: Some(&own.id.clone()),
+        ..ANY
+    };
+    let selection = select(vec![own, other], &[], asked);
+    assert_eq!(names(&selection.spaces), ["own"]);
 }

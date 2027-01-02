@@ -68,7 +68,7 @@ pub use repositories::{
     Contribution, HeldWorktreeWork, LocalConfigEdit, MovedRepository, Repository, RepositoryMoves,
     RepositoryRemoval, RepositoryRemovalPreview, SpaceWork, WorktreeRepository, WorktreeWork,
 };
-pub use restarts::{AgentRestart, RestartOutcome, RestartWait};
+pub use restarts::{AgentRestart, RestartAnswer, RestartBrief, RestartOutcome, RestartWait};
 pub use resumes::{AgentResume, ResumeOutcome};
 pub use spaces::{
     Everywhere, EverywherePart, HiddenSpaces, Instead, Located, ModeSpace, Nothing, Offer,

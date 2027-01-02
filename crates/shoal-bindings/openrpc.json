@@ -325,14 +325,23 @@
               }
             ]
           },
+          "fresh": {
+            "description": "In a new session, without the conversation so far.",
+            "type": "boolean"
+          },
           "in_place": {
             "type": "boolean"
           },
-          "sequential": {
-            "description": "One at a time with the other sequential restarts the daemon holds,\neach at least the admission stagger after the previous start.",
+          "now": {
+            "description": "Interrupt the turn under way instead of waiting for its end.",
             "type": "boolean"
           },
-          "wait": {
+          "prompt": {
+            "description": "The agent's next task, in place of continuing an interrupted turn.",
+            "type": "string"
+          },
+          "sequential": {
+            "description": "One at a time with the other sequential restarts the daemon holds,\neach at least the admission stagger after the previous start.",
             "type": "boolean"
           }
         },
@@ -10669,6 +10678,13 @@
               }
             ]
           },
+          "restart": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RestartBrief"
+              }
+            ]
+          },
           "session": {
             "allOf": [
               {
@@ -16098,6 +16114,13 @@
               }
             ]
           },
+          "restart": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RestartBrief"
+              }
+            ]
+          },
           "session": {
             "allOf": [
               {
@@ -17592,7 +17615,7 @@
         ],
         "type": "object"
       },
-      "RestartOutcome": {
+      "RestartAnswer": {
         "oneOf": [
           {
             "properties": {
@@ -17684,7 +17707,30 @@
             ],
             "type": "object"
           }
-        ]
+        ],
+        "properties": {
+          "superseded": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRestart"
+              }
+            ],
+            "description": "The options of the restart this one replaced. Its permissions carry\nover."
+          }
+        },
+        "type": "object"
+      },
+      "RestartBrief": {
+        "description": "How a restarted agent goes on, other than where its session left off.",
+        "properties": {
+          "fresh": {
+            "type": "boolean"
+          },
+          "prompt": {
+            "type": "string"
+          }
+        },
+        "type": "object"
       },
       "RestartWait": {
         "oneOf": [
@@ -24343,7 +24389,7 @@
   "info": {
     "description": "Shoal's public API. Send `shoal/initialize` with this `version` as `protocol` before any other request.",
     "title": "Shoal",
-    "version": "0.50"
+    "version": "0.51"
   },
   "methods": [
     {
@@ -26040,7 +26086,7 @@
       }
     },
     {
-      "description": "Restart the agent running in the space `space`, else the caller's own,\nresuming its session with the agent's current binary; with `agent`, only\nwhile that agent runs there. With `wait`, once its turn ends, which the\ndaemon keeps so the call returns at once; with `sequential`, one at a\ntime with the other sequential restarts; with `in_place`, in the\nterminal it runs in. `permissions` changes the permissions it was given,\nwithin those the caller holds; a newer restart of the space supersedes\nthis one, keeping them unless it changes them again.",
+      "description": "Restart the agent running in the space `space`, else the caller's own,\nresuming its session with the agent's current binary; with `agent`, only\nwhile that agent runs there. An agent in a turn restarts once it ends,\nwhich the daemon keeps so the call returns at once; `now` interrupts the\nturn instead. With `fresh`, the agent starts a new session without the\nconversation so far; `prompt` is its next task, in place of continuing an\ninterrupted turn; with `sequential`, one at a time with the other\nsequential restarts; with `in_place`, in the terminal it runs in.\n`permissions` changes the permissions it was given, within those the\ncaller holds. A newer restart of the space replaces the pending one, whose\noptions the answer names as `superseded`, keeping its permissions unless it\nchanges them again.",
       "errors": [
         {
           "code": 1,
@@ -26063,7 +26109,23 @@
           }
         },
         {
+          "name": "fresh",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
           "name": "in_place",
+          "required": false,
+          "schema": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "now",
           "required": false,
           "schema": {
             "default": false,
@@ -26080,6 +26142,14 @@
               }
             ],
             "default": null
+          }
+        },
+        {
+          "name": "prompt",
+          "required": false,
+          "schema": {
+            "default": null,
+            "type": "string"
           }
         },
         {
@@ -26101,20 +26171,12 @@
             ],
             "default": null
           }
-        },
-        {
-          "name": "wait",
-          "required": false,
-          "schema": {
-            "default": false,
-            "type": "boolean"
-          }
         }
       ],
       "result": {
         "name": "result",
         "schema": {
-          "$ref": "#/components/schemas/RestartOutcome"
+          "$ref": "#/components/schemas/RestartAnswer"
         }
       },
       "x-shoal-client": "shoal_client::agents::restart",

@@ -40995,9 +40995,11 @@
                       "triggers": "direct"
                     }
                   },
+                  "fresh": true,
                   "in_place": true,
-                  "sequential": true,
-                  "wait": true
+                  "now": true,
+                  "prompt": "prompt 0",
+                  "sequential": true
                 },
                 "section": "sessions",
                 "sessions": {

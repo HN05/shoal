@@ -1222,9 +1222,11 @@
         },
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "restart": {
+          "fresh": true,
           "in_place": true,
-          "sequential": true,
-          "wait": true
+          "now": true,
+          "prompt": "prompt 0",
+          "sequential": true
         },
         "setup_skipped": false,
         "sleep": "permanent",
@@ -3031,9 +3033,11 @@
         },
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "restart": {
+          "fresh": true,
           "in_place": true,
-          "sequential": true,
-          "wait": true
+          "now": true,
+          "prompt": "prompt 0",
+          "sequential": true
         },
         "setup_skipped": false,
         "sleep": "permanent",
@@ -11232,9 +11236,11 @@
         },
         "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
         "restart": {
+          "fresh": true,
           "in_place": true,
-          "sequential": true,
-          "wait": true
+          "now": true,
+          "prompt": "prompt 0",
+          "sequential": true
         },
         "setup_skipped": false,
         "sleep": "permanent",

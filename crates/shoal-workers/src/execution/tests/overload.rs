@@ -300,6 +300,7 @@ async fn moved_chat_restore_child() {
     let idle = shoal_core::execution::recovery::Ending {
         stop: None,
         turn: Some(crate::state::AgentState::Idle),
+        prompt: None,
     };
 
     steps.reach("resolving the restore");
@@ -714,6 +715,7 @@ async fn built_in_restore_child() {
     let mut ending = shoal_core::execution::recovery::Ending {
         stop: Some(&stop),
         turn: None,
+        prompt: None,
     };
     let told = crate::execution::restore::resolve(
         crate::caller::Caller::of(&paths),

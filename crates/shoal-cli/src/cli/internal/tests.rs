@@ -679,6 +679,7 @@ fn take_over_round_trips_the_agent_and_its_connection() {
         copied: None,
         converted: false,
         handoff: None,
+        restart: None,
         origin: None,
         stop: Some(crate::execution::recovery::Stop {
             cause: Some(shoal_protocol::agent_ends::EndCause::Pressure {

@@ -43,7 +43,7 @@ pub use completion::SetupVerificationFailure;
 pub use engine_proxy::EngineProxy;
 use launch::{run_taken_over, run_tracked};
 use mode::Mode;
-pub use restore::{RestoreFrom, Restored, resolve_trusted};
+pub use restore::{RestoreFrom, Restored, resolve_trusted, restored_updates};
 use shoal_core::execution::{clear_terminal, recovery};
 use shoal_protocol::{runs::AdmitAs, time::UnixTime};
 

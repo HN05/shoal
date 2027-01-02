@@ -186,6 +186,7 @@ async fn reconciliation_forgets_executions_of_an_earlier_boot_keeping_what_they_
         copied: None,
         converted: false,
         handoff: None,
+        restart: None,
         origin: None,
         stop: None,
     };

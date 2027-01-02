@@ -76,6 +76,7 @@ use shoal_protocol::state::ExecutionState;
 use shoal_protocol::state::Sleep;
 use shoal_protocol::status::IssueStatus;
 use shoal_protocol::time::UnixTime;
+use shoal_protocol::transcripts::ReportedSession;
 use shoal_protocol::transfer::PackedWatches;
 use shoal_refs::{BranchName, CommitId};
 use shoal_store::tree::OwnAgents;
@@ -1354,6 +1355,10 @@ pub trait SavedRecords: Send + Sync {
     fn continued(&self, state: &State, execution: &ExecutionId) -> Carried;
 
     fn running_sessions(&self, state: &State, id: &SpaceId) -> Vec<AgentSessionId>;
+
+    /// The sessions of the space `id` that no agent continues, for their
+    /// transcripts.
+    fn cleared_sessions(&self, state: &State, id: &SpaceId) -> Vec<ReportedSession>;
 
     /// Leave the agents of the space `id`, whose work is finished, nothing
     /// Shoal restores on its own: forget its last sessions and cancel the

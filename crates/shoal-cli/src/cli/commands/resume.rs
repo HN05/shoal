@@ -189,6 +189,7 @@ mod anew;
 pub(in crate::cli::commands) mod changed;
 mod failed_starts;
 mod focus;
+mod fresh;
 mod outcomes;
 mod permission_change;
 pub(in crate::cli::commands) mod queue;

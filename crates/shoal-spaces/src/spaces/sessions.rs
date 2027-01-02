@@ -2,7 +2,7 @@
 use crate::Spaces;
 use crate::daemon::{Daemon, Records};
 use crate::execution::recovery::{
-    Carried, HandoffBrief, Saved, SavedEntry, SavedExt as _, SavedKind, SavedValue,
+    Carried, HandoffBrief, RestartBrief, Saved, SavedEntry, SavedExt as _, SavedKind, SavedValue,
 };
 use shoal_ids::{
     agent_session_ids::AgentSessionId, execution_ids::ExecutionId, space_ids::SpaceId,
@@ -30,6 +30,17 @@ pub struct Leaving {
     pub model: crate::agent::ModelChoice,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untold: Option<Untold>,
+    /// How its restart had it go on, which it did not begin yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<RestartBrief>,
+}
+
+impl Leaving {
+    /// It leaves a session, which the one that takes its place may fork.
+    pub fn forks(&self) -> bool {
+        (self.untold.as_ref()).is_none_or(|untold| untold.forks)
+            && !(self.restart.as_ref()).is_some_and(|restart| restart.fresh)
+    }
 }
 
 /// What an agent that leaves before it started was still to be told.
@@ -110,6 +121,7 @@ pub fn reported_sessions(
 ) -> Result<Vec<ReportedSession>> {
     let mut sessions = execution_sessions(state, records, id)?;
     sessions.extend(saved_sessions(&records.saved().of_space(state, id)));
+    sessions.extend(records.saved().cleared_sessions(state, id));
     let mut handed_over = crate::store::agent_handoffs::continued_from(state, id);
     let mut seen = BTreeSet::new();
     Ok(sessions
@@ -243,6 +255,7 @@ fn leaving(entry: &SavedEntry) -> Option<Leaving> {
             forks,
             mode: mode.clone(),
         }),
+        restart: carried.restart,
     })
 }
 

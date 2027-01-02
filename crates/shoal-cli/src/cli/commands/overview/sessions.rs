@@ -206,6 +206,12 @@ fn kept_label(kept: &KeptLease) -> String {
 
 fn restart_line(restart: &AgentRestart) -> String {
     let mut line = format!("restart: {}", ui::restart_label(restart));
+    if restart.fresh {
+        line += ", in a new session";
+    }
+    if let Some(prompt) = &restart.prompt {
+        line += &format!(", with the prompt {prompt:?}");
+    }
     if restart.in_place {
         line += ", in place";
     }

@@ -104,6 +104,7 @@ async fn an_agent_a_stop_saved_stands_as_started() {
         turn: None,
         converted: false,
         handoff: None,
+        restart: None,
     };
     (fixture
         .agents

@@ -22,7 +22,7 @@ pub(in crate::cli::commands) async fn cancel(
     let spaces = selection::spaces(ctx, targets, &cancelling()).await?;
     let spaces = selection::into_targets(spaces);
     if ctx.inherits_scope() {
-        selection::ensure_below(ctx, &spaces)?;
+        selection::ensure_scoped(ctx)?;
     }
     let mut cancelled = CancelledRestarts {
         cancelled: Vec::new(),

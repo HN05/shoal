@@ -5,6 +5,7 @@ use shoal_daemon_base::foreign_follow_ups::ForeignFollowUps;
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::transcripts::ReportedSession;
 use shoal_store::among::Among;
 use shoal_store::{State, Write};
 
@@ -45,6 +46,10 @@ impl SavedRecords for Unsaved {
             .filter(|(space, _)| space == id)
             .map(|(_, session)| session.clone())
             .collect()
+    }
+
+    fn cleared_sessions(&self, _: &State, _: &SpaceId) -> Vec<ReportedSession> {
+        Vec::new()
     }
 
     fn finish_agents(&self, _: &Write<'_>, id: &SpaceId) -> anyhow::Result<ForeignFollowUps> {

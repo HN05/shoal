@@ -160,6 +160,7 @@ async fn a_workspace_lists_each_reported_session_once_the_running_ones_first() -
             stop: None,
             converted: false,
             handoff: None,
+            restart: None,
         };
         manager
             .agents

@@ -54,7 +54,7 @@ fn continues_from_the_installed_binary(install: impl FnOnce(&Path, &Path)) {
     let upgrade = installed.with_file_name("shoal.new");
     std::os::unix::fs::symlink(support::shoal_binary(), &upgrade).unwrap();
     fs::rename(&upgrade, &installed).unwrap();
-    fixture.ok(&["restart", &fixture.id("upgraded"), "--in-place"]);
+    fixture.ok(&["restart", &fixture.id("upgraded"), "--in-place", "--now"]);
     wait_until("agent to restore", || path.join("restored").exists());
     let wrapper = Command::new("ps")
         .args(["-o", "command=", "-p", &agent.agent.id().to_string()])

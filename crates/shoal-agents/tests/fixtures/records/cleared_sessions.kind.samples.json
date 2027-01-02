@@ -1,0 +1,9 @@
+[
+  {
+    "agent": "claude",
+    "execution_id": "execution",
+    "number": 1,
+    "session": "session",
+    "space_id": "space"
+  }
+]

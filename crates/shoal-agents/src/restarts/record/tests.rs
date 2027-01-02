@@ -51,8 +51,24 @@ fn samples() -> Vec<AgentOperation> {
             json!({"execution": "run-renewed", "restart": {}, "renewal": {
                 "agent": "codex", "earlier": ["run-first"], "entry": "entry-1",
             }}),
+            json!({"execution": "run-fresh", "restart": {
+                "wait": true, "fresh": true, "prompt": "Check disk usage",
+            }}),
         ]);
     records
         .map(|record| serde_json::from_value(record).unwrap())
         .collect()
+}
+
+/// A daemon from before restarts waited for the turn recorded `wait` only when
+/// the request asked for it.
+#[test]
+fn a_restart_an_earlier_release_recorded_keeps_its_timing() {
+    let restart = |stored| {
+        let AgentOperation::Restart(record) =
+            serde_json::from_value(json!({"execution": "run", "restart": stored})).unwrap();
+        crate::model::AgentRestart::from(record.restart)
+    };
+    assert!(!restart(json!({"wait": true})).now);
+    assert!(restart(json!({})).now);
 }

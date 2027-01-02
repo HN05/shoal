@@ -84,7 +84,7 @@ impl Agents {
             return Ok(Standing::Waits);
         }
         let ended =
-            !recorded.restart.wait || (self.turn_ended(id, |agent| agent.space_id == *id)).await?;
+            recorded.restart.now || (self.turn_ended(id, |agent| agent.space_id == *id)).await?;
         Ok(if ended {
             Standing::Due
         } else {
@@ -137,7 +137,10 @@ impl Agents {
             return Ok(None);
         };
         let space = daemon.spaces().space(&SpaceSelector::id(id)).await?;
-        let agent = match self.restartable_agent(&space, None).await? {
+        let agent = match self
+            .restartable_agent(&space, None, recorded.restart.fresh)
+            .await?
+        {
             Ok((agent, execution)) if !self.runs_as_recorded(&recorded, &execution).await? => {
                 let reason = "the agent scheduled for restart is no longer running".to_owned();
                 let agent = Some(agent);
@@ -152,7 +155,7 @@ impl Agents {
         let begun = match agent {
             Err(skipped) => Begun::Ended(Ok(skipped)),
             Ok(_) if recorded.begun => return Ok(None),
-            Ok(_) if recorded.restart.wait && !self.agent_turn_ended(id).await? => {
+            Ok(_) if !recorded.restart.now && !self.agent_turn_ended(id).await? => {
                 return Ok(None);
             }
             Ok((agent, execution)) => {
@@ -165,9 +168,14 @@ impl Agents {
                     answers::Waiter::Action(generation),
                     Adopted::default(),
                 );
-                match (self.request_restart(daemon, &request, Some(generation), claim)).await {
+                let requested = async {
+                    self.ensure_starts(daemon, &space, (&agent, &request))
+                        .await?;
+                    (self.request_restart(daemon, &request, Some(generation), claim)).await
+                };
+                match requested.await {
                     Ok(Requested::Answers(answer)) => Begun::Restarting(agent, answer),
-                    Ok(Requested::Settled(_)) => return Ok(None),
+                    Ok(Requested::Settled(_) | Requested::TurnStarted(_)) => return Ok(None),
                     Err(error) => Begun::Ended(Err(error)),
                 }
             }

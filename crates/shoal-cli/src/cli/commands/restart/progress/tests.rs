@@ -28,6 +28,65 @@ fn elsewhere(name: &str, machine: &str) -> Target {
     }
 }
 
+fn selection(named: bool) -> Selection {
+    Selection {
+        spaces: Vec::new(),
+        skipped: Vec::new(),
+        places: HashMap::new(),
+        named,
+    }
+}
+
+fn answer(outcome: RestartOutcome) -> Result<RestartAnswer> {
+    Ok(RestartAnswer {
+        outcome,
+        superseded: None,
+    })
+}
+
+#[test]
+fn a_pending_restart_says_how_it_starts_and_how_to_replace_or_cancel_it() {
+    let asked = |fresh, prompt: Option<&str>| AgentRestart {
+        fresh,
+        prompt: prompt.map(str::to_owned),
+        ..AgentRestart::default()
+    };
+    let turn = |restart| waiting(&RestartWait::Turn, &restart, 7.into());
+    let plain = turn(asked(false, None));
+    assert_eq!(
+        plain,
+        "restarts once its turn ends; shoal restart s7 --now replaces this restart and interrupts the turn, shoal restart s7 --cancel cancels it"
+    );
+    for (restart, starts) in [
+        (asked(false, Some("Check")), "restarts with the prompt once"),
+        (asked(true, None), "starts a new session once"),
+        (
+            asked(true, Some("Check")),
+            "starts a new session with the prompt once",
+        ),
+    ] {
+        let shown = turn(restart);
+        assert!(shown.starts_with(starts), "{shown}");
+    }
+}
+
+#[test]
+fn a_newer_restart_names_the_options_it_replaced() {
+    assert_eq!(
+        replaced(&AgentRestart::default()),
+        "Replaced the pending restart"
+    );
+    let fresh = AgentRestart {
+        fresh: true,
+        prompt: Some("Check disk usage".into()),
+        ..AgentRestart::default()
+    };
+    assert_eq!(
+        replaced(&fresh),
+        "Replaced the pending restart with --fresh --prompt \"Check disk usage\""
+    );
+}
+
 #[test]
 fn every_agent_takes_a_place_among_all_the_command_selected() {
     let ctx = Context::new(
@@ -36,7 +95,8 @@ fn every_agent_takes_a_place_among_all_the_command_selected() {
         true,
     )
     .typed_as();
-    let mut progress = Progress::new(&ctx, 4, HashMap::new(), true);
+    let asked = AgentRestart::default();
+    let mut progress = Progress::new(&ctx, 4, &selection(true), &asked);
     progress.skipped(Skipped {
         space: "gone".into(),
         agent: None,
@@ -48,7 +108,7 @@ fn every_agent_takes_a_place_among_all_the_command_selected() {
         agent: "claude".into(),
         waits: RestartWait::Turn,
     };
-    progress.ended(&elsewhere("web", "desk"), Ok(waits));
+    progress.ended(&elsewhere("web", "desk"), answer(waits));
     assert_eq!(progress.next(), "(4/4)");
     let [pending] = progress.pending.as_slice() else {
         panic!("expected one pending restart");
@@ -67,17 +127,19 @@ fn a_space_without_an_agent_of_the_filter_is_reported_only_when_named() {
     )
     .typed_as();
     let absent = || {
-        Ok(RestartOutcome::Absent {
+        answer(RestartOutcome::Absent {
             agent: Some("claude".into()),
             reason: "no claude agent runs there".into(),
         })
     };
-    let mut named = Progress::new(&ctx, 2, HashMap::new(), true);
+    let asked = AgentRestart::default();
+    let mut named = Progress::new(&ctx, 2, &selection(true), &asked);
     named.ended(&space("api"), absent());
     assert_eq!(named.skipped.len(), 1);
     assert_eq!(named.next(), "(2/2)");
     // Without names, the space leaves the count.
-    let mut all = Progress::new(&ctx, 2, HashMap::new(), false);
+    let asked = AgentRestart::default();
+    let mut all = Progress::new(&ctx, 2, &selection(false), &asked);
     all.ended(&space("api"), absent());
     assert!(all.skipped.is_empty());
     assert_eq!(all.next(), "(1/1)");
@@ -107,7 +169,8 @@ fn a_failed_restart_names_the_machine_of_its_space() {
         true,
     )
     .typed_as();
-    let mut progress = Progress::new(&ctx, 1, HashMap::new(), true);
+    let asked = AgentRestart::default();
+    let mut progress = Progress::new(&ctx, 1, &selection(true), &asked);
     let offline = anyhow::anyhow!("machine desk is offline");
     progress.ended(&elsewhere("api", "desk"), Err(offline));
     let mut failed = Vec::new();

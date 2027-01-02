@@ -1729,6 +1729,9 @@
                         "owned": true,
                         "place": "place 0"
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "session": "session 0",
                       "stage": "stopping",
                       "turn": "idle",
@@ -2500,6 +2503,9 @@
                           "host": "tmux"
                         }
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "stage": "stopped",
                       "waiting": {
                         "birth": "birth 2",
@@ -2543,6 +2549,9 @@
                     "mode": "mode 0",
                     "origin": {
                       "host": "herdr"
+                    },
+                    "restart": {
+                      "prompt": "prompt 0"
                     },
                     "session": "session 0",
                     "stop": {
@@ -4323,6 +4332,9 @@
                         "owned": true,
                         "place": "place 0"
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "session": "session 0",
                       "stage": "stopping",
                       "turn": "idle",
@@ -5000,6 +5012,9 @@
                           "host": "tmux"
                         }
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "stage": "stopped",
                       "waiting": {
                         "birth": "birth 2",
@@ -5038,6 +5053,9 @@
                     "mode": "mode 0",
                     "origin": {
                       "host": "herdr"
+                    },
+                    "restart": {
+                      "prompt": "prompt 0"
                     },
                     "session": "session 0",
                     "stop": {
@@ -5925,9 +5943,11 @@
             },
             "repository_id": null,
             "restart": {
+              "fresh": true,
               "in_place": true,
-              "sequential": true,
-              "wait": true
+              "now": true,
+              "prompt": "prompt 0",
+              "sequential": true
             },
             "sleep": "permanent",
             "space_state": {
@@ -7543,6 +7563,9 @@
                         "owned": true,
                         "place": "place 0"
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "session": "session 0",
                       "stage": "stopping",
                       "turn": "idle",
@@ -7597,6 +7620,9 @@
                           "host": "tmux"
                         }
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "stage": "stopped",
                       "waiting": {
                         "birth": "birth 2",
@@ -7635,6 +7661,9 @@
                     "mode": "mode 0",
                     "origin": {
                       "host": "herdr"
+                    },
+                    "restart": {
+                      "prompt": "prompt 0"
                     },
                     "session": "session 0",
                     "stop": {
@@ -8949,6 +8978,9 @@
                         "owned": true,
                         "place": "place 0"
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "session": "session 0",
                       "stage": "stopping",
                       "turn": "idle",
@@ -9003,6 +9035,9 @@
                           "host": "tmux"
                         }
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "stage": "stopped",
                       "waiting": {
                         "birth": "birth 2",
@@ -9041,6 +9076,9 @@
                     "mode": "mode 0",
                     "origin": {
                       "host": "herdr"
+                    },
+                    "restart": {
+                      "prompt": "prompt 0"
                     },
                     "session": "session 0",
                     "stop": {
@@ -9700,9 +9738,11 @@
             },
             "repository_id": null,
             "restart": {
+              "fresh": true,
               "in_place": true,
-              "sequential": true,
-              "wait": true
+              "now": true,
+              "prompt": "prompt 0",
+              "sequential": true
             },
             "sleep": "permanent",
             "space_state": {
@@ -11929,6 +11969,9 @@
                         "owned": true,
                         "place": "place 0"
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "session": "session 0",
                       "stage": "stopping",
                       "turn": "idle",
@@ -12606,6 +12649,9 @@
                           "host": "tmux"
                         }
                       },
+                      "restart": {
+                        "fresh": true
+                      },
                       "stage": "stopped",
                       "waiting": {
                         "birth": "birth 2",
@@ -12644,6 +12690,9 @@
                     "mode": "mode 0",
                     "origin": {
                       "host": "herdr"
+                    },
+                    "restart": {
+                      "prompt": "prompt 0"
                     },
                     "session": "session 0",
                     "stop": {
@@ -13413,9 +13462,11 @@
             },
             "repository_id": null,
             "restart": {
+              "fresh": true,
               "in_place": true,
-              "sequential": true,
-              "wait": true
+              "now": true,
+              "prompt": "prompt 0",
+              "sequential": true
             },
             "sleep": "permanent",
             "space_state": {

@@ -20,6 +20,7 @@ async fn queue_restore(fixture: &Fixture, execution: &str, starting: bool, conve
         turn: None,
         converted,
         handoff: None,
+        restart: None,
     };
     (fixture
         .agents

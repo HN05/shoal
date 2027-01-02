@@ -1,5 +1,5 @@
 use super::{Continues, Leaving, Taking};
-use crate::execution::recovery::{HandoffBrief, LastSession};
+use crate::execution::recovery::{HandoffBrief, LastSession, RestartBrief};
 use crate::spaces::sessions::Untold;
 
 fn brief(told: &str, note: &str) -> HandoffBrief {
@@ -18,6 +18,7 @@ fn leaving(untold: Option<Untold>) -> Leaving {
         origin: None,
         model: Default::default(),
         untold,
+        restart: None,
     }
 }
 
@@ -85,4 +86,26 @@ fn a_change_repeated_after_a_crash_tells_the_agent_once() {
         Some(changed_to_worker()),
     );
     assert_eq!(repeated.handoff, Some(brief("first", "first note")));
+}
+
+#[test]
+fn an_agent_that_leaves_before_its_fresh_start_hands_on_the_prompt_alone() {
+    let restart = Some(RestartBrief {
+        fresh: true,
+        prompt: Some("Check disk usage".into()),
+    });
+    let cleared = Leaving {
+        session: None,
+        restart: restart.clone(),
+        ..leaving(None)
+    };
+    for continues in [None, Some(Continues::Leaves("plan".into()))] {
+        let last = taking("claude", "worker", continues).saved(
+            "e1".to_owned().into(),
+            Some(cleared.clone()),
+            "told".into(),
+        );
+        assert_eq!((last.session, last.converted), (None, false));
+        assert_eq!(last.restart, restart);
+    }
 }

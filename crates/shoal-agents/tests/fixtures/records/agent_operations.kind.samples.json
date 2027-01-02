@@ -236,5 +236,20 @@
     },
     "state": "renewing",
     "subject": "space-11"
+  },
+  {
+    "created_at": 1796480545,
+    "id": 13,
+    "kind": "restart",
+    "record": {
+      "execution": "run-fresh",
+      "restart": {
+        "fresh": true,
+        "prompt": "Check disk usage",
+        "wait": true
+      }
+    },
+    "state": "waiting",
+    "subject": "space-12"
   }
 ]

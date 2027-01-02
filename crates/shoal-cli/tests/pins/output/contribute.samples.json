@@ -3336,6 +3336,9 @@
                   "owned": true,
                   "place": "place 1"
                 },
+                "restart": {
+                  "fresh": true
+                },
                 "session": "session 1",
                 "stage": "stopping",
                 "turn": "idle",
@@ -4070,6 +4073,9 @@
                     "host": "tmux"
                   }
                 },
+                "restart": {
+                  "fresh": true
+                },
                 "stage": "stopped",
                 "waiting": {
                   "birth": "birth 3",
@@ -4108,6 +4114,9 @@
               "mode": "mode 1",
               "origin": {
                 "host": "rex"
+              },
+              "restart": {
+                "prompt": "prompt 0"
               },
               "session": "session 1",
               "stop": {
@@ -4304,9 +4313,11 @@
           },
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "restart": {
+            "fresh": true,
             "in_place": true,
-            "sequential": true,
-            "wait": true
+            "now": true,
+            "prompt": "prompt 0",
+            "sequential": true
           },
           "setup_skipped": true,
           "sleep": "permanent",

@@ -88,6 +88,12 @@ pub(crate) fn samples() -> Vec<SavedDetails> {
         (shoal_protocol::test_support::end_causes::samples().into_iter())
             .map(|cause| SavedDetails::Agent(Box::new(AgentDetails::of_record(record(cause), at)))),
     );
+    let restarts = [
+        serde_json::json!({"fresh": true}),
+        serde_json::json!({"prompt": "Check disk usage"}),
+    ]
+    .map(|restart| agent(serde_json::json!({"restart": restart})));
+    samples.extend(restarts.map(|sample| serde_json::from_value(sample).unwrap()));
     samples
 }
 
@@ -145,4 +151,49 @@ fn a_later_save_keeps_the_fields_the_earlier_named() {
     assert_eq!(saved.cause, Some(memory()));
     assert_eq!(saved.session, Some("s1".into()));
     assert_eq!(saved.turn, Some(AgentState::Idle));
+}
+
+fn told(fresh: bool, prompt: Option<&str>) -> RestartBrief {
+    RestartBrief {
+        fresh,
+        prompt: prompt.map(str::to_owned),
+    }
+}
+
+fn saved_session() -> AgentDetails {
+    let record = Record {
+        session: Some("s1".into()),
+        handoff: Some(HandoffBrief {
+            told: "Carry on".into(),
+            note: None,
+        }),
+        ..Record::new(&TrackedAgent::named("claude"), None, Stage::Stopped, None)
+    };
+    AgentDetails::of_record(record, UnixTime::from_seconds(1_700_000_000))
+}
+
+#[test]
+fn only_a_fresh_restart_drops_the_saved_conversation() {
+    let prompted = saved_session().restarted_with(told(false, Some("Check")));
+    assert_eq!(prompted.session, Some("s1".into()));
+    assert!(prompted.handoff.is_some());
+    let fresh = saved_session().restarted_with(told(true, None));
+    assert_eq!((fresh.session, fresh.handoff), (None, None));
+}
+
+#[test]
+fn a_restart_keeps_what_an_earlier_one_never_told_the_agent() {
+    let untold = saved_session().restarted_with(told(true, Some("First")));
+    let again = untold.clone().restarted_with(told(false, None));
+    assert_eq!(again.restart, Some(told(true, Some("First"))));
+    let newer = untold.restarted_with(told(false, Some("Second")));
+    assert_eq!(newer.restart, Some(told(true, Some("Second"))));
+}
+
+#[test]
+fn a_later_save_does_not_bring_the_cleared_conversation_back() {
+    let cleared = saved_session().restarted_with(told(true, Some("Check")));
+    let saved = saved_session().over(&cleared);
+    assert_eq!(saved.session, None);
+    assert_eq!(saved.restart, Some(told(true, Some("Check"))));
 }

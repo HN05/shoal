@@ -5,7 +5,7 @@ use crate::env::Launch;
 use anyhow::{Context as _, Result, ensure};
 
 use super::reports::{self, Reporting};
-use super::{anew, changed};
+use super::{anew, changed, fresh};
 use crate::execution::recovery::LastSessionExt as _;
 use crate::{
     cli::context::Context,
@@ -84,6 +84,7 @@ async fn restore_claimed<C: Prints<Started>>(
 fn tell_restoring(agent: &LastSession, last_session: bool) {
     let cause = (agent.stop.as_ref()).and_then(|stop| stop.cause.as_ref());
     match (last_session, cause) {
+        _ if agent.starts_fresh() => {}
         (false, Some(cause)) => reports::restoring(&agent.agent, cause),
         (true, _) if !agent.moved && agent.handoff.is_none() => reports::continuing(&agent.agent),
         _ => {}
@@ -98,6 +99,9 @@ async fn restore<C: Prints<Started>>(
     session: LastSession,
     commands: Vec<SavedCommand>,
 ) -> Result<i32> {
+    if session.starts_fresh() {
+        return fresh::start_fresh(ctx, space, session, commands).await;
+    }
     let handoff = commands::handoff(&commands);
     let mut restores = vec![session.execution.clone()];
     if let Some(change) = Change::of(&session) {

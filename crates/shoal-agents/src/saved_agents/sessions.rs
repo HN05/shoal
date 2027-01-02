@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use shoal_ids::agent_session_ids::AgentSessionId;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_ids::space_ids::SpaceId;
+use shoal_protocol::model::RestartBrief;
 use shoal_store::kinds::{Index, Reference};
 use shoal_store::{Key, State, Write};
 
@@ -74,6 +75,8 @@ pub struct CarriedDetails {
     converted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     handoff: Option<shoal_protocol::executions::HandoffBrief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    restart: Option<RestartBrief>,
 }
 
 impl From<Carried> for CarriedDetails {
@@ -84,6 +87,7 @@ impl From<Carried> for CarriedDetails {
             copied,
             converted,
             handoff,
+            restart,
         } = carried;
         Self {
             session,
@@ -91,6 +95,7 @@ impl From<Carried> for CarriedDetails {
             copied,
             converted,
             handoff,
+            restart,
         }
     }
 }
@@ -103,6 +108,7 @@ impl From<CarriedDetails> for Carried {
             copied,
             converted,
             handoff,
+            restart,
         } = carried;
         Self {
             session,
@@ -110,6 +116,7 @@ impl From<CarriedDetails> for Carried {
             copied,
             converted,
             handoff,
+            restart,
         }
     }
 }
@@ -167,10 +174,18 @@ pub fn carry(
     )
 }
 
+pub fn starts_fresh(brief: Option<&RestartBrief>) -> bool {
+    brief.is_some_and(|brief| brief.fresh)
+}
+
+/// An agent that `reports` its session still has to take its restart's brief
+/// until then. Any other took it as it started, since no report would ever
+/// say so.
 pub fn carry_restored(
     tx: &Write<'_>,
     (space, execution): (&SpaceId, &ExecutionId),
     restored_from: &[ExecutionId],
+    reports: bool,
 ) -> Result<()> {
     for restored in restored_from {
         let Some(entry) = super::rows::of_execution_in(&tx.state(), space, restored) else {
@@ -180,6 +195,10 @@ pub fn carry_restored(
             SavedValue::Stopped(record) => Carried::of_record(&record),
             SavedValue::LastSession(last) => Carried::of_last_session(&last),
             SavedValue::Command(_) => continue,
+        };
+        let carried = Carried {
+            restart: carried.restart.filter(|_| reports),
+            ..carried
         };
         return carry(tx, (space, execution), carried);
     }

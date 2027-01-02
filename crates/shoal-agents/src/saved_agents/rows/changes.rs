@@ -5,6 +5,7 @@ use shoal_daemon_base::signals::Wake;
 use shoal_ids::execution_ids::ExecutionId;
 use shoal_protocol::agent_ends::EndCause;
 use shoal_protocol::executions::Restorer;
+use shoal_protocol::model::RestartBrief;
 use shoal_store::Write;
 
 use super::claims::refuse_claimed;
@@ -12,7 +13,8 @@ use super::saving::{Restore, applied};
 use super::{StoredSaved, read, update};
 use crate::execution::recovery::SavedStage;
 use crate::follow_ups::FollowUps;
-use crate::saved_agents::sessions::continued;
+use crate::saved_agents::cleared;
+use crate::saved_agents::sessions::{continued, starts_fresh};
 use crate::saved_agents::stored::{AgentDetails, SavedDetails};
 use crate::terminal::detached_start_environment;
 use shoal_core::env::Environment;
@@ -61,6 +63,36 @@ pub fn change_permission(
     })
 }
 
+/// Nothing reads the conversation a fresh start leaves behind from here on.
+pub fn restart_with(
+    tx: &Write<'_>,
+    execution: &ExecutionId,
+    brief: &RestartBrief,
+) -> Result<FollowUps> {
+    if brief.fresh {
+        keep_cleared_session(tx, execution);
+    }
+    change_agent(tx, execution, |agent| {
+        *agent = agent.clone().restarted_with(brief.clone());
+        true
+    })
+}
+
+fn keep_cleared_session(tx: &Write<'_>, execution: &ExecutionId) {
+    let state = tx.state();
+    let Some(saved) = read(&state, execution) else {
+        return;
+    };
+    let Some(agent) = saved.agent() else {
+        return;
+    };
+    let session = (agent.session.clone()).or_else(|| continued(&state, execution).session);
+    if let Some(session) = session {
+        let key = (&saved.space_id, execution);
+        cleared::record(tx, key, &agent.agent, session);
+    }
+}
+
 pub fn request_restore(
     tx: &Write<'_>,
     execution: &ExecutionId,
@@ -85,7 +117,10 @@ pub fn leave_lost_wait_to_queue(
     if shoal_store::agent_queue::of_execution(&state, execution).is_some() {
         return Ok(FollowUps::default());
     }
-    let resumable = agent.session.is_some() || continued(&state, execution).session.is_some();
+    let carried = continued(&state, execution);
+    let resumable = agent.session.is_some()
+        || carried.session.is_some()
+        || starts_fresh(agent.restart.as_ref().or(carried.restart.as_ref()));
     let restore = match resumable {
         true => Restore::Queue(detached_start_environment(agent.origin.as_ref(), inherited)),
         false => Restore::User,

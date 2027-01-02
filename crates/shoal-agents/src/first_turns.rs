@@ -125,7 +125,10 @@ fn told_to_continue(state: &State, execution: &ExecutionId) -> bool {
         Some(SavedValue::LastSession(session)) => *session,
         Some(SavedValue::Command(_)) | None => return false,
     };
-    resumed_prompt(session.ending(), None).is_some()
+    match session.starts_fresh() {
+        true => session.ending().prompt.is_some(),
+        false => resumed_prompt(session.ending(), None).is_some(),
+    }
 }
 
 /// No hook of such an agent runs until a prompt starts its first turn.
@@ -133,6 +136,15 @@ pub fn at_empty_prompt(state: &State, id: &SpaceId) -> bool {
     state
         .get::<EmptyPromptKind>(&Key::new(id.as_str()))
         .is_some()
+}
+
+/// An agent that reported nothing yet waits for its first turn when it opened
+/// at an empty prompt or came back with nothing to do.
+pub(crate) fn between_turns(state: &State, id: &SpaceId) -> bool {
+    match crate::turn_state::current(state, id) {
+        Some(status) => status.state == AgentState::Idle,
+        None => at_empty_prompt(state, id) || since_restore(state, id) == SinceRestore::Idled,
+    }
 }
 
 pub(crate) fn opened(tx: &Write<'_>, id: &SpaceId, opened: NewSession) {

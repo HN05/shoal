@@ -454,6 +454,8 @@ impl Scoped for AgentMethod {
             | AgentMethod::AwaitAgentWake { .. }
             | AgentMethod::AgentSession { .. }
             | AgentMethod::WaitAgentUpdates { .. }
+            | AgentMethod::RestartAgent { .. }
+            | AgentMethod::CancelRestart { .. }
             | AgentMethod::AcknowledgePrUpdates { .. } => Need::Control,
             AgentMethod::SetProgress { .. }
             | AgentMethod::SetAgentState { .. }
@@ -467,8 +469,6 @@ impl Scoped for AgentMethod {
             }
             | AgentMethod::CheckInterrupt { .. }
             | AgentMethod::InterruptTurns { .. }
-            | AgentMethod::RestartAgent { .. }
-            | AgentMethod::CancelRestart { .. }
             | AgentMethod::ResumeAgent { .. } => Need::Below,
         }
     }

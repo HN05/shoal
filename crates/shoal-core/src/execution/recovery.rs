@@ -17,6 +17,7 @@ pub use saved::{SavedExt, pending_except};
 pub use sessions::valid_session;
 pub use shoal_protocol::{
     executions::{Copied, HandoffBrief, LastSession, Record, Restorer, Stage, Stop, StoppedAgent},
+    model::RestartBrief,
     saved::{ClaimedSaved, Saved, SavedCommand, SavedSession},
 };
 pub use stopped::stopped_agents;

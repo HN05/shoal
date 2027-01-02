@@ -129,10 +129,10 @@ fn a_restart_shows_whether_it_is_in_place_and_its_permission_change() {
         };
         field(&shown(&view(sessions)), "restart: ").unwrap_or_default()
     };
-    let waiting = restart(json!({"wait": true}));
+    let waiting = restart(json!({}));
     assert!(!waiting.contains(", "), "{waiting}");
     let changed = restart(json!({
-        "wait": true, "in_place": true, "change": {"set": {"push": "deny"}, "dropped": ["merge"]},
+        "in_place": true, "change": {"set": {"push": "deny"}, "dropped": ["merge"]},
     }));
     assert!(
         changed.contains(", in place, with ") && changed.contains("push=deny"),

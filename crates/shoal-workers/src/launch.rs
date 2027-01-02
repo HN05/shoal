@@ -6,6 +6,7 @@ mod sessions;
 mod tracked;
 mod trust;
 
+use crate::execution::restored_updates;
 use crate::{client::output::starts::Started, report::Report};
 use std::{ffi::OsString, path::Path};
 
@@ -87,6 +88,12 @@ pub enum Opening {
         subject: Option<Subject>,
         note: Option<String>,
     },
+    /// In place of a session its restart left behind, told of that only
+    /// `prompt`. Without one it opens with the updates that wait for it.
+    Fresh {
+        mode: modes::ModeName,
+        prompt: Option<String>,
+    },
     Resumed {
         mode: modes::ModeName,
         message: Option<String>,
@@ -118,24 +125,29 @@ impl Opening {
         }
     }
 
+    fn waits_for_work(&self) -> bool {
+        matches!(self, Self::Fresh { prompt: None, .. })
+    }
+
     fn mode(&self) -> &modes::ModeName {
         match self {
             Self::New { mode, .. }
             | Self::Told { mode, .. }
             | Self::Anew { mode, .. }
+            | Self::Fresh { mode, .. }
             | Self::Resumed { mode, .. } => mode,
         }
     }
 
     /// A launch begins a session when it starts from no fork and replaces no
     /// stopped session, unless it starts anew in place of one whose session is
-    /// gone.
+    /// gone or left behind.
     fn begins_session(&self, options: &LaunchOptions) -> bool {
         let replaces = !options.replaces.is_empty();
         let new = options.origin == SessionOrigin::New;
         match self {
             Self::New { .. } => new && !replaces,
-            Self::Anew { .. } => new,
+            Self::Anew { .. } | Self::Fresh { .. } => new,
             Self::Told { .. } | Self::Resumed { .. } => false,
         }
     }
@@ -166,6 +178,14 @@ impl Opening {
                 let place = home.place(settings, name, typed_prompts);
                 let brief = templates::brief(settings, mode, place, subject.as_ref())?;
                 Ok(noted(brief, note.as_deref()))
+            }
+            Self::Fresh { mode, prompt } => {
+                let place = home.place(settings, name, typed_prompts);
+                let brief = templates::brief(settings, mode, place, None)?;
+                Ok(templates::Brief {
+                    first_message: prompt.clone(),
+                    ..brief
+                })
             }
             Self::Told { mode, message } => Ok(templates::Brief {
                 system: home.system((settings, typed_prompts), name, mode)?,
@@ -198,16 +218,17 @@ fn noted(brief: templates::Brief, note: Option<&str>) -> templates::Brief {
     }
 }
 
-/// The agent of a space without a worktree that takes no instructions apart from
-/// its first message, as `takes_instructions` says, gets them there. They go ahead of its subject, or
-/// else of the request to wait for the user, since they start a turn before the
-/// user speaks.
+/// The agent of a space without a worktree, or one that waits for work, that
+/// takes no instructions apart from its first message, as `takes_instructions`
+/// says, gets them there. They go ahead of its subject, or else of the request
+/// to wait for the user, since they start a turn before the user speaks.
 fn delivered(
     brief: templates::Brief,
     home: AgentHome<'_>,
     takes_instructions: bool,
+    waits_for_work: bool,
 ) -> templates::Brief {
-    if takes_instructions || home.space.worktree().is_some() {
+    if takes_instructions || (home.space.worktree().is_some() && !waits_for_work) {
         return brief;
     }
     let templates::Brief {
@@ -300,11 +321,17 @@ pub async fn launch_agent(
     let templates::Brief {
         system: instructions,
         first_message: prompt,
-    } = delivered(brief, home, takes_instructions);
+    } = delivered(brief, home, takes_instructions, opening.waits_for_work());
     let new_session = opening.begins_session(&options);
-    let prompt = match new_session && opens_with_alerts(&settings, &agent) {
-        true => with_waiting_alerts(prompt, opening_alerts(caller.paths, home).await),
-        false => prompt,
+    let prompt = match &opening {
+        Opening::Fresh { .. } => match prompt {
+            Some(prompt) => Some(prompt),
+            None => restored_updates(caller.paths, home, &settings, &agent).await,
+        },
+        _ if new_session && opens_with_alerts(&settings, &agent) => {
+            with_waiting_alerts(prompt, opening_alerts(caller.paths, home).await)
+        }
+        _ => prompt,
     };
     let model = match options.model {
         ModelRequest::Override(requested) => resolve_model(&settings, &agent, requested),

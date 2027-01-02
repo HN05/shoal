@@ -39,7 +39,7 @@ pub(super) async fn start_anew<C: Prints<Started>>(
             &space.links,
         )
         .await?,
-        note: None,
+        note: session.restart.and_then(|brief| brief.prompt),
     };
     let options = LaunchOptions {
         replaces: restores,

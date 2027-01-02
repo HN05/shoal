@@ -23,6 +23,7 @@ fn saved_session(execution: &ExecutionId) -> crate::execution::recovery::SavedEn
         copied: None,
         converted: false,
         handoff: None,
+        restart: None,
         origin: None,
         stop: None,
         model: Default::default(),

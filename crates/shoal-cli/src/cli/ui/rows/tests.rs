@@ -429,13 +429,24 @@ fn a_recorded_restart_shows_beside_the_status_until_it_happens() {
     let mut space = workspace("repo", "ui", "ui", WorkspaceState::Ready);
     let status = ListStatus::of(&space);
     let (plain, _) = space_status_cell(&space.clone().into(), status, &[]);
-    let restart = AgentRestart {
-        wait: true,
-        ..Default::default()
-    };
+    let restart = AgentRestart::default();
     space.restart = Some(restart.clone());
     let (label, _) = space_status_cell(&space.clone().into(), status, &[]);
     assert_eq!(label, format!("{plain}, {}", restart_label(&restart)));
+}
+
+#[test]
+fn a_sequential_restart_says_that_it_waits_for_its_place_too() {
+    let label = |now, sequential| {
+        restart_label(&AgentRestart {
+            now,
+            sequential,
+            ..AgentRestart::default()
+        })
+    };
+    assert_eq!(label(false, false), "restarts once its turn ends");
+    assert_eq!(label(false, true), "restarts in turn once it is idle");
+    assert_eq!(label(true, true), "restarts in turn");
 }
 
 #[test]

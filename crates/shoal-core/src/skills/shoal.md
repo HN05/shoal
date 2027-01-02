@@ -455,14 +455,21 @@ These commands act on a space's agent:
   sessions. It cancels agents queued to start there.
 - `interrupt` cancels the agent's current turn. The agent keeps
   running.
-- `restart` stops the agent and starts its session again at once.
-  `--wait` restarts it once its turn ends, and `restart --cancel` drops that.
+- `restart` starts the agent's session again once its turn ends. `--now`
+  interrupts the turn, `--fresh` starts a new session without the
+  conversation, and `--prompt <text>` gives the agent its next task.
+  `restart --cancel` cancels a pending restart.
 - `resume` continues a turn that an interrupt ended. It queues stopped agents,
   whoever stopped them, and launches that failed. It refuses a workspace whose
   setup failed and names `shoal setup`, which retries setup first, and one
   whose preparation waits, naming what it waits for.
 - `restore --discard-agent` discards a stopped agent with its last sessions,
   stopped commands and failed launch. The files stay.
+
+To clear your own context, save what the next session needs in a file, run
+`shoal restart --fresh` and end your turn. Your space keeps
+its links, threads, watches and pending alerts. The new session starts empty and
+waits for the next alert or message, or begins with `--prompt <text>`.
 
 `--all` acts on every space your scope reaches on this machine but your own,
 and `--machine <number>` on those of another joined machine. `stop --yes`

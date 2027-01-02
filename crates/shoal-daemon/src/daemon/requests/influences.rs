@@ -196,13 +196,16 @@ fn tasked_space(launch: &Launch) -> Option<&SpaceSelector> {
     tells.then_some(space)
 }
 
-/// A restart or a resume changes what the agent does only by changing its
-/// permissions.
+/// A restart changes what the agent does by giving it a task, clearing its
+/// conversation or changing its permissions, a resume only by the last.
 impl Influencing for AgentMethod {
     fn influence(&self) -> Option<Influenced<'_>> {
         let permissions =
             |space, change: bool| change.then(|| Influenced::of(space, InfluenceKind::Permissions));
         match self {
+            Self::RestartAgent { space, restart, .. } if restart.brief().is_some() => {
+                Some(Influenced::of(space, InfluenceKind::Task))
+            }
             Self::RestartAgent { space, restart, .. } => permissions(
                 space,
                 restart.change.as_ref().is_some_and(|c| !c.is_empty()),

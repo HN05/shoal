@@ -66,6 +66,7 @@ mod path_views;
 mod permissions;
 mod ports;
 mod progress;
+mod prompts;
 mod python;
 mod queue;
 mod queued_agents;

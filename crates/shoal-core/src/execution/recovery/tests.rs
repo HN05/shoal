@@ -38,6 +38,7 @@ fn a_restored_session_learns_why_and_when_it_stopped_and_what_the_stop_ended() {
     let stopped = Ending {
         stop: Some(&stop),
         turn: None,
+        prompt: None,
     };
     let prompt = resumed_prompt(stopped, Some("handoff")).unwrap();
     assert!(prompt.contains(&at.local_minutes()), "{prompt}");
@@ -54,6 +55,7 @@ fn a_session_that_ended_between_turns_is_told_only_its_handoff() {
         let between = Ending {
             stop,
             turn: Some(AgentState::Idle),
+            prompt: None,
         };
         assert_eq!(resumed_prompt(between, None), None);
         assert_eq!(
@@ -63,6 +65,7 @@ fn a_session_that_ended_between_turns_is_told_only_its_handoff() {
         let working = Ending {
             stop,
             turn: Some(AgentState::Working),
+            prompt: None,
         };
         assert!(resumed_prompt(working, None).is_some());
     }
@@ -107,6 +110,7 @@ fn a_session_the_oom_killer_ended_is_told_of_it() {
         let ending = Ending {
             stop: Some(&stop),
             turn: Some(turn),
+            prompt: None,
         };
         let prompt = resumed_prompt(ending, Some("handoff")).unwrap();
         assert!(prompt.contains("the OOM killer ended it"), "{prompt}");
@@ -151,4 +155,31 @@ fn saved_entries_list_agents_sessions_and_commands_apart() {
         panic!("one stopped command: {saved:?}");
     };
     assert_eq!(command.argv, ["make"]);
+}
+
+#[test]
+fn a_restarts_prompt_takes_the_place_of_the_interrupted_turn() {
+    let interrupted = stopped(Some(EndCause::Restart), Some(AgentState::Working));
+    let last = interrupted
+        .clone()
+        .into_last_session("execution".into(), None);
+    let continued = resumed_prompt(last.ending(), None).unwrap();
+    assert!(continued.contains("Continue working"), "{continued}");
+    let prompted = Record {
+        restart: Some(RestartBrief {
+            fresh: false,
+            prompt: Some("Check disk usage".into()),
+        }),
+        ..interrupted
+    };
+    let last = prompted.into_last_session("execution".into(), None);
+    assert!(!last.ending().mid_turn());
+    assert_eq!(
+        resumed_prompt(last.ending(), None).as_deref(),
+        Some("Check disk usage")
+    );
+    assert_eq!(
+        resumed_prompt(last.ending(), Some("handoff")).as_deref(),
+        Some("Check disk usage\n\nhandoff")
+    );
 }

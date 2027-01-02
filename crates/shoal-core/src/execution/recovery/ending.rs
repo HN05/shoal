@@ -32,11 +32,19 @@ impl StopExt for Stop {
 pub struct Ending<'a> {
     pub stop: Option<&'a Stop>,
     pub turn: Option<AgentState>,
+    /// Its next task, which takes the place of the unfinished turn.
+    pub prompt: Option<&'a str>,
 }
 
 impl Ending<'_> {
+    /// Its next task ahead of `handoff`.
+    pub fn with_prompt(self, handoff: Option<&str>) -> Option<String> {
+        let told: Vec<&str> = [self.prompt, handoff].into_iter().flatten().collect();
+        (!told.is_empty()).then(|| told.join("\n\n"))
+    }
+
     pub fn mid_turn(self) -> bool {
-        !idle(self.turn)
+        self.prompt.is_none() && !idle(self.turn)
     }
 }
 
@@ -57,6 +65,7 @@ pub fn resumed_prompt(ending: Ending<'_>, handoff: Option<&str>) -> Option<Strin
         }
         (false, _) => oom.map(|stop| format!("{} {OOM_ADVICE}", stop.describe())),
     };
+    let told = ending.prompt.map(str::to_owned).or(told);
     match (told, handoff) {
         (Some(told), Some(handoff)) => Some(format!("{told}\n\n{handoff}")),
         (told, handoff) => told.or_else(|| handoff.map(str::to_owned)),

@@ -12,7 +12,9 @@ pub(super) fn samples() -> Vec<SessionDetails> {
             "handoff": {"told": "Carry on", "note": "note"}
         }},
         {"carried": {"copied": {}, "handoff": {"told": "Carry on"}}},
-        {}
+        {},
+        {"carried": {"restart": {"fresh": true}}},
+        {"carried": {"restart": {"prompt": "Check disk usage"}}}
     ]);
     serde_json::from_value(samples).unwrap()
 }

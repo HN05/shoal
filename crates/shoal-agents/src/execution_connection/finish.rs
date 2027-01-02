@@ -13,11 +13,11 @@ use crate::alerting::Alerting;
 use crate::daemon::{Daemon, Records};
 use crate::executions::completion::{self, Completed, ExecutionEnd};
 use crate::executions::decide::exit::{
-    self, AgentEnd, EndKind, ExitDecision, ExitRecords, Reported,
+    self, AgentEnd, EndKind, ExitDecision, ExitRecords, Reported, Session,
 };
 use crate::executions::decide::{self, Ending, Exit};
 use crate::follow_ups::{Call, FollowUps};
-use crate::model::Space;
+use crate::model::{RestartBrief, Space};
 use crate::protocol::Control;
 use crate::state::ExecutionState;
 
@@ -237,13 +237,15 @@ fn record(
     }
     // Read before the completion forgets the execution with its session.
     let session = crate::saved_agents::sessions::continued(&tx.state(), id).session;
+    // The completion ends the restart under way with its brief.
+    let brief = crate::restarts::record::brief_to_start(&tx.state(), id)?;
     let recorders = (records, alerting.restart_failures());
     let mut completed = completion::record_completion(tx, recorders, end)?;
     if let (Some(agent), Some(session)) = (&exiting.agent, &session) {
         crate::usage::record_end(tx, records.usage(), (space, session), (&agent.name, id))?;
     }
     let applied = match &exiting.agent {
-        Some(agent) => apply(tx, &exiting, agent, &decision, turn)?,
+        Some(agent) => apply(tx, &exiting, agent, &decision, (turn, brief))?,
         None => FollowUps::default(),
     };
     completed.wakes = completed.wakes.and(applied);
@@ -295,7 +297,7 @@ fn apply(
     exiting: &Exiting,
     agent: &TrackedAgent,
     decision: &ExitDecision,
-    turn: Option<crate::state::AgentState>,
+    (turn, brief): (Option<crate::state::AgentState>, Option<RestartBrief>),
 ) -> Result<FollowUps> {
     use crate::saved_agents::rows;
     let (space, id) = (&exiting.space, &exiting.id);
@@ -306,6 +308,9 @@ fn apply(
     if let Some(session) = decision.session {
         let ended = crate::control::end_agent_session(tx, (&space.id, id), agent, session, turn)?;
         follow_ups = follow_ups.and(ended);
+        if let (Session::KeepLast, Some(brief)) = (session, &brief) {
+            follow_ups = follow_ups.and(rows::restart_with(tx, id, brief)?);
+        }
     }
     if decision.release_restore {
         follow_ups = follow_ups.and(rows::release_with_execution(tx, id)?);

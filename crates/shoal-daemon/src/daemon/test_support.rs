@@ -249,6 +249,7 @@ pub(crate) async fn save_last_session_of(manager: &Manager, id: &SpaceId, agent:
         stop: None,
         converted: false,
         handoff: None,
+        restart: None,
     };
     manager
         .agents

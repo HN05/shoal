@@ -3503,6 +3503,9 @@
                   "owned": true,
                   "place": "place 0"
                 },
+                "restart": {
+                  "fresh": true
+                },
                 "session": "session 0",
                 "stage": "stopping",
                 "turn": "working",
@@ -4198,6 +4201,9 @@
                     "host": "tmux"
                   }
                 },
+                "restart": {
+                  "fresh": true
+                },
                 "stage": "stopped",
                 "turn": "waiting",
                 "waiting": {
@@ -4238,6 +4244,9 @@
               "mode": "mode 0",
               "origin": {
                 "host": "herdr"
+              },
+              "restart": {
+                "prompt": "prompt 0"
               },
               "session": "session 0",
               "stop": {
@@ -4845,9 +4854,11 @@
           },
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "restart": {
+            "fresh": true,
             "in_place": true,
-            "sequential": true,
-            "wait": true
+            "now": true,
+            "prompt": "prompt 0",
+            "sequential": true
           },
           "setup_skipped": true,
           "sleep": "permanent",
@@ -5588,6 +5599,9 @@
                   "owned": true,
                   "place": "place 0"
                 },
+                "restart": {
+                  "fresh": true
+                },
                 "session": "session 0",
                 "stage": "stopping",
                 "turn": "working",
@@ -5640,6 +5654,9 @@
                     "host": "tmux"
                   }
                 },
+                "restart": {
+                  "fresh": true
+                },
                 "stage": "stopped",
                 "turn": "waiting",
                 "waiting": {
@@ -5680,6 +5697,9 @@
               "mode": "mode 0",
               "origin": {
                 "host": "herdr"
+              },
+              "restart": {
+                "prompt": "prompt 0"
               },
               "session": "session 0",
               "stop": {
@@ -6274,9 +6294,11 @@
           },
           "repository_id": "00eafea7-b7de-49a0-8a62-de4a346b4466",
           "restart": {
+            "fresh": true,
             "in_place": true,
-            "sequential": true,
-            "wait": true
+            "now": true,
+            "prompt": "prompt 0",
+            "sequential": true
           },
           "setup_skipped": true,
           "sleep": "permanent",

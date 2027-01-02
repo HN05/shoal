@@ -63,7 +63,8 @@ fn leaving_in_full() -> crate::conversions::pending::Pending {
         "leaving": {"agent": "claude", "session": "s1", "execution": "e14",
             "model": "opus", "effort": "high",
             "untold": {"brief": {"told": "Now a worker.", "note": "carry on"}, "forks": true,
-                "mode": "worker"}},
+                "mode": "worker"},
+            "restart": {"prompt": "Check disk usage"}},
     });
     serde_json::from_value(record).unwrap()
 }
@@ -76,7 +77,8 @@ fn leaving_before_its_handoff() -> crate::conversions::pending::Pending {
             "narrowing": {}},
         "leaving": {"agent": "codex", "execution": "e15",
             "untold": {"brief": {"told": "Codex takes over."}, "forks": false,
-                "mode": "worker"}},
+                "mode": "worker"},
+            "restart": {"fresh": true}},
     });
     serde_json::from_value(record).unwrap()
 }

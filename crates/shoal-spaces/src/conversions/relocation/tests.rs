@@ -8,6 +8,7 @@ fn leaving(untold: Option<Untold>) -> Leaving {
         origin: None,
         model: Default::default(),
         untold,
+        restart: None,
     }
 }
 
@@ -49,4 +50,21 @@ fn an_agent_that_moves_into_another_mode_is_told_of_it_after_its_brief() {
         brief.told
     );
     assert_eq!(brief.note.as_deref(), Some("note"));
+}
+
+#[test]
+fn an_agent_that_moves_before_its_fresh_start_still_starts_fresh() {
+    let restart = Some(RestartBrief {
+        fresh: true,
+        prompt: Some("Check disk usage".into()),
+    });
+    let cleared = Leaving {
+        session: None,
+        restart: restart.clone(),
+        ..leaving(None)
+    };
+    let name = "login".parse().unwrap();
+    let moved = forked(&name, cleared, "worker".into(), Default::default());
+    assert_eq!((moved.session, moved.converted), (None, false));
+    assert_eq!(moved.restart, restart);
 }

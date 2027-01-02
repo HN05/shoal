@@ -59,6 +59,7 @@ impl Agents {
             copied: None,
             converted: false,
             handoff: None,
+            restart: None,
             origin: None,
             stop: None,
             turn: None,
@@ -136,7 +137,7 @@ impl Agents {
         let restored_from = restored_from.to_vec();
         (self.write_saved(daemon, move |tx| {
             let key = (&space, &restoring);
-            super::sessions::carry_restored(tx, key, &restored_from)?;
+            super::sessions::carry_restored(tx, key, &restored_from, true)?;
             Ok(((), crate::follow_ups::FollowUps::default()))
         }))
         .await

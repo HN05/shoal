@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     config::{modes::ModeName, permissions::PermissionsConfig},
-    execution::recovery::{HandoffBrief, LastSession},
+    execution::recovery::{HandoffBrief, LastSession, RestartBrief},
     spaces::sessions::{Leaving, Untold, newest_saved, saved_of},
     {
         log,
@@ -517,6 +517,7 @@ impl Spaces {
                     .map(|saved| saved.model.clone())
                     .unwrap_or_default(),
             },
+            restart: self.restart_brief(&chat.execution, saved.as_ref()),
             untold: saved.and_then(|saved| saved.untold),
         })
     }
@@ -531,6 +532,7 @@ impl Spaces {
         let Some(running) = self.running_as(id, execution).await? else {
             let saved = saved.map(|saved| Leaving {
                 session: self.latest_session(execution, Some(&saved)),
+                restart: self.restart_brief(execution, Some(&saved)),
                 ..saved
             });
             return Ok(saved.or_else(|| newest_saved(&entries)));
@@ -541,6 +543,7 @@ impl Spaces {
             execution: execution.clone(),
             origin: running.origin,
             model: running.model,
+            restart: self.restart_brief(execution, saved.as_ref()),
             untold: saved.and_then(|saved| saved.untold),
         }))
     }
@@ -601,6 +604,15 @@ impl Spaces {
     ) -> Option<AgentSessionId> {
         let carried = (self.records.saved()).continued(&self.store.state(), execution);
         (carried.session).or_else(|| saved.and_then(|saved| saved.session.clone()))
+    }
+
+    fn restart_brief(
+        &self,
+        execution: &ExecutionId,
+        saved: Option<&Leaving>,
+    ) -> Option<RestartBrief> {
+        let carried = (self.records.saved()).continued(&self.store.state(), execution);
+        (carried.restart).or_else(|| saved.and_then(|saved| saved.restart.clone()))
     }
 
     async fn report_failed_relocation(
@@ -728,12 +740,13 @@ fn forked(
     narrowing: PermissionsConfig,
 ) -> LastSession {
     LastSession {
+        converted: leaving.forks(),
+        restart: leaving.restart,
         execution: leaving.execution,
         agent: leaving.agent,
         session: leaving.session,
         moved: false,
         copied: None,
-        converted: (leaving.untold.as_ref()).is_none_or(|untold| untold.forks),
         handoff: (leaving.untold).map(|untold| still_told(space, untold, &mode)),
         origin: leaving.origin,
         stop: None,

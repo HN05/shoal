@@ -97,3 +97,20 @@ fn a_stopped_agent_says_why_only_for_a_restart_of_its_own_name() {
         Err("no agent runs there".into())
     );
 }
+
+#[test]
+fn an_agent_without_a_resume_command_restarts_only_fresh() {
+    let space = space();
+    let custom = RunningAgent {
+        restorable: false,
+        ..running(&space, "custom-run", Some("custom"))
+    };
+    let refused = restartable(&space, &custom, false).unwrap_err();
+    assert!(refused.contains("--fresh"), "{refused}");
+    assert_eq!(
+        restartable(&space, &custom, true),
+        Ok(Agent::from("custom"))
+    );
+    let gone = running(&space, "gone-run", None);
+    assert!(restartable(&space, &gone, true).is_err());
+}

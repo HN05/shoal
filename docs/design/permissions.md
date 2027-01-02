@@ -330,7 +330,8 @@ Choose the narrowest need that expresses the operation.
 | Read private agent updates | Control, even though the operation reads |
 | Restore a checkpoint or send input to a demo | Control |
 | Report agent state | Own space |
-| Stop, restart or remove a space | Control of another space |
+| Stop or remove a space | Control of another space |
+| Restart a space | Control of the space, its own included |
 
 Declare whether a read has side effects. Marking alerts read or issuing
 a login would otherwise let a read-only token change state. Reading a

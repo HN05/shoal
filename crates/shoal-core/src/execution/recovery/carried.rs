@@ -5,7 +5,7 @@ use shoal_ids::agent_session_ids::AgentSessionId;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Copied, HandoffBrief, LastSession, Record};
+use super::{Copied, HandoffBrief, LastSession, Record, RestartBrief};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Carried {
@@ -19,6 +19,8 @@ pub struct Carried {
     pub converted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<HandoffBrief>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub restart: Option<RestartBrief>,
 }
 
 impl Carried {
@@ -29,6 +31,7 @@ impl Carried {
             copied: record.copied,
             converted: record.converted,
             handoff: record.handoff.clone(),
+            restart: record.restart.clone(),
         }
     }
 
@@ -39,6 +42,7 @@ impl Carried {
             copied: last.copied,
             converted: last.converted,
             handoff: last.handoff.clone(),
+            restart: last.restart.clone(),
         }
     }
 
@@ -49,6 +53,7 @@ impl Carried {
             copied: record.copied.or(self.copied),
             converted: record.converted || self.converted,
             handoff: record.handoff.or(self.handoff),
+            restart: record.restart.or(self.restart),
             ..record
         }
     }

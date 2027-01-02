@@ -5,6 +5,59 @@
       {
         "agent": "agent 0",
         "space": "fix-login",
+        "superseded": {
+          "change": {
+            "dropped": [
+              "issue_open",
+              "pr_open",
+              "issue_other_repositories",
+              "merge",
+              "push",
+              "api_writes",
+              "daemon",
+              "admin",
+              "skip_queue",
+              "notifications",
+              "decide",
+              "ci_approve",
+              "pr_review",
+              "triggers",
+              "skills",
+              "labels",
+              "read_any_space",
+              "control_any_space",
+              "agent_tool_calls",
+              "read_store"
+            ],
+            "set": {
+              "admin": "deny",
+              "agent_tool_calls": "deny",
+              "api_writes": "deny",
+              "ci_approve": "deny",
+              "control_any_space": "deny",
+              "daemon": "deny",
+              "decide": "deny",
+              "issue_open": "deny",
+              "issue_other_repositories": "deny",
+              "labels": "deny",
+              "merge": "deny",
+              "notifications": "deny",
+              "pr_open": "deny",
+              "pr_review": "deny",
+              "push": "deny",
+              "read_any_space": "deny",
+              "read_store": "deny",
+              "skills": "deny",
+              "skip_queue": "deny",
+              "triggers": "deny"
+            }
+          },
+          "fresh": true,
+          "in_place": true,
+          "now": true,
+          "prompt": "prompt 0",
+          "sequential": true
+        },
         "waits": {
           "kind": "turn"
         }
@@ -20,6 +73,13 @@
       {
         "agent": "agent 2",
         "space": "Plan",
+        "superseded": {
+          "change": {
+            "set": {
+              "push": "deny"
+            }
+          }
+        },
         "waits": {
           "issue": "issue 2",
           "kind": "processes"
@@ -42,12 +102,64 @@
           "owned": true,
           "place": "place 0"
         },
-        "space": "fix-login"
+        "space": "fix-login",
+        "superseded": {
+          "change": {
+            "set": {
+              "admin": "propose",
+              "agent_tool_calls": "propose",
+              "api_writes": "propose",
+              "ci_approve": "propose",
+              "control_any_space": "propose",
+              "daemon": "propose",
+              "decide": "direct",
+              "issue_open": "propose",
+              "issue_other_repositories": "propose",
+              "labels": "propose",
+              "merge": "propose",
+              "notifications": "direct",
+              "pr_open": "propose",
+              "pr_review": "propose",
+              "push": "propose",
+              "read_any_space": "propose",
+              "read_store": "propose",
+              "skills": "propose",
+              "skip_queue": "propose",
+              "triggers": "propose"
+            }
+          }
+        }
       },
       {
         "agent": null,
         "machine": "laptop",
-        "space": "laptop"
+        "space": "laptop",
+        "superseded": {
+          "change": {
+            "set": {
+              "admin": "direct",
+              "agent_tool_calls": "gate",
+              "api_writes": "direct",
+              "ci_approve": "direct",
+              "control_any_space": "direct",
+              "daemon": "direct",
+              "decide": "deny",
+              "issue_open": "gate",
+              "issue_other_repositories": "gate",
+              "labels": "direct",
+              "merge": "gate",
+              "notifications": "deny",
+              "pr_open": "gate",
+              "pr_review": "direct",
+              "push": "gate",
+              "read_any_space": "direct",
+              "read_store": "direct",
+              "skills": "direct",
+              "skip_queue": "direct",
+              "triggers": "direct"
+            }
+          }
+        }
       },
       {
         "agent": null,
@@ -57,7 +169,36 @@
             "host": "tmux"
           }
         },
-        "space": "Plan"
+        "space": "Plan",
+        "superseded": {
+          "change": {
+            "dropped": [
+              "push"
+            ],
+            "set": {
+              "admin": "deny",
+              "agent_tool_calls": "direct",
+              "api_writes": "deny",
+              "ci_approve": "deny",
+              "control_any_space": "deny",
+              "daemon": "deny",
+              "decide": "direct",
+              "issue_open": "direct",
+              "issue_other_repositories": "direct",
+              "labels": "deny",
+              "merge": "direct",
+              "notifications": "direct",
+              "pr_open": "direct",
+              "pr_review": "deny",
+              "push": "direct",
+              "read_any_space": "deny",
+              "read_store": "deny",
+              "skills": "deny",
+              "skip_queue": "deny",
+              "triggers": "deny"
+            }
+          }
+        }
       },
       {
         "agent": null,
@@ -67,7 +208,34 @@
             "host": "terminal"
           }
         },
-        "space": "fix-login"
+        "space": "fix-login",
+        "superseded": {
+          "change": {
+            "set": {
+              "merge": "deny"
+            }
+          }
+        }
+      },
+      {
+        "agent": "agent 0",
+        "space": "Plan"
+      },
+      {
+        "agent": "agent 0",
+        "space": "Plan",
+        "superseded": {}
+      },
+      {
+        "agent": "agent 0",
+        "space": "Plan",
+        "superseded": {
+          "change": {
+            "dropped": [
+              "push"
+            ]
+          }
+        }
       }
     ],
     "skipped": [

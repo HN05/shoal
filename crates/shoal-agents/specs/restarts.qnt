@@ -15,9 +15,25 @@ module restarts {
 
   type Saved = NoSaved | SavedStopping | SavedStopped | SavedLast
 
+  // Models `AgentRestart` without its permissions.
+  type Options = { now: bool, clears: bool, prompts: bool, inPlace: bool }
+
+  // Models `RestartBrief` in the saved agent.
+  type Brief = { clears: bool, prompts: bool }
+
   type State = {
     stage: Step,
-    inPlace: bool,
+    turn: bool,
+    asked: Options,
+    brief: Brief,
+    // Whether a restart settled on leaving the conversation behind.
+    cleared: bool,
+    promptOwed: bool,
+    told: int,
+    // Whether an agent went on from the conversation after `cleared`.
+    replayed: bool,
+    // Whether a restart that waits for the turn stopped one.
+    cutShort: bool,
     // Models `Event::Starts`.
     startRecorded: bool,
     starts: int,
@@ -31,11 +47,46 @@ module restarts {
 
   var r: State
 
+  pure val plain = { now: true, clears: false, prompts: false, inPlace: false }
+
+  pure val noBrief = { clears: false, prompts: false }
+
+  // Models `AgentRestart::brief`, `restarted_with`.
+  pure def briefed(state: State): State = {
+    val clears = state.asked.clears or state.brief.clears
+    val prompts = state.asked.prompts or state.brief.prompts
+    {
+      ...state,
+      brief: { clears: clears, prompts: prompts },
+      cleared: state.cleared or clears,
+      promptOwed: state.promptOwed or state.asked.prompts,
+    }
+  }
+
+  // An agent starts from what was saved of it.
+  pure def startsSaved(state: State): State = {
+    ...state,
+    told: if (state.brief.prompts) state.told + 1 else state.told,
+    promptOwed: if (state.brief.prompts) false else state.promptOwed,
+    replayed: state.replayed or (state.cleared and not(state.brief.clears)),
+    brief: noBrief,
+    saved: NoSaved,
+    paused: false,
+    turn: false,
+  }
+
   action init = all {
     X::init,
     r' = {
       stage: NoRestart,
-      inPlace: false,
+      turn: false,
+      asked: plain,
+      brief: noBrief,
+      cleared: false,
+      promptOwed: false,
+      told: 0,
+      replayed: false,
+      cutShort: false,
       startRecorded: false,
       starts: 0,
       outcome: Pending,
@@ -49,19 +100,71 @@ module restarts {
 
   val runsConnected = X::connected and X::wrapper == X::Runs and r.old == Running
 
+  // Models `start_woken_turn`, which refuses a turn once a restart began.
+  action turnStarts = all {
+    runsConnected,
+    X::phase == X::Running,
+    r.stage == NoRestart or r.stage == Waiting,
+    not(r.turn),
+    X::unchanged,
+    r' = { ...r, turn: true },
+  }
+
+  action turnEnds = all {
+    r.old == Running,
+    r.turn,
+    X::unchanged,
+    r' = { ...r, turn: false },
+  }
+
+  // Models `waits_for_turn`.
+  def due(options: Options): bool = options.now or not(r.turn)
+
   // Models `record::request`.
-  action beginAt(place: bool): bool = all {
-    r.stage == NoRestart,
+  action beginAt(options: Options): bool = all {
+    r.stage == NoRestart or r.stage == Waiting,
     r.outcome == Pending,
     runsConnected,
     X::phase == X::Running,
+    not(options.clears and options.inPlace),
+    due(options),
     X::unchanged,
-    r' = { ...r, stage: Begun, inPlace: place },
+    r' = { ...r, stage: Begun, asked: options, cutShort: r.turn and not(options.now) },
   }
 
-  action begin = {
-    nondet place = Set(true, false).oneOf()
-    beginAt(place)
+  // Models `keep_restart`, which replaces the restart kept before.
+  action waitWith(options: Options): bool = all {
+    r.stage == NoRestart or r.stage == Waiting,
+    r.outcome == Pending,
+    runsConnected,
+    not(options.clears and options.inPlace),
+    not(due(options)),
+    X::unchanged,
+    r' = { ...r, stage: Waiting, asked: options },
+  }
+
+  // Models `RestartRecord::joined`.
+  action joinWith(options: Options): bool = all {
+    r.stage == Begun,
+    not(options.clears and options.inPlace),
+    X::unchanged,
+    r' = { ...r, asked: options },
+  }
+
+  action request = {
+    nondet now = Set(true, false).oneOf()
+    nondet clears = Set(true, false).oneOf()
+    nondet prompts = Set(true, false).oneOf()
+    nondet inPlace = Set(true, false).oneOf()
+    val options = { now: now, clears: clears, prompts: prompts, inPlace: inPlace }
+    any { beginAt(options), waitWith(options), joinWith(options) }
+  }
+
+  // Models `cancel_restart`.
+  action cancelWaiting = all {
+    r.stage == Waiting,
+    X::unchanged,
+    r' = { ...r, stage: NoRestart, asked: plain },
   }
 
   // Models `deferred.rs`.
@@ -69,8 +172,9 @@ module restarts {
     r.stage == Waiting,
     runsConnected,
     X::phase == X::Running,
+    due(r.asked),
     X::unchanged,
-    r' = { ...r, stage: Begun },
+    r' = { ...r, stage: Begun, cutShort: r.turn and not(r.asked.now) },
   }
 
   // Models `save_restart_handoff`.
@@ -95,14 +199,14 @@ module restarts {
   action pause = all {
     r.old == Pausing,
     X::pauses,
-    r' = { ...r, old: Paused, saved: SavedStopped, paused: true },
+    r' = { ...r, old: Paused, saved: SavedStopped, paused: true, turn: false },
   }
 
   action pauseUnheard = all {
     r.old == Pausing,
     not(X::connected),
     X::unchanged,
-    r' = { ...r, old: Paused, paused: true },
+    r' = { ...r, old: Paused, paused: true, turn: false },
   }
 
   // Models `Event::Settle`, `interrupted`.
@@ -112,7 +216,7 @@ module restarts {
     r.old == Paused,
     r.stage == Begun,
     X::unchanged,
-    r' = { ...r, stage: Settled },
+    r' = { ...briefed(r), stage: Settled },
   }
 
   // Models `Event::Resume`.
@@ -121,7 +225,7 @@ module restarts {
     not(X::stopRecorded),
     r.old == Paused,
     r.stage == Settled,
-    r.inPlace,
+    r.asked.inPlace,
     X::unchanged,
     r' = { ...r, stage: Resumed },
   }
@@ -129,7 +233,7 @@ module restarts {
   action deliverResume = all {
     r.old == Paused,
     r.stage == Resumed,
-    r.inPlace,
+    r.asked.inPlace,
     X::resumes,
     r' = { ...r, old: Resuming },
   }
@@ -140,10 +244,8 @@ module restarts {
     r.old == Resuming,
     X::unchanged,
     r' = {
-      ...r,
+      ...startsSaved(r),
       old: RunningAgain,
-      saved: NoSaved,
-      paused: false,
       stage: if (r.stage == Resumed) NoRestart else r.stage,
       outcome: if (r.stage == Resumed) Ran else r.outcome,
     },
@@ -163,7 +265,7 @@ module restarts {
     not(X::stopRecorded),
     r.old == Paused,
     r.stage == Settled,
-    not(r.inPlace),
+    not(r.asked.inPlace),
     X::commandExits,
     r' = { ...r, stage: Renewing, old: Out },
   }
@@ -245,8 +347,10 @@ module restarts {
     val ending = r.stage == Begun or r.stage == Settled or r.stage == Resumed
     val discards = (r.stage == Begun or r.stage == Settled) and not(X::connectionStop)
     val exited = not(X::connectionStop) and r.old != RestoreFailed
+    val kept = exited or (r.saved != NoSaved and not(discards))
+    val ended = if (r.stage == Begun and kept) briefed(r) else r
     r' = {
-      ...r,
+      ...ended,
       stage: if (ending) NoRestart else r.stage,
       outcome: if (ending) Failed else r.outcome,
       saved: if (exited) SavedLast else if (discards) NoSaved else r.saved,
@@ -264,7 +368,7 @@ module restarts {
       ...r,
       saved: if (r.saved == SavedStopping) SavedStopped else r.saved,
       stage: if (r.stage == Resumed) Settled else if (fresh) Begun else r.stage,
-      inPlace: if (fresh) false else r.inPlace,
+      asked: if (fresh) plain else r.asked,
     },
   }
 
@@ -285,8 +389,9 @@ module restarts {
   action wrapperLost = all {
     X::wrapperLost,
     val ends = r.stage != NoRestart and r.stage != Waiting
+    val ended = if (r.stage == Begun) briefed(r) else r
     r' = {
-      ...r,
+      ...ended,
       old: Out,
       saved: if (r.saved == NoSaved) SavedStopped else r.saved,
       stage: if (ends) NoRestart else r.stage,
@@ -316,14 +421,7 @@ module restarts {
     r.fresh == FreshRegistered,
     r.stage == Resumed,
     X::unchanged,
-    r' = {
-      ...r,
-      stage: NoRestart,
-      fresh: FreshRuns,
-      outcome: Ran,
-      saved: NoSaved,
-      paused: false,
-    },
+    r' = { ...startsSaved(r), stage: NoRestart, fresh: FreshRuns, outcome: Ran },
   }
 
   action freshFails = all {
@@ -333,8 +431,22 @@ module restarts {
     r' = { ...r, stage: NoRestart, fresh: FreshFailed, outcome: Failed },
   }
 
+  // Models `shoal resume` of what a restart that failed left.
+  action resumeLater = all {
+    r.stage == NoRestart or r.stage == Waiting,
+    X::phase == X::Gone,
+    r.saved != NoSaved,
+    r.fresh == NoFresh or r.fresh == FreshFailed,
+    X::unchanged,
+    r' = { ...startsSaved(r), stage: NoRestart, fresh: FreshRuns },
+  }
+
   action step = any {
-    begin,
+    turnStarts,
+    turnEnds,
+    request,
+    cancelWaiting,
+    resumeLater,
     beginAgain,
     saveHandoff,
     deliver,
@@ -378,8 +490,8 @@ module restarts {
   val oneRunningAgent = not(oldRunsAgent and freshRunsAgent)
 
   val placeKept = and {
-    r.fresh != NoFresh implies not(r.inPlace),
-    r.old == RunningAgain implies r.inPlace,
+    (r.startRecorded and r.stage != Waiting) implies not(r.asked.inPlace),
+    (r.old == RunningAgain and r.stage != Waiting) implies r.asked.inPlace,
   }
 
   val stoppedByAWrapper = (r.stage == Begun or r.stage == Settled) implies X::phase != X::Gone
@@ -391,26 +503,39 @@ module restarts {
 
   val stoppedAgentsKept = r.paused implies r.saved != NoSaved
 
-  val ownExitsKeepALastSession = (X::ended == X::Exited and not(r.paused))
+  val ownExitsKeepALastSession = (X::ended == X::Exited and not(r.paused) and r.fresh != FreshRuns)
     implies r.saved == SavedLast
 
   val noRecordBesideTheAgent =
     ((X::wrapper == X::Runs and r.old == RunningAgain) or r.fresh == FreshRuns)
       implies r.saved == NoSaved
 
+  val turnsRunToTheirEnd = not(r.cutShort)
+
+  val clearedConversationsStayBehind = not(r.replayed)
+
+  val promptsToldOnce = r.told <= 1
+
+  val untoldPromptsStaySaved = (r.promptOwed and r.saved != NoSaved) implies r.brief.prompts
+
+  val clearedStartsNeedANewWrapper =
+    (r.stage == Settled and r.asked.clears) implies not(r.asked.inPlace)
+
   val invariants = X::invariants and oneNewWrapper and oneRunningAgent and placeKept
     and stoppedByAWrapper and savedBeforeTheStop and waitingAgentsSavedStopped
     and stoppedAgentsKept and ownExitsKeepALastSession and noRecordBesideTheAgent
+    and turnsRunToTheirEnd and clearedConversationsStayBehind and promptsToldOnce
+    and untoldPromptsStaySaved and clearedStartsNeedANewWrapper
 
   run aRestartBeforeSettlingContinuesFromTheRecordTest =
     init
-      .then(beginAt(true))
+      .then(beginAt({ ...plain, inPlace: true }))
       .then(saveHandoff)
       .then(deliver)
       .then(pause)
       .then(daemonRestarts)
       .then(reattachWaiting)
-      .then(all { assert(r.stage == Begun and r.inPlace), settle })
+      .then(all { assert(r.stage == Begun and r.asked.inPlace), settle })
       .then(resumeInPlace)
       .then(deliverResume)
       .then(oldStartsAgent)
@@ -418,7 +543,7 @@ module restarts {
 
   run aResumeThatNeverArrivedSettlesAgainTest =
     init
-      .then(beginAt(true))
+      .then(beginAt({ ...plain, inPlace: true }))
       .then(saveHandoff)
       .then(deliver)
       .then(pause)
@@ -426,14 +551,14 @@ module restarts {
       .then(resumeInPlace)
       .then(daemonRestarts)
       .then(reattachWaiting)
-      .then(all { assert(r.stage == Settled and r.inPlace), resumeInPlace })
+      .then(all { assert(r.stage == Settled and r.asked.inPlace), resumeInPlace })
       .then(deliverResume)
       .then(oldStartsAgent)
       .expect(r.outcome == Ran and invariants)
 
   run aRestartAfterTheHandOverStartsTheNewWrapperOnceTest =
     init
-      .then(beginAt(false))
+      .then(beginAt(plain))
       .then(saveHandoff)
       .then(deliver)
       .then(pause)
@@ -451,7 +576,7 @@ module restarts {
 
   run aStopThatNeverArrivedLetsTheRestartBeginAgainTest =
     init
-      .then(beginAt(false))
+      .then(beginAt(plain))
       .then(saveHandoff)
       .then(daemonRestarts)
       .then(reattachRunning)
@@ -460,7 +585,7 @@ module restarts {
 
   run aRestartStopThatCrossesTheExitKeepsALastSessionTest =
     init
-      .then(beginAt(false))
+      .then(beginAt(plain))
       .then(saveHandoff)
       .then(agentExits)
       .then(reportExit)
@@ -470,7 +595,7 @@ module restarts {
 
   run aStopDuringARestartKeepsALastSessionTest =
     init
-      .then(beginAt(false))
+      .then(beginAt(plain))
       .then(saveHandoff)
       .then(deliver)
       .then(pause)
@@ -484,7 +609,7 @@ module restarts {
 
   run aPauseNoDaemonHeardSavesTheAgentAsStoppedTest =
     init
-      .then(beginAt(false))
+      .then(beginAt(plain))
       .then(saveHandoff)
       .then(deliver)
       .then(daemonRestarts)
@@ -504,7 +629,7 @@ module restarts {
 
   run aFailedNewWrapperLeavesTheRecordTest =
     init
-      .then(beginAt(false))
+      .then(beginAt(plain))
       .then(saveHandoff)
       .then(deliver)
       .then(pause)
@@ -516,4 +641,73 @@ module restarts {
       .then(startFresh)
       .then(freshFails)
       .expect(r.outcome == Failed and r.saved == SavedStopped and invariants)
+
+  pure val clearing = { now: false, clears: true, prompts: true, inPlace: false }
+
+  run aFreshRestartWaitsForTheTurnAndTellsItsPromptOnceTest =
+    init
+      .then(turnStarts)
+      .then(waitWith(clearing))
+      .then(daemonRestarts)
+      .then(reattachRunning)
+      .then(all { assert(r.stage == Waiting), turnEnds })
+      .then(beginAgain)
+      .then(saveHandoff)
+      .then(deliver)
+      .then(pause)
+      .then(settle)
+      .then(handOver)
+      .then(reportExit)
+      .then(verify)
+      .then(complete)
+      .then(startFresh)
+      .then(freshRegisters)
+      .then(freshStartsAgent)
+      .expect(r.told == 1 and r.cleared and not(r.replayed) and r.outcome == Ran and invariants)
+
+  run aTurnThatStartsFirstKeepsTheRestartWaitingTest =
+    init
+      .then(turnStarts)
+      .then(waitWith(clearing))
+      .then(turnEnds)
+      .then(turnStarts)
+      .then(beginAgain)
+      .fail()
+
+  run aNewerRestartDropsTheOptionsOfTheWaitingOneTest =
+    init
+      .then(turnStarts)
+      .then(waitWith(clearing))
+      .then(beginAt(plain))
+      .then(saveHandoff)
+      .then(deliver)
+      .then(pause)
+      .then(settle)
+      .expect(not(r.cleared) and not(r.promptOwed) and invariants)
+
+  run aFreshRestartWhoseWrapperDiesResumesWithoutTheConversationTest =
+    init
+      .then(beginAt(clearing))
+      .then(saveHandoff)
+      .then(deliver)
+      .then(daemonRestarts)
+      .then(wrapperLost)
+      .then(all { assert(r.outcome == Failed and r.brief.clears), resumeLater })
+      .expect(r.told == 1 and not(r.replayed) and invariants)
+
+  run aFailedFreshStartKeepsItsPromptForTheNextTest =
+    init
+      .then(beginAt(clearing))
+      .then(saveHandoff)
+      .then(deliver)
+      .then(pause)
+      .then(settle)
+      .then(handOver)
+      .then(reportExit)
+      .then(verify)
+      .then(complete)
+      .then(startFresh)
+      .then(freshFails)
+      .then(all { assert(r.promptOwed and r.told == 0), resumeLater })
+      .expect(r.told == 1 and not(r.replayed) and invariants)
 }

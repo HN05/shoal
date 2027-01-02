@@ -362,6 +362,7 @@ async fn converting_workspace_with_last_session(
         copied: None,
         converted: false,
         handoff: None,
+        restart: None,
         origin: None,
         stop: None,
         model: Default::default(),

@@ -152,7 +152,7 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
             .unwrap()
     };
 
-    let joined = delivered(brief(), home, false);
+    let joined = delivered(brief(), home, false, false);
     assert_eq!(joined.first_message, None);
     assert!(joined.system.contains("/repos/shoal"), "{}", joined.system);
     assert!(
@@ -161,7 +161,7 @@ fn a_chats_agent_gets_its_rules_in_its_first_message_unless_it_takes_them_apart(
         joined.system
     );
 
-    let apart = delivered(brief(), home, true);
+    let apart = delivered(brief(), home, true, false);
     let told = apart.first_message.unwrap();
     assert!(told.contains("You now work in a workspace."), "{told}");
     assert!(!told.contains("/repos/shoal"), "{told}");
@@ -280,4 +280,38 @@ fn only_terminal_agents_with_a_prompt_hook_open_with_the_waiting_alerts() {
     // The wrapper prompts an ACP agent with them once it idles.
     assert!(!opens("opencode"));
     assert!(!opens("my-tool"));
+}
+
+#[test]
+fn a_fresh_session_is_told_only_its_rules_and_its_prompt() {
+    let settings = crate::config::Config::default()
+        .resolve(&Default::default())
+        .unwrap();
+    let (chat, repository) = chat_in_checkout();
+    let space = HomeRecords {
+        space: chat,
+        repository: Some(repository),
+    };
+    let brief = |prompt: Option<&str>| {
+        let opening = Opening::Fresh {
+            mode: "worker".into(),
+            prompt: prompt.map(str::to_owned),
+        };
+        let typed = (&settings, TypedPrompts::Unavailable);
+        let brief = opening.brief(typed, &"claude".into(), space.home());
+        (brief.unwrap(), opening.waits_for_work())
+    };
+
+    let (prompted, waits) = brief(Some("Check disk usage"));
+    assert!(!waits);
+    assert_eq!(prompted.first_message.as_deref(), Some("Check disk usage"));
+    assert!(
+        prompted.system.contains("/repos/shoal"),
+        "{}",
+        prompted.system
+    );
+    let (waiting, waits) = brief(None);
+    assert!(waits);
+    assert_eq!(waiting.first_message, None);
+    assert_eq!(waiting.system, prompted.system);
 }

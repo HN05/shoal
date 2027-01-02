@@ -306,6 +306,31 @@ Transfer its slot to an admitted start through the queue. Keep recovery
 data for `shoal resume` if registration fails or cancellation wins.
 With `--in-place`, resume in the same wrapper after the same proof.
 
+Wait for the turn to end unless the request says `--now`, since a turn cut
+short loses work the agent cannot see it lost. Never turn a wait into an
+interruption, however long the turn hangs. Refuse to wait for an integration
+that reports no turn ends. Check the turn again in the transaction that begins
+the restart, so a turn that starts first runs to its end.
+
+### Fresh restarts and prompts
+
+A fresh restart and its prompt are a brief of the saved agent. Write it as the
+restart settles, in the same transaction, and drop the saved session with it.
+Every later start reads the saved agent, whether the restart's own, the
+queue's or `shoal resume`, so none of them can continue the cleared
+conversation. A restart that fails after it stopped the agent also leaves its
+brief, as does an agent that exits before the stop reaches it.
+
+Carry the brief to the new execution until the agent reports a session of its
+own. A start that fails before then gives the prompt again, and one that fails
+later resumes the new session. An agent whose integration reports no session
+counts as told once it starts.
+
+Without a prompt, start the session with no first message. Keep the watches of
+the space as they were, since their pending activity is still news to the new
+session, unlike at a launch that shows the item. Record the cleared session
+apart from the saved agents, where only its transcript is read.
+
 ### The daemon owns restarts
 
 Persist the target, options, requester and step as a space
@@ -317,7 +342,8 @@ if no request remains to answer.
 The [restart model](../../crates/shoal-agents/specs/restarts.qnt) covers
 these boundaries.
 
-- `waiting` can still be cancelled before work begins.
+- `waiting` can still be cancelled before work begins. A newer request
+  replaces all its options but the permission changes, which merge by key.
 - Record `begun` before sending the stop. Retry if a wrapper reattaches
   still running without having received it.
 - At `settled` the wrapper has taken the restart options. Until then a
@@ -359,7 +385,7 @@ It also waits while the agent runs a subagent or a process outside its group,
 which a new wrapper would stop. Meanwhile the alert about failed wakes lets the
 coordinator decide.
 
-- An agent with a restore command restarts as `shoal restart --wait` does, so a
+- An agent with a restore command restarts as `shoal restart` does, so a
   turn that starts first runs to its end. The daemon asks once per connection,
   so a restart that fails reaches the coordinator instead of repeating.
 - An agent whose launch resumes its session, as over ACP, goes to sleep. Older

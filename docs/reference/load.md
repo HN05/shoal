@@ -4,7 +4,8 @@
 | --- | --- |
 | Cancel a turn and leave the agent running | [`shoal interrupt 3`](#interrupt-a-turn) |
 | Stop work until explicitly resumed | [`shoal stop 3`](#shoal-stop) |
-| Reload a running agent after its turn | [`shoal restart 3 --wait`](#shoal-restart) |
+| Reload a running agent after its turn | [`shoal restart 3`](#shoal-restart) |
+| Clear a running agent's context | [`shoal restart 3 --fresh`](#conversation-and-prompt) |
 | Continue interrupted or stopped work | [`shoal resume 3`](#shoal-resume) |
 | Forget saved work without removing files | [`shoal restore --discard-agent 3`](#discard-a-stopped-agent) |
 
@@ -317,21 +318,62 @@ all selections first. An unsupported key or host can prevent interruption.
 ## `shoal restart`
 
 ```sh
-shoal restart 3                 # Restart the space's agent in a new wrapper
+shoal restart 3                 # Once its turn ends, in a new terminal
+shoal restart 3 --now           # Interrupt its turn
+shoal restart 3 --fresh         # Start a new session
+shoal restart 3 --fresh --prompt "Check disk usage"  # With a new task
 shoal restart 3 --in-place      # In the same terminal
 shoal restart --all --sequential  # Every agent on this machine, one at a time
-shoal restart 3 --wait          # Once its turn ends
-shoal restart --cancel 3        # Drop a restart that waits
+shoal restart 3 --cancel        # Cancel a pending restart
 ```
 
-A restart normally opens a new wrapper and continues the saved session
-at once. It keeps the heavy slot and running commands. Use `--in-place`
-to reuse the terminal. Interrupting the CLI leaves the daemon in charge.
+A restart continues the agent's session, normally in a new terminal. It keeps
+the heavy slot and running commands. `--in-place` reuses the terminal.
+Without a space, an agent restarts itself.
 
-Use `--sequential` to bring agents back one at a time per machine.
-`--wait` records a pending restart until the turn ends, even through daemon
-restarts. Check `shoal list` and cancel with `shoal restart --cancel 3`.
-A newer request replaces timing and merges permission changes.
+### When an agent restarts
+
+An idle agent restarts at once. During a turn the restart is pending until the
+turn ends, also while the agent waits for input or hangs, and across daemon
+restarts. The command returns at once and says what the restart waits for.
+`shoal list` shows pending restarts.
+
+- `--now` interrupts the turn instead. Shoal never does so on its own.
+- `--sequential` brings agents back one at a time per machine, each once its
+  turn ended.
+- `--cancel` drops a pending restart with all its options.
+
+An agent whose tool does not report when its turns end restarts only with
+`--now`.
+
+A newer request replaces the pending one and names the options it drops.
+Only permission changes carry over, unless the newer request sets the same
+key. For example, `shoal restart 3 --now` replaces a pending
+`shoal restart 3 --fresh --prompt "Check disk usage"`: it resumes the
+conversation at once, without the prompt.
+
+### Conversation and prompt
+
+| Options | Conversation | First message |
+| --- | --- | --- |
+| None | Continues | The continuation of an interrupted turn, if any |
+| `--prompt` | Continues | The prompt |
+| `--fresh` | New | None |
+| `--fresh --prompt` | New | The prompt |
+
+Pending alerts and messages arrive in each case. A fresh agent without a prompt
+or pending work waits for the next one. `--prompt -` reads the prompt from
+standard input.
+
+`--fresh` keeps everything of the space but the conversation: its agent, mode,
+permissions, worktree, links, threads, watches and files. The new session gets
+the space's guidance and its mode's rules, not the original task. Later resumes
+continue the new session. [`shoal view 3/sessions`](workspaces.md#the-session-section)
+still lists the transcript of the earlier one.
+
+`--fresh` needs no command to resume a session, only an agent Shoal can start.
+Shoal checks that before it stops the agent. If the new session then fails to
+start, `shoal resume` starts it with the same prompt.
 
 ### Select agents
 
@@ -344,8 +386,9 @@ A newer request replaces timing and merges permission changes.
 
 ### Agents it does not restart
 
-- An agent without a command to resume its session, and an execution whose
-  wrapper is gone, are skipped. They are left to `shoal stop` and
+- An agent without a command to resume its session is skipped. `--fresh`
+  restarts it in a new session.
+- An execution whose wrapper is gone is skipped. It is left to `shoal stop` and
   `shoal resume`.
 - An agent that protection stopped waits for its restore and is left out. A
   named space whose only agent waits is reported with why it stopped, and that

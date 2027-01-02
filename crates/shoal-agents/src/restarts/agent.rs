@@ -16,6 +16,7 @@ impl Agents {
         &self,
         space: &Space,
         wanted: Option<&Agent>,
+        fresh: bool,
     ) -> Result<Result<(Agent, ExecutionId), RestartOutcome>> {
         let agents = self.running_agents().await?;
         let running = match chosen(space, agents, wanted) {
@@ -25,7 +26,7 @@ impl Agents {
                 return Ok(Err(RestartOutcome::Absent { agent, reason }));
             }
         };
-        Ok(restartable(space, &running)
+        Ok(restartable(space, &running, fresh)
             .map(|agent| (agent, running.execution))
             .map_err(|reason| skipped(running.agent, reason)))
     }
@@ -101,7 +102,7 @@ fn stopped_reason(space: &Space, running: &RunningAgent) -> Option<String> {
     ))
 }
 
-fn restartable(space: &Space, running: &RunningAgent) -> Result<Agent, String> {
+fn restartable(space: &Space, running: &RunningAgent, fresh: bool) -> Result<Agent, String> {
     let manual = format!(
         "use shoal stop {0} and shoal resume {0}",
         Selector::from(space.number)
@@ -111,8 +112,8 @@ fn restartable(space: &Space, running: &RunningAgent) -> Result<Agent, String> {
             "execution {} is disconnected; {manual}",
             running.execution
         )),
-        Some(agent) if !running.restorable => Err(format!(
-            "{agent} has no command to resume its session; {manual}"
+        Some(agent) if !running.restorable && !fresh => Err(format!(
+            "{agent} has no command to resume its session; start a new session with --fresh, or {manual}"
         )),
         Some(agent) => Ok(agent.clone()),
     }

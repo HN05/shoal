@@ -40,13 +40,22 @@
             }
           ]
         },
+        "fresh": {
+          "type": "boolean"
+        },
         "in_place": {
           "type": "boolean"
         },
-        "sequential": {
+        "now": {
           "type": "boolean"
         },
-        "wait": {
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sequential": {
           "type": "boolean"
         }
       },
@@ -2886,6 +2895,16 @@
             }
           ]
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestartBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session": {
           "anyOf": [
             {
@@ -4600,6 +4619,16 @@
             }
           ]
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestartBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session": {
           "anyOf": [
             {
@@ -4913,6 +4942,20 @@
     },
     "RepositoryId": {
       "type": "string"
+    },
+    "RestartBrief": {
+      "properties": {
+        "fresh": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "ReviewMark": {
       "properties": {

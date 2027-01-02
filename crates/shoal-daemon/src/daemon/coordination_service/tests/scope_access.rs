@@ -227,10 +227,10 @@ async fn a_scope_stops_every_space_it_reaches_but_its_own() {
     );
 }
 
-/// A scope restarts the agent of a space below its own, and neither its own
-/// nor one above it, whatever their kind.
+/// A scope restarts its own agent and the ones of the spaces below, and none
+/// above, whatever their kind.
 #[tokio::test]
-async fn a_scope_restarts_only_the_agents_below_its_space() {
+async fn a_scope_restarts_its_own_agent_and_the_ones_below() {
     let (temp, manager) = manager().await;
     let checkout = repository(temp.path(), "repo");
     let repo = (manager
@@ -243,7 +243,7 @@ async fn a_scope_restarts_only_the_agents_below_its_space() {
         .unwrap();
     let planning = chat(&manager, "planning", "chat", Some(&repo), Some(&root.id)).await;
     let worker = workspace_below(&manager, &repo, "worker", &planning.id, None).await;
-    for (space, allowed) in [(&root.id, true), (&planning.id, false), (&worker.id, false)] {
+    for (space, allowed) in [(&root.id, true), (&planning.id, true), (&worker.id, false)] {
         let token = shoal_protocol::scope_tokens::ScopeToken::from(space.as_str());
         (manager.agents.executions())
             .issue_scope(token.clone(), caller(space))

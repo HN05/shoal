@@ -147,6 +147,7 @@ fn a_resume_starts_the_restored_agent_and_ends_the_wait() {
         turn: None,
         converted: false,
         handoff: None,
+        restart: None,
     }));
     let mut connection = recovering(RecoveryStep::Resuming);
     connection.ending.handoff_claimed = true;

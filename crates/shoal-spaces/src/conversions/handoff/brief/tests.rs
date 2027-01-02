@@ -51,6 +51,7 @@ fn claude_stopped(session: &str) -> Leaving {
         origin: None,
         model: Default::default(),
         untold: None,
+        restart: None,
     }
 }
 

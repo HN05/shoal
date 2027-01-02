@@ -1028,7 +1028,8 @@ session zmx cannot reach, and the places their terminals opened in `places`.
 A session whose files are not on this machine, or of an agent whose tool Shoal
 does not know, has no `path` and no files. One whose files could not be looked
 for says why in `error`. Sessions the agents' hooks never reported, such as
-those before a `/clear`, are not listed. Another machine keeps the sessions of
+those before a `/clear`, are not listed. The sessions that the space's last
+100 [fresh restarts](load.md#shoal-restart) cleared stay listed. Another machine keeps the sessions of
 the spaces it runs, so their section is refused here.
 
 ### Properties and conditions

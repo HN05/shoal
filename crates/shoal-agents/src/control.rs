@@ -213,6 +213,7 @@ pub fn end_agent_session(
             copied: carried.copied,
             converted: carried.converted,
             handoff: carried.handoff,
+            restart: carried.restart,
             origin: None,
             stop: None,
             turn,

@@ -70,7 +70,7 @@ fn resumed_opening(
             (resumed, SessionOrigin::Resume(saved.clone()))
         }
         None => {
-            let note = handoff.map(str::to_owned);
+            let note = session.ending().with_prompt(handoff);
             let anew = Opening::Anew {
                 mode,
                 subject,

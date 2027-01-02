@@ -12,7 +12,7 @@ use crate::{
         ui::Acting,
     },
     config::permissions::PermissionChange,
-    model::{AgentRestart, RestartOutcome},
+    model::{AgentRestart, RestartAnswer},
 };
 use shoal_protocol::space_names::SpaceSelector;
 use target::Target;
@@ -45,7 +45,7 @@ pub(super) async fn run(
     let selection = selection::load(ctx, targets, agent.as_ref(), &restarting);
     let selection = selection.await?;
     if ctx.inherits_scope() {
-        selection::ensure_below(ctx, &selection.spaces)?;
+        selection::ensure_scoped(ctx)?;
     }
     if selection.spaces.is_empty() && selection.skipped.is_empty() {
         let message = match &agent {
@@ -68,7 +68,7 @@ pub(super) async fn run(
         ensure_change_fits(ctx, &selection.spaces, change).await?;
     }
     let total = selection.spaces.len() + selection.skipped.len();
-    let mut progress = Progress::new(ctx, total, selection.places, selection.named);
+    let mut progress = Progress::new(ctx, total, &selection, &restart);
     for skipped in selection.skipped {
         progress.skipped(skipped);
     }
@@ -129,7 +129,7 @@ async fn restart_space(
     space: &Target,
     agent: Option<&Agent>,
     restart: &AgentRestart,
-) -> Result<RestartOutcome> {
+) -> Result<RestartAnswer> {
     let selector = space.selector();
     match (crate::client::agents::restart(selector, agent.cloned(), restart.clone()))
         .send(&ctx.paths)

@@ -21,7 +21,10 @@ async fn keep(fixture: &Fixture, asked_by: Option<&str>) -> Kept {
     let recorded = Recorded {
         space_id: fixture.workspace("agents").await.id,
         execution: EXECUTION.into(),
-        restart: AgentRestart::default(),
+        restart: AgentRestart {
+            now: true,
+            ..AgentRestart::default()
+        },
         asked_by: asked_by.map(SpaceId::from),
         begun: false,
     };

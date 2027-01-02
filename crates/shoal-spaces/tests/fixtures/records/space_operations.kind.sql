@@ -313,7 +313,7 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-102',103,0,'{"nam
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (103,'space-102','to_agent','waiting','{"execution":"e13","taking":{"agent":"claude","mode":"worker","model":{},"narrowing":{},"narrowed_from":{"merge":"deny"},"note":"carry on","leaves":"chat"}}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-103','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-103',104,0,'{"name":"space-103","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (104,'space-103','to_chat','waiting','{"chat":{"agent":"claude","execution":"e14","origin":null,"mode":"chat","narrowing":{}},"leaving":{"agent":"claude","session":"s1","execution":"e14","model":"opus","effort":"high","untold":{"brief":{"told":"Now a worker.","note":"carry on"},"forks":true,"mode":"worker"}}}',1);
+INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (104,'space-103','to_chat','waiting','{"chat":{"agent":"claude","execution":"e14","origin":null,"mode":"chat","narrowing":{}},"leaving":{"agent":"claude","session":"s1","execution":"e14","model":"opus","effort":"high","untold":{"brief":{"told":"Now a worker.","note":"carry on"},"forks":true,"mode":"worker"},"restart":{"prompt":"Check disk usage"}}}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-104','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-104',105,0,'{"name":"space-104","created_at":0}');
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (105,'space-104','to_directory','waiting','{"execution":"e11","worktree":"w12","mode":"review","held":true}',1);
@@ -322,5 +322,5 @@ INSERT INTO spaces(id,number,disposable,record) VALUES ('space-105',106,0,'{"nam
 INSERT INTO space_operations(id,subject,kind,state,record,created_at) VALUES (106,'space-105','to_directory','waiting','{"execution":"e12","releasing":"work","restart":{"execution":"e12"}}',1);
 INSERT INTO space_parents(space_id,parent_id,record) VALUES ('space-106','00000000-0000-0000-0000-000000000000','{}');
 INSERT INTO spaces(id,number,disposable,record) VALUES ('space-106',107,0,'{"name":"space-106","created_at":0}');
-INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (107,'space-106','to_chat','waiting',7,'{"chat":{"agent":"codex","execution":"e15","origin":null,"mode":"chat","narrowing":{}},"leaving":{"agent":"codex","execution":"e15","untold":{"brief":{"told":"Codex takes over."},"forks":false,"mode":"worker"}}}',1);
+INSERT INTO space_operations(id,subject,kind,state,claim,record,created_at) VALUES (107,'space-106','to_chat','waiting',7,'{"chat":{"agent":"codex","execution":"e15","origin":null,"mode":"chat","narrowing":{}},"leaving":{"agent":"codex","execution":"e15","untold":{"brief":{"told":"Codex takes over."},"forks":false,"mode":"worker"},"restart":{"fresh":true}}}',1);
 COMMIT;

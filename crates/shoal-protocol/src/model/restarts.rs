@@ -3,8 +3,15 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentRestart {
+    /// Interrupt the turn under way instead of waiting for its end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub wait: bool,
+    pub now: bool,
+    /// In a new session, without the conversation so far.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
+    /// The agent's next task, in place of continuing an interrupted turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_place: bool,
     /// One at a time with the other sequential restarts the daemon holds,
@@ -13,6 +20,35 @@ pub struct AgentRestart {
     pub sequential: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change: Option<crate::config::permissions::PermissionChange>,
+}
+
+impl AgentRestart {
+    pub fn brief(&self) -> Option<RestartBrief> {
+        let brief = RestartBrief {
+            fresh: self.fresh,
+            prompt: self.prompt.clone(),
+        };
+        (brief != RestartBrief::default()).then_some(brief)
+    }
+}
+
+/// How a restarted agent goes on, other than where its session left off.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RestartBrief {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RestartAnswer {
+    #[serde(flatten)]
+    pub outcome: RestartOutcome,
+    /// The options of the restart this one replaced. Its permissions carry
+    /// over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub superseded: Option<AgentRestart>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

@@ -168,10 +168,7 @@ impl Agents {
             space_id: id.clone(),
             execution: execution.clone(),
             // A turn that starts first takes the updates, and ends first.
-            restart: AgentRestart {
-                wait: true,
-                ..AgentRestart::default()
-            },
+            restart: AgentRestart::default(),
             asked_by: None,
             begun: false,
         };

@@ -24,7 +24,7 @@ mod saving;
 
 pub use changes::{
     change_permission, clear_load_mark, clear_restore_request, keep_as_last_session, keep_turn,
-    leave_lost_wait_to_queue, name_cancellation, paused_unheard, request_restore,
+    leave_lost_wait_to_queue, name_cancellation, paused_unheard, request_restore, restart_with,
 };
 pub use claims::{
     claim, claim_of, claims_in, claims_in_any, refuse_claimed, release_with_execution,
@@ -212,6 +212,13 @@ pub fn by_space(state: &State) -> HashMap<SpaceId, Vec<SavedEntry>> {
 
 pub fn of_execution(state: &State, execution: &ExecutionId) -> Option<(SpaceId, SavedEntry)> {
     read(state, execution).map(|saved| (saved.space_id.clone(), saved.entry()))
+}
+
+/// Whether an agent of `space` starts again without its conversation.
+pub fn starts_fresh_in(state: &State, space: &SpaceId) -> bool {
+    (of_space_records(state, space).into_iter())
+        .filter_map(StoredSaved::agent)
+        .any(|agent| super::sessions::starts_fresh(agent.restart.as_ref()))
 }
 
 pub fn of_execution_in(

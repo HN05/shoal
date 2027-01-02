@@ -2,7 +2,10 @@ use std::collections::HashMap;
 
 use anyhow::{Result, ensure};
 use shoal_ids::space_ids::SpaceId;
-use shoal_protocol::hub::{Member, directory::Listed};
+use shoal_protocol::{
+    hub::{Member, directory::Listed},
+    space_names::SpaceSelector,
+};
 
 use super::target::Target;
 use crate::client::output::agents::Skipped;
@@ -41,14 +44,22 @@ pub(super) async fn load(
     let named = !targets.space.is_empty();
     let chosen = spaces(ctx, targets, acting).await?;
     let agents = crate::client::agents::all(&ctx.paths).await?;
-    let mut selection = select(chosen.here, &agents, agent, named);
+    let own = crate::env::own_space(&ctx.env);
+    let asked = Asked {
+        agent,
+        named,
+        own: own.as_ref(),
+    };
+    let mut selection = select(chosen.here, &agents, asked);
     select_elsewhere(&mut selection, chosen.elsewhere, agent, named);
     Ok(selection)
 }
 
+/// An agent without a worktree, which no directory names, takes its own space
+/// where none is given.
 pub(super) async fn spaces(
     ctx: &Context,
-    targets: SpaceTargets,
+    mut targets: SpaceTargets,
     acting: &Acting,
 ) -> Result<Chosen> {
     if targets.all {
@@ -57,18 +68,29 @@ pub(super) async fn spaces(
             elsewhere: Vec::new(),
         });
     }
+    if targets.space.is_empty() && targets.machines.is_empty() {
+        let own = crate::env::own_space_without_worktree(&ctx.env);
+        targets.space.extend(own.map(SpaceSelector::Id));
+    }
     let located = space_selection::located(ctx, targets, false, acting).await?;
     Ok(Chosen::of(located))
 }
 
+#[derive(Clone, Copy)]
+struct Asked<'a> {
+    agent: Option<&'a Agent>,
+    named: bool,
+    own: Option<&'a SpaceId>,
+}
+
 /// Each named space goes to the daemon, which picks the agent it restarts
-/// and says why it restarts none. Without names, a space goes only when
-/// one of its executions that Shoal did not stop may run `agent`.
+/// and says why it restarts none. So does the caller's own, whose agent the
+/// daemon does not list. Without names, another space goes only when one of
+/// its executions that Shoal did not stop may run `agent`.
 fn select(
     spaces: Vec<Space>,
     agents: &[RunningAgent],
-    agent: Option<&Agent>,
-    named: bool,
+    Asked { agent, named, own }: Asked<'_>,
 ) -> Selection {
     let mut selection = Selection {
         spaces: Vec::new(),
@@ -82,7 +104,7 @@ fn select(
             .collect();
         let may_restart =
             |running: &&RunningAgent| running.stopped.is_none() && may_run(running, agent);
-        if !named && !theirs.iter().any(may_restart) {
+        if !named && own != Some(&space.id) && !theirs.iter().any(may_restart) {
             continue;
         }
         let places = (theirs.iter())
@@ -129,16 +151,12 @@ fn select_elsewhere(
     }
 }
 
-/// Refused before any restart, as the daemon would refuse it. The daemon
-/// refuses each space outside the caller's scope by its scope token, so a
-/// process that cleared it stays refused.
-pub(super) fn ensure_below(ctx: &Context, spaces: &[Target]) -> Result<()> {
-    let own = crate::env::own_space(&ctx.env);
+/// The daemon refuses each space outside the caller's scope by its scope token,
+/// so a process that cleared it is refused before any restart.
+pub(super) fn ensure_scoped(ctx: &Context) -> Result<()> {
     ensure!(
-        own.is_some()
-            && ctx.paths.is_scoped()
-            && spaces.iter().all(|space| Some(&space.id) != own.as_ref()),
-        "scoped processes restart only the spaces below their own; finish their own with shoal done"
+        crate::env::own_space(&ctx.env).is_some() && ctx.paths.is_scoped(),
+        "scoped processes restart only their own space and the spaces below it"
     );
     Ok(())
 }

@@ -57,10 +57,12 @@ pub enum SessionsCommand {
     Restore(RestoreArgs),
     /// Restart running agents in new terminals, resuming their sessions.
     ///
-    /// Agents restart together and run the agent's current binary; commands
-    /// keep running. A space without a worktree restarts in a background
-    /// place, as shoal resume resumes it. A newer restart of a space
-    /// supersedes the earlier one, keeping the permissions that one set
+    /// An agent in a turn restarts once the turn ends, unless --now interrupts
+    /// it, and an idle one restarts at once. Agents restart together and run
+    /// the agent's current binary; commands keep running. A space's agent may
+    /// restart itself. A space without a worktree restarts in a background
+    /// place, as shoal resume resumes it. A newer restart of a space replaces
+    /// the pending one with all its options but its permissions, which stay
     /// unless it sets them again.
     Restart(RestartArgs),
     /// Stop all work on this machine and send it to other machines, admitting nothing new.
@@ -269,10 +271,17 @@ pub struct RestartArgs {
     /// Restart only agents of this name, such as claude.
     #[arg(short = 'a', long, value_parser = AgentParser)]
     pub agent: Option<Agent>,
-    /// Restart each agent once its turn ends. The daemon keeps the
-    /// restart, so the command returns at once.
+    /// Interrupt the turn under way instead of waiting for it to end.
     #[arg(long)]
-    pub wait: bool,
+    pub now: bool,
+    /// Start a new session, without the conversation so far. The space keeps
+    /// everything else, such as its links, threads and pending alerts.
+    #[arg(long, conflicts_with = "in_place")]
+    pub fresh: bool,
+    /// Give the restarted agent this task instead of having it continue an
+    /// interrupted turn. Use - to read the task from standard input.
+    #[arg(long, value_name = "TEXT")]
+    pub prompt: Option<String>,
     /// Restart one agent at a time, in turn with the other sequential
     /// restarts, 10 seconds apart.
     #[arg(long)]
@@ -294,7 +303,7 @@ pub struct RestartArgs {
     /// permissions, instead of restarting.
     #[arg(
         long,
-        conflicts_with_all = ["agent", "wait", "sequential", "in_place", "permissions"]
+        conflicts_with_all = ["agent", "now", "fresh", "prompt", "sequential", "in_place", "permissions"]
     )]
     pub cancel: bool,
 }

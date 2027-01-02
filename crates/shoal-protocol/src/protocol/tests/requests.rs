@@ -191,7 +191,7 @@ const REQUESTS: &[&str] = &[
     r#"{"space_agents":{"space":"fix"}}"#,
     r#"{"check_interrupt":{"space":"fix"}}"#,
     r#"{"interrupt_turns":{"space":"fix"}}"#,
-    r#"{"restart_agent":{"space":"3","restart":{"wait":true,"change":{"set":{"push":"direct"}}}}}"#,
+    r#"{"restart_agent":{"space":"3","restart":{"now":true,"fresh":true,"prompt":"Check disk usage","change":{"set":{"push":"direct"}}}}}"#,
     r#"{"cancel_restart":{"space":"3"}}"#,
     r#"{"resume_agent":{"space":"3","resume":{"executions":["e1","e2"],"now":true,"alone":true,"change":{"set":{"push":"direct"}},"env":{"SHOAL_OUTPUT":"json"}}}}"#,
     r#"{"execute":{"space":"fix","wrapper":{"pid":2,"birth":"b"},"kind":"command","agent":null,"recover":false,"reattach":false,"queue_entry":null}}"#,

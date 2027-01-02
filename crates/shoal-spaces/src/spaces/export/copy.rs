@@ -137,6 +137,7 @@ fn running_record(execution: &Execution, carried: recovery::Carried) -> Option<R
             copied: None,
             converted: false,
             handoff: None,
+            restart: None,
             turn: None,
             for_load: false,
             model: execution.model.clone(),

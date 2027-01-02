@@ -1053,6 +1053,16 @@
             }
           ]
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestartBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session": {
           "anyOf": [
             {
@@ -1858,6 +1868,16 @@
             }
           ]
         },
+        "restart": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestartBrief"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session": {
           "anyOf": [
             {
@@ -1951,6 +1971,20 @@
     },
     "RepositoryId": {
       "type": "string"
+    },
+    "RestartBrief": {
+      "properties": {
+        "fresh": {
+          "type": "boolean"
+        },
+        "prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     },
     "SessionEnd": {
       "properties": {
