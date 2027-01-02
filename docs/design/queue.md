@@ -754,6 +754,10 @@ still follows [Bookings](#bookings) above.
 - **No forecast yet.** The entry counts at its estimate, without a known end,
   under the rule for builds without a forecast. A bid for a pooled CI job
   counts the same, and its forecast is kept until the bid is settled.
+- **Bids.** An open bid holds its room as a running build does, and is never
+  in the queue's order too. Once won, the job waits
+  [at its rank](#pooled-starts) as any other, and holds no room before its
+  start.
 - **Renewals of overdue work.** They move no due time. A demand within a
   twentieth of the one planned before changes nothing. Once it rises further,
   what already passed the entry may hold it up. From then on, unless its due

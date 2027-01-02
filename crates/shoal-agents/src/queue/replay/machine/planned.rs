@@ -13,7 +13,7 @@ use shoal_schedule::{
     scheduler::Scheduler,
 };
 
-use super::{Machine, Pass, State, Work};
+use super::{Machine, Pass, State, Work, pool::Claim};
 use crate::model::HeldBy;
 use crate::queue::foretold::{Forecasts, Foretold, RunOf};
 use crate::queue::planned::{
@@ -50,7 +50,33 @@ impl Planned {
     }
 }
 
+/// Where a build stands as a pass begins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Waits,
+    /// It waits at its rank as any other, though the limits on jobs count it.
+    Won,
+    /// It runs, or its bid is open.
+    HoldsRoom,
+}
+
 impl Work {
+    /// None for one that is done.
+    fn stage(&self) -> Option<Stage> {
+        match (&self.state, self.claim) {
+            (State::Running { .. }, _) | (State::Waiting { .. }, Some(Claim::Bidding { .. })) => {
+                Some(Stage::HoldsRoom)
+            }
+            (State::Waiting { .. }, Some(Claim::Won)) => Some(Stage::Won),
+            (State::Waiting { .. }, Some(Claim::Offered { .. }) | None) => Some(Stage::Waits),
+            (State::Done { .. } | State::TooLarge, _) => None,
+        }
+    }
+
+    fn holds_room(&self) -> bool {
+        self.stage() == Some(Stage::HoldsRoom)
+    }
+
     fn build(&self) -> bool {
         self.measured() || self.arrival.kind == WaitKind::Job
     }
@@ -81,11 +107,6 @@ impl Work {
         }
     }
 
-    /// Whether it runs, or is about to as one of `starting` or otherwise.
-    fn taking_room(&self, starting: &HashSet<&QueueEntryId>) -> bool {
-        self.running() || self.claims_job() || starting.contains(&self.arrival.id)
-    }
-
     fn holds_now(&self) -> u64 {
         match self.state {
             State::Running { .. } => self.holds(),
@@ -100,7 +121,7 @@ impl Machine {
         let mut pass = self.pass_over(scheduler, Work::agent);
         let (order, _) = super::ranked(scheduler, &self.snapshot());
         self.make_forecasts(&order, planned);
-        let builds = self.eligible(&order, Work::build);
+        let builds = self.eligible(&order, |work| work.build() && !work.holds_room());
         let waiting: Vec<WaitingBuild> = (builds.iter())
             .map(|work| self.waiting_build(work, planned))
             .collect();
@@ -108,7 +129,7 @@ impl Machine {
         let starting: HashSet<&QueueEntryId> = pass.admission.admitted.iter().collect();
         let conditions = Conditions {
             now: self.now,
-            room: self.planned_room(&starting),
+            room: self.planned_room(&starting, self.held_by_bids(&running)),
             assumed: self.assumed(),
         };
         (planned.starts).keep(&self.present_builds(), self.now);
@@ -141,11 +162,10 @@ impl Machine {
     fn refused_jobs(&self, starting: &[&QueueEntryId]) -> HashMap<QueueEntryId, HeldBy> {
         let cpu = self.cores.reading(&self.settings.overload);
         let works = || (self.work.iter()).filter(|work| work.arrival.kind == WaitKind::Job);
-        let mut jobs = works()
-            .filter(|work| work.running() || work.claims_job())
-            .count() as u32;
+        let counted = |work: &Work| matches!(work.stage(), Some(Stage::Won | Stage::HoldsRoom));
+        let mut jobs = works().filter(|work| counted(work)).count() as u32;
         (starting.iter())
-            .filter(|id| works().any(|work| work.arrival.id == ***id))
+            .filter(|id| works().any(|work| work.arrival.id == ***id && !counted(work)))
             .filter_map(|id| match cpu.fits_job(jobs) {
                 Ok(()) => {
                     jobs += 1;
@@ -157,10 +177,11 @@ impl Machine {
     }
 
     /// The machine beside its agents, those this pass is `starting` included.
-    fn planned_room(&self, starting: &HashSet<&QueueEntryId>) -> Room {
+    /// `held_by_bids` is measured as free.
+    fn planned_room(&self, starting: &HashSet<&QueueEntryId>, held_by_bids: u64) -> Room {
         let agents = self.work.iter().filter(|work| work.agent());
         let (running, starts): (Vec<&Work>, Vec<&Work>) = (agents)
-            .filter(|work| work.taking_room(starting))
+            .filter(|work| work.running() || starting.contains(&work.arrival.id))
             .partition(|work| work.running());
         let held: u64 = running.iter().map(|work| work.holds_now()).sum();
         let about_to_hold: u64 = (starts.iter())
@@ -171,13 +192,23 @@ impl Machine {
             memory: self.memory.work.saturating_sub(outside),
             swap: self.reserve_swap(),
             millicores: None,
-            free: (self.memory.work).saturating_sub(self.in_use() + about_to_hold),
+            free: (self.memory.work).saturating_sub(self.in_use() + about_to_hold + held_by_bids),
             agents: Agents {
                 memory: held + about_to_hold,
                 millicores: 0,
             },
             shared: Shared::default(),
         }
+    }
+
+    /// The bytes that the open bids among `running` take as their jobs start.
+    fn held_by_bids(&self, running: &[RunningBuild]) -> u64 {
+        (running.iter().filter(|run| run.runs.is_none()))
+            .map(|run| {
+                let need = run.build.foreseen(self.assumed()).need;
+                need.demand.memory.high.at(0)
+            })
+            .sum()
     }
 
     /// What a build that nothing foretells counts at.
@@ -189,7 +220,7 @@ impl Machine {
     /// it did while it waited.
     pub(super) fn running_builds(&self, planned: &Planned) -> Vec<RunningBuild> {
         let builds = self.work.iter().filter(|work| work.build());
-        (builds.filter(|work| work.running() || work.claims_job()))
+        (builds.filter(|work| work.holds_room()))
             .map(|work| RunningBuild {
                 build: work.planned(work.foretold(&planned.forecasts)),
                 runs: match work.state {
@@ -250,8 +281,8 @@ impl Machine {
 
     /// Whether a build runs or starts.
     pub(super) fn runs_builds(&self, admitted: &[QueueEntryId]) -> bool {
-        let starts = |work: &Work| work.claims_job() || admitted.contains(&work.arrival.id);
-        (self.work.iter().filter(|work| work.build())).any(|work| work.running() || starts(work))
+        (self.work.iter().filter(|work| work.build()))
+            .any(|work| work.holds_room() || admitted.contains(&work.arrival.id))
     }
 
     /// Whether the likely demand of a waiting build fits in the memory left.

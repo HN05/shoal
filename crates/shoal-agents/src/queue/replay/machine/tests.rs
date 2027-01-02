@@ -427,6 +427,34 @@ fn calibrating_machine(job: Arrival) -> Machine {
     machine_after(Duration::from_secs(600), Default::default(), job)
 }
 
+fn three_runs(
+    history: &mut RunHistory,
+    key: &RunKey,
+    duration: Duration,
+    curves: [shoal_curves::Curve; 3],
+) {
+    for (run, curve) in (0..).zip(curves) {
+        let usage = RunUsage {
+            ended_at: UnixTime::from_seconds(run),
+            peak_memory: 4 * GIB,
+            duration,
+            whole: true,
+            oom_killed: false,
+            estimate: None,
+            pauses: Vec::new(),
+            stop: None,
+            curve,
+            after_stop: false,
+            failed: false,
+            shortfall: None,
+            request: None,
+            lesson: None,
+            arguments: None,
+        };
+        history.record(key, &usage);
+    }
+}
+
 /// A machine on which three runs of the key of `job` took `duration` along
 /// `curve`.
 fn machine_after(duration: Duration, curve: shoal_curves::Curve, job: Arrival) -> Machine {
@@ -437,26 +465,12 @@ fn machine_after(duration: Duration, curve: shoal_curves::Curve, job: Arrival) -
     };
     let key = job.run.clone().expect("a job of a key").key;
     let mut history = RunHistory::default();
-    for run in 0..3 {
-        let usage = RunUsage {
-            ended_at: UnixTime::from_seconds(run),
-            peak_memory: 4 * GIB,
-            duration,
-            whole: true,
-            oom_killed: false,
-            estimate: None,
-            pauses: Vec::new(),
-            stop: None,
-            curve: curve.clone(),
-            after_stop: false,
-            failed: false,
-            shortfall: None,
-            request: None,
-            lesson: None,
-            arguments: None,
-        };
-        history.record(&key, &usage);
-    }
+    three_runs(
+        &mut history,
+        &key,
+        duration,
+        [(); 3].map(|()| curve.clone()),
+    );
     let estimator = Estimator::new(
         Estimates::Calibrated,
         HashMap::from([("repo".into(), history)]),
@@ -701,4 +715,195 @@ fn a_job_this_machine_bids_for_keeps_its_forecast_until_it_runs() {
     machine.step(&Ranking, STEP);
     let planned = machine.planned.as_ref().expect("planned starts");
     assert!(!planned.keeps(&run));
+}
+
+/// A machine under planned starts that won `job`, which needs `memory`.
+fn won(memory: u64, foretold: bool) -> Machine {
+    let mut machine = bidding(memory, foretold);
+    machine.grant(&"job".into(), Some(Duration::from_secs(20 * 60)));
+    machine
+}
+
+fn bidding(memory: u64, foretold: bool) -> Machine {
+    let readings = later_peak(20).into_iter();
+    let scaled = |reading: shoal_curves::Reading| shoal_curves::Reading {
+        memory: reading.memory / 4 * (memory / GIB),
+        ..reading
+    };
+    let curve = curve_of(readings.map(scaled).collect());
+    let run = RunOf {
+        repository: "repo".into(),
+        key: RunKey::CiJob {
+            workflow: "ci.yml".into(),
+            name: "rust".into(),
+            labels: vec!["shoal".into()].into(),
+        },
+        arguments: None,
+    };
+    let job = Arrival {
+        id: "job".into(),
+        kind: WaitKind::Job,
+        run: Some(run),
+        curve: RunCurve::of(&curve),
+        peak: memory,
+        estimate: Some(memory),
+        pooled: true,
+        ..command(State::queued(UnixTime::EPOCH)).arrival
+    };
+    let (machine, job) = match foretold {
+        true => (
+            machine_after(Duration::from_secs(20 * 60), curve, job.clone()),
+            job,
+        ),
+        false => (idle_machine(), Arrival { run: None, ..job }),
+    };
+    let mut machine = Machine {
+        ahead: Default::default(),
+        ..machine
+    }
+    .under(Policy::Planned, Reaction::default());
+    let id = job.id.clone();
+    machine.offer(job, 2);
+    machine.step(&Ranking, STEP);
+    assert_eq!(machine.bids(), [id].into());
+    machine
+}
+
+#[test]
+fn a_won_job_that_nothing_foretells_does_not_wait_for_its_own_readings() {
+    let mut machine = won(4 * GIB, false);
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["job"]);
+}
+
+#[test]
+fn a_won_job_that_needs_most_of_the_machine_takes_its_room_once() {
+    let mut machine = won(12 * GIB, true);
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["job"]);
+}
+
+#[test]
+fn a_won_job_does_not_count_against_itself_on_a_busy_cpu() {
+    let mut machine = won(4 * GIB, true);
+    let overload = &machine.settings.overload;
+    let busy = Duration::from_secs(overload.warning.cpu_sustained_seconds);
+    let all = machine.cores.capacity();
+    (machine.cores).record((machine.now - busy, busy), all, overload);
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["job"]);
+}
+
+#[test]
+fn a_won_job_waits_until_its_room_is_free() {
+    let mut machine = won(8 * GIB, false);
+    machine.work.push(command(State::Running {
+        since: machine.now,
+        left: Some(Duration::from_secs(600)),
+    }));
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["command"]);
+
+    machine.withdraw(&"command".into());
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["job"]);
+}
+
+#[test]
+fn a_won_job_and_a_waiting_one_do_not_start_in_the_same_room() {
+    let mut machine = won(12 * GIB, true);
+    let other = Arrival {
+        pooled: false,
+        ..needing("other", WaitKind::Job, 12 * GIB)
+    };
+    let now = machine.now;
+    machine.queue(other, now, None);
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["job"]);
+}
+
+#[test]
+fn a_won_job_waits_behind_a_command_ranked_above_it() {
+    let mut machine = won(12 * GIB, true);
+    let urgent = Arrival {
+        priority: Priority::URGENT,
+        ..needing("urgent", WaitKind::Command, 12 * GIB)
+    };
+    let now = machine.now;
+    machine.queue(urgent, now, None);
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["urgent"]);
+}
+
+#[test]
+fn nothing_starts_in_the_room_that_an_open_bid_holds() {
+    let mut machine = bidding(8 * GIB, false);
+    let now = machine.now;
+    machine.queue(needing("other", WaitKind::Command, 12 * GIB), now, None);
+    machine.step(&Ranking, STEP);
+    assert!(running(&machine).is_empty());
+
+    machine.withdraw(&"job".into());
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["other"]);
+}
+
+/// Both forecasts fit together, and what both may take first does not.
+#[test]
+fn a_job_does_not_start_in_the_measured_room_of_an_open_bid() {
+    let lasts = Duration::from_secs(20 * 60);
+    let steady = |memory: u64| {
+        let readings = later_peak(20).into_iter();
+        let at = |reading| shoal_curves::Reading { memory, ..reading };
+        curve_of(readings.map(at).collect())
+    };
+    let key = |name: &str| RunKey::CiJob {
+        workflow: "ci.yml".into(),
+        name: name.into(),
+        labels: vec!["shoal".into()].into(),
+    };
+    let job = |id: &str| Arrival {
+        run: Some(RunOf {
+            repository: "repo".into(),
+            key: key(id),
+            arguments: None,
+        }),
+        curve: RunCurve::of(&steady(3 * GIB)),
+        runs_for: Some(lasts),
+        ..needing(id, WaitKind::Job, 3 * GIB)
+    };
+    let mut history = RunHistory::default();
+    for name in ["bid", "other"] {
+        three_runs(
+            &mut history,
+            &key(name),
+            lasts,
+            [2, 7, 3].map(|gib| steady(gib * GIB)),
+        );
+    }
+    let machine = idle_machine().under(Policy::Planned, Reaction::default());
+    let mut machine = Machine {
+        estimator: Estimator::new(
+            Estimates::Calibrated,
+            HashMap::from([("repo".into(), history)]),
+        ),
+        ..machine
+    };
+    machine.memory.work = 14 * GIB;
+    let bid = Arrival {
+        pooled: true,
+        ..job("bid")
+    };
+    machine.offer(bid, 2);
+    machine.step(&Ranking, STEP);
+    assert_eq!(machine.bids(), ["bid".into()].into());
+
+    let now = machine.now;
+    machine.queue(job("other"), now, None);
+    machine.step(&Ranking, STEP);
+    assert!(running(&machine).is_empty());
+
+    machine.withdraw(&"bid".into());
+    machine.step(&Ranking, STEP);
+    assert_eq!(running(&machine), ["other"]);
 }
