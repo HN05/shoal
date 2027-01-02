@@ -34,15 +34,15 @@ module spaces {
 
   // Models `keep_wrapper_restore`.
   pure def resumed(a: Agent): Agent = match a {
-    | Stopped(c) => RestoreQueued(if (leavesLastSession(c)) LastSession else ByDaemon)
-    | Asleep(r) => RestoreQueued(carrierOf(r))
+    | Stopped(c) => RestoreQueued(if (leavesLastSession(c)) LastSession else EndsWithAssignment)
+    | Asleep(r) => RestoreQueued(lifetimeOf(r))
     | RestoreQueued(c) => a
-    | _ => RestoreQueued(ByDaemon)
+    | _ => RestoreQueued(EndsWithAssignment)
   }
 
   // Models `adopt_orphaned_restores`.
-  pure def sleepCarrier(r: SleepReason, wrapper: bool): Carrier =
-    if (wrapper) carrierOf(r) else ByDaemon
+  pure def sleepLifetime(r: SleepReason, wrapper: bool): RestoreLifetime =
+    if (wrapper) lifetimeOf(r) else EndsWithAssignment
 
   // Models `Record::elsewhere`.
   pure def imported(a: Agent): Agent = match a {
@@ -50,15 +50,15 @@ module spaces {
     | _ => if (isLaunch(a)) NoAgent else a
   }
 
-  type Carrier = ByWrapper | ByDaemon | LastSession
+  type RestoreLifetime = SurvivesDone | EndsWithAssignment | LastSession
 
   type Agent =
     | NoAgent
     | LaunchQueued
     | LaunchStarting
     | LaunchFailed
-    | RestoreQueued(Carrier)
-    | RestoreStarting(Carrier)
+    | RestoreQueued(RestoreLifetime)
+    | RestoreStarting(RestoreLifetime)
     | Working
     | Waiting
     | Idle
@@ -164,8 +164,8 @@ module spaces {
   pure def isDown(a: Agent): bool = a == NoAgent or isStopped(a)
   pure def isSaved(a: Agent): bool = isStopped(a) or isAsleep(a)
   // Models `ends_with_assignment`.
-  pure def carrierOf(r: SleepReason): Carrier =
-    if (r == SleptIdle or r == MakingRoom or r == TurnRetry) ByWrapper else ByDaemon
+  pure def lifetimeOf(r: SleepReason): RestoreLifetime =
+    if (r == SleptIdle or r == MakingRoom or r == TurnRetry) SurvivesDone else EndsWithAssignment
   pure def isDone(w: Work): bool = w != Open
   pure def unattended(r: Removal): bool = r == Completed or r == UnderCompleted
 
@@ -304,7 +304,7 @@ module spaces {
   def hasExecution(s: str): bool = or {
     runs(agentOf(s)),
     st.wrapperWaits.get(s) and (isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s))
-      or agentOf(s) == RestoreStarting(ByDaemon) or agentOf(s) == RestoreStarting(ByWrapper)),
+      or agentOf(s) == RestoreStarting(EndsWithAssignment) or agentOf(s) == RestoreStarting(SurvivesDone)),
   }
 
   // Models `SetupWorkspace`, `ExecutionKindExt::reserve`.
@@ -411,9 +411,9 @@ module spaces {
     a == LaunchQueued,
     a == LaunchStarting,
     a == LaunchFailed,
-    a == RestoreQueued(ByDaemon),
+    a == RestoreQueued(EndsWithAssignment),
     a == RestoreQueued(LastSession),
-    a == RestoreStarting(ByDaemon),
+    a == RestoreStarting(EndsWithAssignment),
     a == RestoreStarting(LastSession),
     isAsleep(a),
   }
@@ -561,8 +561,8 @@ module spaces {
 
   // Models `stop_space`, `Protected::Stop`, `Keep::Records`, `cancel_launches`.
   def unregisteredStart(s: str): bool =
-    agentOf(s) == RestoreStarting(ByDaemon) or agentOf(s) == RestoreStarting(LastSession)
-      or agentOf(s) == RestoreStarting(ByWrapper) and not(st.wrapperWaits.get(s))
+    agentOf(s) == RestoreStarting(EndsWithAssignment) or agentOf(s) == RestoreStarting(LastSession)
+      or agentOf(s) == RestoreStarting(SurvivesDone) and not(st.wrapperWaits.get(s))
 
   def mayStopForMove(src: str, s: str): bool = and {
     isMoving(at(src, s)),
@@ -691,9 +691,9 @@ module spaces {
 
   // Models `after_failure`.
   action restoreFindsHubOutOfReach(s: str): bool = all {
-    agentOf(s) == RestoreStarting(ByDaemon),
+    agentOf(s) == RestoreStarting(EndsWithAssignment),
     st' = { ...st,
-      agent: setAgent(s, RestoreQueued(ByDaemon)),
+      agent: setAgent(s, RestoreQueued(EndsWithAssignment)),
       hubWait: st.hubWait.set(s, true),
     },
   }
@@ -793,14 +793,14 @@ module spaces {
     match agentOf(s) {
       | Asleep(r) => and {
           r != SleptBlocked or not(st.blocked.get(s)) or st.wakingAlert.get(s),
-          sleepCarrier(r, st.wrapperWaits.get(s)) == ByWrapper or not(isDone(st.work.get(s))),
+          sleepLifetime(r, st.wrapperWaits.get(s)) == SurvivesDone or not(isDone(st.work.get(s))),
         }
       | _ => false
     },
   }
 
   pure def woken(a: Agent, wrapper: bool): Agent = match a {
-    | Asleep(r) => RestoreQueued(sleepCarrier(r, wrapper))
+    | Asleep(r) => RestoreQueued(sleepLifetime(r, wrapper))
     | _ => a
   }
 
@@ -891,7 +891,7 @@ module spaces {
   // Models `add_stopped_restore`, `reopening::reopen`, `queue_stopped_restore`,
   // `keep_wrapper_restore`.
   def resumedIn(s: str): Agent = match agentOf(s) {
-    | Asleep(r) => RestoreQueued(sleepCarrier(r, st.wrapperWaits.get(s)))
+    | Asleep(r) => RestoreQueued(sleepLifetime(r, st.wrapperWaits.get(s)))
     | RestoreStarting(_) => agentOf(s)
     | _ => resumed(agentOf(s))
   }
@@ -971,8 +971,8 @@ module spaces {
         if (st.agentAt.get(s) != m) agentOf(s)
         else if (agentOf(s) == Restarting) Restarting
         else if (runs(agentOf(s))) Unknown
-        else if (agentOf(s) == RestoreStarting(ByDaemon) and st.recoveryRestore.get(s))
-          RestoreQueued(ByDaemon)
+        else if (agentOf(s) == RestoreStarting(EndsWithAssignment) and st.recoveryRestore.get(s))
+          RestoreQueued(EndsWithAssignment)
         else agentOf(s)),
       hubWait: st.hubWait.keys().mapBy(s => st.hubWait.get(s) and st.agentAt.get(s) != m),
     },
@@ -1001,14 +1001,14 @@ module spaces {
   // Models `save_ended_agent`.
   def wrapperOutlivedByBoot(s: str): bool = and {
     st.wrapperWaits.get(s),
-    isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s)) or agentOf(s) == RestoreStarting(ByWrapper)
-      or agentOf(s) == RestoreStarting(ByDaemon),
+    isAsleep(agentOf(s)) or isQueuedRestore(agentOf(s)) or agentOf(s) == RestoreStarting(SurvivesDone)
+      or agentOf(s) == RestoreStarting(EndsWithAssignment),
   }
 
   // Models `adopt`.
   pure def adopted(a: Agent): Agent = match a {
-    | RestoreQueued(_) => RestoreQueued(ByDaemon)
-    | RestoreStarting(_) => RestoreQueued(ByDaemon)
+    | RestoreQueued(_) => RestoreQueued(EndsWithAssignment)
+    | RestoreStarting(_) => RestoreQueued(EndsWithAssignment)
     | _ => a
   }
 
@@ -1066,16 +1066,16 @@ module spaces {
   }
 
   pure def cancelledByDone(a: Agent, wrapper: bool): bool = match a {
-    | RestoreQueued(c) => c == ByDaemon
-    | RestoreStarting(c) => c == ByDaemon
+    | RestoreQueued(c) => c == EndsWithAssignment
+    | RestoreStarting(c) => c == EndsWithAssignment
     | Restarting => true
-    | Asleep(r) => sleepCarrier(r, wrapper) == ByDaemon
+    | Asleep(r) => sleepLifetime(r, wrapper) == EndsWithAssignment
     | _ => false
   }
 
   pure def afterDone(a: Agent, wrapper: bool): Agent = match a {
-    | RestoreQueued(c) => if (c == LastSession) NoAgent else if (c == ByDaemon) Stopped(WorkDone) else a
-    | RestoreStarting(c) => if (c == LastSession) NoAgent else if (c == ByDaemon) Stopped(WorkDone) else a
+    | RestoreQueued(c) => if (c == LastSession) NoAgent else if (c == EndsWithAssignment) Stopped(WorkDone) else a
+    | RestoreStarting(c) => if (c == LastSession) NoAgent else if (c == EndsWithAssignment) Stopped(WorkDone) else a
     | Stopped(c) => if (leavesLastSession(c)) NoAgent else a
     | _ => if (cancelledByDone(a, wrapper)) Stopped(WorkDone) else a
   }
@@ -1488,7 +1488,7 @@ module spaces {
       .then(stopsFromOutside("solo", Protection))
       .then(done("solo", false))
       .then(userResumes("solo"))
-      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run exitAfterDoneLeavesNothingTest =
     init.then(soloRuns)
@@ -1561,7 +1561,7 @@ module spaces {
       .then(sleeps("solo", MakingRoom))
       .then(done("solo", false))
       .then(wakes("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByWrapper))
+      .expect(agentOf("solo") == RestoreQueued(SurvivesDone))
 
   run doneClosesWaitingThreadsTest =
     init.then(soloRuns)
@@ -1650,7 +1650,7 @@ module spaces {
       })
       .then(setupEnds("m1", "solo"))
       .then(reopenedResumes("m1", "solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run failedSetupDropsTheReopensResumeTest =
     init.then(soloRuns)
@@ -1706,7 +1706,7 @@ module spaces {
       .then(moveStarts("solo", "m1", "m2"))
       .then(moveStopsAgent("m1", "solo"))
       .then(moveAborts("solo", "m1"))
-      .expect(at("m1", "solo") == Ready and agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(at("m1", "solo") == Ready and agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run abortedMoveStopsAnAsleepAgentTest =
     init.then(soloRuns)
@@ -1788,7 +1788,7 @@ module spaces {
       .then(sleeps("solo", SleptIdle))
       .then(userResumes("solo"))
       .then(done("solo", false))
-      .expect(agentOf("solo") == RestoreQueued(ByWrapper))
+      .expect(agentOf("solo") == RestoreQueued(SurvivesDone))
 
   run importWithoutResumeStopsAnAsleepAgentTest =
     init.then(soloRuns)
@@ -1816,7 +1816,7 @@ module spaces {
       .then(done("solo", false))
       .then(reopenedResumes("m1", "solo"))
       .expect(st.work.get("solo") == Open and st.waitingThread.get("solo")
-        and agentOf("solo") == RestoreQueued(ByDaemon))
+        and agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run abortedMoveWithdrawsTheCompletionTest =
     init.then(soloRuns)
@@ -1824,7 +1824,7 @@ module spaces {
       .then(moveStarts("solo", "m1", "m2"))
       .then(moveStopsAgent("m1", "solo"))
       .then(moveAborts("solo", "m1"))
-      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(st.work.get("solo") == Open and agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run removingTheStayingSourceKeepsTheHomeClaimsTest =
     init
@@ -1857,7 +1857,7 @@ module spaces {
       .expect(not(mayWake("solo")) and agentOf("solo") == Stopped(MovedAway))
       .then(done("solo", false))
       .then(reopenedResumes("m2", "solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon) and st.work.get("solo") == Open)
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment) and st.work.get("solo") == Open)
 
   run removingTheSourceKeepsTheImportsResumeTest =
     init.then(soloRuns)
@@ -1870,7 +1870,7 @@ module spaces {
       .then(remove("m1", "solo"))
       .expect(st.resumeOnReady.get("solo"))
       .then(reopenedResumes("m2", "solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run abortedMoveRestoresOnlyWhatItStoppedTest =
     init.then(soloRuns)
@@ -1925,7 +1925,7 @@ module spaces {
       .then(stopsFromOutside("solo", Protection))
       .then(moveStopsAgent("m1", "solo"))
       .then(moveAborts("solo", "m1"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run failedRemovalKeepsAQueuedLaunchTest =
     init
@@ -2062,7 +2062,7 @@ module spaces {
       .then(wakes("solo"))
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run crashLeavesAResumesRestoreStartingTest =
     init.then(soloRuns)
@@ -2070,13 +2070,13 @@ module spaces {
       .then(userResumes("solo"))
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
-      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+      .expect(agentOf("solo") == RestoreStarting(EndsWithAssignment))
 
   run wokenRestoreKeepsTheWrapperTest =
     init.then(soloRuns)
       .then(stopsFromOutside("solo", Protection))
       .then(wakes("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon) and hasExecution("solo"))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment) and hasExecution("solo"))
 
   run restoreWaitsForTheHubTest =
     init.then(soloRuns)
@@ -2085,10 +2085,10 @@ module spaces {
       .then(wakes("solo"))
       .then(admit("solo"))
       .then(restoreFindsHubOutOfReach("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon) and not(mayAdmit("solo")))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment) and not(mayAdmit("solo")))
       .then(reachesHub("m1"))
       .then(admit("solo"))
-      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+      .expect(agentOf("solo") == RestoreStarting(EndsWithAssignment))
 
   run crashLeavesAShutdownRestoreStartingTest =
     init.then(soloRuns)
@@ -2097,7 +2097,7 @@ module spaces {
       .then(wakes("solo"))
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
-      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+      .expect(agentOf("solo") == RestoreStarting(EndsWithAssignment))
 
   run failedRemovalKeepsAnUnregisteredStartTest =
     init
@@ -2167,9 +2167,9 @@ module spaces {
       .then(sleeps("solo", SleptIdle))
       .then(wakes("solo"))
       .then(done("solo", false))
-      .expect(agentOf("solo") == RestoreQueued(ByWrapper))
+      .expect(agentOf("solo") == RestoreQueued(SurvivesDone))
       .then(userResumes("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByWrapper) and st.work.get("solo") == Open
+      .expect(agentOf("solo") == RestoreQueued(SurvivesDone) and st.work.get("solo") == Open
         and hasExecution("solo"))
 
   run doneCancelsAnAdoptedRestoreTest =
@@ -2178,7 +2178,7 @@ module spaces {
       .then(wakes("solo"))
       .then(daemonCrashes("m1"))
       .then(rebootEndsAWaitingWrapper("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
       .then(done("solo", false))
       .expect(agentOf("solo") == Stopped(WorkDone))
 
@@ -2190,7 +2190,7 @@ module spaces {
       .then(rebootEndsAWaitingWrapper("solo"))
       .then(remove("m1", "solo"))
       .then(removalFails("m1", "solo", false))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run adoptionRequeuesAStartingRestoreTest =
     init.then(soloRuns)
@@ -2199,7 +2199,7 @@ module spaces {
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
       .then(rebootEndsAWaitingWrapper("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run adoptionRequeuesEveryWrapperRestoreTest =
     init.then(soloRuns)
@@ -2208,7 +2208,7 @@ module spaces {
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
       .then(rebootEndsAWaitingWrapper("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByDaemon))
+      .expect(agentOf("solo") == RestoreQueued(EndsWithAssignment))
 
   run resumeReusesAnAdmittedWrapperRestoreTest =
     init.then(soloRuns)
@@ -2217,7 +2217,7 @@ module spaces {
       .then(admit("solo"))
       .then(done("solo", false))
       .then(userResumes("solo"))
-      .expect(agentOf("solo") == RestoreStarting(ByWrapper) and st.work.get("solo") == Open
+      .expect(agentOf("solo") == RestoreStarting(SurvivesDone) and st.work.get("solo") == Open
         and hasExecution("solo"))
 
   run stopAfterDoneKeepsALastSessionTest =
@@ -2233,7 +2233,7 @@ module spaces {
       .then(wakes("solo"))
       .then(admit("solo"))
       .then(userResumes("solo"))
-      .expect(agentOf("solo") == RestoreStarting(ByDaemon))
+      .expect(agentOf("solo") == RestoreStarting(EndsWithAssignment))
 
   run resumeReusesAnAdmittedLastSessionTest =
     init.then(soloRuns)
@@ -2358,5 +2358,5 @@ module spaces {
       .then(admit("solo"))
       .then(daemonCrashes("m1"))
       .then(waitingWrapperReattaches("solo"))
-      .expect(agentOf("solo") == RestoreQueued(ByWrapper) and hasExecution("solo"))
+      .expect(agentOf("solo") == RestoreQueued(SurvivesDone) and hasExecution("solo"))
 }
