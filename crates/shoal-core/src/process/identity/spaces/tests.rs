@@ -4,7 +4,8 @@ use super::super::{
 };
 use super::*;
 use crate::test_support::{
-    Adopted, Detached, copy_test_binary, isolated_command, run_until_stopped_in, runs_until_stopped,
+    Adopted, Detached, copy_test_binary, isolated_command, run_until_stopped_in,
+    runs_until_stopped, spawn_marked_child,
 };
 
 fn this_binary() -> PathBuf {
@@ -145,10 +146,7 @@ async fn the_identity_marker_finds_attached_processes_and_ties_detached_ones() {
         &root.path().join("pid"),
     )
     .await;
-    let attached = run_until_stopped_in(&elsewhere)
-        .envs(marker)
-        .spawn()
-        .unwrap();
+    let attached = spawn_marked_child(run_until_stopped_in(&elsewhere).envs(marker));
     let attached = super::super::capture(attached.id().unwrap())
         .unwrap()
         .unwrap();
@@ -240,7 +238,7 @@ async fn hooks_the_surveying_process_runs_are_not_found() {
         if hook {
             command.env(crate::env::HOOK, "post_setup");
         }
-        command.spawn().unwrap()
+        spawn_marked_child(&mut command)
     };
     let (hook, other) = (start(true), start(false));
     let capture = |pid| super::super::capture(pid).unwrap().unwrap();
