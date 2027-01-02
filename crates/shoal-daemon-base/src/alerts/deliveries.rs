@@ -3,7 +3,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shoal_ids::delivery_ids::DeliveryId;
-use shoal_store::kinds::{OnRemove, Reference};
+use shoal_store::kinds::{Index, OnRemove, Reference};
 use shoal_store::{Key, State, Write};
 
 use super::record::{KeptKind, alert_key};
@@ -15,8 +15,10 @@ shoal_store::stored_record! {
         const REFERENCES: &'static [Reference<Delivered>] = &[Reference::kind::<KeptKind>(
             "alert",
             |delivered| Some(alert_key(delivered.alert_id)),
-            OnRemove::Cascade,
+            OnRemove::Refuse,
         )];
+
+        const INDEXES: &'static [Index<Delivered>] = &[BY_ALERT];
 
         fn key(delivered: &Delivered) -> Key {
             Key::new(delivered.delivery.as_str())
@@ -30,6 +32,11 @@ shoal_store::stored_record! {
     writer = DeliveryWriter;
     samples = tests::deliveries();
 }
+
+const BY_ALERT: Index<Delivered> = Index {
+    name: "by_alert",
+    key: |delivered| Some(alert_key(delivered.alert_id)),
+};
 
 /// A delivery and the alert that stands for it.
 #[derive(Clone, Serialize, Deserialize, JsonSchema)]
@@ -53,11 +60,21 @@ pub(super) fn record(tx: &Write<'_>, delivery: &DeliveryId, id: i64) {
     tx.put(&DeliveryWriter::new(), delivered);
 }
 
+pub(super) fn remove_all(tx: &Write<'_>, id: i64) {
+    let state = tx.state();
+    for delivered in state.find::<DeliveryKind>(&BY_ALERT, &alert_key(id)) {
+        tx.remove(
+            &DeliveryWriter::new(),
+            &Key::new(delivered.delivery.as_str()),
+        );
+    }
+}
+
 /// Have the deliveries the alert `from` stands for stand for the alert
 /// `to`, which takes its place.
 pub(super) fn renumber(tx: &Write<'_>, from: i64, to: i64) {
     let state = tx.state();
-    let standing = (state.all::<DeliveryKind>()).filter(|delivered| delivered.alert_id == from);
+    let standing = state.find::<DeliveryKind>(&BY_ALERT, &alert_key(from));
     for delivered in standing {
         record(tx, &delivered.delivery, to);
     }

@@ -19,7 +19,11 @@ the coordinator of the space it is about, this machine, or the user alone.
 The alert holds what the sender said: its kind, sender, text, references and
 the space it is about. A receipt for each recipient holds what became of it
 there: whether it was read, whether it wakes, and its copies of the files. An
-alert without a receipt is deleted.
+alert without a receipt is deleted. Removing an alert first removes its
+receipts and delivery IDs. A later operation in the same transaction can
+then read receipts or reuse the number safely. A cascade at commit would
+leave receipts pointing at a missing alert until commit and could delete
+the new alert’s receipts and delivery IDs.
 
 - Route up to the nearest [coordinator](spaces.md#coordinators). When
   that walk ends at the user, deliver only kinds intended for space 0.

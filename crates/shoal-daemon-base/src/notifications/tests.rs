@@ -60,7 +60,7 @@ async fn pruning_keeps_unread_and_the_newest_read_notifications() {
 async fn pruning_keeps_a_read_alert_that_another_machine_may_have_unread() {
     use crate::alerts::{get, insert, sharing};
     let (_temp, notifications) = notifications().await;
-    let left = (notifications.store)
+    let read = (notifications.store)
         .write(|tx| {
             let alert = NewAlert::shoal(AlertKind::AgentExited, About::default(), "exit".into());
             let read = [
@@ -73,11 +73,15 @@ async fn pruning_keeps_a_read_alert_that_another_machine_may_have_unread() {
             for _ in 0..RETAINED {
                 insert(tx, None, &alert, false)?;
             }
-            Ok(read.map(|id| get(&tx.state(), id).is_some()))
+            assert_eq!(alerts::every(&tx.state()).len(), RETAINED + 1);
+            Ok(read)
         })
         .await
         .unwrap();
-    assert_eq!(left, [true, false]);
+    let state = notifications.store.state();
+    assert_eq!(read.map(|id| get(&state, id).is_some()), [true, false]);
+    assert_eq!(alerts::every(&state).len(), RETAINED + 1);
+    assert_eq!(alerts::unread_of(&state, None).len(), RETAINED);
 }
 
 /// An unread alert to the user that the machine `machine` keeps, recorded

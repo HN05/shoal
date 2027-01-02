@@ -13,8 +13,8 @@ use shoal_protocol::space_names::SpaceName;
 use shoal_store::kinds::Index;
 use shoal_store::{Key, State, Write};
 
-use super::NewAlert;
 use super::relayed::{self, StoredFile};
+use super::{NewAlert, deliveries, receipts};
 use crate::time::UnixTime;
 use shoal_protocol::subscriptions::changes::Affected;
 
@@ -275,6 +275,8 @@ pub(super) fn change(tx: &Write<'_>, id: i64, change: impl FnOnce(&mut Kept)) ->
 pub(super) fn delete(tx: &Write<'_>, ids: impl IntoIterator<Item = i64>) -> bool {
     let mut deleted = false;
     for id in ids {
+        receipts::remove_all(tx, id);
+        deliveries::remove_all(tx, id);
         deleted |= tx.remove(&KeptWriter::new(), &alert_key(id));
     }
     deleted

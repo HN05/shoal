@@ -272,3 +272,60 @@ fn an_alert_for_another_machine_renders_its_references_whole() {
     };
     assert_eq!(alert.whole_message(), "Ask s3 (parser, working)");
 }
+
+#[tokio::test]
+async fn replacing_a_read_alert_keeps_only_the_new_copy_and_its_recipients() -> Result<()> {
+    use shoal_protocol::alerts::AlertCopy;
+
+    let (_temp, store) = store().await;
+    let old = NewAlert {
+        delivery: Some(DeliveryId::from("desk:1")),
+        ..attaching(&[])
+    };
+    let recorded = old.clone();
+    let number = store
+        .write(move |tx| {
+            let id = insert(tx, None, &recorded, false)?;
+            record_delivery(tx, &recorded, id);
+            mark_read(tx, None, marked(&tx.state(), id)?);
+            Ok(id)
+        })
+        .await?;
+    let copy = AlertCopy {
+        number,
+        delivery: DeliveryId::from("desk:2"),
+        owner: "desk".into(),
+    };
+    let replacement = copy.clone();
+    let previous = old.clone();
+    let stale = store
+        .write(move |tx| {
+            let mut alert = attaching(&[]);
+            let sharing::OpenedCopy::At(place) = sharing::open_copy(tx, &alert, &replacement)
+            else {
+                panic!("a read alert releases its number");
+            };
+            alert.joins = Some(place);
+            insert(tx, Some(&"agent".into()), &alert, false)?;
+            let state = tx.state();
+            Ok((
+                received(&state, number, None).is_some(),
+                delivered(&state, &previous),
+            ))
+        })
+        .await?;
+    let state = store.state();
+    assert_eq!(delivered(&state, &old), None);
+    assert_eq!(
+        sharing::copy_of(&state, &copy.delivery).map(|kept| kept.id),
+        Some(number)
+    );
+    assert_eq!(stale, (false, None));
+    assert!(
+        !received(&state, number, Some(&"agent".into()))
+            .unwrap()
+            .read
+    );
+    assert!(received(&state, number, None).is_none());
+    Ok(())
+}

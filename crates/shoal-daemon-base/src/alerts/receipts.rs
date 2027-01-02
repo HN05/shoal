@@ -21,7 +21,7 @@ shoal_store::stored_record! {
         const REFERENCES: &'static [Reference<Receipt>] = &[Reference::kind::<KeptKind>(
             "alert",
             |receipt| Some(alert_key(receipt.alert_id)),
-            OnRemove::Cascade,
+            OnRemove::Refuse,
         )];
         const INDEXES: &'static [Index<Receipt>] = &[BY_ALERT, BY_RECIPIENT, UNREAD];
 
@@ -301,6 +301,12 @@ pub(super) fn renumber(tx: &Write<'_>, from: i64, to: i64) {
 fn remove(tx: &Write<'_>, id: i64, recipient: Option<&SpaceId>) -> bool {
     let key = receipt_key(id, &SpaceId::or_root(recipient));
     tx.remove(&ReceiptWriter::new(), &key)
+}
+
+pub(super) fn remove_all(tx: &Write<'_>, id: i64) {
+    for received in receipts(&tx.state(), id) {
+        remove(tx, id, received.recipient());
+    }
 }
 
 /// Delete the alerts `ids` for `recipient`, or for the user without one, and
