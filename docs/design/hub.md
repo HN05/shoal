@@ -901,9 +901,11 @@ that machine as a diff is.
 
 The hub's directory drops a space once it is removed. So each machine reports
 the removed spaces whose records or files it keeps, with its spaces. A request
-for a removed space's files goes to the machine that keeps them. The machine
-that keeps the record handles its lookup, restore, move and package read.
-Each machine checks the caller's scope as for its own removed spaces.
+for a removed space's files goes to the machine that keeps its removal record,
+since a machine it [moved](moves.md#attached-files) from keeps copies too, and
+without a record to a machine that keeps files. The machine that keeps the
+record handles its lookup, restore, move and package read. Each machine checks
+the caller's scope as for its own removed spaces.
 
 Before sending removed records to another machine, the source waits for
 the hub to accept a fresh report that omits those spaces from its live

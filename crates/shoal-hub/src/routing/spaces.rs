@@ -227,8 +227,18 @@ pub(crate) fn kept_elsewhere(
     keeps: Keeps,
 ) -> Option<Member> {
     let id = space.given_id()?;
-    let kept = (directory.kept.iter())
-        .find(|kept| &kept.space == id && kept.keeps == keeps && &kept.machine != asker);
+    let keepers =
+        |keeps| (directory.kept.iter()).filter(move |k| &k.space == id && k.keeps == keeps);
+    // Each machine a space moved from keeps copies of its files for a while,
+    // but the space's removal record is only where it was last.
+    let last = match keeps {
+        Keeps::Files => keepers(Keeps::Record).next(),
+        Keeps::Record | Keeps::Completion | Keeps::PendingRestore => None,
+    };
+    let kept = match last {
+        Some(last) => Some(last).filter(|last| &last.machine != asker),
+        None => keepers(keeps).find(|kept| &kept.machine != asker),
+    };
     directory.machine(&kept?.machine).cloned()
 }
 

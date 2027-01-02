@@ -1,5 +1,6 @@
 use serde_json::json;
 use shoal_ids::member_ids::MemberId;
+use shoal_protocol::hub::directory::Kept;
 
 use super::*;
 
@@ -184,6 +185,33 @@ fn a_space_is_found_on_other_machines_than_the_asker_s_only() {
             .unwrap()
             .is_none()
     );
+}
+
+#[test]
+fn a_removed_space_s_files_are_read_where_its_record_is() {
+    let mut directory = directory();
+    let keeper = |directory: &Directory, asker: &str| {
+        let (asker, moved) = (MemberId::from(asker.to_owned()), "moved".to_owned());
+        let selector = SpaceSelector::id(&SpaceId::from(moved));
+        kept_elsewhere(directory, &asker, &selector, Keeps::Files).map(|m| m.name)
+    };
+    let kept = |kept: serde_json::Value| serde_json::from_value::<Vec<Kept>>(kept).unwrap();
+
+    directory.kept = kept(json!([
+        {"space": "moved", "machine": "desk", "keeps": "files"},
+    ]));
+    assert_eq!(keeper(&directory, "laptop").as_deref(), Some("desk"));
+    assert_eq!(keeper(&directory, "desk"), None);
+
+    // It moved from desk to laptop, which removed it.
+    directory.kept = kept(json!([
+        {"space": "moved", "machine": "desk", "keeps": "files"},
+        {"space": "moved", "machine": "laptop", "keeps": "files"},
+        {"space": "moved", "machine": "laptop", "keeps": "record"},
+    ]));
+    assert_eq!(keeper(&directory, "phone").as_deref(), Some("laptop"));
+    assert_eq!(keeper(&directory, "desk").as_deref(), Some("laptop"));
+    assert_eq!(keeper(&directory, "laptop"), None);
 }
 
 #[test]
