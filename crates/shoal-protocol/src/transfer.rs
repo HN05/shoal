@@ -1,6 +1,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use schemars::JsonSchema;
@@ -8,10 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     executions::{Copied, LastSession, StoppedAgent},
+    files::{Attacher, FileSource, SessionCopy},
     model::{RemovedSpace, RestoredSpace},
     removal::{RemovalResult, UnsavedWork},
     repository::Selector,
     space_names::{SpaceName, SpaceSelector},
+    time::UnixTime,
     transcripts::SessionFile,
 };
 use shoal_ids::agent_session_ids::AgentSessionId;
@@ -72,11 +74,16 @@ pub struct PackagedSpace {
     #[serde(default)]
     pub prerequisite: Option<String>,
     /// The length of the Git bundle of a workspace's checkpoint, which
-    /// follows the session files and the bundles of the spaces before it;
-    /// none when the default branch already has the checkpoint.
+    /// follows the session files, the attached files and the bundles of the
+    /// spaces before it; none when the default branch already has the
+    /// checkpoint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle: Option<u64>,
     pub record: RemovedSpace,
+    /// The files attached to the space and to the posts of its threads,
+    /// whose contents follow the session files, space by space in this order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<PackagedFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watches: Option<PackedWatches>,
     /// The threads numbered in the space, in the shape their owner keeps
@@ -87,6 +94,36 @@ pub struct PackagedSpace {
     /// importer that heard of a later state brings the threads to it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub heard: BTreeMap<SpaceId, crate::hub::notices::Heard>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PackagedFile {
+    /// Its record's ID where it was packed, by which the posts that carry it
+    /// name it.
+    pub id: i64,
+    /// Where its copy is below its space's attached files, which is the same
+    /// on every machine.
+    pub place: PathBuf,
+    pub source: FileSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub bytes: u64,
+    pub created_at: UnixTime,
+    pub attached_by: Attacher,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionCopy>,
+}
+
+impl PackagedFile {
+    /// A copy sits in a directory of its own, below the files attached with
+    /// it.
+    pub const PLACE_DEPTH: usize = 3;
+
+    pub fn stays_in_its_space(&self) -> bool {
+        let mut components = self.place.components();
+        components.clone().count() == Self::PLACE_DEPTH
+            && components.all(|component| matches!(component, Component::Normal(_)))
+    }
 }
 
 /// The saved watches of a space with what each last saw, as `shoal-watches`

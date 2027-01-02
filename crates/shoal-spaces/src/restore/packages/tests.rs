@@ -70,6 +70,7 @@ fn a_space_imports_only_its_own_files_of_a_session_id_another_space_shares() {
     }];
     let parts = crate::transfer::Parts {
         sessions: vec![imported_file("c2", "other\n"), imported_file("c1", "own\n")],
+        files: Default::default(),
         bundles: Default::default(),
     };
 

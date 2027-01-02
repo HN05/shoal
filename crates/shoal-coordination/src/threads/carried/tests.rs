@@ -1,9 +1,21 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use shoal_protocol::threads::Thread;
 
-use super::{Repositories, leave, pack, unpack};
+use super::{Arrived, Repositories, leave, pack, posted_files, unpack};
 use crate::item_numbers::ItemNumber;
-use crate::threads::records;
 use crate::threads::tests::{Tree, caller, open, send, tree};
+use crate::threads::{post_files, records};
+
+fn arrived(files: &BTreeMap<i64, i64>) -> Arrived<'_> {
+    Arrived {
+        repositories: Repositories {
+            there: None,
+            here: None,
+        },
+        files,
+    }
+}
 
 async fn read(tree: &Tree, number: ItemNumber) -> Option<Thread> {
     (tree.fixture.store())
@@ -37,7 +49,7 @@ async fn a_space_s_threads_go_with_it_and_come_back_under_their_numbers() {
     let (own, other) = asked(&tree).await;
     let child = tree.child.id.clone();
 
-    let packed = pack(&tree.fixture.store().state(), &child).unwrap();
+    let packed = pack(&tree.fixture.store().state(), &child, &BTreeSet::new()).unwrap();
     let threads = packed.threads.clone();
     (tree.fixture.store())
         .write(move |tx| leave(tx, &child).map(drop))
@@ -52,23 +64,19 @@ async fn a_space_s_threads_go_with_it_and_come_back_under_their_numbers() {
     assert!(!numbers.contains(&&tree.child.id), "{numbers:?}");
 
     let (child, number) = (tree.child.id.clone(), own.number.space);
-    let repositories = Repositories {
-        there: None,
-        here: None,
-    };
     (tree.fixture.store())
         .write(move |tx| {
-            unpack(tx, &child, &threads, repositories)?;
+            unpack(tx, &child, &threads, arrived(&BTreeMap::new()))?;
             records::number_space(tx, &child, number)
         })
         .await
         .unwrap();
 
-    let arrived = read(&tree, own.number).await.unwrap();
-    assert_eq!(arrived.name, own.name);
-    assert_eq!(texts(&arrived), ["Postgres or SQLite?", "SQLite"]);
-    assert!(arrived.resolution.is_none(), "{arrived:?}");
-    assert_eq!(arrived.numbers.len(), 1, "{:?}", arrived.numbers);
+    let own_here = read(&tree, own.number).await.unwrap();
+    assert_eq!(own_here.name, own.name);
+    assert_eq!(texts(&own_here), ["Postgres or SQLite?", "SQLite"]);
+    assert!(own_here.resolution.is_none(), "{own_here:?}");
+    assert_eq!(own_here.numbers.len(), 1, "{:?}", own_here.numbers);
 }
 
 #[tokio::test]
@@ -76,14 +84,12 @@ async fn an_arrival_replaces_the_threads_an_earlier_stay_left() {
     let tree = tree().await;
     let (own, _) = asked(&tree).await;
     let child = tree.child.id.clone();
-    let threads = pack(&tree.fixture.store().state(), &child).unwrap().threads;
-    let repositories = Repositories {
-        there: None,
-        here: None,
-    };
+    let threads = pack(&tree.fixture.store().state(), &child, &BTreeSet::new())
+        .unwrap()
+        .threads;
 
     (tree.fixture.store())
-        .write(move |tx| unpack(tx, &child, &threads, repositories))
+        .write(move |tx| unpack(tx, &child, &threads, arrived(&BTreeMap::new())))
         .await
         .unwrap();
 
@@ -125,6 +131,35 @@ async fn a_moving_space_takes_no_new_thread() {
     assert_eq!(numbered, Vec::<i64>::new());
 }
 
+#[tokio::test]
+async fn a_post_names_the_arrived_copies_of_the_files_the_package_carries() {
+    let tree = tree().await;
+    let (own, _) = asked(&tree).await;
+    let child = tree.child.id.clone();
+    let post = own.posts[0].id;
+    (tree.fixture.store())
+        .write(move |tx| {
+            post_files::set(tx, post, &[4, 5]);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let state = tree.fixture.store().state();
+    assert_eq!(posted_files(&state, &child), BTreeSet::from([4, 5]));
+    let threads = pack(&state, &child, &BTreeSet::from([4])).unwrap().threads;
+
+    (tree.fixture.store())
+        .write(move |tx| {
+            let files = BTreeMap::from([(4, 9)]);
+            unpack(tx, &child, &threads, arrived(&files))
+        })
+        .await
+        .unwrap();
+
+    let state = tree.fixture.store().state();
+    assert_eq!(posted_files(&state, &tree.child.id), BTreeSet::from([9]));
+}
+
 /// A pending review's comment waits for the review, which stays.
 #[tokio::test]
 async fn a_package_leaves_out_the_comments_of_a_pending_review() {
@@ -146,7 +181,12 @@ async fn a_package_leaves_out_the_comments_of_a_pending_review() {
         .await
         .unwrap();
 
-    let packed = pack(&tree.fixture.store().state(), &tree.child.id).unwrap();
+    let packed = pack(
+        &tree.fixture.store().state(),
+        &tree.child.id,
+        &BTreeSet::new(),
+    )
+    .unwrap();
 
     assert_eq!(packed.threads, Vec::<serde_json::Value>::new());
 }

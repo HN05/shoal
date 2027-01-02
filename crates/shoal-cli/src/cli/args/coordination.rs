@@ -286,9 +286,13 @@ pub struct FilesCpArgs {
 
 #[derive(Debug, Args)]
 pub struct FilesRmArgs {
-    /// Delete only the files with these names; omit to delete them all.
+    /// Delete only the files with these names; omit them and --id to delete
+    /// them all.
     #[arg(value_name = "FILE")]
     pub files: Vec<String>,
+    /// Delete the file of this record number, as --json lists it as `id`.
+    #[arg(long = "id", value_name = "ID")]
+    pub ids: Vec<i64>,
     /// Space to use; defaults to the current space, or a picker.
     #[arg(short = 's', long)]
     pub space: Option<SpaceArg>,
@@ -296,7 +300,7 @@ pub struct FilesRmArgs {
     pub by_item: crate::cli::args::space_arg::ItemSpace,
     /// Delete the files of every workspace without a running agent or
     /// command, and of every removed space.
-    #[arg(short = 'A', long, conflicts_with_all = ["space", "ItemSpace", "files"])]
+    #[arg(short = 'A', long, conflicts_with_all = ["space", "ItemSpace", "files", "ids"])]
     pub all: bool,
     #[command(flatten)]
     pub confirmation: crate::cli::args::ConfirmationArgs,

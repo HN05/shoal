@@ -1320,7 +1320,7 @@ shoal files [space] [--path]
 shoal files cp <space> [FILE...] [--id ID]... [--dir DIR] [--force]
 shoal files add notes.md ['chart.html#Latency by region'] [--space S]
 shoal files add --from <space> [FILE...] [--id ID]... [--space S]
-shoal files rm [FILE...] [--space S]
+shoal files rm [FILE...] [--id ID]... [--space S]
 shoal done --attach report.md
 ```
 

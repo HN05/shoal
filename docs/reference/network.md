@@ -860,8 +860,9 @@ An `intermittent` machine keeps the latest package of each of its workspaces
 and spaces without a worktree on the hub, so their work outlives the machine
 going away. A package is what [`shoal move --keep -o`](move.md) writes: a new
 checkpoint of a workspace with a bundle of its commits, its agents' session
-files and its records. The hub's package keeps the space's own ID, and the
-machine builds it without stopping its agents.
+files and its records. Unlike a copy, it also holds the space's attached files
+and threads. The hub's package keeps the space's own ID, and the machine builds
+it without stopping its agents.
 
 **Check freshness before takeover.** The package may lack recent work.
 An intermittent machine checks at turn end and every ten minutes. It

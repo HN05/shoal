@@ -7,16 +7,20 @@ use shoal_store::space_files::{
     RemovedFiles, RemovedFilesWriter, SpaceFileRow, SpaceFileWriter, StoredSpaceFile,
 };
 use shoal_store::{Key, State, Write};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
+
+use crate::model::RemovedSpace;
+use crate::spaces::export::records::taken;
 
 use super::{
     AttachedFile, AttachedTo, Attacher, FileSource, HomeKey, KeptCopy, Space, layout::Copy,
 };
 use shoal_protocol::files::SentFile;
 use shoal_protocol::space_names::SpaceName;
+use shoal_protocol::transfer::PackagedFile;
 
 fn attached(state: &State, file: &SpaceFileRow) -> AttachedFile {
     let StoredSpaceFile {
@@ -68,6 +72,7 @@ pub fn record(
     let Some(home) = home(&tx.state(), space_id) else {
         return Ok(());
     };
+    taken::ensure_files_stay(&tx.state(), space_id)?;
     let attached = Attached {
         space_id,
         home: &home,
@@ -94,11 +99,7 @@ struct Attached<'a> {
 }
 
 fn insert(tx: &Write<'_>, attached: &Attached<'_>, copy: &Copy) -> Result<()> {
-    let name = copy
-        .path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
+    let name = file_name(&copy.path);
     let writer = SpaceFileWriter::new();
     let file = SpaceFileRow {
         id: shoal_store::kind_ids::next(tx, &writer),
@@ -118,9 +119,81 @@ fn insert(tx: &Write<'_>, attached: &Attached<'_>, copy: &Copy) -> Result<()> {
             created_at: attached.created_at,
         },
     };
+    add(tx, file)
+}
+
+fn add(tx: &Write<'_>, file: SpaceFileRow) -> Result<()> {
     shoal_store::journal::file_event(tx, FileEventKind::Added, &file)?;
-    tx.put(&writer, file);
+    tx.put(&SpaceFileWriter::new(), file);
     Ok(())
+}
+
+/// A file a package carried here, with its copy at `path`.
+#[derive(Debug, Clone)]
+pub struct Arrival {
+    pub file: PackagedFile,
+    pub path: PathBuf,
+}
+
+pub(super) fn arrive(
+    tx: &Write<'_>,
+    removed: &RemovedSpace,
+    files: Vec<Arrival>,
+) -> Result<BTreeMap<i64, i64>> {
+    let mut arrived = BTreeMap::new();
+    for Arrival { file, path } in files {
+        let there = file.id;
+        let kept = shoal_store::space_files::file_at(&tx.state(), &path).map(|kept| kept.id);
+        let id = kept.unwrap_or_else(|| shoal_store::kind_ids::next(tx, &SpaceFileWriter::new()));
+        let row = arrived_row(id, removed, file, path);
+        match kept {
+            Some(_) => tx.put(&SpaceFileWriter::new(), row),
+            None => add(tx, row)?,
+        }
+        arrived.insert(there, id);
+    }
+    if !arrived.is_empty() {
+        keep_until(tx, &removed.space_id, removed.expires_at);
+    }
+    Ok(arrived)
+}
+
+fn arrived_row(id: i64, removed: &RemovedSpace, file: PackagedFile, path: PathBuf) -> SpaceFileRow {
+    SpaceFileRow {
+        id,
+        space_id: removed.space_id.clone(),
+        parent_id: removed.parent.id.clone(),
+        repository_id: removed.repository_id.clone(),
+        root_dir: removed.root_dir.as_ref().map(PathBuf::from),
+        attached_by: file.attached_by.into(),
+        session: file.session.map(Into::into),
+        record: StoredSpaceFile {
+            space: removed.name.clone(),
+            source: file.source,
+            name: file_name(&path),
+            title: file.title,
+            bytes: file.bytes,
+            created_at: file.created_at,
+        },
+        path,
+    }
+}
+
+/// Keeps those of a removed space at least that long.
+fn keep_until(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) {
+    let kept = shoal_store::space_files::removed_files(&tx.state(), space_id)
+        .map_or(until, |removed| removed.expires_at.max(until));
+    let removed = RemovedFiles {
+        space_id: space_id.clone(),
+        expires_at: kept,
+    };
+    tx.put(&RemovedFilesWriter::new(), removed);
+}
+
+fn file_name(path: &Path) -> String {
+    (path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 struct Home {
@@ -235,6 +308,7 @@ pub(super) fn idle(state: &State, home: &HomeKey) -> Vec<AttachedFile> {
     (in_home(state, home))
         .filter(|file| !shoal_store::spaces::lacks_worktree(state, &file.space_id))
         .filter(|file| !running.contains(&file.space_id))
+        .filter(|file| !taken::moving(state, &file.space_id))
         .map(|file| attached(state, file))
         .collect()
 }
@@ -376,10 +450,8 @@ pub fn restore(tx: &Write<'_>, id: &SpaceId) -> Result<()> {
 }
 
 pub fn claim(tx: &Write<'_>, space_id: &SpaceId, until: crate::time::UnixTime) -> Result<()> {
-    let removed = shoal_store::space_files::removed_files(&tx.state(), space_id).cloned();
-    if let Some(mut removed) = removed.filter(|removed| removed.expires_at < until) {
-        removed.expires_at = until;
-        tx.put(&RemovedFilesWriter::new(), removed);
+    if shoal_store::space_files::removed_files(&tx.state(), space_id).is_some() {
+        keep_until(tx, space_id, until);
     }
     Ok(())
 }

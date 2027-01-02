@@ -303,7 +303,7 @@ fn target_of(id: &str, parent: &str, name: &str) -> Option<Target> {
         ("machine" | "machines", _, _) => Some(Target::Machines),
         ("member" | "target", "network", _) => Some(Target::Machines),
         ("files", "files", "cp" | "rm") => Some(Target::AttachedFiles),
-        ("ids", "files", "add" | "cp") => Some(Target::AttachedFileIds),
+        ("ids", "files", "add" | "cp" | "rm") => Some(Target::AttachedFileIds),
         ("remove_blocker", "", "progress" | "set") => Some(Target::Blockers),
         ("add_blocker", "", "start" | "set") => Some(Target::BlockingWork),
         ("add_blocker", "", "progress") => Some(Target::NewBlockers),

@@ -137,8 +137,13 @@ impl Spaces {
             Some(_) => daemon.queue().kept_runs(&space.id).await?,
             None => Vec::new(),
         };
+        let state = self.store.state();
+        let attached: Vec<_> = (crate::workspace_files::carried::carried(&state, &space.id).iter())
+            .map(|file| json!([file.id, file.record.title]))
+            .collect();
         Ok(json!({
-            "completion_notice": self.records.notices().notice_sequence(&self.store.state(), &space.id).completion,
+            "attached_files": attached,
+            "completion_notice": self.records.notices().notice_sequence(&state, &space.id).completion,
             "name": space.name,
             "mode": space.mode,
             "narrowing": space.narrowing,
@@ -153,7 +158,7 @@ impl Spaces {
             "threads": threads,
             "queued": queued,
             "runs": runs,
-            "watches": self.records.saved_watches().watch_state(&self.store.state(), &space.id),
+            "watches": self.records.saved_watches().watch_state(&state, &space.id),
         }))
     }
 }

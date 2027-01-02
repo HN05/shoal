@@ -12,13 +12,14 @@ use crate::{
     process::identity,
     removal::{InspectionPolicy, UnsavedWork},
     transfer::{
-        Carrying, ExportedSpace, ImportedSessionFile, Manifest, ManifestExt, PackagedSpaceExt,
-        Parts,
+        Carrying, ExportedSpace, ImportedFile, ImportedSessionFile, Manifest, ManifestExt,
+        PackagedSpaceExt, Parts,
     },
 };
 use shoal_ids::space_ids::SpaceId;
 use shoal_protocol::space_names::SpaceSelector;
 
+mod files;
 mod kept;
 mod moving;
 mod subtree;
@@ -30,6 +31,7 @@ mod transfer;
 pub(super) struct Import {
     pub(super) manifest: Manifest,
     pub(super) sessions: Vec<ImportedSessionFile>,
+    pub(super) files: BTreeMap<SpaceId, Vec<ImportedFile>>,
     pub(super) bundles: BTreeMap<SpaceId, tempfile::NamedTempFile>,
     _directory: tempfile::TempDir,
 }
@@ -38,10 +40,15 @@ impl Import {
     pub(super) fn read(input: &mut &[u8]) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let manifest = crate::transfer::read_manifest(input)?;
-        let Parts { sessions, bundles } = Parts::read(input, &manifest, directory.path())?;
+        let Parts {
+            sessions,
+            files,
+            bundles,
+        } = Parts::read(input, &manifest, directory.path())?;
         Ok(Self {
             manifest,
             sessions,
+            files,
             bundles,
             _directory: directory,
         })
@@ -100,6 +107,7 @@ fn chat_import(repository: Option<&crate::model::Repository>, chat: RemovedSpace
     SpaceImport {
         notice_sequence: Default::default(),
         threads: Vec::new(),
+        files: Vec::new(),
         heard: Default::default(),
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,

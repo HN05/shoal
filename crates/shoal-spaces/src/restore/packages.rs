@@ -13,8 +13,8 @@ use crate::{
     model::{RemovedSpace, SpaceRef},
     refusal::{Reason, Refusal},
     transfer::{
-        CarriedRecord, Claim, ImportedPackage, Manifest, ManifestExt, PackageImport, PackageSource,
-        PackagedSpace, PackagedSpaceExt, Parts, Sessions,
+        CarriedRecord, Claim, ImportedFile, ImportedPackage, Manifest, ManifestExt, PackageImport,
+        PackageSource, PackagedSpace, PackagedSpaceExt, Parts, Sessions,
     },
 };
 use shoal_core::repository::ChildRepository;
@@ -296,6 +296,9 @@ fn space_import(
         } else {
             packaged.heard.clone()
         },
+        files: (parts.files.get(id).into_iter().flatten())
+            .map(ImportedFile::carried)
+            .collect(),
         repository: destinations.of(&space),
         bundle: (parts.bundles.get(id)).map(|bundle| bundle.path().to_owned()),
         prerequisite: packaged.prerequisite.clone(),

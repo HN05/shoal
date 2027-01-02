@@ -13,7 +13,8 @@ use crate::{
     shoal_dirs::{Contents, ShoalDir, remove_dir, remove_if_empty},
 };
 use shoal_daemon_base::file_copies::{incomplete_copies, keep_copies};
-use shoal_protocol::files::SessionCopy;
+use shoal_protocol::files::{FileSource, SessionCopy};
+use shoal_protocol::transfer::PackagedFile;
 
 const RESULTS: &str = "results";
 
@@ -144,6 +145,32 @@ impl Layout {
         })
     }
 
+    /// Where a copy that is at `place` below its space's files goes.
+    pub fn carried_copy(&self, space_id: &SpaceId, source: FileSource, place: &Path) -> PathBuf {
+        let [sent, results] = self.kept(space_id);
+        match source {
+            FileSource::Result => results.join(place),
+            _ => sent.join(place),
+        }
+    }
+
+    /// Puts a copy of `contents` at `path`, whole or not at all.
+    pub fn replace_copy(&self, contents: &Path, path: &Path) -> Result<()> {
+        let directory = path.parent().context("a copy sits in a directory")?;
+        self.dir.create()?;
+        std::fs::create_dir_all(directory)
+            .with_context(|| format!("create {}", directory.display()))?;
+        ensure!(
+            self.resolves_inside(directory),
+            "{} is not among the repository's attached files",
+            directory.display()
+        );
+        let mut copy = tempfile::NamedTempFile::new_in(directory)?;
+        std::io::copy(&mut std::fs::File::open(contents)?, &mut copy)?;
+        copy.persist(path)?;
+        Ok(())
+    }
+
     pub fn delete_copy(&self, path: &Path) -> Result<()> {
         self.dir.ensure_own()?;
         let shown = path.display();
@@ -212,6 +239,13 @@ impl Layout {
     pub fn remove(&self) -> Result<()> {
         self.dir.remove()
     }
+}
+
+/// Where the copy at `path` is below its space's files.
+pub fn place(path: &Path) -> Option<PathBuf> {
+    let components: Vec<_> = path.components().collect();
+    let (_, place) = components.split_last_chunk::<{ PackagedFile::PLACE_DEPTH }>()?;
+    Some(place.iter().collect())
 }
 
 #[derive(Clone, Copy)]

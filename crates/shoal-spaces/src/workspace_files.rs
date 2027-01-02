@@ -12,10 +12,12 @@ use shoal_daemon_base::gates;
 use crate::{
     model::{HandedBack, Repository},
     scope::Caller,
+    spaces::export::records::taken,
     state::WorkspaceState,
 };
 use shoal_protocol::space_names::SpaceSelector;
 
+pub(crate) mod carried;
 mod copying;
 pub mod fetched;
 pub mod layout;
@@ -286,7 +288,9 @@ impl Spaces {
         let (home, _files) = self
             .lock_files_home(daemon, &self.space_home(daemon, &space).await?)
             .await?;
-        let mut files = records::list(&self.store.state(), &space.id);
+        let state = self.store.state();
+        taken::ensure_files_stay(&state, &space.id)?;
+        let mut files = records::list(&state, &space.id);
         if !names.is_empty() || !ids.is_empty() {
             let missing = missing_selection(&files, &names, &ids);
             ensure!(

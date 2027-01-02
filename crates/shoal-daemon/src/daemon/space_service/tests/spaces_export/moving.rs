@@ -843,6 +843,7 @@ async fn an_import_that_records_nothing_says_so() {
     let import = SpaceImport {
         notice_sequence: Default::default(),
         threads: Vec::new(),
+        files: Vec::new(),
         heard: Default::default(),
         repository: Some(crate::repository::Selector::from("no-such-repository")),
         bundle: None,

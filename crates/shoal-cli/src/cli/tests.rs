@@ -515,6 +515,7 @@ fn the_item_flags_refuse_another_target_of_the_command() {
         &["branch", "delete", "--repo", "app", "--pr", "21", "main"],
         &["ci", "run", "ci.yml", "--repo", "app", "--issue", "4117"],
         &["files", "rm", "--all", "--issue", "4117", "--yes"],
+        &["files", "rm", "--all", "--id", "4", "--yes"],
         &["alert", "list", "--all", "--issue", "4117"],
         &["pr", "close", "21", "--space", "3", "--repo", "other"],
     ] {

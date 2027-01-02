@@ -318,6 +318,52 @@
       ],
       "type": "object"
     },
+    "Attacher": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "user",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "agent": {
+              "$ref": "#/$defs/Agent"
+            },
+            "execution": {
+              "$ref": "#/$defs/ExecutionId"
+            },
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "session": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AgentSessionId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "agent",
+            "execution"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "Bare": {
       "properties": {
         "repository_id": {
@@ -471,6 +517,12 @@
             "integer",
             "null"
           ]
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/PackagedFile"
+          },
+          "type": "array"
         },
         "heard": {
           "additionalProperties": {
@@ -1800,6 +1852,18 @@
       ],
       "type": "object"
     },
+    "FileSource": {
+      "enum": [
+        "message",
+        "added",
+        "result",
+        "alert",
+        "thread",
+        "handoff",
+        "pasted"
+      ],
+      "type": "string"
+    },
     "FiringId": {
       "type": "string"
     },
@@ -2455,6 +2519,15 @@
       ],
       "type": "object"
     },
+    "IntegrationKind": {
+      "enum": [
+        "claude",
+        "codex",
+        "acp",
+        "none"
+      ],
+      "type": "string"
+    },
     "IssueAssignee": {
       "properties": {
         "account": {
@@ -3090,6 +3163,12 @@
             }
           ]
         },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/PackagedFile"
+          },
+          "type": "array"
+        },
         "heard": {
           "additionalProperties": {
             "$ref": "#/$defs/Heard"
@@ -3466,6 +3545,56 @@
         "direct"
       ],
       "type": "string"
+    },
+    "PackagedFile": {
+      "properties": {
+        "attached_by": {
+          "$ref": "#/$defs/Attacher"
+        },
+        "bytes": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "created_at": {
+          "$ref": "#/$defs/UnixTime"
+        },
+        "id": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "place": {
+          "type": "string"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SessionCopy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/FileSource"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "place",
+        "source",
+        "bytes",
+        "created_at",
+        "attached_by"
+      ],
+      "type": "object"
     },
     "PackagedSessionFile": {
       "properties": {
@@ -5009,6 +5138,32 @@
         "exhausted"
       ],
       "type": "string"
+    },
+    "SessionCopy": {
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/Agent"
+        },
+        "file": {
+          "type": "string"
+        },
+        "integration": {
+          "$ref": "#/$defs/IntegrationKind"
+        },
+        "session": {
+          "$ref": "#/$defs/AgentSessionId"
+        },
+        "transcript": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "agent",
+        "session",
+        "integration",
+        "file"
+      ],
+      "type": "object"
     },
     "SessionEnd": {
       "properties": {

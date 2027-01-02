@@ -14,7 +14,8 @@ use anyhow::{Context, Result, bail, ensure};
 use super::newer_copy;
 use crate::daemon::ClaimFailure;
 use crate::refusal::{Reason, Refusal};
-use crate::transfer::Claim;
+use crate::transfer::{CarriedFile, Claim};
+use crate::workspace_files::carried as carried_files;
 use crate::{
     git,
     model::{
@@ -35,6 +36,7 @@ pub struct SpaceImport {
     pub threads: Vec<serde_json::Value>,
     /// What the package's source had heard of the parties of those threads.
     pub heard: BTreeMap<SpaceId, shoal_protocol::hub::notices::Heard>,
+    pub files: Vec<CarriedFile>,
     pub repository: Option<Selector>,
     pub bundle: Option<PathBuf>,
     pub prerequisite: Option<String>,
@@ -56,6 +58,7 @@ struct Carried {
     notice_sequence: shoal_protocol::hub::notices::NoticeSequence,
     watches: Option<PackedWatches>,
     threads: Vec<serde_json::Value>,
+    files: Vec<CarriedFile>,
     heard: BTreeMap<SpaceId, shoal_protocol::hub::notices::Heard>,
     /// The repository the package names, which the code its threads point
     /// at is in.
@@ -188,6 +191,7 @@ impl Spaces {
             notice_sequence: import.notice_sequence,
             watches: import.watches,
             threads: import.threads,
+            files: import.files,
             heard: import.heard,
             repository: import.space.repository_id.clone(),
         };
@@ -459,9 +463,9 @@ impl Spaces {
         }
     }
 
-    /// Keeps the agents' `session_files` before it records the space. A failure
-    /// keeps neither. The caller holds the checkpoint gate, and for a space of
-    /// a repository its Git gate.
+    /// Keeps the agents' `session_files` and the attached files before it
+    /// records the space. A failure keeps none of them. The caller holds the
+    /// checkpoint gate, and for a space of a repository its Git gate.
     async fn record_imported(
         &self,
         daemon: &dyn Daemon,
@@ -473,17 +477,29 @@ impl Spaces {
         let removed = self
             .keep_imported_sessions(daemon, removed, session_files)
             .await?;
+        let arrivals = match self.keep_arrivals(daemon, &removed, carried.files).await {
+            Ok(arrivals) => arrivals,
+            Err(error) => {
+                let _ = self.discard_imported_sessions(daemon, &removed).await;
+                return Err(error);
+            }
+        };
         let (record, ticket) = (removed.clone(), ticket.cloned());
+        let files = arrivals.files.clone();
         let records = self.records.clone();
         let recording = move |tx: &Write<'_>| {
             let id = record.space_id.clone();
             let here = record.repository_id.clone();
+            let files = carried_files::record_arrived(tx, &record, files)?;
             let kept = record_import(tx, (record, kept), ticket.as_ref())?;
-            let repositories = crate::threads::carried::Repositories {
-                there: carried.repository.as_ref(),
-                here: here.as_ref(),
+            let arrived = crate::threads::carried::Arrived {
+                repositories: crate::threads::carried::Repositories {
+                    there: carried.repository.as_ref(),
+                    here: here.as_ref(),
+                },
+                files: &files,
             };
-            crate::threads::carried::unpack(tx, &id, &carried.threads, repositories)?;
+            crate::threads::carried::unpack(tx, &id, &carried.threads, arrived)?;
             records.notices().keep_heard(tx, &id, carried.heard);
             records
                 .notices()
@@ -497,6 +513,7 @@ impl Spaces {
         match self.store.write(recording).await {
             Ok(kept) => Ok((removed, kept)),
             Err(error) => {
+                arrivals.discard().await;
                 let _ = self.discard_imported_sessions(daemon, &removed).await;
                 Err(error)
             }

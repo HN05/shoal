@@ -41,6 +41,35 @@ their order with the hub before issuing later changes. Only the source
 submits those deferred changes.
 A copy gets new space IDs and needs no such ordering.
 
+### Attached files
+
+The package takes the space's attached files with their contents, and the files
+other spaces attached to posts of its [threads](#threads). Those become the
+moved space's, since their owner stays where it is.
+
+A record's ID counts on one machine only, so the importer gives each file a new
+one and points the posts at it. The file's place below the attachments
+directory is the same on every machine. So a file that returns to a machine
+that still has it finds its old record, and the alerts and threads there keep
+naming it. Files left here by an earlier stay that the package lacks stay
+attached too. They may have been deleted elsewhere, but one never packed would
+otherwise be lost.
+
+The importer records the files in the transaction that records the removal
+record, with the same expiry. The normal restore then gives them to the space.
+An import that fails first deletes only the copies it made.
+
+An unreadable file of the space refuses the move before any agent stops, since
+nothing would bring the file later. Another space's file only warns, because
+the user may not control that space. So does any file of a removed space and of
+a [package on the hub](hub.md#packages-on-the-hub), which must not go missing
+over one file. From the move's record until the space ends here, a request that
+adds or deletes one of its files is refused with `move_in_progress`.
+
+The source keeps its copies as those of a removed space. The removal record
+moves, so the hub sends a request for a removed space's files to the machine
+that has the record.
+
 ### Threads
 
 The machine that runs a space numbers and stores the threads numbered in it,
@@ -61,9 +90,9 @@ this machine. Thread numbers come from the space's item sequence, which counts
 the arrived threads, so a new thread or approval never takes one of their
 numbers.
 
-The package carries what belongs to the thread: its posts with the code they
-point at, its holders and its holds. It leaves out what belongs to other
-spaces or to this machine:
+The package carries what belongs to the thread: its posts with their files and
+the code they point at, its holders and its holds. It leaves out what belongs
+to other spaces or to this machine:
 
 - Links and the numbers other spaces gave the thread. They are records of
   those spaces, which stay. Those spaces reach the thread by the moved
@@ -71,9 +100,6 @@ spaces or to this machine:
 - Edits, which belong to worktrees on this machine.
 - Alerts, which record delivery on this machine. The agent reads the thread
   where it arrives.
-- Attached files, which stay with their space's files until a move carries
-  those. The post arrives with its text and without its files, and the export
-  warns of how many posts lose some.
 - The review a finding came from and a settlement proposed for the finding,
   since reviews stay. The finding stays open, and a new settlement starts
   over.
@@ -115,7 +141,8 @@ source made after packing is lost. The removal of a disposable space in which
 no agent started tells no machine
 ([#6845](https://git.henriknordvik.com/HN05/shoal/issues/6845)).
 
-A copy carries no threads, since it is new work under an ID of its own.
+A copy carries no threads or attached files, since it is new work under an ID of
+its own.
 
 ### The spaces below
 

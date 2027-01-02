@@ -5,12 +5,14 @@ use anyhow::{Context, Result, ensure};
 use shoal_ids::checkpoint_numbers::CheckpointNumber;
 use shoal_ids::space_ids::SpaceId;
 use std::collections::BTreeMap;
+use std::fs::File;
 
 use crate::{
     config::Effective,
     model::{RemovedSpace, Repository, Space},
     removal::{InspectionPolicy, RemovalResult, UnsavedWork},
     transfer::{Carrying, ExportedSpace, Manifest, MoveDestination, SessionSource},
+    workspace_files::carried as carried_files,
 };
 use shoal_protocol::space_names::SpaceSelector;
 use shoal_protocol::time::UnixTime;
@@ -277,17 +279,41 @@ impl Spaces {
         sessions.retain(|found| !is_kept(found));
         sessions.extend(kept);
         let mut manifest = manifest;
+        let (files, unreadable) = self.carry_attached(&mut manifest).await?;
+        warnings.extend(unreadable);
         warnings.extend(self.carry_stored(&mut manifest)?);
         let bundles = bundles::deliver_all(repos, &mut manifest).await?;
         let paths = bundles.iter().map(bundles::Bundle::path).collect();
-        let (manifest, left_out) = crate::transfer::export(manifest, sessions, paths, file).await?;
+        let (manifest, left_out) =
+            crate::transfer::export(manifest, sessions, files, paths, file).await?;
         warnings.extend(left_out);
         Ok((manifest, warnings))
     }
 
-    /// What the package takes from the store as it is written. A copy takes
-    /// no threads, since it is new work under an ID of its own. Attached
-    /// files stay here, so a post that has some arrives without them, with a
+    /// Opens the files the package takes, in the manifest's order. A copy takes
+    /// none, as it takes no threads.
+    async fn carry_attached(&self, manifest: &mut Manifest) -> Result<(Vec<File>, Vec<String>)> {
+        let (mut opened, mut warnings) = (Vec::new(), Vec::new());
+        if manifest.copy.is_some() {
+            return Ok((opened, warnings));
+        }
+        let state = self.store.state();
+        for packaged in crate::transfer::packaged_mut(manifest) {
+            let rows = carried_files::carried(&state, &packaged.record.space_id);
+            let packed = tokio::task::spawn_blocking(move || carried_files::open(rows))
+                .await
+                .context("read the attached files")?;
+            let (files, copies): (Vec<_>, Vec<_>) = packed.files.into_iter().unzip();
+            packaged.files = files;
+            opened.extend(copies);
+            warnings.extend(packed.warnings);
+        }
+        Ok((opened, warnings))
+    }
+
+    /// What the package takes from the store as it is written, once it lists
+    /// its files. A copy takes no threads, since it is new work under an ID of
+    /// its own. A post arrives without a file the package leaves out, with a
     /// warning.
     fn carry_stored(&self, manifest: &mut Manifest) -> Result<Vec<String>> {
         let state = self.store.state();
@@ -302,7 +328,8 @@ impl Spaces {
             if copy {
                 continue;
             }
-            let packed = crate::threads::carried::pack(&state, space)?;
+            let files = packaged.files.iter().map(|file| file.id).collect();
+            let packed = crate::threads::carried::pack(&state, space, &files)?;
             packaged.threads = packed.threads;
             let notices = self.records.notices();
             packaged.heard = (packed.parties.into_iter())
@@ -313,7 +340,7 @@ impl Spaces {
                 .collect();
             if packed.posts_losing_files > 0 {
                 warnings.push(format!(
-                    "{} posts in the threads of {} arrive without their attached files, which stay on this machine",
+                    "{} posts in the threads of {} arrive without attached files the package leaves out",
                     packed.posts_losing_files, packaged.record.name
                 ));
             }

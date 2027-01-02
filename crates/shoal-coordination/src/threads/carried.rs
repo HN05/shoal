@@ -1,7 +1,7 @@
 //! The threads numbered in a space that goes on on another machine, which
 //! its package carries there, as `docs/design/moves.md` describes. Packages
 //! refuse other versions, so the shape needs no compatibility.
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
@@ -35,23 +35,35 @@ struct CarriedPost {
     post: StoredPost,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     code: Vec<StoredCode>,
+    /// By the IDs their records have where the post was packed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    files: Vec<i64>,
 }
 
 #[derive(Debug, Default)]
 pub struct Packed {
     pub threads: Vec<serde_json::Value>,
-    /// The posts whose attached files stay on this machine, since the
-    /// package carries none of them.
+    /// The posts with an attached file the package does not carry.
     pub posts_losing_files: usize,
     /// The other spaces whose end or return closes or reopens the threads.
     pub parties: BTreeSet<SpaceId>,
 }
 
-/// The threads numbered in `space`. Their links, the numbers other spaces
+/// The records of the files attached to the posts that [`pack`] gives.
+pub fn posted_files(state: &State, space: &SpaceId) -> BTreeSet<i64> {
+    (records::ids_of_space(state, space).into_iter())
+        .filter(|id| stored::get(state, *id).is_some_and(|thread| !thread.held))
+        .flat_map(|id| stored::posts(state, id))
+        .flat_map(|post| post_files::ids(state, post.id))
+        .collect()
+}
+
+/// The threads numbered in `space`, whose posts keep those of their files
+/// whose records are in `files`. Their links, the numbers other spaces
 /// gave them and the edits made for them stay, since those belong to spaces
 /// and worktrees of this machine, and so do the reviews of their findings
 /// and the comments of a pending review, which goes with its review.
-pub fn pack(state: &State, space: &SpaceId) -> Result<Packed> {
+pub fn pack(state: &State, space: &SpaceId, files: &BTreeSet<i64>) -> Result<Packed> {
     let mut packed = Packed::default();
     for id in records::ids_of_space(state, space) {
         let thread = stored::read(state, id)?;
@@ -66,7 +78,10 @@ pub fn pack(state: &State, space: &SpaceId) -> Result<Packed> {
             .extend(parties(&thread).filter(|party| party != space));
         let posts = stored::posts(state, id);
         packed.posts_losing_files += (posts.iter())
-            .filter(|post| !post_files::ids(state, post.id).is_empty())
+            .filter(|post| {
+                let attached = post_files::of_posts(state, &[post.id]);
+                (attached.into_values().flatten()).any(|file| !files.contains(&file.id))
+            })
             .count();
         let carried = CarriedThread {
             number,
@@ -78,6 +93,9 @@ pub fn pack(state: &State, space: &SpaceId) -> Result<Packed> {
             posts: (posts.into_iter())
                 .map(|post| CarriedPost {
                     code: crate::code::records::of_post(state, post.id),
+                    files: (post_files::ids(state, post.id).into_iter())
+                        .filter(|file| files.contains(file))
+                        .collect(),
                     post: post.clone(),
                 })
                 .collect(),
@@ -104,6 +122,15 @@ fn parties(thread: &StoredThread) -> impl Iterator<Item = SpaceId> + '_ {
     .filter_map(SpaceId::unless_root)
 }
 
+/// What the package's threads refer to, as it is here.
+#[derive(Debug, Clone, Copy)]
+pub struct Arrived<'a> {
+    pub repositories: Repositories<'a>,
+    /// The record here of each attached file the package carried, by the ID
+    /// of its record there.
+    pub files: &'a BTreeMap<i64, i64>,
+}
+
 /// Where the package's repository is here, for the code its posts point at.
 #[derive(Debug, Clone, Copy)]
 pub struct Repositories<'a> {
@@ -119,14 +146,14 @@ pub fn unpack(
     tx: &Write<'_>,
     space: &SpaceId,
     threads: &[serde_json::Value],
-    repositories: Repositories<'_>,
+    arrived: Arrived<'_>,
 ) -> Result<()> {
     let stale = records::ids_of_space(&tx.state(), space);
     records::delete(tx, &stale)?;
     for carried in threads {
         let carried: CarriedThread =
             serde_json::from_value(carried.clone()).context("read a thread the package carries")?;
-        record(tx, space, carried, repositories)?;
+        record(tx, space, carried, arrived)?;
     }
     Ok(())
 }
@@ -135,7 +162,7 @@ fn record(
     tx: &Write<'_>,
     space: &SpaceId,
     carried: CarriedThread,
-    repositories: Repositories<'_>,
+    arrived: Arrived<'_>,
 ) -> Result<()> {
     let id = put_unnumbered(tx, carried.number);
     stored::put(
@@ -177,8 +204,12 @@ fn record(
                 ..carried.post
             },
         );
+        let files: Vec<i64> = (carried.files.iter())
+            .filter_map(|file| arrived.files.get(file).copied())
+            .collect();
+        post_files::set(tx, post, &files);
         for code in carried.code {
-            let repository = here(tx, code.repository(), repositories);
+            let repository = here(tx, code.repository(), arrived.repositories);
             if let Some(repository) = repository {
                 crate::code::records::put_carried(tx, post, code, repository);
             }

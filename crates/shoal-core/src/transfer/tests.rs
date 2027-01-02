@@ -101,6 +101,7 @@ fn a_chat_package_holds_its_removal_record_and_continues_its_session() {
             bundle: None,
             record: moved(record.clone()),
             threads: Vec::new(),
+            files: Vec::new(),
             heard: Default::default(),
         },
         session_files: vec![session_file("c1", "p/s1.jsonl", 3)],
@@ -182,6 +183,70 @@ fn import_reads_session_files_and_refuses_paths_outside_their_directory() {
         manifest.session_files = vec![session_file("w1", path, 1)];
         let bytes = export_bytes(&header(), &manifest, &["x"]);
         assert!(read_package(&bytes).is_err(), "{path}");
+    }
+}
+
+fn attached_file(place: &str, bytes: u64) -> PackagedFile {
+    PackagedFile {
+        id: 7,
+        place: place.into(),
+        source: shoal_protocol::files::FileSource::Added,
+        title: None,
+        bytes,
+        created_at: UnixTime::from_seconds(1),
+        attached_by: shoal_protocol::files::Attacher::User,
+        session: None,
+    }
+}
+
+#[test]
+fn import_reads_each_spaces_attached_files_between_the_session_files_and_the_bundles() {
+    let mut manifest = manifest_with_sessions();
+    manifest.session_files = vec![session_file("w1", "p/s1.jsonl", 3)];
+    manifest.space.bundle = Some(1);
+    let mut child = manifest.space.clone();
+    child.record.space_id = "child".into();
+    child.bundle = None;
+    child.files = vec![attached_file("k3/0/c.md", 1)];
+    manifest.space.files = vec![attached_file("k1/0/a.md", 2), attached_file("k1/1/b.md", 0)];
+    manifest.carried = vec![CarriedSpace {
+        remote_url: None,
+        space: child,
+        sessions: Sessions::default(),
+    }];
+    let bytes = export_bytes(&header(), &manifest, &["abc", "de", "", "f", "g"]);
+
+    let import = read_package(&bytes).unwrap();
+
+    let read = |space: &str| -> Vec<(String, String)> {
+        (import.parts.files[&SpaceId::from(space)].iter())
+            .map(|imported| {
+                let contents = fs::read_to_string(imported.contents.path()).unwrap();
+                (imported.file.place.display().to_string(), contents)
+            })
+            .collect()
+    };
+    let file = |place: &str, contents: &str| (place.to_owned(), contents.to_owned());
+    assert_eq!(read("w1"), [file("k1/0/a.md", "de"), file("k1/1/b.md", "")]);
+    assert_eq!(read("child"), [file("k3/0/c.md", "f")]);
+    let bundle = &import.parts.bundles[&SpaceId::from("w1")];
+    assert_eq!(fs::read_to_string(bundle.path()).unwrap(), "g");
+}
+
+#[test]
+fn import_refuses_an_attached_file_outside_its_spaces_files() {
+    let mut manifest = manifest_with_sessions();
+    for place in [
+        "../0/a.md",
+        "/k1/a.md",
+        "a.md",
+        "k1/0/more/a.md",
+        "k1/../a.md",
+    ] {
+        manifest.space.files = vec![attached_file(place, 1)];
+        let bytes = export_bytes(&header(), &manifest, &["x"]);
+        let refused = read_package(&bytes).err().expect(place);
+        assert!(format!("{refused:#}").contains("outside"), "{refused:#}");
     }
 }
 
@@ -291,6 +356,7 @@ fn manifest_with_sessions() -> Manifest {
             bundle: None,
             record: moved(workspace),
             threads: Vec::new(),
+            files: Vec::new(),
             heard: Default::default(),
         },
         session_files: Vec::new(),

@@ -117,11 +117,12 @@ control of the destination.
 
 ## Delete files
 
-**Omitting filenames deletes all attachments in the selected space.**
-Check `shoal files s12 --print` first. To delete just the copies named
-`report.md`, use `shoal files rm --space s12 report.md`. Shoal asks
-for confirmation while the space's agent or a command runs. Sending a deleted
-file again creates a new copy.
+**Omitting filenames and `--id` deletes all attachments in the selected
+space.** Check `shoal files s12 --print` first. To delete every copy named
+`report.md`, use `shoal files rm --space s12 report.md`. To delete one of them,
+give its record ID, as in `shoal files rm --space s12 --id 37`. Shoal asks for
+confirmation while the space's agent or a command runs. Sending a deleted file
+again creates a new copy.
 
 `shoal files rm --all` reaches every idle space and every removed space. It
 asks first. Noninteractive and JSON calls require `--yes`.
@@ -135,6 +136,9 @@ do. Until then, `shoal files <id>` lists them with when they go, and `rm`
 deletes them. Both work on another joined machine too, since the hub knows
 where each removed space's files are. `shoal restore` gives the files back to
 the space it reopens.
+
+A [move](move.md#attached-files) takes a space's files along. The machine it
+left keeps its copies for the same period.
 
 When space runs low, [disk space](load.md#disk-cleanup) cleanup may delete a removed
 space's files, and fetched copies nobody changed since their fetch, before

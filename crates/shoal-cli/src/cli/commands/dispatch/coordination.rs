@@ -150,7 +150,7 @@ async fn files_args(ctx: Context, mut args: FilesArgs) -> Result<i32> {
                 space: ui::given_space(&ctx, rm.space, rm.by_item).await?,
                 all: rm.all,
             };
-            files::remove(&ctx, filter, rm.files, vec![], rm.confirmation.yes).await
+            files::remove(&ctx, filter, rm.files, rm.ids, rm.confirmation.yes).await
         }
         None => {
             let listing = match (args.path, args.print) {

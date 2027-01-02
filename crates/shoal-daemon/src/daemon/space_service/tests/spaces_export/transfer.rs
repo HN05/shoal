@@ -146,6 +146,9 @@ pub(super) fn workspace_import(
     SpaceImport {
         notice_sequence: Default::default(),
         threads: packaged.threads.clone(),
+        files: (import.files.get(&workspace.space_id).into_iter().flatten())
+            .map(ImportedFile::carried)
+            .collect(),
         heard: packaged.heard.clone(),
         repository: Some((&repo.id).into()),
         bundle: (import.bundles.get(&workspace.space_id)).map(|bundle| bundle.path().to_owned()),

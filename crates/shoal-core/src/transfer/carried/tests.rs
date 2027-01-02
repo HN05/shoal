@@ -71,6 +71,7 @@ fn a_carried_space_keeps_its_session_only_where_its_agent_continues_it() {
             }))
             .unwrap(),
             threads: Vec::new(),
+            files: Vec::new(),
             heard: Default::default(),
         },
         sessions: None,

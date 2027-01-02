@@ -15,8 +15,8 @@ use crate::{
     protocol::operations::{Ended, Outcome},
     removal::{InspectionPolicy, UnsavedWork},
     transfer::{
-        Carrying, ExportedSpace, ImportedSessionFile, Manifest, ManifestExt, MoveDestination,
-        MoveFailure, MoveReport, PackagedSpace, PackagedSpaceExt, Parts,
+        Carrying, ExportedSpace, ImportedFile, ImportedSessionFile, Manifest, ManifestExt,
+        MoveDestination, MoveFailure, MoveReport, PackagedSpace, PackagedSpaceExt, Parts,
     },
 };
 use shoal_core::test_support::{commit, git};
@@ -29,6 +29,7 @@ struct Import {
     manifest: Manifest,
     bundles: BTreeMap<SpaceId, tempfile::NamedTempFile>,
     sessions: Vec<ImportedSessionFile>,
+    files: BTreeMap<SpaceId, Vec<ImportedFile>>,
     _directory: tempfile::TempDir,
 }
 
@@ -36,11 +37,16 @@ impl Import {
     fn read(input: &mut &[u8]) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let manifest = crate::transfer::read_manifest(input)?;
-        let Parts { sessions, bundles } = Parts::read(input, &manifest, directory.path())?;
+        let Parts {
+            sessions,
+            files,
+            bundles,
+        } = Parts::read(input, &manifest, directory.path())?;
         Ok(Self {
             manifest,
             bundles,
             sessions,
+            files,
             _directory: directory,
         })
     }
@@ -125,6 +131,7 @@ fn chat_import(repository: Option<&Repository>, chat: RemovedSpace) -> SpaceImpo
     SpaceImport {
         notice_sequence: Default::default(),
         threads: Vec::new(),
+        files: Vec::new(),
         heard: Default::default(),
         repository: repository.map(|repository| (&repository.id).into()),
         bundle: None,
@@ -246,6 +253,9 @@ async fn import_record(
     let import = SpaceImport {
         notice_sequence: Default::default(),
         threads: packaged.threads.clone(),
+        files: (import.files.get(&workspace.space_id).into_iter().flatten())
+            .map(ImportedFile::carried)
+            .collect(),
         heard: packaged.heard.clone(),
         repository: Some((&repo.id).into()),
         bundle: (import.bundles.get(&workspace.space_id)).map(|bundle| bundle.path().to_owned()),

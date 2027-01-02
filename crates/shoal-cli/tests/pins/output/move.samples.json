@@ -1662,6 +1662,20 @@
         "manifest": {
           "carried": [
             {
+              "files": [
+                {
+                  "attached_by": {
+                    "agent": "claude",
+                    "execution": "execution 1",
+                    "kind": "agent"
+                  },
+                  "bytes": 13,
+                  "created_at": 1795900000,
+                  "id": 13,
+                  "place": "0000000000000000000000000000000d/0/answer.md",
+                  "source": "thread"
+                }
+              ],
               "heard": {
                 "lead-parent": {
                   "state": "working",
@@ -3313,6 +3327,137 @@
           "copy": {
             "earlier_files": true
           },
+          "files": [
+            {
+              "attached_by": {
+                "kind": "user"
+              },
+              "bytes": 4,
+              "created_at": 1795900000,
+              "id": 4,
+              "place": "00000000000000000000000000000004/0/plan.md",
+              "source": "added",
+              "title": "Plan"
+            },
+            {
+              "attached_by": {
+                "kind": "user"
+              },
+              "bytes": 5,
+              "created_at": 1795900000,
+              "id": 5,
+              "place": "00000000000000000000000000000005/0/notes.md",
+              "source": "message"
+            },
+            {
+              "attached_by": {
+                "agent": "claude",
+                "execution": "execution 1",
+                "kind": "agent",
+                "session": "session 1"
+              },
+              "bytes": 6,
+              "created_at": 1795900000,
+              "id": 6,
+              "place": "00000000000000000000000000000006/0/report.md",
+              "source": "result"
+            },
+            {
+              "attached_by": {
+                "agent": "claude",
+                "execution": "execution 1",
+                "kind": "agent"
+              },
+              "bytes": 7,
+              "created_at": 1795900000,
+              "id": 7,
+              "place": "00000000000000000000000000000007/0/log.txt",
+              "source": "alert"
+            },
+            {
+              "attached_by": {
+                "kind": "user"
+              },
+              "bytes": 8,
+              "created_at": 1795900000,
+              "id": 8,
+              "place": "00000000000000000000000000000008/0/shot.png",
+              "source": "pasted"
+            },
+            {
+              "attached_by": {
+                "agent": "claude",
+                "execution": "execution 1",
+                "kind": "agent"
+              },
+              "bytes": 9,
+              "created_at": 1795900000,
+              "id": 9,
+              "place": "00000000000000000000000000000009/0/claude.jsonl",
+              "session": {
+                "agent": "claude",
+                "file": ".claude/session.jsonl",
+                "integration": "claude",
+                "session": "session 1",
+                "transcript": true
+              },
+              "source": "handoff"
+            },
+            {
+              "attached_by": {
+                "agent": "claude",
+                "execution": "execution 1",
+                "kind": "agent"
+              },
+              "bytes": 10,
+              "created_at": 1795900000,
+              "id": 10,
+              "place": "0000000000000000000000000000000a/0/codex.jsonl",
+              "session": {
+                "agent": "codex",
+                "file": ".codex/session.jsonl",
+                "integration": "codex",
+                "session": "session 1"
+              },
+              "source": "handoff"
+            },
+            {
+              "attached_by": {
+                "agent": "claude",
+                "execution": "execution 1",
+                "kind": "agent"
+              },
+              "bytes": 11,
+              "created_at": 1795900000,
+              "id": 11,
+              "place": "0000000000000000000000000000000b/0/acp.jsonl",
+              "session": {
+                "agent": "acp",
+                "file": ".acp/session.jsonl",
+                "integration": "acp",
+                "session": "session 1"
+              },
+              "source": "handoff"
+            },
+            {
+              "attached_by": {
+                "agent": "claude",
+                "execution": "execution 1",
+                "kind": "agent"
+              },
+              "bytes": 12,
+              "created_at": 1795900000,
+              "id": 12,
+              "place": "0000000000000000000000000000000c/0/none.jsonl",
+              "session": {
+                "agent": "none",
+                "file": ".none/session.jsonl",
+                "integration": "none",
+                "session": "session 1"
+              },
+              "source": "handoff"
+            }
+          ],
           "heard": {
             "lead-parent": {
               "state": "working",

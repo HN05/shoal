@@ -1645,6 +1645,7 @@ async fn import_keeps_the_chosen_parent_for_retry_if_it_disappears_after_validat
     let mut import = SpaceImport {
         notice_sequence: Default::default(),
         threads: Vec::new(),
+        files: Vec::new(),
         heard: Default::default(),
         repository: Some((&repo.id).into()),
         bundle: None,

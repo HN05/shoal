@@ -349,6 +349,8 @@ impl Spaces {
             .map(|moving| moving.id.clone())
             .collect();
         daemon.reviews().ensure_no_review_written(&moving).await?;
+        self.ensure_files_readable(std::iter::once(&space).chain(&carried))
+            .await?;
         let settings = self
             .agent_settings_of(daemon, std::iter::once(&space).chain(&carried))
             .await;

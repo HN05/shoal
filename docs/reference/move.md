@@ -54,29 +54,49 @@ space's outcome. A second move fails with `move_in_progress` meanwhile.
 
 ## What a move takes
 
-Each package contains removal records, agent sessions and a checkpoint
-for each workspace. Included children follow their parents. Readers stay
-behind and lose access. Shoal omits commits already on the default
+Each package contains removal records, agent sessions, attached files, threads
+and a checkpoint for each workspace. Included children follow their parents.
+Readers stay behind and lose access. Shoal omits commits already on the default
 remote's default branch from the Git bundle.
 
 Ignored files, leases, permits, approvals, grants and holds stay behind. Setup
 rebuilds what the workspace needs.
 
+### Attached files
+
+A moved space keeps its [attached files](files.md). `shoal files s80` lists
+them where it arrives, and `--path` and `cp` read the copies there. Files that
+other spaces sent with posts in the [threads that move](#threads) go along and
+become the moved space's.
+
+Before a move stops any agent, it checks that it can read each attached file of
+the space. When it cannot, it names each such file with the `shoal files rm`
+command that deletes it, and refuses. Make the file readable or delete it, then
+retry. A thread's file from another space that Shoal cannot read stays behind
+with a warning. So does any unreadable file of a removed space.
+
+While the move runs, adding or deleting the space's files is refused with
+`move_in_progress`. The source keeps its copies for the
+[retention period](files.md#retention) after the move, since alerts and threads
+there can still name them. When the space comes back within that time, those
+files are attached again, including any deleted on the other machine.
+
+A copy takes no attached files.
+
 ### Threads
 
 The threads numbered in a moved space go with it, open or resolved, with their
-posts, under the same selectors, such as `s80/t1`. Its agent posts in them and
-resolves them where it arrives, and the other side keeps them under those
-selectors. A new thread there takes a number none of them holds. While the move
-runs, new threads, posts, resolutions, forwards and other requests that change
-them are refused with `move_in_progress`. Retry once the move ends. When
-another space in them finishes, is removed or comes back meanwhile, they close
-or reopen where they arrive, as long as both machines share a hub.
+posts and the files sent with them, under the same selectors, such as `s80/t1`.
+Its agent posts in them and resolves them where it arrives, and the other side
+keeps them under those selectors. A new thread there takes a number none of
+them holds. While the move runs, new threads, posts, resolutions, forwards and
+other requests that change them are refused with `move_in_progress`. Retry once
+the move ends. When another space in them finishes, is removed or comes back
+meanwhile, they close or reopen where they arrive, as long as both machines
+share a hub.
 
 Some parts of those threads stay behind:
 
-- Files attached to their posts. Those posts arrive with their text and
-  without the files, and the move warns, naming how many.
 - The numbers other spaces gave those threads. Those spaces reach them under
   the moved space's selector.
 - Spaces linked to them.

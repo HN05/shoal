@@ -9,6 +9,7 @@ use shoal_protocol::transcripts::CarriedSessionFile;
 use shoal_protocol::transcripts::SessionFile;
 use std::{
     collections::{BTreeMap, BTreeSet},
+    fs::File,
     io::{BufRead, Read, Write},
     path::{Path, PathBuf},
 };
@@ -20,8 +21,8 @@ pub use shoal_protocol::transfer::{
     Arrived, CarriedRecord, CarriedSpace, Carrying, Claim, Consent, DeferredMove, ExportedSpace,
     ImportedMove, ImportedPackage, MachineDestination, Manifest, MoveDestination, MoveFailure,
     MoveOrder, MovePhase, MoveRecord, MoveReport, MoveSettled, PackageImport, PackageSource,
-    PackagedSessionFile, PackagedSpace, RecordArrival, RemovedDelivery, Sessions, SpaceMoved,
-    SshDestination, StoppedExecutions, held_copies, package_name,
+    PackagedFile, PackagedSessionFile, PackagedSpace, RecordArrival, RemovedDelivery, Sessions,
+    SpaceMoved, SshDestination, StoppedExecutions, held_copies, package_name,
 };
 
 mod carried;
@@ -103,9 +104,12 @@ pub fn session_sources(
     (sources, warnings)
 }
 
+/// `files` are the contents of each packaged space's files, in the manifest's
+/// order.
 pub async fn export(
     mut manifest: Manifest,
     sessions: Vec<SessionSource>,
+    files: Vec<File>,
     bundles: Vec<PathBuf>,
     path: PathBuf,
 ) -> Result<(Manifest, Vec<String>)> {
@@ -114,7 +118,7 @@ pub async fn export(
         .context("read the session files")?;
     manifest.session_files = sessions.iter().map(|(file, _)| file.clone()).collect();
     let written = manifest.clone();
-    tokio::task::spawn_blocking(move || write_new(&path, &written, &sessions, &bundles))
+    tokio::task::spawn_blocking(move || write_new(&path, &written, (&sessions, &files), &bundles))
         .await
         .context("write the export")??;
     Ok((manifest, warnings))
@@ -130,7 +134,7 @@ pub fn packaged_mut(manifest: &mut Manifest) -> impl Iterator<Item = &mut Packag
 }
 
 /// The agent has stopped, so the file no longer grows.
-type OpenedSessionFile = (PackagedSessionFile, std::fs::File);
+type OpenedSessionFile = (PackagedSessionFile, File);
 
 /// A session with a file that cannot be opened starts over, rather than the
 /// export failing after its workspace's removal.
@@ -169,9 +173,9 @@ fn open_sessions(sessions: Vec<SessionSource>) -> (Vec<OpenedSessionFile>, Vec<S
     (opened, warnings)
 }
 
-fn open_session_file(source: &SessionSource) -> Result<(std::fs::File, u64)> {
-    let file = std::fs::File::open(&source.source)
-        .with_context(|| format!("read {}", source.source.display()))?;
+fn open_session_file(source: &SessionSource) -> Result<(File, u64)> {
+    let file =
+        File::open(&source.source).with_context(|| format!("read {}", source.source.display()))?;
     let size = file.metadata()?.len();
     Ok((file, size))
 }
@@ -274,6 +278,7 @@ impl PackagedSpaceExt for PackagedSpace {
             bundle: None,
             record: moved(removed),
             watches: None,
+            files: Vec::new(),
             threads: Vec::new(),
             heard: Default::default(),
         }
@@ -303,7 +308,7 @@ fn recorded_sessions(machine: Option<String>, removed: &RemovedSpace) -> Session
 fn write_new(
     path: &Path,
     manifest: &Manifest,
-    sessions: &[OpenedSessionFile],
+    (sessions, files): (&[OpenedSessionFile], &[File]),
     bundles: &[PathBuf],
 ) -> Result<()> {
     let directory = directory(path);
@@ -314,21 +319,37 @@ fn write_new(
     serde_json::to_writer(&mut out, manifest)?;
     writeln!(out)?;
     for (packaged, input) in sessions {
-        let file = &packaged.file;
-        let copied = std::io::copy(&mut input.take(file.size), &mut out)?;
-        ensure!(
-            copied == file.size,
-            "{} shrank while it was exported",
-            file.path.display()
-        );
+        write_part(&mut out, input, packaged.file.size, &packaged.file.path)?;
+    }
+    let attached: Vec<&PackagedFile> = (manifest.packaged())
+        .flat_map(|packaged| &packaged.files)
+        .collect();
+    ensure!(
+        attached.len() == files.len(),
+        "the export lists {} attached files and holds {}",
+        attached.len(),
+        files.len()
+    );
+    for (file, input) in attached.into_iter().zip(files) {
+        write_part(&mut out, input, file.bytes, &file.place)?;
     }
     for bundle in bundles {
-        std::io::copy(&mut std::fs::File::open(bundle)?, &mut out)?;
+        std::io::copy(&mut File::open(bundle)?, &mut out)?;
     }
     out.into_inner().map_err(|error| error.into_error())?;
     file.as_file().sync_all()?;
     file.persist_noclobber(path)
         .with_context(|| format!("write {}", path.display()))?;
+    Ok(())
+}
+
+fn write_part(out: &mut impl Write, input: &File, size: u64, path: &Path) -> Result<()> {
+    let copied = std::io::copy(&mut input.take(size), out)?;
+    ensure!(
+        copied == size,
+        "{} shrank while it was exported",
+        path.display()
+    );
     Ok(())
 }
 
@@ -355,6 +376,7 @@ pub fn read_manifest(input: &mut impl BufRead) -> Result<Manifest> {
 
 pub struct Parts {
     pub sessions: Vec<ImportedSessionFile>,
+    pub files: BTreeMap<SpaceId, Vec<ImportedFile>>,
     pub bundles: BTreeMap<SpaceId, tempfile::NamedTempFile>,
 }
 
@@ -362,6 +384,37 @@ pub struct ImportedSessionFile {
     pub space: SpaceId,
     pub file: SessionFile,
     pub contents: tempfile::NamedTempFile,
+}
+
+pub struct ImportedFile {
+    pub file: PackagedFile,
+    pub contents: tempfile::NamedTempFile,
+}
+
+/// An attached file a package carries, with its contents at `contents`.
+#[derive(Debug, Clone)]
+pub struct CarriedFile {
+    pub file: PackagedFile,
+    pub contents: PathBuf,
+}
+
+impl ImportedFile {
+    pub fn carried(&self) -> CarriedFile {
+        CarriedFile {
+            file: self.file.clone(),
+            contents: self.contents.path().to_owned(),
+        }
+    }
+
+    fn read(input: &mut impl BufRead, file: PackagedFile, directory: &Path) -> Result<Self> {
+        ensure!(
+            file.stays_in_its_space(),
+            "the export names the attached file {}, outside its space's files",
+            file.place.display()
+        );
+        let contents = read_part(input, file.bytes, "an attached file", directory)?;
+        Ok(Self { file, contents })
+    }
 }
 
 impl ImportedSessionFile {
@@ -380,6 +433,13 @@ impl Parts {
             .iter()
             .map(|file| ImportedSessionFile::read(input, file.clone(), directory))
             .collect::<Result<_>>()?;
+        let mut files = BTreeMap::new();
+        for packaged in manifest.packaged() {
+            let read = (packaged.files.iter())
+                .map(|file| ImportedFile::read(input, file.clone(), directory))
+                .collect::<Result<_>>()?;
+            files.insert(packaged.record.space_id.clone(), read);
+        }
         let mut bundles = BTreeMap::new();
         for packaged in manifest.packaged() {
             if let Some(size) = packaged.bundle {
@@ -392,7 +452,11 @@ impl Parts {
             input.read(&mut rest)? == 0,
             "the export has data after its last part"
         );
-        Ok(Self { sessions, bundles })
+        Ok(Self {
+            sessions,
+            files,
+            bundles,
+        })
     }
 }
 
